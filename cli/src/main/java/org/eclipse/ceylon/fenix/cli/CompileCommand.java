@@ -1,0 +1,81 @@
+package org.eclipse.ceylon.fenix.cli;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.jvm.*;
+
+/** Source-launch command; all semantic/backend work belongs to the libraries. */
+public final class CompileCommand {
+    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] <file.ceylon>...\ncompile.java --help";
+    private CompileCommand() {}
+    public static int run(String[] args, PrintStream out, PrintStream err) {
+        return run(args, out, err, CeylonJvmCompiler::compile);
+    }
+    @FunctionalInterface interface Compiler {
+        JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options) throws IOException;
+    }
+    // Invocation-local seam verifies exception classification without mutable global hooks.
+    static int run(String[] args, PrintStream out, PrintStream err, Compiler compiler) {
+        if (args.length == 1 && args[0].equals("--help")) { out.println(USAGE); return 0; }
+        List<SourceUnit> sources;
+        JvmCompileOptions options;
+        try {
+            var flags = new HashMap<String, String>();
+            var operands = new ArrayList<String>();
+            for (int i = 0; i < args.length; i++) {
+                String arg = args[i];
+                if (arg.startsWith("--")) {
+                    if (!Set.of("--out", "--entry", "--source-root").contains(arg))
+                        throw new IllegalArgumentException("Unknown option: " + arg);
+                    if (flags.containsKey(arg) || ++i == args.length || args[i].startsWith("--"))
+                        throw new IllegalArgumentException("Supply " + arg + " once with an operand");
+                    flags.put(arg, args[i]);
+                } else operands.add(arg);
+            }
+            if (!flags.containsKey("--out") || !flags.containsKey("--entry"))
+                throw new IllegalArgumentException("--out and --entry are required");
+            Path root = flags.containsKey("--source-root") ? Path.of(flags.get("--source-root")).toRealPath() : null;
+            if (root != null && !Files.isDirectory(root)) throw new IllegalArgumentException("Source root must be a directory");
+            sources = SourceInputs.read(operands, root);
+            String[] entry = flags.get("--entry").split("::", -1);
+            if (entry.length > 2 || entry[entry.length - 1].isBlank())
+                throw new IllegalArgumentException("Invalid entry: " + flags.get("--entry"));
+            String pkg = entry.length == 1 ? "" : entry[0];
+            CeylonTypechecker.validatePackageName(pkg);
+            Path output = Path.of(flags.get("--out")).toAbsolutePath().normalize();
+            if (Files.exists(output, LinkOption.NOFOLLOW_LINKS))
+                throw new FileAlreadyExistsException(output.toString());
+            // Resolve existing ancestors, including symlinks, before checking containment.
+            Path ancestor = output;
+            while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) ancestor = ancestor.getParent();
+            if (ancestor == null) throw new IllegalArgumentException("Invalid output path");
+            Path canonical = ancestor.toRealPath().resolve(ancestor.relativize(output)).normalize();
+            for (var operand : operands) {
+                Path input = Path.of(operand).toRealPath();
+                if (input.startsWith(canonical) || canonical.startsWith(input))
+                    throw new IllegalArgumentException("Output overlaps source input: " + operand);
+            }
+            options = new JvmCompileOptions(new EntryPoint(pkg, entry[entry.length - 1]), canonical);
+        } catch (IOException | IllegalArgumentException e) {
+            err.println("Cannot compile input: " + ParseCommand.escape(e.toString())); err.println(USAGE); return 2;
+        }
+        try {
+            var result = compiler.compile(sources, options);
+            for (var d : result.diagnostics()) err.printf("%s:%s:%s: %s: %s%n",
+                    ParseCommand.escape(d.sourceName()), ParseCommand.position(d.line()), ParseCommand.position(d.column()),
+                    d.severity().name().toLowerCase(Locale.ROOT), ParseCommand.escape(d.message()));
+            if (!result.successful()) return 1;
+            out.println("Compiled to " + ParseCommand.escape(options.outputDirectory().toString())
+                    + "; main class: " + result.mainClass());
+            return 0;
+        } catch (IOException e) {
+            err.println("Cannot write output: " + ParseCommand.escape(e.toString())); return 2;
+        } catch (Exception e) {
+            err.println("Internal JVM compiler failure: " + ParseCommand.escape(e.toString()));
+            var trace = new StringWriter(); e.printStackTrace(new PrintWriter(trace));
+            err.println(ParseCommand.escape(trace.toString())); return 3;
+        }
+    }
+}

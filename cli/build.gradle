@@ -1,0 +1,25 @@
+dependencies { implementation project(':typechecker'); implementation project(':jvm') }
+def stagedLib = layout.buildDirectory.dir('parser/lib')
+def cliJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def runtime = configurations.runtimeClasspath
+def stage = tasks.register('prepareParser', Sync) {
+    into stagedLib
+    from cliJar
+    from runtime
+    // Gradle normally ignores extra files added to a task's output directory.
+    // Sync must also run when an obsolete artifact has appeared there.
+    outputs.upToDateWhen {
+        def actual = stagedLib.get().asFile.listFiles()?.collect { it.name }?.toSet()
+        def expected = (runtime.files.collect { it.name } + cliJar.get().asFile.name).toSet()
+        actual == expected
+    }
+}
+tasks.named('test') {
+    dependsOn stage
+    systemProperty 'parser.lib', stagedLib.get().asFile.absolutePath
+    systemProperty 'parser.script', file('parse.java').absolutePath
+    systemProperty 'typechecker.script', file('typecheck.java').absolutePath
+}
+
+tasks.register('prepareCompiler') { dependsOn stage }
+tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }

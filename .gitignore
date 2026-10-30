@@ -1,0 +1,6 @@
+.gradle/
+**/build/
+
+# Java IDE output and loose compiled classes
+**/bin/
+*.class

@@ -1,0 +1,127 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.util.*;
+import org.antlr.runtime.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.*;
+import org.eclipse.ceylon.compiler.typechecker.tree.*;
+import org.eclipse.ceylon.model.typechecker.context.TypeCache;
+import org.eclipse.ceylon.model.typechecker.model.Module;
+import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
+import org.eclipse.ceylon.model.typechecker.model.Package;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+
+/** Source-only semantic checking. Every invocation owns a fresh bootstrap, graph, and ASTs. */
+public final class CeylonTypechecker {
+    private CeylonTypechecker() {}
+
+    public static TypecheckResult check(List<SourceUnit> sources) {
+        return check(sources, LanguageBootstrap::load, units -> {});
+    }
+
+    // Package-private seams permit failures to be tested without global mutable hooks.
+    static TypecheckResult check(List<SourceUnit> sources,
+                                java.util.function.Supplier<LanguageBootstrap.Model> bootstrap,
+                                java.util.function.Consumer<List<CheckedUnit>> beforeAnalysis) {
+        var inputs = validateSources(sources);
+        Boolean previous = TypeCache.setEnabled(false);
+        try {
+            var diagnostics = new SemanticDiagnostics();
+            var units = new ArrayList<CheckedUnit>();
+            for (var source : inputs) {
+                var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
+                var unit = new CheckedUnit(source.sourceName(), source.packageName(), parsed.compilationUnit());
+                units.add(unit);
+                diagnostics.parsed(unit, parsed.diagnostics());
+                if (unit.compilationUnit() != null) preflight(unit, diagnostics);
+            }
+            if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
+            var language = bootstrap.get();
+            var module = new Module();
+            module.setName(List.of("default"));
+            module.setVersion("unversioned");
+            module.setAvailable(true);
+            module.setLanguageModule(language.module());
+            module.addImport(new ModuleImport(null, language.module(), false, false));
+            var packages = new HashMap<String, Package>();
+            for (var unit : units) LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
+                    name -> LanguageBootstrap.newPackage(module, name)));
+            beforeAnalysis.accept(List.copyOf(units));
+            SemanticPipeline.declarations(units);
+            // Also catches aliases to the native annotation resolved by declaration analysis.
+            for (var unit : units) SemanticPipeline.visit(unit.compilationUnit(), new Visitor() {
+                @Override public void visit(Tree.Declaration declaration) {
+                    if (declaration.getDeclarationModel() != null && declaration.getDeclarationModel().isNative())
+                        diagnostics.unsupported(unit.sourceName(), declaration, "User native declarations are not supported");
+                    super.visit(declaration);
+                }
+            });
+            if (diagnostics.hasErrors()) {
+                diagnostics.collect(units);
+                return new TypecheckResult(units, diagnostics.sorted(), false);
+            }
+            SemanticPipeline.remaining(units);
+            diagnostics.collect(units);
+            return new TypecheckResult(units, diagnostics.sorted(), true);
+        } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
+    }
+
+    private static void preflight(CheckedUnit unit, SemanticDiagnostics diagnostics) {
+        SemanticPipeline.visit(unit.compilationUnit(), new Visitor() {
+            @Override public void visitAny(Node node) {
+                if (node instanceof Tree.ModuleDescriptor || node instanceof Tree.PackageDescriptor)
+                    diagnostics.unsupported(unit.sourceName(), node, "Module and package descriptors are not supported in source batches");
+                if (node instanceof Tree.Dynamic || node instanceof Tree.DynamicModifier || node instanceof Tree.DynamicStatement)
+                    diagnostics.unsupported(unit.sourceName(), node, "Dynamic constructs are not supported");
+                if (node instanceof Tree.Annotation annotation
+                        && annotation.getPrimary() instanceof Tree.BaseMemberExpression member
+                        && member.getIdentifier() != null && member.getIdentifier().getText().equals("native"))
+                    diagnostics.unsupported(unit.sourceName(), node, "User native declarations are not supported");
+                super.visitAny(node);
+            }
+        });
+    }
+
+    /** Validates the complete batch and returns an immutable, source-name-ordered snapshot.
+     * Does not parse sources or load the language bootstrap.
+     */
+    public static List<SourceUnit> validateSources(List<SourceUnit> sources) {
+        if (sources == null || sources.isEmpty()) throw new IllegalArgumentException("Supply a nonempty source batch");
+        var snapshot = new ArrayList<SourceUnit>(sources);
+        var names = new HashSet<String>();
+        var identities = new HashSet<List<String>>();
+        for (var source : snapshot) {
+            if (source == null || source.sourceName() == null || source.packageName() == null || source.source() == null)
+                throw new IllegalArgumentException("Source fields must be non-null");
+            String name = source.sourceName();
+            String basename = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+            if (!basename.endsWith(".ceylon") || basename.length() <= ".ceylon".length()
+                    || name.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalArgumentException("Source name must supply a meaningful .ceylon basename: " + name);
+            validatePackageName(source.packageName());
+            if (!names.add(name) || !identities.add(List.of(source.packageName(), basename)))
+                throw new IllegalArgumentException("Duplicate source name or package/filename: " + name);
+        }
+        snapshot.sort(Comparator.comparing(SourceUnit::sourceName));
+        return List.copyOf(snapshot);
+    }
+
+    /** Validates an explicit identity, using the Ceylon lexer rather than Java/ASCII identifiers. */
+    public static void validatePackageName(String name) {
+        if (name == null) throw new IllegalArgumentException("Null package name");
+        if (name.equals("ceylon.language") || name.startsWith("ceylon.language."))
+            throw new IllegalArgumentException("Reserved bootstrap package: " + name);
+        if (name.isEmpty()) return;
+        for (var segment : name.split("\\.", -1)) {
+            // ANTLR 3's generated DFA can select identifiers for keywords at bare EOF.
+            // A delimiter gives the same keyword classification as a package path in source.
+            var lexer = new CeylonLexer(new ANTLRStringStream(segment + " "));
+            var tokens = new CommonTokenStream(lexer);
+            Token first = tokens.LT(1);
+            Token end = tokens.LT(2);
+            if (segment.isEmpty() || segment.indexOf('\\') >= 0 || segment.indexOf('/') >= 0
+                    || first.getType() != CeylonLexer.LIDENTIFIER || !segment.equals(first.getText())
+                    || end.getType() != Token.EOF || !lexer.getErrors().isEmpty())
+                throw new IllegalArgumentException("Invalid Ceylon package segment: " + segment);
+        }
+    }
+}

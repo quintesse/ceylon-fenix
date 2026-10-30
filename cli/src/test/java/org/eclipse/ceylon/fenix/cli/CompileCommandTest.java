@@ -1,0 +1,161 @@
+package org.eclipse.ceylon.fenix.cli;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.jar.*;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class CompileCommandTest {
+    @TempDir Path dir;
+    Path lib, home, script;
+    record Run(int exit, String out, String err) {}
+    @BeforeEach void stage() throws Exception {
+        lib = Files.createDirectory(dir.resolve("lib"));
+        home = Files.createDirectory(dir.resolve("home"));
+        try (var jars = Files.list(Path.of(System.getProperty("parser.lib")))) {
+            for (var jar : jars.toList()) Files.copy(jar, lib.resolve(jar.getFileName()));
+        }
+        script = Files.copy(Path.of(System.getProperty("compiler.script")), dir.resolve("compile.java"));
+    }
+    void fixture(String text) throws Exception { Files.writeString(dir.resolve("test.ceylon"), text); }
+    Run process(String tool, List<String> args) throws Exception {
+        var command = new ArrayList<String>();
+        command.add(Path.of(System.getProperty("java.home"), "bin", tool).toString()); command.addAll(args);
+        Path stdout = Files.createTempFile(dir, "stdout", ".txt"), stderr = Files.createTempFile(dir, "stderr", ".txt");
+        var builder = new ProcessBuilder(command).directory(dir.toFile())
+                .redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
+        for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
+        builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
+        var p = builder.start();
+        if (!p.waitFor(45, TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
+        return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
+    }
+    Run launch(String... args) throws Exception {
+        var all = new ArrayList<>(List.of("-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
+        all.addAll(List.of(args)); return process("java", all);
+    }
+    Run command(String... args) throws Exception {
+        var resolved = new ArrayList<String>();
+        boolean entry = false;
+        for (var arg : args) {
+            resolved.add(arg.startsWith("--") || entry ? arg : dir.resolve(arg).toString());
+            entry = arg.equals("--entry");
+        }
+        var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
+        int exit = CompileCommand.run(resolved.toArray(String[]::new), new PrintStream(out), new PrintStream(err));
+        return new Run(exit, out.toString(), err.toString());
+    }
+    Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
+    @Test void isolatedDistributionCompileRunJdepsAndJar() throws Exception {
+        fixture(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
+        var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
+        assertTrue(result.out.contains("org.eclipse.ceylon.fenix.generated.Program"));
+        var run = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(0, run.exit, run.err); assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run.out);
+        var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
+        assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
+        assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
+                "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
+        var jar = process("java", List.of("-jar", "app.jar"));
+        assertEquals(0, jar.exit, jar.err); assertEquals(run.out, jar.out);
+        assertTrue(Files.readString(dir.resolve("app/source-map.tsv")).contains("test.ceylon"));
+        assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
+    }
+    @Test void sourceFailuresAndEntryFailures() throws Exception {
+        for (var text : List.of("shared void run() { absent(); }", "shared void run() { print([1,2]); }",
+                "shared void run() { value [x,y]=[1,2]; }", "void run() {}", "shared Integer run()=>1;",
+                "shared void run(Integer n){}", "shared void other(){}", "shared void run() { @; }",
+                "shared void run() { print(9223372036854775808); }")) {
+            fixture(text);
+            // Keep real semantic, admission and lexer failure launches; exercise
+            // the remaining entry/codegen matrix through the same compiled command.
+            var r = text.contains("absent()") || text.contains("[1,2]") || text.contains("@;")
+                    ? compile() : command("--out", "app", "--entry", "run", "test.ceylon");
+            assertEquals(1, r.exit, text + r.err); assertEquals("", r.out);
+            assertFalse(Files.exists(dir.resolve("app"))); assertTrue(r.err.contains(": error:"));
+        }
+    }
+    @Test void inputAndFlagErrors() throws Exception {
+        fixture("shared void run(){}");
+        for (var args : List.of(new String[]{}, new String[]{"--out", "app"}, new String[]{"--wat"},
+                new String[]{"--out", "app", "--out", "other", "--entry", "run", "test.ceylon"},
+                new String[]{"--out", "app", "--entry", "run", "test.ceylon", "test.ceylon"},
+                new String[]{"--out", "app", "--entry", "run", "missing.ceylon"},
+                new String[]{"--out", "app", "--entry", "run", "."})) {
+            var r = command(args); assertEquals(2, r.exit, r.err); assertEquals("", r.out);
+        }
+        Files.createDirectory(dir.resolve("app")); assertEquals(2, command("--out", "app", "--entry", "run", "test.ceylon").exit);
+        Files.delete(dir.resolve("app"));
+        Files.write(dir.resolve("test.ceylon"), new byte[]{(byte)0xc3, 0x28}); assertEquals(2, command("--out", "app", "--entry", "run", "test.ceylon").exit);
+        Files.createDirectory(dir.resolve("root"));
+        assertEquals(2, command("--out", "app", "--entry", "run", "--source-root", "root", "test.ceylon").exit);
+        assertEquals(0, command("--help").exit);
+        var missing = launch("--out", "app", "--entry", "run", "missing.ceylon");
+        assertEquals(2, missing.exit); assertEquals("", missing.out);
+    }
+    @Test void corruptBootstrapIsInternal() throws Exception {
+        fixture("shared void run(){}");
+        Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");
+        try (var input = new JarFile(jar.toFile()); var output = new JarOutputStream(Files.newOutputStream(corrupt))) {
+            for (var entry : Collections.list(input.entries())) {
+                if (entry.getName().endsWith("/bootstrap/sources.txt")) continue;
+                output.putNextEntry(new JarEntry(entry.getName()));
+                try (var data = input.getInputStream(entry)) { data.transferTo(output); }
+                output.closeEntry();
+            }
+        }
+        Files.move(corrupt, jar, StandardCopyOption.REPLACE_EXISTING);
+        var r = compile(); assertEquals(3, r.exit, r.err); assertEquals("", r.out);
+        assertTrue(r.err.contains("bootstrap") || r.err.contains("bundled language")); assertFalse(Files.exists(dir.resolve("app")));
+        fixture("class Box() {} shared void run() {}");
+        var rejected = compile();
+        assertEquals(1, rejected.exit, rejected.err); assertEquals("", rejected.out);
+        assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));
+        assertFalse(Files.exists(dir.resolve("app")));
+    }
+    @Test void unrelatedAnnotationProcessorCannotRun() throws Exception {
+        fixture("shared void run(){print(\"safe\");}");
+        Path src = dir.resolve("Poison.java"), classes = Files.createDirectory(dir.resolve("poison"));
+        Files.writeString(src, """
+            import javax.annotation.processing.*;
+            import javax.lang.model.element.*;
+            import javax.lang.model.SourceVersion;
+            import java.util.Set;
+            @SupportedAnnotationTypes("*")
+            public class Poison extends AbstractProcessor {
+                public SourceVersion getSupportedSourceVersion() { return SourceVersion.latestSupported(); }
+                public boolean process(Set<? extends TypeElement> a, RoundEnvironment r) {
+                    throw new AssertionError("POISON PROCESSOR EXECUTED");
+                }
+            }
+            """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-proc:none", "-d", classes.toString(), src.toString()));
+        try (var jar = new JarOutputStream(Files.newOutputStream(lib.resolve("unrelated.jar")))) {
+            jar.putNextEntry(new JarEntry("Poison.class")); Files.copy(classes.resolve("Poison.class"), jar); jar.closeEntry();
+            jar.putNextEntry(new JarEntry("META-INF/services/javax.annotation.processing.Processor"));
+            jar.write("Poison\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)); jar.closeEntry();
+        }
+        Files.writeString(dir.resolve("Program.java"), "invalid unrelated source");
+        var result = compile(); assertEquals(0, result.exit, result.err);
+        var r = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(0, r.exit, r.err); assertEquals("safe\n", r.out);
+    }
+    @Test void internalExceptionsAreExitThreeAndIoIsExitTwo() throws Exception {
+        fixture("shared void run(){}");
+        for (String marker : List.of("injected emitter failure", "injected javac failure", "unexpected visitor failure")) {
+            var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
+            int exit = CompileCommand.run(new String[]{"--out", dir.resolve("app").toString(), "--entry", "run", dir.resolve("test.ceylon").toString()},
+                    new PrintStream(out), new PrintStream(err), (sources, options) -> { throw new IllegalStateException(marker); });
+            assertEquals(3, exit); assertEquals("", out.toString()); assertTrue(err.toString().contains(marker));
+            assertFalse(Files.exists(dir.resolve("app")));
+        }
+        assertEquals(2, CompileCommand.run(new String[]{"--out", dir.resolve("app").toString(), "--entry", "run", dir.resolve("test.ceylon").toString()},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()),
+                (sources, options) -> { throw new IOException("injected disk failure"); }));
+    }
+}

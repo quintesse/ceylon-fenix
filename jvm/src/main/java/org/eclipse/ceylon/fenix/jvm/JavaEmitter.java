@@ -1,0 +1,141 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.util.*;
+import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
+
+/** Java text is emitted exclusively from the closed typed operations. */
+final class JavaEmitter {
+    // Leave headroom below the classfile UTF-8 limit for javac's concat recipes.
+    private static final long MAX_CONCAT_CONSTANT_BYTES = 60000;
+    record Output(String source, String sourceMap) {}
+    private final StringBuilder text = new StringBuilder();
+    private final StringBuilder map = new StringBuilder();
+    private int line = 1;
+    private void line(String value, Location location) {
+        if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
+                .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
+        text.append(value).append("\n"); line++;
+    }
+    Output emit(Application app) {
+        line("package org.eclipse.ceylon.fenix.generated;", null);
+        line("public final class Program {", null);
+        // Nonconstant barriers preserve Ceylon reachability without changing evaluation.
+        line("private static boolean condition(boolean b) { return b; }", null);
+        for (var f : app.functions()) {
+            line("private static " + type(f.result()) + " " + f.binding() + "("
+                    + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", f.location());
+            statements(f.body());
+            if (f.result() != Kind.VOID)
+                line("throw new AssertionError(\"Unreachable Ceylon function epilogue\");", f.location());
+            line("}", null);
+        }
+        line("public static void main(String[] args) { " + app.entry() + "(); }", null);
+        line("}", null);
+        return new Output(text.toString(), map.toString());
+    }
+    private static String type(Kind k) {
+        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean"; case STRING -> "java.lang.String"; case VOID -> "void"; };
+    }
+    private void statements(List<Statement> body) {
+        for (var s : body) {
+            String e = s.expression() == null ? "" : expression(s.expression());
+            switch (s.operation()) {
+                case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
+                case "assign" -> line(s.binding() + " = " + e + ";", s.location());
+                case "eval" -> line(e + ";", s.location());
+                case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
+                case "if", "while" -> {
+                    line(s.operation() + " (condition(" + e + ")) {", s.location());
+                    statements(s.body()); line("}", null);
+                    if (!s.alternative().isEmpty()) {
+                        line("else {", s.location()); statements(s.alternative()); line("}", null);
+                    }
+                }
+                default -> throw new IllegalStateException("Unknown IR statement " + s.operation());
+            }
+        }
+    }
+    private String expression(Expr e) {
+        var args = e.operands().stream().map(this::expression).toList();
+        return switch (e.operation()) {
+            case "literal", "read" -> e.value();
+            case "string" -> quote(e.value());
+            case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";
+            case "binary" -> {
+                if (e.type() == Kind.STRING)
+                    yield concatenation(e, args);
+                if ((e.value().equals("==") || e.value().equals("!=")) && e.operands().getFirst().type() == Kind.STRING)
+                    yield "(" + (e.value().equals("!=") ? "!" : "") + "(" + args.get(0) + ").equals(" + args.get(1) + "))";
+                yield "(" + args.get(0) + " " + e.value() + " " + args.get(1) + ")";
+            }
+            case "template" -> {
+                var parts = new ArrayList<String>();
+                for (int i = 0; i < args.size(); i++) {
+                    var operand = e.operands().get(i);
+                    // The first String operand forces concatenation even for numeric templates.
+                    if (i == 0 || !operand.operation().equals("string") || !operand.value().isEmpty())
+                        parts.add(args.get(i));
+                }
+                yield concatenation(e, parts);
+            }
+            case "call" -> e.value() + "(" + String.join(", ", args) + ")";
+            case "print" -> "java.lang.System.out.println(" + args.getFirst() + ")";
+            default -> throw new IllegalStateException("Unknown IR expression " + e.operation());
+        };
+    }
+    private String concatenation(Expr e, List<String> parts) {
+        if (concatConstantBytes(e) > MAX_CONCAT_CONSTANT_BYTES)
+            return "(new java.lang.StringBuilder()" + String.join("", parts.stream().map(a -> ".append(" + a + ")").toList()) + ".toString())";
+        return "(" + String.join(" + ", parts) + ")";
+    }
+    private static boolean isConcatenation(Expr e) {
+        return e.type() == Kind.STRING && (e.operation().equals("binary") || e.operation().equals("template"));
+    }
+    // Bound both folded constants and the literal text in invokedynamic recipes.
+    // A nested builder fallback breaks folding and contributes no recipe constant.
+    private static long concatConstantBytes(Expr e) {
+        if (e.operation().equals("string"))
+            return e.value().chars().map(c -> c == 0 ? 2 : c <= 127 ? 1 : c <= 2047 ? 2 : 3).asLongStream().sum();
+        if (isConcatenation(e)) {
+            long bytes = 0;
+            for (var operand : e.operands()) {
+                long part = concatConstantBytes(operand);
+                if (!isConcatenation(operand) || part <= MAX_CONCAT_CONSTANT_BYTES) bytes += part;
+            }
+            return bytes;
+        }
+        if (e.operation().equals("literal") || e.operation().equals("unary") || e.operation().equals("binary"))
+            return e.type() == Kind.INTEGER ? 20 : e.type() == Kind.BOOLEAN ? 5 : 0;
+        return 0;
+    }
+    // Keep generated source readable. Escaping every literal backslash also keeps
+    // following 'u' text safe from Java's earlier Unicode-escape preprocessing.
+    static String quote(String value) {
+        var b = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> b.append("\\\"");
+                case '\\' -> b.append("\\\\");
+                case '\n' -> b.append("\\n");
+                case '\r' -> b.append("\\r");
+                case '\t' -> b.append("\\t");
+                case '\b' -> b.append("\\b");
+                case '\f' -> b.append("\\f");
+                default -> {
+                    if (Character.isHighSurrogate(c) && i + 1 < value.length()
+                            && Character.isLowSurrogate(value.charAt(i + 1))) {
+                        b.append(c).append(value.charAt(++i));
+                    } else if (Character.isISOControl(c) || Character.isSurrogate(c)
+                            || Character.getType(c) == Character.FORMAT
+                            || c == '\u2028' || c == '\u2029') {
+                        // Octal avoids introducing a Java source line terminator for controls.
+                        if (c < 256) b.append(String.format(Locale.ROOT, "\\%03o", (int)c));
+                        else b.append(String.format(Locale.ROOT, "\\u%04x", (int)c));
+                    } else b.append(c);
+                }
+            }
+        }
+        return b.append('"').toString();
+    }
+}

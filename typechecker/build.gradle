@@ -1,0 +1,56 @@
+configurations { generator }
+dependencies {
+    api project(':model')
+    api 'org.antlr:antlr-runtime:3.5.2'
+    generator 'org.antlr:antlr:3.5.2'
+}
+sourceSets {
+    treegen {
+        java.srcDir layout.buildDirectory.dir('generated/sources/treegen')
+        compileClasspath = configurations.generator
+        runtimeClasspath = output + compileClasspath
+    }
+}
+def generatorTask = { String taskName, Object grammars, String output ->
+    def grammarFiles = files(grammars)
+    tasks.register(taskName, JavaExec) {
+        classpath = configurations.generator
+        mainClass = 'org.antlr.Tool'
+        maxHeapSize = '1g'
+        // ANTLR 3's grammar lexer can report errors without setting the tool's exit status.
+        def diagnostics = new ByteArrayOutputStream()
+        errorOutput = diagnostics
+        inputs.files(grammars)
+        outputs.dir(layout.buildDirectory.dir(output))
+        doFirst {
+            diagnostics.reset()
+            def dest = layout.buildDirectory.dir(output).get().asFile
+            delete dest
+            dest.mkdirs()
+            args = ['-o', dest.absolutePath] + grammarFiles.files.sort().collect { it.absolutePath }
+        }
+        doLast {
+            def messages = diagnostics.toString('UTF-8')
+            if (messages) logger.warn(messages)
+            if (messages =~ /(?m)^(error\(|line \d+:\d+ )/)
+                throw new GradleException('ANTLR reported errors generating ' + taskName)
+        }
+    }
+}
+def treegen = generatorTask('generateTreegenParsers', fileTree('src/treegen/antlr') { include '*.g' }, 'generated/sources/treegen')
+tasks.named('compileTreegenJava') { dependsOn treegen }
+def parser = generatorTask('generateCeylonParser', files('src/main/antlr/Ceylon.g'), 'generated/sources/parser')
+def ast = tasks.register('generateAst', JavaExec) {
+    dependsOn tasks.named('treegenClasses')
+    classpath = sourceSets.treegen.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.compiler.typechecker.treegen.Generate'
+    inputs.file('src/main/tree/Ceylon.nodes')
+    outputs.dir(layout.buildDirectory.dir('generated/sources/ast'))
+    doFirst {
+        def dest = layout.buildDirectory.dir('generated/sources/ast').get().asFile
+        delete dest
+        args = [file('src/main/tree/Ceylon.nodes').absolutePath, dest.absolutePath]
+    }
+}
+sourceSets.main.java.srcDirs(parser, ast)
+

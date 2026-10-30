@@ -1,0 +1,158 @@
+# Legacy source provenance
+
+Imported from Eclipse Ceylon revision `060c4faecbcf0f334565832354683b4bb1d31e2c` in the legacy checkout. The checkout was read only during extraction; it is not a build or runtime input. Original copyright/license headers are preserved. Component Apache 2.0 licenses from `model/LICENSE`, `common/LICENSE`, and `typechecker/LICENSE` are in `licenses/`; the applicable ANTLR notice is extracted from `dist/NOTICE`. These are also included in project JARs. New integration code follows the same Apache 2.0 license.
+
+The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
+
+Significant adaptations:
+
+- `AnnotationTarget`: removed the four loader-dependent helpers and their unused imports. Enum constants and output mappings remain real. Future Java annotation extraction belongs in a dedicated interop adapter; no placeholder implementation was added.
+- `PrintVisitor`: added an optional diagnostic-suppression constructor for CLI `--ast` output. Existing constructors retain diagnostic annotations; the CLI suppresses them to keep diagnostics on stderr. Syntax printing works with unpopulated semantic fields.
+- `Generate`: explicit input/output arguments, UTF-8, resource closing, output-directory creation, lexer/parser error detection (including recovered errors), and write-error detection for all five generated helpers. It is build-only.
+- `Walkergen.g`: generated traversal skips null recovered children in both unnamed and named child lists, matching the existing treatment of nullable single children. Truncated tuple patterns can retain a partial AST without crashing diagnostic collection or printing.
+- `CeylonInterpolatingLexer`: forwards nested lexer diagnostics to the root error collection, translating line, column and absolute index using the original string token and interpolation prefix. New coordinate calculations count LF (including CRLF) rather than the old wrapper's suspicious CR/form-feed condition. Replacement string segments are anchored to the original string token; nested tokens translate their lexer-relative start/stop offsets and line/column from the interpolation origin. Skipped illegal characters therefore cannot shift following tokens, AST offsets or parser diagnostics. Nested-token translation does not rescan the string prefix per token. Lexical rules and AST shape are unchanged.
+- Gradle ANTLR tasks also reject grammar lexer diagnostics on stderr: ANTLR 3 may exit zero after those errors. Inputs and independent output directories are declared; generated files are never source inputs.
+
+No temporary adapters or model stubs are present. The facade, result/diagnostic records, CLI, build, and tests are new. Imported Java packages remain unchanged. Source files below were relocated into standard `src/main/java` (model/frontend), `src/treegen/java` (generator), `src/main/antlr`, `src/main/tree`, and `src/treegen/antlr` (generation inputs).
+
+## Original source inventory
+
+```text
+common/src/org/eclipse/ceylon/common/Backend.java
+common/src/org/eclipse/ceylon/common/Backends.java
+common/src/org/eclipse/ceylon/common/NonNull.java
+model/src/org/eclipse/ceylon/model/loader/model/AnnotationTarget.java
+model/src/org/eclipse/ceylon/model/loader/model/FunctionOrValueInterface.java
+model/src/org/eclipse/ceylon/model/loader/model/LazyElement.java
+model/src/org/eclipse/ceylon/model/loader/model/OutputElement.java
+model/src/org/eclipse/ceylon/model/typechecker/context/TypeCache.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Annotated.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Annotation.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Canceler.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Cancellable.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Class.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ClassAlias.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ClassOrInterface.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ConditionScope.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Constructor.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ControlBlock.java
+model/src/org/eclipse/ceylon/model/typechecker/model/DecidabilityException.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Declaration.java
+model/src/org/eclipse/ceylon/model/typechecker/model/DeclarationCompleter.java
+model/src/org/eclipse/ceylon/model/typechecker/model/DeclarationFlags.java
+model/src/org/eclipse/ceylon/model/typechecker/model/DeclarationKind.java
+model/src/org/eclipse/ceylon/model/typechecker/model/DeclarationWithProximity.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Element.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ExternalUnit.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Function.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Functional.java
+model/src/org/eclipse/ceylon/model/typechecker/model/FunctionOrValue.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Generic.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Getter.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Import.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ImportableScope.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ImportList.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ImportScope.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Interface.java
+model/src/org/eclipse/ceylon/model/typechecker/model/InterfaceAlias.java
+model/src/org/eclipse/ceylon/model/typechecker/model/IntersectionType.java
+model/src/org/eclipse/ceylon/model/typechecker/model/LanguageModuleCache.java
+model/src/org/eclipse/ceylon/model/typechecker/model/LanguageModuleProvider.java
+model/src/org/eclipse/ceylon/model/typechecker/model/LazyType.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ModelUtil.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Module.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ModuleImport.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ModuleImportList.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Modules.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Named.java
+model/src/org/eclipse/ceylon/model/typechecker/model/NamedArgumentList.java
+model/src/org/eclipse/ceylon/model/typechecker/model/NothingType.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Package.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Parameter.java
+model/src/org/eclipse/ceylon/model/typechecker/model/ParameterList.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Reference.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Referenceable.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Scope.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Scoped.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Setter.java
+model/src/org/eclipse/ceylon/model/typechecker/model/SiteVariance.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Sourced.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Specification.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Type.java
+model/src/org/eclipse/ceylon/model/typechecker/model/TypeAlias.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Typed.java
+model/src/org/eclipse/ceylon/model/typechecker/model/TypedDeclaration.java
+model/src/org/eclipse/ceylon/model/typechecker/model/TypeDeclaration.java
+model/src/org/eclipse/ceylon/model/typechecker/model/TypedReference.java
+model/src/org/eclipse/ceylon/model/typechecker/model/TypeParameter.java
+model/src/org/eclipse/ceylon/model/typechecker/model/UnionType.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Unit.java
+model/src/org/eclipse/ceylon/model/typechecker/model/UnknownType.java
+model/src/org/eclipse/ceylon/model/typechecker/model/Value.java
+model/src/org/eclipse/ceylon/model/typechecker/util/TypePrinter.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/AnalysisError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/UnsupportedError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/UsageWarning.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/Warning.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/parser/CeylonInterpolatingLexer.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/parser/LexError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/parser/ParseError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/parser/RecognitionError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/AnalysisMessage.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/CustomTree.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/ErrorCode.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/Message.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/MissingToken.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/Node.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/tree/UnexpectedError.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/util/PrintVisitor.java
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/parser/Ceylon.g
+typechecker/antlr/Ceylon.nodes
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/treegen/Treegen.g
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/treegen/Validatorgen.g
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/treegen/VisitorAdaptorgen.g
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/treegen/Visitorgen.g
+typechecker/antlr/org/eclipse/ceylon/compiler/typechecker/treegen/Walkergen.g
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/treegen/Generate.java
+typechecker/src/org/eclipse/ceylon/compiler/typechecker/treegen/Util.java
+```
+
+## Milestone 2 semantic imports
+
+Legacy revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. Imported from `typechecker/src/` into `typechecker/src/main/java/`, retaining headers and existing licenses:
+
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/AliasVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/AnalyzerUtil.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/AnnotationVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/ControlFlowVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/DeclarationVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/DefaultTypeArgVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/ExpressionVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/ImportVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/InheritanceVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/LiteralVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/LocalDeclarationVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/MissingNativeVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/RefinementVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/SelfReferenceVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/SpecificationVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/SupertypeVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/TypeArgumentInference.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/TypeArgumentVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/TypeHierarchyVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/TypeVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/analyzer/VisibilityVisitor.java`
+- `org/eclipse/ceylon/compiler/typechecker/tree/TreeUtil.java`
+- `org/eclipse/ceylon/compiler/typechecker/util/NativeUtil.java`
+- `org/eclipse/ceylon/compiler/typechecker/util/Levenshtein.java`
+- `org/eclipse/ceylon/compiler/typechecker/util/NormalizedLevenshtein.java`
+
+`util/SourceNames.java` extracts six unchanged naming implementations from `model/src/org/eclipse/ceylon/model/loader/{NamingBase,JvmBackendUtil}.java`; analyzer naming references use this helper without the binary loader. Missing-package guidance is adapted to explicit supplied sources.
+
+The 200 unchanged `language/src/` files listed in `typechecker/src/main/resources/org/eclipse/ceylon/fenix/bootstrap/sources.txt` are copied at the same revision. Module identity/version (`ceylon.language`, `1.3.4-SNAPSHOT`) comes from original `language/src/ceylon/language/module.ceylon`; shared package flags come from the four original `package.ceylon` descriptors. Descriptors are metadata references, not bundled/analyzed inputs. No implementation, serialization, runtime, or template sources are bundled.
+
+Nested visitors in `DeclarationVisitor`, `SpecificationVisitor` (including `ContinueVisitor`), and `TreeUtil.ErrorVisitor` propagate unexpected Java exceptions instead of converting them to `UnexpectedError`; the intentional error-search sentinel remains intact. The new orchestration also installs throwing exception handlers on every top-level visitor and collector.
+
+## Milestone 3 backend provenance (2026-10-29)
+
+No additional legacy Java/Ceylon implementation files or algorithms were copied or adapted for the JVM milestone. The jvm subproject is new project-owned integration/lowering/emission code, guided by the semantic rules and exact reference paths/revision recorded in spec 003 and its investigation. It consumes the existing real parser, analyzer, model and 200-source bootstrap unchanged. It imports no boxed language runtime, loader, metadata or forked javac implementation. Generated applications reference only JDK classes; the compiler distribution adds the project-owned JVM JAR to its previous four-JAR inventory.

@@ -1,0 +1,90 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.eclipse.ceylon.common.Backends;
+import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.model.typechecker.model.Module;
+import org.eclipse.ceylon.model.typechecker.model.Package;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
+
+/** Reads a bounded bundle through this compiler's classloader, never through the filesystem. */
+final class LanguageBootstrap {
+    static final String ROOT = "org/eclipse/ceylon/fenix/bootstrap/";
+    static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
+            "ceylon.language.meta.declaration", "ceylon.language.meta.model");
+    @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics) {}
+
+    static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
+
+    static Model load(Resources resources) {
+        var diagnostics = new SemanticDiagnostics();
+        try {
+            var names = read(resources, "sources.txt").lines().toList();
+            if (names.size() != 200 || new HashSet<>(names).size() != 200
+                    || !names.equals(names.stream().sorted().toList()))
+                throw new IOException("Expected 200 unique sorted bootstrap paths in " + ROOT + "sources.txt");
+            var module = new Module();
+            module.setName(List.of("ceylon", "language"));
+            module.setVersion("1.3.4-SNAPSHOT");
+            module.setLanguageModule(module);
+            module.setAvailable(true);
+            var packages = new HashMap<String, Package>();
+            for (var name : PACKAGES) packages.put(name, newPackage(module, name));
+            var units = new ArrayList<CheckedUnit>();
+            for (var name : names) {
+                int slash = name.lastIndexOf('/');
+                String pkg = slash < 0 ? "" : name.substring(0, slash).replace('/', '.');
+                String file = name.substring(slash + 1);
+                if (!PACKAGES.contains(pkg) || !file.matches("[A-Za-z0-9_]+\\.ceylon")
+                        || file.equals("module.ceylon") || file.equals("package.ceylon"))
+                    throw new IOException("Invalid bootstrap resource path: " + name);
+                var parsed = CeylonParserFacade.parse(ROOT + name, read(resources, name));
+                var unit = new CheckedUnit(ROOT + name, pkg, parsed.compilationUnit());
+                units.add(unit);
+                diagnostics.parsed(unit, parsed.diagnostics());
+                if (parsed.successful()) bind(unit, packages.get(pkg));
+            }
+            if (!diagnostics.hasErrors()) {
+                SemanticPipeline.declarations(units);
+                SemanticPipeline.remaining(units);
+                diagnostics.collect(units);
+            }
+            if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
+            return new Model(module, List.copyOf(units), diagnostics.sorted());
+        } catch (BootstrapException e) { throw e; }
+        catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
+    }
+
+    private static String read(Resources resources, String name) throws IOException {
+        try (var input = resources.open(ROOT + name)) {
+            if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input.readAllBytes())).toString();
+        } catch (IOException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
+    }
+
+    static Package newPackage(Module module, String name) {
+        var pkg = new Package();
+        pkg.setName(name.isEmpty() ? List.of() : List.of(name.split("\\.")));
+        pkg.setModule(module);
+        pkg.setShared(true);
+        module.getPackages().add(pkg);
+        return pkg;
+    }
+
+    static void bind(CheckedUnit checked, Package pkg) {
+        String name = checked.sourceName();
+        var unit = new Unit();
+        unit.setFilename(name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1));
+        unit.setFullPath(name);
+        unit.setRelativePath(name);
+        unit.setPackage(pkg);
+        unit.setSupportedBackends(Backends.ANY);
+        pkg.addUnit(unit);
+        checked.compilationUnit().setUnit(unit);
+    }
+}
