@@ -14,7 +14,8 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 /** Internal compiler bridge: physical facts only, never a reusable semantic graph. */
 public final class PreparedJavaDependencies {
     record Entry(String binaryName, String origin, String fingerprint, Map<String, Integer> methods,
-                 Map<String, Integer> fields, List<String> accessibleNestedTypes) {}
+                 Map<String, Integer> fields, List<String> accessibleNestedTypes,
+                 boolean annotated, Set<String> annotatedMethods) {}
     private final List<Path> roots;
     final Map<String, Entry> entries;
     private final Set<String> packages;
@@ -139,10 +140,27 @@ public final class PreparedJavaDependencies {
                 for (var nested : a.classes()) if ((nested.flagsMask() & (1 | 4)) != 0
                         && nested.outerClass().map(c -> c.asInternalName().equals(internal)).orElse(false))
                     nestedTypes.add(nested.innerClass().asInternalName().replace('/', '.'));
+            boolean annotated = annotated(model.attributes());
+            var annotatedMethods = new TreeSet<String>();
+            for (var method : model.methods()) if (annotated(method.attributes()))
+                annotatedMethods.add(method.methodName().stringValue() + method.methodType().stringValue());
             String fingerprint = hash(bytes);
-            var previous = entries.putIfAbsent(name, new Entry(name, origin, fingerprint, Map.copyOf(methods), Map.copyOf(fields), List.copyOf(nestedTypes)));
+            var previous = entries.putIfAbsent(name, new Entry(name, origin, fingerprint, Map.copyOf(methods), Map.copyOf(fields), List.copyOf(nestedTypes), annotated, Set.copyOf(annotatedMethods)));
             if (previous != null) throw error(origin, "Duplicate binary name " + name + " in " + previous.origin() + " and " + origin);
         } catch (IllegalArgumentException | IndexOutOfBoundsException e) { throw error(origin, "Invalid classfile: " + e); }
+    }
+    // Raw presence only: annotation implementation classes are never resolved or loaded.
+    // Code attributes/private implementation annotations are deliberately outside this gate.
+    private static boolean annotated(List<Attribute<?>> attributes) {
+        for (var a : attributes) {
+            if (a instanceof RuntimeVisibleAnnotationsAttribute v && !v.annotations().isEmpty()) return true;
+            if (a instanceof RuntimeInvisibleAnnotationsAttribute v && !v.annotations().isEmpty()) return true;
+            if (a instanceof RuntimeVisibleTypeAnnotationsAttribute v && !v.annotations().isEmpty()) return true;
+            if (a instanceof RuntimeInvisibleTypeAnnotationsAttribute v && !v.annotations().isEmpty()) return true;
+            if (a instanceof RuntimeVisibleParameterAnnotationsAttribute v && v.parameterAnnotations().stream().anyMatch(l -> !l.isEmpty())) return true;
+            if (a instanceof RuntimeInvisibleParameterAnnotationsAttribute v && v.parameterAnnotations().stream().anyMatch(l -> !l.isEmpty())) return true;
+        }
+        return false;
     }
     private static String hash(byte[] bytes) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }

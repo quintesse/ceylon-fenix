@@ -2,7 +2,7 @@
 
 Ceylon Fenix is a revival project: make Ceylon practical to use, build, and maintain with modern toolchains. It preserves the language and reuses proven compiler code while removing dependence on obsolete infrastructure: custom archives, automatic module repositories, JBoss Modules, and the forked Java compiler. The direction is ordinary JARs and Java classpath/module-path inputs, with Maven, Gradle, or the caller assembling dependencies.
 
-The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
+The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 5 adds Java String parameters and void results, with production validation passed and independent review pending (PLAN 5.3). Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
 
 The frontend provides syntax parsing and semantic checking of explicit sources and the bounded Java dependencies described below. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
 
@@ -145,7 +145,7 @@ The acceptance suite combines source-launch integration with compiled command/he
 
 `typecheck.java` and `compile.java` accept repeatable `--java-dependency <jar-or-class-directory>`. Each option supplies one local root. The compiler launch classpath still contains only its five JARs; dependencies must be supplied separately again when running the application. `parse.java` stays syntax-only and has no dependency option.
 
-The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods returning/accepting exact `long` or `boolean`. Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](specs/004-java-interop.md) for the exact naming and admission rules.
+The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods accepting exact `long`, `boolean` or `java.lang.String`, and returning exact `long`, `boolean` or `void` (spec 005). Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](specs/004-java-interop.md) for the exact naming and admission rules.
 
 For the ordinary javac-built `demo.Numbers` fixture, from the project root (choose fresh output directories on reruns):
 
@@ -169,7 +169,7 @@ Both application launches print `42`. Dependencies are not copied into applicati
 
 Compilation reserves the exact binary name `org.eclipse.ceylon.fenix.generated.Program`. A dependency defining it, even as an unimported helper, fails with a structured dependency-input diagnostic and exit 2 before emission/publication. Other supported classes in that package remain usable. Generated local/parameter/function names use `$bN` to avoid shadowing admitted Java package names.
 
-The API adds `CeylonTypechecker.check(sources, JavaDependencyInputs)` (throws IOException), `TypecheckResult.javaBindings()`, and a three-argument `JvmCompileOptions(entry, output, dependencies)`. Existing overloads/constructors retain empty-dependency behavior. Bindings use declaration identity and immutable physical targets, with fresh Java and language models per invocation. Java Object maps to the genuine Ceylon Basic; exact long/boolean use Integer/Boolean with no boxed conversion.
+The API adds `CeylonTypechecker.check(sources, JavaDependencyInputs)` (throws IOException), `TypecheckResult.javaBindings()`, and a three-argument `JvmCompileOptions(entry, output, dependencies)`. Existing overloads/constructors retain empty-dependency behavior. Bindings use declaration identity and immutable physical targets, with fresh Java and language models per invocation. Java Object maps to the genuine Ceylon Basic; exact long/boolean use Integer/Boolean with no boxed conversion. String formals use the real optional bootstrap String type with its Java carrier; void uses Anything plus declared-void.
 
 Inputs are canonicalized and fully indexed before analysis. Duplicate/overlapping roots, duplicate binaries, exact source/binary package collisions, malformed/unsupported classfiles, reserved platform/bootstrap packages, manifest Class-Path, multi-release layouts, module descriptors and recognizable Ceylon metadata fail as input errors (exit 2). Unsupported owners/uses and missing signature references are source-located errors (exit 1). Internal failures remain exit 3; no failed compilation publishes an application. No JDK declarations become visible to user Ceylon code. Both javac tasks use release 25, explicit classpath and empty source/module/processor paths, with processors disabled. No source discovery, repository lookup, download, dependency classloading or loading-time initialization occurs.
 
@@ -185,3 +185,29 @@ The first script performs the full clean offline regression. The second stages i
 Initial Milestone 4 implementation validation (2026-10-31): **155 tests passed** (93 frontend, 33 JVM, 29 CLI), zero failures/errors/skips, after clean offline regeneration. The production interop runner passed **37 processes** from copied distributions; both dependency formats and the Numbers-only commands above print `42`. Exact commands, earlier unsuccessful validation attempts, evidence paths and review status are recorded in PLAN section 4.3 and the spec 004 implementation record. No additional legacy source was copied; IMPORTS is unchanged.
 
 The Milestone 4 review corrections now pass **160 tests** (zero failures/errors/skips) and **59 copied-distribution production acceptance processes**. Generated bindings avoid Java package shadowing, and compilation rejects the exact generated Program binary from all explicit dependency entries, including hidden helpers. The original 155-test evidence above remains historical. See PLAN section 4.4 and the spec 004 review-fix record for exact commands and evidence; subsequent corrections and independent review closure are recorded in PLAN sections 4.5–4.7 (168 tests and 115 acceptance processes passed).
+
+## Java text arguments and effects
+
+[Milestone 5](specs/005-java-text-effects.md) extends the explicit utility boundary with String parameters and void results. Non-null scalar Strings pass directly to Java, including literals, templates, source-function results and locals. Java long/boolean results may still be discarded. Void calls execute in statements and declared-void expression bodies; they cannot supply executable values. String results remain excluded, including unused methods on an imported owner.
+
+Unannotated Java String parameters are modeled as `String?`, preserving the real frontend semantics. `typecheck.java` can accept null/optional actuals; `compile.java` rejects their execution. For owners with String parameters, raw annotations on the owner/package and on String-bearing methods, parameters or type uses are unsupported, even when annotation classes are absent. Primitive-only annotation behavior is unchanged. Constructors, instance methods, fields, callable values, JDK imports, nullable execution and all other spec 004 exclusions remain.
+
+A caller-supplied façade can write computed text. From the project root with the JDK selected as above (use a fresh application output directory on reruns):
+
+```powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+$trial = 'build/java-text-example'
+New-Item -ItemType Directory -Force "$trial/dependency" | Out-Null
+& "$env:JAVA_HOME/bin/javac.exe" --release 25 -proc:none -d "$trial/dependency" examples/java-text/demo/Reports.java
+& "$env:JAVA_HOME/bin/jar.exe" --create --file "$trial/reports.jar" -C "$trial/dependency" .
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/reports.jar" examples/java-text/report.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/reports.jar" --out "$trial/app" --entry run examples/java-text/report.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/app/classes;$trial/reports.jar" org.eclipse.ceylon.fenix.generated.Program
+Get-Content "$trial/report.txt"
+```
+
+Only the separate application launch writes `build/java-text-example/report.txt`, containing exact UTF-8 `total: 42` without a trailing newline. The façade owns I/O and exceptions. Dependencies remain separate runtime inputs; argument evaluation is once in source order, short circuiting is preserved, and JVM exceptions propagate without compiler wrapping.
+
+The physical `JavaStaticTarget` record now uses `JavaParameterKind { LONG, BOOLEAN, STRING }` and `JavaResultKind { LONG, BOOLEAN, VOID }`, with descriptor agreement checked at construction. Rebuild Java clients of this record; the high-level checker/compiler overloads, options and CLI syntax are unchanged.
+
+Production validation passed **178 tests** with zero failures/errors/skips and **190 copied-distribution acceptance processes** on Windows/JDK 25. Independent review passed with the same counts plus 11 supplementary review processes; Milestone 5 is closed (PLAN section 5.4). Reproduce with `scripts/verify-jvm.ps1` followed by `scripts/verify-java-interop.ps1`, using `-JdkHome $env:JAVA_HOME`. The latter uses a copied five-JAR distribution and both dependency formats. No additional legacy sources were copied; IMPORTS is unchanged. Windows/JDK 25 is the exercised platform; broader Java interop, reusable ABI and OS-enforced network isolation remain outside the verified scope.

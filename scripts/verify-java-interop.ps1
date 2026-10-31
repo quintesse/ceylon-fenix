@@ -248,6 +248,130 @@ foreach ($case in @('direct','hidden')) {
 }
 if (Get-ChildItem -LiteralPath $evidence -Directory -Filter '.fenix-staging-*') { throw 'Unexpected collision staging output' }
 Move-Item -LiteralPath $collisionJar -Destination "$evidence/released-collision.jar"
+# Milestone 5 text/effect acceptance uses only copied production launchers.
+$textSources = (New-Item -ItemType Directory -Path "$evidence/text-sources").FullName
+$textRoot = (New-Item -ItemType Directory -Path "$evidence/text-classes").FullName
+@'
+package demo;
+public final class Reports {
+    private static long count;
+    public static void store(String path,String text){
+        try {java.nio.file.Files.writeString(java.nio.file.Path.of(path),text);}
+        catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+    }
+    public static long size(String text){return text.length();}
+    public static boolean same(String a,String b){return a.equals(b);}
+    public static long next(){return ++count;}
+    public static boolean tick(String label){System.out.println(label);return true;}
+    public static void mixed(String text,long n,boolean b){System.out.println(text+":"+n+":"+b);}
+    public static long boom(){throw new IllegalArgumentException("ARGUMENT");}
+    public static void fail(){throw new IllegalStateException("VOID BODY");}
+    public static void done(){System.out.println("done");}
+}
+'@ | Set-Content -Encoding utf8 "$textSources/Reports.java"
+$null = Invoke-Tool javac @('--release','25','-proc:none','-d',$textRoot,"$textSources/Reports.java") 'text-javac'
+$textJar = "$evidence/text.jar"
+$null = Invoke-Tool jar @('--create','--file',$textJar,'-C',$textRoot,'.') 'text-jar'
+foreach ($format in @('directory','jar')) {
+    $root = if ($format -eq 'directory') { $textRoot } else { $textJar }
+    $source = "$evidence/text-$format.ceylon"
+    $report = "$evidence/text-$format.txt"
+    $reportLiteral = $report.Replace('\','\\')
+    @'
+import demo { R=Reports }
+String text()=>"total: ``6*7``";
+void finish()=>R.done();
+shared void run(){
+    R.store("REPORT",text());
+    R.mixed("order: ``R.next()``",R.next(),false && R.tick("SKIPPED"));
+    print(true || R.tick("SKIPPED")); print(R.next());
+    print(R.same("😀e\{#0301}","😀e\{#0301}")); R.size("discard"); finish();
+}
+'@.Replace('REPORT',$reportLiteral) | Set-Content -Encoding utf8 $source
+    $app = "$evidence/text-$format-app"
+    $inputs = @('--java-dependency',$root,'--java-dependency',$processorJar)
+    $null = Invoke-Tool java (@('-cp',$compilerCp,$typecheck) + $inputs + @($source)) "text-$format-check"
+    $null = Invoke-Tool java (@('-cp',$compilerCp,$compile) + $inputs + @('--out',$app,'--entry','run',$source)) "text-$format-compile"
+    if (Test-Path -LiteralPath $report) { throw 'Compilation executed report effect' }
+    $run = Invoke-Tool java @('-cp',"$app/classes;$root",'org.eclipse.ceylon.fenix.generated.Program') "text-$format-run"
+    if ($run.Out -ne "order: 1:2:false`ntrue`n3`ntrue`ndone") { throw "Text/order mismatch: $($run.Out)" }
+    if ([Convert]::ToHexString([IO.File]::ReadAllBytes($report)) -ne '746F74616C3A203432') { throw 'Wrong UTF-8 report bytes' }
+    if (Test-Path -LiteralPath "$app/classes/demo") { throw 'Bundled text dependency' }
+    $bytecode = Invoke-Tool javap @('-c','-p','-classpath',"$app/classes",'org.eclipse.ceylon.fenix.generated.Program') "text-$format-javap"
+    if ($bytecode.Out -notmatch 'demo/Reports.store:\(Ljava/lang/String;Ljava/lang/String;\)V') { throw 'Wrong String/void descriptor' }
+    $missing = Invoke-Tool java @('-cp',"$app/classes",'org.eclipse.ceylon.fenix.generated.Program') "text-$format-missing-runtime" 1
+    if ($missing.Err -notmatch 'NoClassDefFoundError: demo/Reports') { throw 'Missing text runtime not demonstrated' }
+    $cases = [ordered]@{
+        null='R.store(null,"x");'
+        optional='String? s="x"; R.store(s,"x");'
+        value='value x=R.done();'
+        print='print(R.done());'
+        operand='value x=R.done()+1;'
+        argument='R.mixed("x",R.done(),true);'
+        condition='if(R.done()){}'
+        wrong='R.size(1);'
+        arity='R.size();'
+        named='R.size {arg0="x";};'
+        callable='value f=R.store;'
+        construct='value r=R();'
+    }
+    foreach ($case in $cases.Keys) {
+        $badSource = "$evidence/text-$format-$case.ceylon"
+        ('import demo {R=Reports} shared void run(){' + $cases[$case] + '}') | Set-Content -Encoding utf8 $badSource
+        if ($case -in @('null','optional','value')) {
+            $null = Invoke-Tool java (@('-cp',$compilerCp,$typecheck) + $inputs + @($badSource)) "text-$format-$case-check"
+        }
+        $badApp = "$evidence/text-$format-$case-app"
+        $failure = Invoke-Tool java (@('-cp',$compilerCp,$compile) + $inputs + @('--out',$badApp,'--entry','run',$badSource)) "text-$format-$case-compile" 1
+        if ($failure.Err -notmatch ':1:\d+: error:' -or $failure.Out -ne '') { throw 'Expected located source failure' }
+        if (Test-Path -LiteralPath $badApp) { throw 'Text failure published output' }
+    }
+    foreach ($case in @('body','argument')) {
+        $throwSource = "$evidence/text-$format-throw-$case.ceylon"
+        $body = if ($case -eq 'body') {'R.fail(); R.done();'} else {'R.mixed("first",R.boom(),R.tick("LATER")); R.done();'}
+        ('import demo {R=Reports} shared void run(){' + $body + '}') | Set-Content -Encoding utf8 $throwSource
+        $throwApp = "$evidence/text-$format-throw-$case-app"
+        $null = Invoke-Tool java (@('-cp',$compilerCp,$compile) + $inputs + @('--out',$throwApp,'--entry','run',$throwSource)) "text-$format-throw-$case-compile"
+        $failure = Invoke-Tool java @('-cp',"$throwApp/classes;$root",'org.eclipse.ceylon.fenix.generated.Program') "text-$format-throw-$case-runtime" 1
+        $expected = if ($case -eq 'body') {'IllegalStateException: VOID BODY'} else {'IllegalArgumentException: ARGUMENT'}
+        if ($failure.Out -ne '' -or !$failure.Err.Contains($expected)) { throw 'Runtime failure/order changed' }
+    }
+}
+if (Get-ChildItem -LiteralPath $evidence -Directory -Filter '.fenix-staging-*') { throw 'Unexpected text failure staging' }
+Move-Item -LiteralPath $textJar -Destination "$evidence/released-text.jar"
+# Raw annotation presence remains a source surface failure even without annotation classes.
+$annotationRoot = (New-Item -ItemType Directory -Path "$evidence/annotation-classes").FullName
+@'
+package mark;
+import java.lang.annotation.*;
+@Retention(RetentionPolicy.CLASS)
+@Target({ElementType.TYPE,ElementType.METHOD,ElementType.PARAMETER,ElementType.TYPE_USE})
+public @interface Mark {}
+'@ | Set-Content -Encoding utf8 "$textSources/Mark.java"
+$null = Invoke-Tool javac @('--release','25','-proc:none','-d',$annotationRoot,"$textSources/Mark.java") 'annotation-javac'
+foreach ($case in @('owner','method','parameter','result')) {
+    $body = switch ($case) {
+        owner {'@mark.Mark public final class Annotated {public static void write(String s){} }'}
+        method {'public final class Annotated {@mark.Mark public static void write(String s){} }'}
+        parameter {'public final class Annotated {public static void write(@mark.Mark String s){} }'}
+        result {'public final class Annotated {@mark.Mark public static String write(String s){return s;} }'}
+    }
+    ('package demo; ' + $body) | Set-Content -Encoding utf8 "$textSources/Annotated.java"
+    $annotatedRoot = (New-Item -ItemType Directory -Path "$evidence/annotated-$case").FullName
+    $null = Invoke-Tool javac @('--release','25','-proc:none','-cp',$annotationRoot,'-d',$annotatedRoot,"$textSources/Annotated.java") "annotated-$case-javac"
+    $annotatedJar = "$evidence/annotated-$case.jar"
+    $null = Invoke-Tool jar @('--create','--file',$annotatedJar,'-C',$annotatedRoot,'.') "annotated-$case-jar"
+    $source = "$evidence/annotated-$case.ceylon"
+    'import demo {Annotated} shared void run(){}' | Set-Content -Encoding utf8 $source
+    foreach ($format in @('directory','jar')) {
+        $root = if ($format -eq 'directory') { $annotatedRoot } else { $annotatedJar }
+        $null = Invoke-Tool java @('-cp',$compilerCp,$typecheck,'--java-dependency',$root,$source) "annotated-$case-$format-check" 1
+        $app = "$evidence/annotated-$case-$format-app"
+        $failure = Invoke-Tool java @('-cp',$compilerCp,$compile,'--java-dependency',$root,'--out',$app,'--entry','run',$source) "annotated-$case-$format-compile" 1
+        if ($failure.Out -ne '' -or $failure.Err -notmatch ':1:\d+: error:' -or (Test-Path -LiteralPath $app)) { throw 'Annotated surface failure classification/publication changed' }
+    }
+    Move-Item -LiteralPath $annotatedJar -Destination "$evidence/released-annotated-$case.jar"
+}
 # Successful/failed readers and javac must have closed every JAR handle.
 Move-Item -LiteralPath $jar -Destination "$evidence/released-numbers.jar"
 Move-Item -LiteralPath $processorJar -Destination "$evidence/released-processor.jar"

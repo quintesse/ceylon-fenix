@@ -62,8 +62,22 @@ public final class JavaInterop {
     private static void initialize(Declaration d, String name, Scope container, Unit unit) {
         d.setName(name); d.setContainer(container); d.setScope(container); d.setUnit(unit);
     }
-    private static Type primitive(Unit unit, JavaPrimitive primitive) {
-        return primitive == JavaPrimitive.LONG ? unit.getIntegerType() : unit.getBooleanType();
+    private static Type parameterType(Unit unit, JavaParameterKind kind) {
+        return switch (kind) {
+            case LONG -> unit.getIntegerType(); case BOOLEAN -> unit.getBooleanType();
+            case STRING -> {
+                // getOptionalType builds an invocation-owned union. Never mutate a cached type.
+                var type = unit.getOptionalType(unit.getStringType());
+                type.setUnderlyingType("java.lang.String");
+                yield type;
+            }
+        };
+    }
+    private static Type resultType(Unit unit, JavaResultKind kind) {
+        return switch (kind) {
+            case LONG -> unit.getIntegerType(); case BOOLEAN -> unit.getBooleanType();
+            case VOID -> unit.getAnythingType();
+        };
     }
     public JavaBindings attach(List<CheckedUnit> units) {
         if (!diagnostics.isEmpty()) throw new IllegalStateException("Cannot attach rejected Java owners");
@@ -89,13 +103,14 @@ public final class JavaInterop {
             for (var target : fact.methods()) {
                 var method = new JavaFunction(); initialize(method, target.methodName(), cls, unit);
                 method.setShared(true); method.setStatic(true); method.setUnboxed(true); method.setRefinedDeclaration(method);
-                method.setType(primitive(unit, target.result()));
+                method.setType(resultType(unit, target.result()));
+                method.setDeclaredVoid(target.result() == JavaResultKind.VOID);
                 var params = new ParameterList(); params.setFirst(true); params.setNamedParametersSupported(false); method.addParameterList(params);
                 int index = 0;
                 for (var kind : target.parameters()) {
                     String parameterName = "arg" + index++;
                     var value = new JavaParameter(); initialize(value, parameterName, method, unit);
-                    value.setType(primitive(unit, kind)); value.setUnboxed(true);
+                    value.setType(parameterType(unit, kind)); value.setUnboxed(true);
                     var parameter = new Parameter(); parameter.setName(parameterName); parameter.setDeclaration(method);
                     parameter.setModel(value); value.setInitializerParameter(parameter);
                     method.addMember(value); params.getParameters().add(parameter); ModelUtil.setVisibleScope(value);

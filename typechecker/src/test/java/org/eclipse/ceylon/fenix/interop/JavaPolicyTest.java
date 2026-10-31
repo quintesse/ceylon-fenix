@@ -22,7 +22,10 @@ class JavaPolicyTest {
             "public final class Owner {public static byte answer(){return 1;}}", "public final class Owner {public static char answer(){return 'a';}}",
             "public final class Owner {public static float answer(){return 1;}}", "public final class Owner {public static double answer(){return 1;}}",
             "public final class Owner {public static Boolean answer(){return true;}}", "public final class Owner {public static long answer(Boolean n){return 1;}}",
-            "public final class Owner {public static void answer(){}}", "public final class Owner {public static String answer(){return null;}}",
+            "public final class Owner {public static String answer(){return null;}}",
+            "public final class Owner {public static long answer(Object s){return 1;}}",
+            "public final class Owner {public static long answer(CharSequence s){return 1;}}",
+            "public final class Owner {public static long answer(String[] s){return 1;}}",
             "public final class Owner {public static Long answer(){return null;}}", "public final class Owner {public static long answer(int n){return n;}}",
             "public final class Owner {public static long answer(long[] n){return 1;}}", "public final class Owner {public static long answer(long... n){return 1;}}",
             "public final class Owner {public static long answer() throws Exception{return 1;}}", "public final class Owner {public static <T> long answer(){return 1;}}",
@@ -66,5 +69,57 @@ class JavaPolicyTest {
             Files.createDirectories(path.resolve(pkg.replace('.', '/'))); Files.write(path.resolve(pkg.replace('.', '/') + "/Owner.class"), bytes);
             assertThrows(DependencyInputException.class, () -> PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(path)), List.of()));
         }
+    }
+
+    @Test void rawAnnotationsOnReferenceSurfaceAndPrimitiveControls() throws Exception {
+        int index=0;
+        for (String retention : List.of("RUNTIME", "CLASS")) {
+            var annotationRoot = temp.resolve("annotations"+index);
+            JavaInputsTest.compile(annotationRoot, "mark.Mark", "package mark; import java.lang.annotation.*; @Retention(RetentionPolicy."+retention+") @Target({ElementType.TYPE,ElementType.METHOD,ElementType.PARAMETER,ElementType.PACKAGE}) public @interface Mark {}");
+            JavaInputsTest.compile(annotationRoot, "mark.Use", "package mark; import java.lang.annotation.*; @Retention(RetentionPolicy."+retention+") @Target(ElementType.TYPE_USE) public @interface Use {}");
+            for (String body : List.of(
+                    "@mark.Mark public final class Owner { public static void write(String s){} }",
+                    "public final class Owner { @mark.Mark public static void write(String s){} }",
+                    "public final class Owner { public static void write(@mark.Mark String s){} }",
+                    "public final class Owner { public static void write(@mark.Use String s){} }",
+                    "public final class Owner { public static void write(String s,@mark.Mark long n){} }")) {
+                var root=temp.resolve("annotated"+index++);
+                JavaInputsTest.compile(root, "policy.Owner", "package policy; "+body, annotationRoot);
+                assertReferenceRejectedBothFormats(root, "annotations on String-bearing");
+            }
+            var root=temp.resolve("package"+index++);
+            JavaInputsTest.compile(root,"policy.Owner","package policy; public final class Owner {public static void write(String s){} }");
+            JavaInputsTest.compile(root,"policy.package-info","@mark.Mark package policy;",annotationRoot);
+            assertReferenceRejectedBothFormats(root,"annotations on String-bearing");
+            // Annotation classes are intentionally absent from every checked root.
+            var primitive=temp.resolve("primitive"+index++);
+            JavaInputsTest.compile(primitive,"policy.Owner","package policy; @mark.Mark public final class Owner {@mark.Mark public static long answer(@mark.Mark long n){return n;} }",annotationRoot);
+            var control=CeylonTypechecker.check(List.of(new SourceUnit("control.ceylon","","import policy {Owner} shared void run(){print(Owner.answer(1));}")),new JavaDependencyInputs(List.of(primitive)));
+            assertTrue(control.successful(),control.diagnostics().toString());
+            var privateRoot=temp.resolve("private"+index++);
+            JavaInputsTest.compile(privateRoot,"policy.Owner","package policy; public final class Owner {@mark.Mark private static void hidden(String s){} @mark.Mark public static long answer(){return 1;} public static void write(String s){} }",annotationRoot);
+            var privateControl=CeylonTypechecker.check(List.of(new SourceUnit("control.ceylon","","import policy {Owner} shared void run(){Owner.write(\"x\");}")),new JavaDependencyInputs(List.of(privateRoot)));
+            assertTrue(privateControl.successful(),privateControl.diagnostics().toString());
+        }
+    }
+    @Test void lookalikeStringIsKnownUnsupportedAndMissingStringIsDependencyError() throws Exception {
+        var root=temp.resolve("lookalike");
+        JavaInputsTest.compile(root,"policy.String","package policy; public final class String {}");
+        JavaInputsTest.compile(root,"policy.Owner","package policy; public final class Owner {public static void write(String s){} }",root);
+        assertReferenceRejectedBothFormats(root,"unsupported method signature");
+        Files.delete(root.resolve("policy/String.class"));
+        var facts=JavaSymbolReader.read(PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)),List.of()),Set.of("policy.Owner"));
+        assertTrue(facts.get("policy.Owner").missing());
+        assertTrue(facts.get("policy.Owner").problem().contains("policy.String"));
+    }
+    private void assertReferenceRejectedBothFormats(Path root,String message) throws Exception {
+        var helper = new JavaInputsTest(); helper.temp=temp;
+        Path archive = helper.jar(root, root.getFileName()+".jar");
+        for (var input : List.of(root,archive)) {
+            var result=CeylonTypechecker.check(List.of(new SourceUnit("annotation.ceylon","","import policy {Owner} shared void run(){}")),new JavaDependencyInputs(List.of(input)));
+            assertFalse(result.successful()); assertFalse(result.analysisCompleted());
+            assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED && d.line()==1 && d.column()>0 && d.message().contains(message)),result.diagnostics().toString());
+        }
+        Files.move(archive,archive.resolveSibling("released-"+archive.getFileName()));
     }
 }

@@ -308,4 +308,118 @@ class JavaInteropCompilerTest {
             assertTrue(Files.readString(generated).contains("new java.lang.StringBuilder()"));
         }
     }
+
+    Path textFixture() throws Exception {
+        var root=temp.resolve("text-dependency");
+        javac(root,"demo.Text","""
+            package demo;
+            public final class Text {
+                private static long counter;
+                public static void store(String path,String text){
+                    try {java.nio.file.Files.writeString(java.nio.file.Path.of(path),text);}
+                    catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+                }
+                public static long size(String text){return text.length();}
+                public static boolean same(String a,String b){return a.equals(b);}
+                public static long next(){return ++counter;}
+                public static void mixed(String s,long n,boolean b){System.out.println(s+":"+n+":"+b);}
+                public static void done(){System.out.println("done");}
+                public static void fail(){throw new IllegalStateException("VOID BODY");}
+                public static long boom(){throw new IllegalArgumentException("ARGUMENT");}
+            }
+            """);
+        return root;
+    }
+    @Test void textEffectsAndFidelityInBothFormats() throws Exception {
+        var root=textFixture();
+        String fidelity="\\\"\\\\u0041\\t\\r\\n\\{#01F600}e\\{#0301}";
+        String expected="\"\\u0041\t\r\n😀é";
+        for(var dependency:List.of(root,jar(root))) {
+            Path report=temp.resolve("report"+sequence+".txt").toAbsolutePath();
+            String source="""
+                import demo {T=Text}
+                import ceylon.language { Text=String }
+                Text text()=>"total: ``6*7``";
+                void finish()=>T.done();
+                shared void run(){
+                    String content=text();
+                    T.store("PATH",content);
+                    T.mixed("order: ``T.next()``",T.next(),false && T.same("x","x"));
+                    print(true || T.same("x","y")); print(T.next());
+                    print(T.same("FIDELITY","FIDELITY"));
+                    T.store("PATH2","FIDELITY");
+                    print(T.size("")); T.size("discard"); T.same("a","a"); finish();
+                }
+                """.replace("PATH2",report.toString().replace("\\","\\\\")+".fidelity")
+                   .replace("PATH",report.toString().replace("\\","\\\\")).replace("FIDELITY",fidelity);
+            var result=compile(source,dependency); var output=classes(result);
+            assertFalse(Files.exists(report));
+            var run=tool("java","-cp",output+File.pathSeparator+dependency,result.mainClass());
+            assertEquals(0,run.exit(),run.output()); assertEquals("order: 1:2:false\ntrue\n3\ntrue\n0\ndone\n",run.output());
+            assertEquals("total: 42",Files.readString(report));
+            assertArrayEquals(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),Files.readAllBytes(Path.of(report+".fidelity")));
+            assertFalse(Files.exists(output.resolve("demo")));
+            var bytecode=tool("javap","-c","-p","-classpath",output.toString(),result.mainClass());
+            assertTrue(bytecode.output().contains("demo/Text.store:(Ljava/lang/String;Ljava/lang/String;)V"),bytecode.output());
+            var missing=tool("java","-cp",output.toString(),result.mainClass());
+            assertNotEquals(0,missing.exit()); assertTrue(missing.output().contains("NoClassDefFoundError"));
+        }
+    }
+    @Test void nullableAndVoidValueUsesNeverReachJavac() throws Exception {
+        var root=textFixture();
+        for(String body:List.of("T.store(null,\"x\");", "String? s=\"x\"; T.store(s,\"x\");",
+                "value x=T.done();", "Anything x=T.done();", "print(T.done());", "T.mixed(\"x\",T.done(),true);",
+                "if(T.done()){}", "value x=T.done()+1;", "return T.done();")) {
+            String source="import demo {T=Text} shared void run(){"+body+"}";
+            var result=compile(source,root);
+            assertFalse(result.successful(),body); assertTrue(result.artifacts().isEmpty()); assertNull(result.mainClass());
+            assertTrue(result.diagnostics().stream().anyMatch(d->d.line()==1 && d.column()>0),result.diagnostics().toString());
+
+        }
+        assertNoStaging();
+    }
+    void assertNoStaging() throws Exception {
+        try(var files=Files.list(temp)) {
+            assertFalse(files.anyMatch(p->p.getFileName().toString().startsWith(".fenix-staging-")));
+        }
+    }
+    @Test void textOwnersAndSourceFunctionsRetainIdentityAcrossBatchAndRootOrder() throws Exception {
+        var one=temp.resolve("text-one"); var two=temp.resolve("text-two");
+        javac(one,"one.Text","package one; public final class Text {public static long size(String s){return s.length();}}");
+        javac(two,"two.Text","package two; public final class Text {public static long size(String s){return s.length()*10;}}");
+        var first=new SourceUnit("run.ceylon","","import one {A=Text} import two {B=Text} shared void run(){print(A.size(text())+B.size(text()));}");
+        var second=new SourceUnit("text.ceylon","","String text()=>\"42\";");
+        for(boolean reverse:List.of(false,true)) {
+            var result=CeylonJvmCompiler.compile(reverse?List.of(second,first):List.of(first,second),
+                    new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
+            var run=tool("java","-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
+            assertEquals(0,run.exit(),run.output()); assertEquals("22\n",run.output());
+        }
+    }
+    @Test void exceptionsAndThrowingArgumentsPreserveEffectOrder() throws Exception {
+        var root=textFixture();
+        for(var dependency:List.of(root,jar(root))) {
+            for(String body:List.of("T.fail(); T.done();", "T.mixed(\"first\",T.boom(),T.same(\"x\",\"x\")); T.done();")) {
+                var result=compile("import demo {T=Text} shared void run(){"+body+"}",dependency);
+                var run=tool("java","-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
+                assertEquals(1,run.exit(),run.output());
+                assertTrue(run.output().contains(body.startsWith("T.fail")?"IllegalStateException: VOID BODY":"IllegalArgumentException: ARGUMENT"),run.output());
+                assertFalse(run.output().contains("done\n")); assertFalse(run.output().contains("first:"));
+            }
+        }
+    }
+    @Test void textCallsSurviveAllGeneratedTypeAndPackageCaptures() throws Exception {
+        var root=textFixture();
+        for(String name:List.of("java","org","demo","String","AssertionError","StringBuilder"))
+            javac(root,"org.eclipse.ceylon.fenix.generated."+name,"package org.eclipse.ceylon.fenix.generated; public final class "+name+" {}");
+        javac(root,"demo","public final class demo {}");
+        javac(root,"alpha.demo","package alpha; public final class demo {}");
+        javac(root,"alpha.demo.Text","package alpha.demo; public final class Text {public static long size(java.lang.String s){return s.length();}}");
+        String source="import demo {T=Text} import alpha.demo {U=Text} String identity(String text)=>text; shared void run(){T.mixed(identity(\"42\"),U.size(\"42\"),true);}";
+        for(var dependency:List.of(root,jar(root))) {
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","user",source)), new JvmCompileOptions(new EntryPoint("user","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(List.of(dependency))));
+            var run=tool("java","-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
+            assertEquals(0,run.exit(),run.output()); assertEquals("42:2:true\n",run.output());
+        }
+    }
 }

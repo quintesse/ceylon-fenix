@@ -268,6 +268,7 @@ final class ScalarLowering {
     private Expr expr(Tree.Term t) {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (t instanceof Tree.InvocationExpression call) return call(call, false);
         Kind k = scalar(t.getTypeModel(), t);
         if (t instanceof Tree.NaturalLiteral n) return integer(n, false);
         if (t instanceof Tree.StringLiteral s) return string(s);
@@ -286,7 +287,6 @@ final class ScalarLowering {
             if (!bindings.containsKey(d) || functions.contains(d)) reject(t, "Only local scalar reads are supported");
             return make(k, "read", bind(d), List.of(), t);
         }
-        if (t instanceof Tree.InvocationExpression call) return call(call, false);
         if (t instanceof Tree.UnaryOperatorExpression u) {
             String op = t instanceof Tree.NegativeOp ? "-" : t instanceof Tree.PositiveOp ? "+" : t instanceof Tree.NotOp ? "!" : null;
             if (op == null) reject(t, "Unsupported unary operator");
@@ -318,7 +318,12 @@ final class ScalarLowering {
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
     }
-    private static Kind carrier(JavaPrimitive p) { return p == JavaPrimitive.LONG ? Kind.INTEGER : Kind.BOOLEAN; }
+    private static Kind carrier(JavaParameterKind p) {
+        return switch (p) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case STRING -> Kind.STRING; };
+    }
+    private static Kind carrier(JavaResultKind r) {
+        return switch (r) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case VOID -> Kind.VOID; };
+    }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var target = javaBindings.staticTarget(member.getDeclaration()).orElse(null);
@@ -338,8 +343,12 @@ final class ScalarLowering {
             if (target.parameters().size() != args.size()) throw new IllegalStateException("Invalid resolved Java arity");
             for (int i = 0; i < args.size(); i++) if (args.get(i).type() != carrier(target.parameters().get(i)))
                 throw new IllegalStateException("Invalid resolved Java parameter carrier");
-            Kind result = scalar(c.getTypeModel(), c);
-            if (result != carrier(target.result())) throw new IllegalStateException("Invalid resolved Java result carrier");
+            Kind result = carrier(target.result());
+            if (result == Kind.VOID && !statement) reject(c, "Void Java call cannot be used as a value");
+            var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
+            if (function.isDeclaredVoid() != (result == Kind.VOID)) throw new IllegalStateException("Invalid Java void model");
+            if (result != Kind.VOID && scalar(c.getTypeModel(), c) != result)
+                throw new IllegalStateException("Invalid resolved Java result type");
             return new Expr(result, "externalStaticCall", null, args, loc(c), target);
         }
         if (!(c.getPrimary() instanceof Tree.BaseMemberExpression)) reject(c, "Only direct top-level calls are supported");

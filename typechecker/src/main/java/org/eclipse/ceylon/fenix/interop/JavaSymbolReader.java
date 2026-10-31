@@ -100,7 +100,20 @@ final class JavaSymbolReader {
         String descriptor(ExecutableElement m) {
             return "(" + String.join("", m.getParameters().stream().map(p -> descriptor(p.asType())).toList()) + ")" + descriptor(m.getReturnType());
         }
-        JavaPrimitive primitive(TypeMirror t) { return t.getKind() == TypeKind.LONG ? JavaPrimitive.LONG : t.getKind() == TypeKind.BOOLEAN ? JavaPrimitive.BOOLEAN : null; }
+        JavaParameterKind parameter(TypeMirror t) {
+            if (t.getKind() == TypeKind.LONG) return JavaParameterKind.LONG;
+            if (t.getKind() == TypeKind.BOOLEAN) return JavaParameterKind.BOOLEAN;
+            var string = elements.getTypeElement("java.lang.String");
+            if (!elements.getModuleOf(string).getQualifiedName().contentEquals("java.base"))
+                throw new IllegalStateException("Invalid platform String");
+            return types.isSameType(t, string.asType()) ? JavaParameterKind.STRING : null;
+        }
+        JavaResultKind result(TypeMirror t) {
+            return switch (t.getKind()) {
+                case LONG -> JavaResultKind.LONG; case BOOLEAN -> JavaResultKind.BOOLEAN;
+                case VOID -> JavaResultKind.VOID; default -> null;
+            };
+        }
         TypeElement indexedOwner(String name) {
             // Imports request indexed top-level binaries, not Java source qualified-name
             // resolution: a legal unimported helper 'alpha.demo' must not hide package
@@ -157,14 +170,20 @@ final class JavaSymbolReader {
                     return unsupported(name, entry, "unsupported accessible member " + memberName + (member instanceof VariableElement v ? ":" + descriptor(v.asType()) : ""));
                 String desc = descriptor(m); String label = name + "." + memberName + desc;
                 if (!seen.add(memberName)) return unsupported(name, entry, "unsupported overload " + label);
-                var params = m.getParameters().stream().map(p -> primitive(p.asType())).toList();
+                var params = m.getParameters().stream().map(p -> parameter(p.asType())).toList();
                 Integer flags = entry.methods().get(memberName + desc);
                 if (!methodName(memberName) || !m.getModifiers().containsAll(Set.of(Modifier.PUBLIC, Modifier.STATIC))
                         || m.getModifiers().contains(Modifier.NATIVE) || !m.getTypeParameters().isEmpty() || m.isVarArgs()
-                        || !m.getThrownTypes().isEmpty() || primitive(m.getReturnType()) == null || params.contains(null)
+                        || !m.getThrownTypes().isEmpty() || result(m.getReturnType()) == null || params.contains(null)
                         || flags == null || (flags & (0x1000 | 0x0040)) != 0)
                     return unsupported(name, entry, "unsupported method signature/name/flags " + label);
-                methods.add(new JavaStaticTarget(name, memberName, desc, params, primitive(m.getReturnType())));
+                if (params.contains(JavaParameterKind.STRING)) {
+                    var packageInfo = inputs.entries.get(PreparedJavaDependencies.packageName(name) + ".package-info");
+                    if (entry.annotated() || (packageInfo != null && packageInfo.annotated())
+                            || entry.annotatedMethods().contains(memberName + desc))
+                        return unsupported(name, entry, "annotations on String-bearing Java surface are unsupported: " + label);
+                }
+                methods.add(new JavaStaticTarget(name, memberName, desc, params, result(m.getReturnType())));
             }
             // javac may hide synthetic/bridge members: they still belong to the physical surface.
             for (var m : new TreeMap<>(entry.methods()).entrySet()) if ((m.getValue() & (1 | 4)) != 0

@@ -135,6 +135,8 @@ Build all immutable Java facts while the javac task/file manager is open; close 
 
 ## API and CLI
 
+The record/kind definitions below describe the closed Milestone 4 contract. Approved [spec 005](005-java-text-effects.md) extends the parameter/result kinds to String inputs and void results, replacing `JavaPrimitive` with separate exact kind enums; high-level API and CLI behavior remain.
+
 Keep `SourceUnit`, `CheckedUnit`, parser APIs, old checker call and existing two-argument compile options source-compatible. New value types live in `org.eclipse.ceylon.fenix.interop`:
 
 ```java

@@ -76,4 +76,40 @@ class JavaCheckingTest {
             assertFalse(result.successful());
         }
     }
+
+    @Test void optionalStringAndVoidAreRealFreshBootstrapModels() throws Exception {
+        var root = temp.resolve("text");
+        JavaInputsTest.compile(root, "demo.Text", "package demo; public final class Text { public static void write(String s){} public static long size(String s,long n,boolean b){return n;} public static void done(){} }");
+        var inputs = new JavaDependencyInputs(List.of(root));
+        String source = "import demo { T=Text } void forward(String? text)=>T.write(text); shared void run(){T.write(null); T.write(\"hello\"); T.done(); T.size(\"\",1,true);}";
+        var types = new ArrayList<Type>();
+        for (int i=0; i<2; i++) {
+            var result = check(inputs, source); assertTrue(result.successful(), result.diagnostics().toString());
+            result.units().getFirst().compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.QualifiedMemberExpression member) {
+                    var method = (Function)member.getDeclaration(); var unit = method.getUnit();
+                    var target = result.javaBindings().staticTarget(method).orElseThrow();
+                    assertTrue(method.isJava()); assertTrue(method.isStatic());
+                    assertEquals(target.result()==JavaResultKind.VOID, method.isDeclaredVoid());
+                    if (method.isDeclaredVoid()) assertSame(unit.getAnythingDeclaration(), method.getType().getDeclaration());
+                    if (method.getName().equals("write")) {
+                        var p = method.getFirstParameterList().getParameters().getFirst();
+                        var type = p.getModel().getType(); types.add(type);
+                        assertTrue(unit.isOptionalType(type));
+                        assertSame(unit.getStringDeclaration(), unit.getDefiniteType(type).getDeclaration());
+                        assertEquals("java.lang.String", type.getUnderlyingType());
+                        assertNull(unit.getStringType().getUnderlyingType());
+                        assertSame(method, p.getDeclaration()); assertSame(method, p.getModel().getContainer());
+                        assertEquals("(Ljava/lang/String;)V", target.descriptor());
+                    }
+                    super.visit(member);
+                }
+            }.setExceptionHandler((e,n)->{throw new AssertionError(e);}));
+        }
+        assertNotSame(types.getFirst(), types.getLast());
+        for (var body : List.of("T.write(1);", "T.write(true);", "T.write();", "T.missing();", "T.write {arg0=\"x\";}"))
+            assertFalse(check(inputs, "import demo {T=Text} shared void run(){"+body+"}").successful(), body);
+        assertThrows(IllegalArgumentException.class, () -> new JavaStaticTarget("demo.Text", "write", "(J)V", List.of(JavaParameterKind.STRING), JavaResultKind.VOID));
+        assertThrows(IllegalArgumentException.class, () -> new JavaStaticTarget("demo.Text", "write", "()Ljava/lang/String;", List.of(), JavaResultKind.VOID));
+    }
 }
