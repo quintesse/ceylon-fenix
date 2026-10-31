@@ -2,9 +2,9 @@
 
 Ceylon Fenix is a revival project: make Ceylon practical to use, build, and maintain with modern toolchains. It preserves the language and reuses proven compiler code while removing dependence on obsolete infrastructure: custom archives, automatic module repositories, JBoss Modules, and the forked Java compiler. The direction is ordinary JARs and Java classpath/module-path inputs, with Maven, Gradle, or the caller assembling dependencies.
 
-The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-only typechecking and bounded scalar JVM application generation work today. Binary dependency loading remains future work. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
+The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
 
-The frontend provides syntax parsing and source-only semantic checking. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
+The frontend provides syntax parsing and semantic checking of explicit sources and the bounded Java dependencies described below. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
 
 Install a local JDK 25 and set `JAVA_HOME` to its installation directory (and put its `bin` on `PATH`). Confirm `java -version` reports 25. No automatic JDK download is configured. The tested Windows installation is Temurin 25.0.4.1+1; no global environment changes are needed.
 
@@ -53,7 +53,7 @@ This forces test execution while allowing compilation/staging prerequisites to s
 
 The bounded performance follow-up measured this exact command at **142.2 s before (81 tests)** and **89.5 s after (84 tests)** on Windows/JDK 25, with all three test tasks executed and 17 prerequisites up to date in both runs. These are local observations; timings vary with scheduling, JIT and machine load.
 
-## Source-only typechecking
+## Typechecking
 
 Use the same `:cli:prepareParser` staging task and five-JAR classpath for both commands. The frontend JAR contains the exact 200-source language bootstrap and manifest. Each check validates that bundle through all semantic phases and constructs fresh invocation-owned models.
 
@@ -87,7 +87,7 @@ The checker accepts functions, calls, arithmetic, strings/interpolation, boolean
 
 The API is `CeylonTypechecker.check(List<SourceUnit>)` in `org.eclipse.ceylon.compiler.typechecker.semantic`. `SourceUnit(sourceName, packageName, source)` supplies an explicit label, package, and text, without filesystem lookup. A nonempty batch is required. Inputs and result lists are snapshotted; returned ASTs and models remain mutable and invocation-owned. The API parses fresh trees, so it never normalizes a caller's parser tree. `TypecheckResult.analysisCompleted()` distinguishes preflight rejection from completed analysis; `successful()` additionally requires no errors. Malformed source can retain null/recovered ASTs. Invalid API inputs throw `IllegalArgumentException`; damaged bootstrap resources throw `BootstrapException`, retaining source diagnostics. Unexpected Java visitor exceptions propagate as internal failures, and cache state is restored on exit.
 
-Only explicitly supplied source packages and the embedded `ceylon.language` module are visible. Putting Java or Ceylon JARs on the launcher's classpath does not make their declarations available. Binary metadata loading, external module graphs, runtime packaging, and code generation require separate designs. No `.car`, CMR, JBoss Modules, legacy installation, or user repository is used.
+Without dependency options, only explicitly supplied source packages and the embedded `ceylon.language` module are visible. Putting Java or Ceylon JARs on the launcher's classpath does not make their declarations available. Supported plain Java dependencies require the explicit option below. Ceylon binary metadata and named external module graphs remain separate designs. No `.car`, CMR, JBoss Modules, legacy installation, or user repository is used.
 
 Validation commands and observed results are recorded in [PLAN.md](PLAN.md), sections 2.4–2.5. Tests cover packaged bootstrap corruption, type models, batch ordering/isolation, semantic errors, and copied-distribution source launches, alongside every parser regression. Windows/JDK 25 is the exercised platform; offline execution and source/dependency inspection do not imply OS-enforced network isolation. Independent acceptance review remains a separate closure step.
 
@@ -117,17 +117,17 @@ CLI syntax:
 
 ```text
 compile.java --out <new-directory> --entry <function-or-package::function>
-             [--source-root <directory>] <file.ceylon>...
+             [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... <file.ceylon>...
 compile.java --help
 ```
 
-The entry must be a shared, top-level, declared-void function with one empty parameter list. `run` selects the default package; `demo::run` selects package `demo`. Entry names use logical, normalized declaration names. Input/source-root rules and strict UTF-8 reading are shared with `typecheck.java`; the compiler never searches for files or dependencies. Each option is accepted once. Exit codes are 0 for success/help, 1 for source/admission/entry/codegen errors, 2 for invalid invocation/input/output or I/O failure, and 3 for bootstrap/internal/backend failures. Diagnostics go to stderr; a successful compile prints the output path and exact main class on stdout. Applications are never executed during compilation.
+The entry must be a shared, top-level, declared-void function with one empty parameter list. `run` selects the default package; `demo::run` selects package `demo`. Entry names use logical, normalized declaration names. Input/source-root rules and strict UTF-8 reading are shared with `typecheck.java`; the compiler never searches for files or dependencies. `--out`, `--entry` and `--source-root` are accepted once; `--java-dependency` is repeatable. Exit codes are 0 for success/help, 1 for source/admission/entry/codegen errors, 2 for invalid invocation/input/output or I/O failure, and 3 for bootstrap/internal/backend failures. Diagnostics go to stderr; a successful compile prints the output path and exact main class on stdout. Applications are never executed during compilation.
 
 The public API is `CeylonJvmCompiler.compile(List<SourceUnit>, JvmCompileOptions)` under `org.eclipse.ceylon.fenix.jvm`, using `EntryPoint` and returning `JvmCompileResult`. Inputs and result lists are snapshotted; each invocation owns its frontend models. There is no concurrency guarantee. Invalid inputs throw IllegalArgumentException, I/O failures throw IOException, and unexpected compiler failures propagate as internal exceptions. Failed source results have no main class, artifacts or published output.
 
 Compilation validates the complete input batch and options before admission. Original-syntax admission collects lexer/parser/grammar diagnostics across every file, including mixed malformed/unsupported batches. An error at that boundary returns those diagnostics plus original-syntax admission errors without semantic analysis or language bootstrap; later semantic/typed-admission/entry diagnostics are unavailable in that case. Otherwise the checker parses fresh trees and supplies diagnostics once. The ordinary typechecker behavior is unchanged; no bootstrap ASTs or models are cached.
 
-Publication occurs only after successful javac compilation in a private sibling staging directory. Output contains `src/org/eclipse/ceylon/fenix/generated/Program.java`, `classes/`, and `source-map.tsv` (generated line, Ceylon source, line, column). javac uses release 25, empty application classpath/sourcepath/processor path, `-proc:none` and `-implicit:none`. Internal javac rejection retains diagnostics, source and mapping in a marked staging directory outside the requested output. Ordinary source failures publish nothing, and destination races cannot replace an existing output.
+Publication occurs only after successful javac compilation in a private sibling staging directory. Output contains `src/org/eclipse/ceylon/fenix/generated/Program.java`, `classes/`, and `source-map.tsv` (generated line, Ceylon source, line, column). javac uses release 25, the validated explicit Java dependency classpath (empty by default), empty sourcepath/module path/processor path, `-proc:none` and `-implicit:none`. Internal javac rejection retains diagnostics, source and mapping in a marked staging directory outside the requested output. Ordinary source failures publish nothing, and destination races cannot replace an existing output.
 
 Integer literals are checked exactly with BigInteger, including the immediate decimal negative minimum special case. Operations use Java long wraparound, truncating division and signed remainder. String equality uses value equality; ordinary concatenation and templates use readable Java `+` expressions with scalar operands in source order and preserved numeric grouping. Large constant text uses a StringBuilder fallback to avoid javac constant-pool/concat-recipe limits. Generated string literals keep printable text readable, including Unicode. Quotes, backslashes, controls, format/line-separator characters and unpaired surrogates are escaped while preserving their values, including literal backslash-u text. A single literal segment over **60000 modified-UTF-8 bytes** is explicitly rejected as a backend size limit; the large-concatenation fallback prevents oversized folded constants. Nonconstant Boolean barriers preserve Ceylon flow behavior across Java reachability checks; nonvoid functions have a defensive unreachable epilogue after frontend flow validation.
 
@@ -140,3 +140,48 @@ pwsh -NoProfile -File scripts/verify-jvm.ps1 -JdkHome 'C:\Users\tako\.jbang\cach
 Evidence stays under `build/acceptance-jvm`; generated applications stay under `build/`. Tests additionally use copied distributions, fresh homes, removed ambient Java option overrides, timeout-bounded execution, a hostile annotation processor, source and entry failures, output races and injected internal failures. See PLAN and spec 003 for observed counts/results. Windows/JDK 25 is the tested platform; OS-enforced network denial, other platforms, Ceylon runtime stack traces/debugger mappings, a permanent backend and reusable binary ABI remain unestablished. This produces closed scalar applications and makes no legacy binary-compatibility claim.
 
 The acceptance suite combines source-launch integration with compiled command/helper tests. Repetitive option, report ordering, partial-report and input-error matrices call the real `Command.run` APIs in-process with captured stdout/stderr and explicit fixture paths. Actual source launches remain for all three scripts, copied distributions, source-root mapping, success/error exit categories, reports, corrupt resources and processor isolation; compile/run/JAR execution remains isolated. All 47 exclusion fixtures retain full compilation/no-artifact assertions and now also compare early rejection with direct syntax-admission diagnostics. Literal escaping retains its direct emitter-to-javac round trip, alongside source-level execution regressions. No fixtures were removed or tests disabled. The follow-up adds three JVM tests (81 → 84 total); independent review of that follow-up is pending.
+
+## Explicit local Java utility calls
+
+`typecheck.java` and `compile.java` accept repeatable `--java-dependency <jar-or-class-directory>`. Each option supplies one local root. The compiler launch classpath still contains only its five JARs; dependencies must be supplied separately again when running the application. `parse.java` stays syntax-only and has no dependency option.
+
+The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods returning/accepting exact `long` or `boolean`. Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](specs/004-java-interop.md) for the exact naming and admission rules.
+
+For the ordinary javac-built `demo.Numbers` fixture, from the project root (choose fresh output directories on reruns):
+
+```powershell
+$env:JAVA_HOME = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
+& "$env:JAVA_HOME/bin/java.exe" -version
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+$trial = 'build/java-example'
+New-Item -ItemType Directory -Force "$trial/dependency" | Out-Null
+& "$env:JAVA_HOME/bin/javac.exe" --release 25 -proc:none -d "$trial/dependency" specs/experiments/004-java-interop/fixtures/demo/Numbers.java
+& "$env:JAVA_HOME/bin/jar.exe" --create --file "$trial/numbers.jar" -C "$trial/dependency" .
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/dependency" specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/dependency" --out "$trial/dir-app" --entry run specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/dir-app/classes;$trial/dependency" org.eclipse.ceylon.fenix.generated.Program
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/numbers.jar" specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/numbers.jar" --out "$trial/jar-app" --entry run specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/jar-app/classes;$trial/numbers.jar" org.eclipse.ceylon.fenix.generated.Program
+```
+
+Both application launches print `42`. Dependencies are not copied into application output. An application JAR can be packaged using ordinary `jar --create --file app.jar -C <app>/classes .`, then launched with `java -cp "app.jar;<dependency roots>" org.eclipse.ceylon.fenix.generated.Program`. Use `:` as the classpath separator on Unix. Omitting runtime roots produces the JVM's linkage error; private bytecode/resource dependencies are not a statically checked runtime closure.
+
+Compilation reserves the exact binary name `org.eclipse.ceylon.fenix.generated.Program`. A dependency defining it, even as an unimported helper, fails with a structured dependency-input diagnostic and exit 2 before emission/publication. Other supported classes in that package remain usable. Generated local/parameter/function names use `$bN` to avoid shadowing admitted Java package names.
+
+The API adds `CeylonTypechecker.check(sources, JavaDependencyInputs)` (throws IOException), `TypecheckResult.javaBindings()`, and a three-argument `JvmCompileOptions(entry, output, dependencies)`. Existing overloads/constructors retain empty-dependency behavior. Bindings use declaration identity and immutable physical targets, with fresh Java and language models per invocation. Java Object maps to the genuine Ceylon Basic; exact long/boolean use Integer/Boolean with no boxed conversion.
+
+Inputs are canonicalized and fully indexed before analysis. Duplicate/overlapping roots, duplicate binaries, exact source/binary package collisions, malformed/unsupported classfiles, reserved platform/bootstrap packages, manifest Class-Path, multi-release layouts, module descriptors and recognizable Ceylon metadata fail as input errors (exit 2). Unsupported owners/uses and missing signature references are source-located errors (exit 1). Internal failures remain exit 3; no failed compilation publishes an application. No JDK declarations become visible to user Ceylon code. Both javac tasks use release 25, explicit classpath and empty source/module/processor paths, with processors disabled. No source discovery, repository lookup, download, dependency classloading or loading-time initialization occurs.
+
+Reproduce production acceptance, including copied distributions, separate runtime linkage, Boolean/alias calls, hostile processors, hidden-source controls, manifest rejection and Windows locked/reparse inputs:
+
+```powershell
+pwsh -NoProfile -File scripts/verify-jvm.ps1 -JdkHome $env:JAVA_HOME
+pwsh -NoProfile -File scripts/verify-java-interop.ps1 -JdkHome $env:JAVA_HOME
+```
+
+The first script performs the full clean offline regression. The second stages incrementally and records production CLI probes under `build/acceptance-java-interop/`; it never invokes the experimental translator. Windows/JDK 25 is the validated platform. Other platforms, OS-enforced network denial, general Java/JDK interop, JPMS, named Ceylon modules and a reusable Ceylon binary ABI remain unestablished. Independent Milestone 4 review passed; see PLAN section 4.7. The publication fix has separately passed independent review; see PLAN section 3.13.
+
+Initial Milestone 4 implementation validation (2026-10-31): **155 tests passed** (93 frontend, 33 JVM, 29 CLI), zero failures/errors/skips, after clean offline regeneration. The production interop runner passed **37 processes** from copied distributions; both dependency formats and the Numbers-only commands above print `42`. Exact commands, earlier unsuccessful validation attempts, evidence paths and review status are recorded in PLAN section 4.3 and the spec 004 implementation record. No additional legacy source was copied; IMPORTS is unchanged.
+
+The Milestone 4 review corrections now pass **160 tests** (zero failures/errors/skips) and **59 copied-distribution production acceptance processes**. Generated bindings avoid Java package shadowing, and compilation rejects the exact generated Program binary from all explicit dependency entries, including hidden helpers. The original 155-test evidence above remains historical. See PLAN section 4.4 and the spec 004 review-fix record for exact commands and evidence; subsequent corrections and independent review closure are recorded in PLAN sections 4.5–4.7 (168 tests and 115 acceptance processes passed).

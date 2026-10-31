@@ -31,10 +31,13 @@ final class SemanticPipeline {
         }
     }
 
-    static void remaining(List<CheckedUnit> batch) {
+    static void imports(List<CheckedUnit> batch) {
+        for (var unit : batch) visit(unit.compilationUnit(), new ImportVisitor(null));
+    }
+    static void remaining(List<CheckedUnit> batch) { imports(batch); afterImports(batch); }
+    static void afterImports(List<CheckedUnit> batch) {
         for (var unit : batch) {
             var root = unit.compilationUnit();
-            visit(root, new ImportVisitor(null));
             visit(root, new DefaultTypeArgVisitor());
             visit(root, new SupertypeVisitor(false));
             visit(root, new TypeVisitor(null));

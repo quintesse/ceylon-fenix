@@ -1,13 +1,21 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.List;
+import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
     enum Kind { INTEGER, BOOLEAN, STRING, VOID }
     record Location(String source, int line, int column) {}
-    record Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
-        Expr { operands = List.copyOf(operands); }
+    record Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget externalTarget) {
+        Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
+            this(type, operation, value, operands, location, null);
+        }
+        Expr {
+            operands = List.copyOf(operands);
+            if (operation.equals("externalStaticCall") != (externalTarget != null))
+                throw new IllegalArgumentException("Only external static calls carry a physical target");
+        }
     }
     record Statement(String operation, String binding, Kind type, Expr expression,
                      List<Statement> body, List<Statement> alternative, Location location) {

@@ -2,6 +2,7 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.math.BigInteger;
 import java.util.*;
+import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
@@ -25,7 +26,7 @@ final class ScalarLowering {
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
         "RemainderOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp",
-        "AndOp", "OrOp"
+        "AndOp", "OrOp", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
     static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
@@ -52,6 +53,7 @@ final class ScalarLowering {
     private final List<Diagnostic> diagnostics;
     private final IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
+    private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
     private Unit unit;
     ScalarLowering(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
@@ -64,7 +66,8 @@ final class ScalarLowering {
         if (value == null) throw new IllegalStateException("Missing semantic model after successful checking");
         return value;
     }
-    private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "b" + bindings.size()); }
+    // '$' is a Java identifier character, but cannot start an admitted dependency package segment.
+    private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + bindings.size()); }
     private Location loc(Node n) {
         var t = n.getToken();
         return new Location(current.sourceName(), t == null ? 0 : t.getLine(),
@@ -89,7 +92,7 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
-        return functions.contains(d) || List.of("Integer", "Boolean", "String", "true", "false",
+        return javaBindings.isOwner(d) || functions.contains(d) || List.of("Integer", "Boolean", "String", "true", "false",
                 "print", "shared", "variable").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -106,6 +109,7 @@ final class ScalarLowering {
         }
     }
     Application lower(TypecheckResult checked, EntryPoint entry) {
+        javaBindings = checked.javaBindings();
         for (var u : checked.units()) for (var d : u.compilationUnit().getDeclarations())
             if (d instanceof Tree.AnyMethod m) { functions.add(required(m.getDeclarationModel())); bind(m.getDeclarationModel()); }
         String entryBinding = null;
@@ -314,7 +318,30 @@ final class ScalarLowering {
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
     }
+    private static Kind carrier(JavaPrimitive p) { return p == JavaPrimitive.LONG ? Kind.INTEGER : Kind.BOOLEAN; }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var target = javaBindings.staticTarget(member.getDeclaration()).orElse(null);
+            if (target == null || !member.getStaticMethodReference()
+                    || !(member.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
+                    || !javaBindings.isOwner(qualifier.getDeclaration())
+                    || member.getDeclaration().getContainer() != qualifier.getDeclaration()
+                    || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                    || member.getTypeArguments() instanceof Tree.TypeArgumentList
+                    || c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
+                reject(c, "Only admitted resolved Java static calls are supported");
+            var args = new ArrayList<Expr>();
+            for (var argument : c.getPositionalArgumentList().getPositionalArguments()) {
+                if (!(argument instanceof Tree.ListedArgument)) reject(argument, "Java calls require listed arguments");
+                args.add(expr(((Tree.ListedArgument)argument).getExpression()));
+            }
+            if (target.parameters().size() != args.size()) throw new IllegalStateException("Invalid resolved Java arity");
+            for (int i = 0; i < args.size(); i++) if (args.get(i).type() != carrier(target.parameters().get(i)))
+                throw new IllegalStateException("Invalid resolved Java parameter carrier");
+            Kind result = scalar(c.getTypeModel(), c);
+            if (result != carrier(target.result())) throw new IllegalStateException("Invalid resolved Java result carrier");
+            return new Expr(result, "externalStaticCall", null, args, loc(c), target);
+        }
         if (!(c.getPrimary() instanceof Tree.BaseMemberExpression)) reject(c, "Only direct top-level calls are supported");
         var member = (Tree.BaseMemberExpression)c.getPrimary();
         if (member.getTypeArguments() instanceof Tree.TypeArgumentList) reject(c, "Explicit type arguments are unsupported");

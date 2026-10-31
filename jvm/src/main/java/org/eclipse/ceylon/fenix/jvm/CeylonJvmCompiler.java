@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.tools.*;
+import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 
@@ -51,16 +52,20 @@ public final class CeylonJvmCompiler {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         sources = CeylonTypechecker.validateSources(sources);
+        var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        dependencies.rejectBinaryCollision(MAIN_CLASS);
         var original = ScalarLowering.originalSyntax(sources);
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
-        var checked = checker.apply(sources);
+        var checked = options.javaDependencies().classPath().isEmpty() ? checker.apply(sources)
+                : CeylonTypechecker.checkPrepared(sources, dependencies);
         var diagnostics = new ArrayList<>(checked.diagnostics());
         // The checker reparses fresh trees and supplies syntax warnings once, without duplication.
         if (!checked.successful()) return failure(diagnostics);
         var application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         var generated = emitter.apply(application);
+        dependencies.recheck();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         Files.createDirectories(output.getParent());
@@ -76,11 +81,14 @@ public final class CeylonJvmCompiler {
             var writer = new StringWriter();
             boolean success;
             try (var manager = compiler.getStandardFileManager(listener, Locale.ROOT, StandardCharsets.UTF_8)) {
-                manager.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of());
+                manager.setLocationFromPaths(StandardLocation.CLASS_PATH, dependencies.classPath());
+                manager.setLocationFromPaths(StandardLocation.MODULE_PATH, List.of());
                 manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
                 manager.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
                 manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
-                success = compiler.getTask(writer, manager, listener,
+                var generatedManager = new GeneratedJavaFileManager(manager,
+                        MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes());
+                success = compiler.getTask(writer, generatedManager, listener,
                         List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8"),
                         null, manager.getJavaFileObjectsFromPaths(List.of(source))).call();
             } catch (RuntimeException e) {

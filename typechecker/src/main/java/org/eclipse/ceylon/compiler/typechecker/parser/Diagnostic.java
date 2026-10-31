@@ -4,6 +4,6 @@ package org.eclipse.ceylon.compiler.typechecker.parser;
 public record Diagnostic(String sourceName, Severity severity, Origin origin,
                          int line, int column, String message, int code) {
     public enum Severity { ERROR, WARNING }
-    public enum Origin { LEXER, PARSER, GRAMMAR, SEMANTIC, UNSUPPORTED, CODEGEN }
+    public enum Origin { LEXER, PARSER, GRAMMAR, SEMANTIC, UNSUPPORTED, CODEGEN, DEPENDENCY }
 }
 

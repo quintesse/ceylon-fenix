@@ -7,7 +7,15 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class JavaEmitter {
     // Leave headroom below the classfile UTF-8 limit for javac's concat recipes.
     private static final long MAX_CONCAT_CONSTANT_BYTES = 60000;
-    record Output(String source, String sourceMap) {}
+    record Output(String source, String sourceMap, Set<String> referencedTypes) {
+        Output(String source, String sourceMap) { this(source, sourceMap, Set.of()); }
+        Output { referencedTypes = Set.copyOf(referencedTypes); }
+    }
+    private final Set<String> referencedTypes = new TreeSet<>();
+    private String reference(String binaryName) {
+        referencedTypes.add(binaryName);
+        return binaryName;
+    }
     private final StringBuilder text = new StringBuilder();
     private final StringBuilder map = new StringBuilder();
     private int line = 1;
@@ -26,15 +34,15 @@ final class JavaEmitter {
                     + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", f.location());
             statements(f.body());
             if (f.result() != Kind.VOID)
-                line("throw new AssertionError(\"Unreachable Ceylon function epilogue\");", f.location());
+                line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
             line("}", null);
         }
-        line("public static void main(String[] args) { " + app.entry() + "(); }", null);
+        line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
-        return new Output(text.toString(), map.toString());
+        return new Output(text.toString(), map.toString(), referencedTypes);
     }
-    private static String type(Kind k) {
-        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean"; case STRING -> "java.lang.String"; case VOID -> "void"; };
+    private String type(Kind k) {
+        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean"; case STRING -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private void statements(List<Statement> body) {
         for (var s : body) {
@@ -78,14 +86,16 @@ final class JavaEmitter {
                 }
                 yield concatenation(e, parts);
             }
+            case "externalStaticCall" -> reference(e.externalTarget().binaryOwner()) + "." + e.externalTarget().methodName()
+                    + "(" + String.join(", ", args) + ")";
             case "call" -> e.value() + "(" + String.join(", ", args) + ")";
-            case "print" -> "java.lang.System.out.println(" + args.getFirst() + ")";
+            case "print" -> reference("java.lang.System") + ".out.println(" + args.getFirst() + ")";
             default -> throw new IllegalStateException("Unknown IR expression " + e.operation());
         };
     }
     private String concatenation(Expr e, List<String> parts) {
         if (concatConstantBytes(e) > MAX_CONCAT_CONSTANT_BYTES)
-            return "(new java.lang.StringBuilder()" + String.join("", parts.stream().map(a -> ".append(" + a + ")").toList()) + ".toString())";
+            return "(new " + reference("java.lang.StringBuilder") + "()" + String.join("", parts.stream().map(a -> ".append(" + a + ")").toList()) + ".toString())";
         return "(" + String.join(" + ", parts) + ")";
     }
     private static boolean isConcatenation(Expr e) {

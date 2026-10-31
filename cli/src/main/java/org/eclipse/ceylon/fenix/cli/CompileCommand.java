@@ -3,12 +3,13 @@ package org.eclipse.ceylon.fenix.cli;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.fenix.jvm.*;
 
 /** Source-launch command; all semantic/backend work belongs to the libraries. */
 public final class CompileCommand {
-    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] <file.ceylon>...\ncompile.java --help";
+    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... <file.ceylon>...\ncompile.java --help";
     private CompileCommand() {}
     public static int run(String[] args, PrintStream out, PrintStream err) {
         return run(args, out, err, CeylonJvmCompiler::compile);
@@ -23,10 +24,14 @@ public final class CompileCommand {
         JvmCompileOptions options;
         try {
             var flags = new HashMap<String, String>();
+            var dependencies = new ArrayList<Path>();
             var operands = new ArrayList<String>();
             for (int i = 0; i < args.length; i++) {
                 String arg = args[i];
-                if (arg.startsWith("--")) {
+                if (arg.equals("--java-dependency")) {
+                    if (++i == args.length || args[i].startsWith("--")) throw new IllegalArgumentException("Supply --java-dependency with one local path");
+                    dependencies.add(JavaDependencyOptions.path(args[i]));
+                } else if (arg.startsWith("--")) {
                     if (!Set.of("--out", "--entry", "--source-root").contains(arg))
                         throw new IllegalArgumentException("Unknown option: " + arg);
                     if (flags.containsKey(arg) || ++i == args.length || args[i].startsWith("--"))
@@ -57,7 +62,7 @@ public final class CompileCommand {
                 if (input.startsWith(canonical) || canonical.startsWith(input))
                     throw new IllegalArgumentException("Output overlaps source input: " + operand);
             }
-            options = new JvmCompileOptions(new EntryPoint(pkg, entry[entry.length - 1]), canonical);
+            options = new JvmCompileOptions(new EntryPoint(pkg, entry[entry.length - 1]), canonical, new JavaDependencyInputs(dependencies));
         } catch (IOException | IllegalArgumentException e) {
             err.println("Cannot compile input: " + ParseCommand.escape(e.toString())); err.println(USAGE); return 2;
         }
@@ -70,6 +75,8 @@ public final class CompileCommand {
             out.println("Compiled to " + ParseCommand.escape(options.outputDirectory().toString())
                     + "; main class: " + result.mainClass());
             return 0;
+        } catch (DependencyInputException e) {
+            JavaDependencyOptions.diagnostics(e, err); return 2;
         } catch (IOException e) {
             err.println("Cannot write output: " + ParseCommand.escape(e.toString())); return 2;
         } catch (Exception e) {

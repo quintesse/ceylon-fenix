@@ -1,0 +1,311 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.jar.*;
+import javax.tools.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.interop.*;
+
+class JavaInteropCompilerTest {
+    static final class WorkspaceTemp implements org.junit.jupiter.api.io.TempDirFactory {
+        @Override public Path createTempDirectory(org.junit.jupiter.api.extension.AnnotatedElementContext element,
+                org.junit.jupiter.api.extension.ExtensionContext context) throws java.io.IOException {
+            Path base = Files.createDirectories(Path.of("build/tmp/java-interop-tests"));
+            return Files.createTempDirectory(base, "case-");
+        }
+    }
+    @TempDir(factory = WorkspaceTemp.class) Path temp;
+    int sequence;
+    void javac(Path root, String name, String code, Path... dependencies) throws Exception {
+        Files.createDirectories(root); Path src = Files.createDirectories(temp.resolve("sources" + sequence++)).resolve(name.substring(name.lastIndexOf('.')+1) + ".java");
+        Files.writeString(src, code);
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        try (var fm = compiler.getStandardFileManager(null, null, null)) {
+            fm.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(dependencies));
+            fm.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
+            fm.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(root));
+            assertTrue(compiler.getTask(null, fm, null, List.of("--release", "25", "-proc:none"), null, fm.getJavaFileObjects(src)).call());
+        }
+    }
+    Path fixture() throws Exception {
+        var root = temp.resolve("dependency with spaces");
+        javac(root, "demo.Numbers", "package demo; public final class Numbers {public static long twice(long n){return n*2;}}");
+        javac(root, "demo.Logic", "package demo; public final class Logic { public static boolean flip(boolean n){return !n;} public static boolean positive(long n){return n>0;} public static long choose(boolean b,long y,long n){return b?y:n;} }");
+        javac(root, "demo.Order", "package demo; public final class Order {private static long count; public static long next(){return ++count;} public static long pair(long a,long b){return a*10+b;}}");
+        return root;
+    }
+    Path jar(Path root) throws Exception {
+        var jar = temp.resolve("dependency.jar");
+        try (var out = new JarOutputStream(Files.newOutputStream(jar)); var files = Files.walk(root)) {
+            for (var file : files.filter(Files::isRegularFile).sorted().toList()) {
+                out.putNextEntry(new JarEntry(root.relativize(file).toString().replace('\\','/'))); Files.copy(file,out); out.closeEntry();
+            }
+        }
+        return jar;
+    }
+    JvmCompileResult compile(String source, Path... deps) throws Exception {
+        return CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("app" + sequence++), new JavaDependencyInputs(List.of(deps))));
+    }
+    record Run(int exit, String output) {}
+    Run tool(String executable, String... args) throws Exception {
+        var cmd = new ArrayList<String>(); cmd.add(Path.of(System.getProperty("java.home"),"bin",executable).toString()); cmd.addAll(List.of(args));
+        var log = temp.resolve("process" + sequence++ + ".log");
+        var process = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        if (!process.waitFor(20, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Timed out: " + cmd); }
+        return new Run(process.exitValue(), Files.readString(log).replace("\r\n","\n"));
+    }
+    Path classes(JvmCompileResult result) {
+        assertTrue(result.successful(), result.diagnostics().toString());
+        return result.artifacts().stream().filter(p -> p.getFileName().toString().equals("source-map.tsv")).findFirst().orElseThrow().getParent().resolve("classes");
+    }
+    @Test void directoryJarBooleanOrderAndPhysicalInvokestatic() throws Exception {
+        var root = fixture(); var jar = jar(root);
+        String source = """
+            import demo { N=Numbers, Logic, Order }
+            shared void run() {
+                print(N.twice(21)); print(Logic.flip(false)); print(Logic.positive(21));
+                print(Logic.choose(true,42,7)); print(Logic.choose(false,42,7));
+                print(Order.pair(Order.next(),Order.next())); print(Order.next());
+                print(false && Logic.positive(Order.next())); print(true || Logic.positive(Order.next()));
+                print(Order.next()); N.twice(1); print(N.twice(N.twice(2)));
+                print(N.twice(9223372036854775807)); print(N.twice(-9223372036854775808));
+            }
+            """;
+        for (var dependency : List.of(root, jar)) {
+            var result = compile(source, dependency); var classes = classes(result);
+            var run = tool("java", "-cp", classes + File.pathSeparator + dependency, result.mainClass());
+            assertEquals(0, run.exit(), run.output()); assertEquals("42\ntrue\ntrue\n42\n7\n12\n3\nfalse\ntrue\n4\n8\n-2\n0\n", run.output());
+            assertFalse(Files.exists(classes.resolve("demo")));
+            var bytecode = tool("javap", "-c", "-p", "-classpath", classes.toString(), result.mainClass());
+            assertEquals(0, bytecode.exit()); assertTrue(bytecode.output().contains("demo/Numbers.twice:(J)J"), bytecode.output());
+            assertTrue(bytecode.output().contains("demo/Logic.choose:(ZJJ)J"));
+            var missing = tool("java", "-cp", classes.toString(), result.mainClass());
+            assertNotEquals(0, missing.exit()); assertTrue(missing.output().contains("NoClassDefFoundError: demo/Numbers"));
+        }
+        Files.move(jar, temp.resolve("released.jar"));
+    }
+    @Test void splitPackageRootsAliasesAndReversedOrders() throws Exception {
+        var one = temp.resolve("one"); var two = temp.resolve("two");
+        javac(one,"demo.One","package demo; public final class One {public static long twice(long n){return n*2;}}");
+        javac(two,"demo.Two","package demo; public final class Two {public static long twice(long n){return n*3;}}");
+        var first = new SourceUnit("run.ceylon", "", "import demo { A=One, B=Two } shared void run(){print(A.twice(21)+B.twice(14)+twice(1));}");
+        var second = new SourceUnit("helper.ceylon", "", "Integer twice(Integer n)=>n;");
+        for (boolean reverse : List.of(false,true)) {
+            var result = CeylonJvmCompiler.compile(reverse?List.of(second,first):List.of(first,second),
+                    new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
+            var run = tool("java","-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
+            assertEquals(0,run.exit(),run.output()); assertEquals("85\n",run.output());
+        }
+    }
+    @Test void initializationAndBytecodeOnlyRuntimeDependencies() throws Exception {
+        var support = temp.resolve("support"); var root = temp.resolve("classes");
+        javac(support,"hidden.Helper","package hidden; public class Helper {public static long answer(){return 42;}}");
+        javac(root,"demo.Owner","package demo; public final class Owner {public static long answer(){return hidden.Helper.answer();}}",support);
+        javac(root,"demo.Bomb","package demo; public final class Bomb {static {if(true)throw new Error(\"INITIALIZED\");} public static long answer(){return 1;}}");
+        var result = compile("import demo { Owner } shared void run(){print(Owner.answer());}",root);
+        var missing = tool("java","-cp",classes(result)+File.pathSeparator+root,result.mainClass());
+        assertNotEquals(0,missing.exit()); assertTrue(missing.output().contains("hidden/Helper"));
+        var linked = tool("java","-cp",classes(result)+File.pathSeparator+root+File.pathSeparator+support,result.mainClass());
+        assertEquals(0,linked.exit(),linked.output()); assertEquals("42\n",linked.output());
+        var bomb = compile("import demo { Bomb } shared void run(){print(Bomb.answer());}",root);
+        var exploding = tool("java","-cp",classes(bomb)+File.pathSeparator+root,bomb.mainClass());
+        assertNotEquals(0,exploding.exit()); assertTrue(exploding.output().contains("INITIALIZED"));
+    }
+    @Test void dependencyPreflightBeforeSyntaxAndChangedRootBeforeJavac() throws Exception {
+        var missing = new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("missing-app"),new JavaDependencyInputs(List.of(temp.resolve("missing"))));
+        assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","","object nope {}")),missing));
+        var root = fixture(); var output = temp.resolve("changed-app");
+        var options = new JvmCompileOptions(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root)));
+        assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","","import demo { Numbers } shared void run(){print(Numbers.twice(21));}")), options,
+                app -> { try {Files.write(root.resolve("demo/Numbers.class"),new byte[]{1});} catch(IOException e){throw new UncheckedIOException(e);} return new JavaEmitter().emit(app); }, stage -> {}));
+        assertFalse(Files.exists(output));
+        assertFalse(Files.exists(temp.resolve("missing-app")));
+    }
+    @Test void rejectedJavaUsesPublishNoApplication() throws Exception {
+        var root = fixture();
+        javac(root,"bad.Owner","package bad; public final class Owner {public static String answer(){return null;}}");
+        for (var text : List.of("import bad { Owner } shared void run(){}",
+                "import demo { Numbers } shared void run(){value n=Numbers();}",
+                "import demo { Numbers } shared void run(){value f=Numbers.twice;}",
+                "import demo { Numbers } void consume(Numbers? n){} shared void run(){}",
+                "import demo { Numbers } shared void run(){print(Numbers.twice(true));}",
+                "import demo { Numbers } shared void run(){print(Numbers.twice());}",
+                "import demo { Numbers } shared void run(){print(Numbers.missing(21));}",
+                "import demo { Numbers { twice } } shared void run(){}", "import demo { ... } shared void run(){}")) {
+            Path output=temp.resolve("rejected"+sequence++);
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",text)),
+                    new JvmCompileOptions(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root))));
+            assertFalse(result.successful(),text);assertNull(result.mainClass());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(output));
+        }
+    }
+    private void bindingPackageCall(String pkg, String source) throws Exception {
+        var root = temp.resolve("binding dependency");
+        javac(root, pkg + ".Numbers", "package " + pkg
+                + "; public final class Numbers {public static long twice(long n){return n*2;}}");
+        for (var dependency : List.of(root, jar(root))) {
+            var result = compile(source, dependency);
+            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals("42\n", run.output());
+        }
+    }
+    @Test void generatedLocalBindingsDoNotShadowJavaPackages() throws Exception {
+        bindingPackageCall("b1", """
+            import b1 { Numbers }
+            shared void run() {
+                value n = 21;
+                print(Numbers.twice(n));
+            }
+            """);
+    }
+    @Test void generatedParameterBindingsDoNotShadowJavaPackages() throws Exception {
+        // Two top-level function bindings precede the first parameter binding.
+        bindingPackageCall("b2", """
+            import b2 { Numbers }
+            Integer calculate(Integer n) => Numbers.twice(n);
+            shared void run() { print(calculate(21)); }
+            """);
+    }
+    @Test void generatedApplicationBinaryCollisionRejectsDirectAndHiddenDependencies() throws Exception {
+        var root = temp.resolve("colliding dependency");
+        javac(root, CeylonJvmCompiler.MAIN_CLASS, """
+            package org.eclipse.ceylon.fenix.generated;
+            public final class Program { public static long twice(long n) { return n*2; } }
+            """);
+        javac(root, "demo.Numbers", """
+            package demo;
+            public final class Numbers {
+                public static long twice(long n) { return org.eclipse.ceylon.fenix.generated.Program.twice(n); }
+            }
+            """, root);
+        for (var dependency : List.of(root, jar(root))) {
+            for (String source : List.of(
+                    "import org.eclipse.ceylon.fenix.generated { Program } shared void run(){print(Program.twice(21));}",
+                    "import demo { Numbers } shared void run(){print(Numbers.twice(21));}")) {
+                var inputs = new JavaDependencyInputs(List.of(dependency));
+                var sources = List.of(new SourceUnit("test.ceylon", "", source));
+                // The reservation is specific to application generation, not Java owner admission.
+                var checked = CeylonTypechecker.check(sources, inputs);
+                assertTrue(checked.successful(), checked.diagnostics().toString());
+                Path output = temp.resolve("collision-app" + sequence++);
+                var error = assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(sources,
+                        new JvmCompileOptions(new EntryPoint("", "run"), output, inputs),
+                        app -> { throw new AssertionError("Collision must be rejected before emission"); },
+                        stage -> { throw new AssertionError("Collision must be rejected before publication"); }));
+                assertEquals(1, error.diagnostics().size());
+                var diagnostic = error.diagnostics().getFirst();
+                assertEquals(org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.DEPENDENCY, diagnostic.origin());
+                assertEquals(org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Severity.ERROR, diagnostic.severity());
+                assertTrue(diagnostic.message().contains(CeylonJvmCompiler.MAIN_CLASS), diagnostic.toString());
+                assertTrue(diagnostic.sourceName().contains(dependency.toRealPath().toString()), diagnostic.toString());
+                assertTrue(diagnostic.sourceName().endsWith("!org/eclipse/ceylon/fenix/generated/Program.class"));
+                assertFalse(Files.exists(output));
+                try (var files = Files.list(temp)) {
+                    assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-")));
+                }
+            }
+        }
+    }
+    @Test void otherBinaryNamesInGeneratedPackageRemainSupported() throws Exception {
+        bindingPackageCall("org.eclipse.ceylon.fenix.generated", """
+            import org.eclipse.ceylon.fenix.generated { Numbers }
+            shared void run(){print(Numbers.twice(21));}
+            """);
+    }
+    @Test void defaultPackageHelperCannotObstructOwnerPackage() throws Exception {
+        packagePrefixHelper("demo");
+    }
+    @Test void nestedPackageHelperCannotObstructOwnerPackage() throws Exception {
+        packagePrefixHelper("alpha.demo");
+    }
+    private void packagePrefixHelper(String prefix) throws Exception {
+        var root = temp.resolve("prefix dependency");
+        var helper = temp.resolve("separately compiled helper");
+        int dot = prefix.lastIndexOf('.');
+        String declaration = dot < 0 ? "" : "package " + prefix.substring(0, dot) + ";";
+        javac(helper, prefix, declaration + " public final class demo {public static long answer(){return 42;}}");
+        // Compile separately: Java source rules forbid this class/package combination.
+        // Reflection in the dependency body proves the unimported helper stays available.
+        javac(root, prefix + ".Numbers", "package " + prefix + "; public final class Numbers {"
+                + "public static long answer(){try{return (Long)Class.forName(\"" + prefix
+                + "\").getMethod(\"answer\").invoke(null);}catch(ReflectiveOperationException e){throw new AssertionError(e);}}}");
+        var relative = Path.of(prefix.replace('.', '/') + ".class");
+        Files.createDirectories(root.resolve(relative).getParent());
+        Files.copy(helper.resolve(relative), root.resolve(relative));
+        var sources = List.of(new SourceUnit("app/run.ceylon", "app", "import " + prefix
+                + " { Numbers } shared void run(){print(Numbers.answer());}"));
+        var archive = jar(root);
+        for (var dependency : List.of(root, archive)) {
+            var inputs = new JavaDependencyInputs(List.of(dependency));
+            var checked = CeylonTypechecker.check(sources, inputs);
+            assertTrue(checked.successful(), checked.diagnostics().toString());
+            var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"),
+                    temp.resolve("prefix-app" + sequence++), inputs));
+            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals("42\n", run.output());
+        }
+        Files.move(archive, temp.resolve("released-prefix.jar"));
+    }
+    private void shadowingHelper(String name, String source) throws Exception {
+        var root = temp.resolve("shadowing dependency");
+        javac(root, "org.eclipse.ceylon.fenix.generated." + name,
+                "package org.eclipse.ceylon.fenix.generated; public final class " + name
+                        + " {public static long answer(){return 42;}}");
+        String body = name.equals("demo") ? "org.eclipse.ceylon.fenix.generated.demo.answer()" : "n*2";
+        javac(root, "demo.Numbers", "package demo; public final class Numbers {public static long twice(long n){return " + body + ";}}", root);
+        for (var dependency : List.of(root, jar(root))) {
+            var result = compile(source, dependency);
+            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals("42\n", run.output());
+        }
+    }
+    @Test void dependencyStringCannotChangeMainSignature() throws Exception {
+        shadowingHelper("String", "shared void run(){print(42);}");
+    }
+    @Test void dependencyAssertionErrorCannotChangeEpilogue() throws Exception {
+        shadowingHelper("AssertionError", "Integer answer()=>42; shared void run(){print(answer());}");
+    }
+    @Test void dependencyJavaCannotCapturePlatformPackage() throws Exception {
+        shadowingHelper("java", "shared void run(){print(42);}");
+    }
+    @Test void dependencyTypeCannotCaptureExternalPackage() throws Exception {
+        shadowingHelper("demo", "import demo { Numbers } shared void run(){print(Numbers.twice(21));}");
+    }
+    @Test void collidingPrefixesPreserveDistinctPhysicalOwnersAndPlatformStrings() throws Exception {
+        var root = temp.resolve("multiple prefixes");
+        for (String name : List.of("java", "one", "two", "org", "String", "System", "StringBuilder", "AssertionError"))
+            javac(root, "org.eclipse.ceylon.fenix.generated." + name,
+                    "package org.eclipse.ceylon.fenix.generated; public final class " + name + " {}");
+        javac(root, "one.Numbers", "package one; public final class Numbers {public static long answer(){return 20;}}");
+        javac(root, "two.Numbers", "package two; public final class Numbers {public static long answer(){return 22;}}");
+        javac(root, "org.eclipse.ceylon.fenix.generated.Numbers", "package org.eclipse.ceylon.fenix.generated; public final class Numbers {public static long answer(){return 42;}}");
+        String large = "a".repeat(35000);
+        String source = """
+            import one { A=Numbers }
+            import two { B=Numbers }
+            import org.eclipse.ceylon.fenix.generated { C=Numbers }
+            String answer()=>"42";
+            shared void run(){
+                value text="LARGE"+"LARGE";
+                print(answer()); print(A.answer()+B.answer()); print(C.answer());
+            }
+            """.replace("LARGE", large);
+        for (var dependency : List.of(root, jar(root))) {
+            var result = compile(source, dependency);
+            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals("42\n42\n42\n", run.output());
+            Path generated = result.artifacts().stream().filter(p -> p.toString().endsWith("Program.java")).findFirst().orElseThrow();
+            assertTrue(Files.readString(generated).contains("new java.lang.StringBuilder()"));
+        }
+    }
+}
