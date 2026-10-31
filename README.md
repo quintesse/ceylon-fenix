@@ -2,7 +2,7 @@
 
 Ceylon Fenix is a revival project: make Ceylon practical to use, build, and maintain with modern toolchains. It preserves the language and reuses proven compiler code while removing dependence on obsolete infrastructure: custom archives, automatic module repositories, JBoss Modules, and the forked Java compiler. The direction is ordinary JARs and Java classpath/module-path inputs, with Maven, Gradle, or the caller assembling dependencies.
 
-The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 5 adds Java String parameters and void results and is closed after independent review (PLAN 5.4). Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
+The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestones 1–6 are closed after independent review (M6: PLAN 6.3). Milestone 7 adds bounded integer-literal range loops and break/continue and is closed after independent review (PLAN 7.5).
 
 The frontend provides syntax parsing and semantic checking of explicit sources and the bounded Java dependencies described below. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
 
@@ -95,7 +95,7 @@ Validation commands and observed results are recorded in [PLAN.md](PLAN.md), sec
 
 `compile.java` consumes the same explicit source batch and embedded language bootstrap as the checker, then applies the stricter [Milestone 3 admission contract](specs/003-jvm-scalar-execution.md). The separate `jvm` subproject checks original syntax, lowers fresh typed trees using declaration identity into scalar operations, emits Java source, and invokes the standard JDK JavaCompiler API. The parser and semantic phases are unchanged. No compiler dependencies or Ceylon runtime are required by the generated application.
 
-Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Classes, tuples, collections, other optional types, member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
+Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, direct bounded integer-literal range loops, nearest-loop break/continue, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Classes, tuples, collections, other optional types, member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
 
 Use the verified JDK explicitly. These commands run from the project root on PowerShell:
 
@@ -237,4 +237,47 @@ The application prints `first` and an empty line, and writes exact UTF-8 `read: 
 
 String? supports initialized immutable/mutable locals, inferred optionals and unchecked String copies, required source parameters, explicit source results, forwarding, assignment and returns. Successful exists bindings permit scalar operations. Optional Integer/Boolean, explicit Null/Nothing declarations, standalone inferred null locals, arbitrary unions, negated/multiple conditions, assert/is/nonempty, default/conditional expressions, safe navigation and general iteration remain excluded.
 
-M6 validation passed **187 tests**, **190 interop acceptance processes** and **26 nullable-text acceptance processes** on Windows/JDK 25. Nullable-text acceptance is reproducible with `python specs/experiments/006-nullable-text/run.py --jdk $env:JAVA_HOME` after staging. It uses a copied five-JAR distribution, local inputs and separate application JVMs. See PLAN's M6 record for commands, evidence and pending independent review; M6 remains in progress and M5 counts above remain historical.
+M6 validation passed **187 tests**, **190 interop acceptance processes** and **26 nullable-text acceptance processes** on Windows/JDK 25. Nullable-text acceptance is reproducible with `python specs/experiments/006-nullable-text/run.py --jdk $env:JAVA_HOME` after staging. It uses a copied five-JAR distribution, local inputs and separate application JVMs. Independent M6 review passed 187 tests and 26 nullable-text processes; M6 is closed under PLAN 6.3. The 190-process interop result is implementation evidence; M5 counts above remain historical.
+
+## Bounded integer loops and transfers
+
+`for (i in 1..6)` executes an inclusive Integer span. Descending and singleton
+spans work too. Each endpoint must be an integer literal, optionally grouped and
+with at most one unary `+` or `-`; the complete range may be grouped. Existing
+decimal, hexadecimal, binary and immediate-negative-minimum rules apply.
+After literal validation, the exact distance `abs(last-first)` must be at most
+`Long.MAX_VALUE`. This limits endpoint distance, not iterations or execution time.
+
+The iterator is immutable and scoped to its body. It may be inferred or explicitly
+Integer-typed, including imported aliases of Integer. Broader carriers such as
+Object are unsupported. `break;` and `continue;` target the nearest enclosing
+range, Boolean while or positive-exists while loop. Continue advances a span once,
+or starts the next while test/read; break prevents that advancement/test. The
+final range endpoint is processed without advancing beyond it.
+
+Dynamic/arithmetic bounds, stored/passed/returned ranges, general iteration,
+Character spans, segments, `.by()`, destructuring, loop-else and labels remain
+excluded. Unsupported forms fail before javac/publication, including unused code.
+
+The [Records example](specs/experiments/007-bounded-loops/candidate.ceylon) uses
+an [ordinary Java façade](specs/experiments/007-bounded-loops/fixture/demo/Records.java)
+to skip absent/empty records and stop on `STOP`. Reproduce from the project root:
+
+```powershell
+pwsh -NoProfile -File scripts/verify-loops.ps1 -JdkHome $env:JAVA_HOME
+```
+
+The script stages and copies the compiler, builds directory/JAR dependencies,
+checks and compiles the example, then runs classes and ordinary application JARs
+in isolated working directories. Each prints exactly `written: 2` and `reads: 5`
+on separate lines, and writes UTF-8 bytes `1:alpha\n3:beta\n` to `report.txt`.
+Checking/compilation perform no façade effects. Runtime roots remain separate;
+application output contains only generated application code and its source map.
+
+M7 clean offline validation passed **200 tests** with zero failures/errors/skips,
+and loop acceptance passed **35 processes** on Windows/JDK 25. Existing interop
+acceptance passed **190 processes** and nullable-text acceptance passed **26**.
+Commands and evidence are in PLAN 7 and the
+[acceptance notes](specs/experiments/007-bounded-loops/README.md).
+Independent M7 review passed 200 tests, 35 loop acceptance processes, 26 nullable-text
+acceptance processes and 5 supplementary processes. M7 is closed under PLAN 7.5.

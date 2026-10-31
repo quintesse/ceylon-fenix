@@ -125,7 +125,7 @@ class NullableTextCompilerTest {
                 "String? s=null; if(is String s){}", "String? s=null; value x=s else \"x\";",
                 "String? s=\"x\"; if(exists Object broader=s){print(broader);}",
                 "String? s=null; value x=if(exists s) then s else \"x\";",
-                "while(true){break;}", "while(true){continue;}", "if(exists n=null){}")) {
+                "for(i in 1..3){}else{}", "for(Object i in 1..3){}", "if(exists n=null){}")) {
             rejected("shared void run(){"+body+"}", null, false);
         }
         // Shorthand mutation narrowing is a real frontend restriction.

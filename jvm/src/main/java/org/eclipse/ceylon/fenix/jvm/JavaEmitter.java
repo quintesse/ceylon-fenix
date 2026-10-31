@@ -49,6 +49,23 @@ final class JavaEmitter {
         for (var s : body) {
             String e = s.expression() == null ? "" : expression(s.expression());
             switch (s.operation()) {
+                case "span" -> {
+                    var span = s.span();
+                    String cursor = "$cursor" + s.loop().id;
+                    String more = "$more" + s.loop().id;
+                    String last = Long.toString(span.last()) + "L";
+                    line("{", s.location());
+                    line("long " + cursor + " = " + span.first() + "L;", s.location());
+                    line("boolean " + more + " = true;", s.location());
+                    line(label(s.loop()) + ": for (; condition(" + more + "); "
+                            + more + " = " + cursor + " != " + last + ", "
+                            + cursor + " = " + more + " ? " + cursor + " + "
+                            + (span.first() <= span.last() ? "1L" : "-1L") + " : " + cursor + ") {", s.location());
+                    line("final long " + span.binding() + " = " + cursor + ";", s.location());
+                    statements(s.body()); line("}", null); line("}", null);
+                }
+                case "break", "continue" -> line("if (condition(true)) { " + s.operation() + " "
+                        + label(s.loop()) + "; }", s.location());
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
                     var capture = s.capture();
@@ -61,7 +78,7 @@ final class JavaEmitter {
                 }
                 case "whileExists" -> {
                     var capture = s.capture();
-                    line("while (condition(true)) {", s.location());
+                    line(label(s.loop()) + ": while (condition(true)) {", s.location());
                     line(type(Kind.NULLABLE_STRING) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
                     line("if (condition(" + capture.binding() + " == null)) { break; }", s.location());
                     statements(s.body()); line("}", null);
@@ -71,7 +88,8 @@ final class JavaEmitter {
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
                 case "if", "while" -> {
-                    line(s.operation() + " (condition(" + e + ")) {", s.location());
+                    line((s.operation().equals("while") ? label(s.loop()) + ": " : "")
+                            + s.operation() + " (condition(" + e + ")) {", s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
                         line("else {", s.location()); statements(s.alternative()); line("}", null);
@@ -81,6 +99,7 @@ final class JavaEmitter {
             }
         }
     }
+    private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
         var args = e.operands().stream().map(this::expression).toList();
         return switch (e.operation()) {

@@ -1,0 +1,285 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.io.File;
+import java.math.BigInteger;
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.interop.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class LoopCompilerTest {
+    @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
+    JavaInteropCompilerTest helper;
+    @BeforeEach void setup() { helper = new JavaInteropCompilerTest(); helper.temp = temp; }
+    void run(String source, String expected, Path... dependencies) throws Exception {
+        var result = helper.compile(source, dependencies);
+        var classes = helper.classes(result);
+        String cp = classes + String.join("", Arrays.stream(dependencies).map(p -> File.pathSeparator+p).toList());
+        var execution = helper.tool("java", "-cp", cp, result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals(expected, execution.output());
+        String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t"));
+        try (var files = Files.walk(classes)) {
+            assertEquals(List.of("org/eclipse/ceylon/fenix/generated/Program.class"),
+                    files.filter(Files::isRegularFile).map(p -> classes.relativize(p).toString().replace('\\','/')).toList());
+        }
+    }
+    void rejected(String source, Diagnostic.Origin origin) throws Exception {
+        var output = temp.resolve("reject" + helper.sequence++);
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { fail("Rejected batch reached emission"); return null; }, stage -> {});
+        assertFalse(result.successful(), source);
+        assertFalse(Files.exists(output));
+        assertTrue(result.artifacts().isEmpty());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == origin
+                && d.line() > 0 && d.column() > 0), source + result.diagnostics());
+    }
+    @Test void booleanWhileTransfersAndNearestTargets() throws Exception {
+        run("""
+            Boolean test(Integer n) { print(n); return n<4; }
+            shared void run() {
+                variable Integer n=0;
+                while(test(n)) {
+                    n=n+1;
+                    if(n==2){continue;}
+                    while(true){print(n*10);break;}
+                    if(n==3){break;}
+                }
+                print(n);
+                while(test(n)){n=n+1;continue;}
+            }
+            """, "0\n10\n1\n2\n30\n3\n3\n4\n");
+    }
+    @Test void existsWhileReadCountsAndTransferGuards() throws Exception {
+        var root = temp.resolve("dependency");
+        helper.javac(root, "demo.Reads", """
+            package demo; public final class Reads {
+                private static long n;
+                public static String next(){return ++n<4 ? "v" : null;}
+                public static long calls(){return n;}
+            }
+            """);
+        run("""
+            import demo { Reads }
+            void present(String? text) {
+                while(true){if(exists text){}else{continue;} print(text);break;}
+                while(true){if(exists text){}else{break;} print(text);break;}
+            }
+            void absent(String? text) {
+                while(true){if(exists text){continue;} Reads.next(); break;}
+                while(true){if(exists text){break;} Reads.next(); break;}
+            }
+            shared void run(){
+                while(exists s=Reads.next()){continue;}
+                print(Reads.calls());
+                while(exists s=Reads.next()){print(s);}
+                print(Reads.calls());
+                present("ok"); absent(null); print(Reads.calls());
+            }
+            """, "4\n5\nok\nok\n7\n", root);
+    }
+    @Test void frontendTransferAndFlowErrors() throws Exception {
+        for (String source : List.of(
+                "shared void run(){break;}", "shared void run(){continue;}",
+                "shared void run(){while(true){break;print(1);}}",
+                "shared void run(){while(true){continue;print(1);}}",
+                "Integer f(){while(true){break;}} shared void run(){}"))
+            rejected(source, Diagnostic.Origin.SEMANTIC);
+    }
+    @Test void spansSignsGroupingRadicesAndAliases() throws Exception {
+        run("""
+            import ceylon.language { Whole=Integer }
+            Integer first(){for(i in 7..7){return i;}}
+            shared void run(){
+                for(i in 1..3){print(i);}
+                for(Integer i in 3..1){print(i);}
+                for(Whole i in ((-2)..(+(2)))){print(i);}
+                for(i in #ff..$11111101){print(i);}
+                for(i in 1_000..1k){print(i);}
+                for(i in -#ffffffffffffffff..+$1){print(i);}
+                for(i in 9..9){continue;}
+                print(first());
+            }
+            """, "1\n2\n3\n3\n2\n1\n-2\n-1\n0\n1\n2\n255\n254\n253\n1000\n1\n7\n");
+    }
+    @Test void extremeEndpointsFinalContinueAndExactDistance() throws Exception {
+        run("""
+            shared void run(){
+                for(i in 9223372036854775806..9223372036854775807){print(i);continue;}
+                for(i in -9223372036854775807..(-9223372036854775808)){print(i);continue;}
+                for(i in -9223372036854775808..-9223372036854775807){print(i);}
+                for(i in 9223372036854775807..9223372036854775806){print(i);}
+                for(i in -9223372036854775808..-9223372036854775808){print(i);continue;}
+                for(i in 9223372036854775807..9223372036854775807){print(i);continue;}
+                for(i in 0..9223372036854775807){print(i);break;}
+                for(i in 9223372036854775807..0){print(i);break;}
+                for(i in -9223372036854775808..-1){print(i);break;}
+                for(i in -1..-9223372036854775808){print(i);break;}
+            }
+            """, "9223372036854775806\n9223372036854775807\n-9223372036854775807\n-9223372036854775808\n"
+                + "-9223372036854775808\n-9223372036854775807\n9223372036854775807\n9223372036854775806\n"
+                + "-9223372036854775808\n9223372036854775807\n0\n9223372036854775807\n-9223372036854775808\n-1\n");
+    }
+    @Test void mixedNestedLoopsDisjointBindingsAndReturn() throws Exception {
+        run("""
+            Integer answer(){for(i in 3..1){while(true){return i;}}}
+            shared void run(){
+                for(i in 1..2){
+                    while(true){
+                        for(j in 3..1){if(j==2){continue;}if(j==1){break;}print(i*j);}
+                        break;
+                    }
+                    if(i==1){continue;}print(20);
+                }
+                for(i in 8..8){print(i);}
+                while(true){for(i in 9..9){continue;}break;}
+                print(answer());
+            }
+            """, "3\n6\n20\n8\n3\n");
+    }
+    @Test void rejectsNeighboringLoopFormsEvenInUnusedCode() throws Exception {
+        for (String body : List.of(
+                "value n=1;for(i in n..3){}", "for(i in (1+1)..3){}",
+                "for(i in (1)..(+(-2))){}", "for(i in 1..3){}else{}",
+                "for(Object i in 1..3){}", "for(i in [1,2]){}",
+                "for(i in (1..3).by(2)){}", "for(i in 1:3){}",
+                "value span=1..3;", "for(i in 'a'..'z'){}",
+                "for(i in 0..-9223372036854775808){}",
+                "for(i in -9223372036854775808..0){}",
+                "for(i in -9223372036854775808..9223372036854775807){}",
+                "for(i in 9223372036854775807..-1){}"))
+            rejected("void unused(){"+body+"} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        rejected("Integer n()=>1; void unused(){for(i in n()..3){}} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        rejected("Range<Integer> unused()=>1..3; shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        rejected("void unused(Range<Integer> span){} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+    }
+    @Test void literalValidationCannotBeBypassedByGrouping() throws Exception {
+        for (String endpoint : List.of("9223372036854775808", "-(9223372036854775808)",
+                "+9223372036854775808", "((9223372036854775808))", "#10000000000000000", "$"+"1".repeat(65)))
+            rejected("shared void run(){for(i in "+endpoint+"..1){break;}}", Diagnostic.Origin.CODEGEN);
+    }
+    @Test void iteratorImmutabilityScopeAndReturnFlowRemainSemantic() throws Exception {
+        for (String source : List.of(
+                "shared void run(){for(i in 1..3){i=2;}}",
+                "shared void run(){for(i in 1..3){}print(i);}",
+                "shared void run(){for(i in 1..3){continue;print(i);}}",
+                "Integer f(){for(i in 1..3){break;}} shared void run(){}",
+                "Integer f(){for(i in 1..3){continue;}} shared void run(){}"))
+            rejected(source, Diagnostic.Origin.SEMANTIC);
+    }
+    @Test void nullableSnapshotsPostGuardViewsAndExistsBreak() throws Exception {
+        var root = temp.resolve("dependency");
+        helper.javac(root, "demo.Reads", """
+            package demo; public final class Reads {
+                private static long n;
+                public static String next(){n++;return "present";}
+                public static long calls(){return n;}
+                public static void nullable(String text){System.out.println(text==null ? "NULL" : text);}
+            }
+            """);
+        run("""
+            import demo { Reads }
+            void nullGuard(String? text){
+                for(i in 1..1){if(exists text){continue;} Reads.nullable(text);}
+                for(i in 1..1){if(exists text){break;} Reads.nullable(text);}
+            }
+            shared void run(){
+                while(exists line=Reads.next()){print(line);break;}
+                print(Reads.calls());
+                variable String? source="snapshot";
+                for(i in 1..2){
+                    if(exists saved=source){source=null;print(saved);continue;}else{Reads.nullable(source);}
+                }
+                nullGuard(null);nullGuard("skip");
+                String? text="post";
+                for(i in 1..1){if(exists text){}else{continue;}print(text);}
+                for(i in 1..1){if(exists text){}else{break;}print(text);}
+            }
+            """, "present\n1\nsnapshot\nNULL\nNULL\nNULL\npost\npost\n", root);
+    }
+    @Test void throwingCallsAndEvaluationOrderAreUnchanged() throws Exception {
+        var root = temp.resolve("dependency");
+        helper.javac(root, "demo.Effects", """
+            package demo; public final class Effects {
+                private static long n;
+                public static long next(){System.out.println(++n);return n;}
+                public static void pair(long a,long b){System.out.println(a*10+b);}
+                public static boolean yes(){System.out.println("YES");return true;}
+                public static void fail(){throw new IllegalStateException("LOOP FAILURE");}
+            }
+            """);
+        run("""
+            import demo { Effects }
+            shared void run(){for(i in 1..2){
+                if(false && Effects.yes()){break;}
+                if(true || Effects.yes()){Effects.pair(Effects.next(),Effects.next());}
+                continue;
+            }}
+            """, "1\n2\n12\n3\n4\n34\n", root);
+        var result=helper.compile("import demo {Effects} shared void run(){for(i in 1..2){Effects.fail();Effects.next();}}", root);
+        var classes=helper.classes(result);
+        var execution=helper.tool("java", "-cp", classes+File.pathSeparator+root, result.mainClass());
+        assertEquals(1, execution.exit());
+        assertTrue(execution.output().contains("java.lang.IllegalStateException: LOOP FAILURE"));
+        assertFalse(execution.output().contains("\n1\n"));
+        var emitted=Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertFalse(emitted.contains("catch"));
+    }
+    @Test void generatedSmallSpansMatchBigIntegerOracle() throws Exception {
+        var source = new StringBuilder();
+        var calls = new StringBuilder("shared void run(){");
+        var expected = new StringBuilder();
+        int sequence = 0;
+        for (int first=-3; first<=3; first++) for (int last=-3; last<=3; last++) {
+            String name = "span" + sequence++;
+            source.append("void ").append(name).append("(){"); calls.append(name).append("();");
+            for (boolean skipEven : List.of(false, true)) for (int limit : List.of(2, 20)) {
+                String loop = "variable Integer n=0; for(i in " + first + ".." + last
+                        + "){n=n+1;if(n>"+limit+"){break;}"
+                        + (skipEven ? "if(i%2==0){continue;}" : "") + "print(i);}print(\"end\");";
+                // Ceylon has no standalone statement blocks: use a Boolean branch for scope.
+                source.append("if(true){").append(loop).append('}');
+                BigInteger current=BigInteger.valueOf(first), end=BigInteger.valueOf(last);
+                BigInteger step=BigInteger.valueOf(first<=last ? 1 : -1);
+                for (int visits=1; visits<=limit; visits++) {
+                    if (!skipEven || current.remainder(BigInteger.TWO).signum()!=0)
+                        expected.append(current).append('\n');
+                    if (current.equals(end)) break;
+                    current=current.add(step);
+                }
+                expected.append("end\n");
+            }
+            source.append('}');
+        }
+        run(source.append(calls).append('}').toString(), expected.toString());
+    }
+    @Test void existsWhileInsideRangeAndRangeInsideExists() throws Exception {
+        var root=temp.resolve("dependency");
+        helper.javac(root, "demo.Reads", """
+            package demo; public final class Reads {
+                private static long n;
+                public static String next(){n++;return "v";}
+                public static long calls(){return n;}
+            }
+            """);
+        run("""
+            import demo {Reads}
+            shared void run(){
+                for(i in 1..2){
+                    while(exists text=Reads.next()){
+                        for(j in 3..1){if(j==2){continue;}if(j==1){break;}print(i*j);}
+                        if(i==1 && Reads.calls()==1){continue;}
+                        print(text);break;
+                    }
+                }
+                print(Reads.calls());
+            }
+            """, "3\n3\nv\n6\nv\n3\n", root);
+    }
+}

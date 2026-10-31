@@ -20,7 +20,8 @@ final class ScalarLowering {
         "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments",
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration",
         "AttributeDeclaration", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
-        "ExistsCondition", "Variable", "SyntheticVariable",
+        "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
+        "ForStatement", "ForClause", "ValueIterator", "RangeOp",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
@@ -38,8 +39,24 @@ final class ScalarLowering {
             // Collect diagnostics for every source, but never traverse broken trees.
             if (!parsed.successful()) continue;
             parsed.compilationUnit().visit(new Visitor() {
+                private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.ForStatement n) {
+                    var clause = n.getForClause();
+                    var iterator = clause == null ? null : clause.getForIterator();
+                    var specifier = iterator == null ? null : iterator.getSpecifierExpression();
+                    var input = specifier == null ? null : ungroup(specifier.getExpression());
+                    if (n.getElseClause() != null || !(iterator instanceof Tree.ValueIterator)
+                            || !(input instanceof Tree.RangeOp)) {
+                        diagnostics.add(diagnostic(source.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
+                                "Only direct integer-literal range loops with one value iterator and no loop-else are executable"));
+                        return;
+                    }
+                    directRanges.add(input);
+                    try { super.visit(n); } finally { directRanges.remove(input); }
+                }
                 @Override public void visitAny(Node n) {
                     if (!SYNTAX.contains(n.getClass().getSimpleName())
+                            || n instanceof Tree.RangeOp && !directRanges.contains(n)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1) {
                         diagnostics.add(diagnostic(source.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
@@ -59,6 +76,8 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, Kind> bindingKinds = new IdentityHashMap<>();
     private final IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
     private Kind functionResult;
+    private final Deque<Loop> loops = new ArrayDeque<>();
+    private int nextLoop;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
@@ -152,7 +171,8 @@ final class ScalarLowering {
                 }
                 try {
                     if (!(d instanceof Tree.AnyMethod)) reject(d, "Only top-level scalar functions are executable");
-                    lowered.add(function((Tree.AnyMethod)d));
+                    try { lowered.add(function((Tree.AnyMethod)d)); }
+                    finally { loops.clear(); }
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
             }
         }
@@ -204,6 +224,12 @@ final class ScalarLowering {
         return result;
     }
     private Statement statement(Tree.Statement s) {
+        if (s instanceof Tree.Break || s instanceof Tree.Continue) {
+            // Invalid contexts must already have been diagnosed by ControlFlowVisitor.
+            if (loops.isEmpty()) throw new IllegalStateException("Transfer without checked source loop");
+            return new Statement(s instanceof Tree.Break ? "break" : "continue", null, null, null,
+                    List.of(), List.of(), loc(s), null, loops.peek());
+        }
         if (s instanceof CustomTree.GuardedVariable g) {
             var capture = captures.get(g.getConditionList());
             if (capture == null) reject(g, "Guarded binding requires an admitted exists condition");
@@ -269,11 +295,44 @@ final class ScalarLowering {
                     i.getElseClause() == null ? List.of() : block(i.getElseClause().getBlock()), s);
         }
         if (s instanceof Tree.WhileStatement w) {
-            var c = w.getWhileClause();
-            var capture = capture(c.getConditionList());
-            if (capture != null) return new Statement("whileExists", null, null, null,
-                    block(c.getBlock()), List.of(), loc(s), capture);
-            return stmt("while", null, null, condition(c.getConditionList()), block(c.getBlock()), List.of(), s);
+            var target = new Loop(nextLoop++);
+            loops.push(target);
+            try {
+                var c = w.getWhileClause();
+                var capture = capture(c.getConditionList());
+                return new Statement(capture == null ? "while" : "whileExists", null, null,
+                        capture == null ? condition(c.getConditionList()) : null,
+                        block(c.getBlock()), List.of(), loc(s), capture, target);
+            } finally { loops.pop(); }
+        }
+        if (s instanceof Tree.ForStatement f) {
+            var clause = required(f.getForClause());
+            var iterator = (Tree.ValueIterator)required(clause.getForIterator());
+            var range = (Tree.RangeOp)ungroup(required(iterator.getSpecifierExpression()).getExpression());
+            var type = required(range.getTypeModel()).resolveAliases();
+            if (required(type.getDeclaration()) != unit.getRangeDeclaration()
+                    || type.getTypeArgumentList().size() != 1
+                    || !required(type.getTypeArgumentList().getFirst()).isExactly(unit.getIntegerType()))
+                reject(range, "Executable span requires genuine Range<Integer>");
+            var variable = required(iterator.getVariable());
+            annotations(variable, false);
+            var declaration = required(variable.getDeclarationModel());
+            if (declaration.isVariable()) reject(variable, "Range iterator must be immutable");
+            if (!required(declaration.getType()).resolveAliases().isExactly(unit.getIntegerType()))
+                reject(variable, "Range iterator must be Integer, not a broader carrier");
+            long first = endpoint(range.getLeftTerm());
+            long last = endpoint(range.getRightTerm());
+            if (BigInteger.valueOf(last).subtract(BigInteger.valueOf(first)).abs()
+                    .compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0)
+                reject(range, "Integer span endpoint distance exceeds Long.MAX_VALUE");
+            bindingKinds.put(declaration, Kind.INTEGER);
+            var span = new IntegerSpan(first, last, bind(declaration));
+            var target = new Loop(nextLoop++);
+            loops.push(target);
+            try {
+                return new Statement("span", null, null, null, block(clause.getBlock()), List.of(),
+                        loc(s), null, target, span);
+            } finally { loops.pop(); }
         }
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
@@ -332,6 +391,30 @@ final class ScalarLowering {
         }
         if (immediateNegative) value = value.negate();
         return make(Kind.INTEGER, "literal", Long.toString(value.longValue()) + "L", List.of(), n);
+    }
+    private static Tree.Term ungroup(Tree.Term term) {
+        while (term instanceof Tree.Expression e) term = e.getTerm();
+        return term;
+    }
+    private long endpoint(Tree.Term term) {
+        var shape = ungroup(required(term));
+        if (shape instanceof Tree.PositiveOp || shape instanceof Tree.NegativeOp)
+            shape = ungroup(((Tree.UnaryOperatorExpression)shape).getTerm());
+        if (!(shape instanceof Tree.NaturalLiteral))
+            reject(term, "Range endpoints require integer literals with at most one unary sign");
+        if (!required(term.getTypeModel()).resolveAliases().isExactly(unit.getIntegerType()))
+            reject(term, "Range endpoints must be Integer");
+        // Lower the ORIGINAL shape, retaining immediate-negative-minimum rules:
+        // -(9223372036854775808) must still fail, unlike (-9223372036854775808).
+        return literalValue(expr(term));
+    }
+    private long literalValue(Expr e) {
+        if (e.operation().equals("literal")) return Long.parseLong(e.value().substring(0, e.value().length()-1));
+        if (e.operation().equals("unary")) {
+            long value = literalValue(e.operands().getFirst());
+            return e.value().equals("-") ? -value : value;
+        }
+        throw new IllegalStateException("Validated endpoint did not lower to integer literal");
     }
     private Expr string(Tree.StringLiteral s) {
         String value = s.getText();

@@ -18,8 +18,23 @@ final class ScalarIr {
         }
     }
     record Capture(String binding, Expr value) {}
+    // Each source loop owns one target; transfers retain that exact object.
+    static final class Loop {
+        final int id;
+        Loop(int id) { this.id = id; }
+    }
+    record IntegerSpan(long first, long last, String binding) {}
     record Statement(String operation, String binding, Kind type, Expr expression,
-                     List<Statement> body, List<Statement> alternative, Location location, Capture capture) {
+                     List<Statement> body, List<Statement> alternative, Location location, Capture capture, Loop loop,
+                     IntegerSpan span) {
+        Statement(String operation, String binding, Kind type, Expr expression,
+                  List<Statement> body, List<Statement> alternative, Location location, Capture capture, Loop loop) {
+            this(operation, binding, type, expression, body, alternative, location, capture, loop, null);
+        }
+        Statement(String operation, String binding, Kind type, Expr expression,
+                  List<Statement> body, List<Statement> alternative, Location location, Capture capture) {
+            this(operation, binding, type, expression, body, alternative, location, capture, null);
+        }
         Statement(String operation, String binding, Kind type, Expr expression,
                   List<Statement> body, List<Statement> alternative, Location location) {
             this(operation, binding, type, expression, body, alternative, location, null);
