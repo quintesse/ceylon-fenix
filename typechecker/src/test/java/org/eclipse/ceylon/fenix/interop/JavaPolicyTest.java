@@ -7,6 +7,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 
 class JavaPolicyTest {
     @TempDir(factory = JavaInputsTest.WorkspaceTemp.class) Path temp;
@@ -22,7 +23,7 @@ class JavaPolicyTest {
             "public final class Owner {public static byte answer(){return 1;}}", "public final class Owner {public static char answer(){return 'a';}}",
             "public final class Owner {public static float answer(){return 1;}}", "public final class Owner {public static double answer(){return 1;}}",
             "public final class Owner {public static Boolean answer(){return true;}}", "public final class Owner {public static long answer(Boolean n){return 1;}}",
-            "public final class Owner {public static String answer(){return null;}}",
+            "public final class Owner {public static CharSequence answer(){return null;}}",
             "public final class Owner {public static long answer(Object s){return 1;}}",
             "public final class Owner {public static long answer(CharSequence s){return 1;}}",
             "public final class Owner {public static long answer(String[] s){return 1;}}",
@@ -82,7 +83,11 @@ class JavaPolicyTest {
                     "public final class Owner { @mark.Mark public static void write(String s){} }",
                     "public final class Owner { public static void write(@mark.Mark String s){} }",
                     "public final class Owner { public static void write(@mark.Use String s){} }",
-                    "public final class Owner { public static void write(String s,@mark.Mark long n){} }")) {
+                    "public final class Owner { public static void write(String s,@mark.Mark long n){} }",
+                    "@mark.Mark public final class Owner { public static String read(){return null;} }",
+                    "public final class Owner { @mark.Mark public static String read(){return null;} }",
+                    "public final class Owner { public static @mark.Use String read(){return null;} }",
+                    "public final class Owner { public static String read(@mark.Mark long n){return null;} }")) {
                 var root=temp.resolve("annotated"+index++);
                 JavaInputsTest.compile(root, "policy.Owner", "package policy; "+body, annotationRoot);
                 assertReferenceRejectedBothFormats(root, "annotations on String-bearing");
@@ -91,6 +96,10 @@ class JavaPolicyTest {
             JavaInputsTest.compile(root,"policy.Owner","package policy; public final class Owner {public static void write(String s){} }");
             JavaInputsTest.compile(root,"policy.package-info","@mark.Mark package policy;",annotationRoot);
             assertReferenceRejectedBothFormats(root,"annotations on String-bearing");
+            var resultRoot = temp.resolve("result-package"+index++);
+            JavaInputsTest.compile(resultRoot,"policy.Owner","package policy; public final class Owner {public static String read(){return null;} }");
+            JavaInputsTest.compile(resultRoot,"policy.package-info","@mark.Mark package policy;",annotationRoot);
+            assertReferenceRejectedBothFormats(resultRoot,"annotations on String-bearing");
             // Annotation classes are intentionally absent from every checked root.
             var primitive=temp.resolve("primitive"+index++);
             JavaInputsTest.compile(primitive,"policy.Owner","package policy; @mark.Mark public final class Owner {@mark.Mark public static long answer(@mark.Mark long n){return n;} }",annotationRoot);
@@ -105,12 +114,25 @@ class JavaPolicyTest {
     @Test void lookalikeStringIsKnownUnsupportedAndMissingStringIsDependencyError() throws Exception {
         var root=temp.resolve("lookalike");
         JavaInputsTest.compile(root,"policy.String","package policy; public final class String {}");
-        JavaInputsTest.compile(root,"policy.Owner","package policy; public final class Owner {public static void write(String s){} }",root);
+        JavaInputsTest.compile(root,"policy.Owner","package policy; public final class Owner {public static void write(String s){} public static String read(){return null;} }",root);
         assertReferenceRejectedBothFormats(root,"unsupported method signature");
         Files.delete(root.resolve("policy/String.class"));
         var facts=JavaSymbolReader.read(PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)),List.of()),Set.of("policy.Owner"));
         assertTrue(facts.get("policy.Owner").missing());
         assertTrue(facts.get("policy.Owner").problem().contains("policy.String"));
+    }
+    @Test void resultOnlyPackageAnnotationsAcrossRootsAndOrders() throws Exception {
+        var annotations = temp.resolve("annotations");
+        JavaInputsTest.compile(annotations, "mark.Mark", "package mark; import java.lang.annotation.*; @Retention(RetentionPolicy.CLASS) @Target(ElementType.PACKAGE) public @interface Mark {}");
+        var owner = temp.resolve("owner"); var descriptor = temp.resolve("descriptor");
+        JavaInputsTest.compile(owner, "policy.Owner", "package policy; public final class Owner {public static String read(){return null;}}");
+        JavaInputsTest.compile(descriptor, "policy.package-info", "@mark.Mark package policy;", annotations);
+        for (var roots : List.of(List.of(owner,descriptor), List.of(descriptor,owner))) {
+            var result = CeylonTypechecker.check(List.of(new SourceUnit("result.ceylon", "", "import policy {Owner} shared void run(){}")), new JavaDependencyInputs(roots));
+            assertFalse(result.successful());
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin()==Diagnostic.Origin.UNSUPPORTED
+                    && d.message().contains("annotations on String-bearing")), result.diagnostics().toString());
+        }
     }
     private void assertReferenceRejectedBothFormats(Path root,String message) throws Exception {
         var helper = new JavaInputsTest(); helper.temp=temp;

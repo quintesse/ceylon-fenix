@@ -77,6 +77,11 @@ public final class JavaInterop {
         return switch (kind) {
             case LONG -> unit.getIntegerType(); case BOOLEAN -> unit.getBooleanType();
             case VOID -> unit.getAnythingType();
+            case STRING -> {
+                var type = unit.getStringType().clone();
+                type.setUnderlyingType("java.lang.String");
+                yield type;
+            }
         };
     }
     public JavaBindings attach(List<CheckedUnit> units) {
@@ -105,6 +110,7 @@ public final class JavaInterop {
                 method.setShared(true); method.setStatic(true); method.setUnboxed(true); method.setRefinedDeclaration(method);
                 method.setType(resultType(unit, target.result()));
                 method.setDeclaredVoid(target.result() == JavaResultKind.VOID);
+                method.setUncheckedNullType(target.result() == JavaResultKind.STRING);
                 var params = new ParameterList(); params.setFirst(true); params.setNamedParametersSupported(false); method.addParameterList(params);
                 int index = 0;
                 for (var kind : target.parameters()) {

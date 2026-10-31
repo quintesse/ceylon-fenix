@@ -302,8 +302,8 @@ shared void run(){
     $missing = Invoke-Tool java @('-cp',"$app/classes",'org.eclipse.ceylon.fenix.generated.Program') "text-$format-missing-runtime" 1
     if ($missing.Err -notmatch 'NoClassDefFoundError: demo/Reports') { throw 'Missing text runtime not demonstrated' }
     $cases = [ordered]@{
-        null='R.store(null,"x");'
-        optional='String? s="x"; R.store(s,"x");'
+        null='print(null);'
+        optional='String? s="x"; print(s);'
         value='value x=R.done();'
         print='print(R.done());'
         operand='value x=R.done()+1;'

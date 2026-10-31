@@ -111,7 +111,8 @@ final class JavaSymbolReader {
         JavaResultKind result(TypeMirror t) {
             return switch (t.getKind()) {
                 case LONG -> JavaResultKind.LONG; case BOOLEAN -> JavaResultKind.BOOLEAN;
-                case VOID -> JavaResultKind.VOID; default -> null;
+                case VOID -> JavaResultKind.VOID;
+                default -> parameter(t) == JavaParameterKind.STRING ? JavaResultKind.STRING : null;
             };
         }
         TypeElement indexedOwner(String name) {
@@ -177,7 +178,7 @@ final class JavaSymbolReader {
                         || !m.getThrownTypes().isEmpty() || result(m.getReturnType()) == null || params.contains(null)
                         || flags == null || (flags & (0x1000 | 0x0040)) != 0)
                     return unsupported(name, entry, "unsupported method signature/name/flags " + label);
-                if (params.contains(JavaParameterKind.STRING)) {
+                if (params.contains(JavaParameterKind.STRING) || result(m.getReturnType()) == JavaResultKind.STRING) {
                     var packageInfo = inputs.entries.get(PreparedJavaDependencies.packageName(name) + ".package-info");
                     if (entry.annotated() || (packageInfo != null && packageInfo.annotated())
                             || entry.annotatedMethods().contains(memberName + desc))

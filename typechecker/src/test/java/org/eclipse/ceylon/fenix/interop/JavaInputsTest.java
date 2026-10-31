@@ -73,7 +73,7 @@ class JavaInputsTest {
         Path root = fixture(), support = temp.resolve("support");
         compile(support, "absent.Gone", "package absent; public class Gone {}");
         compile(root, "broken.Uses", "package broken; public final class Uses { public static absent.Gone missing(){return null;} }", support);
-        compile(root, "bad.Strings", "package bad; public final class Strings { public static String echo(String s){return s;} }");
+        compile(root, "bad.Strings", "package bad; public final class Strings { public static CharSequence echo(String s){return s;} }");
         var facts = JavaSymbolReader.read(prepare(root), Set.of("demo.Numbers", "broken.Uses", "bad.Strings"));
         assertNull(facts.get("demo.Numbers").problem());
         assertTrue(facts.get("broken.Uses").missing(), facts.toString());

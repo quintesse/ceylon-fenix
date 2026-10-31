@@ -2,7 +2,7 @@
 
 Ceylon Fenix is a revival project: make Ceylon practical to use, build, and maintain with modern toolchains. It preserves the language and reuses proven compiler code while removing dependence on obsolete infrastructure: custom archives, automatic module repositories, JBoss Modules, and the forked Java compiler. The direction is ordinary JARs and Java classpath/module-path inputs, with Maven, Gradle, or the caller assembling dependencies.
 
-The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 5 adds Java String parameters and void results, with production validation passed and independent review pending (PLAN 5.3). Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
+The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestone 5 adds Java String parameters and void results and is closed after independent review (PLAN 5.4). Milestone 4 passed independent review on 2026-10-31; see PLAN section 4.7 and spec 004. Milestone 3 passed independent acceptance review and closed on 2026-10-30; see PLAN section 3.7.
 
 The frontend provides syntax parsing and semantic checking of explicit sources and the bounded Java dependencies described below. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
 
@@ -95,7 +95,7 @@ Validation commands and observed results are recorded in [PLAN.md](PLAN.md), sec
 
 `compile.java` consumes the same explicit source batch and embedded language bootstrap as the checker, then applies the stricter [Milestone 3 admission contract](specs/003-jvm-scalar-execution.md). The separate `jvm` subproject checks original syntax, lowers fresh typed trees using declaration identity into scalar operations, emits Java source, and invokes the standard JDK JavaCompiler API. The parser and semantic phases are unchanged. No compiler dependencies or Ceylon runtime are required by the generated application.
 
-Supported execution is limited to Integer, Boolean and String; explicitly typed top-level functions (including recursion), required scalar parameters, initialized scalar locals, mutable-local assignment, return, Boolean if/else and while, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Classes, tuples, collections, optional values, member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
+Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Classes, tuples, collections, other optional types, member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
 
 Use the verified JDK explicitly. These commands run from the project root on PowerShell:
 
@@ -145,7 +145,7 @@ The acceptance suite combines source-launch integration with compiled command/he
 
 `typecheck.java` and `compile.java` accept repeatable `--java-dependency <jar-or-class-directory>`. Each option supplies one local root. The compiler launch classpath still contains only its five JARs; dependencies must be supplied separately again when running the application. `parse.java` stays syntax-only and has no dependency option.
 
-The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods accepting exact `long`, `boolean` or `java.lang.String`, and returning exact `long`, `boolean` or `void` (spec 005). Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](specs/004-java-interop.md) for the exact naming and admission rules.
+The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods accepting exact `long`, `boolean` or `java.lang.String`, and returning exact `long`, `boolean`, `java.lang.String` or `void` (specs 005/006). Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](specs/004-java-interop.md) for the exact naming and admission rules.
 
 For the ordinary javac-built `demo.Numbers` fixture, from the project root (choose fresh output directories on reruns):
 
@@ -188,9 +188,11 @@ The Milestone 4 review corrections now pass **160 tests** (zero failures/errors/
 
 ## Java text arguments and effects
 
-[Milestone 5](specs/005-java-text-effects.md) extends the explicit utility boundary with String parameters and void results. Non-null scalar Strings pass directly to Java, including literals, templates, source-function results and locals. Java long/boolean results may still be discarded. Void calls execute in statements and declared-void expression bodies; they cannot supply executable values. String results remain excluded, including unused methods on an imported owner.
+[Milestone 5](specs/005-java-text-effects.md) added String parameters and void results to the explicit utility boundary. [Milestone 6](specs/006-nullable-text-results.md) extends it with String results and bounded nullable text. Scalar Strings pass directly to Java, including literals, templates, source-function results and locals. Java results may be discarded. Void calls execute in statements and declared-void expression bodies; they cannot supply executable values.
 
-Unannotated Java String parameters are modeled as `String?`, preserving the real frontend semantics. `typecheck.java` can accept null/optional actuals; `compile.java` rejects their execution. For owners with String parameters, raw annotations on the owner/package and on String-bearing methods, parameters or type uses are unsupported, even when annotation classes are absent. Primitive-only annotation behavior is unchanged. Constructors, instance methods, fields, callable values, JDK imports, nullable execution and all other spec 004 exclusions remain.
+Unannotated Java String parameters are modeled as `String?` and now accept nullable text and null at execution. A String result retains the genuine String model with unchecked-null state. It can flow into `String?` storage/parameters/results or Java String arguments, or through `exists` narrowing. Non-null declarations/assignments, non-null source arguments/results, print, templates and operators reject possibly-null text before javac, explaining that nullable storage or exists narrowing is required. Ordinary typechecking may still accept these fence-requiring uses. No implicit null fence or null-to-text conversion is added.
+
+For owners with any String parameter or result, raw annotations on the owner/package and on String-bearing methods, parameters or type uses are unsupported, even when annotation classes are absent. Primitive-only annotation behavior is unchanged. Constructors, instance methods, fields, callable values, JDK imports and the remaining spec 004 exclusions remain.
 
 A caller-supplied façade can write computed text. From the project root with the JDK selected as above (use a fresh application output directory on reruns):
 
@@ -208,6 +210,31 @@ Get-Content "$trial/report.txt"
 
 Only the separate application launch writes `build/java-text-example/report.txt`, containing exact UTF-8 `total: 42` without a trailing newline. The façade owns I/O and exceptions. Dependencies remain separate runtime inputs; argument evaluation is once in source order, short circuiting is preserved, and JVM exceptions propagate without compiler wrapping.
 
-The physical `JavaStaticTarget` record now uses `JavaParameterKind { LONG, BOOLEAN, STRING }` and `JavaResultKind { LONG, BOOLEAN, VOID }`, with descriptor agreement checked at construction. Rebuild Java clients of this record; the high-level checker/compiler overloads, options and CLI syntax are unchanged.
+The physical `JavaStaticTarget` record uses `JavaParameterKind { LONG, BOOLEAN, STRING }` and `JavaResultKind { LONG, BOOLEAN, STRING, VOID }`, with descriptor agreement checked at construction. M6 adds STRING to the public result enum: rebuild Java clients and update exhaustive switches. The high-level checker/compiler overloads, options and CLI syntax are unchanged.
 
 Production validation passed **178 tests** with zero failures/errors/skips and **190 copied-distribution acceptance processes** on Windows/JDK 25. Independent review passed with the same counts plus 11 supplementary review processes; Milestone 5 is closed (PLAN section 5.4). Reproduce with `scripts/verify-jvm.ps1` followed by `scripts/verify-java-interop.ps1`, using `-JdkHome $env:JAVA_HOME`. The latter uses a copied five-JAR distribution and both dependency formats. No additional legacy sources were copied; IMPORTS is unchanged. Windows/JDK 25 is the exercised platform; broader Java interop, reusable ABI and OS-enforced network isolation remain outside the verified scope.
+
+## Nullable text reads and narrowing
+
+The [nullable-text example](examples/nullable-text/run.ceylon) reads an optional file through an explicitly supplied façade, writes present text, and consumes repeated reads until null. `if (exists text)` and `if (exists captured = expression)` test one snapshot; a while initializer runs once per test, including the final null result. A capture of a mutable variable keeps its snapshot after reassignment. The frontend rejects shorthand narrowing of a mutable variable; use a new binding.
+
+Verified PowerShell commands from the project root, with a fresh application output directory:
+
+```powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+$trial = 'build/nullable-text-example'
+New-Item -ItemType Directory -Force "$trial/dependency" | Out-Null
+[IO.File]::WriteAllText((Join-Path $PWD "$trial/input.txt"), 'hello')
+& "$env:JAVA_HOME/bin/javac.exe" --release 25 -proc:none -d "$trial/dependency" examples/nullable-text/demo/Text.java
+& "$env:JAVA_HOME/bin/jar.exe" --create --file "$trial/text.jar" -C "$trial/dependency" .
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/text.jar" examples/nullable-text/run.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/text.jar" --out "$trial/app" --entry run examples/nullable-text/run.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/app/classes;$trial/text.jar" org.eclipse.ceylon.fenix.generated.Program
+Get-Content "$trial/output.txt"
+```
+
+The application prints `first` and an empty line, and writes exact UTF-8 `read: hello` without a trailing newline. With the input absent, it prints `No text` before the repeated-read output. Checking and compilation perform no façade I/O. Java owns resource lifetime, exceptions and null argument consequences; runtime dependency roots remain separate. Nullable text uses Java String references and null, with no new runtime artifact.
+
+String? supports initialized immutable/mutable locals, inferred optionals and unchecked String copies, required source parameters, explicit source results, forwarding, assignment and returns. Successful exists bindings permit scalar operations. Optional Integer/Boolean, explicit Null/Nothing declarations, standalone inferred null locals, arbitrary unions, negated/multiple conditions, assert/is/nonempty, default/conditional expressions, safe navigation and general iteration remain excluded.
+
+M6 validation passed **187 tests**, **190 interop acceptance processes** and **26 nullable-text acceptance processes** on Windows/JDK 25. Nullable-text acceptance is reproducible with `python specs/experiments/006-nullable-text/run.py --jdk $env:JAVA_HOME` after staging. It uses a copied five-JAR distribution, local inputs and separate application JVMs. See PLAN's M6 record for commands, evidence and pending independent review; M6 remains in progress and M5 counts above remain historical.

@@ -130,7 +130,7 @@ class JavaInteropCompilerTest {
     }
     @Test void rejectedJavaUsesPublishNoApplication() throws Exception {
         var root = fixture();
-        javac(root,"bad.Owner","package bad; public final class Owner {public static String answer(){return null;}}");
+        javac(root,"bad.Owner","package bad; public final class Owner {public static CharSequence answer(){return null;}}");
         for (var text : List.of("import bad { Owner } shared void run(){}",
                 "import demo { Numbers } shared void run(){value n=Numbers();}",
                 "import demo { Numbers } shared void run(){value f=Numbers.twice;}",
@@ -367,7 +367,7 @@ class JavaInteropCompilerTest {
     }
     @Test void nullableAndVoidValueUsesNeverReachJavac() throws Exception {
         var root=textFixture();
-        for(String body:List.of("T.store(null,\"x\");", "String? s=\"x\"; T.store(s,\"x\");",
+        for(String body:List.of("print(null);", "String? s=\"x\"; print(s);",
                 "value x=T.done();", "Anything x=T.done();", "print(T.done());", "T.mixed(\"x\",T.done(),true);",
                 "if(T.done()){}", "value x=T.done()+1;", "return T.done();")) {
             String source="import demo {T=Text} shared void run(){"+body+"}";

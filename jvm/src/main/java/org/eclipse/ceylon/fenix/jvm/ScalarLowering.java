@@ -19,7 +19,8 @@ final class ScalarLowering {
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
         "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments",
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration",
-        "AttributeDeclaration", "BaseType", "GroupedType", "VoidModifier", "ValueModifier", "Block",
+        "AttributeDeclaration", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
+        "ExistsCondition", "Variable", "SyntheticVariable",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
@@ -38,7 +39,9 @@ final class ScalarLowering {
             if (!parsed.successful()) continue;
             parsed.compilationUnit().visit(new Visitor() {
                 @Override public void visitAny(Node n) {
-                    if (!SYNTAX.contains(n.getClass().getSimpleName())) {
+                    if (!SYNTAX.contains(n.getClass().getSimpleName())
+                            || n instanceof Tree.ExistsCondition e && e.getNot()
+                            || n instanceof Tree.ConditionList c && c.getConditions().size() != 1) {
                         diagnostics.add(diagnostic(source.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
                                 "Unsupported JVM scalar syntax: " + n.getNodeType()));
                         return;
@@ -52,6 +55,10 @@ final class ScalarLowering {
 
     private final List<Diagnostic> diagnostics;
     private final IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
+    // Runtime null state is independent of the frontend's nominal String type.
+    private final IdentityHashMap<Declaration, Kind> bindingKinds = new IdentityHashMap<>();
+    private final IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
+    private Kind functionResult;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
@@ -84,6 +91,7 @@ final class ScalarLowering {
         var d = required(t.getDeclaration());
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
+        if (t.isExactly(unit.getOptionalType(unit.getStringType()))) return Kind.NULLABLE_STRING;
         if (d == unit.getBooleanDeclaration()
                 || d == unit.getTrueValueDeclaration().getType().getDeclaration()
                 || d == unit.getFalseValueDeclaration().getType().getDeclaration()) return Kind.BOOLEAN;
@@ -93,7 +101,7 @@ final class ScalarLowering {
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
         return javaBindings.isOwner(d) || functions.contains(d) || List.of("Integer", "Boolean", "String", "true", "false",
-                "print", "shared", "variable").stream().anyMatch(name -> language(d, name));
+                "print", "shared", "variable", "null").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
         var list = n.getAnnotationList();
@@ -160,6 +168,7 @@ final class ScalarLowering {
             reject(m, "Function requires explicit scalar/void result, one parameter list, and no generics");
         var model = required(m.getDeclarationModel());
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), m);
+        functionResult = result;
         var parameters = new ArrayList<Parameter>();
         for (var p : m.getParameterLists().getFirst().getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "Only required scalar value parameters are supported");
@@ -169,7 +178,9 @@ final class ScalarLowering {
             annotations(td, false);
             if (td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
                 reject(p, "Parameter modifiers are unsupported");
-            parameters.add(new Parameter(scalar(pm.getModel().getType(), p), bind(pm.getModel())));
+            var kind = scalar(pm.getModel().getType(), p);
+            bindingKinds.put(pm.getModel(), kind);
+            parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
         List<Statement> body;
         if (m instanceof Tree.MethodDefinition definition) body = block(definition.getBlock());
@@ -178,6 +189,7 @@ final class ScalarLowering {
             if (spec == null) { reject(m, "Function must have a body"); throw new AssertionError(); }
             var term = spec.getExpression().getTerm();
             var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c ? call(c, true) : expr(spec.getExpression());
+            if (result != Kind.VOID) consume(e, result, spec);
             body = List.of(stmt(result == Kind.VOID ? "eval" : "return", null, result, e, List.of(), List.of(), m));
         }
         return new Function(bind(model), result, parameters, body, loc(m));
@@ -192,6 +204,12 @@ final class ScalarLowering {
         return result;
     }
     private Statement statement(Tree.Statement s) {
+        if (s instanceof CustomTree.GuardedVariable g) {
+            var capture = captures.get(g.getConditionList());
+            if (capture == null) reject(g, "Guarded binding requires an admitted exists condition");
+            view(g, capture, g.isReversed() ? Kind.NULL : Kind.STRING);
+            return stmt("view", null, null, null, List.of(), List.of(), s);
+        }
         if (s instanceof Tree.SpecifierStatement spec) {
             if (!(spec.getBaseMemberExpression() instanceof Tree.BaseMemberExpression m)
                     || spec.getSpecifierExpression() instanceof Tree.LazySpecifierExpression)
@@ -199,7 +217,9 @@ final class ScalarLowering {
             var d = required(((Tree.BaseMemberExpression)spec.getBaseMemberExpression()).getDeclaration());
             if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value v) || !v.isVariable()
                     || !bindings.containsKey(d)) reject(s, "Assignment requires a mutable local");
-            return stmt("assign", bind(d), null, expr(spec.getSpecifierExpression().getExpression()), List.of(), List.of(), s);
+            var value = expr(spec.getSpecifierExpression().getExpression());
+            consume(value, required(bindingKinds.get(d)), s);
+            return stmt("assign", bind(d), null, value, List.of(), List.of(), s);
         }
         if (s instanceof Tree.AttributeDeclaration a) {
             annotations(a, false);
@@ -208,11 +228,18 @@ final class ScalarLowering {
                     || a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
                 reject(a, "Locals must have eager scalar initializers");
             Kind k = scalar(d.getType(), a);
+            if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
+                k = Kind.NULLABLE_STRING;
             var init = expr(a.getSpecifierOrInitializerExpression().getExpression());
+            consume(init, k, a);
+            bindingKinds.put(d, k);
             return stmt("local", bind(d), k, init, List.of(), List.of(), a);
         }
-        if (s instanceof Tree.Return r)
-            return stmt("return", null, null, r.getExpression() == null ? null : expr(r.getExpression()), List.of(), List.of(), s);
+        if (s instanceof Tree.Return r) {
+            var value = r.getExpression() == null ? null : expr(r.getExpression());
+            if (value != null) consume(value, functionResult, r);
+            return stmt("return", null, null, value, List.of(), List.of(), s);
+        }
         if (s instanceof Tree.ExpressionStatement es) {
             var t = es.getExpression().getTerm();
             if (t instanceof Tree.AssignOp a) {
@@ -220,22 +247,69 @@ final class ScalarLowering {
                 var d = required(((Tree.BaseMemberExpression)a.getLeftTerm()).getDeclaration());
                 if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value v) || !v.isVariable()
                         || !bindings.containsKey(d)) reject(a, "Assignment requires a mutable local");
-                return stmt("assign", bind(d), null, expr(a.getRightTerm()), List.of(), List.of(), s);
+                var value = expr(a.getRightTerm());
+                consume(value, required(bindingKinds.get(d)), a);
+                return stmt("assign", bind(d), null, value, List.of(), List.of(), s);
             }
             if (!(t instanceof Tree.InvocationExpression)) reject(s, "Only direct calls are expression statements");
             return stmt("eval", null, null, call((Tree.InvocationExpression)t, true), List.of(), List.of(), s);
         }
         if (s instanceof Tree.IfStatement i) {
             var c = i.getIfClause();
+            var capture = capture(c.getConditionList());
+            if (capture != null) {
+                var body = block(c.getBlock());
+                var alternative = i.getElseClause();
+                if (alternative != null && alternative.getVariable() != null)
+                    view(alternative.getVariable(), capture, Kind.NULL);
+                return new Statement("ifExists", null, null, null, body,
+                        alternative == null ? List.of() : block(alternative.getBlock()), loc(s), capture);
+            }
             return stmt("if", null, null, condition(c.getConditionList()), block(c.getBlock()),
                     i.getElseClause() == null ? List.of() : block(i.getElseClause().getBlock()), s);
         }
         if (s instanceof Tree.WhileStatement w) {
             var c = w.getWhileClause();
+            var capture = capture(c.getConditionList());
+            if (capture != null) return new Statement("whileExists", null, null, null,
+                    block(c.getBlock()), List.of(), loc(s), capture);
             return stmt("while", null, null, condition(c.getConditionList()), block(c.getBlock()), List.of(), s);
         }
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
+    }
+    private void view(Tree.Variable variable, Capture capture, Kind kind) {
+        var d = required(variable.getDeclarationModel());
+        if (kind == Kind.STRING && (scalar(d.getType(), variable) != Kind.STRING || d.hasUncheckedNullType()))
+            reject(variable, "Present exists binding must be non-null scalar String");
+        // Synthetic null views can be Nothing+unchecked. Only the originating
+        // admitted condition authorizes this representation, never the type alone.
+        bindings.put(d, capture.binding());
+        bindingKinds.put(d, kind);
+    }
+    private Capture capture(Tree.ConditionList list) {
+        if (list.getConditions().size() != 1) reject(list, "Requires exactly one Boolean or positive exists condition");
+        if (!(list.getConditions().getFirst() instanceof Tree.ExistsCondition e)) return null;
+        if (e.getNot() || !(e.getVariable() instanceof Tree.Variable))
+            reject(e, "Requires one positive exists binding");
+        var variable = (Tree.Variable)e.getVariable();
+        var value = expr(required(variable.getSpecifierExpression()).getExpression());
+        if (value.type() != Kind.STRING && value.type() != Kind.NULLABLE_STRING)
+            reject(e, "exists requires nullable text");
+        var captured = new Capture(bind(required(variable.getDeclarationModel())), value);
+        view(variable, captured, Kind.STRING);
+        captures.put(list, captured);
+        return captured;
+    }
+    private boolean possiblyNull(Expr value) { return value.type() == Kind.NULLABLE_STRING || value.type() == Kind.NULL; }
+    private void nonNull(Expr value, Node n) {
+        if (possiblyNull(value)) reject(n, "Possibly-null text requires nullable storage or exists narrowing; implicit null fences are unsupported");
+    }
+    private void consume(Expr value, Kind expected, Node n) {
+        if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
+        boolean text = expected == Kind.NULLABLE_STRING
+                && (value.type() == Kind.STRING || possiblyNull(value));
+        if (!text && value.type() != expected) reject(n, "Unsupported value carrier for scalar consumption");
     }
     private Expr condition(Tree.ConditionList list) {
         if (list.getConditions().size() != 1 || !(list.getConditions().getFirst() instanceof Tree.BooleanCondition))
@@ -269,6 +343,12 @@ final class ScalarLowering {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
+        if (t instanceof Tree.BaseMemberExpression m) {
+            var d = required(m.getDeclaration());
+            if (language(d, "null")) return make(Kind.NULL, "literal", "null", List.of(), t);
+            var kind = bindingKinds.get(d);
+            if (kind != null && bindings.containsKey(d)) return make(kind, "read", bind(d), List.of(), t);
+        }
         Kind k = scalar(t.getTypeModel(), t);
         if (t instanceof Tree.NaturalLiteral n) return integer(n, false);
         if (t instanceof Tree.StringLiteral s) return string(s);
@@ -276,7 +356,9 @@ final class ScalarLowering {
             var parts = new ArrayList<Expr>();
             for (int i = 0; i < st.getStringLiterals().size(); i++) {
                 parts.add(string(st.getStringLiterals().get(i)));
-                if (i < st.getExpressions().size()) parts.add(expr(st.getExpressions().get(i)));
+                if (i < st.getExpressions().size()) {
+                    var part = expr(st.getExpressions().get(i)); nonNull(part, st.getExpressions().get(i)); parts.add(part);
+                }
             }
             return make(k, "template", "", parts, t);
         }
@@ -292,6 +374,7 @@ final class ScalarLowering {
             if (op == null) reject(t, "Unsupported unary operator");
             if (t instanceof Tree.NegativeOp && u.getTerm() instanceof Tree.NaturalLiteral n) return integer(n, true);
             var operand = expr(u.getTerm());
+            nonNull(operand, u);
             if (operand.type() != (op.equals("!") ? Kind.BOOLEAN : Kind.INTEGER)) reject(t, "Unsupported unary operand");
             return make(k, "unary", op, List.of(operand), t);
         }
@@ -305,6 +388,7 @@ final class ScalarLowering {
             };
             if (op == null) reject(t, "Unsupported binary operator");
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
+            nonNull(left, b.getLeftTerm()); nonNull(right, b.getRightTerm());
             if (left.type() != right.type()) reject(t, "Binary operands must have the same scalar type");
             boolean valid = switch (op) {
                 case "==", "!=" -> true;
@@ -319,10 +403,11 @@ final class ScalarLowering {
         throw new AssertionError();
     }
     private static Kind carrier(JavaParameterKind p) {
-        return switch (p) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case STRING -> Kind.STRING; };
+        return switch (p) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case STRING -> Kind.NULLABLE_STRING; };
     }
     private static Kind carrier(JavaResultKind r) {
-        return switch (r) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case VOID -> Kind.VOID; };
+        return switch (r) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case VOID -> Kind.VOID;
+            case STRING -> Kind.NULLABLE_STRING; };
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
@@ -341,13 +426,12 @@ final class ScalarLowering {
                 args.add(expr(((Tree.ListedArgument)argument).getExpression()));
             }
             if (target.parameters().size() != args.size()) throw new IllegalStateException("Invalid resolved Java arity");
-            for (int i = 0; i < args.size(); i++) if (args.get(i).type() != carrier(target.parameters().get(i)))
-                throw new IllegalStateException("Invalid resolved Java parameter carrier");
+            for (int i = 0; i < args.size(); i++) consume(args.get(i), carrier(target.parameters().get(i)), c);
             Kind result = carrier(target.result());
             if (result == Kind.VOID && !statement) reject(c, "Void Java call cannot be used as a value");
             var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
             if (function.isDeclaredVoid() != (result == Kind.VOID)) throw new IllegalStateException("Invalid Java void model");
-            if (result != Kind.VOID && scalar(c.getTypeModel(), c) != result)
+            if (result != Kind.VOID && scalar(c.getTypeModel(), c) != (result == Kind.NULLABLE_STRING ? Kind.STRING : result))
                 throw new IllegalStateException("Invalid resolved Java result type");
             return new Expr(result, "externalStaticCall", null, args, loc(c), target);
         }
@@ -366,9 +450,13 @@ final class ScalarLowering {
         }
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
+            nonNull(args.getFirst(), c);
             return make(Kind.VOID, "print", "", args, c);
         }
         var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
+        var formals = function.getFirstParameterList().getParameters();
+        if (args.size() != formals.size()) throw new IllegalStateException("Invalid source arity after checking");
+        for (int i = 0; i < args.size(); i++) consume(args.get(i), scalar(formals.get(i).getType(), c), c);
         Kind result = function.isDeclaredVoid() ? Kind.VOID : scalar(c.getTypeModel(), c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         return make(result, "call", bind(d), args, c);

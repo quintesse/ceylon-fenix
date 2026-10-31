@@ -5,7 +5,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    enum Kind { INTEGER, BOOLEAN, STRING, VOID }
+    enum Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     record Location(String source, int line, int column) {}
     record Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget externalTarget) {
         Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
@@ -17,8 +17,13 @@ final class ScalarIr {
                 throw new IllegalArgumentException("Only external static calls carry a physical target");
         }
     }
+    record Capture(String binding, Expr value) {}
     record Statement(String operation, String binding, Kind type, Expr expression,
-                     List<Statement> body, List<Statement> alternative, Location location) {
+                     List<Statement> body, List<Statement> alternative, Location location, Capture capture) {
+        Statement(String operation, String binding, Kind type, Expr expression,
+                  List<Statement> body, List<Statement> alternative, Location location) {
+            this(operation, binding, type, expression, body, alternative, location, null);
+        }
         Statement { body = List.copyOf(body); alternative = List.copyOf(alternative); }
     }
     record Parameter(Kind type, String binding) {}

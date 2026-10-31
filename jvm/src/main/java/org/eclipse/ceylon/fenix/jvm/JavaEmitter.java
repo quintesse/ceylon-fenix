@@ -42,12 +42,30 @@ final class JavaEmitter {
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
     private String type(Kind k) {
-        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean"; case STRING -> reference("java.lang.String"); case VOID -> "void"; };
+        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
+            case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private void statements(List<Statement> body) {
         for (var s : body) {
             String e = s.expression() == null ? "" : expression(s.expression());
             switch (s.operation()) {
+                case "view" -> { /* Identity alias of an already captured condition value. */ }
+                case "ifExists" -> {
+                    var capture = s.capture();
+                    line(type(Kind.NULLABLE_STRING) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
+                    line("if (condition(" + capture.binding() + " != null)) {", s.location());
+                    statements(s.body()); line("}", null);
+                    if (!s.alternative().isEmpty()) {
+                        line("else {", s.location()); statements(s.alternative()); line("}", null);
+                    }
+                }
+                case "whileExists" -> {
+                    var capture = s.capture();
+                    line("while (condition(true)) {", s.location());
+                    line(type(Kind.NULLABLE_STRING) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
+                    line("if (condition(" + capture.binding() + " == null)) { break; }", s.location());
+                    statements(s.body()); line("}", null);
+                }
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
                 case "eval" -> line(e + ";", s.location());

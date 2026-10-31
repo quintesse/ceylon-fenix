@@ -10,6 +10,41 @@ import org.eclipse.ceylon.compiler.typechecker.tree.*;
 import org.eclipse.ceylon.model.typechecker.model.*;
 
 class JavaCheckingTest {
+    @Test void returnedStringIsGenuineUncheckedAndInvocationOwned() throws Exception {
+        var root = temp.resolve("returned-text");
+        JavaInputsTest.compile(root, "demo.Text", "package demo; public final class Text {public static String read(){throw new AssertionError(\"EXECUTED\");}}");
+        var inputs = new JavaDependencyInputs(List.of(root));
+        var models = new ArrayList<Function>();
+        var locals = new ArrayList<Value>();
+        for (int i=0; i<2; i++) {
+            var checked = check(inputs, "import demo {Text} shared void run(){value raw=Text.read(); value copy=raw; if(exists copy){print(copy);} }");
+            assertTrue(checked.successful(), checked.diagnostics().toString());
+            checked.units().getFirst().compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.QualifiedMemberExpression n) {
+                    var method = (Function)n.getDeclaration(); models.add(method);
+                    assertTrue(method.hasUncheckedNullType()); assertFalse(method.isDeclaredVoid());
+                    assertSame(method.getUnit().getStringDeclaration(), method.getType().getDeclaration());
+                    assertEquals("java.lang.String", method.getType().getUnderlyingType());
+                    assertNull(method.getUnit().getStringType().getUnderlyingType());
+                    assertEquals(JavaResultKind.STRING, checked.javaBindings().staticTarget(method).orElseThrow().result());
+                    assertEquals("()Ljava/lang/String;", checked.javaBindings().staticTarget(method).orElseThrow().descriptor());
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.AttributeDeclaration n) {
+                    var d = n.getDeclarationModel(); locals.add(d);
+                    assertTrue(d.hasUncheckedNullType()); super.visit(n);
+                }
+                @Override public void visit(Tree.Variable n) {
+                    assertFalse(n.getDeclarationModel().hasUncheckedNullType());
+                    assertNotNull(n.getDeclarationModel().getOriginalDeclaration()); super.visit(n);
+                }
+            }.setExceptionHandler((e,n)->{throw new AssertionError(e);}));
+        }
+        assertNotSame(models.getFirst(), models.getLast());
+        assertNotSame(models.getFirst().getType(), models.getLast().getType());
+        assertNotSame(locals.getFirst(), locals.getLast());
+        assertThrows(IllegalArgumentException.class, () -> new JavaStaticTarget("demo.Text", "read", "()V", List.of(), JavaResultKind.STRING));
+    }
     @TempDir(factory = JavaInputsTest.WorkspaceTemp.class) Path temp;
     JavaDependencyInputs fixture() throws Exception {
         var root = temp.resolve("classes");
