@@ -166,7 +166,7 @@ class JvmCompilerTest {
     }
     @Test void allExcludedFamiliesFailEvenUnused() throws Exception {
         var cases = List.of(
-            "class Box() {}", "interface Box {}", "object box {}", "alias Box => Integer;",
+            "class Box<T>() {}", "interface Box<T> {}", "object box {}", "alias Box => Integer;",
             "Integer box = 1;", "Integer box { return 1; }",
             "void unused() { void nested() {} }",
             "void unused<T>(T item) {}", "void unused(Integer n=1) {}", "void unused(Integer* n) {}",
@@ -356,7 +356,7 @@ class JvmCompilerTest {
                 inputs -> { throw new AssertionError("Rejected source reached semantic checker/bootstrap"); });
     }
     @Test void originalSyntaxRejectionCollectsWholeBatchWithoutSemantics() throws Exception {
-        var unsupported = new SourceUnit("z.ceylon", "", "class Box() {} shared void run() { missing(); }");
+        var unsupported = new SourceUnit("z.ceylon", "", "object box {} shared void run() { missing(); }");
         var parser = new SourceUnit("a.ceylon", "", "shared void broken( {");
         var lexer = new SourceUnit("b.ceylon", "", "\u0001shared void other() {}");
         var warning = new SourceUnit("c.ceylon", "", "void unused() { value [x,y] = [1,2]; }");
@@ -382,7 +382,7 @@ class JvmCompilerTest {
         try (var files = Files.list(dir)) { assertEquals(0, files.count(), "Rejection created output/staging"); }
     }
     @Test void rejectionStillValidatesAllInputsAndOptions() {
-        var rejected = source("class Box() {}");
+        var rejected = source("object box {}");
         for (var invalid : Arrays.asList(null, new SourceUnit(null, "", ""), new SourceUnit("other.ceylon", null, ""),
                 new SourceUnit("other.ceylon", "", null), new SourceUnit(".ceylon", "", ""),
                 new SourceUnit("bad.txt", "", ""), new SourceUnit("bad\u0001.ceylon", "", ""),

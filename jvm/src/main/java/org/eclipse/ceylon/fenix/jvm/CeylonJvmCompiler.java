@@ -64,6 +64,8 @@ public final class CeylonJvmCompiler {
         if (!checked.successful()) return failure(diagnostics);
         var application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
+        for (var object : application.objects())
+            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
         var generated = emitter.apply(application);
         dependencies.recheck();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

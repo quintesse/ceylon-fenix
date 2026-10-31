@@ -5,7 +5,17 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    enum Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    sealed interface Kind permits Scalar, Reference {
+        Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
+                NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID;
+    }
+    enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    record Reference(String binding) implements Kind {}
+    record State(String field, Function getter) {}
+    record ObjectType(Reference type, boolean formal, List<Reference> interfaces,
+                      List<State> state, List<Function> members, Location location) {
+        ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); members = List.copyOf(members); }
+    }
     record Location(String source, int line, int column) {}
     record Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget externalTarget) {
         Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
@@ -46,7 +56,8 @@ final class ScalarIr {
                     List<Statement> body, Location location) {
         Function { parameters = List.copyOf(parameters); body = List.copyOf(body); }
     }
-    record Application(List<Function> functions, String entry) {
-        Application { functions = List.copyOf(functions); }
+    record Application(List<Function> functions, String entry, List<ObjectType> objects) {
+        Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
+        Application { functions = List.copyOf(functions); objects = List.copyOf(objects); }
     }
 }

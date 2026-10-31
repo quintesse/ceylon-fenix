@@ -2,7 +2,7 @@
 
 Ceylon Fenix is a revival project: make Ceylon practical to use, build, and maintain with modern toolchains. It preserves the language and reuses proven compiler code while removing dependence on obsolete infrastructure: custom archives, automatic module repositories, JBoss Modules, and the forked Java compiler. The direction is ordinary JARs and Java classpath/module-path inputs, with Maven, Gradle, or the caller assembling dependencies.
 
-The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestones 1–6 are closed after independent review (M6: PLAN 6.3). Milestone 7 adds bounded integer-literal range loops and break/continue and is closed after independent review (PLAN 7.5).
+The project lives in `ceylon-fenix`; JDK 25 is the baseline. Parsing, source-batch typechecking, bounded scalar JVM application generation and explicit local Java utility calls work today. Milestones 1–6 are closed after independent review (M6: PLAN 6.3). Milestone 7 adds bounded integer-literal range loops and break/continue and is closed after independent review (PLAN 7.5). Milestone 8 implements bounded source objects and formal-interface dispatch and is closed after independent review (PLAN 8.7).
 
 The frontend provides syntax parsing and semantic checking of explicit sources and the bounded Java dependencies described below. `parse.java` remains syntax-only: unresolved names/imports are accepted and literals are not normalized. `typecheck.java` builds and checks declaration/type models using its embedded language sources. Neither command generates executable code or discovers/downloads Ceylon dependencies.
 
@@ -93,9 +93,9 @@ Validation commands and observed results are recorded in [PLAN.md](PLAN.md), sec
 
 ## Bounded scalar JVM applications
 
-`compile.java` consumes the same explicit source batch and embedded language bootstrap as the checker, then applies the stricter [Milestone 3 admission contract](specs/003-jvm-scalar-execution.md). The separate `jvm` subproject checks original syntax, lowers fresh typed trees using declaration identity into scalar operations, emits Java source, and invokes the standard JDK JavaCompiler API. The parser and semantic phases are unchanged. No compiler dependencies or Ceylon runtime are required by the generated application.
+`compile.java` consumes the same explicit source batch and embedded language bootstrap as the checker, then applies the stricter [Milestone 3 admission contract](specs/003-jvm-scalar-execution.md). The separate `jvm` subproject checks original syntax, lowers fresh typed trees using declaration identity into scalar and source-reference operations, emits Java source, and invokes the standard JDK JavaCompiler API. The parser and semantic phases are unchanged. No compiler dependencies or Ceylon runtime are required by the generated application.
 
-Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, direct bounded integer-literal range loops, nearest-loop break/continue, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Classes, tuples, collections, other optional types, member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
+Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, direct bounded integer-literal range loops, nearest-loop break/continue, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Bounded source classes, formal interfaces and instance members are supported as described below. Tuples, collections, other optional types, general member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
 
 Use the verified JDK explicitly. These commands run from the project root on PowerShell:
 
@@ -137,9 +137,40 @@ Reproduce clean implementation acceptance (including class-directory execution, 
 pwsh -NoProfile -File scripts/verify-jvm.ps1 -JdkHome 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
 ```
 
-Evidence stays under `build/acceptance-jvm`; generated applications stay under `build/`. Tests additionally use copied distributions, fresh homes, removed ambient Java option overrides, timeout-bounded execution, a hostile annotation processor, source and entry failures, output races and injected internal failures. See PLAN and spec 003 for observed counts/results. Windows/JDK 25 is the tested platform; OS-enforced network denial, other platforms, Ceylon runtime stack traces/debugger mappings, a permanent backend and reusable binary ABI remain unestablished. This produces closed scalar applications and makes no legacy binary-compatibility claim.
+Evidence stays under `build/acceptance-jvm`; generated applications stay under `build/`. Tests additionally use copied distributions, fresh homes, removed ambient Java option overrides, timeout-bounded execution, a hostile annotation processor, source and entry failures, output races and injected internal failures. See PLAN and spec 003 for observed counts/results. Windows/JDK 25 is the tested platform; OS-enforced network denial, other platforms, Ceylon runtime stack traces/debugger mappings, a permanent backend and reusable binary ABI remain unestablished. This produces closed applications and makes no legacy binary-compatibility claim.
 
 The acceptance suite combines source-launch integration with compiled command/helper tests. Repetitive option, report ordering, partial-report and input-error matrices call the real `Command.run` APIs in-process with captured stdout/stderr and explicit fixture paths. Actual source launches remain for all three scripts, copied distributions, source-root mapping, success/error exit categories, reports, corrupt resources and processor isolation; compile/run/JAR execution remains isolated. All 47 exclusion fixtures retain full compilation/no-artifact assertions and now also compare early rejection with direct syntax-admission diagnostics. Literal escaping retains its direct emitter-to-javac round trip, alongside source-level execution regressions. No fixtures were removed or tests disabled. The follow-up adds three JVM tests (81 → 84 total); independent review of that follow-up is pending.
+
+## Bounded source objects
+
+[Milestone 8](specs/008-reference-objects.md) supports top-level non-generic concrete
+classes, required positional construction, shared immutable Integer/Boolean/non-null
+String constructor properties, expression-bodied computed scalar getters, and required
+instance methods. Formal-only source interfaces support direct satisfaction and dispatch.
+Non-null source references may pass through immutable locals and source function/method
+parameters/results; direct property reads and ordinary `this` use declaration identity.
+Computed getters execute once per read, with receiver evaluation before arguments.
+
+```powershell
+java --class-path "cli/build/parser/lib/*" cli/compile.java --out build/label-app --entry run specs/experiments/008-reference-objects/candidate.ceylon
+java --class-path build/label-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/label-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/label-app/classes .
+java -jar build/label-app.jar
+```
+
+Both executions print `ready` and a newline. Include every nested classfile when packaging;
+the application needs only `java.base`. Generated classes/interfaces are private application
+implementation details. No language runtime or separately importable Ceylon binary is produced.
+Generics, user inheritance, default interface bodies, mutable/reference constructor state,
+nullable objects, Object/Anything reference storage, object equality/stringification,
+callable references, metamodels and Java instances remain excluded. Existing nullable-text
+narrowing is required before possibly-null Java text enters non-null constructor state.
+
+Reproduce object acceptance after staging with
+`python specs/experiments/008-reference-objects/run.py --jdk <JDK-home>`.
+For the existing scalar runner, `scripts/verify-jvm.ps1 -SkipBuild` reuses a just-completed
+clean offline check/prepareCompiler run; omitting the switch still performs a clean build.
+See PLAN §8.6 for implementation evidence and §8.7 for independent review and closure. M8 is closed within spec 008.
 
 ## Explicit local Java utility calls
 

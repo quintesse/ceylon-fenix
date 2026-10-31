@@ -1,7 +1,8 @@
 param(
-    [string]$JdkHome = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
+    [string]$JdkHome = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang',
+    [switch]$SkipBuild
 )
-# Run from the Fenix root. This deliberately performs a clean offline acceptance build.
+# Run from the Fenix root. SkipBuild reuses a just-completed clean offline check/prepareCompiler.
 $ErrorActionPreference = 'Stop'
 $jdk = (Resolve-Path -LiteralPath $JdkHome).Path
 $java = Join-Path $jdk 'bin/java.exe'
@@ -12,8 +13,10 @@ foreach ($name in @('CLASSPATH','JAVA_TOOL_OPTIONS','_JAVA_OPTIONS','JDK_JAVA_OP
 }
 & $java -version
 if ($LASTEXITCODE -ne 0) { throw 'Cannot run selected JDK' }
-& .\gradlew.bat clean check :cli:prepareCompiler --offline --console=plain
-if ($LASTEXITCODE -ne 0) { throw 'Clean offline regression build failed' }
+if (!$SkipBuild) {
+    & .\gradlew.bat clean check :cli:prepareCompiler --offline --console=plain
+    if ($LASTEXITCODE -ne 0) { throw 'Clean offline regression build failed' }
+}
 $evidence = Join-Path $PWD ('build/acceptance-jvm/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $squares = Join-Path $evidence 'squares-app'

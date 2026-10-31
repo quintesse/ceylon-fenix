@@ -98,6 +98,31 @@ class CompileCommandTest {
         var missing = launch("--out", "app", "--entry", "run", "missing.ceylon");
         assertEquals(2, missing.exit); assertEquals("", missing.out);
     }
+    void omittedDefaultIsExitOne(String declarations, String call) throws Exception {
+        String entry = "shared void run(){" + call + "}";
+        for (boolean before : List.of(false, true)) {
+            fixture(before ? entry + "\n" + declarations : declarations + "\n" + entry);
+            var result = compile();
+            assertEquals(1, result.exit, result.err); assertEquals("", result.out);
+            assertTrue(result.err.matches("(?s).*test\\.ceylon:" + (before ? 1 : 2)
+                    + ":[1-9][0-9]*: error: Defaulted and sequenced parameters are unsupported.*"), result.err);
+            assertFalse(result.err.contains("Internal"), result.err);
+            assertFalse(Files.exists(dir.resolve("app")));
+            try (var files = Files.list(dir)) {
+                assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-")));
+            }
+        }
+    }
+    @Test void omittedDefaultConstructorArgumentIsExitOne() throws Exception {
+        omittedDefaultIsExitOne("class Box(shared String name=\"x\") {}", "Box();");
+    }
+    @Test void omittedDefaultInstanceArgumentIsExitOne() throws Exception {
+        omittedDefaultIsExitOne("class Box(){shared void call(String s=\"x\") {}}", "Box().call();");
+    }
+    @Test void omittedDefaultFormalInterfaceArgumentIsExitOne() throws Exception {
+        omittedDefaultIsExitOne("interface I {shared formal String f(String s=\"x\");} "
+                + "class C() satisfies I {shared actual String f(String s)=>s;}", "I c=C(); print(c.f());");
+    }
     @Test void corruptBootstrapIsInternal() throws Exception {
         fixture("shared void run(){}");
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");
@@ -112,7 +137,7 @@ class CompileCommandTest {
         Files.move(corrupt, jar, StandardCopyOption.REPLACE_EXISTING);
         var r = compile(); assertEquals(3, r.exit, r.err); assertEquals("", r.out);
         assertTrue(r.err.contains("bootstrap") || r.err.contains("bundled language")); assertFalse(Files.exists(dir.resolve("app")));
-        fixture("class Box() {} shared void run() {}");
+        fixture("object box {} shared void run() {}");
         var rejected = compile();
         assertEquals(1, rejected.exit, rejected.err); assertEquals("", rejected.out);
         assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));

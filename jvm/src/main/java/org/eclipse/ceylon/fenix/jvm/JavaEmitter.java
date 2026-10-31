@@ -29,20 +29,44 @@ final class JavaEmitter {
         line("public final class Program {", null);
         // Nonconstant barriers preserve Ceylon reachability without changing evaluation.
         line("private static boolean condition(boolean b) { return b; }", null);
-        for (var f : app.functions()) {
-            line("private static " + type(f.result()) + " " + f.binding() + "("
-                    + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", f.location());
-            statements(f.body());
-            if (f.result() != Kind.VOID)
-                line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
+        for (var object : app.objects()) {
+            var name = object.type().binding();
+            reference(CeylonJvmCompiler.MAIN_CLASS);
+            line("private static " + (object.formal() ? "interface " : "final class ") + name
+                    + (object.interfaces().isEmpty() ? "" : " implements " + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
+            if (!object.formal()) {
+                for (var state : object.state())
+                    line("private final " + type(state.getter().result()) + " " + state.field() + ";", state.getter().location());
+                line("private " + name + "(" + String.join(", ", object.state().stream()
+                        .map(p -> type(p.getter().result()) + " " + p.field()).toList()) + ") {", object.location());
+                for (var state : object.state()) line("this." + state.field() + " = " + state.field() + ";", state.getter().location());
+                line("}", null);
+                for (var state : object.state()) function(state.getter(), false, false);
+            }
+            for (var f : object.members()) function(f, false, object.formal());
             line("}", null);
         }
+        for (var f : app.functions()) function(f, true, false);
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
+    private void function(Function f, boolean top, boolean formal) {
+        String signature = (top ? "private static " : "public ") + type(f.result()) + " " + f.binding() + "("
+                + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ")";
+        if (formal) { line(signature + ";", f.location()); return; }
+        line(signature + " {", f.location());
+        statements(f.body());
+        if (f.result() != Kind.VOID)
+            line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
+        line("}", null);
+    }
     private String type(Kind k) {
-        return switch (k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
+        if (k instanceof Reference r) {
+            reference(CeylonJvmCompiler.MAIN_CLASS);
+            return r.binding();
+        }
+        return switch ((Scalar)k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private void statements(List<Statement> body) {
@@ -125,6 +149,8 @@ final class JavaEmitter {
             }
             case "externalStaticCall" -> reference(e.externalTarget().binaryOwner()) + "." + e.externalTarget().methodName()
                     + "(" + String.join(", ", args) + ")";
+            case "construct" -> "new " + e.value() + "(" + String.join(", ", args) + ")";
+            case "memberCall" -> "(" + args.getFirst() + ")." + e.value() + "(" + String.join(", ", args.subList(1, args.size())) + ")";
             case "call" -> e.value() + "(" + String.join(", ", args) + ")";
             case "print" -> reference("java.lang.System") + ".out.println(" + args.getFirst() + ")";
             default -> throw new IllegalStateException("Unknown IR expression " + e.operation());
