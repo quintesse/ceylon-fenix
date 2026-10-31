@@ -157,5 +157,13 @@ class CompileCommandTest {
         assertEquals(2, CompileCommand.run(new String[]{"--out", dir.resolve("app").toString(), "--entry", "run", dir.resolve("test.ceylon").toString()},
                 new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()),
                 (sources, options) -> { throw new IOException("injected disk failure"); }));
+        for (IOException failure : List.of(new AccessDeniedException("persistent publication denial"),
+                new java.io.InterruptedIOException("interrupted publication"))) {
+            var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
+            assertEquals(2, CompileCommand.run(new String[]{"--out", dir.resolve("app").toString(), "--entry", "run", dir.resolve("test.ceylon").toString()},
+                    new PrintStream(out), new PrintStream(err), (sources, options) -> { throw failure; }));
+            assertEquals("", out.toString()); assertTrue(err.toString().contains(failure.getMessage()));
+            assertFalse(Files.exists(dir.resolve("app")));
+        }
     }
 }

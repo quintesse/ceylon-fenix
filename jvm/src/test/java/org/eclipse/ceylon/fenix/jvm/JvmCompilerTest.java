@@ -286,6 +286,61 @@ class JvmCompilerTest {
                 List.of(source("shared void run() {}")), options("run"),
                 app -> { throw new IllegalStateException("injected emitter"); }, stage -> {}));
     }
+    @Test void publicationRetryPublishesCompleteArtifactsWithoutRecompiling() throws Exception {
+        var opts = options("run");
+        int[] calls = {0, 0, 0, 0};
+        var delays = new ArrayList<Long>();
+        var result = CeylonJvmCompiler.compile(List.of(source("shared void run() { print(42); }")), opts,
+                app -> { calls[0]++; return new JavaEmitter().emit(app); }, stage -> { calls[1]++; },
+                sources -> { calls[2]++; return CeylonTypechecker.check(sources); },
+                new OutputPublication((stage, output) -> {
+                    assertTrue(Files.isRegularFile(stage.resolve("classes/org/eclipse/ceylon/fenix/generated/Program.class")));
+                    if (++calls[3] == 1) throw new AccessDeniedException(stage.toString());
+                    Files.move(stage, output);
+                }, delays::add));
+        assertArrayEquals(new int[]{1, 1, 1, 2}, calls); assertEquals(List.of(25L), delays);
+        assertEquals("42\n", run(result));
+        try (var files = Files.walk(opts.outputDirectory())) {
+            assertEquals(files.filter(Files::isRegularFile).sorted().toList(), result.artifacts());
+        }
+        assertTrue(result.artifacts().stream().anyMatch(p -> p.endsWith("source-map.tsv")));
+        assertTrue(result.artifacts().stream().anyMatch(p -> p.endsWith("Program.java")));
+        try (var files = Files.list(dir)) { assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-"))); }
+    }
+    @Test void publicationFailuresCleanStagingAndNeverPublish() throws Exception {
+        for (String mode : List.of("denied", "unrelated", "interrupted", "destination")) {
+            var opts = options("run");
+            int[] attempts = {0}, delays = {0};
+            var denied = new AccessDeniedException(opts.outputDirectory().toString());
+            var unrelated = new IOException("unrelated");
+            var publication = new OutputPublication((stage, output) -> {
+                attempts[0]++;
+                assertTrue(Files.exists(stage.resolve("source-map.tsv")));
+                if (mode.equals("unrelated")) throw unrelated;
+                throw denied;
+            }, millis -> {
+                delays[0]++;
+                if (mode.equals("interrupted")) throw new InterruptedException("stop");
+                if (mode.equals("destination")) {
+                    try { Files.writeString(opts.outputDirectory(), "keep"); }
+                    catch (IOException e) { throw new UncheckedIOException(e); }
+                }
+            });
+            try {
+                var failure = assertThrows(IOException.class, () -> CeylonJvmCompiler.compile(
+                        List.of(source("shared void run() {}")), opts, new JavaEmitter()::emit, stage -> {},
+                        CeylonTypechecker::check, publication));
+                switch (mode) {
+                    case "denied" -> { assertSame(denied, failure); assertEquals(5, attempts[0]); assertEquals(4, delays[0]); }
+                    case "unrelated" -> { assertSame(unrelated, failure); assertEquals(1, attempts[0]); assertEquals(0, delays[0]); }
+                    case "interrupted" -> { assertInstanceOf(InterruptedIOException.class, failure); assertTrue(Thread.currentThread().isInterrupted()); assertEquals(1, attempts[0]); }
+                    case "destination" -> { assertInstanceOf(FileAlreadyExistsException.class, failure); assertEquals("keep", Files.readString(opts.outputDirectory())); assertEquals(1, attempts[0]); }
+                }
+                if (!mode.equals("destination")) assertFalse(Files.exists(opts.outputDirectory()));
+                try (var files = Files.list(dir)) { assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-"))); }
+            } finally { Thread.interrupted(); }
+        }
+    }
     @Test void snapshotsAndInvalidInputs() {
         assertThrows(IllegalArgumentException.class, () -> CeylonJvmCompiler.compile(List.of(), options("run")));
         assertThrows(IllegalArgumentException.class, () -> CeylonJvmCompiler.compile(List.of(source("")), null));

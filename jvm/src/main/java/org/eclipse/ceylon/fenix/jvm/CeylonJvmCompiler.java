@@ -31,6 +31,13 @@ public final class CeylonJvmCompiler {
             java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
             java.util.function.Consumer<Path> beforePublish,
             java.util.function.Function<List<SourceUnit>, TypecheckResult> checker) throws IOException {
+        return compile(sources, options, emitter, beforePublish, checker, new OutputPublication());
+    }
+    static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
+            java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
+            java.util.function.Consumer<Path> beforePublish,
+            java.util.function.Function<List<SourceUnit>, TypecheckResult> checker,
+            OutputPublication publication) throws IOException {
         if (sources == null || sources.isEmpty() || sources.stream().anyMatch(Objects::isNull)
                 || sources.stream().anyMatch(s -> s.source() == null || s.sourceName() == null || s.packageName() == null))
             throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
@@ -85,9 +92,7 @@ public final class CeylonJvmCompiler {
                 throw internal(stage, listener, writer, null);
             }
             beforePublish.accept(stage);
-            // A non-atomic move deliberately omits REPLACE_EXISTING: ATOMIC_MOVE may
-            // replace an existing destination on some providers despite that omission.
-            Files.move(stage, output);
+            publication.publish(stage, output);
             try (var files = Files.walk(output)) {
                 return new JvmCompileResult(true, sorted(diagnostics), MAIN_CLASS,
                         files.filter(Files::isRegularFile).sorted().toList());

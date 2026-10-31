@@ -431,7 +431,7 @@ The detailed review report records reproducible probes, timing ranges, runner co
 
 ### 3.9 Bounded compiler/test performance follow-up (2026-10-30)
 
-Implementation acceptance completed successfully; independent review of this follow-up is **pending**. Milestones 1–3 remain closed. Section 3.8 records the historical pre-change findings; its first two proposed follow-ups are implemented here. Bootstrap representation remains separate design work.
+Implementation acceptance completed successfully; independent review is recorded in section 3.10, including a newly reproduced output-publication reliability issue. Milestones 1–3 retain their historical closure. Section 3.8 records the historical pre-change findings; its first two proposed follow-ups are implemented here. Bootstrap representation remains separate design work.
 
 Implementation:
 
@@ -477,6 +477,84 @@ Evidence is under `build/performance-followup/`, `build/acceptance-jvm/`, `build
 
 Remaining limits: Windows/JDK 25 evidence only; separate Gradle worker JVMs establish process isolation, not concurrent compiler API safety. Fresh semantic/bootstrap work still dominates admitted trivial programs. A faster bootstrap representation, binary loading, broader runtime/executable syntax and backend/ABI design are deferred. Early rejection deliberately cannot report later semantic diagnostics.
 
+### 3.10 Independent performance review (2026-10-30)
+
+The bounded performance changes are sound on inspection and regression testing: full batch/option validation precedes early rejection; lexer/parser/grammar diagnostics are collected across the batch; rejected syntax never reaches semantic analysis or publication; admitted input retains fresh bootstrap/model ownership. In-process CLI matrices still call the real commands. Actual isolated source launchers, stream/exit contracts, report modes, corrupt resources, processor isolation, JAR execution and output-race tests remain. No production or test-suite code was changed by this review.
+
+Independently executed the exact forced parallel test command from section 3.9 with explicit Temurin JDK 25: **84 tests, zero failures/errors/skips**, **90.51 s** wall time, three test tasks executed and 17 prerequisites up to date. Profile: `build/reports/profile/profile-2026-10-30-19-03-32.html`; log/time: `build/performance-review/`. CLI/JVM/frontend task times were 89.61/78.45/24.631 s (overlapping). The 47-case exclusion test took 16.028 s. Comparing saved pre-change XML with this run found no removed test names and exactly the three documented additions. Inspection also confirmed retained fixtures/assertions and integration boundaries; name counts alone would not establish that. The new run corroborates the implementation's 89.47 s measurement. The saved 142.16 s before measurement and clean 84-test acceptance logs were inspected, not independently re-executed as pre-change or clean builds during this review.
+
+Two independent probe attempts measured warm syntax rejection at 0.1–0.3 ms after an 8.4–9.7 ms first compile, while admitted warm semantic checks remained about 1.15–1.40 s, almost entirely bootstrap. The gate probe still counted 47 fixtures / 36 syntax rejections / 11 remaining. The performance improvement does not make admitted bootstrap fast.
+
+**Open reliability finding:** the full independent runner did not pass in the workspace. Four of its nine valid compile/run cases failed at `Files.move(stage, output)` with `AccessDeniedException`; a second run outside the sandbox failed three different valid cases at the same operation. The sandbox is therefore not a sufficient explanation. Evidence: `build/review-003/run-20261030-180545-e2848c9b/` and `run-20261030-180633-6bcf998d/`. These failures must not be hidden by the passing Gradle suite or attributed to changed language behavior.
+
+Added a standalone JDK-only reproducer, [PublicationProbe.java](specs/experiments/003-review/PublicationProbe.java), without Fenix classes. In an unsandboxed run, 4/30 directory moves immediately after standard javac failed with access denied; each recovered on the first 50 ms delayed retry (measured 52–56 ms). All 30 plain file-write/move controls succeeded. Evidence: `build/performance-review/publication.log`. This establishes transient publication failures in this environment, not their lock owner, antivirus involvement, platform generality or introduction by this performance change. The final move code predates the performance follow-up.
+
+A controlled rerun of the same twelve independent fixtures, changing only their output parent to a fresh Windows temporary directory on C:, passed all twelve (nine actual application executions and three rejections). Evidence: `build/performance-review/temp-independent.log`, with the output path in `temp-root.txt`. That supports the semantic/execution review but does not clear the workspace publication failure or prove the difference is caused by the drive rather than timing or another environmental factor.
+
+Reproduce from Fenix with the explicit JDK:
+
+```powershell
+& 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang\bin\java.exe' specs/experiments/003-review/PublicationProbe.java build/performance-review
+```
+
+The probe creates a fresh evidence directory, attempts 30 plain and 30 javac moves, and reports initial failures separately from recovery. Its exit 0 means the experiment completed, not that every initial move succeeded. No broad compiler acceptance or unconditional clean review is claimed from this follow-up.
+
+### 3.11 Proposed next steps
+
+**First, bound and harden output publication.** Keep the existing complete staging directory and no-replacement move. Retry only a transient `AccessDeniedException` from the final move, with a small fixed backoff and a total bounded delay (at most about one second). Do not recompile/recheck sources or retry unrelated I/O. Preserve immediate rejection of existing/concurrently created destinations, never use replacement or assume an atomic move protects against overwrites, preserve interruption, and propagate persistent access denial as an I/O failure/CLI exit 2. Keep staging cleanup and the separate retained-internal-javac-failure contract intact. Do not add global mutable test switches, dependencies or configuration knobs for this narrow fix.
+
+Use an invocation-local publication seam for deterministic tests: transient denial then success; persistent denial bounded by the retry budget; destination appearing between attempts with its bytes preserved; unrelated I/O without retry; interrupted delay; no published partial output or leaked ordinary-failure staging. Retain the existing real output race test. Re-run the full forced suite and all twelve independent workspace probes, and report any remaining intermittent failures rather than retrying the whole suite until green. The JDK-only reproducer is diagnostic evidence, not a deterministic pass/fail test to add to every build. This is a proposed handoff, not an implemented fix.
+
+**Then specify Milestone 4: explicit local Java dependencies and a first static call.** Prepare `specs/004-java-interop.md` after tracing the Java-to-Ceylon model adaptation boundary from the 003 investigation. Candidate acceptance: a caller-built Java `demo.Numbers` with `public static long twice(long n)` supplied as either a JAR or class directory; Ceylon `import demo { Numbers } shared void run() { print(Numbers.twice(21)); }` typechecks, compiles and prints `42` with that dependency explicitly supplied at runtime. This is proposed behavior, not working support.
+
+Start with public static methods with an exact primitive signature subset; resolve real Java declaration/container/supertype requirements rather than inventing fake classes or silently dropping unsupported signatures. Specify separate explicit dependency inputs for semantic analysis and generated javac, with no ambient launcher-classpath visibility, implicit manifest dependency expansion or remote lookup. Define missing/conflicting binary-name diagnostics and the minimum JDK symbol closure. Investigate whether a public JavacTask/Elements reader can supply the required model facts; the earlier reader experiment did not establish Ceylon adaptation. Keep loader, semantic graph and lowering responsibilities separate.
+
+Defer broad Java overload/generic/null/instance-member interoperation, named Ceylon module/version graphs, JPMS mappings, compiled Ceylon metadata/ABI and boxed runtime expansion until their own traced boundary is specified. Unsupported features must fail explicitly. A faster bootstrap remains separate work; the current approximately 90-second forced development suite is sufficient to move toward useful interoperation after publication is reliable.
+
+### 3.12 Bounded output-publication reliability implementation (2026-10-31)
+
+The section 3.11 publication follow-up is **implementation complete and validated; independent review passed in section 3.13**. Sections 3.9–3.11 and the review experiments remain historical evidence. No Java interoperability, bootstrap redesign or next-milestone work is included.
+
+`OutputPublication` isolates only the final complete-staging move. Production uses `Files.move(stage, output)` with no options. After access denial, the fixed delays are **25, 75, 200 and 500 ms**: at most **five move attempts** and **800 ms cumulative requested delay**. No semantic analysis, emission, javac or unrelated I/O is retried. Before each attempt and after each denial, destination checks use `NOFOLLOW_LINKS` so files, directories and symbolic-link entries stop publication. These checks supplement the move's no-overwrite behavior; neither replacement nor atomic-move options are used. Persistent denial propagates as I/O; unrelated I/O propagates immediately. Interrupted delay restores the flag and throws `InterruptedIOException`; an already interrupted thread stops before moving/delaying. The public API, dependencies and configuration remain unchanged. Move/delay seams are package-private and invocation-local, with no global mutable switches.
+
+Eight deterministic helper tests use no real sleeping and cover transient success, exact bounded exhaustion, destination files/directories appearing during delay, destination appearing at the denied move, a race after the existence check, unrelated I/O, interrupted delay and preexisting interruption. Two compiler integration tests verify complete source/map/class artifacts and execution after recovery, one semantic/emitter pass, ordinary-failure cleanup for persistent/unrelated/interrupted/destination failures, and no newly published output. Existing destination-race and retained internal-javac-failure tests remain. The CLI exception-classification test now explicitly checks access denial and interrupted I/O as exit 2 with separate streams/no success message. Helper tests establish retry policy, compiler tests establish cleanup/artifacts, and the real CLI command boundary establishes exit mapping.
+
+Environment: absolute `java.exe -version` verified Temurin **25.0.4.1+1-LTS** at the installation below; Gradle 9.2.1 and dependencies are unchanged. Executed from Fenix:
+
+```powershell
+$env:JAVA_HOME='C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
+& "$env:JAVA_HOME\bin\java.exe" -version
+.\gradlew.bat :jvm:test --tests '*OutputPublicationTest' --tests '*publication*' --tests '*internalJavacFailure*' :cli:test --tests '*internalExceptionsAreExitThreeAndIoIsExitTwo' --offline --console=plain
+.\gradlew.bat :cli:test --rerun :jvm:test --rerun :typechecker:test --rerun --parallel --max-workers=3 --offline --console=plain --profile
+pwsh -NoProfile -File specs/experiments/003-review/run.ps1 -JdkHome $env:JAVA_HOME
+```
+
+Focused validation passed **12 tests**, zero failures/errors/skips, Gradle-reported **23 s**. The initial sandboxed Gradle launch could not open the existing wrapper-cache lock; the executed tests used approved cache access. This cache-access issue is distinct from the historical final-publication failure and does not identify its cause.
+
+The forced parallel suite passed **94 tests**, zero failures/errors/skips: **28 CLI, 28 JVM, 38 frontend**, **93.923 s** measured wall time (Gradle: **1m33s**). All three test tasks executed and 17 prerequisites were up to date. The count increases from 84 solely through eight helper and two compiler tests; no fixtures, tests or assertions were removed or disabled. No whole-suite retry was used. Evidence: `build/publication-followup/parallel.log`, `parallel-seconds.txt`, `test-totals.csv`; profile `build/reports/profile/profile-2026-10-31-09-44-47.html`.
+
+The independent runner exited **0**, with **all twelve fixtures passing** in its normal workspace output location, including nine compiled/JDK-only application executions and three source rejections. Total runner time: **56.793 s**. Evidence: `build/review-003/run-20261031-084633-2b5580b6/` and `build/publication-followup/independent-runner.log`, `independent-seconds.txt`. No temporary-directory substitution or runner retry was used. Its unchanged gate probe still counted 47 fixtures / 36 original-syntax rejections / 11 remaining. Reusing the independent runner here is implementation validation, not independent review of this fix.
+
+No compiler publication failures remained in these executed validations. This is bounded recovery, not proof that access denial cannot recur: persistent denial still fails with I/O/CLI exit 2. The lock owner remains unknown. Requested backoff totals 800 ms, but OS scheduling and I/O can increase actual elapsed time. Evidence is Windows/JDK 25 only; native symbolic-link creation was not separately exercised by these tests (entry checks use `NOFOLLOW_LINKS`). Ordinary cleanup and retained internal-javac diagnostic staging remain distinct. `PublicationProbe.java` was neither modified nor rerun for acceptance; it intentionally exercises raw JDK moves and may continue to show initial denials. Legacy sources remained read-only. No commits, other chats or next-milestone implementation were created.
+
+### 3.13 Independent publication-fix review (2026-10-31)
+
+Reviewed commit `c564a5b`, its compiler/CLI integration, deterministic tests and specification against the section 3.11 requirements. **No actionable findings.** Retry scope and bounds, destination preservation, interruption, I/O classification, ordinary staging cleanup and retained internal-javac diagnostics are consistent with the intended fix. No production/test/build changes were needed. Existing Milestone 4 working-tree changes were left intact.
+
+Independently executed from Fenix with explicit Temurin `25.0.4.1+1-LTS`:
+
+```powershell
+$env:JAVA_HOME='C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
+.\gradlew.bat :cli:test --rerun :jvm:test --rerun :typechecker:test --rerun :cli:prepareCompiler --parallel --max-workers=3 --offline --console=plain --profile
+pwsh -NoProfile -File specs/experiments/003-review/run.ps1 -JdkHome $env:JAVA_HOME
+```
+
+The forced suite passed **94 tests, zero failures/errors/skips** (28 CLI, 28 JVM, 38 frontend); Gradle reported **1m 34s**, with all three test tasks executed and 17 prerequisites up to date. Evidence: `build/publication-review/suite.log`, `test-totals.csv`, and `build/reports/profile/profile-2026-10-31-10-52-06.html`.
+
+The independent runner exited **0** with **all twelve fixtures passing** in its normal workspace output location: nine compiled applications executed with only generated classes, and three source rejections produced no output. The gate probe retained 47 fixtures / 36 syntax rejections / 11 remaining. Evidence: `build/publication-review/probes.log` and `build/review-003/run-20261031-095348-71c51a57/`. Neither suite nor runner was retried or redirected to a different drive to obtain success.
+
+No publication failures occurred in this review. This closes the pending review of the bounded recovery fix, not a guarantee against future persistent denial. The lock owner remains unknown. Validation is Windows/JDK 25 only; native symbolic-link creation and other platforms were not exercised. This was an incremental build with forced tests, not clean regeneration. No sibling-checkout access was needed by the review commands; no runtime dependency or source-import boundary changed.
+
 ## Decisions intentionally left open
 
 | Question | When to resolve |
@@ -490,4 +568,4 @@ Milestones 1 and 2 retain their verified behavior. The open questions above do n
 
 ## Next action
 
-Milestone 3 is closed. Hand off the accepted performance implementation in section 3.9 for independent review; that review remains pending. Use the documented project-parallel test command for development. Binary-loading, bootstrap representation and richer-runtime design remain separate future work. No other chat was created or contacted.
+Independent review of the bounded publication fix is complete in section 3.13: 94 tests and all twelve workspace fixtures passed. The historical publication finding and raw JDK evidence remain in section 3.10. Java interoperability remains deferred in this commit. Use the documented project-parallel test command for development. No other chat was created or contacted.
