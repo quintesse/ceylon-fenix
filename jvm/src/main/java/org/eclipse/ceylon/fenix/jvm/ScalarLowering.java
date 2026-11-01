@@ -78,6 +78,7 @@ final class ScalarLowering {
     private final IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, Reference> references = new IdentityHashMap<>();
     private final IdentityHashMap<Reference, Declaration> referenceModels = new IdentityHashMap<>();
+    private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
     private Declaration owner;
@@ -160,6 +161,12 @@ final class ScalarLowering {
                 }
             }
         }
+        // Register source edges before any body/use is lowered. Unsupported graphs
+        // still receive declaration diagnostics below and cannot reach emission.
+        for (var declaration : references.keySet()) {
+            var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface) declaration;
+            parents.put(declaration, model.getSatisfiedTypes().stream().map(t -> (Declaration)t.resolveAliases().getDeclaration()).toList());
+        }
         // Dispatch families follow frontend refinement identity; implementation bodies
         // retain their own declaration identity, including class overrides of defaults.
         for (var member : members) {
@@ -212,7 +219,7 @@ final class ScalarLowering {
         return new Application(lowered, entryBinding, objects);
     }
     private Function function(Tree.AnyMethod m) {
-        annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default") : Set.of("shared", "actual"));
+        annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
         if (m.getTypeParameterList() != null || m.getTypeConstraintList() != null
                 || m.getParameterLists().size() != 1 || m.getType() instanceof Tree.FunctionModifier)
             reject(m, "Function requires explicit scalar/void result, one parameter list, and no generics");
@@ -288,7 +295,6 @@ final class ScalarLowering {
                     || a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
                 reject(a, "Locals must have eager scalar initializers");
             Kind k = scalar(d.getType(), a);
-            if (k instanceof Reference && d.isVariable()) reject(a, "Reference locals must be immutable");
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
             var init = expr(a.getSpecifierOrInitializerExpression().getExpression());
@@ -399,15 +405,26 @@ final class ScalarLowering {
     private void nonNull(Expr value, Node n) {
         if (possiblyNull(value)) reject(n, "Possibly-null text requires nullable storage or exists narrowing; implicit null fences are unsupported");
     }
+    /** Invocation-local source reachability only; never follows implicit runtime supertypes. */
+    private Set<Declaration> ancestry(Declaration declaration) {
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        var pending = new ArrayDeque<Declaration>();
+        pending.add(declaration);
+        while (!pending.isEmpty()) {
+            var next = pending.removeLast();
+            if (seen.add(next))
+                for (var parent : parents.getOrDefault(next, List.of()))
+                    if (references.containsKey(parent)) pending.add(parent);
+        }
+        return seen;
+    }
     private void consume(Expr value, Kind expected, Node n) {
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
         boolean text = expected == Kind.NULLABLE_STRING
                 && (value.type() == Kind.STRING || possiblyNull(value));
         boolean upcast = false;
         if (value.type() instanceof Reference actual && expected instanceof Reference target) {
-            var declaration = (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration)referenceModels.get(actual);
-            upcast = actual == target || declaration.getSatisfiedTypes().stream()
-                    .anyMatch(t -> references.get(t.getDeclaration()) == target);
+            upcast = ancestry(referenceModels.get(actual)).contains(referenceModels.get(target));
         }
         if (!text && !upcast && value.type() != expected) reject(n, "Unsupported value carrier for scalar consumption");
     }
@@ -695,11 +712,17 @@ final class ScalarLowering {
             annotations(syntax, Set.of("shared"));
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             if (!model.getTypeParameters().isEmpty()) reject(syntax, "Generic source objects are unsupported");
+            if (formalOwner && model.getSatisfiedTypes().size() > 1)
+                reject(syntax, "Executable interfaces require at most one source-interface parent");
             var interfaces = new ArrayList<Reference>();
+            var seen = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
             for (var satisfied : model.getSatisfiedTypes()) {
-                var ref = references.get(satisfied.getDeclaration());
-                if (formalOwner || ref == null || !(satisfied.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
-                        || !satisfied.getTypeArgumentList().isEmpty()) reject(syntax, "Only class satisfaction of direct admitted interfaces is executable");
+                var type = satisfied.resolveAliases();
+                var ref = references.get(type.getDeclaration());
+                if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
+                        || !type.getTypeArgumentList().isEmpty()) reject(syntax, "Satisfaction requires non-generic admitted source interfaces");
+                for (var ancestor : ancestry(type.getDeclaration()))
+                    if (!seen.add(ancestor)) reject(syntax, "Repeated source-interface ancestors are unsupported");
                 interfaces.add(ref);
             }
             Tree.Body body;
@@ -739,12 +762,14 @@ final class ScalarLowering {
                     var declaration = (Tree.Declaration)statement;
                     var member = required(declaration.getDeclarationModel());
                     signatureCompatible(member, declaration);
+                    if (formalOwner && member.isActual() && member.isFormal())
+                        reject(declaration, "Interface re-abstraction is unsupported");
                     if (formalOwner && !member.isShared()) reject(declaration, "Interface members must be shared declarations");
                     if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
                     if (declaration instanceof Tree.AnyMethod method) {
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
-                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default") : Set.of("shared", "actual"));
+                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable()) reject(attribute, "Mutable properties are unsupported");
                         var kind = stateScalar(value.getType(), attribute);

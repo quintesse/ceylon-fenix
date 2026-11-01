@@ -33,7 +33,7 @@ final class JavaEmitter {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
             line("private static " + (object.formal() ? "interface " : "final class ") + name
-                    + (object.interfaces().isEmpty() ? "" : " implements " + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
+                    + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ") + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
             if (!object.formal()) {
                 for (var state : object.state())
                     line("private final " + type(state.getter().result()) + " " + state.field() + ";", state.getter().location());

@@ -1,7 +1,8 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-01. **M1–M10 are completed and closed after independent review.
+Updated 2026-11-02. **M1–M11 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
+**M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 
 Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
@@ -41,20 +42,49 @@ evidence are preserved. Historical pending statements do not override this table
 | M8: reference objects/formal interfaces | Closed — [008](specs/008-reference-objects.md) | [§8.1–8.7](docs/history/milestone-08-reference-objects.md) |
 | M9: direct inherited interface methods | Closed after independent review — [009](specs/009-interface-implementations.md) | [§9.1–9.7](docs/history/milestone-09-interface-implementations.md) |
 | M10: inherited computed interface properties | Closed after independent review — [010](specs/010-interface-properties.md) | [§10.1–10.5](docs/history/milestone-10-interface-properties.md) |
+| M11: single-parent interface chains | Closed after independent review — [011](specs/011-interface-chains.md) | [Investigation, implementation, review and closure §11.1–11.5](docs/history/milestone-11-interface-chains.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: select and specify the next increment
+## Next action: define the next milestone
 
-M10 is closed. Select the next bounded compiler milestone using the
-[library reuse roadmap](specs/language-library-reuse-report.md) and the open
-questions below. No M11 scope or implementation is approved yet. The parked
-String-predicate proposal and broader R2 work require separate decisions.
+M11 is closed. Select and agree the next bounded compiler milestone using the
+library reuse roadmap and unresolved decisions below. No broader implementation
+scope is authorized by M11 closure.
 
-## Latest completed milestone: M10
+## Latest completed milestone: M11
+
+M10 remains closed at `8b7315b`. The accepted [spec 011](specs/011-interface-chains.md)
+is implemented: non-generic single-parent source-interface chains, exact implemented
+interface refinements and transitive reference transport, including mutable-local
+assignment; multiple class satisfaction requires disjoint ancestor chains. The
+private Java-default representation now emits interface `extends`. Diamonds,
+re-abstraction, generics, bridges, initialization and library ABI/import decisions
+remain separate.
+
+The canonical four-file program now executes through Fenix and matches its exact
+25-line oracle in class-directory and executable-JAR forms. Clean offline checks,
+all M1–M10 regression/acceptance gates and the expanded M11 production runner pass.
+[Implementation evidence §11.3](docs/history/milestone-11-interface-chains.md#113-implementation-and-validation-2026-11-01)
+keeps the new Fenix results separate from historical baseline/prototype evidence.
+Use the [independent review handoff](specs/011-interface-chains-review-handoff.md)
+to audit the implementation and full spec 011 coverage. Independent review has
+not been claimed by the implementor. The subsequent [independent review §11.4](docs/history/milestone-11-interface-chains.md#114-independent-implementation-review-2026-11-02)
+found no actionable defects: 109 JVM tests, 35 freshly executed CLI tests,
+341 production commands and 280 API rejection batches passed, along with an
+additional mutable-reference reassignment/snapshot probe. The user authorized
+closure and commit on 2026-11-02, recorded in
+[closure §11.5](docs/history/milestone-11-interface-chains.md#115-milestone-closure-2026-11-02).
+
+This is **compiler prerequisites only**, with zero newly demonstrated complete
+unchanged original library implementation closures. No library sources or public
+APIs, runtime dependencies, remote discovery policy or permanent ABI are changed.
+The parked String proposal and broader R2–R5 work remain separate decisions.
+
+## Previous completed milestone: M10
 
 [Spec 010](specs/010-interface-properties.md) admits shared expression-bodied
 interface getters, default and non-default, with non-null Integer/Boolean/String
@@ -71,8 +101,9 @@ additional constructor-override/disjoint-interface probe passed.
 The user authorized closure and commit on 2026-11-01, recorded in
 [closure §10.5](docs/history/milestone-10-interface-properties.md#105-milestone-closure-2026-11-01).
 
-Interface-parent edges, generics, bridges, initialization, new state, setters,
-block/reference/nullable getters and broader runtime imports remain excluded.
+M11 subsequently added bounded interface-parent edges. Generics, bridges,
+initialization, new state, setters, block/reference/nullable getters and broader
+runtime imports remain excluded.
 No original library implementation has a newly demonstrated complete unchanged
 executable closure; no permanent library ABI or dependency-policy change is selected.
 
@@ -84,7 +115,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
 | Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |
 | Boxed scalars, generics, reification, collections and full runtime closure | At their roadmap boundaries; current scalar/reference applications establish no full runtime |
-| Interface hierarchies, getter bridges, broader property kinds and initialization | Separately specified later increments; neither M9 nor M10 approval includes them |
+| Broader interface hierarchies, getter bridges, property kinds and initialization | Bounded single-parent chains are implemented under spec 011; diamonds, re-abstraction, bridges, broader properties and initialization remain later decisions |
 | Dynamic Integer loop endpoints | Before admitting them; preserve M7's symmetric distance bound or explicitly decide guard/failure semantics |
 
 ## Maintaining this plan

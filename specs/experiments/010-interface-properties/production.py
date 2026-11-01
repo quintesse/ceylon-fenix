@@ -174,7 +174,6 @@ assert tool('java', '-cp', permuted_output / 'classes', main, cwd=work).stdout.r
 for name, source in {
     'block': 'interface I {shared default String text {return "x";}} shared void run(){}',
     'nullable': 'interface I {shared String? text=>null;} shared void run(){}',
-    'hierarchy': 'interface I {shared default Boolean empty=>true;} interface J satisfies I {} shared void run(){}',
 }.items():
     unit = evidence / f'excluded-{name}.ceylon'
     unit.write_text(source)
@@ -198,8 +197,6 @@ negative_cases = {
                           'void unused(){I i=C(); value x=i.yes; value y=C().yes;}',),
     'reference': ('class P() {} interface I {shared default P item=>P();} class C() satisfies I {}',
                   'void unused(){I i=C(); value x=i.item; value y=C().item;}',),
-    'hierarchy': ('interface I {shared default Boolean empty=>true;} interface J satisfies I {} class C() satisfies J {}',
-                  'void unused(){J i=C(); print(i.empty); print(C().empty);}',),
     'mutable': ('interface I {shared formal variable Integer size;} class C(shared actual variable Integer size) satisfies I {}',
                 'void unused(){I i=C(1); print(i.size);}',),
     'diamond': ('interface I {shared default Boolean empty=>true;} interface L satisfies I {} interface R satisfies I {} class C() satisfies L & R {}',
@@ -213,6 +210,15 @@ negative_cases = {
     'defaulted-in-getter': ('interface I {shared String f(String s="x")=>s; shared String text=>f("y");} class C() satisfies I {}',
                             'void unused(){I i=C(); print(i.text);}',),
 }
+# M11: the former simple hierarchy negative is now a real execution control.
+chain = evidence / 'simple-chain.ceylon'
+chain.write_text('interface I {shared String f()=>"x"; shared Boolean empty=>true;} '
+                 'interface J satisfies I {} class C() satisfies J {} '
+                 'shared void run(){J j=C(); I i=j; print(i.f()); print(C().empty);}')
+chain_output = evidence / 'simple-chain-output'
+tool('java', '-cp', classpath, dist / 'compile.java', '--out', chain_output, '--entry', 'run', chain)
+assert tool('java', '-cp', chain_output / 'classes', main).stdout == 'x\ntrue\n'
+
 negative_root = evidence / 'negative batches'
 negative_root.mkdir()
 for name, (declaration, use) in negative_cases.items():

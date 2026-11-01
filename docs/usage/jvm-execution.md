@@ -60,10 +60,10 @@ Evidence stays under `build/acceptance-jvm`; generated applications stay under `
 [Milestone 8](../../specs/008-reference-objects.md) supports top-level non-generic concrete
 classes, required positional construction, shared immutable Integer/Boolean/non-null
 String constructor properties, expression-bodied computed scalar getters, and required
-instance methods. Source interfaces support direct satisfaction and formal dispatch,
-plus the direct method bodies described below.
-Non-null source references may pass through immutable locals and source function/method
-parameters/results; direct property reads and ordinary `this` use declaration identity.
+instance methods. Source interfaces support formal dispatch, implemented methods/getters and the
+single-parent chains described below.
+Non-null source references may pass through initialized locals, mutable-local assignment
+and source function/method parameters/results; direct property reads and ordinary `this` use declaration identity.
 Computed getters execute once per read, with receiver evaluation before arguments.
 
 ```powershell
@@ -76,7 +76,7 @@ java -jar build/label-app.jar
 Both executions print `ready` and a newline. Include every nested classfile when packaging;
 the application needs only `java.base`. Generated classes/interfaces are private application
 implementation details. No language runtime or separately importable Ceylon binary is produced.
-Generics, superclass/interface hierarchies, bridges,
+Generics, superclass inheritance, multiple interface parents, diamonds and bridges,
 defaulted/sequenced arguments, mutable/reference constructor state,
 nullable objects, Object/Anything reference storage, object equality/stringification,
 callable references, metamodels and Java instances remain excluded. Existing nullable-text
@@ -102,8 +102,8 @@ Methods require explicit admitted results and one required positional parameter
 list. Existing scalar/reference transport, nullable-text narrowing, loops, empty
 void bodies, effects, evaluation order and short circuiting remain available.
 `default` does **not** admit defaulted arguments, including unused declarations
-or calls supplying every argument. Interface satisfaction chains,
-covariance/bridges and the other spec exclusions remain.
+or calls supplying every argument. Covariance/bridges and other spec exclusions
+remain; bounded interface chains are described below.
 The private application representation uses ordinary Java default methods;
 it does not select a permanent library ABI or execute the original library.
 
@@ -138,8 +138,8 @@ or without `default`. Classes may provide exact `shared actual` getters or requi
 immutable constructor properties. Reads from inherited methods and other getters
 dispatch virtually on the original object. Each executed source read evaluates
 the getter again. Formal interface properties and M9 methods continue to work.
-Block getters, nullable/reference results, mutable properties, setters, interface
-parents, generics, bridges and initialization remain outside this boundary.
+Block getters, nullable/reference results, mutable properties, setters, generics,
+bridges and initialization remain excluded. M11 adds the bounded parent edges below.
 
 After `:cli:prepareCompiler`, the exact four-file application can be run with:
 
@@ -154,6 +154,41 @@ java -jar build/m10-sized-app.jar
 The two executions produce the [29-line oracle](../../specs/experiments/010-interface-properties/candidate.expected.txt).
 The separate copied-distribution runner is
 `python specs/experiments/010-interface-properties/production.py --jdk <JDK-home>`.
+
+## Single-parent interface chains
+
+[Spec 011](../../specs/011-interface-chains.md) extends the private application
+representation with non-generic source interfaces having at most one parent.
+Children may implement inherited formals or override defaults with exact
+`shared actual` methods and scalar expression getters; adding `default` permits
+further refinement. Non-default implementations remain non-overridable under
+Ceylon rules. Class actuals, including immutable scalar constructor properties,
+can refine inherited members at any depth. Calls through concrete, child and
+ancestor views dispatch on the original object, including calls inside root bodies.
+
+Reference initialization, assignment, arguments, returns and lexical `this` may
+upcast transitively through admitted edges. Multiple class satisfaction requires
+pairwise-disjoint source ancestor chains. Multiple interface parents, repeated
+ancestors/diamonds (even empty, passive or explicitly resolved), re-abstraction,
+covariant/nullable signature adaptations, bridges and generics remain excluded.
+No library/runtime input, dependency discovery or permanent library ABI is added.
+This demonstrates zero new complete unchanged original library implementation closures.
+
+After staging, choose fresh output paths and run the canonical four-file application:
+
+```powershell
+$m11Sources = Get-ChildItem specs/experiments/011-interface-chains/candidate -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java --class-path 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/011-interface-chains/candidate --out build/m11-chain-app --entry app::run @m11Sources
+java --class-path build/m11-chain-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/m11-chain-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m11-chain-app/classes .
+java -jar build/m11-chain-app.jar
+```
+
+Both forms produce the exact [25-line oracle](../../specs/experiments/011-interface-chains/candidate.expected.txt).
+Include all ten generated binaries; the canonical application depends on `java.base`
+only. Reproduce production acceptance with
+`python specs/experiments/011-interface-chains/production.py --jdk <JDK-home>`.
+The historical `run.py` expects M10 rejection and is not an M11 success gate.
 
 ## Bounded integer loops and transfers
 

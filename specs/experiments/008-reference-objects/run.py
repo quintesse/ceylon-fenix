@@ -125,10 +125,17 @@ for index, dependency in enumerate((deps,dep_jar)):
     tool('java', '-cp', cp, dist/'compile.java', '--java-dependency', dependency, '--out', target, '--entry', 'run', nullable)
     assert tool('java', '-cp', str(target/'classes')+os.pathsep+str(dependency), main, cwd=work).stdout == 'snapshot\n'
 
+# M11 supersedes the empty-chain negative with actual transitive execution.
+chain=evidence/'empty-chain.ceylon'
+chain.write_text('interface Base {} interface Child satisfies Base {} class C() satisfies Child {} '
+                 'shared void run(){Child c=C(); variable Base b=c; b=C(); print("chain");}')
+chain_output=evidence/'empty-chain-output'
+tool('java','-cp',cp,dist/'compile.java','--out',chain_output,'--entry','run',chain)
+assert tool('java','-cp',chain_output/'classes',main,cwd=work).stdout=='chain\n'
+
 for index, text in enumerate((
         'class Box<T>() {}', 'class Box(shared String name="default") {}',
         'class Box() {shared String name="eager";}', 'class Box(shared variable String name) {}',
-        'interface Base {} interface Child satisfies Base {}',
         'class Box() {} void unused(){Object item=Box();}',
         'class Box() {} void unused(){print(Box());}',
         'class Box() {} void unused(){print(Box()==Box());}',

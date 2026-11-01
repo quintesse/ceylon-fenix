@@ -8,19 +8,22 @@ or forked Java compiler.
 
 ## Current capabilities
 
-Milestones 1–10 are closed after independent review. Syntax parsing, source-batch
+Milestones 1–11 are closed after independent review. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
 methods, inherited expression-bodied scalar interface getters and exact class
 overrides. M10 is closed within the approved direct scalar-getter scope.
+M11 adds single-parent interface chains, exact interface actuals and transitive
+reference upcasts; validation and independent review are complete with no actionable findings.
+M11 is closed within the approved single-parent interface-chain scope.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language
 library runtime, general Java loading and full language execution are not yet
 supported. See [PLAN.md](PLAN.md) for current work and exclusions, and
-[JVM execution](docs/usage/jvm-execution.md#inherited-computed-interface-properties) for
-the implemented M10 boundary and runnable example.
+[JVM execution](docs/usage/jvm-execution.md#single-parent-interface-chains) for
+the implemented boundary and runnable examples.
 
 ## Quick start
 

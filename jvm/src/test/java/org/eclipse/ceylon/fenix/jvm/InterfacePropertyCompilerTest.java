@@ -51,15 +51,13 @@ class InterfacePropertyCompilerTest {
         for (String declaration : List.of(
                 "interface I {shared default String name {return \"x\";}}",
                 "interface I {shared String? name=>null;}",
-                "interface I {shared default Boolean empty=>true;} interface J satisfies I {}",
                 "interface I {shared default String name=>\"x\";} class C() satisfies I {shared actual String name {return \"y\";}}"))
             objects.rejected(declaration + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
     }
     @Test void excludedBodiesRejectBeforeEmissionRegardlessOfUseOrder() throws Exception {
         for (String[] shape : List.of(
                 new String[]{"interface I {shared default String name {return \"x\";}} class C() satisfies I {}", "I i=C(); print(i.name);"},
-                new String[]{"interface I {shared String? name=>null;} class C() satisfies I {}", "I i=C(); print(i.name else \"x\");"},
-                new String[]{"interface I {shared default Boolean empty=>true;} interface J satisfies I {} class C() satisfies J {}", "J j=C(); print(j.empty);"})) {
+                new String[]{"interface I {shared String? name=>null;} class C() satisfies I {}", "I i=C(); print(i.name else \"x\");"})) {
             String caller = "void unused(){" + shape[1] + "}";
             for (boolean first : List.of(true, false)) {
                 String source = (first ? caller + "\n" + shape[0] : shape[0] + "\n" + caller) + "\nshared void run(){}";

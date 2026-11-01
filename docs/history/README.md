@@ -27,6 +27,14 @@ or approval entries supersede them. Current status always belongs in PLAN.md.
 | 9.1–9.7 | [M9: implementation, review and closure](milestone-09-interface-implementations.md) | Closed after independent review |
 | 10.1–10.5 | [M10: computed properties, review and closure](milestone-10-interface-properties.md) | Closed after independent review |
 
+Later records: [M11: interface-chain investigation and proposal](milestone-11-interface-chains.md)
+was added on 2026-11-01; M11 was accepted for implementation that day in §11.2.
+Implementation and validation are recorded in §11.3; independent review in §11.4
+completed on 2026-11-02 with no actionable findings.
+The user authorized closure and commit on 2026-11-02, recorded in §11.5;
+M11 is closed. The [review handoff](../../specs/011-interface-chains-review-handoff.md)
+is retained as historical review instructions.
+
 The M8 record retains the broader library investigation in §8.5 and independent
 object review/closure in §8.7. The M9 record retains its investigation evidence
 and explicit approval in §9.3. Detailed contracts and experimental inputs remain

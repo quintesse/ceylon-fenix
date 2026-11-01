@@ -77,6 +77,14 @@ for index, files in enumerate((sources, list(reversed(sources)))):
     generated = (app/'src/org/eclipse/ceylon/fenix/generated/Program.java').read_text()
     assert generated.count('public default ') == 4, generated
 
+# M11 replaces the former simple-chain rejection with execution.
+chain = evidence / 'simple-chain.ceylon'
+chain.write_text('interface I {shared String f()=>"x";} interface J satisfies I {} '
+                 'class C() satisfies J {} shared void run(){J j=C(); I i=j; print(i.f()); print(C().f());}')
+chain_output = evidence / 'simple-chain-output'
+tool('java', '-cp', cp, dist/'compile.java', '--out', chain_output, '--entry', 'run', chain)
+assert tool('java', '-cp', chain_output/'classes', main).stdout == 'x\nx\n'
+
 # Separately named production API hook verifier; no handwritten representation code.
 probe_classes = evidence/'probe-classes'
 tool('javac', '--release', '25', '-proc:none', '-cp', cp, '-d', probe_classes, fixtures/'ProductionAdmission.java')
@@ -86,7 +94,6 @@ negative_root.mkdir()
 # neighbors retain their original diagnostic boundary. Required-argument calls
 # exercise both class and interface receiver types where meaningful.
 cases = {
- 'hierarchy': ('interface I {shared String f()=>"x";} interface J satisfies I {} class C() satisfies J {}', 'J j=C(); print(j.f()); print(C().f());'),
  'diamond': ('interface I {shared String f()=>"x";} interface L satisfies I {} interface R satisfies I {} class C() satisfies L & R {}', 'print(C().f());'),
  'most-specific': ('interface I {shared default String f()=>"x";} interface L satisfies I {shared actual default String f()=>"l";} interface R satisfies I {} class C() satisfies L & R {}', 'I i=C(); print(i.f()); print(C().f());'),
  'resolved-diamond': ('interface I {shared default String f()=>"x";} interface L satisfies I {shared actual default String f()=>"l";} interface R satisfies I {shared actual default String f()=>"r";} class C() satisfies L & R {shared actual String f()=>"c";}', 'I i=C(); print(i.f()); print(C().f());'),
