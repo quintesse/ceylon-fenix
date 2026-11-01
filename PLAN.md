@@ -1,7 +1,7 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-01. **M1–M9 are completed and closed after independent review.
-M9 closure is limited to the approved scope of spec 009.**
+Updated 2026-11-01. **M1–M10 are completed and closed after independent review.
+M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 
 Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
@@ -40,49 +40,41 @@ evidence are preserved. Historical pending statements do not override this table
 | M7: bounded integer loops | Closed — [007](specs/007-bounded-loops.md) | [§7.1–7.5](docs/history/milestone-07-bounded-loops.md) |
 | M8: reference objects/formal interfaces | Closed — [008](specs/008-reference-objects.md) | [§8.1–8.7](docs/history/milestone-08-reference-objects.md) |
 | M9: direct inherited interface methods | Closed after independent review — [009](specs/009-interface-implementations.md) | [§9.1–9.7](docs/history/milestone-09-interface-implementations.md) |
+| M10: inherited computed interface properties | Closed after independent review — [010](specs/010-interface-properties.md) | [§10.1–10.5](docs/history/milestone-10-interface-properties.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: specify the next milestone
+## Next action: select and specify the next increment
 
-The recommended M10 candidate is inherited expression-bodied interface properties,
-with exact class overrides and one evaluation per source read, initially using
-the existing non-null scalar property types and direct interface satisfaction.
-Investigate original semantics and define acceptance before implementation.
-This is a recommendation, not an approved implementation contract; hierarchies,
-generics, bridges and initialization remain separate decisions.
+M10 is closed. Select the next bounded compiler milestone using the
+[library reuse roadmap](specs/language-library-reuse-report.md) and the open
+questions below. No M11 scope or implementation is approved yet. The parked
+String-predicate proposal and broader R2 work require separate decisions.
 
-## Latest completed milestone: M9
+## Latest completed milestone: M10
 
-Independent review covered [spec 009](specs/009-interface-implementations.md), the production changes
-in `ScalarIr`, `ScalarLowering` and `JavaEmitter`, the new
-`InterfaceImplementationCompilerTest`, CLI regression and separately named
-[production acceptance](specs/experiments/009-interface-implementations/README.md#production-m9-acceptance).
-The [M9 record §9.4–9.5](docs/history/milestone-09-interface-implementations.md#94-approved-implementation-and-focused-validation-2026-11-01)
-contains implementation evidence. [Independent review §9.6](docs/history/milestone-09-interface-implementations.md#96-independent-implementation-review-2026-11-01)
-found no actionable defects: 93 JVM tests, the new CLI regression, 345 production
-acceptance processes (including 328 API rejection checks), and additional dispatch
-probes passed. The user authorized M9 completion on 2026-11-01, recorded in
-[closure §9.7](docs/history/milestone-09-interface-implementations.md#97-milestone-closure-2026-11-01).
-Broader scope remains a separate specification decision.
+[Spec 010](specs/010-interface-properties.md) admits shared expression-bodied
+interface getters, default and non-default, with non-null Integer/Boolean/String
+results, exact class actual refinements and direct satisfaction. Inherited reads
+preserve virtual dispatch and one evaluation per executed occurrence, reusing
+M9's ordinary Java-default private representation.
 
-Direct inherited shared methods, exact class actual overrides and disjoint direct
-interfaces execute through ordinary Java defaults in the private application
-representation. Clean offline check/prepareCompiler passed 228 tests; M9 production
-acceptance passed 345 processes plus a 25-process focused fixture rerun. Existing
-scalar, Java-interop, nullable-text, loop and object acceptances passed. A stronger
-inherited nullable/effect test also passed after the clean run; production code
-was unchanged. Independent review passed; M9 is completed and closed.
+[Implementation §10.3](docs/history/milestone-10-interface-properties.md#103-implementation-and-validation-2026-11-01)
+records the clean offline build and regression gates.
+[Independent review §10.4](docs/history/milestone-10-interface-properties.md#104-independent-implementation-review-2026-11-01)
+found no actionable defects: 102 JVM tests, 35 CLI tests, 171 production acceptance
+commands including 128 API rejection batches, exact source-map checks and an
+additional constructor-override/disjoint-interface probe passed.
+The user authorized closure and commit on 2026-11-01, recorded in
+[closure §10.5](docs/history/milestone-10-interface-properties.md#105-milestone-closure-2026-11-01).
 
-Interface-parent edges, computed interface properties, bridges, superclass
-inheritance/initialization, defaulted/sequenced arguments, generics, reification,
-runtime imports and broader Java loading remain excluded. No original library
-implementation has a demonstrated complete unchanged executable closure here;
-no permanent library ABI or dependency-policy change is selected. The explicit
-approval remains recorded in [§9.3](docs/history/milestone-09-interface-implementations.md#93-user-approval-2026-11-01).
+Interface-parent edges, generics, bridges, initialization, new state, setters,
+block/reference/nullable getters and broader runtime imports remain excluded.
+No original library implementation has a newly demonstrated complete unchanged
+executable closure; no permanent library ABI or dependency-policy change is selected.
 
 ## Decisions intentionally left open
 
@@ -92,7 +84,7 @@ approval remains recorded in [§9.3](docs/history/milestone-09-interface-impleme
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
 | Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |
 | Boxed scalars, generics, reification, collections and full runtime closure | At their roadmap boundaries; current scalar/reference applications establish no full runtime |
-| Interface hierarchies, computed interface properties, bridges and initialization | In separately specified increments after the direct-method scope; M9 approval does not include them |
+| Interface hierarchies, getter bridges, broader property kinds and initialization | Separately specified later increments; neither M9 nor M10 approval includes them |
 | Dynamic Integer loop endpoints | Before admitting them; preserve M7's symmetric distance bound or explicitly decide guard/failure semantics |
 
 ## Maintaining this plan

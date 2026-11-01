@@ -744,19 +744,20 @@ final class ScalarLowering {
                     if (declaration instanceof Tree.AnyMethod method) {
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
-                        annotations(attribute, Set.of("shared", "actual", "formal"));
+                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default") : Set.of("shared", "actual"));
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable()) reject(attribute, "Mutable properties are unsupported");
                         var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
-                        if (formalOwner) {
-                            if (!value.isFormal() || specifier != null) reject(attribute, "Interface property bodies are unsupported");
+                        if (formalOwner && value.isFormal()) {
+                            if (specifier != null) reject(attribute, "Formal interface properties require no body");
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
                         } else {
-                            if (!(specifier instanceof Tree.LazySpecifierExpression)) reject(attribute, "Only expression-bodied computed properties are executable in class bodies");
+                            if (!(specifier instanceof Tree.LazySpecifierExpression)) reject(attribute, "Only expression-bodied computed properties are executable");
                             var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
                             lowered.add(new Function(memberBinding(value), kind, List.of(),
-                                    List.of(stmt("return", null, kind, expression, List.of(), List.of(), attribute)), loc(attribute), BodyKind.IMPLEMENTED, bind(value)));
+                                    List.of(stmt("return", null, kind, expression, List.of(), List.of(), attribute)), loc(attribute),
+                                    value.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(value)));
                         }
                     } else reject(declaration, "Unsupported object member declaration");
                 } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }

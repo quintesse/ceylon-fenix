@@ -127,6 +127,29 @@ class CompileCommandTest {
         omittedDefaultIsExitOne("interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}",
                 "I c=C(); print(c.f());");
     }
+    @Test void inheritedComputedGetterCompilesAndExcludedBlockIsLocated() throws Exception {
+        fixture("interface I {shared formal Integer size; shared default Boolean empty=>size==0;} "
+                + "class C(shared actual Integer size) satisfies I {} "
+                + "shared void run(){I item=C(0); print(item.empty);}");
+        var success = compile();
+        assertEquals(0, success.exit, success.err);
+        assertEquals("true\n", process("java", List.of("--class-path", "app/classes",
+                "org.eclipse.ceylon.fenix.generated.Program")).out);
+        try (var files = Files.walk(dir.resolve("app"))) {
+            files.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try { Files.delete(p); } catch (IOException e) { throw new UncheckedIOException(e); }
+            });
+        }
+        fixture("interface I {shared default Boolean empty {return true;}} shared void run(){}");
+        var rejected = compile();
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("app")));
+        try (var files = Files.list(dir)) {
+            assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-")));
+        }
+    }
     @Test void corruptBootstrapIsInternal() throws Exception {
         fixture("shared void run(){}");
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");

@@ -25,6 +25,7 @@ or approval entries supersede them. Current status always belongs in PLAN.md.
 | 7.1–7.5 | [M7: bounded loops](milestone-07-bounded-loops.md) | Closed |
 | 8.1–8.7 | [M8: investigations and reference objects](milestone-08-reference-objects.md) | Objects closed; earlier String proposal remains parked |
 | 9.1–9.7 | [M9: implementation, review and closure](milestone-09-interface-implementations.md) | Closed after independent review |
+| 10.1–10.5 | [M10: computed properties, review and closure](milestone-10-interface-properties.md) | Closed after independent review |
 
 The M8 record retains the broader library investigation in §8.5 and independent
 object review/closure in §8.7. The M9 record retains its investigation evidence

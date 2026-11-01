@@ -213,7 +213,6 @@ class ReferenceObjectCompilerTest {
                 "class Box() { print(\"init\"); }", "class Box() { shared late String name; }",
                 "abstract class Box() {}", "class Base() {} class Box() extends Base() {}",
                 "interface Base {} interface Child satisfies Base {}",
-                "interface Named {shared String name => \"default\";}",
                 "class Box() {shared String generic<T>(T t) => \"x\";}",
                 "class Box() {shared void call(String s=\"x\") {}}",
                 "class Box() {shared void call(String* s) {}}",

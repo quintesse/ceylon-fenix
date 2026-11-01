@@ -90,7 +90,6 @@ cases = {
  'diamond': ('interface I {shared String f()=>"x";} interface L satisfies I {} interface R satisfies I {} class C() satisfies L & R {}', 'print(C().f());'),
  'most-specific': ('interface I {shared default String f()=>"x";} interface L satisfies I {shared actual default String f()=>"l";} interface R satisfies I {} class C() satisfies L & R {}', 'I i=C(); print(i.f()); print(C().f());'),
  'resolved-diamond': ('interface I {shared default String f()=>"x";} interface L satisfies I {shared actual default String f()=>"l";} interface R satisfies I {shared actual default String f()=>"r";} class C() satisfies L & R {shared actual String f()=>"c";}', 'I i=C(); print(i.f()); print(C().f());'),
- 'property': ('interface I {shared formal Integer size; shared default Boolean empty=>size==0; shared Boolean read()=>empty;} class C(shared actual Integer size) satisfies I {}', 'I i=C(0); print(i.empty); print(C(0).read());'),
  'block-property': ('interface I {shared default Boolean empty {return true;}} class C() satisfies I {}', 'I i=C(); print(i.empty); print(C().empty);'),
  'default-omitted': ('interface I {shared default String f(String s="x")=>s;} class C() satisfies I {}', 'I i=C(); print(i.f()); print(C().f());'),
  'default-supplied': ('interface I {shared default String f(String s="x")=>s;} class C() satisfies I {}', 'I i=C(); print(i.f("s")); print(C().f("s"));'),

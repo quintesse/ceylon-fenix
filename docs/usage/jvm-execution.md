@@ -76,7 +76,7 @@ java -jar build/label-app.jar
 Both executions print `ready` and a newline. Include every nested classfile when packaging;
 the application needs only `java.base`. Generated classes/interfaces are private application
 implementation details. No language runtime or separately importable Ceylon binary is produced.
-Generics, superclass/interface hierarchies, computed interface properties, bridges,
+Generics, superclass/interface hierarchies, bridges,
 defaulted/sequenced arguments, mutable/reference constructor state,
 nullable objects, Object/Anything reference storage, object equality/stringification,
 callable references, metamodels and Java instances remain excluded. Existing nullable-text
@@ -102,8 +102,8 @@ Methods require explicit admitted results and one required positional parameter
 list. Existing scalar/reference transport, nullable-text narrowing, loops, empty
 void bodies, effects, evaluation order and short circuiting remain available.
 `default` does **not** admit defaulted arguments, including unused declarations
-or calls supplying every argument. Interface satisfaction chains, computed
-interface properties, covariance/bridges and the other spec exclusions remain.
+or calls supplying every argument. Interface satisfaction chains,
+covariance/bridges and the other spec exclusions remain.
 The private application representation uses ordinary Java default methods;
 it does not select a permanent library ABI or execute the original library.
 
@@ -128,8 +128,32 @@ python specs/experiments/009-interface-implementations/production.py --jdk 'C:/U
 ```
 
 The [M9 record](../history/milestone-09-interface-implementations.md#95-clean-regression-and-production-acceptance-2026-11-01)
-contains exact validation, corrections and evidence. Implementation/validation
-are complete within spec 009; independent review and closure remain pending.
+contains exact validation, corrections and evidence. M9 is closed within spec 009.
+
+## Inherited computed interface properties
+
+The [M10 implementation](../../specs/010-interface-properties.md) admits shared,
+expression-bodied Integer, Boolean and String getters in direct interfaces, with
+or without `default`. Classes may provide exact `shared actual` getters or required
+immutable constructor properties. Reads from inherited methods and other getters
+dispatch virtually on the original object. Each executed source read evaluates
+the getter again. Formal interface properties and M9 methods continue to work.
+Block getters, nullable/reference results, mutable properties, setters, interface
+parents, generics, bridges and initialization remain outside this boundary.
+
+After `:cli:prepareCompiler`, the exact four-file application can be run with:
+
+```powershell
+$m10Sources = Get-ChildItem specs/experiments/010-interface-properties/candidate -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java --class-path 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/010-interface-properties/candidate --out build/m10-sized-app --entry app::run @m10Sources
+java --class-path build/m10-sized-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/m10-sized-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m10-sized-app/classes .
+java -jar build/m10-sized-app.jar
+```
+
+The two executions produce the [29-line oracle](../../specs/experiments/010-interface-properties/candidate.expected.txt).
+The separate copied-distribution runner is
+`python specs/experiments/010-interface-properties/production.py --jdk <JDK-home>`.
 
 ## Bounded integer loops and transfers
 

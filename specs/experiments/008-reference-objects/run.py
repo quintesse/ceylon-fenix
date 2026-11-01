@@ -129,7 +129,6 @@ for index, text in enumerate((
         'class Box<T>() {}', 'class Box(shared String name="default") {}',
         'class Box() {shared String name="eager";}', 'class Box(shared variable String name) {}',
         'interface Base {} interface Child satisfies Base {}',
-        'interface Default {shared String name=>"body";}',
         'class Box() {} void unused(){Object item=Box();}',
         'class Box() {} void unused(){print(Box());}',
         'class Box() {} void unused(){print(Box()==Box());}',
