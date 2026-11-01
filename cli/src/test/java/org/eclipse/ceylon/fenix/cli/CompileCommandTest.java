@@ -123,6 +123,10 @@ class CompileCommandTest {
         omittedDefaultIsExitOne("interface I {shared formal String f(String s=\"x\");} "
                 + "class C() satisfies I {shared actual String f(String s)=>s;}", "I c=C(); print(c.f());");
     }
+    @Test void omittedDefaultInheritedImplementationIsExitOne() throws Exception {
+        omittedDefaultIsExitOne("interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}",
+                "I c=C(); print(c.f());");
+    }
     @Test void corruptBootstrapIsInternal() throws Exception {
         fixture("shared void run(){}");
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");

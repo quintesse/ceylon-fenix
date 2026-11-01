@@ -28,7 +28,7 @@ An initial JVM execution target is a working assumption based on the JDK and Jav
 
 ## How the agent should help
 
-1. Read `PLAN.md` and the relevant source before making changes. Keep the plan aligned with actual implementation progress and record unresolved design questions explicitly.
+1. Read `PLAN.md` and the relevant source before making changes. Keep the plan aligned with actual implementation progress and record unresolved design questions explicitly. Follow its links to the relevant specification and milestone record as needed; historical evidence lives in `docs/history/` and does not need to be read in full for every task.
 2. Work in small, reviewable increments with a runnable result at each milestone. Explain what changed, why it was necessary, and what was verified.
 3. Trace actual dependencies before copying code. Identify whether each dependency is required for parsing, semantic analysis, runtime behavior, or only legacy infrastructure.
 4. Prefer the smallest coherent set of real implementation code. Avoid large sets of placeholder types or fake semantic behavior just to satisfy compilation. Document any temporary adapter and how it will be removed or completed.
@@ -60,4 +60,4 @@ Keep generated outputs and caches out of source control. Prefer standard Gradle 
 
 For the parser milestone, verify clean regeneration/compilation, a valid source file, syntax and lexer failures, missing/unreadable input, and syntactically valid input containing unresolved names. Report file/line/column diagnostics and meaningful exit status. No typechecking, external module lookup, or language-library bootstrap should occur during these checks.
 
-Run commands from the `ceylon-fenix` directory. Use `README.md` for implemented build/run commands and `PLAN.md` for current milestone status. Record reproducible commands and results, and verify that the build and compiler do not read the sibling legacy checkout.
+Run commands from the `ceylon-fenix` directory. Use `README.md` for quick-start build/run commands, `docs/usage/` for detailed implemented usage, and `PLAN.md` for current milestone status, next action and unresolved decisions. Append dated validation/review evidence to the relevant record in `docs/history/`, preserving earlier results, and link it from the plan. Record reproducible commands and results, and verify that the build and compiler do not read the sibling legacy checkout.

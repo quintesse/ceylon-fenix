@@ -214,7 +214,6 @@ class ReferenceObjectCompilerTest {
                 "abstract class Box() {}", "class Base() {} class Box() extends Base() {}",
                 "interface Base {} interface Child satisfies Base {}",
                 "interface Named {shared String name => \"default\";}",
-                "interface Named {shared void call(){}}",
                 "class Box() {shared String generic<T>(T t) => \"x\";}",
                 "class Box() {shared void call(String s=\"x\") {}}",
                 "class Box() {shared void call(String* s) {}}",

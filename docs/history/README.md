@@ -1,0 +1,53 @@
+# Milestone history and evidence
+
+Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
+relevant to the task; there is no need to load every milestone's history.
+
+These records were split from PLAN.md on 2026-11-01. All original sections,
+commands, results, approval records and unsuccessful attempts are preserved.
+Relative Markdown links were adjusted for the new locations; inline paths and
+commands still assume the **ceylon-fenix project root**. Selected historical
+validation paragraphs from README.md are appended to their milestone records.
+
+Old references such as “PLAN §8.7” mean the same numbered section in the linked
+record. Pending/proposed statements describe their historical time; later closure
+or approval entries supersede them. Current status always belongs in PLAN.md.
+
+| Original section | Record | Status at reorganization |
+| --- | --- | --- |
+| Preamble, goals, findings, M0, old decisions/next action | [Project foundation](project-foundation.md) | Historical context |
+| 1.1–1.8 | [M1: parser](milestone-01-parser.md) | Closed |
+| 2.1–2.6 | [M2: typechecker](milestone-02-typechecker.md) | Closed |
+| 3.1–3.13 | [M3: JVM execution](milestone-03-jvm-execution.md) | Closed; performance and publication reviews included |
+| 4.1–4.7 | [M4: Java interop](milestone-04-java-interop.md) | Closed |
+| 5.1–5.4 | [M5: Java text/effects](milestone-05-java-text-effects.md) | Closed |
+| 6.1–6.3 | [M6: nullable text](milestone-06-nullable-text.md) | Closed |
+| 7.1–7.5 | [M7: bounded loops](milestone-07-bounded-loops.md) | Closed |
+| 8.1–8.7 | [M8: investigations and reference objects](milestone-08-reference-objects.md) | Objects closed; earlier String proposal remains parked |
+| 9.1–9.7 | [M9: implementation, review and closure](milestone-09-interface-implementations.md) | Closed after independent review |
+
+The M8 record retains the broader library investigation in §8.5 and independent
+object review/closure in §8.7. The M9 record retains its investigation evidence
+and explicit approval in §9.3. Detailed contracts and experimental inputs remain
+under [specs/](../../specs).
+
+For future work, keep PLAN.md short: update current status, next action and open
+decisions there. Append dated execution/review evidence to the relevant milestone
+record and link it from PLAN.md. Keep usage instructions in README.md and
+docs/usage/, rather than copying historical counts back into them.
+
+## Documentation reorganization validation (2026-11-01)
+
+README.md was reduced from 314 to 66 lines and PLAN.md from 1,714 to 98 lines.
+Preservation checks confirmed all 15 original PLAN sections, allowing only
+relative Markdown link adjustments, and all 15 README fenced command blocks.
+Eight README validation paragraphs were moved verbatim apart from those links.
+Local paths and section anchors were checked, and the approved M9 specification
+was verified unchanged. `git -c core.whitespace=cr-at-eol diff --check` passed.
+
+The local migration snapshot, preservation manifest and check output are under
+ignored `build/docs-reorganization/`. On this checkout, reproduce the structural
+checks from the project root with `python build/docs-reorganization/verify.py`;
+that disposable audit uses the preserved pre-move snapshots. No compiler code or
+build configuration changed, and no compiler test suite was rerun for this
+documentation-only change.

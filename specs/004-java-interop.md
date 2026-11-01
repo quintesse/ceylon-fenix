@@ -311,7 +311,7 @@ Chosen narrow decisions are explicit: final utility owners with whole accessible
 
 The physical index validates every root/class, including unused entries, while public javac facts are detached only for explicitly imported owners. Complete owner admission precedes all model installation. Each invocation receives a fresh language bootstrap, real eager Java declarations and private identity maps. The import barrier runs before type/expression phases; source-only checking remains broader. Physical names/descriptors and primitive vectors are immutable typed payloads, validated independently of source alias spelling. Both javac tasks use validated canonical roots and explicit empty source/module/processor paths, release 25 and disabled processing. Rechecking class/JAR fingerprints precedes generated javac; no dependency class is bundled or initialized during compilation.
 
-Reproduction and all observed evidence, including unsuccessful development validation, are recorded in [PLAN section 4.3](../PLAN.md#43-production-implementation-and-acceptance-2026-10-31). Main executed commands:
+Reproduction and all observed evidence, including unsuccessful development validation, are recorded in [PLAN section 4.3](../docs/history/milestone-04-java-interop.md#43-production-implementation-and-acceptance-2026-10-31). Main executed commands:
 
 ```powershell
 $env:JAVA_HOME='C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
@@ -343,7 +343,7 @@ There are no intentional deviations from the specified supported surface. Runtim
 
 ## Review-fix record: package shadowing and generated binary collisions (2026-10-31)
 
-**Fixed and implementation-validated; independent review pending.** The independent 155-test baseline did not cover these cases. PLAN [section 4.4](../PLAN.md#44-milestone-4-review-corrections-generated-names-and-binary-collision-2026-10-31) records the full commands, evidence and unsuccessful harness assertion.
+**Fixed and implementation-validated; independent review pending.** The independent 155-test baseline did not cover these cases. PLAN [section 4.4](../docs/history/milestone-04-java-interop.md#44-milestone-4-review-corrections-generated-names-and-binary-collision-2026-10-31) records the full commands, evidence and unsuccessful harness assertion.
 
 - ScalarLowering uses `$bN` for generated function/local/parameter bindings, which cannot match admitted lowercase-starting package segments. Local `b1` and parameter `b2` regressions each compile/run with output **42** for a directory and ordinary JAR. Physical JVM targets and the admitted Java surface are unchanged.
 - The compiler rejects the exact generated application binary `org.eclipse.ceylon.fenix.generated.Program` from the complete prepared dependency index, including unimported helper entries, before syntax/semantic analysis, emission or staging. DependencyInputException carries a DEPENDENCY error identifying the binary and canonical artifact/class entry; the existing compile CLI handler returns **2** with no output/publication. The check does not reserve its package or alter checker-only owner admission. Other supported classes in that package compile/run as 42.
@@ -400,7 +400,7 @@ JavaSymbolReader resolves an indexed top-level owner through Elements.getPackage
 
 Two durable JVM tests separately compile owner/helper sources, assemble each dependency root and check/compile a Ceylon unit in package `app`. Both prefix depths run against directories and JARs; separate JVMs print 42 through Numbers.answer(), whose dependency bytecode reflectively invokes the helper. A durable reader test covers an existing unsupported reference signature and the same signature with its referenced class removed, for both formats, checking the missing-versus-unsupported distinction and JAR release. The signature control passed before the fix; the two owner regressions failed before the fix. No test reads disposable review fixtures.
 
-Executed commands and results, including the two pre-fix commands, are recorded in [PLAN section 4.6](../PLAN.md#46-milestone-4-final-review-finding-package-prefix-helpers-in-symbol-reading-2026-10-31). After the correction this focused command passed **25 tests**, zero failures/errors/skips, **1m 26s**:
+Executed commands and results, including the two pre-fix commands, are recorded in [PLAN section 4.6](../docs/history/milestone-04-java-interop.md#46-milestone-4-final-review-finding-package-prefix-helpers-in-symbol-reading-2026-10-31). After the correction this focused command passed **25 tests**, zero failures/errors/skips, **1m 26s**:
 
 ```powershell
 $env:JAVA_HOME='C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'

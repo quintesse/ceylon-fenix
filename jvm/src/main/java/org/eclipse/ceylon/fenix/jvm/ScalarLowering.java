@@ -128,7 +128,7 @@ final class ScalarLowering {
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
         return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || List.of("Integer", "Boolean", "String", "true", "false",
-                "print", "shared", "variable", "null", "actual", "formal").stream().anyMatch(name -> language(d, name));
+                "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
         annotations(n, function ? Set.of("shared") : Set.of("variable"));
@@ -160,14 +160,12 @@ final class ScalarLowering {
                 }
             }
         }
-        // The frontend supplies refinement identities. Merge all directly refined formal
-        // declarations, including compatible multiple-interface implementations.
+        // Dispatch families follow frontend refinement identity; implementation bodies
+        // retain their own declaration identity, including class overrides of defaults.
         for (var member : members) {
             if (!member.isActual()) continue;
             if (!members.contains(required(member.getRefinedDeclaration()))) continue;
-            var container = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)member.getContainer();
-            for (var inherited : container.getInheritedMembers(member.getName()))
-                if (members.contains(inherited)) memberRoots.put(root(member), root(inherited));
+            memberRoots.put(root(member), root(member.getRefinedDeclaration()));
         }
         String entryBinding = null;
         var objects = new ArrayList<ObjectType>();
@@ -214,7 +212,7 @@ final class ScalarLowering {
         return new Application(lowered, entryBinding, objects);
     }
     private Function function(Tree.AnyMethod m) {
-        annotations(m, owner == null ? Set.of("shared") : Set.of("shared", "actual", "formal"));
+        annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default") : Set.of("shared", "actual"));
         if (m.getTypeParameterList() != null || m.getTypeConstraintList() != null
                 || m.getParameterLists().size() != 1 || m.getType() instanceof Tree.FunctionModifier)
             reject(m, "Function requires explicit scalar/void result, one parameter list, and no generics");
@@ -239,7 +237,7 @@ final class ScalarLowering {
         else {
             var spec = ((Tree.MethodDeclaration)m).getSpecifierExpression();
             if (spec == null) {
-                if (formalOwner && model.isFormal()) return new Function(memberBinding(model), result, parameters, List.of(), loc(m));
+                if (formalOwner && model.isFormal()) return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
                 reject(m, "Function must have a body"); throw new AssertionError();
             }
             var term = spec.getExpression().getTerm();
@@ -247,7 +245,8 @@ final class ScalarLowering {
             if (result != Kind.VOID) consume(e, result, spec);
             body = List.of(stmt(result == Kind.VOID ? "eval" : "return", null, result, e, List.of(), List.of(), m));
         }
-        return new Function(owner == null ? bind(model) : memberBinding(model), result, parameters, body, loc(m));
+        return new Function(owner == null ? bind(model) : memberBinding(model), result, parameters, body, loc(m),
+                model.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(model));
     }
     private Statement stmt(String op, String name, Kind type, Expr e, List<Statement> body, List<Statement> alt, Node n) {
         return new Statement(op, name, type, e, body, alt, loc(n));
@@ -700,7 +699,7 @@ final class ScalarLowering {
             for (var satisfied : model.getSatisfiedTypes()) {
                 var ref = references.get(satisfied.getDeclaration());
                 if (formalOwner || ref == null || !(satisfied.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
-                        || !satisfied.getTypeArgumentList().isEmpty()) reject(syntax, "Only direct satisfaction of admitted formal interfaces is executable");
+                        || !satisfied.getTypeArgumentList().isEmpty()) reject(syntax, "Only class satisfaction of direct admitted interfaces is executable");
                 interfaces.add(ref);
             }
             Tree.Body body;
@@ -723,13 +722,13 @@ final class ScalarLowering {
                     signatureCompatible(pm.getModel(), p);
                     var field = "$field" + bind(pm.getModel());
                     var getter = new Function(memberBinding(pm.getModel()), kind, List.of(),
-                            List.of(stmt("return", null, kind, make(kind, "read", field, List.of(), p), List.of(), List.of(), p)), loc(p));
+                            List.of(stmt("return", null, kind, make(kind, "read", field, List.of(), p), List.of(), List.of(), p)), loc(p), BodyKind.IMPLEMENTED, bind(pm.getModel()));
                     state.add(new State(field, getter));
                 }
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
                 if (iface.getCaseTypes() != null || iface.getTypeConstraintList() != null || iface.getDynamic())
-                    reject(iface, "Only plain formal interfaces are executable");
+                    reject(iface, "Only plain direct interfaces are executable");
                 body = iface.getInterfaceBody();
             }
             if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
@@ -740,11 +739,9 @@ final class ScalarLowering {
                     var declaration = (Tree.Declaration)statement;
                     var member = required(declaration.getDeclarationModel());
                     signatureCompatible(member, declaration);
-                    if (formalOwner && (!member.isFormal() || !member.isShared())) reject(declaration, "Interface members must be shared formal declarations");
+                    if (formalOwner && !member.isShared()) reject(declaration, "Interface members must be shared declarations");
                     if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
                     if (declaration instanceof Tree.AnyMethod method) {
-                        if (formalOwner && (!(method instanceof Tree.MethodDeclaration m) || m.getSpecifierExpression() != null))
-                            reject(method, "Interface method bodies are unsupported");
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
                         annotations(attribute, Set.of("shared", "actual", "formal"));
@@ -753,13 +750,13 @@ final class ScalarLowering {
                         var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
                         if (formalOwner) {
-                            if (specifier != null) reject(attribute, "Interface property bodies are unsupported");
-                            lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute)));
+                            if (!value.isFormal() || specifier != null) reject(attribute, "Interface property bodies are unsupported");
+                            lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
                         } else {
                             if (!(specifier instanceof Tree.LazySpecifierExpression)) reject(attribute, "Only expression-bodied computed properties are executable in class bodies");
                             var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
                             lowered.add(new Function(memberBinding(value), kind, List.of(),
-                                    List.of(stmt("return", null, kind, expression, List.of(), List.of(), attribute)), loc(attribute)));
+                                    List.of(stmt("return", null, kind, expression, List.of(), List.of(), attribute)), loc(attribute), BodyKind.IMPLEMENTED, bind(value)));
                         }
                     } else reject(declaration, "Unsupported object member declaration");
                 } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }

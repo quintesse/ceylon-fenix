@@ -52,9 +52,9 @@ final class JavaEmitter {
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
     private void function(Function f, boolean top, boolean formal) {
-        String signature = (top ? "private static " : "public ") + type(f.result()) + " " + f.binding() + "("
+        String signature = (top ? "private static " : formal && f.bodyKind() != BodyKind.ABSTRACT ? "public default " : "public ") + type(f.result()) + " " + f.binding() + "("
                 + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ")";
-        if (formal) { line(signature + ";", f.location()); return; }
+        if (f.bodyKind() == BodyKind.ABSTRACT) { line(signature + ";", f.location()); return; }
         line(signature + " {", f.location());
         statements(f.body());
         if (f.result() != Kind.VOID)

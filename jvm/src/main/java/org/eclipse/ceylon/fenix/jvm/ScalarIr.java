@@ -52,8 +52,13 @@ final class ScalarIr {
         Statement { body = List.copyOf(body); alternative = List.copyOf(alternative); }
     }
     record Parameter(Kind type, String binding) {}
+    enum BodyKind { ABSTRACT, IMPLEMENTED, OVERRIDABLE }
+    // Dispatch slot and source implementation identity are deliberately independent.
     record Function(String binding, Kind result, List<Parameter> parameters,
-                    List<Statement> body, Location location) {
+                    List<Statement> body, Location location, BodyKind bodyKind, String implementation) {
+        Function(String binding, Kind result, List<Parameter> parameters, List<Statement> body, Location location) {
+            this(binding, result, parameters, body, location, BodyKind.IMPLEMENTED, binding);
+        }
         Function { parameters = List.copyOf(parameters); body = List.copyOf(body); }
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects) {
