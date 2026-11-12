@@ -166,10 +166,11 @@ class JvmCompilerTest {
     }
     @Test void allExcludedFamiliesFailEvenUnused() throws Exception {
         var cases = List.of(
-            "class Box<T>() {}", "interface Box<T> {}", "object box {}", "alias Box => Integer;",
+            "class Box<T>(shared T item) {} void bad(){Box<String> b=Box<String>(\"x\");}",
+            "interface Box<in T> {}", "object box {}", "alias Box => Integer;",
             "Integer box = 1;", "Integer box { return 1; }",
             "void unused() { void nested() {} }",
-            "void unused<T>(T item) {}", "void unused(Integer n=1) {}", "void unused(Integer* n) {}",
+            "void unused<T=String>(T item) {}", "void unused(Integer n=1) {}", "void unused(Integer* n) {}",
             "void unused(void callback()) {}", "void unused() { value tuple = [1,2]; }",
             "void unused() { value [x,y] = [1,2]; }",
             "void unused() { Float n = 1.0; }", "void unused() { Character c = 'a'; }",

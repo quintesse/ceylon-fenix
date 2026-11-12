@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-12. **M1–M12 are completed and closed after independent review.
+Updated 2026-11-12. **M1–M13 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -45,20 +45,49 @@ evidence are preserved. Historical pending statements do not override this table
 | M10: inherited computed interface properties | Closed after independent review — [010](specs/010-interface-properties.md) | [§10.1–10.5](docs/history/milestone-10-interface-properties.md) |
 | M11: single-parent interface chains | Closed after independent review — [011](specs/011-interface-chains.md) | [Investigation, implementation, review and closure §11.1–11.5](docs/history/milestone-11-interface-chains.md) |
 | M12: bounded lazy conditional expressions | Closed after independent review — [012](specs/012-conditional-expressions.md) | [Investigation, implementation, reviews and closure §12.1–12.7](docs/history/milestone-12-conditional-expressions.md) |
+| M13: reference-only generics | Closed after independent review — bounded reference-only scope of [013](specs/013-generic-references.md) | [Implementation, reviews, P2 fix and closure §13.1–13.7](docs/history/milestone-13-generic-references.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: select the next milestone
+## Next action: investigate and propose M14
 
-M12 is closed following user authorization on 2026-11-12; see
-[closure §12.7](docs/history/milestone-12-conditional-expressions.md#127-milestone-closure-2026-11-12).
-The next milestone requires a concrete proposal against the open decisions below;
-no broader language/runtime scope is implicitly approved.
+M13 closure and commit were authorized on 2026-11-12 after independent review
+and verification of the P2 fix. No M14 implementation scope is approved.
+Reassess the remaining R2–R5 prerequisites in the
+[library reuse report](specs/language-library-reuse-report.md) against the current
+compiler and pinned original library sources. Compare small, runnable candidates
+and recommend a bounded next milestone with concrete source/dependency evidence,
+explicit exclusions, representation tradeoffs and executable acceptance oracles.
+Keep investigation/prototype results separate from actual Fenix execution.
+The parked String proposal remains unapproved.
 
-## Latest completed milestone: M12
+## Latest completed milestone: M13
+
+[Spec 013](specs/013-generic-references.md) is closed within its bounded
+reference-only generics and substituted interface-dispatch scope: immutable
+reference properties, generic transport functions, invariant containers and
+covariant producer views with result-only bridges. Its private erased
+representation uses one body/type per source declaration and checked recovery
+casts; it establishes no public library ABI or full runtime closure.
+
+The canonical class-directory/JAR application matches its unchanged 12-line
+oracle. Independent review found a P2 generic-print admission bypass; the fix
+rejects opaque generic values in scalar-only guards. Follow-up review found no
+remaining actionable findings, with six fresh focused tests and three fresh CLI
+rejection probes. Broader validation and cached-versus-executed results remain in
+[implementation §13.3](docs/history/milestone-13-generic-references.md#133-implementation-and-validation-2026-11-12),
+[fix §13.5](docs/history/milestone-13-generic-references.md#135-p2-generic-stringification-admission-fix-2026-11-12),
+[follow-up §13.6](docs/history/milestone-13-generic-references.md#136-independent-p2-follow-up-review-2026-11-12)
+and [closure §13.7](docs/history/milestone-13-generic-references.md#137-milestone-closure-2026-11-12).
+Captured callables, instance initialization/state, broader generics and library
+integration remain future decisions. Zero new complete unchanged original-library
+implementation closures are demonstrated. Library changes and new runtime inputs
+remain unauthorized.
+
+## Previous completed milestone: M12
 
 Independent review on 2026-11-12 found exponential repeated lowering of ordinary
 `&&`/`||` chains when the right operand has no region statements. The pass now lowers
@@ -151,8 +180,8 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
 | Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |
-| Boxed scalars, generics, reification, collections and full runtime closure | At their roadmap boundaries; current scalar/reference applications establish no full runtime |
-| Broader interface hierarchies, getter bridges, property kinds and initialization | Bounded single-parent chains are implemented under spec 011; diamonds, re-abstraction, bridges, broader properties and initialization remain later decisions |
+| Generic scope beyond M13, boxed scalars, reification, collections and full runtime closure | Spec 013 accepts reference-only generics with private erasure; broader capabilities need separate decisions and no full runtime is established |
+| Broader interface hierarchies, bridges, property kinds and initialization | Single-parent chains work under spec 011; spec 013 accepts bounded reference properties/result bridges. Diamonds, re-abstraction, parameter bridges, broader properties and initialization remain later decisions |
 | Dynamic Integer loop endpoints | Before admitting them; preserve M7's symmetric distance bound or explicitly decide guard/failure semantics |
 
 ## Maintaining this plan

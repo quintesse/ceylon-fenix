@@ -8,7 +8,8 @@ or forked Java compiler.
 
 ## Current capabilities
 
-Milestones 1–12 are closed after independent review. Syntax parsing, source-batch
+Milestones 1–12 are closed after independent review. M13 is implemented and awaiting
+independent review; it is not closed. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
@@ -21,6 +22,11 @@ M12 adds bounded lazy scalar/text conditional expressions, text defaulting and
 expression-local text narrowing. M12 is closed after independent review within
 [spec 012](specs/012-conditional-expressions.md), including verification of the
 logical-chain lowering performance fix.
+M13 adds bounded reference-valued properties, reference-only generic transport
+functions and invariant containers, plus covariant producer interfaces with
+substituted dispatch and result-only bridges. Its erased representation is private
+to generated applications; scalar/String generic arguments and broader generic,
+bridge, initialization and runtime-library families remain excluded.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language

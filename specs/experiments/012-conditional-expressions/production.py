@@ -341,7 +341,8 @@ negative_cases={
  'safe':('class C(shared String s){} String? unused(C? c)=>c?.s;','C? c=null;value x=c?.s;'),
  'switch':('Integer unused(Boolean b)=>switch(b) case(true) 1 case(false) 2;','value x=switch(1==1) case(true) 1 case(false) 2;'),
  'let':('Integer unused()=>let(x=1) x;','value x=let(y=1) y;'),
- 'generic':('T unused<T>(T x)=>x;','value x=unused(1);'),
+ # M13 admits top-level generic transport; member generics remain excluded.
+ 'generic':('class C(){shared T unused<T>(T x)=>x;}','value x=C().unused(1);'),
  'block-getter':('class C(){shared Integer x {return 1;}}','print(C().x);'),
  'state':('class C(){variable Integer n=0;shared Integer f()=>n;}','print(C().f());'),
  'initializer':('class C(){print("init");}','value x=C();'),

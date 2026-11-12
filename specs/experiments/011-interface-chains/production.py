@@ -265,10 +265,12 @@ negative_cases = {'reabstract': ('interface A {shared default Integer n=>1;} int
                          'A a=C(); value x=a.f(); print(C().f());'),
  'block-getter': ('interface A {shared default Integer n {return 1;}} interface B satisfies A {} class C() satisfies B {}',
                   'A a=C(); print(a.n); print(C().n);'),
- 'reference-getter': ('class P() {} interface A {shared default P p=>P();} interface B satisfies A {} class C() satisfies B {}',
+ # M13 admits direct reference getters; reference-valued conditionals remain excluded.
+ 'reference-getter': ('class P() {} interface A {shared default P p=>if(true) then P() else P();} interface B satisfies A {} class C() satisfies B {}',
                       'A a=C(); P p=a.p; value q=C().p;'),
- 'generics': ('class P() {} interface A<T> {shared formal T f();} class C() satisfies A<P> {shared actual P f()=>P();}',
-              'A<P> a=C(); P p=a.f();'),
+ # M13 result bridges are positive; parameter-carrier adaptation is still excluded.
+ 'generics': ('class P() {} interface A<T> {shared formal void f(T p);} class C() satisfies A<P> {shared actual void f(P p){}}',
+              'A<P> a=C(); a.f(P());'),
  'initialization': ('class C() {print("init"); shared Integer n=1;}', ''),
  'unsupported-overridden': ('interface A {shared default Integer n=>[1].size;} interface B satisfies A {shared actual Integer '
                             'n=>2;} class C() satisfies B {}',

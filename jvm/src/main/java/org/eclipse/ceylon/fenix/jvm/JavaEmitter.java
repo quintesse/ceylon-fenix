@@ -66,6 +66,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
+        if (k == Kind.ERASED) return reference("java.lang.Object");
         return switch ((Scalar)k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
@@ -163,6 +164,7 @@ final class JavaEmitter {
             case "construct" -> "new " + e.value() + "(" + String.join(", ", args) + ")";
             case "memberCall" -> "(" + args.getFirst() + ")." + e.value() + "(" + String.join(", ", args.subList(1, args.size())) + ")";
             case "call" -> e.value() + "(" + String.join(", ", args) + ")";
+            case "cast" -> "((" + type(e.type()) + ")(" + args.getFirst() + "))";
             case "print" -> reference("java.lang.System") + ".out.println(" + args.getFirst() + ")";
             default -> throw new IllegalStateException("Unknown IR expression " + e.operation());
         };

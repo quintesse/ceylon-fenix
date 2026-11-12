@@ -9,7 +9,7 @@ Select JDK 25 and stage the compiler as described in [building and parsing](buil
 
 `compile.java` consumes the same explicit source batch and embedded language bootstrap as the checker, then applies the stricter [Milestone 3 admission contract](../../specs/003-jvm-scalar-execution.md). The separate `jvm` subproject checks original syntax, lowers fresh typed trees using declaration identity into scalar and source-reference operations, emits Java source, and invokes the standard JDK JavaCompiler API. The parser and semantic phases are unchanged. No compiler dependencies or Ceylon runtime are required by the generated application.
 
-Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, direct bounded integer-literal range loops, nearest-loop break/continue, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Bounded source classes, formal interfaces and instance members are supported as described below. Tuples, collections, other optional types, general member access, closures, generics, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
+Supported execution includes Integer, Boolean, String and bounded nullable text (`String?`); explicitly typed top-level functions (including recursion), required parameters, initialized locals, mutable-local assignment, return, Boolean if/else and while, one positive text `exists` condition, direct bounded integer-literal range loops, nearest-loop break/continue, the specified scalar arithmetic/comparison/logical operators, String templates, and scalar print. Built-in annotations/constants/types/print and import aliases use resolved declaration identity. The entire supplied batch must be admitted, including unused code. Bounded source classes, formal interfaces, instance members and reference-only generics are supported as described below. Tuples, collections, other optional types, general member access, closures, generic members, other control structures and all other excluded syntax receive diagnostics. `typecheck.java` retains its broader semantic scope.
 
 Use the verified JDK explicitly. These commands run from the project root on PowerShell:
 
@@ -57,7 +57,7 @@ Evidence stays under `build/acceptance-jvm`; generated applications stay under `
 
 ## Bounded source objects
 
-[Milestone 8](../../specs/008-reference-objects.md) supports top-level non-generic concrete
+[Milestone 8](../../specs/008-reference-objects.md) introduced top-level non-generic concrete
 classes, required positional construction, shared immutable Integer/Boolean/non-null
 String constructor properties, expression-bodied computed scalar getters, and required
 instance methods. Source interfaces support formal dispatch, implemented methods/getters and the
@@ -65,6 +65,8 @@ single-parent chains described below.
 Non-null source references may pass through initialized locals, mutable-local assignment
 and source function/method parameters/results; direct property reads and ordinary `this` use declaration identity.
 Computed getters execute once per read, with receiver evaluation before arguments.
+M13 subsequently admits non-null source-reference and in-scope type-parameter
+property results under its bounded generic contract.
 
 ```powershell
 java --class-path "cli/build/parser/lib/*" cli/compile.java --out build/label-app --entry run specs/experiments/008-reference-objects/candidate.ceylon
@@ -76,7 +78,8 @@ java -jar build/label-app.jar
 Both executions print `ready` and a newline. Include every nested classfile when packaging;
 the application needs only `java.base`. Generated classes/interfaces are private application
 implementation details. No language runtime or separately importable Ceylon binary is produced.
-Generics, superclass inheritance, multiple interface parents, diamonds and bridges,
+M13 subsequently adds the bounded generics and result bridges described below.
+Superclass inheritance, multiple interface parents, diamonds, parameter bridges,
 defaulted/sequenced arguments, mutable/reference constructor state,
 nullable objects, Object/Anything reference storage, object equality/stringification,
 callable references, metamodels and Java instances remain excluded. Existing nullable-text
@@ -170,7 +173,8 @@ Reference initialization, assignment, arguments, returns and lexical `this` may
 upcast transitively through admitted edges. Multiple class satisfaction requires
 pairwise-disjoint source ancestor chains. Multiple interface parents, repeated
 ancestors/diamonds (even empty, passive or explicitly resolved), re-abstraction,
-covariant/nullable signature adaptations, bridges and generics remain excluded.
+nullable signature adaptations and parameter bridges remain excluded. M13 adds
+checked generic parent substitution, out-interface upcasts and result-only bridges.
 No library/runtime input, dependency discovery or permanent library ABI is added.
 This demonstrates zero new complete unchanged original library implementation closures.
 
@@ -284,3 +288,44 @@ library implementation closure or permanent library ABI is established. See the
 [M12 record](../history/milestone-12-conditional-expressions.md) for validation status;
 M12 is closed after independent review within spec 012. The preserved planning runner and
 handwritten Java prototype are separate baseline evidence, not production gates.
+
+## Reference-only generics
+
+[Spec 013](../../specs/013-generic-references.md) admits immutable required
+constructor properties and formal/expression getters whose values are non-null
+source references or in-scope type parameters. Top-level functions and invariant
+classes may declare ordinary type parameters; interfaces may additionally declare
+`out` parameters. Required positional calls support explicit or inferred arguments,
+nested applications and forwarding. Concrete generic actuals must themselves be
+admitted non-null source references. Integer, Boolean, String, Java/runtime types,
+null, optionals, unions/intersections, tuples and callables cannot cross this
+generic boundary.
+
+The private generated representation emits one Java type/body per source declaration,
+erases transported type parameters to `java.lang.Object`, and inserts checked casts
+where a concrete source carrier is recovered. Logical invariance and covariance are
+checked using frontend applied types and substitutions. Existing single-parent
+chains may substitute parameters; covariant producer views upcast safely. Exact
+refinements after substitution are required. A concrete result implementing an
+erased Object-result slot uses javac's covariant result bridge. Parameter-carrier
+adaptations and further covariant refinements remain excluded.
+
+Run the unchanged canonical three-file candidate after staging, using fresh paths:
+
+```powershell
+$m13Sources = Get-ChildItem specs/experiments/013-generic-references/candidate -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java --class-path 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/013-generic-references/candidate --out build/m13-app --entry app::run @m13Sources
+java --class-path build/m13-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/m13-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m13-app/classes .
+java -jar build/m13-app.jar
+python specs/experiments/013-generic-references/production.py --jdk $env:JAVA_HOME
+```
+
+Class-directory and JAR execution produce the exact
+[12-line oracle](../../specs/experiments/013-generic-references/candidate.expected.txt).
+The application contains Program plus six source-type binaries, depends only on
+`java.base`, and needs no compiler JARs at runtime. The historical `run.py` and
+`ErasedPrototype.java` remain pre-implementation rejection and handwritten Java
+representation evidence; they are not actual Fenix generic execution. M13 is
+implemented and awaiting independent review, not closed. It demonstrates compiler
+prerequisites and zero complete unchanged original-library implementation closures.

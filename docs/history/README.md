@@ -49,6 +49,17 @@ lowering performance regression. The fix in §12.5 passed independent follow-up
 review in §12.6. The user authorized closure and commit on 2026-11-12, recorded
 in §12.7; M12 is closed within spec 012.
 
+[M13 candidate: generic reference transport](milestone-13-generic-references.md)
+was investigated on 2026-11-12 after M12 closure. It records candidate comparison,
+baseline rejection/semantic probes and a separate handwritten representation
+experiment. The user accepted the proposal for implementation on 2026-11-12;
+[§13.2](milestone-13-generic-references.md#132-user-acceptance-and-implementor-handoff-2026-11-12)
+records authorization and links the implementor handoff. Implementation and full
+validation are recorded in §13.3. Review §13.4 found the P2 generic-print bypass;
+the fix in §13.5 passed follow-up review in §13.6. **M13 is closed within spec 013**
+following user authorization in §13.7. Earlier unapproved statements describe
+the investigation and earlier pending statements describe their historical stage.
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

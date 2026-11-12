@@ -120,7 +120,8 @@ cases = {
  'local': ('void local(){interface I {shared String f()=>"x";}}', 'local();'),
  'mutable': ('class C(shared variable String name) {}', 'print(C("x").name);'),
  'nullable-state': ('class C(shared String? name) {}', 'value c=C(null);'),
- 'reference-state': ('interface I {} class C(shared I item) {} class D() satisfies I {}', 'C(D());'),
+ # M13 admits required immutable reference state; retain its nullable neighbor.
+ 'reference-state': ('interface I {} class C(shared I? item) {} class D() satisfies I {}', 'C(D());'),
  'setter': ('class C() {shared variable String name {return "x";} assign name {}}', 'C().name="y";'),
  'object-member': ('interface I {shared String f()=>"x";} class C() satisfies I {}', 'I i=C(); print(i.string); print(C().string);'),
  'type-test': ('interface I {} class C() satisfies I {}', 'I i=C(); if(is C i){}'),

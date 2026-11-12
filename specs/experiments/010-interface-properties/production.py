@@ -195,7 +195,8 @@ negative_cases = {
                           'void unused(){I i=C(); value x=i.number; value y=C().number;}',),
     'nullable-boolean': ('interface I {shared default Boolean? yes=>null;} class C() satisfies I {}',
                           'void unused(){I i=C(); value x=i.yes; value y=C().yes;}',),
-    'reference': ('class P() {} interface I {shared default P item=>P();} class C() satisfies I {}',
+    # M13 admits direct reference getters; retain the excluded reference-conditional neighbor.
+    'reference': ('class P() {} interface I {shared default P item=>if(true) then P() else P();} class C() satisfies I {}',
                   'void unused(){I i=C(); value x=i.item; value y=C().item;}',),
     'mutable': ('interface I {shared formal variable Integer size;} class C(shared actual variable Integer size) satisfies I {}',
                 'void unused(){I i=C(1); print(i.size);}',),

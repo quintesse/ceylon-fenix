@@ -204,10 +204,10 @@ class ReferenceObjectCompilerTest {
     }
     @Test void excludedNeighborsFailWithoutEmissionEvenUnused() throws Exception {
         for (String source : List.of(
-                "class Box<T>(shared T item) {}",
+                "class Box<T>(shared T item) {} void bad(){Box<String> b=Box<String>(\"x\");}",
                 "class Box(shared String name=\"x\") {}", "class Box(shared String* names) {}",
                 "class Box(String name) {}", "class Box(shared variable String name) {}",
-                "class Box(shared String? name) {}", "class Item() {} class Box(shared Item item) {}",
+                "class Box(shared String? name) {}",
                 "class Box() { shared String name=\"eager\"; }",
                 "class Box() { shared String name { return \"block\"; } }",
                 "class Box() { print(\"init\"); }", "class Box() { shared late String name; }",

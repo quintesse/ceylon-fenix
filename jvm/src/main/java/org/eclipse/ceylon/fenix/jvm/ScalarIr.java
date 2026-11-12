@@ -5,11 +5,13 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference {
+    sealed interface Kind permits Scalar, Reference, Erased {
         Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
-                NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID;
+                NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
+                ERASED = Erased.INSTANCE;
     }
     enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    enum Erased implements Kind { INSTANCE }
     record Reference(String binding) implements Kind {}
     record State(String field, Function getter) {}
     record ObjectType(Reference type, boolean formal, List<Reference> interfaces,

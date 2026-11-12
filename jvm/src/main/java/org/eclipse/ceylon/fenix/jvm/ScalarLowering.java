@@ -18,7 +18,8 @@ final class ScalarLowering {
         "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
-        "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments",
+        "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments", "TypeArgumentList",
+        "TypeParameterList", "TypeParameterDeclaration", "TypeVariance",
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration",
         "AttributeDeclaration", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
@@ -118,7 +119,11 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
-        if (references.containsKey(d) && t.getTypeArgumentList().isEmpty()) return references.get(d);
+        if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter) return Kind.ERASED;
+        if (references.containsKey(d)) {
+            validateApplication(t, n);
+            return references.get(d);
+        }
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
         if (t.isExactly(unit.getOptionalType(unit.getStringType()))
@@ -131,6 +136,31 @@ final class ScalarLowering {
         if (booleanType(t)) return Kind.BOOLEAN;
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
+    }
+    private void validateApplication(Type type, Node n) {
+        var t = required(type).resolveAliases();
+        var declaration = required(t.getDeclaration());
+        if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
+        var parameters = ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)declaration).getTypeParameters();
+        var arguments = t.getTypeArgumentList();
+        if (parameters.size() != arguments.size()) reject(n, "Generic source application requires all type arguments");
+        for (var argument : arguments) validateGenericArgument(argument, n);
+    }
+    private void validateGenericArgument(Type type, Node n) {
+        var t = required(type).resolveAliases();
+        var declaration = required(t.getDeclaration());
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter) return;
+        if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
+        validateApplication(t, n);
+    }
+    private void validateTypeParameters(org.eclipse.ceylon.model.typechecker.model.Generic declaration,
+            boolean sourceClass, Node n) {
+        for (var parameter : declaration.getTypeParameters()) {
+            if (parameter.isDefaulted() || parameter.isConstrained() || parameter.isTypeConstructor())
+                reject(n, "Generic defaults, constraints and higher-kinded parameters are unsupported");
+            if (parameter.isContravariant() || sourceClass && parameter.isCovariant())
+                reject(n, "Only invariant class/function parameters and invariant/out interface parameters are executable");
+        }
     }
     private boolean booleanType(Type t) {
         var d = t.resolveAliases().getDeclaration();
@@ -233,10 +263,11 @@ final class ScalarLowering {
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
-        if (m.getTypeParameterList() != null || m.getTypeConstraintList() != null
-                || m.getParameterLists().size() != 1 || m.getType() instanceof Tree.FunctionModifier)
-            reject(m, "Function requires explicit scalar/void result, one parameter list, and no generics");
+        if (m.getTypeConstraintList() != null || m.getParameterLists().size() != 1
+                || m.getType() instanceof Tree.FunctionModifier || owner != null && m.getTypeParameterList() != null)
+            reject(m, "Function requires an explicit admitted result, one parameter list, no constraints, and no member generics");
         var model = required(m.getDeclarationModel());
+        validateTypeParameters(model, false, m);
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
@@ -444,6 +475,7 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
+        if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Reference)) return;
         boolean text = expected == Kind.NULLABLE_STRING
                 && (value.type() == Kind.STRING || possiblyNull(value));
         boolean upcast = false;
@@ -521,11 +553,11 @@ final class ScalarLowering {
             return make(required(references.get(owner)), "read", "this", List.of(), t);
         }
         if (t instanceof Tree.QualifiedMemberExpression m && members.contains(m.getDeclaration())) {
-            return property(m.getDeclaration(), receiver(m), t);
+            return property(m.getDeclaration(), receiver(m), t, t.getTypeModel());
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
-            if (members.contains(d)) return property(d, self(t), t);
+            if (members.contains(d)) return property(d, self(t), t, t.getTypeModel());
             if (language(d, "null")) return make(Kind.NULL, "literal", "null", List.of(), t);
             var kind = bindingKinds.get(d);
             if (kind != null && bindings.containsKey(d)) return make(kind, "read", bind(d), List.of(), t);
@@ -572,7 +604,7 @@ final class ScalarLowering {
             nonNull(left, b.getLeftTerm()); nonNull(right, b.getRightTerm());
             if (left.type() != right.type()) reject(t, "Binary operands must have the same scalar type");
             boolean valid = switch (op) {
-                case "==", "!=" -> !(left.type() instanceof Reference);
+                case "==", "!=" -> !(left.type() instanceof Reference) && left.type() != Kind.ERASED;
                 case "&&", "||" -> left.type() == Kind.BOOLEAN;
                 case "+" -> left.type() == Kind.INTEGER || left.type() == Kind.STRING;
                 default -> left.type() == Kind.INTEGER;
@@ -646,14 +678,15 @@ final class ScalarLowering {
             case STRING -> Kind.NULLABLE_STRING; };
     }
     private void scalarValue(Expr e, Node n) {
-        if (e.type() instanceof Reference) reject(n, "Object stringification and identity operations are outside reference-object scope");
+        if (e.type() instanceof Reference || e.type() == Kind.ERASED)
+            reject(n, "Object and opaque generic stringification and identity operations are unsupported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.BaseTypeExpression type && references.containsKey(type.getDeclaration())) {
             if (!(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class klass))
                 reject(c, "Only concrete class construction is executable");
-            if (type.getTypeArguments() instanceof Tree.TypeArgumentList) reject(c, "Generic construction is unsupported");
             var klass = (org.eclipse.ceylon.model.typechecker.model.Class)type.getDeclaration();
+            scalar(c.getTypeModel(), c);
             var args = arguments(c);
             consumeArguments(args, required(klass.getParameterList()).getParameters(), c);
             return make(required(references.get(klass)), "construct", references.get(klass).binding(), args, c);
@@ -668,10 +701,12 @@ final class ScalarLowering {
             var recv = primary instanceof Tree.QualifiedMemberExpression m ? receiver(m) : self(c);
             var args = arguments(c);
             consumeArguments(args, method.getFirstParameterList().getParameters(), c);
-            Kind result = method.isDeclaredVoid() ? Kind.VOID : scalar(c.getTypeModel(), c);
+            Kind result = method.isDeclaredVoid() ? Kind.VOID : scalar(root(method) instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                    ? typed.getType() : method.getType(), c);
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
             var operands = new ArrayList<Expr>(); operands.add(recv); operands.addAll(args);
-            return make(result, "memberCall", memberBinding(method), operands, c);
+            var raw = make(result, "memberCall", memberBinding(method), operands, c);
+            return method.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
         }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var target = javaBindings.staticTarget(member.getDeclaration()).orElse(null);
@@ -700,7 +735,6 @@ final class ScalarLowering {
         }
         if (!(c.getPrimary() instanceof Tree.BaseMemberExpression)) reject(c, "Only direct top-level calls are supported");
         var member = (Tree.BaseMemberExpression)c.getPrimary();
-        if (member.getTypeArguments() instanceof Tree.TypeArgumentList) reject(c, "Explicit type arguments are unsupported");
         var d = required(member.getDeclaration());
         boolean print = language(d, "print");
         if (!print && !functions.contains(d)) reject(c, "Call target is outside the supplied scalar functions");
@@ -717,12 +751,15 @@ final class ScalarLowering {
             return make(Kind.VOID, "print", "", args, c);
         }
         var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
+        if (!function.getTypeParameters().isEmpty())
+            for (var argument : required(member.getTarget()).getTypeArgumentList()) validateGenericArgument(argument, c);
         var formals = function.getFirstParameterList().getParameters();
         if (args.size() != formals.size()) throw new IllegalStateException("Invalid source arity after checking");
         for (int i = 0; i < args.size(); i++) consume(args.get(i), scalar(formals.get(i).getType(), c), c);
-        Kind result = function.isDeclaredVoid() ? Kind.VOID : scalar(c.getTypeModel(), c);
+        Kind result = function.isDeclaredVoid() ? Kind.VOID : scalar(function.getType(), c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
-        return make(result, "call", bind(d), args, c);
+        var raw = make(result, "call", bind(d), args, c);
+        return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
     private Declaration root(Declaration d) {
         var parent = required(memberRoots.get(d));
@@ -741,10 +778,17 @@ final class ScalarLowering {
         if (!(value.type() instanceof Reference)) reject(m, "Instance receiver must be an admitted source reference");
         return value;
     }
-    private Expr property(Declaration d, Expr receiver, Node n) {
+    private Expr property(Declaration d, Expr receiver, Node n, Type semanticType) {
         if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Callable member references are unsupported");
-        var value = (org.eclipse.ceylon.model.typechecker.model.Value)d;
-        return make(scalar(value.getType(), n), "memberCall", memberBinding(d), List.of(receiver), n);
+        var slot = (org.eclipse.ceylon.model.typechecker.model.Value)root(d);
+        var raw = make(scalar(slot.getType(), n), "memberCall", memberBinding(d), List.of(receiver), n);
+        return adapt(raw, semanticType, n);
+    }
+    private Expr adapt(Expr raw, Type semanticType, Node n) {
+        var target = scalar(semanticType, n);
+        if (raw.type() == Kind.ERASED && target instanceof Reference)
+            return make(target, "cast", null, List.of(raw), n);
+        return raw;
     }
     private List<Expr> arguments(Tree.InvocationExpression c) {
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
@@ -768,8 +812,9 @@ final class ScalarLowering {
     }
     private Kind stateScalar(Type type, Node n) {
         var kind = scalar(type, n);
-        if (kind != Kind.INTEGER && kind != Kind.BOOLEAN && kind != Kind.STRING)
-            reject(n, "Properties require non-null Integer, Boolean or String state/results");
+        if (kind != Kind.INTEGER && kind != Kind.BOOLEAN && kind != Kind.STRING
+                && kind != Kind.ERASED && !(kind instanceof Reference))
+            reject(n, "Properties require admitted non-null scalar, source-reference or type-parameter state/results");
         return kind;
     }
     private void signatureCompatible(Declaration implementation, Node n) {
@@ -777,19 +822,27 @@ final class ScalarLowering {
         if (!implementation.isActual()) return;
         for (var inherited : container.getInheritedMembers(implementation.getName())) {
             if (!members.contains(inherited)) reject(n, "Refinement of inherited runtime members is unsupported");
+            var implementationReference = container.getType().getTypedReference(implementation, List.of());
+            var inheritedReference = container.getType().getTypedReference(inherited, List.of());
             boolean same = false;
             if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function a
                     && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function b) {
-                same = a.isDeclaredVoid() == b.isDeclaredVoid() && (a.isDeclaredVoid() || scalar(a.getType(), n) == scalar(b.getType(), n));
+                same = a.isDeclaredVoid() == b.isDeclaredVoid()
+                        && (a.isDeclaredVoid() || implementationReference.getType().isExactly(inheritedReference.getType()));
                 if (a.getParameterLists().size() != 1 || b.getParameterLists().size() != 1) reject(n, "Refinement requires one parameter list");
                 var ap = a.getFirstParameterList().getParameters(); var bp = b.getFirstParameterList().getParameters();
                 same &= ap.size() == bp.size();
-                for (int i = 0; same && i < ap.size(); i++) same &= scalar(ap.get(i).getType(), n) == scalar(bp.get(i).getType(), n);
+                for (int i = 0; same && i < ap.size(); i++) {
+                    same &= implementationReference.getTypedParameter(ap.get(i)).getType()
+                            .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getType());
+                    if (same && scalar(ap.get(i).getType(), n) != scalar(bp.get(i).getType(), n))
+                        reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
+                }
             } else if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Value a
                     && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Value b) {
-                same = stateScalar(a.getType(), n) == stateScalar(b.getType(), n);
+                same = implementationReference.getType().isExactly(inheritedReference.getType());
             }
-            if (!same) reject(n, "Covariant/conflicting physical member refinements require future bridge support");
+            if (!same) reject(n, "Refinement signatures must be equal after parent substitution");
         }
     }
     private ObjectType objectType(Tree.Declaration syntax) {
@@ -798,7 +851,7 @@ final class ScalarLowering {
         try {
             annotations(syntax, Set.of("shared"));
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
-            if (!model.getTypeParameters().isEmpty()) reject(syntax, "Generic source objects are unsupported");
+            validateTypeParameters(model, !formalOwner, syntax);
             if (formalOwner && model.getSatisfiedTypes().size() > 1)
                 reject(syntax, "Executable interfaces require at most one source-interface parent");
             var interfaces = new ArrayList<Reference>();
@@ -807,7 +860,8 @@ final class ScalarLowering {
                 var type = satisfied.resolveAliases();
                 var ref = references.get(type.getDeclaration());
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
-                        || !type.getTypeArgumentList().isEmpty()) reject(syntax, "Satisfaction requires non-generic admitted source interfaces");
+                        ) reject(syntax, "Satisfaction requires admitted source interfaces");
+                validateApplication(type, syntax);
                 for (var ancestor : ancestry(type.getDeclaration()))
                     if (!seen.add(ancestor)) reject(syntax, "Repeated source-interface ancestors are unsupported");
                 interfaces.add(ref);

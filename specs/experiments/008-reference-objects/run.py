@@ -133,8 +133,10 @@ chain_output=evidence/'empty-chain-output'
 tool('java','-cp',cp,dist/'compile.java','--out',chain_output,'--entry','run',chain)
 assert tool('java','-cp',chain_output/'classes',main,cwd=work).stdout=='chain\n'
 
+# M13 admits unused generic declarations and immutable required reference state;
+# retain adjacent String-actual and nullable-reference rejection controls instead.
 for index, text in enumerate((
-        'class Box<T>() {}', 'class Box(shared String name="default") {}',
+        'class Box<T>() {} void bad(){Box<String> b=Box<String>();}', 'class Box(shared String name="default") {}',
         'class Box() {shared String name="eager";}', 'class Box(shared variable String name) {}',
         'class Box() {} void unused(){Object item=Box();}',
         'class Box() {} void unused(){print(Box());}',
@@ -143,7 +145,7 @@ for index, text in enumerate((
         'class Box() {} void unused(){value f=Box;}',
         'class Box() {} void unused(){print(Box().string);}',
         'class Box(shared String name) {} void unused(){Box {name="x";};}',
-        'class Item() {} class Box(shared Item item) {}',
+        'class Item() {} class Box(shared Item? item) {}',
         'class Box { shared new named() {} }',
         'class Box { shared new singleton {} }',
         'class Box() { shared variable String name { return "x"; } assign name {} }',
