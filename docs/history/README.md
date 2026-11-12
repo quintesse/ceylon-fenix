@@ -40,6 +40,15 @@ object review/closure in §8.7. The M9 record retains its investigation evidence
 and explicit approval in §9.3. Detailed contracts and experimental inputs remain
 under [specs/](../../specs).
 
+[M12: conditional-expression investigation and proposal](milestone-12-conditional-expressions.md)
+was added on 2026-11-12. It records candidate comparison and baseline/prototype
+experiments. The user accepted M12 for implementation on 2026-11-12, recorded in
+§12.2 with the implementor handoff. Implementation and new production validation
+are recorded separately in §12.3. Independent review in §12.4 found a logical-chain
+lowering performance regression. The fix in §12.5 passed independent follow-up
+review in §12.6. The user authorized closure and commit on 2026-11-12, recorded
+in §12.7; M12 is closed within spec 012.
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

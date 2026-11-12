@@ -17,9 +17,16 @@ final class ScalarIr {
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); members = List.copyOf(members); }
     }
     record Location(String source, int line, int column) {}
-    record Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget externalTarget) {
+    record Region(List<Statement> statements, Expr value) {
+        Region { statements = List.copyOf(statements); }
+    }
+    record Expr(Kind type, String operation, String value, List<Expr> operands, Location location,
+                JavaStaticTarget externalTarget, Region region) {
+        Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget target) {
+            this(type, operation, value, operands, location, target, null);
+        }
         Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
-            this(type, operation, value, operands, location, null);
+            this(type, operation, value, operands, location, null, null);
         }
         Expr {
             operands = List.copyOf(operands);

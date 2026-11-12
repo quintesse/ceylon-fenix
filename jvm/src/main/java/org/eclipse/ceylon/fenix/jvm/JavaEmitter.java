@@ -71,7 +71,7 @@ final class JavaEmitter {
     }
     private void statements(List<Statement> body) {
         for (var s : body) {
-            String e = s.expression() == null ? "" : expression(s.expression());
+            String e = s.expression() == null || s.operation().equals("while") ? "" : expression(s.expression());
             switch (s.operation()) {
                 case "span" -> {
                     var span = s.span();
@@ -107,13 +107,19 @@ final class JavaEmitter {
                     line("if (condition(" + capture.binding() + " == null)) { break; }", s.location());
                     statements(s.body()); line("}", null);
                 }
+                case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
-                case "if", "while" -> {
-                    line((s.operation().equals("while") ? label(s.loop()) + ": " : "")
-                            + s.operation() + " (condition(" + e + ")) {", s.location());
+                case "while" -> {
+                    line(label(s.loop()) + ": while (condition(true)) {", s.location());
+                    String test = expression(s.expression());
+                    line("if (condition(!(" + test + "))) { break; }", s.location());
+                    statements(s.body()); line("}", null);
+                }
+                case "if" -> {
+                    line("if (condition(" + e + ")) {", s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
                         line("else {", s.location()); statements(s.alternative()); line("}", null);
@@ -125,9 +131,14 @@ final class JavaEmitter {
     }
     private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
+        if (e.operation().equals("region")) {
+            statements(e.region().statements());
+            return expression(e.region().value());
+        }
         var args = e.operands().stream().map(this::expression).toList();
         return switch (e.operation()) {
             case "literal", "read" -> e.value();
+            case "present" -> "(" + e.value() + " != null)";
             case "string" -> quote(e.value());
             case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";
             case "binary" -> {

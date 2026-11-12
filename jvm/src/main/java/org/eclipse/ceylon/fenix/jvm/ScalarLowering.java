@@ -24,7 +24,7 @@ final class ScalarLowering {
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
         "ForStatement", "ForClause", "ValueIterator", "RangeOp",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
-        "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
+        "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
@@ -86,6 +86,8 @@ final class ScalarLowering {
     private Kind functionResult;
     private final Deque<Loop> loops = new ArrayDeque<>();
     private int nextLoop;
+    private int nextBinding;
+    private int nextSnapshot;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
@@ -101,7 +103,7 @@ final class ScalarLowering {
         return value;
     }
     // '$' is a Java identifier character, but cannot start an admitted dependency package segment.
-    private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + bindings.size()); }
+    private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + nextBinding++); }
     private Location loc(Node n) {
         var t = n.getToken();
         return new Location(current.sourceName(), t == null ? 0 : t.getLine(),
@@ -119,12 +121,23 @@ final class ScalarLowering {
         if (references.containsKey(d) && t.getTypeArgumentList().isEmpty()) return references.get(d);
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
-        if (t.isExactly(unit.getOptionalType(unit.getStringType()))) return Kind.NULLABLE_STRING;
-        if (d == unit.getBooleanDeclaration()
-                || d == unit.getTrueValueDeclaration().getType().getDeclaration()
-                || d == unit.getFalseValueDeclaration().getType().getDeclaration()) return Kind.BOOLEAN;
+        if (t.isExactly(unit.getOptionalType(unit.getStringType()))
+                || t.isUnion() && t.getCaseTypes().stream().anyMatch(c -> c.resolveAliases().getDeclaration() == unit.getStringDeclaration())
+                    && t.getCaseTypes().stream().allMatch(c -> {
+                        var declaration = c.resolveAliases().getDeclaration();
+                        return declaration == unit.getStringDeclaration() || declaration == unit.getNullDeclaration()
+                                || declaration == unit.getNullValueDeclaration().getType().getDeclaration();
+                    })) return Kind.NULLABLE_STRING;
+        if (booleanType(t)) return Kind.BOOLEAN;
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
+    }
+    private boolean booleanType(Type t) {
+        var d = t.resolveAliases().getDeclaration();
+        return d == unit.getBooleanDeclaration()
+                || d == unit.getTrueValueDeclaration().getType().getDeclaration()
+                || d == unit.getFalseValueDeclaration().getType().getDeclaration()
+                || t.isUnion() && !t.getCaseTypes().isEmpty() && t.getCaseTypes().stream().allMatch(this::booleanType);
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
@@ -216,7 +229,7 @@ final class ScalarLowering {
         if (entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
-        return new Application(lowered, entryBinding, objects);
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects));
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
@@ -298,6 +311,8 @@ final class ScalarLowering {
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
             var init = expr(a.getSpecifierOrInitializerExpression().getExpression());
+            if (a.getType() instanceof Tree.ValueModifier && k == Kind.STRING && possiblyNull(init))
+                k = Kind.NULLABLE_STRING;
             consume(init, k, a);
             bindingKinds.put(d, k);
             return stmt("local", bind(d), k, init, List.of(), List.of(), a);
@@ -378,12 +393,21 @@ final class ScalarLowering {
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
     }
+    private final Deque<List<Runnable>> viewScopes = new ArrayDeque<>();
     private void view(Tree.Variable variable, Capture capture, Kind kind) {
         var d = required(variable.getDeclarationModel());
         if (kind == Kind.STRING && (scalar(d.getType(), variable) != Kind.STRING || d.hasUncheckedNullType()))
             reject(variable, "Present exists binding must be non-null scalar String");
         // Synthetic null views can be Nothing+unchecked. Only the originating
         // admitted condition authorizes this representation, never the type alone.
+        if (!viewScopes.isEmpty()) {
+            var previousBinding = bindings.get(d);
+            var previousKind = bindingKinds.get(d);
+            viewScopes.peek().add(() -> {
+                if (previousBinding == null) bindings.remove(d); else bindings.put(d, previousBinding);
+                if (previousKind == null) bindingKinds.remove(d); else bindingKinds.put(d, previousKind);
+            });
+        }
         bindings.put(d, capture.binding());
         bindingKinds.put(d, kind);
     }
@@ -396,7 +420,7 @@ final class ScalarLowering {
         var value = expr(required(variable.getSpecifierExpression()).getExpression());
         if (value.type() != Kind.STRING && value.type() != Kind.NULLABLE_STRING)
             reject(e, "exists requires nullable text");
-        var captured = new Capture(bind(required(variable.getDeclarationModel())), value);
+        var captured = new Capture("$s" + nextSnapshot++, value);
         view(variable, captured, Kind.STRING);
         captures.put(list, captured);
         return captured;
@@ -483,6 +507,14 @@ final class ScalarLowering {
     private Expr expr(Tree.Term t) {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (t instanceof Tree.IfExpression i) return conditional(i);
+        if (t instanceof Tree.DefaultOp d) return defaulting(d);
+        if (t instanceof Tree.ThenOp then) {
+            var test = expr(then.getLeftTerm());
+            var yes = expr(then.getRightTerm());
+            if (yes.type() != Kind.STRING) reject(then, "Standalone then requires physically non-null String RHS");
+            return select(test, yes, make(Kind.NULL, "literal", "null", List.of(), then), then, then.getTypeModel());
+        }
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
         if (t instanceof Tree.This) {
             if (owner == null) reject(t, "this requires an admitted instance");
@@ -550,6 +582,61 @@ final class ScalarLowering {
         }
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
+    }
+    private boolean text(Expr e) {
+        return e.type() == Kind.STRING || possiblyNull(e);
+    }
+    private Expr select(Expr test, Expr yes, Expr no, Node n, Type semanticType) {
+        consume(test, Kind.BOOLEAN, n);
+        var semantic = scalar(semanticType, n);
+        Kind kind;
+        if (yes.type() == no.type() && (yes.type() == Kind.INTEGER || yes.type() == Kind.BOOLEAN))
+            kind = yes.type();
+        else if (text(yes) && text(no) && semantic != Kind.NULL)
+            kind = possiblyNull(yes) || possiblyNull(no) ? Kind.NULLABLE_STRING : Kind.STRING;
+        else { reject(n, "Conditional branches require matching primitive or text carriers"); throw new AssertionError(); }
+        if (semantic instanceof Reference) reject(n, "Reference conditional results are unsupported");
+        return make(kind, "select", null, List.of(test, yes, no), n);
+    }
+    private Expr region(List<Statement> statements, Expr value, Node n) {
+        return new Expr(value.type(), "region", null, List.of(), loc(n), null, new Region(statements, value));
+    }
+    private Expr defaulting(Tree.DefaultOp d) {
+        if (ungroup(d.getLeftTerm()) instanceof Tree.ThenOp then) {
+            var test = expr(then.getLeftTerm());
+            var yes = expr(then.getRightTerm());
+            nonNull(yes, then.getRightTerm());
+            var no = expr(d.getRightTerm());
+            return select(test, yes, no, d, d.getTypeModel());
+        }
+        var left = expr(d.getLeftTerm());
+        var right = expr(d.getRightTerm());
+        if (!text(left) || !text(right)) reject(d, "Defaulting requires text operands");
+        String snapshot = "$s" + nextSnapshot++;
+        var test = make(Kind.BOOLEAN, "present", snapshot, List.of(), d);
+        var present = make(Kind.STRING, "read", snapshot, List.of(), d.getLeftTerm());
+        var result = select(test, present, right, d, d.getTypeModel());
+        return region(List.of(stmt("local", snapshot, Kind.NULLABLE_STRING, left, List.of(), List.of(), d)), result, d);
+    }
+    private Expr conditional(Tree.IfExpression i) {
+        viewScopes.push(new ArrayList<>());
+        try {
+            var clause = required(i.getIfClause());
+            var alternative = required(i.getElseClause());
+            var snapshot = capture(clause.getConditionList());
+            var test = snapshot == null ? condition(clause.getConditionList())
+                    : make(Kind.BOOLEAN, "present", snapshot.binding(), List.of(), clause.getConditionList());
+            var yes = expr(required(clause.getExpression()));
+            if (snapshot != null && alternative.getVariable() != null)
+                view(alternative.getVariable(), snapshot, Kind.NULL);
+            var no = expr(required(alternative.getExpression()));
+            var result = select(test, yes, no, i, i.getTypeModel());
+            return snapshot == null ? result : region(List.of(stmt("local", snapshot.binding(),
+                    Kind.NULLABLE_STRING, snapshot.value(), List.of(), List.of(), clause.getConditionList())), result, i);
+        } finally {
+            var restores = viewScopes.pop();
+            for (int index = restores.size() - 1; index >= 0; index--) restores.get(index).run();
+        }
     }
     private static Kind carrier(JavaParameterKind p) {
         return switch (p) { case LONG -> Kind.INTEGER; case BOOLEAN -> Kind.BOOLEAN; case STRING -> Kind.NULLABLE_STRING; };

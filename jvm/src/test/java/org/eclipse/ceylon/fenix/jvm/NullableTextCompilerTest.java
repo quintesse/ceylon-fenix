@@ -122,9 +122,8 @@ class NullableTextCompilerTest {
         for (var body : List.of("Integer? i=1;", "Boolean? b=true;", "Null n=null;", "Nothing n= nothing;",
                 "value n=null;", "String|Null s=null;", "String? s=null; if(!exists s){}",
                 "String? s=null; if(exists s,true){}", "String? s=null; assert(exists s);",
-                "String? s=null; if(is String s){}", "String? s=null; value x=s else \"x\";",
+                "String? s=null; if(is String s){}",
                 "String? s=\"x\"; if(exists Object broader=s){print(broader);}",
-                "String? s=null; value x=if(exists s) then s else \"x\";",
                 "for(i in 1..3){}else{}", "for(Object i in 1..3){}", "if(exists n=null){}")) {
             rejected("shared void run(){"+body+"}", null, false);
         }

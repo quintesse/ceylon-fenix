@@ -228,3 +228,59 @@ application output contains only generated application code and its source map.
 
 M7 is closed after independent review. Loop counts and evidence are in the
 [M7 record](../history/milestone-07-bounded-loops.md) and [acceptance notes](../../specs/experiments/007-bounded-loops/README.md).
+
+## Lazy conditional expressions
+
+[Spec 012](../../specs/012-conditional-expressions.md) adds lazy scalar/text
+expressions throughout existing expression positions, including inherited getters,
+arguments, arithmetic/templates, local initialization/assignment and loop conditions:
+
+```ceylon
+Integer score(Boolean ok) => ok then 7 else 9;
+String caption(String? text) => if (exists text) then text else "missing";
+String recover(String? text) => text else "fallback";
+String? selected(Boolean ok) => ok then "present";
+```
+
+An if expression requires one Boolean or positive text `exists` condition and an
+else arm. Results join Integer with Integer, Boolean with Boolean, or text with
+text/null (String or String?). A paired `then/else` accepts non-null Integer,
+Boolean or String then values; standalone `then` supports only String? results.
+Reference-valued conditionals, optional numeric storage/defaulting, general unions,
+multiple/negated/type/nonempty conditions, switch/let and safe navigation remain
+excluded. Existing property and constructor carrier restrictions still apply.
+
+Conditions and default left operands evaluate once. Only the selected arm or
+needed fallback executes; `&&`/`||` retain their lazy right operands. Earlier
+operands finish before later expression work, including receivers and constructor
+arguments. While conditions reevaluate after each continue. Text exists bindings
+refer to one snapshot in their frontend-defined scope; a shorthand binding's else
+null view uses the same snapshot. Explicit redeclarations must obey the original
+frontend's naming restrictions.
+
+Unchecked Java String results remain physically nullable through branch joins.
+Use nullable storage and explicit exists narrowing, or a non-null default, before
+nonnull consumption. A nullable fallback keeps the result nullable. A nonoptional
+text default left operand remains legal and retains the frontend warning.
+No implicit null fence, conversion to empty text or additional runtime is introduced.
+
+The canonical two-file application has been executed through Fenix and matches
+its exact [26-line oracle](../../specs/experiments/012-conditional-expressions/candidate.expected.txt).
+Choose fresh output paths, from the project root after staging:
+
+```powershell
+$m12Java = "$env:JAVA_HOME/bin/java.exe"
+& $m12Java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/012-conditional-expressions/candidate --out build/m12-app --entry app::run specs/experiments/012-conditional-expressions/candidate/api/Caption.ceylon specs/experiments/012-conditional-expressions/candidate/app/run.ceylon
+& $m12Java -cp build/m12-app/classes org.eclipse.ceylon.fenix.generated.Program
+& "$env:JAVA_HOME/bin/jar.exe" --create --file build/m12-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m12-app/classes .
+& $m12Java -jar build/m12-app.jar
+python specs/experiments/012-conditional-expressions/production.py --jdk $env:JAVA_HOME
+```
+
+The app contains Program and two nested source types, needs only java.base and
+runs without compiler JARs. Ordered regions use private local temporaries rather
+than closure/helper binaries. This is compiler-prerequisite progress: no original
+library implementation closure or permanent library ABI is established. See the
+[M12 record](../history/milestone-12-conditional-expressions.md) for validation status;
+M12 is closed after independent review within spec 012. The preserved planning runner and
+handwritten Java prototype are separate baseline evidence, not production gates.

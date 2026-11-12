@@ -1,8 +1,9 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-02. **M1–M11 are completed and closed after independent review.
+Updated 2026-11-12. **M1–M12 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
+**M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
 
 Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
@@ -43,19 +44,54 @@ evidence are preserved. Historical pending statements do not override this table
 | M9: direct inherited interface methods | Closed after independent review — [009](specs/009-interface-implementations.md) | [§9.1–9.7](docs/history/milestone-09-interface-implementations.md) |
 | M10: inherited computed interface properties | Closed after independent review — [010](specs/010-interface-properties.md) | [§10.1–10.5](docs/history/milestone-10-interface-properties.md) |
 | M11: single-parent interface chains | Closed after independent review — [011](specs/011-interface-chains.md) | [Investigation, implementation, review and closure §11.1–11.5](docs/history/milestone-11-interface-chains.md) |
+| M12: bounded lazy conditional expressions | Closed after independent review — [012](specs/012-conditional-expressions.md) | [Investigation, implementation, reviews and closure §12.1–12.7](docs/history/milestone-12-conditional-expressions.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: define the next milestone
+## Next action: select the next milestone
 
-M11 is closed. Select and agree the next bounded compiler milestone using the
-library reuse roadmap and unresolved decisions below. No broader implementation
-scope is authorized by M11 closure.
+M12 is closed following user authorization on 2026-11-12; see
+[closure §12.7](docs/history/milestone-12-conditional-expressions.md#127-milestone-closure-2026-11-12).
+The next milestone requires a concrete proposal against the open decisions below;
+no broader language/runtime scope is implicitly approved.
 
-## Latest completed milestone: M11
+## Latest completed milestone: M12
+
+Independent review on 2026-11-12 found exponential repeated lowering of ordinary
+`&&`/`||` chains when the right operand has no region statements. The pass now lowers
+operand regions once in `ExpressionRegions.region` and reuses them in both paths.
+Follow-up review verified the fix and both deterministic/runtime chain regressions,
+with no remaining actionable findings. The user authorized closure and commit.
+See [follow-up review §12.6](docs/history/milestone-12-conditional-expressions.md#126-independent-p2-follow-up-review-2026-11-12),
+[fix §12.5](docs/history/milestone-12-conditional-expressions.md#125-p2-logical-chain-traversal-fix-2026-11-12) and
+[review §12.4](docs/history/milestone-12-conditional-expressions.md#124-independent-review-2026-11-12).
+
+The user accepted [spec 012](specs/012-conditional-expressions.md) for implementation
+on 2026-11-12; [history §12.2](docs/history/milestone-12-conditional-expressions.md#122-user-acceptance-and-implementor-handoff-2026-11-12)
+records authorization. The [implementor handoff](specs/012-conditional-expressions-implementation-handoff.md)
+defines the accepted contract. The bounded R3(a) scalar/text expressions and private
+branch-local sequencing now use the existing carriers. The accepted exclusions
+and prerequisite-only outcome remain: no new runtime ABI/input or complete original
+library closure is promised. The review handoff is retained as historical guidance.
+
+M11 remains closed at 379c76e. M12 lowering is implemented, and actual Fenix
+class-directory/JAR execution matches the unchanged 26-line canonical oracle.
+The fix’s clean offline gate passed 255 tests with zero failures/errors/skips.
+M12 production acceptance passed 308 commands and 238 API rejection batches,
+including the exact class/JAR oracle. The earlier standalone M1–M11 acceptance
+runs remain historical evidence in §12.3; they were not repeated for this fix. See
+[implementation evidence §12.3](docs/history/milestone-12-conditional-expressions.md#123-implementation-and-validation-2026-11-12).
+Preserve the [investigation](specs/012-conditional-expressions-investigation.md)
+and M11 rejection/handwritten-prototype evidence as historical baselines.
+The [review handoff](specs/012-conditional-expressions-review-handoff.md) maps the
+accepted coverage and review seams. The performance fix passed follow-up review;
+closure and commit were authorized on 2026-11-12.
+No new original library closure is claimed.
+
+## Previous completed milestone: M11
 
 M10 remains closed at `8b7315b`. The accepted [spec 011](specs/011-interface-chains.md)
 is implemented: non-generic single-parent source-interface chains, exact implemented
@@ -111,6 +147,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
 | Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |
