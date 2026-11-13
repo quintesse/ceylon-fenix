@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-12. **M1–M13 are completed and closed after independent review.
+Updated 2026-11-13. **M1–M14 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -46,25 +46,53 @@ evidence are preserved. Historical pending statements do not override this table
 | M11: single-parent interface chains | Closed after independent review — [011](specs/011-interface-chains.md) | [Investigation, implementation, review and closure §11.1–11.5](docs/history/milestone-11-interface-chains.md) |
 | M12: bounded lazy conditional expressions | Closed after independent review — [012](specs/012-conditional-expressions.md) | [Investigation, implementation, reviews and closure §12.1–12.7](docs/history/milestone-12-conditional-expressions.md) |
 | M13: reference-only generics | Closed after independent review — bounded reference-only scope of [013](specs/013-generic-references.md) | [Implementation, reviews, P2 fix and closure §13.1–13.7](docs/history/milestone-13-generic-references.md) |
+| M14: ordered instance initialization/private state | Closed after independent review — bounded scope of [014](specs/014-instance-state.md) | [Implementation, review and closure §14.1–14.5](docs/history/milestone-14-instance-state.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate and propose M14
+## Next action: investigate and propose the next bounded milestone
 
-M13 closure and commit were authorized on 2026-11-12 after independent review
-and verification of the P2 fix. No M14 implementation scope is approved.
-Reassess the remaining R2–R5 prerequisites in the
-[library reuse report](specs/language-library-reuse-report.md) against the current
-compiler and pinned original library sources. Compare small, runnable candidates
-and recommend a bounded next milestone with concrete source/dependency evidence,
-explicit exclusions, representation tradeoffs and executable acceptance oracles.
-Keep investigation/prototype results separate from actual Fenix execution.
-The parked String proposal remains unapproved.
+M14 is closed after independent review and explicit user authorization on
+2026-11-13. Plan the next phase from the current implementation and remaining
+R2–R5 dependencies; no next milestone implementation is approved yet.
+Re-rank callable/capture support, union/Finished and iterator prerequisites, broader
+generic requirements and library integration using the unchanged original
+CycledIterator, ChainedIterator, `not` and `compose` implementation closures.
+The [M14 investigation](specs/014-instance-state-investigation.md) and
+[library reuse report](specs/language-library-reuse-report.md) are starting evidence,
+not mandatory roadmap ordering or blanket approval. Keep the String proposal parked.
 
-## Latest completed milestone: M13
+Produce an evidence-backed comparison and a bounded proposed spec, with exact
+admissions/exclusions, representation choices, runnable oracle, rejection matrix
+and preservation/closure measures. Distinguish source inspection, frontend success,
+backend rejection and actual execution. Seek acceptance of material scope/architecture
+choices before implementation; do not assign M15 automatically from roadmap order.
+
+## Latest completed milestone: M14
+
+[Spec 014](specs/014-instance-state.md) is closed within its approved ordered
+instance initialization and private mutable-state scope, across all three checkpoints.
+Private retained parameters, eager immutable/private mutable fields and lexical
+initializer statements use the existing carriers and private constructor/field layout.
+Shared virtual getters, generic transport and lazy expression sequencing are preserved.
+Shared setters, late/global/object initialization, captured callables, broader generics
+and runtime linking remain separate decisions.
+
+Independent review found no actionable defects: a clean offline run passed 267 fresh
+tests, all required regression/production gates passed, and the unchanged 26-line
+canonical oracle matched class-directory and JAR execution. See
+[implementation §14.3](docs/history/milestone-14-instance-state.md#143-production-implementation-and-validation-2026-11-13),
+[review §14.4](docs/history/milestone-14-instance-state.md#144-independent-implementation-review-2026-11-13)
+and [closure §14.5](docs/history/milestone-14-instance-state.md#145-milestone-closure-2026-11-13).
+The handoffs and earlier pending statements are historical records.
+This is a bounded R2(a) prerequisite, with zero newly demonstrated complete unchanged
+original-library implementation closures. No library source/API change, runtime input
+or permanent library ABI is authorized by closure.
+
+## Previous completed milestone: M13
 
 [Spec 013](specs/013-generic-references.md) is closed within its bounded
 reference-only generics and substituted interface-dispatch scope: immutable
@@ -82,7 +110,7 @@ rejection probes. Broader validation and cached-versus-executed results remain i
 [fix §13.5](docs/history/milestone-13-generic-references.md#135-p2-generic-stringification-admission-fix-2026-11-12),
 [follow-up §13.6](docs/history/milestone-13-generic-references.md#136-independent-p2-follow-up-review-2026-11-12)
 and [closure §13.7](docs/history/milestone-13-generic-references.md#137-milestone-closure-2026-11-12).
-Captured callables, instance initialization/state, broader generics and library
+Captured callables, state beyond M14, broader generics and library
 integration remain future decisions. Zero new complete unchanged original-library
 implementation closures are demonstrated. Library changes and new runtime inputs
 remain unauthorized.
@@ -176,6 +204,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; public setters, late/global/object state and callable capture remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |

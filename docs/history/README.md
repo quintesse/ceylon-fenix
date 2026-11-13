@@ -60,6 +60,20 @@ the fix in §13.5 passed follow-up review in §13.6. **M13 is closed within spec
 following user authorization in §13.7. Earlier unapproved statements describe
 the investigation and earlier pending statements describe their historical stage.
 
+[M14: instance initialization/state investigation](milestone-14-instance-state.md)
+was added on 2026-11-12 at closed M13 baseline `e8bbe44`. It compares remaining
+R2–R5 candidates and records static source evidence, frontend/rejection probes
+and actual M13 control execution separately. The user accepted
+[spec 014](../../specs/014-instance-state.md) and all three checkpoints for
+implementation on 2026-11-12, recorded in
+[§14.2](milestone-14-instance-state.md#142-user-acceptance-and-implementor-handoff-2026-11-12).
+M14 is implemented across all three checkpoints and passed
+[independent review §14.4](milestone-14-instance-state.md#144-independent-implementation-review-2026-11-13)
+with no actionable findings and fresh regression/production validation.
+The user authorized closure and commit on 2026-11-13; **M14 is closed within spec 014**,
+recorded in [§14.5](milestone-14-instance-state.md#145-milestone-closure-2026-11-13).
+The String proposal remains parked.
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

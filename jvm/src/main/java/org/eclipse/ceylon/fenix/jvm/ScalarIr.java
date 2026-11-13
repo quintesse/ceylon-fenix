@@ -13,10 +13,10 @@ final class ScalarIr {
     enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Erased implements Kind { INSTANCE }
     record Reference(String binding) implements Kind {}
-    record State(String field, Function getter) {}
+    record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     record ObjectType(Reference type, boolean formal, List<Reference> interfaces,
-                      List<State> state, List<Function> members, Location location) {
-        ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); members = List.copyOf(members); }
+                      List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members, Location location) {
+        ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }
     record Location(String source, int line, int column) {}
     record Region(List<Statement> statements, Expr value) {

@@ -104,6 +104,9 @@ for index,body,trace in [(0,'print(recv().item.name);','receiver\n'),(1,'first(m
     if index<4: assert r.stdout==trace and 'IllegalStateException: boom' in r.stderr and 'AFTER' not in r.stdout,r
     else: assert r.stdout=='safe\nAFTER\n' and not r.stderr,r
 
+# M14 intentionally admits eager storage; keep a positive replacement and late negative.
+program('eager-state','class Label(shared String name){} class Box(){shared Label item=Label("eager");} shared void run(){print(Box().item.name);}', 'eager\n')
+
 # Whole-batch typed/syntax/semantic barriers, including unused and mixed declarations.
 negatives={
 'generic-print-invoked':'class Label(){} void show<T>(T x){print(x);}',
@@ -118,7 +121,7 @@ negatives={
 'further-covariant':'interface Named{} class Label() satisfies Named{} interface Source<out T>{shared formal T item;} class Bad(shared actual Label item) satisfies Source<Named>{}',
 'reference-conditional':'class Label(){} Label pick(Boolean b)=>if(b) then Label() else Label();',
 'closure':'class Label(){} void bad(){value f=()=>Label();}','diamond':'interface A{} interface B satisfies A{} interface C satisfies A{} class D() satisfies B&C{}',
-'initializer':'class Label(){} class Box(){shared Label item=Label();}','mutable-state':'class Label(){} class Box(shared variable Label item){}',
+'late-initializer':'class Label(){} class Box(){shared late Label item;}','mutable-state':'class Label(){} class Box(shared variable Label item){}',
 'semantic-invariant':'interface Named{} class Label() satisfies Named{} class Box<T>(shared T item){} void bad(){Box<Label> a=Box<Label>(Label());Box<Named> b=a;}',
 'semantic-missing':'interface Source<T>{shared formal T item;} class Label(){} class Bad() satisfies Source<Label>{}',
 }

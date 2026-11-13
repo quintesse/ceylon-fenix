@@ -321,6 +321,9 @@ for name,expression,trace in [
     result=tool('java','-cp',str(target/'classes')+os.pathsep+str(effects),main,expected=-1,cwd=work)
     assert result.stdout==trace and 'IllegalStateException: conditional-failed' in result.stderr,(name,result)
 
+# M14 positive replacement: persistent private mutation and initializer effects.
+program('instance-state','class C(){variable Integer n=0;print("init");shared Integer next(){n=n+1;return n;}} shared void run(){value c=C();print(c.next());print(c.next());}', 'init\n1\n2\n')
+
 negative_cases={
  'then-integer':('Integer? unused(Boolean b)=>b then 1;','value x=true then 1;'),
  'then-boolean':('Boolean? unused(Boolean b)=>b then true;','value x=true then false;'),
@@ -344,8 +347,8 @@ negative_cases={
  # M13 admits top-level generic transport; member generics remain excluded.
  'generic':('class C(){shared T unused<T>(T x)=>x;}','value x=C().unused(1);'),
  'block-getter':('class C(){shared Integer x {return 1;}}','print(C().x);'),
- 'state':('class C(){variable Integer n=0;shared Integer f()=>n;}','print(C().f());'),
- 'initializer':('class C(){print("init");}','value x=C();'),
+ 'state':('class C(){shared variable Integer n=0;shared Integer f()=>n;}','print(C().f());'),
+ 'initializer':('class C(){assert(true);}','value x=C();'),
  'multi-parent':('interface A{} interface B{} interface D satisfies A & B{}',''),
  'untaken-body':('Integer unused()=>if(true) then 1 else 1.string.size;','print(unused());'),
  'overridden':('interface A{shared default Integer f(){value x=true then 1;return 1;}} class C() satisfies A{shared actual Integer f()=>2;}','print(C().f());'),

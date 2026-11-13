@@ -242,6 +242,9 @@ for name,body,expected in [
     assert result.stdout==expected and 'IllegalStateException: chain-failed' in result.stderr,(name,result)
 program('skipped',common+'shared void run(){print(false && C().n==0); print(true || Override().n==0);}', 'false\ntrue\n',[effects])
 
+# M14 positive replacement for the former initialization exclusion.
+program('eager-chain','interface A{shared formal Integer n;shared Integer read()=>n;} interface B satisfies A{} class C() satisfies B{print("init");shared actual Integer n=1;} shared void run(){print(C().read());}', 'init\n1\n')
+
 negative_cases = {'reabstract': ('interface A {shared default Integer n=>1;} interface B satisfies A {shared actual formal Integer n;} class C() '
                 'satisfies B {shared actual Integer n=>2;}',
                 'B b=C(); A a=b; print(a.n); print(C().n);'),
@@ -271,7 +274,7 @@ negative_cases = {'reabstract': ('interface A {shared default Integer n=>1;} int
  # M13 result bridges are positive; parameter-carrier adaptation is still excluded.
  'generics': ('class P() {} interface A<T> {shared formal void f(T p);} class C() satisfies A<P> {shared actual void f(P p){}}',
               'A<P> a=C(); a.f(P());'),
- 'initialization': ('class C() {print("init"); shared Integer n=1;}', ''),
+ 'initializer-assert': ('class C() {assert(true); shared Integer n=1;}', ''),
  'unsupported-overridden': ('interface A {shared default Integer n=>[1].size;} interface B satisfies A {shared actual Integer '
                             'n=>2;} class C() satisfies B {}',
                             'A a=C(); print(a.n); print(C().n);'),

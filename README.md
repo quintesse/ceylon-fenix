@@ -26,7 +26,9 @@ M13 adds bounded reference-valued properties, reference-only generic transport
 functions and invariant containers, plus covariant producer interfaces with
 substituted dispatch and result-only bridges. Its erased representation is private
 to generated applications; scalar/String generic arguments and broader generic,
-bridge, initialization and runtime-library families remain excluded.
+bridge and runtime-library families remain excluded. M14 adds bounded ordered
+instance initialization and private mutable state; shared setters and late/global/
+object initialization remain excluded. See [implemented JVM usage](docs/usage/jvm-execution.md#ordered-instance-initialization-and-private-state).
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language

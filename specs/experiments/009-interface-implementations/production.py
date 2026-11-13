@@ -85,6 +85,13 @@ chain_output = evidence / 'simple-chain-output'
 tool('java', '-cp', cp, dist/'compile.java', '--out', chain_output, '--entry', 'run', chain)
 assert tool('java', '-cp', chain_output/'classes', main).stdout == 'x\nx\n'
 
+# M14 positive replacement for former initializer/eager exclusions.
+eager=evidence/'eager.ceylon'
+eager.write_text('class C(){print("init");shared String name="x";} shared void run(){print(C().name);}')
+eager_out=evidence/'eager-output'
+tool('java','-cp',cp,dist/'compile.java','--out',eager_out,'--entry','run',eager)
+assert tool('java','-cp',eager_out/'classes',main).stdout=='init\nx\n'
+
 # Separately named production API hook verifier; no handwritten representation code.
 probe_classes = evidence/'probe-classes'
 tool('javac', '--release', '25', '-proc:none', '-cp', cp, '-d', probe_classes, fixtures/'ProductionAdmission.java')
@@ -108,8 +115,8 @@ cases = {
  'generic-method': ('interface I {shared String f<T>(T t)=>"x";} class C() satisfies I {}', 'I i=C(); print(i.f<String>("a")); print(C().f("b"));'),
  'abstract': ('abstract class C() {}', ''),
  'extends': ('class B() {} class C() extends B() {}', 'C();'),
- 'initializer': ('class C() {print("init");}', 'C();'),
- 'eager': ('class C() {shared String name="x";}', 'print(C().name);'),
+ 'initializer-assert': ('class C() {assert(true);}', 'C();'),
+ 'late': ('class C() {shared late String name;}', 'print(C().name);'),
  'singleton': ('object singleton {}', 'value x=singleton;'),
  'super': ('class C() {shared String f()=>super.string;}', 'print(C().f());'),
  'callable': ('interface I {shared String f()=>"x";} class C() satisfies I {}', 'I i=C(); value f=i.f; value g=C().f;'),

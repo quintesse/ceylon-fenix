@@ -206,11 +206,10 @@ class ReferenceObjectCompilerTest {
         for (String source : List.of(
                 "class Box<T>(shared T item) {} void bad(){Box<String> b=Box<String>(\"x\");}",
                 "class Box(shared String name=\"x\") {}", "class Box(shared String* names) {}",
-                "class Box(String name) {}", "class Box(shared variable String name) {}",
+                "class Box(shared variable String name) {}",
                 "class Box(shared String? name) {}",
-                "class Box() { shared String name=\"eager\"; }",
                 "class Box() { shared String name { return \"block\"; } }",
-                "class Box() { print(\"init\"); }", "class Box() { shared late String name; }",
+                "class Box() { shared late String name; }",
                 "abstract class Box() {}", "class Base() {} class Box() extends Base() {}",
                 "class Box() {shared String generic<T>(T t) => \"x\";}",
                 "class Box() {shared void call(String s=\"x\") {}}",

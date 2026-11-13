@@ -36,12 +36,12 @@ final class JavaEmitter {
                     + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ") + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
             if (!object.formal()) {
                 for (var state : object.state())
-                    line("private final " + type(state.getter().result()) + " " + state.field() + ";", state.getter().location());
-                line("private " + name + "(" + String.join(", ", object.state().stream()
-                        .map(p -> type(p.getter().result()) + " " + p.field()).toList()) + ") {", object.location());
-                for (var state : object.state()) line("this." + state.field() + " = " + state.field() + ";", state.getter().location());
+                    line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
+                line("private " + name + "(" + String.join(", ", object.parameters().stream()
+                        .map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", object.location());
+                statements(object.initializer());
                 line("}", null);
-                for (var state : object.state()) function(state.getter(), false, false);
+                for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
             for (var f : object.members()) function(f, false, object.formal());
             line("}", null);
@@ -110,6 +110,7 @@ final class JavaEmitter {
                 }
                 case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
+                case "store" -> line("this." + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
@@ -139,6 +140,7 @@ final class JavaEmitter {
         var args = e.operands().stream().map(this::expression).toList();
         return switch (e.operation()) {
             case "literal", "read" -> e.value();
+            case "field" -> "this." + e.value();
             case "present" -> "(" + e.value() + " != null)";
             case "string" -> quote(e.value());
             case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";

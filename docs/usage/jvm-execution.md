@@ -80,7 +80,7 @@ the application needs only `java.base`. Generated classes/interfaces are private
 implementation details. No language runtime or separately importable Ceylon binary is produced.
 M13 subsequently adds the bounded generics and result bridges described below.
 Superclass inheritance, multiple interface parents, diamonds, parameter bridges,
-defaulted/sequenced arguments, mutable/reference constructor state,
+defaulted/sequenced arguments, mutable constructor parameters,
 nullable objects, Object/Anything reference storage, object equality/stringification,
 callable references, metamodels and Java instances remain excluded. Existing nullable-text
 narrowing is required before possibly-null Java text enters non-null constructor state.
@@ -327,5 +327,56 @@ The application contains Program plus six source-type binaries, depends only on
 `java.base`, and needs no compiler JARs at runtime. The historical `run.py` and
 `ErasedPrototype.java` remain pre-implementation rejection and handwritten Java
 representation evidence; they are not actual Fenix generic execution. M13 is
-implemented and awaiting independent review, not closed. It demonstrates compiler
+closed after independent review. It demonstrates compiler
 prerequisites and zero complete unchanged original-library implementation closures.
+
+
+## Ordered instance initialization and private state
+
+[Spec 014](../../specs/014-instance-state.md) adds private retained required
+constructor parameters, eager class-body immutable fields (private or shared),
+and private eager `variable` fields. Explicit admitted types and inferred
+`value`/`variable value` declarations work. Storage uses non-null Integer, Boolean,
+String, source references/applied references and in-scope owner type parameters.
+M13's generic restrictions still apply; an opaque T is transport-only.
+
+Constructor arguments finish left-to-right before parameter binding and body
+execution. Direct eager fields and initializer statements execute in lexical order,
+once per instance; method and computed-getter declarations do not execute there.
+Immutable fields keep snapshots; computed getters run on every read. Shared reads
+retain virtual getter dispatch. Private stored reads and simple `=` statement writes
+resolve by declaration identity on the owning instance, with an unqualified name
+or explicit `this.member`. Other-receiver writes, assignment expressions, compound
+assignment and updates remain excluded. A failed RHS leaves prior state intact.
+
+Initializer statements use the existing calls/effects, Boolean or bounded text-exists
+if/while, literal-range loops, nested locals and loop-targeted break/continue.
+Existing lazy scalar/text regions preserve ordering and suppress untaken effects.
+Frontend forward/definite-assignment/self-escape rules are unchanged. Initializer
+return is explicitly rejected by backend admission (the retained frontend accepts
+bare initializer return in some forms). No Java default field value is introduced
+as a successful Ceylon initialization convention.
+
+Use fresh output paths from the project root after staging:
+
+```powershell
+$m14Sources = Get-ChildItem specs/experiments/014-instance-state/candidate -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/014-instance-state/candidate --out build/m14-app --entry app::run @m14Sources
+java -cp build/m14-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/m14-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m14-app/classes .
+java -jar build/m14-app.jar
+python specs/experiments/014-instance-state/production.py --jdk $env:JAVA_HOME
+```
+
+Both runs produce the unchanged [26-line oracle](../../specs/experiments/014-instance-state/candidate.expected.txt).
+The application contains four binaries, requires only java.base and runs with no
+compiler JARs. The private representation uses final immutable fields, ordinary
+mutable fields and a constructor body; generic fields retain M13 Object erasure
+and checked recovery casts. This is not a public library ABI.
+
+Shared variable properties/setters, late/deferred fields, split parameter declarations,
+nullable state, default eager properties, top-level/object/static initialization,
+callables, broader generics, library linking and automatic dependency discovery
+remain excluded. M14 is closed after independent review; no unchanged original
+library implementation closure is demonstrated. Historical investigation `run.py`
+and its rejection results remain separate from `production.py` execution evidence.

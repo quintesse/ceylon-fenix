@@ -133,11 +133,18 @@ chain_output=evidence/'empty-chain-output'
 tool('java','-cp',cp,dist/'compile.java','--out',chain_output,'--entry','run',chain)
 assert tool('java','-cp',chain_output/'classes',main,cwd=work).stdout=='chain\n'
 
+# M14: eager immutable fields and initializer effects are now production positives.
+eager=evidence/'eager.ceylon'
+eager.write_text('class C(String n){print("init");shared String name=n;} shared void run(){print(C("eager").name);}')
+eager_out=evidence/'eager-output'
+tool('java','-cp',cp,dist/'compile.java','--out',eager_out,'--entry','run',eager)
+assert tool('java','-cp',eager_out/'classes',main).stdout=='init\neager\n'
+
 # M13 admits unused generic declarations and immutable required reference state;
 # retain adjacent String-actual and nullable-reference rejection controls instead.
 for index, text in enumerate((
         'class Box<T>() {} void bad(){Box<String> b=Box<String>();}', 'class Box(shared String name="default") {}',
-        'class Box() {shared String name="eager";}', 'class Box(shared variable String name) {}',
+        'class Box() {shared late String name;}', 'class Box(shared variable String name) {}',
         'class Box() {} void unused(){Object item=Box();}',
         'class Box() {} void unused(){print(Box());}',
         'class Box() {} void unused(){print(Box()==Box());}',

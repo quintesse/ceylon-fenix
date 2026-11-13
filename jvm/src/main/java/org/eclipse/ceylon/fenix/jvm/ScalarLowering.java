@@ -82,8 +82,10 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
+    private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
     private Declaration owner;
     private boolean formalOwner;
+    private boolean initializerContext;
     private Kind functionResult;
     private final Deque<Loop> loops = new ArrayDeque<>();
     private int nextLoop;
@@ -302,6 +304,29 @@ final class ScalarLowering {
     private Statement stmt(String op, String name, Kind type, Expr e, List<Statement> body, List<Statement> alt, Node n) {
         return new Statement(op, name, type, e, body, alt, loc(n));
     }
+    private Statement assignment(Tree.Term target, Tree.Term rhs, Node n) {
+        Declaration d = null;
+        if (target instanceof Tree.BaseMemberExpression m) d = m.getDeclaration();
+        else if (target instanceof Tree.QualifiedMemberExpression m && m.getPrimary() instanceof Tree.This)
+            d = m.getDeclaration();
+        if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value v) || !v.isVariable())
+            reject(n, "Assignment requires a mutable local or private owning-instance field");
+        boolean field = storage.containsKey(d);
+        if (field ? d.isShared() || d.getContainer() != owner
+                : !bindings.containsKey(d) || !bindingKinds.containsKey(d) || members.contains(d))
+            reject(n, "Assignment requires a mutable local or private owning-instance field");
+        var value = expr(rhs);
+        consume(value, required(bindingKinds.get(d)), n);
+        return stmt(field ? "store" : "assign", field ? storage.get(d) : bind(d), null, value, List.of(), List.of(), n);
+    }
+    private State stored(Declaration d, Kind kind, boolean mutable, Node n) {
+        String field = storage.computeIfAbsent(d, key -> "$field" + bind(key));
+        bindingKinds.put(d, kind);
+        Function getter = d.isShared() ? new Function(memberBinding(d), kind, List.of(),
+                List.of(stmt("return", null, kind, make(kind, "field", field, List.of(), n), List.of(), List.of(), n)),
+                loc(n), BodyKind.IMPLEMENTED, bind(d)) : null;
+        return new State(field, kind, mutable, loc(n), getter);
+    }
     private List<Statement> block(Tree.Block block) {
         if (block.getImportList() != null) reject(block, "Block imports are unsupported");
         var result = new ArrayList<Statement>();
@@ -322,16 +347,11 @@ final class ScalarLowering {
             return stmt("view", null, null, null, List.of(), List.of(), s);
         }
         if (s instanceof Tree.SpecifierStatement spec) {
-            if (!(spec.getBaseMemberExpression() instanceof Tree.BaseMemberExpression m)
-                    || spec.getSpecifierExpression() instanceof Tree.LazySpecifierExpression)
-                reject(s, "Only eager mutable-local assignment is supported");
-            var d = required(((Tree.BaseMemberExpression)spec.getBaseMemberExpression()).getDeclaration());
-            if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value v) || !v.isVariable()
-                    || !bindings.containsKey(d)) reject(s, "Assignment requires a mutable local");
-            var value = expr(spec.getSpecifierExpression().getExpression());
-            consume(value, required(bindingKinds.get(d)), s);
-            return stmt("assign", bind(d), null, value, List.of(), List.of(), s);
+            if (spec.getSpecifierExpression() instanceof Tree.LazySpecifierExpression)
+                reject(s, "Only eager variable assignment is supported");
+            return assignment(spec.getBaseMemberExpression(), spec.getSpecifierExpression().getExpression().getTerm(), s);
         }
+
         if (s instanceof Tree.AttributeDeclaration a) {
             annotations(a, false);
             var d = required(a.getDeclarationModel());
@@ -349,6 +369,7 @@ final class ScalarLowering {
             return stmt("local", bind(d), k, init, List.of(), List.of(), a);
         }
         if (s instanceof Tree.Return r) {
+            if (initializerContext) reject(r, "Return from an initializer is unsupported");
             var value = r.getExpression() == null ? null : expr(r.getExpression());
             if (value != null) consume(value, functionResult, r);
             return stmt("return", null, null, value, List.of(), List.of(), s);
@@ -356,13 +377,7 @@ final class ScalarLowering {
         if (s instanceof Tree.ExpressionStatement es) {
             var t = es.getExpression().getTerm();
             if (t instanceof Tree.AssignOp a) {
-                if (!(a.getLeftTerm() instanceof Tree.BaseMemberExpression)) reject(a, "Assignment requires a mutable local");
-                var d = required(((Tree.BaseMemberExpression)a.getLeftTerm()).getDeclaration());
-                if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value v) || !v.isVariable()
-                        || !bindings.containsKey(d)) reject(a, "Assignment requires a mutable local");
-                var value = expr(a.getRightTerm());
-                consume(value, required(bindingKinds.get(d)), a);
-                return stmt("assign", bind(d), null, value, List.of(), List.of(), s);
+                return assignment(a.getLeftTerm(), a.getRightTerm(), s);
             }
             if (!(t instanceof Tree.InvocationExpression)) reject(s, "Only direct calls are expression statements");
             return stmt("eval", null, null, call((Tree.InvocationExpression)t, true), List.of(), List.of(), s);
@@ -552,11 +567,17 @@ final class ScalarLowering {
             if (owner == null) reject(t, "this requires an admitted instance");
             return make(required(references.get(owner)), "read", "this", List.of(), t);
         }
+        if (t instanceof Tree.QualifiedMemberExpression m && storage.containsKey(m.getDeclaration()) && !m.getDeclaration().isShared()) {
+            if (!(m.getPrimary() instanceof Tree.This) || m.getDeclaration().getContainer() != owner) reject(m, "Private storage requires owning this");
+            return make(required(bindingKinds.get(m.getDeclaration())), "field", storage.get(m.getDeclaration()), List.of(), t);
+        }
         if (t instanceof Tree.QualifiedMemberExpression m && members.contains(m.getDeclaration())) {
             return property(m.getDeclaration(), receiver(m), t, t.getTypeModel());
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            if (storage.containsKey(d) && !d.isShared() && d.getContainer() == owner)
+                return make(required(bindingKinds.get(d)), "field", storage.get(d), List.of(), t);
             if (members.contains(d)) return property(d, self(t), t, t.getTypeModel());
             if (language(d, "null")) return make(Kind.NULL, "literal", "null", List.of(), t);
             var kind = bindingKinds.get(d);
@@ -868,6 +889,8 @@ final class ScalarLowering {
             }
             Tree.Body body;
             var state = new ArrayList<State>();
+            var parameters = new ArrayList<Parameter>();
+            var initializer = new ArrayList<Statement>();
             if (syntax instanceof Tree.ClassDefinition klass) {
                 var cm = klass.getDeclarationModel();
                 if (cm.isAbstract() || klass.getExtendedType() != null || klass.getCaseTypes() != null
@@ -875,19 +898,19 @@ final class ScalarLowering {
                     reject(klass, "Concrete objects require one positional initializer and no inheritance");
                 body = klass.getClassBody();
                 for (var p : klass.getParameterList().getParameters()) {
-                    if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "State requires shared immutable scalar constructor properties");
+                    if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "State requires inline typed immutable constructor parameters");
                     var pm = required(p.getParameterModel());
                     var td = ((Tree.ValueParameterDeclaration)p).getTypedDeclaration();
                     annotations(td, Set.of("shared", "actual"));
                     if (!(pm.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Value v)
-                            || !v.isShared() || v.isVariable() || pm.isDefaulted() || pm.isSequenced())
-                        reject(p, "State requires shared immutable required constructor properties");
+                            || v.isVariable() || pm.isDefaulted() || pm.isSequenced())
+                        reject(p, "State requires immutable required constructor parameters");
                     var kind = stateScalar(pm.getType(), p);
                     signatureCompatible(pm.getModel(), p);
-                    var field = "$field" + bind(pm.getModel());
-                    var getter = new Function(memberBinding(pm.getModel()), kind, List.of(),
-                            List.of(stmt("return", null, kind, make(kind, "read", field, List.of(), p), List.of(), List.of(), p)), loc(p), BodyKind.IMPLEMENTED, bind(pm.getModel()));
-                    state.add(new State(field, getter));
+                    var stored = stored(pm.getModel(), kind, false, p);
+                    state.add(stored);
+                    var parameter = new Parameter(kind, bind(pm.getModel())); parameters.add(parameter);
+                    initializer.add(stmt("store", stored.field(), null, make(kind, "read", parameter.binding(), List.of(), p), List.of(), List.of(), p));
                 }
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
@@ -896,10 +919,28 @@ final class ScalarLowering {
                 body = iface.getInterfaceBody();
             }
             if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
+            // Register every direct eager field before lowering member bodies. Frontend
+            // identity/initialization checks have already run over the complete batch.
+            if (!formalOwner) for (var item : body.getStatements()) {
+                if (item instanceof Tree.AttributeDeclaration a
+                        && a.getSpecifierOrInitializerExpression() != null
+                        && !(a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)) {
+                    var d = a.getDeclarationModel();
+                    storage.put(d, "$field" + bind(d));
+                    bindingKinds.put(d, stateScalar(d.getType(), a));
+                }
+            }
             var lowered = new ArrayList<Function>();
             for (var statement : body.getStatements()) {
                 try {
-                    if (!(statement instanceof Tree.Declaration)) reject(statement, "Class initializer statements are unsupported");
+                    if (!(statement instanceof Tree.Declaration)) {
+                        if (formalOwner) reject(statement, "Interface initializer statements are unsupported");
+                        functionResult = Kind.VOID;
+                        initializerContext = true;
+                        try { initializer.add(statement(statement)); }
+                        finally { initializerContext = false; }
+                        continue;
+                    }
                     var declaration = (Tree.Declaration)statement;
                     var member = required(declaration.getDeclarationModel());
                     signatureCompatible(member, declaration);
@@ -910,15 +951,20 @@ final class ScalarLowering {
                     if (declaration instanceof Tree.AnyMethod method) {
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
-                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
+                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual", "variable"));
                         var value = required(attribute.getDeclarationModel());
-                        if (value.isVariable()) reject(attribute, "Mutable properties are unsupported");
+                        if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
                         var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
                         if (formalOwner && value.isFormal()) {
                             if (specifier != null) reject(attribute, "Formal interface properties require no body");
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
+                        } else if (!formalOwner && specifier != null && !(specifier instanceof Tree.LazySpecifierExpression)) {
+                            var stored = stored(value, kind, value.isVariable(), attribute); state.add(stored);
+                            var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
+                            initializer.add(stmt("store", stored.field(), null, expression, List.of(), List.of(), attribute));
                         } else {
+                            if (value.isVariable()) reject(attribute, "Computed variable properties are unsupported");
                             if (!(specifier instanceof Tree.LazySpecifierExpression)) reject(attribute, "Only expression-bodied computed properties are executable");
                             var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
                             lowered.add(new Function(memberBinding(value), kind, List.of(),
@@ -929,7 +975,7 @@ final class ScalarLowering {
                 } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }
                 finally { loops.clear(); }
             }
-            return new ObjectType(required(references.get(owner)), formalOwner, interfaces, state, lowered, loc(syntax));
+            return new ObjectType(required(references.get(owner)), formalOwner, interfaces, state, parameters, initializer, lowered, loc(syntax));
         } finally { owner = null; formalOwner = false; }
     }
 
