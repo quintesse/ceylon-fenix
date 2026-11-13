@@ -6,6 +6,9 @@ use ordinary class directories and JARs, with explicit local dependencies.
 There is no automatic Ceylon repository lookup, `.car` requirement, JBoss Modules
 or forked Java compiler.
 
+For focused tests and final acceptance commands, see the
+[development validation guide](docs/usage/development-feedback.md).
+
 ## Current capabilities
 
 Milestones 1–15 are closed after independent review. Syntax parsing, source-batch

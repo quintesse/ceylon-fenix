@@ -10,10 +10,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import uuid
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--jdk', required=True, type=Path)
+parser.add_argument('--retained-only', action='store_true', help='External contracts after :cli:m11Acceptance; not standalone complete acceptance')
 args = parser.parse_args()
+started = time.perf_counter()
 root = Path.cwd()
 fixtures = root / 'specs/experiments/011-interface-chains'
 evidence = root / 'build/acceptance-interface-chains' / (datetime.datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8])
@@ -32,9 +35,10 @@ record_lock = threading.Lock()
 def tool(name, *values, expected=0, cwd=evidence, timeout=90):
     executable = args.jdk / 'bin' / (name + ('.exe' if os.name == 'nt' else ''))
     command = [str(executable), *(['-Duser.home=' + str(home)] if name == 'java' else []), *map(str, values)]
+    process_started = time.perf_counter()
     result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout)
     record=dict(command=command, cwd=str(cwd), expected=expected, actual=result.returncode,
-                stdout=result.stdout, stderr=result.stderr)
+                stdout=result.stdout, stderr=result.stderr, elapsed_seconds=time.perf_counter()-process_started)
     with record_lock:
         commands.append(record)
         (evidence / 'commands.json').write_text(json.dumps(commands, indent=2), encoding='utf-8')
@@ -357,22 +361,30 @@ for name,declaration in semantic_cases.items():
     (folder/'entry.ceylon').write_text('shared void run(){print("valid");}')
     files=sorted(folder.glob('*.ceylon'))
     for order,batch in enumerate((files,list(reversed(files)))):jobs.append((folder,order,batch))
-probe=evidence/'probe-classes'
-tool('javac','--release','25','-proc:none','-cp',classpath,'-d',probe,fixtures/'ProductionAdmission.java')
-api=tool('java','-cp',str(probe)+os.pathsep+classpath,'org.eclipse.ceylon.fenix.jvm.ProductionAdmission',negative_root,len(jobs),timeout=1200)
-(evidence/'admission-boundaries.txt').write_text(api.stdout)
+if not args.retained_only:
+    probe=evidence/'probe-classes'
+    tool('javac','--release','25','-proc:none','-cp',classpath,'-d',probe,fixtures/'ProductionAdmission.java')
+    api=tool('java','-cp',str(probe)+os.pathsep+classpath,'org.eclipse.ceylon.fenix.jvm.ProductionAdmission',negative_root,len(jobs),timeout=1200)
+    (evidence/'admission-boundaries.txt').write_text(api.stdout)
 def reject(job):
     folder,order,files=job; target=folder/f'cli-{order}'
     failure=tool('java','-cp',classpath,dist/'compile.java','--out',target,'--entry','run',*files,expected=1)
     assert not failure.stdout and ': error:' in failure.stderr and 'Internal' not in failure.stderr,(folder,failure)
     assert not target.exists() and not list(folder.glob('.fenix-staging-*'))
-with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(reject,jobs))
+if args.retained_only:
+    # Real source launcher exits/streams for syntax, semantic and typed-admission boundaries.
+    # Exhaustive physical negative permutations now live in M11AcceptanceTest.
+    retained = {'block-getter-0', 'semantic-wrong-type', 'typed-no-implementor-0'}
+    for job in jobs:
+        if job[0].name in retained and job[1] == 0: reject(job)
+else:
+    with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(reject,jobs))
 assert not list(evidence.rglob('.fenix-staging-*')) and not (home/'.ceylon').exists()
 for source in sources:
     assert source.read_bytes()==(fixtures/'candidate'/source.relative_to(source_root)).read_bytes()
 for jar in (dist/'lib').glob('*.jar'):
     assert jar.read_bytes()==(root/'cli/build/parser/lib'/jar.name).read_bytes()
-summary=dict(commands=len(commands),api_rejections=len(jobs),negative_families=len(negative_cases),semantic_families=len(semantic_cases),
+summary=dict(commands=len(commands),api_rejections=0 if args.retained_only else len(jobs), mode='retained-external' if args.retained_only else 'legacy-full', elapsed_seconds=time.perf_counter()-started, negative_families=len(negative_cases),semantic_families=len(semantic_cases),
              oracle_lines=25,evidence=str(evidence),isolation='Copied inputs, argv, fresh home and application classpaths; not OS-enforced denial',library_closures=0)
 (evidence/'summary.json').write_text(json.dumps(summary,indent=2))
-print('M11 production acceptance passed:',json.dumps(summary),flush=True)
+print('M11 retained external checks passed:' if args.retained_only else 'M11 legacy production acceptance passed:',json.dumps(summary),flush=True)

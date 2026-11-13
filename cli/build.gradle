@@ -23,3 +23,16 @@ tasks.named('test') {
 
 tasks.register('prepareCompiler') { dependsOn stage }
 tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }
+
+// Acceptance is explicit, sequential and independently selectable; ordinary unit tests stay fast.
+tasks.named('test') { useJUnitPlatform { excludeTags 'm11-acceptance' } }
+tasks.register('m11Acceptance', Test) {
+    description = 'M11 in-process negative acceptance matrix (retained external checks run separately).'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'm11-acceptance' }
+    maxParallelForks = 1
+    if (providers.gradleProperty('fenixM11Case').isPresent())
+        systemProperty 'fenix.m11.case', providers.gradleProperty('fenixM11Case').get()
+}

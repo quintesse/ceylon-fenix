@@ -54,7 +54,18 @@ The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate and propose M16
+## Next action: investigate M16 after reviewed feedback pilot
+
+The first increment of the
+[development-feedback investigation](specs/development-feedback-investigation.md)
+adopts [validation tiers and commands](docs/usage/development-feedback.md) and
+pilots named in-process M11 negative acceptance cases, with the complete
+[coverage ledger](specs/011-interface-chains-coverage.md). Canonical/physical and
+isolation checks remain external. See [dated implementation and measurement
+evidence](docs/history/development-feedback.md). Broader matrix migration and
+bootstrap profiling remain future work; M16 language scope is a separate decision.
+The tooling pilot passed independent review with no actionable defects; the dated
+record distinguishes fresh focused review checks from inspected full-gate evidence.
 
 Plan the next bounded phase against the closed M15 implementation. Reassess
 original-library body dependencies and compare callable/generic expansion,

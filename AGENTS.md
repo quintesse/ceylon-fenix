@@ -61,3 +61,15 @@ Keep generated outputs and caches out of source control. Prefer standard Gradle 
 For the parser milestone, verify clean regeneration/compilation, a valid source file, syntax and lexer failures, missing/unreadable input, and syntactically valid input containing unresolved names. Report file/line/column diagnostics and meaningful exit status. No typechecking, external module lookup, or language-library bootstrap should occur during these checks.
 
 Run commands from the `ceylon-fenix` directory. Use `README.md` for quick-start build/run commands, `docs/usage/` for detailed implemented usage, and `PLAN.md` for current milestone status, next action and unresolved decisions. Append dated validation/review evidence to the relevant record in `docs/history/`, preserving earlier results, and link it from the plan. Record reproducible commands and results, and verify that the build and compiler do not read the sibling legacy checkout.
+
+Use the incremental, checkpoint, final-candidate and independent-review tiers in
+`docs/usage/development-feedback.md`. During edits run focused affected tests
+without clean; freeze inputs before one fresh full JUnit gate and the mapped
+acceptance gate. Clean regeneration remains required for production build or
+generator changes affecting generated/compiler/distribution outputs and any
+explicitly accepted milestone requirement. Test-task-only registration/filtering
+changes use focused task discovery/execution and affected acceptance instead.
+Run one suite at a time;
+diagnose host stalls before retrying. M11's current acceptance entry point and
+complete old-to-new assertion ledger are linked from that guide. Other historical
+acceptance gates remain unchanged until explicitly mapped and replaced.

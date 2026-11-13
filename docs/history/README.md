@@ -3,6 +3,9 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[Development feedback investigation](development-feedback.md) records the
+2026-11-13 M15 turnaround analysis and measured tooling/process recommendations.
+
 These records were split from PLAN.md on 2026-11-01. All original sections,
 commands, results, approval records and unsuccessful attempts are preserved.
 Relative Markdown links were adjusted for the new locations; inline paths and

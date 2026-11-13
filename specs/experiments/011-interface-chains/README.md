@@ -43,6 +43,19 @@ production runner rather than changing historical rejections into success.
 
 ## M11 production acceptance
 
+Current tooling (2026-11-13): use the complete sequential pilot gate:
+
+```powershell
+python specs/experiments/011-interface-chains/acceptance.py --jdk C:/Users/tako/.jbang/cache/jdks/25.0.4.1+1-temurin-jbang
+```
+
+This freshly executes the named in-process JUnit negative matrix followed by
+the retained external checks. See the [assertion ledger](../../011-interface-chains-coverage.md)
+and [validation guide](../../../docs/usage/development-feedback.md).
+`production.py --retained-only` is only the external portion. Its default full
+mode remains for baseline comparison. The following original production record
+is historical; M11 subsequently closed as recorded in PLAN.
+
 `production.py` is separate from the preserved M10 investigation runner:
 
 ```powershell
