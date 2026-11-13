@@ -38,7 +38,7 @@ class ParseCommandTest {
         builder.environment().remove("JAVA_TOOL_OPTIONS");
         builder.environment().remove("JDK_JAVA_OPTIONS");
         var process = builder.start();
-        if (!process.waitFor(30, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source-launch command timed out"); }
+        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 30L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source-launch command timed out"); }
         return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
     }
     Path fixture(String source) throws Exception {

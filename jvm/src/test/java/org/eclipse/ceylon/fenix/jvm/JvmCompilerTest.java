@@ -192,7 +192,7 @@ class JvmCompilerTest {
             "native shared void unused();", "void unused() { dynamic {} }",
             "module unsupported \"1\" {}", "shared package unsupported;",
             "void unused() { String|Integer n = 1; }",
-            "void unused() { value f = () => 1; }",
+            "void unused() { variable Integer n=1; value f = () => n; }",
             "void unused() { value x = 1 of Integer; }",
             "void unused() { value f = run; }"
         );

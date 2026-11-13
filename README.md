@@ -8,8 +8,7 @@ or forked Java compiler.
 
 ## Current capabilities
 
-Milestones 1–12 are closed after independent review. M13 is implemented and awaiting
-independent review; it is not closed. Syntax parsing, source-batch
+Milestones 1–15 are closed after independent review. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
@@ -28,7 +27,9 @@ substituted dispatch and result-only bridges. Its erased representation is priva
 to generated applications; scalar/String generic arguments and broader generic,
 bridge and runtime-library families remain excluded. M14 adds bounded ordered
 instance initialization and private mutable state; shared setters and late/global/
-object initialization remain excluded. See [implemented JVM usage](docs/usage/jvm-execution.md#ordered-instance-initialization-and-private-state).
+object initialization remain excluded. M15 implements closed required-arity callable values,
+top-level/bound method references, immutable capture and indirect invocation;
+M15 is closed after independent review within the bounded scope of spec 015. See [callable usage](docs/usage/jvm-execution.md#required-callables-and-immutable-capture) and [implemented JVM usage](docs/usage/jvm-execution.md#ordered-instance-initialization-and-private-state).
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language

@@ -5,7 +5,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Erased {
+    sealed interface Kind permits Scalar, Reference, Erased, Callable {
         Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
@@ -13,6 +13,17 @@ final class ScalarIr {
     enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Erased implements Kind { INSTANCE }
     record Reference(String binding) implements Kind {}
+    // Logical applications are retained independently of their erased carriers.
+    record Logical(Kind carrier, List<Logical> arguments) {
+        Logical { arguments = List.copyOf(arguments); }
+    }
+    record Callable(String binding, Logical result, List<Logical> parameters) implements Kind {
+        Callable { parameters = List.copyOf(parameters); }
+    }
+    record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                   boolean ownerCapture, Location location) {
+        Closure { captures = List.copyOf(captures); }
+    }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     record ObjectType(Reference type, boolean formal, List<Reference> interfaces,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members, Location location) {
@@ -70,8 +81,13 @@ final class ScalarIr {
         }
         Function { parameters = List.copyOf(parameters); body = List.copyOf(body); }
     }
-    record Application(List<Function> functions, String entry, List<ObjectType> objects) {
+    record Application(List<Function> functions, String entry, List<ObjectType> objects,
+                       List<Callable> signatures, List<Closure> closures) {
+        Application(List<Function> functions, String entry, List<ObjectType> objects) {
+            this(functions, entry, objects, List.of(), List.of());
+        }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
-        Application { functions = List.copyOf(functions); objects = List.copyOf(objects); }
+        Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
+            signatures = List.copyOf(signatures); closures = List.copyOf(closures); }
     }
 }

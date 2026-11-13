@@ -245,6 +245,12 @@ program('skipped',common+'shared void run(){print(false && C().n==0); print(true
 # M14 positive replacement for the former initialization exclusion.
 program('eager-chain','interface A{shared formal Integer n;shared Integer read()=>n;} interface B satisfies A{} class C() satisfies B{print("init");shared actual Integer n=1;} shared void run(){print(C().read());}', 'init\n1\n')
 
+# M15 positive replacement; printing callable values stays excluded.
+callback=evidence/'m15-bound.ceylon';callback.write_text('interface I {shared String f()=>"x";} interface J satisfies I {} class C() satisfies J {} shared void run(){J j=C();value f=j.f;value g=C().f;print(f());print(g());}')
+callback_out=evidence/'m15-bound-output'
+tool('java','-cp',classpath,dist/'compile.java','--out',callback_out,'--entry','run',callback)
+assert tool('java','-cp',callback_out/'classes',main).stdout=='x\nx\n'
+
 negative_cases = {'reabstract': ('interface A {shared default Integer n=>1;} interface B satisfies A {shared actual formal Integer n;} class C() '
                 'satisfies B {shared actual Integer n=>2;}',
                 'B b=C(); A a=b; print(a.n); print(C().n);'),
@@ -301,7 +307,7 @@ negative_cases = {'reabstract': ('interface A {shared default Integer n=>1;} int
  'sequenced-supplied': ('interface A {shared String f(String* x)=>"x";} interface B satisfies A {} class C() satisfies B {}',
                         'B b=C(); print(b.f("x")); print(C().f());'),
  'callable': ('interface A {shared Integer f()=>1;} interface B satisfies A {} class C() satisfies B {}',
-              'B b=C(); value f=b.f; value g=C().f;'),
+              'B b=C(); value f=b.f; value g=C().f; print(f);'),
  'named': ('interface A {shared Integer f(Integer x)=>x;} interface B satisfies A {} class C() satisfies B {}',
            'B b=C(); print(b.f{x=1;}); print(C().f{x=2;});'),
  'spread': ('interface A {shared Integer f(Integer x)=>x;} interface B satisfies A {} class C() satisfies B {}',

@@ -222,7 +222,7 @@ class ReferenceObjectCompilerTest {
                 "class Box() {} void unused(){print(Box()==Box());}",
                 "class Box() {} void unused(){print(Box().string);}",
                 "class Box() {} void unused(){value f=Box;}",
-                "class Box() {shared String method()=>\"x\";} void unused(){value f=Box().method;}",
+                "class Box() {shared void method(){}} void unused(){value f=Box().method;}",
                 "class Box(shared String name) {} void unused(){Box { name=\"x\"; };}",
                 "class Box() { class Inner() {} }", "void unused(){class Local() {}}",
                 "class Box() {} void unused(){value type=`Box`;}",

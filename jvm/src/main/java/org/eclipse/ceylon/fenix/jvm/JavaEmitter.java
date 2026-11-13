@@ -19,6 +19,7 @@ final class JavaEmitter {
     private final StringBuilder text = new StringBuilder();
     private final StringBuilder map = new StringBuilder();
     private int line = 1;
+    private String instance = "this";
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -29,6 +30,25 @@ final class JavaEmitter {
         line("public final class Program {", null);
         // Nonconstant barriers preserve Ceylon reachability without changing evaluation.
         line("private static boolean condition(boolean b) { return b; }", null);
+        for (var signature : app.signatures()) {
+            reference(CeylonJvmCompiler.MAIN_CLASS);
+            line("private interface " + signature.binding() + " { " + type(signature.result().carrier()) + " $invoke("
+                    + String.join(", ", java.util.stream.IntStream.range(0, signature.parameters().size())
+                        .mapToObj(i -> type(signature.parameters().get(i).carrier()) + " $arg" + i).toList()) + "); }", null);
+        }
+        for (var closure : app.closures()) {
+            line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + " {", closure.location());
+            for (var capture : closure.captures())
+                line("private final " + type(capture.type()) + " " + capture.binding() + ";", closure.location());
+            line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
+                    .map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", closure.location());
+            for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", closure.location());
+            line("}", null);
+            instance = closure.ownerCapture() ? "this.$owner" : "this";
+            function(closure.body(), false, false);
+            instance = "this";
+            line("}", null);
+        }
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -62,6 +82,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private String type(Kind k) {
+        if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
@@ -110,7 +131,7 @@ final class JavaEmitter {
                 }
                 case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
-                case "store" -> line("this." + s.binding() + " = " + e + ";", s.location());
+                case "store" -> line(instance + "." + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
@@ -138,9 +159,17 @@ final class JavaEmitter {
             return expression(e.region().value());
         }
         var args = e.operands().stream().map(this::expression).toList();
+        // Multiple source operands may share a generated Java line. These are
+        // source anchors, not a claim of precise runtime stack/column recovery.
+        if (Set.of("indirect", "construct", "memberCall", "call").contains(e.operation())) {
+            var location = e.location();
+            map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
+                    .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
+        }
         return switch (e.operation()) {
-            case "literal", "read" -> e.value();
-            case "field" -> "this." + e.value();
+            case "literal", "read" -> e.value().equals("this") ? instance : e.value();
+            case "field" -> instance + "." + e.value();
+            case "indirect" -> "(" + args.getFirst() + ").$invoke(" + String.join(", ", args.subList(1, args.size())) + ")";
             case "present" -> "(" + e.value() + " != null)";
             case "string" -> quote(e.value());
             case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";

@@ -66,6 +66,10 @@ public final class CeylonJvmCompiler {
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         for (var object : application.objects())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
+        for (var signature : application.signatures())
+            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
+        for (var closure : application.closures())
+            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
         var generated = emitter.apply(application);
         dependencies.recheck();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

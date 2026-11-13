@@ -1,4 +1,7 @@
-param([string]$JdkHome = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang')
+param(
+    [string]$JdkHome = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang',
+    [ValidateRange(1,3600)][int]$SourceLaunchTimeoutSeconds = 45
+)
 # Production CLI acceptance. Run after verify-jvm.ps1 for clean offline regression evidence.
 $ErrorActionPreference = 'Stop'
 $jdk = (Resolve-Path -LiteralPath $JdkHome).Path
@@ -33,7 +36,18 @@ function Invoke-Tool([string]$Tool, [string[]]$ToolArgs, [string]$Label, [int]$E
     $process = [Diagnostics.Process]::Start($info)
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
-    if (!$process.WaitForExit(45000)) { $process.Kill($true); throw "Timed out: $Label" }
+    $waitMs = 45000
+    if ($Tool -eq 'java') {
+        for ($i = 0; $i -lt $ToolArgs.Count; $i++) {
+            $arg = $ToolArgs[$i]
+            if ($arg -in @('-jar','-m','--module')) { break }
+            if ($arg -in @('-cp','-classpath','--class-path','-p','--module-path','--source','--add-modules','--add-exports','--add-opens')) { $i++; continue }
+            if ($arg.StartsWith('-')) { continue }
+            if ($arg.EndsWith('.java')) { $waitMs = $SourceLaunchTimeoutSeconds * 1000 }
+            break
+        }
+    }
+    if (!$process.WaitForExit($waitMs)) { $process.Kill($true); throw "Timed out: $Label" }
     $outText = $stdout.GetAwaiter().GetResult()
     $errText = $stderr.GetAwaiter().GetResult()
     $exit = $process.ExitCode

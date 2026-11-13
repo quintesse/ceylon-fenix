@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-13. **M1–M14 are completed and closed after independent review.
+Updated 2026-11-13. **M1–M15 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -47,31 +47,61 @@ evidence are preserved. Historical pending statements do not override this table
 | M12: bounded lazy conditional expressions | Closed after independent review — [012](specs/012-conditional-expressions.md) | [Investigation, implementation, reviews and closure §12.1–12.7](docs/history/milestone-12-conditional-expressions.md) |
 | M13: reference-only generics | Closed after independent review — bounded reference-only scope of [013](specs/013-generic-references.md) | [Implementation, reviews, P2 fix and closure §13.1–13.7](docs/history/milestone-13-generic-references.md) |
 | M14: ordered instance initialization/private state | Closed after independent review — bounded scope of [014](specs/014-instance-state.md) | [Implementation, review and closure §14.1–14.5](docs/history/milestone-14-instance-state.md) |
+| M15: required callables/immutable capture | Closed after independent review — bounded scope of [015](specs/015-callable-capture.md) | [Investigation, implementation, review and closure §15.1–15.5](docs/history/milestone-15-callable-capture.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate and propose the next bounded milestone
+## Next action: investigate and propose M16
 
-M14 is closed after independent review and explicit user authorization on
-2026-11-13. Plan the next phase from the current implementation and remaining
-R2–R5 dependencies; no next milestone implementation is approved yet.
-Re-rank callable/capture support, union/Finished and iterator prerequisites, broader
-generic requirements and library integration using the unchanged original
-CycledIterator, ChainedIterator, `not` and `compose` implementation closures.
-The [M14 investigation](specs/014-instance-state-investigation.md) and
-[library reuse report](specs/language-library-reuse-report.md) are starting evidence,
-not mandatory roadmap ordering or blanket approval. Keep the String proposal parked.
+Plan the next bounded phase against the closed M15 implementation. Reassess
+original-library body dependencies and compare callable/generic expansion,
+union/Finished/iteration prerequisites, and a measured source/native library
+slice. Select the smallest coherent runnable advance; do not assume roadmap
+order or silently extend M15. Produce a concrete proposal with alternatives,
+source traces, execution probes, exclusions and acceptance criteria before
+implementation. No M16 scope or new library/runtime policy is yet approved.
 
-Produce an evidence-backed comparison and a bounded proposed spec, with exact
-admissions/exclusions, representation choices, runnable oracle, rejection matrix
-and preservation/closure measures. Distinguish source inspection, frontend success,
-backend rejection and actual execution. Seek acceptance of material scope/architecture
-choices before implementation; do not assign M15 automatically from roadmap order.
+## Latest completed milestone: M15
 
-## Latest completed milestone: M14
+M1–M14 remain closed at `7a42961`. M15 implements all three accepted checkpoints
+of [spec 015](specs/015-callable-capture.md): closed required-arity callable values,
+top-level/bound references, immutable/nested/owner capture and indirect invocation.
+Private signature interfaces and named final-capture classes preserve logical
+signatures independently of erased carriers. M12 sequencing/performance, M13
+opaque-generic guards and M14 initialization/private-state behavior remain active.
+
+[Implementation evidence §15.3](docs/history/milestone-15-callable-capture.md#153-production-implementation-and-validation-2026-11-13)
+records 280 fresh passing tests and the 339-command M15 production run, including
+79 negative families and 474 fail-fast API batches with physical source/declaration/
+package permutations. The unchanged canonical fixture now executes through Fenix
+and matches all 31 oracle lines in class-directory and JAR forms. The historical
+planning frontend/prototype evidence remains separate and unchanged.
+
+All required M1–M14 production/infrastructure gates passed sequentially; their
+commands, observed results and evidence paths are recorded in §15.3.
+Validation uses a hashed exact source copy on C: after E: native file writes
+stalled; only source-launch test I/O deadlines use an explicit bounded 180-second
+allowance, with normal defaults and algorithm/application runtime limits unchanged.
+Do not count interrupted/default-deadline attempts as accepted gates. See the
+[independent review handoff](specs/015-callable-capture-review-handoff.md).
+Independent review found no actionable defects: 280 freshly executed tests and
+the 339-command M15 production runner passed, including 474 API rejection batches.
+[Review §15.4](docs/history/milestone-15-callable-capture.md#154-independent-implementation-review-2026-11-13)
+records additional probes and validation limits. The user authorized closure and
+commit on 2026-11-13; [closure §15.5](docs/history/milestone-15-callable-capture.md#155-milestone-closure-2026-11-13)
+closes M15 within spec 015. Earlier handoffs and pending statements are historical.
+
+The [post-M14 investigation](specs/015-callable-capture-investigation.md) retains the
+original-body dependency comparison and accepted rationale. The String-predicate
+proposal stays parked. No library source/API/native adaptation or runtime input
+was added. Newly demonstrated complete unchanged original-library closures: zero.
+Mutable cells, variance/generic callable conversions, callable storage, multiple
+lists/defaults/variadics and native library linking remain separate decisions.
+
+## Previous completed milestone: M14
 
 [Spec 014](specs/014-instance-state.md) is closed within its approved ordered
 instance initialization and private mutable-state scope, across all three checkpoints.
@@ -204,7 +234,9 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; public setters, late/global/object state and callable capture remain separate decisions |
+| Callable expansion beyond accepted M15 | [Spec 015](specs/015-callable-capture.md) authorizes closed exact signatures/immutable capture; mutable cells, variance/generic conversions, callable storage and broader invocation conventions remain separate decisions |
+| Union/Finished, protocol iteration and generic callable expansion | Reassess the measured original-body dependencies after the next bounded step; do not treat finite nominal unions as genuine iterator/library closure |
+| State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |

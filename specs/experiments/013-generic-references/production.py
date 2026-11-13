@@ -108,6 +108,8 @@ for index,body,trace in [(0,'print(recv().item.name);','receiver\n'),(1,'first(m
 program('eager-state','class Label(shared String name){} class Box(){shared Label item=Label("eager");} shared void run(){print(Box().item.name);}', 'eager\n')
 
 # Whole-batch typed/syntax/semantic barriers, including unused and mixed declarations.
+# M15 admits closed reference lambdas; mutable lexical capture stays excluded.
+program('m15-reference-lambda','class Label(shared String name){} shared void run(){value f=()=>Label("closed");print(f().name);}', 'closed\n')
 negatives={
 'generic-print-invoked':'class Label(){} void show<T>(T x){print(x);}',
 'generic-print-unused':'void show<T>(T x){print(x);}',
@@ -120,7 +122,7 @@ negatives={
 'default':'class Box<T=String>(){}','parameter-bridge':'interface Sink<T>{shared formal void put(T x);} class Label(){} class Bad() satisfies Sink<Label>{shared actual void put(Label x){}}',
 'further-covariant':'interface Named{} class Label() satisfies Named{} interface Source<out T>{shared formal T item;} class Bad(shared actual Label item) satisfies Source<Named>{}',
 'reference-conditional':'class Label(){} Label pick(Boolean b)=>if(b) then Label() else Label();',
-'closure':'class Label(){} void bad(){value f=()=>Label();}','diamond':'interface A{} interface B satisfies A{} interface C satisfies A{} class D() satisfies B&C{}',
+'closure':'class Label(){} void bad(){variable Label x=Label();value f=()=>x;}','diamond':'interface A{} interface B satisfies A{} interface C satisfies A{} class D() satisfies B&C{}',
 'late-initializer':'class Label(){} class Box(){shared late Label item;}','mutable-state':'class Label(){} class Box(shared variable Label item){}',
 'semantic-invariant':'interface Named{} class Label() satisfies Named{} class Box<T>(shared T item){} void bad(){Box<Label> a=Box<Label>(Label());Box<Named> b=a;}',
 'semantic-missing':'interface Source<T>{shared formal T item;} class Label(){} class Bad() satisfies Source<Label>{}',

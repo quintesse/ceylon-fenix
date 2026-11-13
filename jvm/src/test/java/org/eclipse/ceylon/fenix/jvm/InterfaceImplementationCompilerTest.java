@@ -103,7 +103,7 @@ class InterfaceImplementationCompilerTest {
     }
     @Test void unsupportedBodyIsAdmittedEvenWhenAlwaysOverriddenOrUnimplemented() throws Exception {
         for(String suffix : List.of("", "class C() satisfies I {shared actual String f()=>\"ok\";}"))
-            objects.rejected("interface I {shared default String f(){value callable=f; return \"x\";}}" + suffix + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+            objects.rejected("interface I {shared default String f(){value callable=f; print(callable); return \"x\";}}" + suffix + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
     }
     @Test void frontendOwnsIllegalDefaultRefinements() throws Exception {
         for (String source : List.of(

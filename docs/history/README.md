@@ -74,6 +74,18 @@ The user authorized closure and commit on 2026-11-13; **M14 is closed within spe
 recorded in [§14.5](milestone-14-instance-state.md#145-milestone-closure-2026-11-13).
 The String proposal remains parked.
 
+[Proposed M15: callable/capture investigation](milestone-15-callable-capture.md)
+was recorded on 2026-11-13 at closed M14 baseline `7a42961`. It compares remaining
+R2–R5 candidates, traces the four unchanged library drivers and separates frontend
+success/backend rejection, handwritten prototype output and actual M14 control
+execution. The user subsequently accepted spec 015, its representation and all
+three checkpoints for implementation; see [authorization §15.2](milestone-15-callable-capture.md#152-user-acceptance-and-implementor-handoff-2026-11-13)
+and the [implementor handoff](../../specs/015-callable-capture-implementation-handoff.md).
+Implementation and validation are recorded in §15.3. Independent review found no
+actionable defects; see [§15.4](milestone-15-callable-capture.md#154-independent-implementation-review-2026-11-13).
+**M15 is closed within spec 015** following user authorization on 2026-11-13;
+see [closure §15.5](milestone-15-callable-capture.md#155-milestone-closure-2026-11-13).
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

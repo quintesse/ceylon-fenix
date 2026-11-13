@@ -82,7 +82,8 @@ M13 subsequently adds the bounded generics and result bridges described below.
 Superclass inheritance, multiple interface parents, diamonds, parameter bridges,
 defaulted/sequenced arguments, mutable constructor parameters,
 nullable objects, Object/Anything reference storage, object equality/stringification,
-callable references, metamodels and Java instances remain excluded. Existing nullable-text
+Java/unbound/constructor callable references, metamodels and Java instances remain excluded.
+Closed source callable references and immutable capture are described under M15 below. Existing nullable-text
 narrowing is required before possibly-null Java text enters non-null constructor state.
 
 Reproduce object acceptance after staging with
@@ -376,7 +377,95 @@ and checked recovery casts. This is not a public library ABI.
 
 Shared variable properties/setters, late/deferred fields, split parameter declarations,
 nullable state, default eager properties, top-level/object/static initialization,
-callables, broader generics, library linking and automatic dependency discovery
+callable state, broader generics, library linking and automatic dependency discovery
 remain excluded. M14 is closed after independent review; no unchanged original
 library implementation closure is demonstrated. Historical investigation `run.py`
 and its rejection results remain separate from `production.py` execution evidence.
+
+
+## Required callables and immutable capture
+
+M15 implements the bounded [spec 015](../../specs/015-callable-capture.md) scope;
+independent review and milestone closure are complete within spec 015. A closed callable type
+uses `R(P...)`, with one required positional list (including an empty list).
+Parameters and results may be Integer, Boolean, String, a non-null admitted source
+reference with closed type arguments, or another closed callable. For example:
+
+```ceylon
+Integer(Integer) offset(Integer amount)
+        => (Integer n) => amount + n;
+Integer inc(Integer n) => n + 1;
+shared void run() {
+    value f = offset(2);
+    value g = inc;
+    print(f(3));
+    print(g(3));
+}
+```
+
+This prints 5 and 4. Expression/block anonymous functions, top-level function
+references and bound shared source method references work as local values,
+required method/function arguments and results. Callable local reassignment
+requires the exact logical signature; sharing an erased Java carrier does not
+make two callable signatures interchangeable. Ordinary checked source-reference
+upcasts still work for arguments supplied to an invocation.
+
+Immutable parameters, locals, references and other callables can outlive their
+creating invocation. Nested capture retains values needed by later-created inner
+functions. Owning-instance capture preserves `this`; reads/writes of M14 state
+remain live operations when the body runs. A bound reference evaluates and keeps
+its receiver when formed, even if its former mutable local is rebound. Capturing
+that mutable local in a lambda remains excluded. Each executed creation allocates
+a private named closure with final captures; wrappers do not execute their bodies
+when formed. Callee/receiver evaluation precedes left-to-right arguments, with
+M12 snapshots and lazy effects preserved. Each body has its own return/loop scope.
+
+Use fresh output paths, JDK 25 and the staged local compiler:
+
+```powershell
+$m15Sources = Get-ChildItem specs/experiments/015-callable-capture/candidate -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root specs/experiments/015-callable-capture/candidate --out build/m15-app --entry app::run @m15Sources
+java -cp build/m15-app/classes org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/m15-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m15-app/classes .
+java -jar build/m15-app.jar
+python specs/experiments/015-callable-capture/production.py --jdk $env:JAVA_HOME
+```
+
+Both forms use the unchanged [31-line oracle](../../specs/experiments/015-callable-capture/candidate.expected.txt).
+The canonical application has ten binaries: Program, two source types, two
+signature interfaces and five closure sites. It runs with java.base alone.
+Primitive arguments/captures remain long/boolean; source generics retain one
+erased body per declaration. This private representation establishes no library
+Callable ABI. Source maps provide 1-based source anchors, including multiple
+operands sharing a generated line, without precise runtime stack/column recovery.
+
+Mutable lexical capture, opaque-T signatures/captures, generic callable actuals,
+variance conversions, generic/unbound/Java/constructor references, void/Anything/
+nullable callable types, defaults/variadics/multiple lists, named/spread calls,
+source callable fields/properties/constructor inputs, callable conditional results and
+callable reflection/stringification/equality remain excluded. Unsupported forms
+fail whole-batch admission even when unused or untaken. Frontend arity/type/
+control-flow/definite-assignment/visibility diagnostics remain frontend diagnostics.
+JVM parameter-slot limits receive located admission errors, with no arbitrary
+small arity cap.
+
+Historical `run.py`, frontend probes and `RepresentationProbe.java` retain their
+preimplementation meaning. Use the separate production runner for actual Fenix
+execution. No library sources/APIs or runtime dependencies changed; newly
+established complete unchanged original-library implementation closures: zero.
+The String-predicate proposal remains parked.
+
+
+For slow validation hosts, source-launch I/O waits have an optional bounded override;
+normal defaults remain 30/45 seconds. It does not change compiler/application
+flags, API deadlines or M12 application/algorithmic performance limits:
+
+~~~powershell
+./gradlew.bat clean check :cli:prepareCompiler --offline --console=plain -PfenixSourceLauncherTimeoutSeconds=180
+python specs/experiments/015-callable-capture/source_launch_allowance.py specs/experiments/015-callable-capture/production.py --jdk $env:JAVA_HOME
+~~~
+
+The wrapper extends only Java source-launch subprocess deadlines to at least
+180 seconds; ordinary generated application, javac, JAR, jdeps and API process
+deadlines are retained. See M15 history for the actual copied-source validation
+location, hashes and the host I/O failures that required this allowance.

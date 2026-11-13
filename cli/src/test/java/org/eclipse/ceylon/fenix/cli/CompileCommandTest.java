@@ -32,7 +32,7 @@ class CompileCommandTest {
         for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
         var p = builder.start();
-        if (!p.waitFor(45, TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
+        if (!p.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
         return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
     }
     Run launch(String... args) throws Exception {

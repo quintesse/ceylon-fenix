@@ -100,6 +100,12 @@ negative_root.mkdir()
 # Each pair is a semantically valid declaration and its unused use. Syntax-gated
 # neighbors retain their original diagnostic boundary. Required-argument calls
 # exercise both class and interface receiver types where meaningful.
+# M15 positive replacement; printing callable values stays excluded.
+callback=evidence/'m15-bound.ceylon';callback.write_text('interface I {shared String f()=>"x";} interface J satisfies I {} class C() satisfies J {} shared void run(){J j=C();value f=j.f;value g=C().f;print(f());print(g());}')
+callback_out=evidence/'m15-bound-output'
+tool('java','-cp',cp,dist/'compile.java','--out',callback_out,'--entry','run',callback)
+assert tool('java','-cp',callback_out/'classes',main).stdout=='x\nx\n'
+
 cases = {
  'diamond': ('interface I {shared String f()=>"x";} interface L satisfies I {} interface R satisfies I {} class C() satisfies L & R {}', 'print(C().f());'),
  'most-specific': ('interface I {shared default String f()=>"x";} interface L satisfies I {shared actual default String f()=>"l";} interface R satisfies I {} class C() satisfies L & R {}', 'I i=C(); print(i.f()); print(C().f());'),
@@ -119,7 +125,7 @@ cases = {
  'late': ('class C() {shared late String name;}', 'print(C().name);'),
  'singleton': ('object singleton {}', 'value x=singleton;'),
  'super': ('class C() {shared String f()=>super.string;}', 'print(C().f());'),
- 'callable': ('interface I {shared String f()=>"x";} class C() satisfies I {}', 'I i=C(); value f=i.f; value g=C().f;'),
+ 'callable': ('interface I {shared String f()=>"x";} class C() satisfies I {}', 'I i=C(); value f=i.f; value g=C().f; print(f);'),
  'named': ('interface I {shared String f(String s)=>s;} class C() satisfies I {}', 'I i=C(); print(i.f {s="x";}); print(C().f {s="y";});'),
  'spread': ('interface I {shared String f(String s)=>s;} class C() satisfies I {}', 'I i=C(); print(i.f(*["x"])); print(C().f(*["y"]));'),
  'private': ('interface I {String helper()=>"x"; shared String f()=>helper();} class C() satisfies I {}', 'print(C().f());'),

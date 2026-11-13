@@ -1,0 +1,186 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Production callable execution and fail-closed admission. */
+class CallableCompilerTest {
+    @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
+    ReferenceObjectCompilerTest objects;
+    @BeforeEach void setup() { objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup(); }
+
+    @Test void referencesAndExactTransport() throws Exception {
+        objects.execute("""
+            Integer inc(Integer n)=>n+1;
+            Integer zero()=>7;
+            Integer many(Integer a,Integer b,Integer c,Integer d)=>a+b+c+d;
+            Integer apply(Integer(Integer) f,Integer n)=>f(n);
+            interface Step {shared formal Integer next(Integer n);}
+            class Counter() satisfies Step {variable Integer n=0;shared actual Integer next(Integer x){n=n+x;return n;}}
+            shared void run(){value f=inc;print(apply(f,2));value z=zero;print(z());value m=many;print(m(1,2,3,4));
+                Step c=Counter();value g=c.next;print(g(1));print(g(1));variable Integer(Integer) h=f;h=g;print(h(2));}
+            """, "3\n7\n10\n1\n2\n4\n");
+    }
+    @Test void returnedNestedAndTransitiveCapture() throws Exception {
+        objects.execute("""
+            Integer(Integer) offset(Integer n)=>(Integer x)=>n+x;
+            Integer()(Integer) nested(Integer first)=>(Integer inner)=>()=>first+inner;
+            Integer(Integer) wrap(Integer(Integer) f)=>(Integer x){return f(x);};
+            shared void run(){value a=offset(2);value b=offset(9);print(a(3));print(a(4));print(b(1));
+                print(nested(10)(2)());print(wrap(a)(5));print(((Integer x)=>x+1)(7));}
+            """, "5\n6\n10\n12\n7\n8\n");
+    }
+    @Test void liveOwnerStateAndNestedOwner() throws Exception {
+        objects.execute("""
+            class C(Integer initial){variable Integer n=initial;
+                shared Integer() reader()=>()=>this.n;
+                shared Integer()() nested()=>()=>()=>n;
+                shared Integer() shadow(Integer n)=>()=>n+this.n;
+                shared Integer(Integer) writer()=>(Integer x){n=n+x;return this.n;};}
+            shared void run(){value c=C(1);value read=c.reader();value nested=c.nested();value put=c.writer();
+                print(read());print(put(3));print(read());print(nested()());print(c.shadow(10)());}
+            """, "1\n4\n4\n4\n14\n");
+    }
+    @Test void canonicalUnchanged() throws Exception {
+        Path root=Path.of("../specs/experiments/015-callable-capture");
+        var sources=new ArrayList<SourceUnit>();
+        try(var paths=Files.walk(root.resolve("candidate"))){
+            for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){
+                var relative=root.resolve("candidate").relativize(path);
+                sources.add(new SourceUnit(relative.toString(),relative.getParent().toString().replace('\\','.'),Files.readString(path)));
+            }
+        }
+        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("canonical")));
+        var classes=objects.helper.classes(result);
+        var run=objects.helper.tool("java","-cp",classes.toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output());
+        assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
+    }
+    @Test void admissionNegatives() throws Exception {
+        for(String bad:List.of(
+            "void bad(){variable Integer n=1;value f=()=>n;}",
+            "void bad(){variable Integer n=1;value f=(){n=2;return n;};}",
+            "T() bad<T>(T x)=>()=>x;",
+            "void bad(){Integer(Number) f=(Number n)=>1;}",
+            "class C(Integer() f){}",
+            "class C(){shared Integer() f=()=>1;}",
+            "class C(){shared Integer() f=>()=>1;}",
+            "void bad(){value f=()=>1;print(f);}",
+            "void bad(){value f=()=>1;print(\"``f``\");}",
+            "void bad(){value f=()=>1;print(f==f);}",
+            "Integer() bad()=>if(true) then (()=>1) else (()=>2);",
+            "Integer bad(Integer n=1)=>n;void unused(){value f=bad;}",
+            "void action(){}void unused(){value f=action;}",
+            "class Box<T>(T x){}void bad(){Box<Integer>(1);}"
+        )) {
+            objects.rejected(bad+" shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        }
+    }
+    @Test void logicalSignaturesRemainDistinctFromErasedCarriers() throws Exception {
+        String source="""
+            interface Named{}class Label() satisfies Named{}interface Box<out T>{}
+            Boolean label(Box<Label> x)=>true;Boolean named(Box<Named> x)=>false;
+            shared void run(){value f=label;value g=named;}
+            """;
+        var result=objects.helper.compile(source);var classes=objects.helper.classes(result);
+        String java=Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertEquals(2,java.lines().filter(l->l.startsWith("private interface $sig")).count());
+        objects.rejected(source.replace("value g=named;","Boolean(Box<Label>) g=named;"),Diagnostic.Origin.UNSUPPORTED);
+    }
+    @Test void everySignatureAndClosureBinaryIsInventoried() throws Exception {
+        String source="Integer inc(Integer n)=>n+1;shared void run(){value f=inc;print(f(2));}";
+        for(var suffix:List.of("", "$$sig0", "$$closure0")) {
+            var dependency=temp.resolve("collision"+objects.helper.sequence++);
+            objects.helper.javac(dependency,CeylonJvmCompiler.MAIN_CLASS+suffix,
+                    "package org.eclipse.ceylon.fenix.generated; public class Program"+suffix+" {}");
+            for(var input:List.of(dependency,objects.helper.jar(dependency))){
+                var out=temp.resolve("out"+objects.helper.sequence++);
+                assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
+                    List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),out,
+                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(input))),
+                    app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");}));
+                assertFalse(Files.exists(out));
+            }
+        }
+    }
+    @Test void closureDependenciesAreIsolatedAndRechecked() throws Exception {
+        var dependency=temp.resolve("hostile");
+        for(String name:List.of("java","org","demo","String","Program$$unused","System","AssertionError"))
+            objects.helper.javac(dependency,"org.eclipse.ceylon.fenix.generated."+name,
+                    "package org.eclipse.ceylon.fenix.generated; public class "+name+" {}");
+        objects.helper.javac(dependency,"demo.Numbers","package demo; public final class Numbers {public static long next(){return 42;}}");
+        String source="import demo {Numbers} shared void run(){value f=()=>Numbers.next();print(f());}";
+        for(var input:List.of(dependency,objects.helper.jar(dependency))) objects.execute(source,"42\n",input);
+        var rejected=objects.helper.compile("import demo {Numbers} void unused(){value f=(){value javaReference=Numbers.next;return 1;};} shared void run(){}",dependency);
+        assertFalse(rejected.successful());assertTrue(rejected.artifacts().isEmpty());
+        assertTrue(rejected.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0));
+        var out=temp.resolve("mutated");
+        assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
+            List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),out,
+                new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),app->{
+                    try{Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
+                    catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+                    return new JavaEmitter().emit(app);
+                },stage->{throw new AssertionError("publication reached");}));
+        assertFalse(Files.exists(out));
+    }
+    @Test void closurePublicationPreservesRacingDestination() throws Exception {
+        var out=temp.resolve("race");
+        assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(
+            List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
+            new JvmCompileOptions(new EntryPoint("","run"),out),new JavaEmitter()::emit,stage->{
+                try{Files.createDirectory(out);Files.writeString(out.resolve("sentinel"),"preserved");}
+                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+            }));
+        assertEquals("preserved",Files.readString(out.resolve("sentinel")));
+        try(var files=Files.list(temp)){assertFalse(files.anyMatch(f->f.getFileName().toString().startsWith(".fenix-staging-")));}
+    }
+    @Test void callableMapsAndInitializerControlScopes() throws Exception {
+        var result=objects.execute("""
+            class C(Integer initial){variable Integer n=initial;
+                if(true){value f=(Integer x){variable Integer total=0;for(i in 1..2){total=total+x;}return total;};print(f(3));}
+                shared Integer() read()=>()=>n;}
+            shared void run(){value c=C(8);print(c.read()());}
+            ""","6\n8\n");
+        var classes=objects.helper.classes(result);
+        var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t2\t"),map);
+        assertTrue(map.contains("test.ceylon\t3\t"),map);
+        assertTrue(map.contains("test.ceylon\t4\t"),map);
+    }
+    @Test void opaqueOwnerAndUnsupportedUntakenClosureRemainBarriers() throws Exception {
+        for(String source:List.of(
+                "class C<T>(T x){Integer n=1;shared Integer() bad()=>()=>n;}",
+                "class C<T>(){shared Integer next(Integer n)=>n;}Integer(Integer) bad<T>(C<T> c)=>c.next;",
+                "void unused(){value f=(){if(false){object bad{}}return 1;};}",
+                "void unused<T>(T x){value f=(){if(false){print(x);}return 1;};}"))
+            objects.rejected(source+" shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
+    }
+    @Test void classfileCallableLimitIsLocatedBeforeEmission() throws Exception {
+        String parameters=java.util.stream.IntStream.range(0,128).mapToObj(i->"Integer n"+i)
+                .collect(java.util.stream.Collectors.joining(","));
+        var result=objects.rejected("void unused(){value f=("+parameters+")=>1;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(result.diagnostics().stream().anyMatch(d->d.message().contains("parameter-slot limit")),result.diagnostics().toString());
+    }
+    @Test void closureInternalFailureRetainsEvidence() throws Exception {
+        var out=temp.resolve("internal");
+        var failure=assertThrows(IllegalStateException.class,()->CeylonJvmCompiler.compile(
+                List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
+                new JvmCompileOptions(new EntryPoint("","run"),out),app->{
+                    var emitted=new JavaEmitter().emit(app);
+                    return new JavaEmitter.Output(emitted.source()+"invalid Java",emitted.sourceMap(),emitted.referencedTypes());
+                },stage->{throw new AssertionError("publication reached");}));
+        assertTrue(failure.getMessage().contains("staging retained"));assertFalse(Files.exists(out));
+        try(var paths=Files.list(temp)){
+            var stage=paths.filter(p->p.getFileName().toString().startsWith(".fenix-staging-")).findFirst().orElseThrow();
+            assertTrue(Files.exists(stage.resolve("INTERNAL-FAILURE.txt")));
+            assertTrue(Files.readString(stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("$closure0"));
+            assertTrue(Files.readString(stage.resolve("source-map.tsv")).contains("test.ceylon"));
+        }
+    }
+}

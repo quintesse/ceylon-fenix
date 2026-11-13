@@ -15,7 +15,7 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class ScalarLowering {
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
-        "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
+        "FunctionType", "FunctionArgument", "FunctionModifier", "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
         "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments", "TypeArgumentList",
@@ -83,6 +83,16 @@ final class ScalarLowering {
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
+    private final List<Callable> signatures = new ArrayList<>();
+    private final List<Closure> closures = new ArrayList<>();
+    private int nextClosure;
+    private static final class Frame {
+        final Set<Declaration> outer = Collections.newSetFromMap(new IdentityHashMap<>());
+        final IdentityHashMap<Declaration, Parameter> captured = new IdentityHashMap<>();
+        final List<Declaration> captureOrder = new ArrayList<>();
+        boolean owner;
+    }
+    private final Deque<Frame> frames = new ArrayDeque<>();
     private Declaration owner;
     private boolean formalOwner;
     private boolean initializerContext;
@@ -121,6 +131,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
+        if (d == unit.getCallableDeclaration()) return callable(t, n);
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter) return Kind.ERASED;
         if (references.containsKey(d)) {
             validateApplication(t, n);
@@ -138,6 +149,114 @@ final class ScalarLowering {
         if (booleanType(t)) return Kind.BOOLEAN;
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
+    }
+    private Logical closed(Type type, Node n) {
+        var t = required(type).resolveAliases();
+        var k = scalar(t, n);
+        if (k == Kind.ERASED || k == Kind.NULLABLE_STRING || k == Kind.NULL || k == Kind.VOID)
+            reject(n, "Callable signatures/captures require closed non-null types");
+        var arguments = new ArrayList<Logical>();
+        if (k instanceof Reference) for (var argument : t.getTypeArgumentList()) arguments.add(closed(argument, n));
+        return new Logical(k, arguments);
+    }
+    private Callable callable(Type t, Node n) {
+        var tuple = required(unit.getCallableTuple(t));
+        var types = unit.getCallableArgumentTypes(t);
+        if (unit.isCallableVariadic(t) || unit.getCallableRequiredParamCount(t) != types.size()
+                || unit.getTupleMaximumLength(tuple) != types.size())
+            reject(n, "Callables require one finite required positional signature");
+        var parameters = types.stream().map(a -> closed(a, n)).toList();
+        var result = closed(unit.getCallableReturnType(t), n);
+        // A private interface instance method has at most 254 JVM argument slots.
+        if (parameters.stream().mapToInt(a -> a.carrier() == Kind.INTEGER ? 2 : 1).sum() > 254)
+            reject(n, "Callable signature exceeds JVM parameter-slot limit");
+        for (var signature : signatures)
+            if (signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
+        var signature = new Callable("$sig" + signatures.size(), result, parameters);
+        signatures.add(signature); return signature;
+    }
+    private Expr localRead(Declaration d, Node n) {
+        for (var frame : frames) if (frame.outer.contains(d)) {
+            if (d instanceof org.eclipse.ceylon.model.typechecker.model.Value v && v.isVariable())
+                reject(n, "Mutable lexical capture is unsupported");
+            closed(((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType(), n);
+            var k = required(bindingKinds.get(d));
+            if (k == Kind.NULLABLE_STRING || k == Kind.NULL) reject(n, "Unchecked nullable capture is unsupported");
+            if (!frame.captured.containsKey(d)) {
+                frame.captured.put(d, new Parameter(k, bind(d))); frame.captureOrder.add(d);
+            }
+        }
+        return make(required(bindingKinds.get(d)), "read", bind(d), List.of(), n);
+    }
+    private Expr lambda(Tree.FunctionArgument n) {
+        if (n.getParameterLists().size() != 1 || n.getTypeParameterList() != null
+                || n.getDeclarationModel().isDeclaredVoid()) reject(n, "Lambda requires one required non-generic non-void list");
+        var signature = (Callable)scalar(n.getTypeModel(), n);
+        String name = "$closure" + nextClosure++;
+        var frame = new Frame(); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
+        var savedResult = functionResult; var savedLoops = new ArrayDeque<>(loops);
+        boolean savedInitializer = initializerContext;
+        functionResult = signature.result().carrier(); loops.clear(); initializerContext = false;
+        try {
+            var parameters = new ArrayList<Parameter>();
+            for (var p : n.getParameterLists().getFirst().getParameters()) {
+                if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "Lambda parameters must be inline typed values");
+                var pm = required(p.getParameterModel());
+                var td = ((Tree.ValueParameterDeclaration)p).getTypedDeclaration();
+                annotations(td, false);
+                if (td.getType() instanceof Tree.ValueModifier || td.getType() instanceof Tree.FunctionModifier
+                        || td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
+                    reject(p, "Lambda parameters require explicit inline types without modifiers");
+                if (pm.isDefaulted() || pm.isSequenced()) reject(p, "Lambda parameters must be required");
+                var k = closed(pm.getType(), p).carrier();
+                bindingKinds.put(pm.getModel(), k); parameters.add(new Parameter(k, bind(pm.getModel())));
+            }
+            List<Statement> body;
+            if (n.getExpression() != null) {
+                var value = expr(n.getExpression()); consume(value, functionResult, n);
+                body = List.of(stmt("return", null, null, value, List.of(), List.of(), n));
+            } else body = block(n.getBlock());
+            var fields = new ArrayList<>(frame.captureOrder.stream().map(frame.captured::get).toList());
+            var values = new ArrayList<Expr>();
+            for (var d : frame.captureOrder) values.add(make(bindingKinds.get(d), "read", bind(d), List.of(), n));
+            if (frame.owner) {
+                fields.add(new Parameter(references.get(owner), "$owner"));
+                values.add(make(references.get(owner), "read", "this", List.of(), n));
+            }
+            if (fields.stream().mapToInt(p -> p.type() == Kind.INTEGER ? 2 : 1).sum() > 254)
+                reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
+            closures.add(new Closure(name, signature, fields,
+                    new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n)));
+            return make(signature, "construct", name, values, n);
+        } finally {
+            frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); initializerContext = savedInitializer;
+        }
+    }
+    private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
+        if (f.isDeclaredVoid() || !f.getTypeParameters().isEmpty() || f.getParameterLists().size() != 1)
+            reject(n, "Function references require non-generic non-void required signatures");
+        for (var p : f.getFirstParameterList().getParameters())
+            if (p.isDefaulted() || p.isSequenced()) reject(n, "Function references require required parameters");
+        if (receiver != null && !f.isShared()) reject(n, "Bound references require shared methods");
+        if (receiver != null) closed(n instanceof Tree.QualifiedMemberExpression m ? m.getPrimary().getTypeModel()
+                : ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
+        var signature = (Callable)scalar(n.getTypeModel(), n);
+        var parameters = new ArrayList<Parameter>(); var args = new ArrayList<Expr>();
+        if (receiver != null) args.add(make(receiver.type(), "read", "$receiver", List.of(), n));
+        for (int i = 0; i < signature.parameters().size(); i++) {
+            var k = signature.parameters().get(i).carrier();
+            parameters.add(new Parameter(k, "$arg" + i)); args.add(make(k, "read", "$arg" + i, List.of(), n));
+        }
+        Kind rawKind = scalar(receiver == null ? f.getType() : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)root(f)).getType(), n);
+        var value = make(rawKind, receiver == null ? "call" : "memberCall", receiver == null ? bind(f) : memberBinding(f), args, n);
+        if (rawKind == Kind.ERASED && signature.result().carrier() instanceof Reference)
+            value = make(signature.result().carrier(), "cast", null, List.of(value), n);
+        consume(value, signature.result().carrier(), n);
+        String name = "$closure" + nextClosure++;
+        closures.add(new Closure(name, signature, receiver == null ? List.of() : List.of(new Parameter(receiver.type(), "$receiver")),
+                new Function("$invoke", signature.result().carrier(), parameters,
+                        List.of(stmt("return", null, null, value, List.of(), List.of(), n)), loc(n)), false, loc(n)));
+        return make(signature, "construct", name, receiver == null ? List.of() : List.of(receiver), n);
     }
     private void validateApplication(Type type, Node n) {
         var t = required(type).resolveAliases();
@@ -261,7 +380,7 @@ final class ScalarLowering {
         if (entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects));
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures));
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
@@ -315,6 +434,8 @@ final class ScalarLowering {
         if (field ? d.isShared() || d.getContainer() != owner
                 : !bindings.containsKey(d) || !bindingKinds.containsKey(d) || members.contains(d))
             reject(n, "Assignment requires a mutable local or private owning-instance field");
+        if (!field) localRead(d, n);
+        else self(n);
         var value = expr(rhs);
         consume(value, required(bindingKinds.get(d)), n);
         return stmt(field ? "store" : "assign", field ? storage.get(d) : bind(d), null, value, List.of(), List.of(), n);
@@ -554,6 +675,7 @@ final class ScalarLowering {
     private Expr expr(Tree.Term t) {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
         if (t instanceof Tree.DefaultOp d) return defaulting(d);
         if (t instanceof Tree.ThenOp then) {
@@ -565,10 +687,11 @@ final class ScalarLowering {
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
         if (t instanceof Tree.This) {
             if (owner == null) reject(t, "this requires an admitted instance");
-            return make(required(references.get(owner)), "read", "this", List.of(), t);
+            return self(t);
         }
         if (t instanceof Tree.QualifiedMemberExpression m && storage.containsKey(m.getDeclaration()) && !m.getDeclaration().isShared()) {
             if (!(m.getPrimary() instanceof Tree.This) || m.getDeclaration().getContainer() != owner) reject(m, "Private storage requires owning this");
+            self(t);
             return make(required(bindingKinds.get(m.getDeclaration())), "field", storage.get(m.getDeclaration()), List.of(), t);
         }
         if (t instanceof Tree.QualifiedMemberExpression m && members.contains(m.getDeclaration())) {
@@ -576,12 +699,14 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
-            if (storage.containsKey(d) && !d.isShared() && d.getContainer() == owner)
-                return make(required(bindingKinds.get(d)), "field", storage.get(d), List.of(), t);
+            if (storage.containsKey(d) && !d.isShared() && d.getContainer() == owner) {
+                self(t); return make(required(bindingKinds.get(d)), "field", storage.get(d), List.of(), t);
+            }
+            if (functions.contains(d) && d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, null, t);
             if (members.contains(d)) return property(d, self(t), t, t.getTypeModel());
             if (language(d, "null")) return make(Kind.NULL, "literal", "null", List.of(), t);
             var kind = bindingKinds.get(d);
-            if (kind != null && bindings.containsKey(d)) return make(kind, "read", bind(d), List.of(), t);
+            if (kind != null && bindings.containsKey(d)) return localRead(d, t);
         }
         Kind k = scalar(t.getTypeModel(), t);
         if (t instanceof Tree.NaturalLiteral n) return integer(n, false);
@@ -625,7 +750,7 @@ final class ScalarLowering {
             nonNull(left, b.getLeftTerm()); nonNull(right, b.getRightTerm());
             if (left.type() != right.type()) reject(t, "Binary operands must have the same scalar type");
             boolean valid = switch (op) {
-                case "==", "!=" -> !(left.type() instanceof Reference) && left.type() != Kind.ERASED;
+                case "==", "!=" -> left.type() == Kind.INTEGER || left.type() == Kind.BOOLEAN || left.type() == Kind.STRING;
                 case "&&", "||" -> left.type() == Kind.BOOLEAN;
                 case "+" -> left.type() == Kind.INTEGER || left.type() == Kind.STRING;
                 default -> left.type() == Kind.INTEGER;
@@ -699,10 +824,22 @@ final class ScalarLowering {
             case STRING -> Kind.NULLABLE_STRING; };
     }
     private void scalarValue(Expr e, Node n) {
-        if (e.type() instanceof Reference || e.type() == Kind.ERASED)
+        if (e.type() instanceof Reference || e.type() instanceof Callable || e.type() == Kind.ERASED)
             reject(n, "Object and opaque generic stringification and identity operations are unsupported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
+        boolean direct = functions.contains(directTarget) || members.contains(directTarget)
+                || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
+        if (!direct) {
+            var callee = expr(c.getPrimary());
+            if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires a closed callable");
+            var signature = (Callable)callee.type(); var args = arguments(c);
+            if (args.size() != signature.parameters().size()) reject(c, "Indirect invocation requires exact arity");
+            for (int i = 0; i < args.size(); i++) consume(args.get(i), signature.parameters().get(i).carrier(), c);
+            var operands = new ArrayList<Expr>(); operands.add(callee); operands.addAll(args);
+            return make(signature.result().carrier(), "indirect", null, operands, c);
+        }
         if (c.getPrimary() instanceof Tree.BaseTypeExpression type && references.containsKey(type.getDeclaration())) {
             if (!(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class klass))
                 reject(c, "Only concrete class construction is executable");
@@ -775,8 +912,7 @@ final class ScalarLowering {
         if (!function.getTypeParameters().isEmpty())
             for (var argument : required(member.getTarget()).getTypeArgumentList()) validateGenericArgument(argument, c);
         var formals = function.getFirstParameterList().getParameters();
-        if (args.size() != formals.size()) throw new IllegalStateException("Invalid source arity after checking");
-        for (int i = 0; i < args.size(); i++) consume(args.get(i), scalar(formals.get(i).getType(), c), c);
+        consumeArguments(args, formals, c);
         Kind result = function.isDeclaredVoid() ? Kind.VOID : scalar(function.getType(), c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         var raw = make(result, "call", bind(d), args, c);
@@ -790,6 +926,8 @@ final class ScalarLowering {
     private String memberBinding(Declaration d) { return bind(root(d)); }
     private Expr self(Node n) {
         if (owner == null) { reject(n, "Unbound instance member"); throw new AssertionError(); }
+        if (!frames.isEmpty()) closed(((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
+        for (var frame : frames) frame.owner = true;
         return make(required(references.get(owner)), "read", "this", List.of(), n);
     }
     private Expr receiver(Tree.QualifiedMemberExpression m) {
@@ -800,7 +938,8 @@ final class ScalarLowering {
         return value;
     }
     private Expr property(Declaration d, Expr receiver, Node n, Type semanticType) {
-        if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Callable member references are unsupported");
+        if (d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, receiver, (Tree.Term)n);
+        if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Unsupported member reference");
         var slot = (org.eclipse.ceylon.model.typechecker.model.Value)root(d);
         var raw = make(scalar(slot.getType(), n), "memberCall", memberBinding(d), List.of(receiver), n);
         return adapt(raw, semanticType, n);
@@ -856,7 +995,7 @@ final class ScalarLowering {
                 for (int i = 0; same && i < ap.size(); i++) {
                     same &= implementationReference.getTypedParameter(ap.get(i)).getType()
                             .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getType());
-                    if (same && scalar(ap.get(i).getType(), n) != scalar(bp.get(i).getType(), n))
+                    if (same && !scalar(ap.get(i).getType(), n).equals(scalar(bp.get(i).getType(), n)))
                         reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
                 }
             } else if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Value a
