@@ -190,3 +190,28 @@ linking or a reusable native/binary ABI. The other 199 bootstrap units retain th
 semantic role. See [spec 017](specs/017-original-not.md), its
 [coverage ledger](specs/017-original-not-coverage.md) and the
 [dated implementation/validation record](docs/history/milestone-17-original-not.md).
+
+## M18 original conjunction/disjunction execution (2026-11-14)
+
+The existing complete `language/src/ceylon/language/and.ceylon` (784 bytes,
+SHA-256 `75a9c1ffeba9627377ac9be196f2046b9c8b21af9c0a5f5993f761bb4fc42fee`)
+and `or.ceylon` (782 bytes, SHA-256
+`42ecb0c301b9fea546d0647e514a4041e542a83631b9028820b7bc326e868ff6`)
+at upstream `060c4faecbcf0f334565832354683b4bb1d31e2c` now have an executable
+role in addition to their semantic-bootstrap role. Both files remain byte-for-byte
+unchanged, including documentation, headers, signatures and line-19 bodies.
+No new source import, native adaptation, dependency or library API change occurs.
+The existing Apache-2.0 license and component notices continue to apply.
+
+Every bootstrap hashes all three predicate inputs before parsing. Invocation-owned
+handles bind each checked unit/method to the fresh package member. Whole-batch
+identity selection emits only used or explicitly named-imported predicates, once
+per declaration. Metadata exceptions belong to each verified method and its
+first-list documented parameters; ASTs remain intact. Ordinary function stages,
+capture, indirect calls and short-circuit lowering execute the original bodies.
+M16's non-null source-reference and exact callback-substitution limits apply to
+both slots. These two additional exercised files/bodies do not establish general
+library linking, unrestricted generic transport or a reusable library ABI.
+See [spec 018](specs/018-original-and-or.md), the
+[coverage ledger](specs/018-original-and-or-coverage.md) and
+[M18 evidence](docs/history/milestone-18-original-and-or.md).

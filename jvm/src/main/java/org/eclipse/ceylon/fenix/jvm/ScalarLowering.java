@@ -76,7 +76,8 @@ final class ScalarLowering {
     }
 
     private final List<Diagnostic> diagnostics;
-    private VerifiedLanguageFunction library;
+    private final Set<CheckedUnit> libraryUnits = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final IdentityHashMap<Tree.Declaration, VerifiedLanguageFunction> metadataOwners = new IdentityHashMap<>();
     private final Set<Tree.Declaration> metadataSites = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
     // Runtime null state is independent of the frontend's nominal String type.
@@ -125,7 +126,7 @@ final class ScalarLowering {
     private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + nextBinding++); }
     private Location loc(Node n) {
         var t = n.getToken();
-        return new Location(current != (library == null ? null : library.unit()) && current.sourceName().equals(VerifiedLanguageFunction.SOURCE)
+        return new Location(!libraryUnits.contains(current) && VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(current.sourceName()))
                 ? "user:" + current.sourceName() : current.sourceName(), t == null ? 0 : t.getLine(),
                 t == null ? 0 : t.getCharPositionInLine() + 1);
     }
@@ -334,10 +335,10 @@ final class ScalarLowering {
         if (verified && (list.getAnonymousAnnotation() == null
                 || list.getAnonymousAnnotation().getStringLiteral() == null
                 || list.getAnonymousAnnotation().getStringTemplate() != null
-                || list.getAnnotations().size() != (n == library.method() ? 3 : 0)))
+                || list.getAnnotations().size() != (n == metadataOwners.get(n).method() ? 3 : 0)))
             reject(list, "Unexpected metadata shape in verified library declaration");
         for (var a : list.getAnnotations()) {
-            if (verified && n == library.method() && a.getPrimary() instanceof Tree.BaseMemberExpression metadata
+            if (verified && n == metadataOwners.get(n).method() && a.getPrimary() instanceof Tree.BaseMemberExpression metadata
                     && (language(metadata.getDeclaration(), "tagged") || language(metadata.getDeclaration(), "since"))
                     && a.getNamedArgumentList() == null && a.getPositionalArgumentList() != null
                     && a.getPositionalArgumentList().getPositionalArguments().size() == 1
@@ -356,8 +357,7 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
         var units = new ArrayList<>(checked.units());
-        var candidate = checked.executableLanguageFunction();
-        if (candidate != null) {
+        for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
             for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
                 @Override public void visit(Tree.BaseMemberExpression n) {
@@ -370,17 +370,20 @@ final class ScalarLowering {
                 }
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
             if (selected[0]) {
-                library = candidate;
-                metadataSites.add(library.method());
-                var p = (Tree.ValueParameterDeclaration)library.method().getParameterLists().getFirst().getParameters().getFirst();
-                metadataSites.add(p.getTypedDeclaration());
+                libraryUnits.add(candidate.unit());
+                var sites = new ArrayList<Tree.Declaration>();
+                sites.add(candidate.method());
+                for (var parameter : candidate.method().getParameterLists().getFirst().getParameters())
+                    sites.add(((Tree.ValueParameterDeclaration)parameter).getTypedDeclaration());
+                metadataSites.addAll(sites);
+                for (var site : sites) metadataOwners.put(site, candidate);
                 Set<Node> docs = Collections.newSetFromMap(new IdentityHashMap<>());
-                for (var site : metadataSites) {
+                for (var site : sites) {
                     var list = required(site.getAnnotationList());
                     docs.add(required(list.getAnonymousAnnotation()));
                 }
-                syntax(library.unit().compilationUnit(), library.unit().sourceName(), docs, diagnostics);
-                units.add(library.unit());
+                syntax(candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
+                units.add(candidate.unit());
             }
         }
         for (var u : units) for (var d : u.compilationUnit().getDeclarations())
@@ -435,7 +438,7 @@ final class ScalarLowering {
                     }
                 }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Import admission failed",e); }));
             for (var d : u.compilationUnit().getDeclarations()) {
-                if (u != (library == null ? null : library.unit()) && u.packageName().equals(entry.packageName())
+                if (!libraryUnits.contains(u) && u.packageName().equals(entry.packageName())
                         && entry.functionName().equals(required(d.getDeclarationModel()).getName())) {
                     var model = d instanceof Tree.AnyMethod m ? m.getDeclarationModel() : null;
                     if (model != null && model.isShared() && model.isDeclaredVoid() && model.getParameterLists().size() == 1

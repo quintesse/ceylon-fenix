@@ -42,6 +42,9 @@ M17 implements the original unchanged `ceylon.language::not` body for M16's
 non-null source-reference arguments. See [usage and the six-line classes/JAR
 example](docs/usage/jvm-execution.md#original-ceylonlanguagenot-on-reference-arguments).
 M17 is closed after independent review within the bounded scope of spec 017.
+The validated M18 candidate adds unchanged original `and`/`or` execution on that reference
+domain; see [usage](docs/usage/jvm-execution.md#original-ceylonlanguageand-and-or-on-reference-arguments).
+Independent review and milestone closure remain pending.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language

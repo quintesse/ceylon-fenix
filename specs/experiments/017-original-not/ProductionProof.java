@@ -67,6 +67,31 @@ public final class ProductionProof {
         require(forgedResult.successful(),forgedResult.diagnostics());
         var map=Files.readString(root.resolve("api-forged/source-map.tsv"));
         require(map.contains("user:"+VerifiedLanguageFunction.SOURCE) && map.contains("\t"+VerifiedLanguageFunction.SOURCE+"\t17\t13"),map);
+        int migratedCount=0;
+        for(var row:Files.readAllLines(root.resolve("migrated-cases.tsv"))) {
+            String[] fields=row.split("\t",2);String id=fields[0];String body=fields[1];
+            for(int layout=0;layout<6;layout++) {
+                String pkg=layout%2==0?"alpha":"zeta";
+                var batch=new ArrayList<>(List.of(new SourceUnit((layout%2==0?"a":"z")+"-bad.ceylon",pkg,body),
+                        new SourceUnit((layout%2==0?"z":"a")+"-entry.ceylon",pkg,"class Good(){}Boolean ok(Good g)=>true;shared void run(){print(not<Good>(ok)(Good()));}")));
+                if(layout>=2)Collections.reverse(batch);
+                if(layout>=4)batch.set(batch.size()-1,new SourceUnit(batch.getLast().sourceName(),pkg,"shared Integer anchor()=>1; "+batch.getLast().source()));
+                var output=root.resolve("migrated-api-"+id+"-"+layout);
+                String selected="org/eclipse/ceylon/fenix/bootstrap/ceylon/language/"+id.split("-")[0]+".ceylon";
+                var result=CeylonJvmCompiler.compile(batch,new JvmCompileOptions(new EntryPoint(pkg,"run"),output),app->{
+                    require(app.functions().stream().filter(f->f.location().source().equals(selected)).count()==1,"selected original factory "+id);
+                    return new JavaEmitter().emit(app);
+                },stage->{});
+                require(result.successful(),id+result.diagnostics());
+                String migratedMap=Files.readString(output.resolve("source-map.tsv"));
+                require(migratedMap.contains("/"+id.split("-")[0]+".ceylon\t19\t"),migratedMap);
+                var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-cp",output.resolve("classes").toString(),result.mainClass()).start();
+                String stdout=new String(process.getInputStream().readAllBytes()).replace("\r\n","\n");
+                require(process.waitFor()==0 && stdout.equals("false\n") && process.getErrorStream().readAllBytes().length==0,id+stdout);
+                System.out.println("MIGRATED "+id+" layout="+layout);migratedCount++;
+            }
+        }
+        Files.writeString(root.resolve("migrated-api-summary.txt"),"PASS "+migratedCount+" migrated API batches\n");
         int count=0;
         for(var row:Files.readAllLines(root.resolve("negative-cases.tsv"))) {
             String[] fields=row.split("\t");String id=fields[0];boolean semantic=fields[1].equals("semantic");

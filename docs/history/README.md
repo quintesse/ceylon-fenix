@@ -132,3 +132,7 @@ checks from the project root with `python build/docs-reorganization/verify.py`;
 that disposable audit uses the preserved pre-move snapshots. No compiler code or
 build configuration changed, and no compiler test suite was rerun for this
 documentation-only change.
+
+[M18: original and/or investigation and implementation](milestone-18-original-and-or.md)
+records the approved scope, production candidate, validation failures/results,
+independent review and user-authorized closure on 2026-11-15 within spec 018.

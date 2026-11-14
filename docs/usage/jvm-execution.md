@@ -561,7 +561,7 @@ linking remain outside M17. No source/native adaptation or runtime library is
 added. This demonstrates one original file/body on the stated domain.
 
 Run the complete production proof with
-`python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME`.
+`python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract`.
 The [coverage ledger](../../specs/017-original-not-coverage.md) maps assertions
 to [spec 017](../../specs/017-original-not.md); the
 [M17 history](../history/milestone-17-original-not.md) records final results and
@@ -581,3 +581,50 @@ The wrapper extends only Java source-launch subprocess deadlines to at least
 180 seconds; ordinary generated application, javac, JAR, jdeps and API process
 deadlines are retained. See M15 history for the actual copied-source validation
 location, hashes and the host I/O failures that required this allowance.
+
+## Original `ceylon.language::and` and `or` on reference arguments
+
+M18's candidate executes the complete unchanged originals on M16's admitted
+non-null source-reference actuals. Both callbacks must agree exactly with the
+substituted signature. The first list evaluates both factories left to right,
+once, and retains independent callback values. Applying the returned stage
+evaluates its argument once and invokes the left callback once. Conjunction
+invokes the right callback only for a true left result; disjunction invokes it
+only for a false left result. Both receive the identical reference. Exceptions
+propagate at the point of failure. Reused/interleaved stages retain their captures.
+
+```powershell
+./gradlew.bat :cli:prepareCompiler --offline --console=plain
+$src18 = 'specs/experiments/018-original-and-or/candidate'
+$out18 = Join-Path 'build' ('m18-app-' + [guid]::NewGuid().ToString('N'))
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $src18 --entry app::run --out $out18 "$src18/app/run.ceylon"
+java -cp "$out18/classes" org.eclipse.ceylon.fenix.generated.Program
+jar --create --file "$out18/app.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$out18/classes" .
+java -jar "$out18/app.jar"
+jdeps --print-module-deps "$out18/app.jar"
+python specs/experiments/018-original-and-or/production.py --jdk $env:JAVA_HOME
+python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract
+```
+
+Both canonical launches match the [26-line oracle](../../specs/experiments/018-original-and-or/candidate.expected.txt),
+including its final newline, with empty stderr and exit zero. The public API
+accepts the same source with `CeylonJvmCompiler.compile` and
+`new JvmCompileOptions(new EntryPoint("app", "run"), output)`. Applications need
+only `java.base`; compiler resources are compile-time inputs.
+
+The three fixed resource pins are verified even when unused. Explicit named
+imports (including aliases) select their own body even without a call. No-use
+emits no library body. Homonyms remain user declarations with ordinary metadata
+admission. User display paths colliding with any pinned origin carry `user:` in
+maps. Each pair body maps its two calls to original line 19, columns 12 and 22.
+A JVM frame covers the generated Java line, so distinguishing callbacks also
+requires the trace markers and bytecode branch. No AST annotation is removed.
+
+Scalar, String, nullable, Java and callable generic actuals, wider callable
+variance, generic function values, Finished/iteration and general library linking
+remain excluded. Public library signatures and original sources remain intact.
+M17 baseline mode retains its historical rejection expectations; use
+`--m18-contract` on this candidate for the approved four-case migration. See the
+[M18 coverage ledger](../../specs/018-original-and-or-coverage.md) and
+[history](../history/milestone-18-original-and-or.md). Closure awaits independent
+review and separate authorization.

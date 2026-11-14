@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-14. **M1–M17 are completed and closed after independent review.
+Updated 2026-11-15. **M1–M18 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -50,24 +50,55 @@ evidence are preserved. Historical pending statements do not override this table
 | M15: required callables/immutable capture | Closed after independent review — bounded scope of [015](specs/015-callable-capture.md) | [Investigation, implementation, review and closure §15.1–15.5](docs/history/milestone-15-callable-capture.md) |
 | M16: reference generic callables/required currying | Closed after independent review within [spec 016](specs/016-generic-callables.md) | [Planning through closure §16.1–16.7](docs/history/milestone-16-generic-callables.md) |
 | M17: first original predicate | Closed after independent review within [spec 017](specs/017-original-not.md) | [Review and closure §§17.4–17.5](docs/history/milestone-17-original-not.md#175-milestone-closure-2026-11-14) |
+| M18: original conjunction/disjunction | Closed after independent review within [spec 018](specs/018-original-and-or.md) | [Review and closure §§18.6–18.7](docs/history/milestone-18-original-and-or.md#187-milestone-closure-2026-11-15) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate and propose M18
+## Next action: investigate and propose M19
 
-Choose the next bounded step toward unchanged original-library execution. Compare
-extending the trusted source slice to original `and`/`or`, broader generic transport,
-and a concrete iterator/Finished prerequisite against actual source dependencies
-and runnable evidence. Do not assume adjacency selects the next milestone.
-Use the library-reuse roadmap and M16/M17 investigations as evidence, not blanket
-approval. Produce a scoped proposal, canonical oracle, exclusions, checkpoints
-and acceptance mapping before seeking implementation approval. The parked String
-proposal and broader runtime/ABI decisions remain unapproved.
+Compare concrete next steps toward unchanged original-library execution, using
+the library reuse roadmap and the M16/M18 dependency investigations. Trace actual
+source dependencies and distinguish new complete original bodies from broader
+transport support or compiler prerequisites. Recommend a bounded milestone with
+a canonical application, explicit exclusions, acceptance/regression mapping and
+runnable checkpoints. No M19 implementation scope is approved yet; the earlier
+String-predicate proposal remains parked.
 
-## Latest completed milestone: M17
+## Latest completed milestone: M18
+
+Independent review found no actionable defects within spec 018. Twelve focused
+JUnit tests, the 39-command canonical smoke, an independent mixed-origin/capture/
+composition probe, and focused M17 migration checks passed freshly. All 593 frozen
+inputs and five staged JARs match the final-gate candidate. See
+[review §18.6](docs/history/milestone-18-original-and-or.md#186-independent-implementation-review-2026-11-14).
+The user authorized closure and commit on 2026-11-15;
+[closure §18.7](docs/history/milestone-18-original-and-or.md#187-milestone-closure-2026-11-15)
+closes M18 within spec 018.
+
+The M18 candidate passed all 17 final gates. The production compiler executes the
+complete unchanged original and/or bodies on M16's admitted non-null source
+references and requires exact substituted agreement for both callbacks.
+
+Clean offline validation passed 305 fresh JUnit tests. M18 acceptance passed 263
+commands and 402 API rejection batches. The public API and source-launch CLI
+outputs matched the exact 26-line oracle from classes and executable JARs.
+Declaration identity, bytecode, source maps and throwing callback traces connect
+the observed behavior to original line 19 in each file.
+
+Mapped M17 passed all 24 API and four CLI migrated successes, four Integer
+replacement families, and 26 unaffected families. Full M16, the M6–M15
+inventory, and both infrastructure gates passed sequentially on the same freeze.
+
+The implementation and review are documented by the
+[coverage ledger](specs/018-original-and-or-coverage.md),
+[review handoff](specs/018-original-and-or-review-handoff.md) and
+[final evidence](docs/history/milestone-18-original-and-or.md#185-final-validation-and-independent-review-handoff-2026-11-14).
+Earlier candidate/handoff pending statements remain historical evidence.
+
+## Previous completed milestone: M17
 
 Independent review found no actionable defects within spec 017. Eight focused
 tests, the 23-command canonical smoke and independent impersonation/composition
@@ -91,7 +122,7 @@ Use the [review handoff](specs/017-original-not-review-handoff.md),
 [dated evidence](docs/history/milestone-17-original-not.md#final-validation-and-independent-review-candidate).
 The planning probes remain historical evidence. M17 exercises one complete
 unchanged original file and body on M16's admitted non-null source references.
-Full-domain transport, and/or, Finished, and reflective metadata remain open.
+Full-domain transport, Finished, and reflective metadata remain open.
 Earlier handoff and pending statements remain historical evidence.
 
 ## Previous completed milestone: M16
@@ -282,7 +313,8 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | --- | --- |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
 | Union/Finished and protocol iteration | Compared in the [M16 investigation](specs/016-generic-callables-investigation.md); actual singleton, generic unions, nullable elements and original Iterable/Empty closure remain unapproved. Finite nominal unions do not establish iterator/library closure |
-| Expansion beyond the first source-library slice | [Spec 017](specs/017-original-not.md) accepts not alone on M16 references. Adding and/or, scalar/null actuals, reflective metadata or a reusable runtime ABI remains open |
+| Trusted source selection beyond M18 | [Spec 018](specs/018-original-and-or.md) accepts three fixed pins and invocation-local selection with application-private emission. General library linking and reflective metadata remain separate decisions |
+| Broader predicate domain | The [M18 comparison](docs/history/milestone-18-original-and-or.md#candidates-and-dependency-costs) leaves non-null text transport, scalar boxing/specialization, nullable reference representation and callable variance open. M18 would require none of these decisions |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |

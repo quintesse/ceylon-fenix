@@ -5,6 +5,7 @@ from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--jdk',required=True,type=Path)
 p.add_argument('--smoke',action='store_true',help='Incomplete checkpoint: canonical CLI/API proof only')
 p.add_argument('--preflight',action='store_true',help='Incomplete checkpoint: canonical and complete API rejection matrix, no external matrices')
+p.add_argument('--m18-contract',action='store_true',help='Approved M18 migration of four reference-valid partial applications')
 a=p.parse_args();root=Path.cwd();fixture=root/'specs/experiments/017-original-not'
 evidence=root/'build/acceptance-original-not'/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]);evidence.mkdir(parents=True)
 print('Evidence:',evidence,flush=True)
@@ -117,9 +118,18 @@ negatives={
 }
 for name,(boundary,source) in list(negatives.items()):
     if 'void unused(){' in source and boundary=='typed':negatives[name+'-untaken']=(boundary,source.replace('void unused(){','void unused(){if(false){',1)+'}')
-if a.smoke:negatives={}
+migrated={}
+if a.m18_contract:
+    for name in ('and','or','and-untaken','or-untaken'):
+        migrated[name]=negatives.pop(name)
+        op=name.split('-')[0]
+        text='Boolean yes(Integer x)=>true;void unused(){'+op+'<Integer>(yes,yes);}'
+        if name.endswith('-untaken'):text=text.replace('void unused(){','void unused(){if(false){')+'}'
+        negatives[name+'-integer']=('typed',text)
+if a.smoke:negatives={};migrated={}
 negroot=evidence/'negatives';negroot.mkdir()
 for name,(_,source) in negatives.items():(negroot/(name+'.ceylon')).write_text(source)
+(evidence/'migrated-cases.tsv').write_text(''.join(name+'\t'+source+'\n' for name,(_,source) in migrated.items()))
 (evidence/'negative-cases.tsv').write_text(''.join(name+'\t'+boundary+'\n' for name,(boundary,_) in negatives.items()))
 classes=evidence/'proof-classes';jars=sorted((dist/'lib').glob('*.jar'))
 tool('javac','--release','25','-proc:none','-cp',os.pathsep.join(map(str,jars)),'-sourcepath',empty,'--module-path',empty,'-d',classes,evidence/'ProductionProof.java')
@@ -176,6 +186,16 @@ for mode in ('doc','body','missing'):
     r=compile_dir(candidate,evidence/('corrupt-out-'+mode),dependencies=[resourcejar],expected=3,lib=str(lib/'*'))
     assert 'BootstrapException' in r.stderr and 'Cannot initialize bundled language' in r.stderr,r
     assert not list(evidence.glob('.fenix-staging-*'))
+for name,(_,source) in migrated.items():
+    folder=evidence/('cli-migrated-'+name);(folder/'app').mkdir(parents=True)
+    (folder/'app/a.ceylon').write_text(source)
+    (folder/'app/z.ceylon').write_text('class Good(){}Boolean ok(Good x)=>true;shared void run(){print(not<Good>(ok)(Good()));}')
+    output=evidence/('cli-migrated-out-'+name);compile_dir(folder,output,reverse=True);execute(output,'false\n')
+    op=name.split('-')[0]
+    smap=(output/'source-map.tsv').read_text();assert '/'+op+'.ceylon\t19\t' in smap
+    generated=(output/'src/org/eclipse/ceylon/fenix/generated/Program.java').read_text().splitlines()
+    anchor=next(row for row in smap.splitlines() if '/'+op+'.ceylon\t19\t12' in row)
+    body=generated[int(anchor.split('\t')[0])-1];assert body.count('$invoke(')==2 and ('&&' if op=='and' else '||') in body
 for name,(_,bad) in negatives.items():
     folder=evidence/('cli-negative-'+name);(folder/'app').mkdir(parents=True)
     (folder/'app/a.ceylon').write_text(bad)
@@ -203,5 +223,5 @@ assert not r.stdout and before=={str(x):hashlib.sha256(x.read_bytes()).hexdigest
 for path,digest in hashes.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest
 assert not (home/'.ceylon').exists() and not list(evidence.glob('.fenix-staging-*'))
 (evidence/'case-input-sha256.json').write_text(json.dumps({str(x):hashlib.sha256(x.read_bytes()).hexdigest() for x in evidence.rglob('*') if x.is_file() and x.suffix in ('.ceylon','.java','.jar','.class','.tsv')},indent=2))
-summary=dict(result='PASS',commands=len(records),seconds=time.monotonic()-started,negative_families=len(negatives),api_batches=6*len(negatives),original_files=1,original_bodies=1,source=origin,sha256=pin,domain='M16 non-null source references',adaptations=0)
+summary=dict(m18_contract=a.m18_contract,migrated_api_batches=6*len(migrated),migrated_cli_batches=len(migrated),result='PASS',commands=len(records),seconds=time.monotonic()-started,negative_families=len(negatives),api_batches=6*len(negatives),original_files=1,original_bodies=1,source=origin,sha256=pin,domain='M16 non-null source references',adaptations=0)
 (evidence/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary),flush=True)

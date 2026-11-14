@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, VerifiedLanguageFunction executable) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -62,7 +62,7 @@ final class LanguageBootstrap {
                 }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
-            return new Model(module, List.copyOf(units), diagnostics.sorted(), VerifiedLanguageFunction.not(units, module));
+            return new Model(module, List.copyOf(units), diagnostics.sorted(), VerifiedLanguageFunction.DESCRIPTORS.stream().map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList());
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -72,9 +72,9 @@ final class LanguageBootstrap {
              var input = resources.open(ROOT + name)) {
             if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
             byte[] bytes = input.readAllBytes();
-            if ((ROOT + name).equals(VerifiedLanguageFunction.SOURCE)) {
+            for (var descriptor : VerifiedLanguageFunction.DESCRIPTORS) if ((ROOT + name).equals(descriptor.source())) {
                 String digest = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
-                if (bytes.length != 716 || !digest.equals(VerifiedLanguageFunction.SHA256))
+                if (bytes.length != descriptor.bytes() || !digest.equals(descriptor.sha256()))
                     throw new IOException("Pinned bootstrap resource mismatch: " + ROOT + name);
             }
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
