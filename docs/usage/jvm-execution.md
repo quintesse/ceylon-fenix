@@ -510,10 +510,62 @@ functional parameters, bounds, reification, tuple values and new control forms
 remain excluded. Opaque T cannot be printed, compared or tested, even inside unused
 or untaken closures. Whole-batch failure precedes emission/publication.
 
-No library source/native files, trusted bootstrap bodies, runtime bundle or policy
+For M16, no library source/native files, trusted bootstrap bodies, runtime bundle or policy
 are added. Newly demonstrated complete unchanged original-library execution
 closures: **zero**. Synthetic flip/both are not original not/and/or; String
 predicates remain parked.
+
+## Original `ceylon.language::not` on reference arguments
+
+M17 executes the complete unchanged original `not.ceylon` implementation for
+M16's non-null source-reference actuals. Implicit calls, explicit imports/aliases
+and admitted inferred actuals resolve to the checked declaration. The first list
+evaluates/captures its predicate once; each retained-stage application passes
+the identical reference once and returns the negated Boolean, propagating a
+callback failure. Independent stages keep independent captures.
+
+After staging the compiler, choose a fresh output path:
+
+```powershell
+$fixture = 'specs/experiments/017-original-not/candidate'
+$out17 = 'build/not-app'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $fixture --entry app::run --out $out17 "$fixture/app/run.ceylon"
+java -cp "$out17/classes" org.eclipse.ceylon.fenix.generated.Program
+jar --create --file "$out17/app.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$out17/classes" .
+java -jar "$out17/app.jar"
+jdeps --print-module-deps "$out17/app.jar"
+```
+
+Both launches print `select`, `ready`, `first`, `false`, `second`, `true`, each on
+its own line, with a final newline. The application needs only `java.base`.
+The same explicit source batch works through `CeylonJvmCompiler.compile` with
+`new JvmCompileOptions(new EntryPoint("app", "run"), output)`.
+
+The compiler verifies the raw parser input against the pinned original hash and
+carries its checked declaration identity. The original AST's annotations remain
+intact; only descriptive metadata at the verified sites is omitted from private
+application output. No library-body substitution or name intrinsic is used.
+`source-map.tsv` links generated callback/negation code to the original resource
+at line 17, column 13. Runtime stack frames name generated Java; use that map to
+recover the original location. A user source with the identical display path is
+recorded as `user:<path>` so it cannot be confused with compiler provenance.
+
+A user-defined `not` executes its own body and keeps ordinary annotation rules.
+Compiler-resource corruption is an internal/bootstrap failure (CLI 3); reserved
+`ceylon.language` input packages are invalid input (CLI 2). Unsupported but valid
+source instantiations fail ordinary admission (CLI 1): Integer, Boolean, String,
+nullable arguments, projected callable conversions and generic function values
+remain outside this execution boundary. The original public library signature
+is unchanged. `and`, `or`, Finished, full library execution and reusable binary
+linking remain outside M17. No source/native adaptation or runtime library is
+added. This demonstrates one original file/body on the stated domain.
+
+Run the complete production proof with
+`python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME`.
+The [coverage ledger](../../specs/017-original-not-coverage.md) maps assertions
+to [spec 017](../../specs/017-original-not.md); the
+[M17 history](../history/milestone-17-original-not.md) records final results and
+review status. Planning probes remain historical evidence.
 
 
 For slow validation hosts, source-launch I/O waits have an optional bounded override;

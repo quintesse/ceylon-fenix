@@ -156,3 +156,37 @@ Nested visitors in `DeclarationVisitor`, `SpecificationVisitor` (including `Cont
 ## Milestone 3 backend provenance (2026-10-29)
 
 No additional legacy Java/Ceylon implementation files or algorithms were copied or adapted for the JVM milestone. The jvm subproject is new project-owned integration/lowering/emission code, guided by the semantic rules and exact reference paths/revision recorded in spec 003 and its investigation. It consumes the existing real parser, analyzer, model and 200-source bootstrap unchanged. It imports no boxed language runtime, loader, metadata or forked javac implementation. Generated applications reference only JDK classes; the compiler distribution adds the project-owned JVM JAR to its previous four-JAR inventory.
+
+## M17 original predicate execution (2026-11-14)
+
+The existing bootstrap resource
+`org/eclipse/ceylon/fenix/bootstrap/ceylon/language/not.ceylon` now also supplies
+an executable implementation. Original path:
+`language/src/ceylon/language/not.ceylon`, revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`3cc59e0735b51f3edf80a1f92acc5fa5a2669182`; **716 unchanged bytes**, SHA-256
+`b6330e80fa5f72f9921baa7f14e00b6ba5cf65456e1a40b28d50e53801efd584`.
+Its Apache-2.0 header, Red Hat et al. attribution, documentation, signature,
+parameter modifiers and original expression are retained. No original source or
+native implementation is copied anew or adapted for M17. The root Apache-2.0
+LICENSE matches the pinned upstream language/LICENSE; compiler JARs retain the
+component licenses and applicable ANTLR notice in `META-INF/licenses/`.
+
+The loader hashes the same byte array decoded for parsing. After the full fresh
+200-unit semantic bootstrap, the checker retains an invocation-owned handle to
+this checked unit/method/model separately from user units. Resolved uses/imports
+select the declaration by object identity. Ordinary typed lowering traverses its
+original annotated AST, including the specifier `!p(val)` on line 17. Only the
+verified method's doc/tagged/since/shared metadata and first parameter's doc
+receive scoped admission; descriptive runtime metadata is omitted from the
+application-private implementation. Source bytes and frontend annotation
+analysis are unchanged. User origins cannot acquire this capability by package,
+display path, bytes, spelling or dependency resource.
+
+Execution is bounded to M16's non-null source-reference actuals and exact callback
+agreement. One complete original file and one body execute; this does not establish
+full-domain generic transport, runtime metadata, and/or, Finished, general library
+linking or a reusable native/binary ABI. The other 199 bootstrap units retain their
+semantic role. See [spec 017](specs/017-original-not.md), its
+[coverage ledger](specs/017-original-not-coverage.md) and the
+[dated implementation/validation record](docs/history/milestone-17-original-not.md).

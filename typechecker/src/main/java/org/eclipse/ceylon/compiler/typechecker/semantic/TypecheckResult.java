@@ -6,11 +6,30 @@ import org.eclipse.ceylon.fenix.interop.JavaBindings;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 
 /** Lists are snapshots; contained ASTs/models remain mutable and invocation-owned. */
-public record TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
+public final class TypecheckResult {
+    private final List<CheckedUnit> units;
+    private final List<Diagnostic> diagnostics;
+    private final boolean analysisCompleted;
+    private final JavaBindings javaBindings;
+    private final VerifiedLanguageFunction executable;
+    public List<CheckedUnit> units() { return units; }
+    public List<Diagnostic> diagnostics() { return diagnostics; }
+    public boolean analysisCompleted() { return analysisCompleted; }
+    public JavaBindings javaBindings() { return javaBindings; }
+    /** Compiler-owned origin; public constructors never attach trusted library ASTs. */
+    public VerifiedLanguageFunction executableLanguageFunction() { return executable; }
+    public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
+        this(units, diagnostics, analysisCompleted, javaBindings, null);
+    }
+    TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted,
+            JavaBindings javaBindings, VerifiedLanguageFunction executable) {
+        this.units = List.copyOf(units); this.diagnostics = List.copyOf(diagnostics);
+        this.analysisCompleted = analysisCompleted; this.javaBindings = Objects.requireNonNull(javaBindings);
+        this.executable = executable;
+    }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted) {
         this(units, diagnostics, analysisCompleted, JavaBindings.empty());
     }
-    public TypecheckResult { Objects.requireNonNull(javaBindings); units = List.copyOf(units); diagnostics = List.copyOf(diagnostics); }
     public boolean successful() {
         return analysisCompleted && diagnostics.stream().noneMatch(d -> d.severity() == Diagnostic.Severity.ERROR);
     }

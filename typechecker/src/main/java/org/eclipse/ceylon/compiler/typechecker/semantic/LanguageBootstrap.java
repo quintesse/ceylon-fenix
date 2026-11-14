@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, VerifiedLanguageFunction executable) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -62,7 +62,7 @@ final class LanguageBootstrap {
                 }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
-            return new Model(module, List.copyOf(units), diagnostics.sorted());
+            return new Model(module, List.copyOf(units), diagnostics.sorted(), VerifiedLanguageFunction.not(units, module));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -71,8 +71,14 @@ final class LanguageBootstrap {
         try (var phase = CompilerPhase.start("bootstrap.resource");
              var input = resources.open(ROOT + name)) {
             if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
-            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input.readAllBytes())).toString();
-        } catch (IOException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
+            byte[] bytes = input.readAllBytes();
+            if ((ROOT + name).equals(VerifiedLanguageFunction.SOURCE)) {
+                String digest = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+                if (bytes.length != 716 || !digest.equals(VerifiedLanguageFunction.SHA256))
+                    throw new IOException("Pinned bootstrap resource mismatch: " + ROOT + name);
+            }
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (IOException | java.security.NoSuchAlgorithmException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
     }
 
     static Package newPackage(Module module, String name) {

@@ -103,6 +103,15 @@ records two findings on callable agreement and negative test entry selection.
 [Independent re-review §16.6](milestone-16-generic-callables.md#166-independent-re-review-of-both-fixes-2026-11-14)
 verified both fixes. The user authorized [milestone closure §16.7](milestone-16-generic-callables.md#167-milestone-closure-2026-11-14).
 
+[M17: first original predicate](milestone-17-original-not.md) records the
+2026-11-14 investigation at closed M16, including the public compiler rejection,
+execution of checked predicate expressions under an experimental handoff and
+the alternatives to a one-file reference-domain milestone. [Spec 017](../../specs/017-original-not.md)
+was accepted for implementation on 2026-11-14. Section 17.2 records authorization
+and links the implementor handoff. Implementation and validation are in §17.3;
+independent review found no actionable defects in §17.4. The user authorized
+closure and commit on 2026-11-14; §17.5 closes M17 within spec 017.
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

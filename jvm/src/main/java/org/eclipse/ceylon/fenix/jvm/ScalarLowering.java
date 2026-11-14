@@ -40,7 +40,12 @@ final class ScalarLowering {
             diagnostics.addAll(parsed.diagnostics());
             // Collect diagnostics for every source, but never traverse broken trees.
             if (!parsed.successful()) continue;
-            parsed.compilationUnit().visit(new Visitor() {
+            syntax(parsed.compilationUnit(), source.sourceName(), Set.of(), diagnostics);
+        }
+        return diagnostics;
+    }
+    private static void syntax(Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
+            tree.visit(new Visitor() {
                 private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
                 @Override public void visit(Tree.ForStatement n) {
                     var clause = n.getForClause();
@@ -49,7 +54,7 @@ final class ScalarLowering {
                     var input = specifier == null ? null : ungroup(specifier.getExpression());
                     if (n.getElseClause() != null || !(iterator instanceof Tree.ValueIterator)
                             || !(input instanceof Tree.RangeOp)) {
-                        diagnostics.add(diagnostic(source.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
                                 "Only direct integer-literal range loops with one value iterator and no loop-else are executable"));
                         return;
                     }
@@ -57,22 +62,22 @@ final class ScalarLowering {
                     try { super.visit(n); } finally { directRanges.remove(input); }
                 }
                 @Override public void visitAny(Node n) {
-                    if (!SYNTAX.contains(n.getClass().getSimpleName())
+                    if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
                             || n instanceof Tree.RangeOp && !directRanges.contains(n)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1) {
-                        diagnostics.add(diagnostic(source.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
                                 "Unsupported JVM scalar syntax: " + n.getNodeType()));
                         return;
                     }
                     super.visitAny(n);
                 }
             }.setExceptionHandler((e, n) -> { throw new IllegalStateException("Syntax admission failed", e); }));
-        }
-        return diagnostics;
     }
 
     private final List<Diagnostic> diagnostics;
+    private VerifiedLanguageFunction library;
+    private final Set<Tree.Declaration> metadataSites = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
     // Runtime null state is independent of the frontend's nominal String type.
     private final IdentityHashMap<Declaration, Kind> bindingKinds = new IdentityHashMap<>();
@@ -120,7 +125,8 @@ final class ScalarLowering {
     private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + nextBinding++); }
     private Location loc(Node n) {
         var t = n.getToken();
-        return new Location(current.sourceName(), t == null ? 0 : t.getLine(),
+        return new Location(current != (library == null ? null : library.unit()) && current.sourceName().equals(VerifiedLanguageFunction.SOURCE)
+                ? "user:" + current.sourceName() : current.sourceName(), t == null ? 0 : t.getLine(),
                 t == null ? 0 : t.getCharPositionInLine() + 1);
     }
     static Diagnostic diagnostic(String source, Node n, Diagnostic.Origin origin, String text) {
@@ -323,8 +329,22 @@ final class ScalarLowering {
     private void annotations(Tree.Declaration n, Set<String> allowed) {
         var list = n.getAnnotationList();
         if (list == null) return;
-        if (list.getAnonymousAnnotation() != null) reject(list, "Documentation annotations are outside JVM scalar scope");
+        boolean verified = metadataSites.contains(n);
+        if (list.getAnonymousAnnotation() != null && !verified) reject(list, "Documentation annotations are outside JVM scalar scope");
+        if (verified && (list.getAnonymousAnnotation() == null
+                || list.getAnonymousAnnotation().getStringLiteral() == null
+                || list.getAnonymousAnnotation().getStringTemplate() != null
+                || list.getAnnotations().size() != (n == library.method() ? 3 : 0)))
+            reject(list, "Unexpected metadata shape in verified library declaration");
         for (var a : list.getAnnotations()) {
+            if (verified && n == library.method() && a.getPrimary() instanceof Tree.BaseMemberExpression metadata
+                    && (language(metadata.getDeclaration(), "tagged") || language(metadata.getDeclaration(), "since"))
+                    && a.getNamedArgumentList() == null && a.getPositionalArgumentList() != null
+                    && a.getPositionalArgumentList().getPositionalArguments().size() == 1
+                    && a.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument arg
+                    && arg.getExpression().getTerm() instanceof Tree.StringLiteral literal
+                    && literal.getToken().getText().equals(language(metadata.getDeclaration(), "tagged")
+                            ? "\"Functions\"" : "\"1.1.0\"")) continue;
             if (!(a.getPrimary() instanceof Tree.BaseMemberExpression m)
                     || !allowed.stream().anyMatch(name -> language(m.getDeclaration(), name))
                     || a.getPositionalArgumentList() == null
@@ -335,13 +355,41 @@ final class ScalarLowering {
     }
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
-        for (var u : checked.units()) for (var d : u.compilationUnit().getDeclarations())
+        var units = new ArrayList<>(checked.units());
+        var candidate = checked.executableLanguageFunction();
+        if (candidate != null) {
+            boolean[] selected = {false};
+            for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.BaseMemberExpression n) {
+                    if (n.getDeclaration() == candidate.declaration()) selected[0] = true;
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.ImportMemberOrType n) {
+                    if (n.getDeclarationModel() == candidate.declaration()) selected[0] = true;
+                    super.visit(n);
+                }
+            }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
+            if (selected[0]) {
+                library = candidate;
+                metadataSites.add(library.method());
+                var p = (Tree.ValueParameterDeclaration)library.method().getParameterLists().getFirst().getParameters().getFirst();
+                metadataSites.add(p.getTypedDeclaration());
+                Set<Node> docs = Collections.newSetFromMap(new IdentityHashMap<>());
+                for (var site : metadataSites) {
+                    var list = required(site.getAnnotationList());
+                    docs.add(required(list.getAnonymousAnnotation()));
+                }
+                syntax(library.unit().compilationUnit(), library.unit().sourceName(), docs, diagnostics);
+                units.add(library.unit());
+            }
+        }
+        for (var u : units) for (var d : u.compilationUnit().getDeclarations())
             if (d instanceof Tree.AnyMethod m) {
                 var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
                 for (int i = 0; i < model.getTypeParameters().size(); i++)
                     variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
             }
-        for (var u : checked.units()) for (var d : u.compilationUnit().getDeclarations()) {
+        for (var u : units) for (var d : u.compilationUnit().getDeclarations()) {
             if (d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition) {
                 var model = required(d.getDeclarationModel());
                 var ref = new Reference("$t" + references.size());
@@ -367,7 +415,7 @@ final class ScalarLowering {
         String entryBinding = null;
         var objects = new ArrayList<ObjectType>();
         var lowered = new ArrayList<Function>();
-        for (var u : checked.units()) {
+        for (var u : units) {
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -387,7 +435,7 @@ final class ScalarLowering {
                     }
                 }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Import admission failed",e); }));
             for (var d : u.compilationUnit().getDeclarations()) {
-                if (u.packageName().equals(entry.packageName())
+                if (u != (library == null ? null : library.unit()) && u.packageName().equals(entry.packageName())
                         && entry.functionName().equals(required(d.getDeclarationModel()).getName())) {
                     var model = d instanceof Tree.AnyMethod m ? m.getDeclarationModel() : null;
                     if (model != null && model.isShared() && model.isDeclaredVoid() && model.getParameterLists().size() == 1

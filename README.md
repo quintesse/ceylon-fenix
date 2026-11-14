@@ -38,6 +38,11 @@ M16 adds reference-only generic callbacks, immutable generic capture and require
 curried top-level functions. See [usage and canonical class/JAR commands](docs/usage/jvm-execution.md#reference-generic-callbacks-and-required-currying).
 M16 is closed after independent review. Its execution fixtures are synthetic.
 
+M17 implements the original unchanged `ceylon.language::not` body for M16's
+non-null source-reference arguments. See [usage and the six-line classes/JAR
+example](docs/usage/jvm-execution.md#original-ceylonlanguagenot-on-reference-arguments).
+M17 is closed after independent review within the bounded scope of spec 017.
+
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language
 library runtime, general Java loading and full language execution are not yet

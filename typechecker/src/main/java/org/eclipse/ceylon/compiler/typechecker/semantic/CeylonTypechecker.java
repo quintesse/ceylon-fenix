@@ -103,7 +103,7 @@ public final class CeylonTypechecker {
             if (interop != null && !diagnostics.hasErrors()) {
                 interop.validateResolved(units, javaBindings); all.addAll(interop.diagnostics());
             }
-            return new TypecheckResult(units, sorted(all), true, javaBindings);
+            return new TypecheckResult(units, sorted(all), true, javaBindings, language.executable());
             }
         } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
     }
