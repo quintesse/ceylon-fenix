@@ -17,24 +17,36 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Exact production.py M11 negative variants, with fresh invocation-owned models and outputs. */
 @Tag("m11-acceptance")
-class M11AcceptanceTest {
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class M11AcceptanceTest {
+    abstract int shardIndex();
+    long cpuStart;
+    static long cpu() { return ((com.sun.management.OperatingSystemMXBean)java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime(); }
     // Match the external runner's workspace volume rather than the OS temp volume.
     static final class WorkspaceTemp implements org.junit.jupiter.api.io.TempDirFactory {
         @Override public Path createTempDirectory(org.junit.jupiter.api.extension.AnnotatedElementContext element,
                 org.junit.jupiter.api.extension.ExtensionContext context) throws IOException {
-            return Files.createTempDirectory(Files.createDirectories(Path.of("build/tmp/m11-acceptance")), "case-").toAbsolutePath();
+            return Files.createTempDirectory(Files.createDirectories(Path.of("build/tmp/m11-acceptance", context.getRequiredTestClass().getSimpleName())), "case-").toAbsolutePath();
         }
     }
     @TempDir(factory = WorkspaceTemp.class) Path temp;
-    @BeforeAll static void environment() {
+    @BeforeAll void environment() {
+        cpuStart = cpu();
         System.out.println("M11 java.home=" + System.getProperty("java.home")
                 + " java.version=" + System.getProperty("java.version"));
+    }
+    @AfterAll void resources() {
+        long peakHeap = java.lang.management.ManagementFactory.getMemoryPoolMXBeans().stream()
+                .filter(p -> p.getType() == java.lang.management.MemoryType.HEAP)
+                .mapToLong(p -> p.getPeakUsage().getUsed()).sum();
+        System.out.printf(Locale.ROOT, "M11 worker pid=%d shard=%d cpu_ms=%.3f peak_heap_pool_bytes=%d%n",
+                ProcessHandle.current().pid(), shardIndex(), (cpu()-cpuStart)/1e6, peakHeap);
     }
     record Case(String id, String family, List<String> sources, boolean reverse) {
         @Override public String toString() { return id; }
     }
 
-    static Stream<Case> cases() throws IOException {
+    Stream<Case> cases() throws IOException {
         String fixtures;
         try (var input = Objects.requireNonNull(M11AcceptanceTest.class.getResourceAsStream("/m11-negative-cases.txt"))) {
             fixtures = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
@@ -65,7 +77,11 @@ class M11AcceptanceTest {
         assertEquals(280, result.size(), "complete historical matrix");
         assertEquals(280, result.stream().map(Case::id).distinct().count(), "unique stable case IDs");
         Pattern selection = Pattern.compile(System.getProperty("fenix.m11.case", ".*"));
-        var selected = result.stream().filter(c -> selection.matcher(c.id()).find()).toList();
+        int shards = Integer.getInteger("fenix.m11.workers", 1);
+        assertTrue(shards == 1 || shards == 2, "one or two process workers only");
+        var selected = java.util.stream.IntStream.range(0, result.size())
+                .filter(i -> i % shards == shardIndex()).mapToObj(result::get)
+                .filter(c -> selection.matcher(c.id()).find()).toList();
         assertFalse(selected.isEmpty(), "case selector matched no cases");
         return selected.stream();
     }

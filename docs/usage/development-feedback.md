@@ -43,6 +43,35 @@ the complete in-process matrix, then runs the retained external contracts:
 python specs/experiments/011-interface-chains/acceptance.py --jdk C:/Users/tako/.jbang/cache/jdks/25.0.4.1+1-temurin-jbang
 ```
 
+The default remains one process worker. Add `--workers 2` for two isolated
+process shards under a single Gradle `--max-workers=2` budget. No other whole
+suite runs concurrently. Each shard executes alternating canonical case IDs;
+the coordinator requires exact per-shard assignment, the disjoint complete
+280-case union and distinct worker PIDs. XML/HTML paths include the worker count,
+and aggregate evidence copies each shard's XML to its unique run directory.
+Case outputs also use class-specific fresh workspace directories. No same-JVM
+test concurrency or shared mutable compiler state is introduced.
+The measured full matrix improved 10m34s→7m59s with two workers, at +22.9%
+worker CPU and ~1.75x heap-pool metric; these single-host results do not imply a
+universal speedup. Default one conserves resources; two is explicit opt-in.
+
+Focused worker experiments use `--matrix-only`, which is explicitly incomplete
+acceptance. `--case` is a Java regex passed in a UTF-8 file, so Windows batch
+metacharacters are not interpreted by a shell:
+
+```powershell
+python specs/experiments/011-interface-chains/acceptance.py --jdk $env:JAVA_HOME --workers 2 --matrix-only --case '^(block-getter/v3|semantic-wrong-type/v0)/order[01]$'
+python -B specs/experiments/011-interface-chains/acceptance_test.py
+```
+
+Focused evidence checks known unique IDs and correct shard placement; Java owns
+regex filtering. It never claims the full matrix ran. A zero-match selection
+fails. With two workers the selection must include cases in both shards; use
+one worker to select a single case. Direct Gradle `-PfenixM11Case` is suitable
+for simple regexes; use `-PfenixM11CaseFile=<UTF-8-file>` for metacharacters on
+Windows. File contents are read into the test system property during Gradle
+configuration and therefore participate in task input tracking.
+
 Evidence goes to `build/feedback-m11/` and `build/acceptance-interface-chains/`.
 The [coverage ledger](../../specs/011-interface-chains-coverage.md) defines this
 replacement. `production.py --retained-only` alone is incomplete; its default

@@ -1,6 +1,7 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import java.util.*;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 import java.io.*;
 import org.eclipse.ceylon.fenix.interop.*;
 import org.antlr.runtime.*;
@@ -48,6 +49,7 @@ public final class CeylonTypechecker {
         try {
             var diagnostics = new SemanticDiagnostics();
             var units = new ArrayList<CheckedUnit>();
+            try (var phase = CompilerPhase.start("user.parse")) {
             for (var source : inputs) {
                 var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
                 var unit = new CheckedUnit(source.sourceName(), source.packageName(), parsed.compilationUnit());
@@ -55,13 +57,16 @@ public final class CeylonTypechecker {
                 diagnostics.parsed(unit, parsed.diagnostics());
                 if (unit.compilationUnit() != null) preflight(unit, diagnostics);
             }
+            }
             if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
             var interop = dependencies == null ? null : new JavaInterop(dependencies, units);
             if (interop != null && !interop.diagnostics().isEmpty()) {
                 var all = new ArrayList<>(diagnostics.sorted()); all.addAll(interop.diagnostics());
                 return new TypecheckResult(units, sorted(all), false);
             }
-            var language = bootstrap.get();
+            LanguageBootstrap.Model language;
+            try (var phase = CompilerPhase.start("bootstrap.total")) { language = bootstrap.get(); }
+            try (var phase = CompilerPhase.start("user.analysis")) {
             var module = new Module();
             module.setName(List.of("default"));
             module.setVersion("unversioned");
@@ -99,6 +104,7 @@ public final class CeylonTypechecker {
                 interop.validateResolved(units, javaBindings); all.addAll(interop.diagnostics());
             }
             return new TypecheckResult(units, sorted(all), true, javaBindings);
+            }
         } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
     }
 

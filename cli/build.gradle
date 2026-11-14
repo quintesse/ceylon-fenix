@@ -32,7 +32,18 @@ tasks.register('m11Acceptance', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform { includeTags 'm11-acceptance' }
-    maxParallelForks = 1
-    if (providers.gradleProperty('fenixM11Case').isPresent())
+    def workers = providers.gradleProperty('fenixM11Workers').map { it as int }.getOrElse(1)
+    if (!(workers in [1, 2])) throw new GradleException('fenixM11Workers must be 1 or 2')
+    maxParallelForks = workers
+    systemProperty 'fenix.m11.workers', workers
+    if (workers == 1) include '**/M11AcceptanceSingleTest.class'
+    else include '**/M11AcceptanceShard?Test.class'
+    reports.junitXml.outputLocation = layout.buildDirectory.dir("test-results/m11Acceptance-workers${workers}")
+    reports.html.outputLocation = layout.buildDirectory.dir("reports/tests/m11Acceptance-workers${workers}")
+    if (providers.gradleProperty('fenixM11CaseFile').isPresent()) {
+        if (providers.gradleProperty('fenixM11Case').isPresent())
+            throw new GradleException('Supply fenixM11Case or fenixM11CaseFile, not both')
+        systemProperty 'fenix.m11.case', file(providers.gradleProperty('fenixM11CaseFile').get()).getText('UTF-8')
+    } else if (providers.gradleProperty('fenixM11Case').isPresent())
         systemProperty 'fenix.m11.case', providers.gradleProperty('fenixM11Case').get()
 }

@@ -275,3 +275,295 @@ caches prevent a universal speedup claim. The revised production-build versus
 test-task-only clean trigger is explicit and consistent; non-migrated milestone
 gates remain active. No broad rerun, production/test edit or commit was made.
 No OS-enforced filesystem/network denial or bootstrap-cost attribution is claimed.
+
+## 2026-11-13: profiling-led feedback round
+
+User approved a second bounded performance round on committed `a3c3101`, with
+Sol Medium implementation followed by Astra Medium review. Initial tree was
+clean. Scope: phase/JFR measurements before choosing an optimization, isolated
+one/two-process M11 comparisons, meaningful guards and one appropriate final
+ordinary/acceptance gate. No compiler/library semantics, legacy infrastructure,
+source-body/API adaptation or bootstrap model-sharing/cache change was approved
+or implemented. The final changes remain uncommitted for review.
+
+### Causal measurements and choice
+
+Added opt-in `org.eclipse.ceylon.fenix.CompilerPhase` JFR events. Scopes measure
+resource read/UTF-8, bootstrap parsing/analysis/total, user parsing/analysis,
+syntax admission, frontend total, lowering, emission, stage-file writes, javac
+and publication. Disabled by default, no event stack traces, no models/timing
+sink/global mutable compiler state. JFR is a standard JDK25 compiler-tool module;
+generated application dependency checks remain java.base-only. Events close on
+failures too, so an event duration alone does not assert success.
+
+Reproducible initial measurement:
+
+```powershell
+./gradlew.bat :cli:prepareCompiler --offline --console=plain
+python specs/experiments/development-feedback/phases.py --jdk $env:JAVA_HOME
+```
+
+Evidence: `build/feedback-phases/run-6a123416/`. Two fresh JVMs per syntax,
+semantic and success fixture, four calls each, first cold compiler state and
+three warm. These initial events preceded the final user-parse/stage-file scopes;
+the later final-code profiles below supersede their phase detail. Semantic
+bootstrap analysis took 6.04–6.48 seconds over four calls, while resource reads
+took only 94–101 ms and parsing 318–334 ms. A short built-in profile JFR had
+554 execution samples; tree/model traversal dominated top frames, with
+SpecificationVisitor somewhere in 30 sampled stacks. This does not establish
+a single hot visitor worth changing. JFR and exported samples are retained in
+that evidence directory.
+
+Decision: **do not add immutable resource caching for approximately 1% share**,
+and do not skip semantic phases or share mutable bootstrap AST/models. Those
+changes would not be a proven bounded improvement. Keep the reproducible
+disabled-by-default phase instrumentation and improve harness concurrency only.
+
+Final-code repeated profile/overhead comparison:
+
+```powershell
+python specs/experiments/development-feedback/phases.py --jdk $env:JAVA_HOME --events compare
+python specs/experiments/development-feedback/phases.py --jdk $env:JAVA_HOME --events none --lib build/acceptance-interface-chains/20261113-201749-46d31625/distribution/lib
+```
+
+Evidence: `build/feedback-phases/run-ae8bbdd8/` (alternating no-recording,
+enabled, enabled, no-recording) and `run-e8fe8cc6/` (saved uninstrumented
+compiler, no recording). Each setting has two fresh JVMs per mode, one cold
+plus three warm calls per JVM: cold n=2, warm n=6. `analysis.json` files record
+means/medians/counts; JFR recordings and raw commands/results/hashes are retained.
+All fixtures/results are identical. There is no compiler state cache between
+calls; OS/JIT caches are uncontrolled.
+
+| Final-code warm median (n=6) | Syntax rejection | Semantic rejection | Successful compile |
+| --- | ---: | ---: | ---: |
+| No recording | 0.431 ms | 1486.785 ms | 1667.678 ms |
+| Enabled phase/profile recording | 0.428 ms | 1503.146 ms | 1546.502 ms |
+| Saved uninstrumented compiler, no recording | 0.464 ms | 1463.033 ms | 1636.384 ms |
+
+Final instrumented cold means/medians without recording (n=2) were 122.676 ms,
+2348.786 ms and 2659.846 ms respectively; enabled recording gave 113.107 ms,
+2378.641 ms and 2714.588 ms. Warm no-recording means were 0.488/1523.195/1635.494
+ms; enabled means 0.471/1475.803/1582.576 ms. Variation is visible: these small
+samples do not prove zero overhead or a stable profiler-induced slowdown.
+Disabled instrumented versus uninstrumented warm medians differ approximately
++1.6% semantic/+1.9% success, within this sample's noise; do not claim an
+execution-speed optimization from adding instrumentation.
+
+Measured warm semantic phase medians: bootstrap analysis 1414.751 ms, parsing
+52.460 ms, resources 17.868 ms, user analysis 0.883 ms and user parse 0.038 ms.
+The corresponding phase means put bootstrap analysis at approximately 94% of
+mean total call time and resources at 1.2%. Warm successful phase medians:
+bootstrap analysis 1422.746 ms, parse 48.937 ms, resources 16.126 ms, user
+analysis 0.957 ms, lowering 0.430 ms, emission 0.247 ms, javac 48.668 ms,
+stage writes 2.739 ms and publication 0.892 ms. **Totals are inclusive**:
+frontend contains bootstrap, and bootstrap total contains resource/parse/analysis.
+Never sum these nested measurements or interpret a sum of medians as a total.
+Syntax rejection emitted no bootstrap/frontend event, preserving the early gate.
+
+### Deterministic workers, selection transport and focused checks
+
+All 280 original case IDs/assertions remain in the shared abstract test. A
+single concrete class runs the full inventory, or two concrete classes run
+even/odd inventory positions in separate JVMs. One Gradle task/budget controls
+execution; no nested suite pools or same-JVM threading. Reports distinguish
+worker count/class; outputs and copied evidence are fresh per case/shard/run.
+Full acceptance requires the exact canonical ID union, uniqueness, per-shard
+assignment and distinct PIDs. Default remains one; two is explicit opt-in.
+
+Repeated representative comparison:
+
+```powershell
+python specs/experiments/development-feedback/workers.py --jdk $env:JAVA_HOME
+```
+
+`build/feedback-workers/run-862f780c/` contains the initial alternating
+1/2/2/1 experiment over 26 identical IDs. The first 58.933-second sample used
+an earlier instrumentation JAR and is **excluded** from paired claims. Final
+stage-filesystem/user-parse scopes were added before the following stage; no
+further compiler change followed. The first two-worker sample includes its
+incremental recompile overhead. One extra frozen-compiler single-worker sample
+was run via `acceptance.py --workers 1 --matrix-only --case ...`;
+`build/feedback-workers-final-one.log` and
+`build/feedback-m11/20261113-211448-665f29a4/` preserve it.
+
+`build/feedback-workers/paired-summary.json` verifies identical five-JAR hashes
+and exact identical 26-ID coverage for the four accepted samples:
+
+| Workers | Wall samples | Mean/median wall (n=2) | Mean worker CPU | Sum of heap-pool peak metrics |
+| --- | --- | ---: | ---: | ---: |
+| 1 | 62.324 s, 62.231 s | 62.277 s | 87.039 s | 407,069,140 bytes |
+| 2 | 51.508 s, 50.089 s | 50.799 s | 135.070 s | 771,280,008 bytes |
+
+Wall values use coordinator monotonic intervals, excluding the tiny outer
+Python process overhead. Thus they differ slightly from `workers.py`'s outer
+58.933/51.635/50.210/62.446-second reports. Two workers reduce this small
+representative wall interval ~18.4%, at ~55% more CPU and ~1.9x heap-pool metric.
+CPU is measured per worker and includes JIT/GC threads, not Gradle coordination;
+heap-pool peaks are neither RSS nor simultaneous aggregate memory peaks. These
+resource costs support retaining default one pending full comparison/review.
+
+Static review identified a real Windows regex transport defect: an unspaced
+`|` in a coordinator selector could be parsed as a batch pipeline. Fixed with
+an evidence-local UTF-8 selector file; only its path reaches Gradle, which reads
+contents into its tracked test system property. Java owns regex filtering;
+focused results validate a known unique correctly assigned subset rather than
+using a second Python regex engine. Focused runs are never acceptance. Two
+workers require a nonempty selection in each shard; use one for a single case.
+The correction changes harness plumbing only; paired fixture/compiler inputs
+remain identical. Final unspaced-pipe integration passed four fresh cases in
+two distinct JVMs (9.618 s), evidence
+`build/feedback-m11/20261113-211630-122d2e00/` and
+`build/m11-safe-selector-focused.log`.
+
+Eight pure coordinator tests pass (`build/m11-shard-guards.log`): exact union/
+assignment, known focused subset, partial/duplicate/unknown/zero IDs, failed/
+errored/skipped cases, duplicate worker PID/shard, nonzero phase fail-fast,
+partial-acceptance prohibition and file transport for `|`, `&`, `<`/`>`.
+Three focused `CompilerPhaseTest` cases pass on final code (7-second Gradle
+run; `build/compiler-phase-tests-final.log`): opt-in/default-disabled events,
+no frontend/bootstrap on syntax rejection, repeated fresh 402 resource reads/
+400 parses/two analyses, successful backend phases with real compile results.
+Existing corrupt/missing resource, model-isolation and M12–M15 guards stay active.
+
+Final compiler/test/build/coordinator inputs are frozen after these fixes;
+fresh ordinary JUnit and complete one/two full-coverage measurements follow.
+
+### 2026-11-14: recovery and final validation
+
+The usage-limit interruption did not interrupt the ordinary final gate. On
+resuming, inspected actual processes/logs and verified all **26 frozen input
+hashes** in `build/feedback-round2-inputs.json` still match. No test workers were
+running. Reused the completed result rather than repeat profiles, representative
+worker samples, pure guards or the ordinary gate.
+
+The final ordinary gate completed on 2026-11-13:
+
+```powershell
+./gradlew.bat :model:test --rerun :typechecker:test --rerun :jvm:test --rerun :cli:test --rerun --offline --console=plain
+```
+
+Passed in **710.711 seconds (11m50s)**, 283 fresh tests: 101 typechecker,
+147 JVM (including the three new phase tests), 35 CLI; zero failures/errors/
+skips. Four tasks executed, seventeen up-to-date. XML timestamps span the
+recorded gate, not the later recovery. Log/timing:
+`build/feedback-round2-final-junit.log`,
+`build/feedback-round2-final-junit-timing.json`; recovered XML/module totals:
+`build/feedback-round2-final-junit-results/`. No clean/regeneration was needed
+or claimed, and no old external milestone runner sweep was repeated.
+
+The remaining full one-worker matrix-only comparison and full two-worker
+aggregate run sequentially on 2026-11-14; their outcomes follow after completion.
+Matrix phase times are compared directly; only the two-worker complete
+aggregate includes the retained external phase.
+
+The present modulo-two mapping assigns all order0 cases to shard0, including
+their extra direct frontend probes, while shard1 owns order1. The full run
+confirmed unequal work despite 140 IDs each: shard1 finished while shard0
+continued normally. No mapping was changed or gate restarted. Pair-rotated or
+weighted deterministic assignment is a remaining opportunity requiring separate
+coverage/isolation validation; current claims use the measured present mapping.
+
+Final sequential commands:
+
+```powershell
+python specs/experiments/011-interface-chains/acceptance.py --jdk $env:JAVA_HOME --workers 1 --matrix-only
+python specs/experiments/011-interface-chains/acceptance.py --jdk $env:JAVA_HOME --workers 2
+```
+
+Both passed the exact same **280 unique canonical IDs**, with correct shard
+assignment and process isolation. One-worker evidence is explicitly matrix-only,
+not complete acceptance. The two-worker aggregate additionally passed all
+**66 retained external tool checks**, including exact canonical class/JAR
+oracles, physical/source-map/identity/exception inspections and fresh-home/
+dependency/input-isolation assertions.
+
+| Final full measurement | One worker | Two workers |
+| --- | ---: | ---: |
+| Fresh matrix phase wall | 634.426 s (10m34s) | 479.512 s (7m59s) |
+| Cases | 280 | 140 + 140 |
+| Worker class-interval CPU sum | 745.172 s | 915.875 s |
+| Sum of heap-pool peak metrics | 592,115,936 bytes | 1,036,163,288 bytes |
+| Retained external phase | Not run in comparison | 73.268 s, 66 tools |
+| Complete aggregate wall | Not measured in comparison | 552.794 s (9m13s) |
+
+Observed **matrix wall reduction: 24.4%**, with **22.9% more worker CPU** and
+**1.75x heap-pool peak metric**. The wall comparison uses matrix phases only;
+it does not compare a one-worker subset gate to a two-worker aggregate total.
+CPU covers each test class interval (including JIT/GC work), not JVM startup or
+Gradle coordination. Heap-pool peaks are not RSS or simultaneous total memory.
+Shard XML wall times were 477.850 s and 306.491 s, quantifying the observed
+order0/order1 imbalance. Both PIDs were distinct and no other suite ran alongside.
+
+Default stays **one worker**, with two explicitly available for a host/resource
+budget favoring lower wall time. Representative repeated samples and this one
+full pair demonstrate a useful opt-in improvement, not a universal throughput
+guarantee. No semantic pipeline/cache optimization or late mapping change was
+made. A balanced deterministic mapping remains a separately validated follow-up.
+
+Evidence:
+
+- One matrix: `build/feedback-m11/20261114-011753-fdbc9f8a/`,
+  `build/feedback-round2-full-one.log`.
+- Two-worker complete aggregate:
+  `build/feedback-m11/20261114-012836-f7175c21/`,
+  `build/feedback-round2-full-two.log`.
+- Retained external tools:
+  `build/acceptance-interface-chains/20261114-013635-d437b3b7/`.
+- Comparison/coverage/input audit: `build/feedback-round2-comparison.json`.
+
+Final one/two compiler/fixture/harness manifests are identical; all current
+manifest hashes and all 26 frozen inputs still match after completion. All
+matrix cases executed freshly; compiler/generator/staging dependencies were
+up-to-date (each matrix build executed one task with sixteen up-to-date).
+Environment remains Windows 11 Pro build 26200/ESPERANZA, JDK25.0.4.1,
+Gradle9.2.1, same E: checkout. Runs resumed after an idle interruption; OS/JIT
+caches and host activity were uncontrolled, and full modes have one sample each.
+No failed/interrupted gate was counted, no timeout increase/retry/clean was used,
+and no compiler/library behavior or prior regression was weakened.
+Implementation validation is complete; independent review remains separate.
+
+### 2026-11-14: independent Astra Medium profiling/sharding review
+
+Reviewed against committed pilot `a3c31012154efec7fb49258acd6c0d7293baea7e`.
+One P2 finding was fixed before final gates: an unspaced regex alternation could
+be interpreted by the Windows batch shell. Independently reproduced with a
+harmless batch-only probe, then verified the UTF-8 selector-file correction.
+No actionable findings remain. Source review confirmed unchanged compiler
+control flow, diagnostics, exception/finally state restoration and invocation-owned
+models; JFR events are opt-in and hold no compiler state. All 280 original
+matrix assertions/fixtures remain, with exact disjoint assignment, process
+identity checks and separate report/output paths. No semantic optimization or
+bootstrap cache was introduced.
+
+Fresh independent checks after implementation gates completed:
+
+- Eight pure coordinator guard tests passed with `python -B
+  specs/experiments/011-interface-chains/acceptance_test.py`.
+- `:jvm:test --rerun --tests '*CompilerPhaseTest' --offline --console=plain`
+  passed all three phase tests.
+- The coordinator with `--workers 2 --matrix-only --case
+  '^(block-getter/v3|typed-no-implementor/v3|semantic-wrong-type/v0)/order[01]$'`
+  passed six cases in 11.683 seconds, three per distinct process. This freshly
+  exercises the original unspaced-pipe failure shape and all rejection boundaries.
+- One-worker single-case selection passed; the Java-only regex
+  `^\Qtyped-no-implementor/v3/order1\E$` also passed, confirming Python does not
+  reinterpret Java regex syntax. These are focused checks, not full acceptance.
+- Four isolated JVM executions of final canonical artifacts (both source orders,
+  classes and JAR) matched the exact 25-line oracle. All four `jdeps` checks
+  reported only `java.base`.
+
+Review logs, archived phase XML, batch reproduction and canonical results:
+`build/feedback-independent-round2/`. Focused coordinator evidence:
+`build/feedback-m11/20261114-013823-59fdb74e/`,
+`build/feedback-m11/20261114-013842-9ec2a357/` and
+`build/feedback-m11/20261114-013913-f1233fff/`.
+
+Inspected rather than repeated the 283-test ordinary gate and complete one/two
+matrix evidence. Independently rechecked current final manifests and exact
+280-unique-ID counts. Final documented wall/resource comparisons are accurately
+bounded: one full pair, uncontrolled host caches, inclusive phase totals,
+heap-pool metrics rather than RSS, and imbalanced order0/order1 work. Keeping
+one worker by default and two opt-in is justified. Further analysis profiling
+or balanced deterministic partitioning remains future work, not an implemented
+semantic speedup. No production/test edits, broad rerun or commit were made
+by this review; only review/status documentation was appended or updated.

@@ -26,3 +26,33 @@ and never reads the sibling legacy checkout by default.
 
 See [investigation and recommendations](../../development-feedback-investigation.md)
 and [dated evidence](../../../docs/history/development-feedback.md).
+
+## Phase and worker profiling
+
+After `:cli:prepareCompiler`, run the small phase samples:
+
+```powershell
+python specs/experiments/development-feedback/phases.py --jdk $env:JAVA_HOME
+python specs/experiments/development-feedback/phases.py --jdk $env:JAVA_HOME --events compare
+python specs/experiments/development-feedback/workers.py --jdk $env:JAVA_HOME
+```
+
+`phases.py` defaults to two fresh JVMs per syntax rejection, semantic rejection
+and successful compilation, each with one cold and three warm invocations.
+It compiles the small probe once, checks result categories/located diagnostics,
+and saves short JFR recordings, phase summaries, CPU/wall times, commands and
+compiler hashes under `build/feedback-phases/`. `--events compare` alternates
+no-recording/enabled/enabled/no-recording across the same three cases; disabled
+events with built-in recording can also be measured via `--events disabled`.
+`--lib <local-JAR-directory>` selects a saved compiler for controlled comparisons.
+Recordings are opt-in and timings include profiler overhead. Inclusive totals
+must not be added to nested child phase durations. JFR can be inspected with
+`$env:JAVA_HOME/bin/jfr.exe summary <profile.jfr>` or `print --events ...`.
+
+`workers.py` alternates one/two/two/one workers over the same 26 representative
+M11 case IDs, one aggregate at a time, saving separate coordinator evidence and
+CPU/heap-pool reports. It does not run complete acceptance. For full comparison,
+run `acceptance.py --workers 1 --matrix-only`, then the complete aggregate with
+`--workers 2` (or default one); do not layer additional pools over these commands.
+See [current policy](../../../docs/usage/development-feedback.md) and the
+[profiling review handoff](../../development-feedback-profiling-review-handoff.md).

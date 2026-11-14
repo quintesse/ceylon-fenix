@@ -54,7 +54,7 @@ The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate M16 after reviewed feedback pilot
+## Next action: review profiling/worker round, then investigate M16
 
 The first increment of the
 [development-feedback investigation](specs/development-feedback-investigation.md)
@@ -62,10 +62,19 @@ adopts [validation tiers and commands](docs/usage/development-feedback.md) and
 pilots named in-process M11 negative acceptance cases, with the complete
 [coverage ledger](specs/011-interface-chains-coverage.md). Canonical/physical and
 isolation checks remain external. See [dated implementation and measurement
-evidence](docs/history/development-feedback.md). Broader matrix migration and
-bootstrap profiling remain future work; M16 language scope is a separate decision.
+evidence](docs/history/development-feedback.md). Broader matrix migration remains
+future work; M16 language scope is a separate decision.
 The tooling pilot passed independent review with no actionable defects; the dated
 record distinguishes fresh focused review checks from inspected full-gate evidence.
+
+The approved second feedback round measures bootstrap/user/backend phases with
+opt-in JFR events and compares deterministic one/two-process M11 shards. It adds
+no semantic-pipeline optimization or bootstrap cache: measured resource reads
+are small while analysis dominates. Independent review passed after fixing the
+Windows selector transport issue. Default concurrency remains one; two is opt-in
+with measured wall-time/resource tradeoffs and known shard imbalance. See the
+[profiling handoff](specs/development-feedback-profiling-review-handoff.md) and
+appended evidence above. No M16 language scope is implied.
 
 Plan the next bounded phase against the closed M15 implementation. Reassess
 original-library body dependencies and compare callable/generic expansion,

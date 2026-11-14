@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 import javax.tools.*;
 import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -54,15 +55,20 @@ public final class CeylonJvmCompiler {
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         dependencies.rejectBinaryCollision(MAIN_CLASS);
-        var original = ScalarLowering.originalSyntax(sources);
+        List<Diagnostic> original;
+        try (var phase = CompilerPhase.start("admission.syntax")) { original = ScalarLowering.originalSyntax(sources); }
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
-        var checked = options.javaDependencies().classPath().isEmpty() ? checker.apply(sources)
-                : CeylonTypechecker.checkPrepared(sources, dependencies);
+        TypecheckResult checked;
+        try (var phase = CompilerPhase.start("frontend.total")) { checked = options.javaDependencies().classPath().isEmpty() ? checker.apply(sources)
+                : CeylonTypechecker.checkPrepared(sources, dependencies); }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         // The checker reparses fresh trees and supplies syntax warnings once, without duplication.
         if (!checked.successful()) return failure(diagnostics);
-        var application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
+        ScalarIr.Application application;
+        try (var phase = CompilerPhase.start("lowering")) {
+            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
+        }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         for (var object : application.objects())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
@@ -70,7 +76,8 @@ public final class CeylonJvmCompiler {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
         for (var closure : application.closures())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
-        var generated = emitter.apply(application);
+        JavaEmitter.Output generated;
+        try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         dependencies.recheck();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
@@ -78,15 +85,19 @@ public final class CeylonJvmCompiler {
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
         boolean retained = false;
         try {
-            Path source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
-            Path classes = Files.createDirectory(stage.resolve("classes"));
+            Path source, classes;
+            try (var phase = CompilerPhase.start("filesystem.stage")) {
+            source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
+            classes = Files.createDirectory(stage.resolve("classes"));
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
+            }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             boolean success;
-            try (var manager = compiler.getStandardFileManager(listener, Locale.ROOT, StandardCharsets.UTF_8)) {
+            try (var phase = CompilerPhase.start("javac");
+                 var manager = compiler.getStandardFileManager(listener, Locale.ROOT, StandardCharsets.UTF_8)) {
                 manager.setLocationFromPaths(StandardLocation.CLASS_PATH, dependencies.classPath());
                 manager.setLocationFromPaths(StandardLocation.MODULE_PATH, List.of());
                 manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
@@ -106,7 +117,7 @@ public final class CeylonJvmCompiler {
                 throw internal(stage, listener, writer, null);
             }
             beforePublish.accept(stage);
-            publication.publish(stage, output);
+            try (var phase = CompilerPhase.start("publication")) { publication.publish(stage, output); }
             try (var files = Files.walk(output)) {
                 return new JvmCompileResult(true, sorted(diagnostics), MAIN_CLASS,
                         files.filter(Files::isRegularFile).sorted().toList());

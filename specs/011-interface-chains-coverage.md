@@ -63,3 +63,13 @@ gate also retains all existing source-launcher, missing/corrupt bootstrap,
 missing dependency, processor/source-path and runtime/publication isolation
 tests. These unique checks were never implemented by the repetitive M11 CLI
 negative matrix and are not removed or replaced by the pilot.
+
+The profiling/worker follow-up keeps this entire ledger active. The common
+`M11AcceptanceTest` implementation is now abstract; `M11AcceptanceSingleTest`
+executes all 280 IDs, or `M11AcceptanceShard0Test` / `M11AcceptanceShard1Test`
+execute even/odd canonical inventory positions in separate JVMs. Full acceptance
+validates the exact canonical ID set, uniqueness, shard assignment and distinct
+process identity; no assertion or invocation is omitted. Named cases and source
+text remain unchanged. Focused runs are known subsets and always labeled as
+experiments, including a 280-case `--matrix-only` worker comparison without the
+retained external phase. A complete aggregate requires that phase as before.

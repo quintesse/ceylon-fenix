@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 import org.eclipse.ceylon.common.Backends;
 import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -43,16 +44,22 @@ final class LanguageBootstrap {
                 if (!PACKAGES.contains(pkg) || !file.matches("[A-Za-z0-9_]+\\.ceylon")
                         || file.equals("module.ceylon") || file.equals("package.ceylon"))
                     throw new IOException("Invalid bootstrap resource path: " + name);
-                var parsed = CeylonParserFacade.parse(ROOT + name, read(resources, name));
+                String source = read(resources, name);
+                org.eclipse.ceylon.compiler.typechecker.parser.ParseResult parsed;
+                try (var phase = CompilerPhase.start("bootstrap.parse")) {
+                    parsed = CeylonParserFacade.parse(ROOT + name, source);
+                }
                 var unit = new CheckedUnit(ROOT + name, pkg, parsed.compilationUnit());
                 units.add(unit);
                 diagnostics.parsed(unit, parsed.diagnostics());
                 if (parsed.successful()) bind(unit, packages.get(pkg));
             }
             if (!diagnostics.hasErrors()) {
-                SemanticPipeline.declarations(units);
-                SemanticPipeline.remaining(units);
-                diagnostics.collect(units);
+                try (var phase = CompilerPhase.start("bootstrap.analysis")) {
+                    SemanticPipeline.declarations(units);
+                    SemanticPipeline.remaining(units);
+                    diagnostics.collect(units);
+                }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
             return new Model(module, List.copyOf(units), diagnostics.sorted());
@@ -61,7 +68,8 @@ final class LanguageBootstrap {
     }
 
     private static String read(Resources resources, String name) throws IOException {
-        try (var input = resources.open(ROOT + name)) {
+        try (var phase = CompilerPhase.start("bootstrap.resource");
+             var input = resources.open(ROOT + name)) {
             if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(input.readAllBytes())).toString();
         } catch (IOException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
