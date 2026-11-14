@@ -85,6 +85,7 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
     private final List<Callable> signatures = new ArrayList<>();
     private final List<Closure> closures = new ArrayList<>();
+    private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
     private int nextClosure;
     private static final class Frame {
         final Set<Declaration> outer = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -132,7 +133,8 @@ final class ScalarLowering {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
         if (d == unit.getCallableDeclaration()) return callable(t, n);
-        if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter) return Kind.ERASED;
+        if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
+            return variables.containsKey(d) ? variables.get(d) : Kind.ERASED;
         if (references.containsKey(d)) {
             validateApplication(t, n);
             return references.get(d);
@@ -154,10 +156,21 @@ final class ScalarLowering {
         var t = required(type).resolveAliases();
         var k = scalar(t, n);
         if (k == Kind.ERASED || k == Kind.NULLABLE_STRING || k == Kind.NULL || k == Kind.VOID)
-            reject(n, "Callable signatures/captures require closed non-null types");
+            reject(n, "Callable signatures/captures require admitted non-null types");
         var arguments = new ArrayList<Logical>();
-        if (k instanceof Reference) for (var argument : t.getTypeArgumentList()) arguments.add(closed(argument, n));
-        return new Logical(k, arguments);
+        var projections = new ArrayList<Projection>();
+        if (k instanceof Reference) {
+            for (var argument : t.getTypeArgumentList()) arguments.add(closed(argument, n));
+            // Keep use-site projections in the logical identity, independently of
+            // the erased reference carrier. This also applies recursively inside
+            // callable inputs/results and generic-to-generic substitutions.
+            for (var parameter : t.getDeclaration().getTypeParameters()) {
+                var variance = t.getVarianceOverrides().get(parameter);
+                projections.add(variance == null ? Projection.INVARIANT
+                        : variance == org.eclipse.ceylon.model.typechecker.model.SiteVariance.IN ? Projection.IN : Projection.OUT);
+            }
+        }
+        return new Logical(k, arguments, projections);
     }
     private Callable callable(Type t, Node n) {
         var tuple = required(unit.getCallableTuple(t));
@@ -167,6 +180,9 @@ final class ScalarLowering {
             reject(n, "Callables require one finite required positional signature");
         var parameters = types.stream().map(a -> closed(a, n)).toList();
         var result = closed(unit.getCallableReturnType(t), n);
+        return signature(result, parameters, n);
+    }
+    private Callable signature(Logical result, List<Logical> parameters, Node n) {
         // A private interface instance method has at most 254 JVM argument slots.
         if (parameters.stream().mapToInt(a -> a.carrier() == Kind.INTEGER ? 2 : 1).sum() > 254)
             reject(n, "Callable signature exceeds JVM parameter-slot limit");
@@ -233,13 +249,17 @@ final class ScalarLowering {
         }
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
-        if (f.isDeclaredVoid() || !f.getTypeParameters().isEmpty() || f.getParameterLists().size() != 1)
+        if (f.isDeclaredVoid() || !f.getTypeParameters().isEmpty()
+                || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
         for (var p : f.getFirstParameterList().getParameters())
             if (p.isDefaulted() || p.isSequenced()) reject(n, "Function references require required parameters");
         if (receiver != null && !f.isShared()) reject(n, "Bound references require shared methods");
-        if (receiver != null) closed(n instanceof Tree.QualifiedMemberExpression m ? m.getPrimary().getTypeModel()
-                : ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
+        if (receiver != null) {
+            var logical = closed(n instanceof Tree.QualifiedMemberExpression m ? m.getPrimary().getTypeModel()
+                    : ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
+            if (open(logical)) reject(n, "Open bound receivers are unsupported");
+        }
         var signature = (Callable)scalar(n.getTypeModel(), n);
         var parameters = new ArrayList<Parameter>(); var args = new ArrayList<Expr>();
         if (receiver != null) args.add(make(receiver.type(), "read", "$receiver", List.of(), n));
@@ -247,7 +267,8 @@ final class ScalarLowering {
             var k = signature.parameters().get(i).carrier();
             parameters.add(new Parameter(k, "$arg" + i)); args.add(make(k, "read", "$arg" + i, List.of(), n));
         }
-        Kind rawKind = scalar(receiver == null ? f.getType() : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)root(f)).getType(), n);
+        Kind rawKind = receiver == null ? functionResult(f, 1, n)
+                : scalar(((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)root(f)).getType(), n);
         var value = make(rawKind, receiver == null ? "call" : "memberCall", receiver == null ? bind(f) : memberBinding(f), args, n);
         if (rawKind == Kind.ERASED && signature.result().carrier() instanceof Reference)
             value = make(signature.result().carrier(), "cast", null, List.of(value), n);
@@ -279,7 +300,8 @@ final class ScalarLowering {
         for (var parameter : declaration.getTypeParameters()) {
             if (parameter.isDefaulted() || parameter.isConstrained() || parameter.isTypeConstructor())
                 reject(n, "Generic defaults, constraints and higher-kinded parameters are unsupported");
-            if (parameter.isContravariant() || sourceClass && parameter.isCovariant())
+            if (parameter.isContravariant() && !(declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function)
+                    || sourceClass && parameter.isCovariant())
                 reject(n, "Only invariant class/function parameters and invariant/out interface parameters are executable");
         }
     }
@@ -314,7 +336,11 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
         for (var u : checked.units()) for (var d : u.compilationUnit().getDeclarations())
-            if (d instanceof Tree.AnyMethod m) { functions.add(required(m.getDeclarationModel())); bind(m.getDeclarationModel()); }
+            if (d instanceof Tree.AnyMethod m) {
+                var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
+                for (int i = 0; i < model.getTypeParameters().size(); i++)
+                    variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
+            }
         for (var u : checked.units()) for (var d : u.compilationUnit().getDeclarations()) {
             if (d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition) {
                 var model = required(d.getDeclarationModel());
@@ -384,15 +410,37 @@ final class ScalarLowering {
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
-        if (m.getTypeConstraintList() != null || m.getParameterLists().size() != 1
+        if (m.getTypeConstraintList() != null || m.getParameterLists().isEmpty()
+                || owner != null && m.getParameterLists().size() != 1
                 || m.getType() instanceof Tree.FunctionModifier || owner != null && m.getTypeParameterList() != null)
-            reject(m, "Function requires an explicit admitted result, one parameter list, no constraints, and no member generics");
+            reject(m, "Function requires an explicit admitted result, required lists, no constraints, and no generic/curried members");
         var model = required(m.getDeclarationModel());
         validateTypeParameters(model, false, m);
-        Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), m);
+        if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
+        return functionStage(m, 0);
+    }
+    private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
+        Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), n);
+        if (list >= model.getParameterLists().size()) return result;
+        Logical logical = closed(model.getType(), n);
+        for (int i = model.getParameterLists().size() - 1; i >= list; i--) {
+            var parameters = model.getParameterLists().get(i).getParameters();
+            for (var p : parameters) if (p.isDefaulted() || p.isSequenced()) reject(n, "Curried lists require required parameters");
+            result = signature(logical, parameters.stream().map(p -> closed(p.getType(), n)).toList(), n);
+            logical = new Logical(result, List.of());
+        }
+        return result;
+    }
+    private boolean open(Logical type) {
+        return type.carrier() instanceof Variable || type.arguments().stream().anyMatch(this::open)
+                || type.carrier() instanceof Callable c && (open(c.result()) || c.parameters().stream().anyMatch(this::open));
+    }
+    private Function functionStage(Tree.AnyMethod m, int list) {
+        var model = required(m.getDeclarationModel());
+        Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
-        for (var p : m.getParameterLists().getFirst().getParameters()) {
+        for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "Only required scalar value parameters are supported");
             var pm = required(p.getParameterModel());
             if (pm.isDefaulted() || pm.isSequenced()) reject(p, "Defaulted and sequenced parameters are unsupported");
@@ -404,8 +452,24 @@ final class ScalarLowering {
             bindingKinds.put(pm.getModel(), kind);
             parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
+        if (parameters.stream().mapToInt(p -> p.type() == Kind.INTEGER ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
+            reject(m, "Function/stage exceeds JVM parameter-slot limit");
         List<Statement> body;
-        if (m instanceof Tree.MethodDefinition definition) body = block(definition.getBlock());
+        if (list + 1 < m.getParameterLists().size()) {
+            String name = "$closure" + nextClosure++;
+            var frame = new Frame(); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
+            var savedResult = functionResult; var savedLoops = new ArrayDeque<>(loops); loops.clear();
+            try {
+                var stage = functionStage(m, list + 1);
+                var fields = frame.captureOrder.stream().map(frame.captured::get).toList();
+                if (fields.stream().mapToInt(p -> p.type() == Kind.INTEGER ? 2 : 1).sum() > 254)
+                    reject(m, "Stage capture exceeds JVM constructor parameter-slot limit");
+                closures.add(new Closure(name, (Callable)result, fields,
+                        new Function("$invoke", stage.result(), stage.parameters(), stage.body(), loc(m)), false, loc(m)));
+                var values = frame.captureOrder.stream().map(d -> make(bindingKinds.get(d), "read", bind(d), List.of(), m)).toList();
+                body = List.of(stmt("return", null, result, make(result, "construct", name, values, m), List.of(), List.of(), m));
+            } finally { frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); }
+        } else if (m instanceof Tree.MethodDefinition definition) body = block(definition.getBlock());
         else {
             var spec = ((Tree.MethodDeclaration)m).getSpecifierExpression();
             if (spec == null) {
@@ -611,7 +675,7 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
-        if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Reference)) return;
+        if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference)) return;
         boolean text = expected == Kind.NULLABLE_STRING
                 && (value.type() == Kind.STRING || possiblyNull(value));
         boolean upcast = false;
@@ -824,7 +888,7 @@ final class ScalarLowering {
             case STRING -> Kind.NULLABLE_STRING; };
     }
     private void scalarValue(Expr e, Node n) {
-        if (e.type() instanceof Reference || e.type() instanceof Callable || e.type() == Kind.ERASED)
+        if (e.type() instanceof Reference || e.type() instanceof Callable || e.type() instanceof Variable || e.type() == Kind.ERASED)
             reject(n, "Object and opaque generic stringification and identity operations are unsupported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
@@ -833,7 +897,7 @@ final class ScalarLowering {
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
         if (!direct) {
             var callee = expr(c.getPrimary());
-            if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires a closed callable");
+            if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type(); var args = arguments(c);
             if (args.size() != signature.parameters().size()) reject(c, "Indirect invocation requires exact arity");
             for (int i = 0; i < args.size(); i++) consume(args.get(i), signature.parameters().get(i).carrier(), c);
@@ -912,8 +976,15 @@ final class ScalarLowering {
         if (!function.getTypeParameters().isEmpty())
             for (var argument : required(member.getTarget()).getTypeArgumentList()) validateGenericArgument(argument, c);
         var formals = function.getFirstParameterList().getParameters();
-        consumeArguments(args, formals, c);
-        Kind result = function.isDeclaredVoid() ? Kind.VOID : scalar(function.getType(), c);
+        if (args.size() != formals.size()) reject(c, "Function requires exact required arity");
+        var applied = required(member.getTarget());
+        for (int i = 0; i < args.size(); i++) {
+            var p = formals.get(i);
+            if (p.isDefaulted() || p.isSequenced()) reject(c, "Defaulted and sequenced parameters are unsupported");
+            consume(args.get(i), scalar(applied.getTypedParameter(p).getFullType(), c), c);
+            args.set(i, boundary(args.get(i), scalar(p.getType(), c), c));
+        }
+        Kind result = functionResult(function, 1, c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         var raw = make(result, "call", bind(d), args, c);
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
@@ -946,8 +1017,36 @@ final class ScalarLowering {
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
         var target = scalar(semanticType, n);
-        if (raw.type() == Kind.ERASED && target instanceof Reference)
+        return raw.type() instanceof Callable || raw.type() instanceof Variable || raw.type() == Kind.ERASED
+                ? boundary(raw, target, n) : raw;
+    }
+    // Only called after semantic substitution/ordinary exact consumption proves the
+    // boundary. Recursive callable conversion reverses inputs and forwards results.
+    private Expr boundary(Expr raw, Kind target, Node n) {
+        if (raw.type().equals(target)) return raw;
+        if (raw.type() instanceof Callable from && target instanceof Callable to) {
+            if (from.parameters().size() != to.parameters().size()) throw new IllegalStateException("Substitution changed arity");
+            String name = "$closure" + nextClosure++;
+            var parameters = new ArrayList<Parameter>(); var operands = new ArrayList<Expr>();
+            operands.add(make(from, "read", "$target", List.of(), n));
+            for (int i = 0; i < to.parameters().size(); i++) {
+                var k = to.parameters().get(i).carrier();
+                parameters.add(new Parameter(k, "$arg" + i));
+                operands.add(boundary(make(k, "read", "$arg" + i, List.of(), n), from.parameters().get(i).carrier(), n));
+            }
+            var call = make(from.result().carrier(), "indirect", null, operands, n);
+            var result = boundary(call, to.result().carrier(), n);
+            closures.add(new Closure(name, to, List.of(new Parameter(from, "$target")),
+                    new Function("$invoke", to.result().carrier(), parameters,
+                        List.of(stmt("return", null, null, result, List.of(), List.of(), n)), loc(n)), false, loc(n)));
+            return make(to, "construct", name, List.of(raw), n);
+        }
+        if ((raw.type() == Kind.ERASED || raw.type() instanceof Variable) && target instanceof Reference)
             return make(target, "cast", null, List.of(raw), n);
+        if (target instanceof Variable || target == Kind.ERASED)
+            return make(target, "cast", null, List.of(raw), n);
+        if (raw.type() instanceof Reference && target instanceof Reference) return raw;
+        consume(raw, target, n);
         return raw;
     }
     private List<Expr> arguments(Tree.InvocationExpression c) {

@@ -89,6 +89,20 @@ actionable defects; see [§15.4](milestone-15-callable-capture.md#154-independen
 **M15 is closed within spec 015** following user authorization on 2026-11-13;
 see [closure §15.5](milestone-15-callable-capture.md#155-milestone-closure-2026-11-13).
 
+[M16: generic callables and required currying](milestone-16-generic-callables.md)
+records the 2026-11-14 comparison against closed M15, pinned upstream body traces,
+focused frontend/rejection probes, real M15 execution and a separate handwritten
+representation control. The user subsequently accepted
+[spec 016](../../specs/016-generic-callables.md) and all three checkpoints for
+implementation; [authorization §16.2](milestone-16-generic-callables.md#162-user-acceptance-and-implementor-handoff-2026-11-14)
+records the decision. [Implementation §16.3](milestone-16-generic-callables.md#163-production-implementation-and-validation-2026-11-14)
+records all three implemented checkpoints, fresh validation, complete production
+and predecessor acceptance, preserved failures and the review handoff.
+[Independent review §16.4](milestone-16-generic-callables.md#164-independent-review-2026-11-14)
+records two findings on callable agreement and negative test entry selection.
+[Independent re-review §16.6](milestone-16-generic-callables.md#166-independent-re-review-of-both-fixes-2026-11-14)
+verified both fixes. The user authorized [milestone closure §16.7](milestone-16-generic-callables.md#167-milestone-closure-2026-11-14).
+
 For future work, keep PLAN.md short: update current status, next action and open
 decisions there. Append dated execution/review evidence to the relevant milestone
 record and link it from PLAN.md. Keep usage instructions in README.md and

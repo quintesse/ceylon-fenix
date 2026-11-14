@@ -34,6 +34,10 @@ object initialization remain excluded. M15 implements closed required-arity call
 top-level/bound method references, immutable capture and indirect invocation;
 M15 is closed after independent review within the bounded scope of spec 015. See [callable usage](docs/usage/jvm-execution.md#required-callables-and-immutable-capture) and [implemented JVM usage](docs/usage/jvm-execution.md#ordered-instance-initialization-and-private-state).
 
+M16 adds reference-only generic callbacks, immutable generic capture and required
+curried top-level functions. See [usage and canonical class/JAR commands](docs/usage/jvm-execution.md#reference-generic-callbacks-and-required-currying).
+M16 is closed after independent review. Its execution fixtures are synthetic.
+
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language
 library runtime, general Java loading and full language execution are not yet

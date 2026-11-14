@@ -65,7 +65,7 @@ class CallableCompilerTest {
         for(String bad:List.of(
             "void bad(){variable Integer n=1;value f=()=>n;}",
             "void bad(){variable Integer n=1;value f=(){n=2;return n;};}",
-            "T() bad<T>(T x)=>()=>x;",
+            "T() bad<T>(T x){variable T saved=x;return ()=>saved;}",
             "void bad(){Integer(Number) f=(Number n)=>1;}",
             "class C(Integer() f){}",
             "class C(){shared Integer() f=()=>1;}",

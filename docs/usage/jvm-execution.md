@@ -439,9 +439,9 @@ erased body per declaration. This private representation establishes no library
 Callable ABI. Source maps provide 1-based source anchors, including multiple
 operands sharing a generated line, without precise runtime stack/column recovery.
 
-Mutable lexical capture, opaque-T signatures/captures, generic callable actuals,
+Mutable lexical capture, generic callable actuals,
 variance conversions, generic/unbound/Java/constructor references, void/Anything/
-nullable callable types, defaults/variadics/multiple lists, named/spread calls,
+nullable callable types, defaults/variadics, named/spread calls,
 source callable fields/properties/constructor inputs, callable conditional results and
 callable reflection/stringification/equality remain excluded. Unsupported forms
 fail whole-batch admission even when unused or untaken. Frontend arity/type/
@@ -454,6 +454,66 @@ preimplementation meaning. Use the separate production runner for actual Fenix
 execution. No library sources/APIs or runtime dependencies changed; newly
 established complete unchanged original-library implementation closures: zero.
 The String-predicate proposal remains parked.
+
+## Reference generic callbacks and required currying
+
+M16 extends the callable boundary with [reference-only generic callbacks and
+required top-level currying](../../specs/016-generic-callables.md). M16 is closed after independent review.
+
+```ceylon
+class Label(shared String text) {}
+Boolean flip<in T>(Boolean(T) test)(T item) => !test(item);
+T() keep<T>(T item) => () => item;
+Boolean accept(Label item) => true;
+shared void run() {
+    value predicate = flip<Label>(accept);
+    value saved = keep(Label("saved"));
+    print(predicate(saved()));
+    print(saved().text);
+}
+```
+
+This prints `false` and `saved`. Generic actuals are non-null source references,
+recursively applied source references or forwarded type variables. Integer,
+Boolean and String remain excluded as actuals; fixed scalar leaves such as the
+Boolean result above are allowed. Callable agreement is exact after substitution,
+including nested callable inputs/results and source applications. Typed private
+adapters preserve those logical types across one erased implementation per generic
+declaration. Adapter construction captures its target once and executes no callback.
+
+Immutable generic values/callbacks support nested, transitive capture. Each required
+parameter list is applied separately; only the final list executes the declared
+expression/block body. Saved stages may be invoked repeatedly and independently.
+Every supplied argument executes once, including unused parameters, in callee then
+left-to-right argument order. Non-generic curried top-level references are supported.
+
+```powershell
+$s16 = 'specs/experiments/016-generic-callables/candidate'
+$o16 = Join-Path 'build' ('m16-app-' + [guid]::NewGuid().ToString('N'))
+$files16 = Get-ChildItem $s16 -Recurse -Filter '*.ceylon' | Sort-Object FullName | Select-Object -ExpandProperty FullName
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $s16 --out $o16 --entry app::run @files16
+java -cp "$o16/classes" org.eclipse.ceylon.fenix.generated.Program
+jar --create --file "$o16.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$o16/classes" .
+java -jar "$o16.jar"
+python specs/experiments/016-generic-callables/production.py --jdk $env:JAVA_HOME
+```
+
+Both application forms must match the unchanged [21-line oracle](../../specs/experiments/016-generic-callables/candidate.expected.txt).
+The separate production runner uses copied compiler JARs, a fresh home and scrubbed
+Java overrides. Historical planning probes retain their original expectations.
+These input audits do not establish OS-enforced filesystem or network denial.
+
+Generic function references, generic/curried members, open bound references,
+generic owner capture, callable variance/storage/constructor inputs, mutable lexical
+cells, multi-list lambdas, void curried results, defaults/variadics/named/spread/
+functional parameters, bounds, reification, tuple values and new control forms
+remain excluded. Opaque T cannot be printed, compared or tested, even inside unused
+or untaken closures. Whole-batch failure precedes emission/publication.
+
+No library source/native files, trusted bootstrap bodies, runtime bundle or policy
+are added. Newly demonstrated complete unchanged original-library execution
+closures: **zero**. Synthetic flip/both are not original not/and/or; String
+predicates remain parked.
 
 
 For slow validation hosts, source-launch I/O waits have an optional bounded override;

@@ -3,7 +3,7 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.*;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
-/** Java text is emitted exclusively from the closed typed operations. */
+/** Java text is emitted exclusively from admitted typed operations. */
 final class JavaEmitter {
     // Leave headroom below the classfile UTF-8 limit for javac's concat recipes.
     private static final long MAX_CONCAT_CONSTANT_BYTES = 60000;
@@ -87,7 +87,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
-        if (k == Kind.ERASED) return reference("java.lang.Object");
+        if (k == Kind.ERASED || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
@@ -161,7 +161,7 @@ final class JavaEmitter {
         var args = e.operands().stream().map(this::expression).toList();
         // Multiple source operands may share a generated Java line. These are
         // source anchors, not a claim of precise runtime stack/column recovery.
-        if (Set.of("indirect", "construct", "memberCall", "call").contains(e.operation())) {
+        if (Set.of("indirect", "construct", "memberCall", "call", "cast").contains(e.operation())) {
             var location = e.location();
             map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                     .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");

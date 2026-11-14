@@ -5,17 +5,21 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Erased, Callable {
+    sealed interface Kind permits Scalar, Reference, Erased, Variable, Callable {
         Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
     }
     enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Erased implements Kind { INSTANCE }
+    // Invocation-owned declaration identity, never a frontend model or source spelling.
+    record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
     // Logical applications are retained independently of their erased carriers.
-    record Logical(Kind carrier, List<Logical> arguments) {
-        Logical { arguments = List.copyOf(arguments); }
+    enum Projection { INVARIANT, IN, OUT }
+    record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
+        Logical(Kind carrier, List<Logical> arguments) { this(carrier, arguments, List.of()); }
+        Logical { arguments = List.copyOf(arguments); projections = List.copyOf(projections); }
     }
     record Callable(String binding, Logical result, List<Logical> parameters) implements Kind {
         Callable { parameters = List.copyOf(parameters); }

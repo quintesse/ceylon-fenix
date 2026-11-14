@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-13. **M1–M15 are completed and closed after independent review.
+Updated 2026-11-14. **M1–M16 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -48,43 +48,43 @@ evidence are preserved. Historical pending statements do not override this table
 | M13: reference-only generics | Closed after independent review — bounded reference-only scope of [013](specs/013-generic-references.md) | [Implementation, reviews, P2 fix and closure §13.1–13.7](docs/history/milestone-13-generic-references.md) |
 | M14: ordered instance initialization/private state | Closed after independent review — bounded scope of [014](specs/014-instance-state.md) | [Implementation, review and closure §14.1–14.5](docs/history/milestone-14-instance-state.md) |
 | M15: required callables/immutable capture | Closed after independent review — bounded scope of [015](specs/015-callable-capture.md) | [Investigation, implementation, review and closure §15.1–15.5](docs/history/milestone-15-callable-capture.md) |
+| M16: reference generic callables/required currying | Closed after independent review within [spec 016](specs/016-generic-callables.md) | [Planning through closure §16.1–16.7](docs/history/milestone-16-generic-callables.md) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: review profiling/worker round, then investigate M16
+## Next action: plan M17
 
-The first increment of the
-[development-feedback investigation](specs/development-feedback-investigation.md)
-adopts [validation tiers and commands](docs/usage/development-feedback.md) and
-pilots named in-process M11 negative acceptance cases, with the complete
-[coverage ledger](specs/011-interface-chains-coverage.md). Canonical/physical and
-isolation checks remain external. See [dated implementation and measurement
-evidence](docs/history/development-feedback.md). Broader matrix migration remains
-future work; M16 language scope is a separate decision.
-The tooling pilot passed independent review with no actionable defects; the dated
-record distinguishes fresh focused review checks from inspected full-gate evidence.
+Start with the complete pinned `not.ceylon` file and then measure the additional
+requirements of `and.ceylon` and `or.ceylon`. Trace how the compiler would bind
+calls to those original declarations and emit their bodies. Compare a first
+reference-only execution with support for scalar and nullable generic arguments.
+Use the [M16 investigation](specs/016-generic-callables-investigation.md) to
+compare the cost and original-source progress of the Finished/iterator path.
+Scope and source-selection policy are open decisions for the next proposal.
+Use the [development feedback guide](docs/usage/development-feedback.md) for
+validation tiers and the current M11 acceptance entry point. The
+[tooling record](docs/history/development-feedback.md) preserves the profiling
+and sharding measurements.
 
-The approved second feedback round measures bootstrap/user/backend phases with
-opt-in JFR events and compares deterministic one/two-process M11 shards. It adds
-no semantic-pipeline optimization or bootstrap cache: measured resource reads
-are small while analysis dominates. Independent review passed after fixing the
-Windows selector transport issue. Default concurrency remains one; two is opt-in
-with measured wall-time/resource tradeoffs and known shard imbalance. See the
-[profiling handoff](specs/development-feedback-profiling-review-handoff.md) and
-appended evidence above. No M16 language scope is implied.
+## Latest completed milestone: M16
 
-Plan the next bounded phase against the closed M15 implementation. Reassess
-original-library body dependencies and compare callable/generic expansion,
-union/Finished/iteration prerequisites, and a measured source/native library
-slice. Select the smallest coherent runnable advance; do not assume roadmap
-order or silently extend M15. Produce a concrete proposal with alternatives,
-source traces, execution probes, exclusions and acceptance criteria before
-implementation. No M16 scope or new library/runtime policy is yet approved.
+M16 is closed within [spec 016](specs/016-generic-callables.md). It implements
+reference-only generic callbacks, immutable generic capture and required curried
+top-level functions. The canonical class-directory and JAR launches matched all
+21 oracle lines. The clean gate passed 295 tests and M16 production acceptance
+passed 635 commands, including 708 API rejection batches across 118 families.
+[Final-candidate evidence](docs/history/milestone-16-generic-callables.md#165-p2-fixes-and-validation-2026-11-14)
 
-## Latest completed milestone: M15
+Independent re-review verified exact callable agreement for projected types and
+correct entry selection in the negative permutations. All M16 executions were
+synthetic. The count of newly executed complete original-library implementations
+remains zero. [Re-review](docs/history/milestone-16-generic-callables.md#166-independent-re-review-of-both-fixes-2026-11-14)
+and [closure](docs/history/milestone-16-generic-callables.md#167-milestone-closure-2026-11-14).
+
+## Previous completed milestone: M15
 
 M1–M14 remain closed at `7a42961`. M15 implements all three accepted checkpoints
 of [spec 015](specs/015-callable-capture.md): closed required-arity callable values,
@@ -118,8 +118,9 @@ The [post-M14 investigation](specs/015-callable-capture-investigation.md) retain
 original-body dependency comparison and accepted rationale. The String-predicate
 proposal stays parked. No library source/API/native adaptation or runtime input
 was added. Newly demonstrated complete unchanged original-library closures: zero.
-Mutable cells, variance/generic callable conversions, callable storage, multiple
-lists/defaults/variadics and native library linking remain separate decisions.
+M16 extends this baseline with exact reference-generic callable substitution and
+required top-level lists. Mutable cells, callable variance/storage, defaults/
+variadics and native library linking remain separate decisions.
 
 ## Previous completed milestone: M14
 
@@ -254,8 +255,9 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| Callable expansion beyond accepted M15 | [Spec 015](specs/015-callable-capture.md) authorizes closed exact signatures/immutable capture; mutable cells, variance/generic conversions, callable storage and broader invocation conventions remain separate decisions |
-| Union/Finished, protocol iteration and generic callable expansion | Reassess the measured original-body dependencies after the next bounded step; do not treat finite nominal unions as genuine iterator/library closure |
+| Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
+| Union/Finished and protocol iteration | Compared in the [M16 investigation](specs/016-generic-callables-investigation.md); actual singleton, generic unions, nullable elements and original Iterable/Empty closure remain unapproved. Finite nominal unions do not establish iterator/library closure |
+| First unchanged source-library execution slice | Reassess not/and/or after the bounded prerequisite, or explicitly select that alternative now. Trusted bootstrap-unit selection, annotation/metadata treatment, full-file emission provenance and admitted generic domain need a separate concrete contract; declaration bootstrap is not execution |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
