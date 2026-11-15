@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-15. **M1–M18 are completed and closed after independent review.
+Updated 2026-11-15. **M1–M19 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -51,23 +51,26 @@ evidence are preserved. Historical pending statements do not override this table
 | M16: reference generic callables/required currying | Closed after independent review within [spec 016](specs/016-generic-callables.md) | [Planning through closure §16.1–16.7](docs/history/milestone-16-generic-callables.md) |
 | M17: first original predicate | Closed after independent review within [spec 017](specs/017-original-not.md) | [Review and closure §§17.4–17.5](docs/history/milestone-17-original-not.md#175-milestone-closure-2026-11-14) |
 | M18: original conjunction/disjunction | Closed after independent review within [spec 018](specs/018-original-and-or.md) | [Review and closure §§18.6–18.7](docs/history/milestone-18-original-and-or.md#187-milestone-closure-2026-11-15) |
+| M19: non-null String generic transport | Closed after independent review within [spec 019](specs/019-string-transport.md) | [Closure §19.10](docs/history/milestone-19-string-transport.md#1910-milestone-closure-2026-11-15) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: investigate and propose M19
+## Next action: select the next milestone
 
-Compare concrete next steps toward unchanged original-library execution, using
-the library reuse roadmap and the M16/M18 dependency investigations. Trace actual
-source dependencies and distinguish new complete original bodies from broader
-transport support or compiler prerequisites. Recommend a bounded milestone with
-a canonical application, explicit exclusions, acceptance/regression mapping and
-runnable checkpoints. No M19 implementation scope is approved yet; the earlier
-String-predicate proposal remains parked.
+Use the open decisions below to propose a bounded next milestone for approval.
 
-## Latest completed milestone: M18
+## Latest completed milestone: M19
+
+M19 extends generic transport to non-null String and executes the unchanged
+original `not`, `and` and `or` predicates on that domain. Java text requires proof
+of physical presence before entering an erased generic slot. The public API and
+CLI passed the 20-line execution oracle from class directories and executable JARs.
+All review findings were resolved. See [closure §19.10](docs/history/milestone-19-string-transport.md#1910-milestone-closure-2026-11-15).
+
+## Previous completed milestone: M18
 
 Independent review found no actionable defects within spec 018. Twelve focused
 JUnit tests, the 39-command canonical smoke, an independent mixed-origin/capture/
@@ -312,9 +315,9 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Decision | Resolve when |
 | --- | --- |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
-| Union/Finished and protocol iteration | Compared in the [M16 investigation](specs/016-generic-callables-investigation.md); actual singleton, generic unions, nullable elements and original Iterable/Empty closure remain unapproved. Finite nominal unions do not establish iterator/library closure |
+| Union/Finished and protocol iteration | The [M19 investigation](docs/history/milestone-19-string-transport.md) separates single-owner initialization and typed object identity from union results, narrowing, nullable elements and the original Iterable/Empty closure. A fourth complete original file is a competing milestone objective |
 | Trusted source selection beyond M18 | [Spec 018](specs/018-original-and-or.md) accepts three fixed pins and invocation-local selection with application-private emission. General library linking and reflective metadata remain separate decisions |
-| Broader predicate domain | The [M18 comparison](docs/history/milestone-18-original-and-or.md#candidates-and-dependency-costs) leaves non-null text transport, scalar boxing/specialization, nullable reference representation and callable variance open. M18 would require none of these decisions |
+| Broader predicate domain | [Accepted 019](specs/019-string-transport.md) covers one non-null String leaf under private erasure. Scalar boxing/specialization, optional actuals, native ABI and callable variance remain open |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |

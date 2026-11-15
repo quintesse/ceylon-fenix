@@ -24,6 +24,9 @@ class ReferenceObjectCompilerTest {
         assertTrue(Files.readString(classes.getParent().resolve("source-map.tsv")).contains("test.ceylon\t"));
         return result;
     }
+    @Test void stringBoxFormerNegativeExecutes() throws Exception {
+        execute("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
+    }
     @Test void concreteConstructionAndIndependentState() throws Exception {
         execute("""
             class Label(shared String name, shared Integer count, shared Boolean active) {
@@ -204,7 +207,7 @@ class ReferenceObjectCompilerTest {
     }
     @Test void excludedNeighborsFailWithoutEmissionEvenUnused() throws Exception {
         for (String source : List.of(
-                "class Box<T>(shared T item) {} void bad(){Box<String> b=Box<String>(\"x\");}",
+                "class Box<T>(shared T item) {} void bad(){Box<String?> b=Box<String?>(\"x\");}",
                 "class Box(shared String name=\"x\") {}", "class Box(shared String* names) {}",
                 "class Box(shared variable String name) {}",
                 "class Box(shared String? name) {}",

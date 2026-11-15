@@ -87,7 +87,7 @@ Closed source callable references and immutable capture are described under M15 
 narrowing is required before possibly-null Java text enters non-null constructor state.
 
 Reproduce object acceptance after staging with
-`python specs/experiments/008-reference-objects/run.py --jdk <JDK-home>`.
+`python specs/experiments/008-reference-objects/run.py --jdk <JDK-home> --m19-contract`.
 For the existing scalar runner, `scripts/verify-jvm.ps1 -SkipBuild` reuses a just-completed
 clean offline check/prepareCompiler run; omitting the switch still performs a clean build.
 See the [M8 record](../history/milestone-08-reference-objects.md), §8.6 for implementation evidence and §8.7 for independent review and closure. M8 is closed within spec 008.
@@ -128,7 +128,7 @@ Include all seven generated binaries in the JAR; the application needs only
 `java.base`. Reproduce complete copied-distribution acceptance after staging:
 
 ```powershell
-python specs/experiments/009-interface-implementations/production.py --jdk 'C:/Users/tako/.jbang/cache/jdks/25.0.4.1+1-temurin-jbang'
+python specs/experiments/009-interface-implementations/production.py --jdk 'C:/Users/tako/.jbang/cache/jdks/25.0.4.1+1-temurin-jbang' --m19-contract
 ```
 
 The [M9 record](../history/milestone-09-interface-implementations.md#95-clean-regression-and-production-acceptance-2026-11-01)
@@ -298,13 +298,13 @@ source references or in-scope type parameters. Top-level functions and invariant
 classes may declare ordinary type parameters; interfaces may additionally declare
 `out` parameters. Required positional calls support explicit or inferred arguments,
 nested applications and forwarding. Concrete generic actuals must themselves be
-admitted non-null source references. Integer, Boolean, String, Java/runtime types,
+admitted non-null source references or the language String type (M19). Integer, Boolean, Java/runtime types,
 null, optionals, unions/intersections, tuples and callables cannot cross this
 generic boundary.
 
 The private generated representation emits one Java type/body per source declaration,
 erases transported type parameters to `java.lang.Object`, and inserts checked casts
-where a concrete source carrier is recovered. Logical invariance and covariance are
+where a concrete source or String carrier is recovered. Logical invariance and covariance are
 checked using frontend applied types and substitutions. Existing single-parent
 chains may substitute parameters; covariant producer views upcast safely. Exact
 refinements after substitution are required. A concrete result implementing an
@@ -319,7 +319,7 @@ java --class-path 'cli/build/parser/lib/*' cli/compile.java --source-root specs/
 java --class-path build/m13-app/classes org.eclipse.ceylon.fenix.generated.Program
 jar --create --file build/m13-app.jar --main-class org.eclipse.ceylon.fenix.generated.Program -C build/m13-app/classes .
 java -jar build/m13-app.jar
-python specs/experiments/013-generic-references/production.py --jdk $env:JAVA_HOME
+python specs/experiments/013-generic-references/production.py --jdk $env:JAVA_HOME --m19-contract
 ```
 
 Class-directory and JAR execution produce the exact
@@ -474,8 +474,8 @@ shared void run() {
 ```
 
 This prints `false` and `saved`. Generic actuals are non-null source references,
-recursively applied source references or forwarded type variables. Integer,
-Boolean and String remain excluded as actuals; fixed scalar leaves such as the
+recursively applied source references, non-null String (M19) or forwarded type variables. Integer and
+Boolean remain excluded as actuals; fixed scalar leaves such as the
 Boolean result above are allowed. Callable agreement is exact after substitution,
 including nested callable inputs/results and source applications. Typed private
 adapters preserve those logical types across one erased implementation per generic
@@ -495,7 +495,7 @@ java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $s16 --out $o16
 java -cp "$o16/classes" org.eclipse.ceylon.fenix.generated.Program
 jar --create --file "$o16.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$o16/classes" .
 java -jar "$o16.jar"
-python specs/experiments/016-generic-callables/production.py --jdk $env:JAVA_HOME
+python specs/experiments/016-generic-callables/production.py --jdk $env:JAVA_HOME --m19-contract
 ```
 
 Both application forms must match the unchanged [21-line oracle](../../specs/experiments/016-generic-callables/candidate.expected.txt).
@@ -553,15 +553,15 @@ recorded as `user:<path>` so it cannot be confused with compiler provenance.
 A user-defined `not` executes its own body and keeps ordinary annotation rules.
 Compiler-resource corruption is an internal/bootstrap failure (CLI 3); reserved
 `ceylon.language` input packages are invalid input (CLI 2). Unsupported but valid
-source instantiations fail ordinary admission (CLI 1): Integer, Boolean, String,
+source instantiations fail ordinary admission (CLI 1): Integer, Boolean,
 nullable arguments, projected callable conversions and generic function values
 remain outside this execution boundary. The original public library signature
-is unchanged. `and`, `or`, Finished, full library execution and reusable binary
+is unchanged. Finished, full library execution and reusable binary
 linking remain outside M17. No source/native adaptation or runtime library is
 added. This demonstrates one original file/body on the stated domain.
 
 Run the complete production proof with
-`python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract`.
+`python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract --m19-contract`.
 The [coverage ledger](../../specs/017-original-not-coverage.md) maps assertions
 to [spec 017](../../specs/017-original-not.md); the
 [M17 history](../history/milestone-17-original-not.md) records final results and
@@ -584,7 +584,7 @@ location, hashes and the host I/O failures that required this allowance.
 
 ## Original `ceylon.language::and` and `or` on reference arguments
 
-M18's candidate executes the complete unchanged originals on M16's admitted
+M18 executes the complete unchanged originals on M16's admitted
 non-null source-reference actuals. Both callbacks must agree exactly with the
 substituted signature. The first list evaluates both factories left to right,
 once, and retains independent callback values. Applying the returned stage
@@ -602,8 +602,8 @@ java -cp "$out18/classes" org.eclipse.ceylon.fenix.generated.Program
 jar --create --file "$out18/app.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$out18/classes" .
 java -jar "$out18/app.jar"
 jdeps --print-module-deps "$out18/app.jar"
-python specs/experiments/018-original-and-or/production.py --jdk $env:JAVA_HOME
-python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract
+python specs/experiments/018-original-and-or/production.py --jdk $env:JAVA_HOME --m19-contract
+python specs/experiments/017-original-not/production.py --jdk $env:JAVA_HOME --m18-contract --m19-contract
 ```
 
 Both canonical launches match the [26-line oracle](../../specs/experiments/018-original-and-or/candidate.expected.txt),
@@ -620,11 +620,74 @@ maps. Each pair body maps its two calls to original line 19, columns 12 and 22.
 A JVM frame covers the generated Java line, so distinguishing callbacks also
 requires the trace markers and bytecode branch. No AST annotation is removed.
 
-Scalar, String, nullable, Java and callable generic actuals, wider callable
+Integer/Boolean, nullable, Java and callable generic actuals, wider callable
 variance, generic function values, Finished/iteration and general library linking
 remain excluded. Public library signatures and original sources remain intact.
 M17 baseline mode retains its historical rejection expectations; use
-`--m18-contract` on this candidate for the approved four-case migration. See the
+`--m18-contract --m19-contract` for the approved M18 and M19 migrations. See the
 [M18 coverage ledger](../../specs/018-original-and-or-coverage.md) and
-[history](../history/milestone-18-original-and-or.md). Closure awaits independent
-review and separate authorization.
+[history](../history/milestone-18-original-and-or.md). M18 is closed after independent review.
+
+## Non-null String generic transport
+
+M19 admits the current language module's exact non-null `String` wherever M13/M16
+already transports a supplied source reference. Import aliases and inferred actuals
+work, including `Box<Box<String>>`, covariant producer results, closed bound method
+references, generic forwarding, nested callable arguments/results, immutable capture
+and separately retained curried stages. The original unchanged `not`, `and`, and
+`or` use the same rule. Exact logical callable agreement after substitution remains
+required in both pair slots, including nested types and projections.
+
+```ceylon
+class Box<T>(shared T item) {}
+T() remember<T>(T item) => () => item;
+Boolean hasText(String text) => text != "";
+shared void run() {
+    value saved = remember<String>("hello");
+    print(Box(saved()).item);
+    print(not<String>(hasText)(""));
+}
+```
+
+This prints `hello` and `true`. String values remain Java String references in this
+private application layout; erased storage holds the same value and concrete reads
+recover it with a cast. Only a statically known String supports ordinary text
+operations. An opaque `T` still cannot be printed, compared, interpolated, tested
+or used for member access. Integer/Boolean boxing, optional actuals, callable
+variance, generic function values, native String members, Finished/iteration and
+general library linking remain excluded.
+
+Explicit Java utility text results may physically be null even when the checker
+reports String. Unchecked results retain possible nullness through inferred locals and conditional
+joins. They require proof before generic calls, constructors, members, callbacks
+or captures. An `exists` snapshot or supported `else` defaulting supplies that
+proof. For example `if (exists text=Text.read()) { value saved=remember(text); }`.
+The read runs once. A cast supplies no non-null proof. Existing nullable storage
+and null branches keep their M6 behavior.
+
+After staging, use a fresh output path for the canonical policy:
+
+```powershell
+./gradlew.bat :cli:prepareCompiler --offline --console=plain
+$src19 = 'specs/experiments/019-string-transport/candidate'
+$out19 = Join-Path build ('m19-app-' + [guid]::NewGuid().ToString('N'))
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $src19 --entry app::run --out $out19 "$src19/app/run.ceylon"
+java -cp "$out19/classes" org.eclipse.ceylon.fenix.generated.Program
+jar --create --file "$out19/app.jar" --main-class org.eclipse.ceylon.fenix.generated.Program -C "$out19/classes" .
+java -jar "$out19/app.jar"
+jdeps --print-module-deps "$out19/app.jar"
+python specs/experiments/019-string-transport/production.py --jdk $env:JAVA_HOME
+```
+
+The [20-line oracle](../../specs/experiments/019-string-transport/candidate.expected.txt)
+includes interleaved selection/callback effects and its final newline. The public
+API accepts the same input through `CeylonJvmCompiler.compile`; a nonempty
+`JavaDependencyInputs` selects the prepared dependency route. Both launch forms
+need only `java.base` for this standalone caller. No original library source or
+public API changes; zero additional original files or bodies are claimed.
+
+Historical M8, M9, M13, M16 and M18 runners require `--m19-contract` on this candidate;
+M17 requires both `--m18-contract --m19-contract`. Their default modes preserve
+historical expectations. The [coverage ledger](../../specs/019-string-transport-coverage.md)
+and [review handoff](../../specs/019-string-transport-review-handoff.md) separate
+production evidence from the planning prototype. M19 is [closed within spec 019](../history/milestone-19-string-transport.md#1910-milestone-closure-2026-11-15).

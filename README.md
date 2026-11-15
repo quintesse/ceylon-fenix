@@ -11,7 +11,7 @@ For focused tests and final acceptance commands, see the
 
 ## Current capabilities
 
-Milestones 1–15 are closed after independent review. Syntax parsing, source-batch
+Milestones 1–18 are closed after independent review. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
@@ -27,7 +27,7 @@ logical-chain lowering performance fix.
 M13 adds bounded reference-valued properties, reference-only generic transport
 functions and invariant containers, plus covariant producer interfaces with
 substituted dispatch and result-only bridges. Its erased representation is private
-to generated applications; scalar/String generic arguments and broader generic,
+to generated applications; Integer/Boolean generic arguments and broader generic,
 bridge and runtime-library families remain excluded. M14 adds bounded ordered
 instance initialization and private mutable state; shared setters and late/global/
 object initialization remain excluded. M15 implements closed required-arity callable values,
@@ -42,9 +42,14 @@ M17 implements the original unchanged `ceylon.language::not` body for M16's
 non-null source-reference arguments. See [usage and the six-line classes/JAR
 example](docs/usage/jvm-execution.md#original-ceylonlanguagenot-on-reference-arguments).
 M17 is closed after independent review within the bounded scope of spec 017.
-The validated M18 candidate adds unchanged original `and`/`or` execution on that reference
+M18 is closed and adds unchanged original `and`/`or` execution on that reference
 domain; see [usage](docs/usage/jvm-execution.md#original-ceylonlanguageand-and-or-on-reference-arguments).
-Independent review and milestone closure remain pending.
+M19 extends existing generic transport and all three
+original predicates to non-null String, including boxes, producer dispatch,
+callbacks and immutable capture. Java text requires non-null proof before entering
+a generic slot, for example an `exists` snapshot. See
+[String transport usage](docs/usage/jvm-execution.md#non-null-string-generic-transport).
+M19 is closed after independent review within spec 019.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language

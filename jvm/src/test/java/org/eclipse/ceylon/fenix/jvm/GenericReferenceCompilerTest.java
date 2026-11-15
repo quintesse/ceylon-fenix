@@ -141,9 +141,26 @@ class GenericReferenceCompilerTest {
         }
     }
 
+    @Test void stringBoxFormerNegativeExecutes() throws Exception {
+        objects.execute("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
+    }
+
+    @Test void stringsUseExistingBoxesDispatchAndBoundRecovery() throws Exception {
+        objects.execute("""
+            import ceylon.language {Text=String}
+            interface Source<out T>{shared formal T item;shared default T read()=>item;}
+            class Box<T>(shared actual T item) satisfies Source<T>{}
+            class Fixed(shared actual Text item) satisfies Source<Text>{}
+            T carry<T>(T x)=>x;
+            shared void run(){value b=Box(Box<Text>(carry("stored")));print(b.item.item);
+                Source<Text> s=Fixed("dispatch");print(s.read());value f=s.read;print(f());
+                print(Box<Text>("").item);print(carry<Text>("a😀"));}
+            """, "stored\ndispatch\ndispatch\n\na😀\n");
+    }
+
     @Test void excludedGenericNeighborsFailBeforeEmissionWithLocations() throws Exception {
         for (String declaration : List.of(
-                "class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}",
+                "class Box<T>(shared T item){} void bad(){Box<String?> b=Box<String?>(\"x\");}",
                 "class Box<T>(shared T item){} void bad(){Box<Integer> b=Box<Integer>(1);}",
                 "class Box<T>(shared T item){} void bad(){Box<T?> nope<T>(T? item)=>Box<T?>(item);}",
                 "class Box<out T>(shared T item){}",

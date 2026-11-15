@@ -32,6 +32,9 @@ class JvmCompilerTest {
         return Files.readString(log).replace("\r\n", "\n");
     }
     private void output(String body, String expected) throws Exception { assertEquals(expected, run(compile(body))); }
+    @Test void stringBoxFormerNegativeExecutes() throws Exception {
+        output("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
+    }
     @Test void squaresAndHello() throws Exception {
         var squares = compile(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
         assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run(squares));
@@ -166,7 +169,7 @@ class JvmCompilerTest {
     }
     @Test void allExcludedFamiliesFailEvenUnused() throws Exception {
         var cases = List.of(
-            "class Box<T>(shared T item) {} void bad(){Box<String> b=Box<String>(\"x\");}",
+            "class Box<T>(shared T item) {} void bad(){Box<String?> b=Box<String?>(\"x\");}",
             "interface Box<in T> {}", "object box {}", "alias Box => Integer;",
             "Integer box = 1;", "Integer box { return 1; }",
             "void unused() { void nested() {} }",

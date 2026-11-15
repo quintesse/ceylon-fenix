@@ -90,6 +90,29 @@ class NullableTextCompilerTest {
                 """, "line:first\nline:\n3\nABSENT\nABSENT\nABSENT\nABSENT\ntext!\ntrue\nnone\nguard\n", dependency);
         }
     }
+    @Test void genericCrossingsRequirePhysicalPresenceBothDependencyForms() throws Exception {
+        var root=fixture();
+        for(var dep:List.of(root,helper.jar(root))) {
+            for(var body:List.of("carry<String>(T.absent());", "value raw=T.absent();carry<String>(raw);",
+                    "Box<String>(T.absent());", "Box(T.absent());", "value raw=if(true) then T.absent() else \"ok\";Box(raw);",
+                    "C<String>().put(T.absent());", "apply<String>((String x)=>x,T.absent());",
+                    "hold<String>(T.absent());", "value raw=T.absent();value f=()=>Box<String>(raw);")) {
+                String source="import demo {T=Text} T carry<T>(T x)=>x;class Box<T>(shared T item){} "
+                    +"class C<T>(){shared void put(T x){}}T apply<T>(T(T) f,T x)=>f(x);T() hold<T>(T x)=>()=>x;"
+                    +"shared void run(){"+body+"}";
+                rejected(source,dep,true);
+            }
+            run("""
+                import demo {T=Text}
+                class Box<T>(shared T item){} T() hold<T>(T x)=>()=>x;
+                shared void run(){variable String? raw=T.next();
+                    if(exists saved=raw){value f=hold<String>(saved);value box=Box(saved);raw=null;print(f());print(box.item);}
+                    if(exists saved=T.absent()){print(Box(saved).item);}else{print("absent");}
+                    print(T.calls());}
+                ""","first\nfirst\nabsent\n1\n",dep);
+        }
+    }
+
     @Test void allNonNullConsumptionBoundariesRejectUncheckedValuesBeforeEmission() throws Exception {
         var root = fixture();
         for (var body : List.of(
@@ -116,7 +139,7 @@ class NullableTextCompilerTest {
         assertNull(result.mainClass()); assertTrue(result.artifacts().isEmpty());
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.line()>0 && d.column()>0), result.diagnostics().toString());
         if (fence) assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin()==Diagnostic.Origin.UNSUPPORTED
-                && d.message().contains("nullable storage or exists narrowing")), result.diagnostics().toString());
+                && (d.message().contains("nullable storage or exists narrowing") || d.message().contains("Unchecked nullable capture"))), result.diagnostics().toString());
     }
     @Test void neighboringSyntaxAndTypesRemainExcluded() throws Exception {
         for (var body : List.of("Integer? i=1;", "Boolean? b=true;", "Null n=null;", "Nothing n= nothing;",

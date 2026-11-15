@@ -1,0 +1,20 @@
+select nonempty
+select permitted
+select emergency
+ready
+nonempty [allow]
+permitted [allow]
+true
+nonempty [blocked]
+permitted [blocked]
+true
+nonempty [emergency]
+permitted [emergency]
+emergency [emergency]
+true
+nonempty []
+false
+nonempty [audit]
+permitted [audit]
+true
+allow

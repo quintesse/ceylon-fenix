@@ -33,6 +33,9 @@ public class ProductionAdmission {
                     if(result.diagnostics().stream().anyMatch(d->(d.origin()==Diagnostic.Origin.SEMANTIC && expected!=Diagnostic.Origin.SEMANTIC)
                         ||d.origin()==Diagnostic.Origin.LEXER||d.origin()==Diagnostic.Origin.PARSER))
                         throw new AssertionError("invalid negative fixture: "+folder+" "+result.diagnostics());
+                    if(folder.getFileName().toString().startsWith("generic-interface-optional-")
+                        && result.diagnostics().stream().noneMatch(d->d.message().contains("Generic arguments require")))
+                        throw new AssertionError("wrong optional-actual boundary "+folder+result.diagnostics());
                     if((folder.getFileName().toString().startsWith("default-") || folder.getFileName().toString().startsWith("sequence-"))
                         && !folder.getFileName().toString().endsWith("declaration")
                         && ScalarLowering.originalSyntax(sources).isEmpty()) {

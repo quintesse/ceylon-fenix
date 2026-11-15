@@ -63,13 +63,15 @@ class OriginalNotCompilerTest {
         var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals("true\n",run.output());
     }
+    @Test void originalNotExecutesOnText() throws Exception {
+        objects.execute("Boolean yes(String x)=>true;shared void run(){print(not<String>(yes)(\"x\"));}","false\n");
+    }
     @Test void ordinaryMetadataAndOutOfDomainUsesStillFailBeforeEmission() throws Exception {
         for (String source : List.of(
                 "\"doc\" shared void run(){}",
                 "tagged(\"Functions\") shared void run(){}",
                 "void bad(\"doc\" Boolean p){}shared void run(){}",
                 "Boolean yes(Integer x)=>true;shared void run(){print(not<Integer>(yes)(1));}",
-                "Boolean yes(String x)=>true;shared void run(){print(not<String>(yes)(\"x\"));}",
                 "Boolean yes(Boolean x)=>true;shared void run(){print(not<Boolean>(yes)(true));}",
                 "Boolean yes(String? x)=>true;shared void run(){print(not<String?>(yes)(null));}")) {
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon","app",source)),

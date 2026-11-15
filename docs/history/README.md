@@ -136,3 +136,9 @@ documentation-only change.
 [M18: original and/or investigation and implementation](milestone-18-original-and-or.md)
 records the approved scope, production candidate, validation failures/results,
 independent review and user-authorized closure on 2026-11-15 within spec 018.
+
+[M19 investigation and proposal](milestone-19-string-transport.md) compares
+original body selection, non-null String transport and the Finished/Iterator
+route at closed M18. The user accepted spec 019 for implementation on 2026-11-15.
+
+M19 is closed after independent review within spec 019. The [closure record](milestone-19-string-transport.md#1910-milestone-closure-2026-11-15) links the validation and resolution of all review findings.

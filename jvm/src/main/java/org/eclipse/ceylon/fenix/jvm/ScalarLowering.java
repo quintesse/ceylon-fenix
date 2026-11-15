@@ -277,7 +277,8 @@ final class ScalarLowering {
         Kind rawKind = receiver == null ? functionResult(f, 1, n)
                 : scalar(((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)root(f)).getType(), n);
         var value = make(rawKind, receiver == null ? "call" : "memberCall", receiver == null ? bind(f) : memberBinding(f), args, n);
-        if (rawKind == Kind.ERASED && signature.result().carrier() instanceof Reference)
+        if (rawKind == Kind.ERASED && (signature.result().carrier() instanceof Reference
+                || signature.result().carrier() == Kind.STRING))
             value = make(signature.result().carrier(), "cast", null, List.of(value), n);
         consume(value, signature.result().carrier(), n);
         String name = "$closure" + nextClosure++;
@@ -298,7 +299,8 @@ final class ScalarLowering {
     private void validateGenericArgument(Type type, Node n) {
         var t = required(type).resolveAliases();
         var declaration = required(t.getDeclaration());
-        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter) return;
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter
+                || declaration == unit.getStringDeclaration()) return;
         if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
         validateApplication(t, n);
     }
@@ -726,7 +728,8 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
-        if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference)) return;
+        if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference
+                || value.type() == Kind.STRING)) return;
         boolean text = expected == Kind.NULLABLE_STRING
                 && (value.type() == Kind.STRING || possiblyNull(value));
         boolean upcast = false;
@@ -1092,10 +1095,13 @@ final class ScalarLowering {
                         List.of(stmt("return", null, null, result, List.of(), List.of(), n)), loc(n)), false, loc(n)));
             return make(to, "construct", name, List.of(raw), n);
         }
-        if ((raw.type() == Kind.ERASED || raw.type() instanceof Variable) && target instanceof Reference)
+        if ((raw.type() == Kind.ERASED || raw.type() instanceof Variable) && (target instanceof Reference || target == Kind.STRING))
             return make(target, "cast", null, List.of(raw), n);
-        if (target instanceof Variable || target == Kind.ERASED)
+        if (target instanceof Variable || target == Kind.ERASED) {
+            // A reference cast accepts null. Prove physical presence before erasure.
+            nonNull(raw, n);
             return make(target, "cast", null, List.of(raw), n);
+        }
         if (raw.type() instanceof Reference && target instanceof Reference) return raw;
         consume(raw, target, n);
         return raw;

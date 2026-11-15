@@ -2,7 +2,7 @@
 import argparse, datetime, hashlib, json, os, re, shutil, subprocess, time, uuid, zipfile
 from pathlib import Path
 
-p=argparse.ArgumentParser();p.add_argument('--jdk',required=True,type=Path)
+p=argparse.ArgumentParser();p.add_argument('--m19-contract',action='store_true',help='Approved String successes and adjacent M19 rejections');p.add_argument('--jdk',required=True,type=Path)
 p.add_argument('--smoke',action='store_true',help='Incomplete checkpoint: canonical CLI/API proof only')
 p.add_argument('--preflight',action='store_true',help='Incomplete checkpoint: canonical and complete API rejection matrix, no external matrices')
 p.add_argument('--m18-contract',action='store_true',help='Approved M18 migration of four reference-valid partial applications')
@@ -127,6 +127,17 @@ if a.m18_contract:
         if name.endswith('-untaken'):text=text.replace('void unused(){','void unused(){if(false){')+'}'
         negatives[name+'-integer']=('typed',text)
 if a.smoke:negatives={};migrated={}
+if a.m19_contract and not a.smoke:
+    import sys
+    sys.path.insert(0,str(root/'specs/experiments/019-string-transport'))
+    from migration import migrate
+    mapped=[]
+    for id in ('string','string-untaken'):
+        old=negatives.pop(id)
+        source=old[1] if isinstance(old,tuple) else old
+        replacement='import demo {Text} '+source.replace('not<String>(p)("x")','not<String>(p)(Text.read())')
+        mapped.append((id,source,replacement))
+    migrate(root,evidence,dist,tool,'m17',mapped)
 negroot=evidence/'negatives';negroot.mkdir()
 for name,(_,source) in negatives.items():(negroot/(name+'.ceylon')).write_text(source)
 (evidence/'migrated-cases.tsv').write_text(''.join(name+'\t'+source+'\n' for name,(_,source) in migrated.items()))
@@ -223,5 +234,5 @@ assert not r.stdout and before=={str(x):hashlib.sha256(x.read_bytes()).hexdigest
 for path,digest in hashes.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest
 assert not (home/'.ceylon').exists() and not list(evidence.glob('.fenix-staging-*'))
 (evidence/'case-input-sha256.json').write_text(json.dumps({str(x):hashlib.sha256(x.read_bytes()).hexdigest() for x in evidence.rglob('*') if x.is_file() and x.suffix in ('.ceylon','.java','.jar','.class','.tsv')},indent=2))
-summary=dict(m18_contract=a.m18_contract,migrated_api_batches=6*len(migrated),migrated_cli_batches=len(migrated),result='PASS',commands=len(records),seconds=time.monotonic()-started,negative_families=len(negatives),api_batches=6*len(negatives),original_files=1,original_bodies=1,source=origin,sha256=pin,domain='M16 non-null source references',adaptations=0)
+summary=dict(m19_contract=a.m19_contract,m19_ledger='m19-migrations/ledger.json' if a.m19_contract else None,m18_contract=a.m18_contract,migrated_api_batches=6*len(migrated),migrated_cli_batches=len(migrated),result='PASS',commands=len(records),seconds=time.monotonic()-started,negative_families=len(negatives),api_batches=6*len(negatives),original_files=1,original_bodies=1,source=origin,sha256=pin,domain='M16 non-null source references',adaptations=0)
 (evidence/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary),flush=True)

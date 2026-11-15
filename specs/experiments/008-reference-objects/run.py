@@ -10,6 +10,7 @@ import uuid
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--jdk', required=True, type=Path)
+parser.add_argument('--m19-contract',action='store_true')
 args = parser.parse_args()
 root = Path.cwd()
 fixtures = root / 'specs/experiments/008-reference-objects'
@@ -161,6 +162,15 @@ for index, text in enumerate((
         'class Box() {shared String name => super.string;}',
         'serializable class Box() {}', 'dynamic Box {}')):
     bad = evidence/f'negative-{index}.ceylon'
+    if args.m19_contract and index==0:
+        positive=evidence/'m19-negative-0-success.ceylon';positive.write_text(text)
+        success=evidence/'m19-negative-0-success'
+        result=tool('java','-cp',cp,dist/'compile.java','--out',success,'--entry','run',source,positive)
+        assert not result.stderr
+        result=tool('java','-cp',success/'classes',main)
+        assert result.stdout=='ready\n' and not result.stderr
+        text=text.replace('Box<String>','Box<String?>')
+        (evidence/'m19-ledger.json').write_text(json.dumps({'negative-0-success':{'CLI':1,'stdout':'ready\n'},'negative-0-replacement':{'CLI':1,'boundary':'optional actual'}}))
     bad.write_text(text)
     output = evidence/f'rejected-{index}'
     rejected = tool('java', '-cp', cp, dist/'compile.java', '--out', output, '--entry', 'run', source, bad, expected=1)

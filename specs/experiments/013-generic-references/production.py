@@ -2,7 +2,7 @@
 import argparse, datetime, hashlib, json, os, shutil, subprocess, uuid
 from pathlib import Path
 
-p=argparse.ArgumentParser(); p.add_argument('--jdk',required=True,type=Path); a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--m19-contract',action='store_true',help='Approved String successes and adjacent M19 rejections'); p.add_argument('--jdk',required=True,type=Path); a=p.parse_args()
 root=Path.cwd(); fixture=root/'specs/experiments/013-generic-references'
 evidence=root/'build/acceptance-generic-references'/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
 evidence.mkdir(parents=True); home=evidence/'empty-home'; home.mkdir(); records=[]
@@ -127,6 +127,17 @@ negatives={
 'semantic-invariant':'interface Named{} class Label() satisfies Named{} class Box<T>(shared T item){} void bad(){Box<Label> a=Box<Label>(Label());Box<Named> b=a;}',
 'semantic-missing':'interface Source<T>{shared formal T item;} class Label(){} class Bad() satisfies Source<Label>{}',
 }
+if a.m19_contract:
+    import sys
+    sys.path.insert(0,str(root/'specs/experiments/019-string-transport'))
+    from migration import migrate
+    mapped=[]
+    for id in ('string-actual',):
+        old=negatives.pop(id)
+        source=old[1] if isinstance(old,tuple) else old
+        replacement=source.replace('Box<String>','Box<String?>').replace('("x")','(null)')
+        mapped.append((id,source,replacement))
+    migrate(root,evidence,dist,tool,'m13',mapped)
 negroot=evidence/'negatives'; negroot.mkdir()
 for name,source in negatives.items():
     folder=negroot/(('semantic-' if name.startswith('semantic-') else 'typed-')+name); folder.mkdir(); (folder/'bad.ceylon').write_text(source+(' shared void run(){show(Label());}' if name=='generic-print-invoked' else ' shared void run(){}'))
@@ -150,5 +161,5 @@ for index,suffix in enumerate(['',*['$$t'+str(i) for i in range(6)]]):
     assert 'collides' in result.stderr
 
 assert all(r['actual']==r['expected'] or r['expected']<0 and r['actual']!=0 for r in records)
-summary={'commands':len(records),'canonical_oracle_lines':len(oracle.splitlines()),'negative_families':len(negatives),'negative_cli':len(negatives)+2,'negative_api_batches':len(negatives)*2,'result':'PASS'}
+summary={'m19_contract':a.m19_contract,'m19_ledger':'m19-migrations/ledger.json' if a.m19_contract else None,'commands':len(records),'canonical_oracle_lines':len(oracle.splitlines()),'negative_families':len(negatives),'negative_cli':len(negatives)+2,'negative_api_batches':len(negatives)*2,'result':'PASS'}
 (evidence/'summary.json').write_text(json.dumps(summary,indent=2)); print(json.dumps(summary),flush=True)

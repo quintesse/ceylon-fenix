@@ -114,7 +114,8 @@ $gates = @(
   '015-callable-capture/production.py'
 )
 foreach ($gate in $gates) {
-  python "specs/experiments/$gate" --jdk $env:JAVA_HOME
+  $migrationFlags = if ($gate -in @('008-reference-objects/run.py', '009-interface-implementations/production.py', '013-generic-references/production.py')) { @('--m19-contract') } else { @() }
+  python "specs/experiments/$gate" --jdk $env:JAVA_HOME @migrationFlags
   if ($LASTEXITCODE -ne 0) { throw "Failed: $gate" }
 }
 ./scripts/verify-jvm.ps1 -SkipBuild -JdkHome $env:JAVA_HOME
@@ -126,3 +127,30 @@ The infrastructure commands retain the earlier JVM/Java-interop boundary checks;
 production runner or historical assertion is superseded by this pilot. Clean
 regeneration requirements for accepted production build/generator work affecting
 generated/compiler/distribution outputs also remain active.
+
+For the M19 candidate, the M8/M9/M13 flags above run approved former String negatives
+as separate successes with adjacent optional-actual rejections. Historical default
+modes remain unchanged. M16 and M18 use `--m19-contract`; M17 requires both
+`--m18-contract --m19-contract`. Each run records its own migration ledger.
+
+The complete frozen M19 candidate entry point preserves the source/fixture hash
+manifest, fresh clean ordinary JUnit XML, staged JAR hashes, and eighteen sequential
+gate logs, stopping on the first failure or changed input:
+
+```powershell
+python specs/experiments/019-string-transport/final_candidate.py --jdk $env:JAVA_HOME
+```
+
+This includes the full M19, mapped M18/M17/M16, complete M6-M15 inventory (including
+M11 acceptance and M14 untaken), and both infrastructure gates. Its `inputs.json`
+excludes mutable documentation except AGENTS and the accepted M19 spec/handoff.
+Final documentation may therefore be completed against the identical code freeze.
+See the [M19 coverage ledger](../../specs/019-string-transport-coverage.md) and
+[review handoff](../../specs/019-string-transport-review-handoff.md). Independent
+review, milestone closure and commit remain separate steps.
+
+M9 also has an M19-only `generic-interface` mapping: all four original layouts in
+both source orders become dormant successes, with `I<String?>` replacements. Its
+generic member-call negatives stay unchanged. This additional String-only case
+was discovered by the complete predecessor gate; spec 019 planning files remain
+preserved. See the production history and coverage ledger for the addendum.

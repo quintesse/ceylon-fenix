@@ -3,7 +3,7 @@ import argparse, datetime, hashlib, json, os, shutil, subprocess, uuid, threadin
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-p=argparse.ArgumentParser(); p.add_argument('--jdk',required=True,type=Path)
+p=argparse.ArgumentParser();p.add_argument('--m19-contract',action='store_true',help='Approved String successes and adjacent M19 rejections'); p.add_argument('--jdk',required=True,type=Path)
 p.add_argument('--smoke',action='store_true',help='Incomplete incremental feedback: execution cases only, no rejection/isolation matrix')
 a=p.parse_args()
 root=Path.cwd(); fixture=root/'specs/experiments/016-generic-callables'
@@ -394,6 +394,17 @@ for name,source in list(negatives.items()):
         if opening in source:
             negatives[name+'-untaken']=source.replace(opening,opening+'if(false){',1)+'}'
             break
+if a.m19_contract:
+    import sys
+    sys.path.insert(0,str(root/'specs/experiments/019-string-transport'))
+    from migration import migrate
+    mapped=[]
+    for id in ('string-actual','string-actual-untaken'):
+        old=negatives.pop(id)
+        source=old[1] if isinstance(old,tuple) else old
+        replacement=source.replace('f<String>("bad")','f<String?>(null)')
+        mapped.append((id,source,replacement))
+    migrate(root,evidence,dist,tool,'m16',mapped)
 negroot=evidence/'negatives';negroot.mkdir()
 for name,source in negatives.items():
     folder=negroot/name;folder.mkdir();(folder/'bad.ceylon').write_text(source+' shared void run(){}');(folder/'good.ceylon').write_text('shared Integer valid()=>1;')
@@ -445,5 +456,5 @@ case_inputs=[*evidence.rglob('*.ceylon'),harness,identity_harness,src,* (dep/'cl
 for path,digest in json.loads((evidence/'input-sha256.json').read_text()).items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest
 for jar in (dist/'lib').glob('*.jar'):assert jar.read_bytes()==(root/'cli/build/parser/lib'/jar.name).read_bytes()
 assert not (home/'.ceylon').exists() and not list(evidence.glob('.fenix-staging-*'))
-summary={'result':'PASS','commands':len(records),'oracle_lines':len(oracle.splitlines()),'negative_families':len(negatives),'api_batches':len(negatives)*6,'complete_library_closures':0}
+summary={'m19_contract':a.m19_contract,'m19_ledger':'m19-migrations/ledger.json' if a.m19_contract else None,'result':'PASS','commands':len(records),'oracle_lines':len(oracle.splitlines()),'negative_families':len(negatives),'api_batches':len(negatives)*6,'complete_library_closures':0}
 (evidence/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary),flush=True)

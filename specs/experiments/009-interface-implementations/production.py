@@ -11,6 +11,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 parser = argparse.ArgumentParser()
+parser.add_argument('--m19-contract', action='store_true', help='M19 String-only generic-interface success and optional replacement')
 parser.add_argument('--case', help='Run one negative family during development; omit for complete acceptance')
 parser.add_argument('--jdk', required=True, type=Path)
 args = parser.parse_args()
@@ -150,6 +151,24 @@ for name in ('default-omitted','default-supplied','default-formal','sequence'):
 cases['nullable-refinement'] = ('interface I {shared default String? f(String? s)=>s;} class C() satisfies I {shared actual String f(String? s)=>"x";}', 'I i=C(); value a=i.f("a"); print(C().f("b"));')
 if args.case:
     cases = {args.case: cases[args.case]}
+migrated = {}
+if args.m19_contract and 'generic-interface' in cases:
+    migrated['generic-interface'] = cases.pop('generic-interface')
+    declaration, use = migrated['generic-interface']
+    cases['generic-interface-optional'] = (declaration.replace('I<String>', 'I<String?>'), use.replace('I<String>', 'I<String?>'))
+positive_root = evidence/'m19-positive-batches'
+positive_root.mkdir()
+positive_jobs = []
+for name, (declaration, use) in migrated.items():
+    variants = [('declaration', [declaration]), ('before', ['void unused(){'+use+'}\n'+declaration]),
+                ('after', [declaration+'\nvoid unused(){'+use+'}']), ('mixed', [declaration, 'void unused(){'+use+'}'])]
+    for variant, texts in variants:
+        folder = positive_root/(name+'-'+variant)
+        folder.mkdir()
+        for index, text in enumerate(texts): (folder/f'part{index}.ceylon').write_text(text)
+        (folder/'entry.ceylon').write_text('shared void run(){}')
+        files = sorted(folder.glob('*.ceylon'))
+        for order, operands in enumerate((files, list(reversed(files)))): positive_jobs.append((folder, order, operands))
 jobs = []
 for name, (declaration, use) in cases.items():
     # Declaration-only, unused use preceding/following, then two-file mixed batch
@@ -172,6 +191,20 @@ for name, (declaration, use) in cases.items():
         files = sorted(folder.glob('*.ceylon'))
         for order, operands in enumerate((files, list(reversed(files)))):
             jobs.append((name, folder, order, operands))
+if migrated:
+    migration_source = root/'specs/experiments/019-string-transport/M9MigrationProof.java'
+    shutil.copy2(migration_source, evidence/'M9MigrationProof.java')
+    tool('javac', '-proc:none', '-cp', cp, '-d', probe_classes, evidence/'M9MigrationProof.java')
+    tool('java', '-cp', str(probe_classes)+os.pathsep+cp, 'org.eclipse.ceylon.fenix.jvm.M9MigrationProof', positive_root, negative_root)
+    for folder, order, operands in positive_jobs:
+        target=folder/f'cli-{order}'
+        result=tool('java','-cp',cp,dist/'compile.java','--out',target,'--entry','run',*operands)
+        assert not result.stderr
+        result=tool('java','-cp',target/'classes',main)
+        assert not result.stdout and not result.stderr
+    (evidence/'m19-ledger.json').write_text(json.dumps({
+        'generic-interface-success': {'API':8,'CLI':8,'execution':'empty entry only; original expressions remain dormant'},
+        'generic-interface-optional-replacement': {'API':8,'CLI':8,'boundary':'optional generic actual; frontend-valid; no emission/publication'}},indent=2))
 # One JVM verifies every batch and both operand orders using fail-fast hooks.
 tool('java', '-cp', str(probe_classes)+os.pathsep+cp, 'org.eclipse.ceylon.fenix.jvm.ProductionAdmission', negative_root, len(cases)*8, timeout=1200)
 def reject(job):
