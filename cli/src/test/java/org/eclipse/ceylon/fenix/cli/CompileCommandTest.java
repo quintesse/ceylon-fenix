@@ -73,6 +73,44 @@ class CompileCommandTest {
         assertTrue(sourceMap.lines().anyMatch(line -> line.contains("/Finished.ceylon\t21\t")), sourceMap);
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }
+    @Test void isolatedComparisonUnitAndRejectedPublication() throws Exception {
+        try (var in = getClass().getResourceAsStream("/programs/comparison/run.ceylon")) {
+            fixture(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
+        String expected;
+        try (var in = getClass().getResourceAsStream("/programs/comparison/expected.txt")) {
+            expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
+        var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
+        assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
+        assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
+                "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
+        var jar = process("java", List.of("-jar", "app.jar"));
+        assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(expected, jar.out);
+        var before = new TreeMap<String, String>();
+        try (var files = Files.walk(dir.resolve("app"))) {
+            for (var file : files.filter(Files::isRegularFile).toList())
+                before.put(dir.resolve("app").relativize(file).toString(), Base64.getEncoder().encodeToString(Files.readAllBytes(file)));
+        }
+        fixture("String mark(){print(1);return \"x\";} abstract class Signal(shared actual String string) of stop {} "
+                + "object stop extends Signal(mark()){} shared void run(){}");
+        for (String output : List.of("rejected", "app")) {
+            var rejected = command("--out", output, "--entry", "run", "test.ceylon");
+            assertEquals(output.equals("app") ? 2 : 1, rejected.exit, rejected.err); assertEquals("", rejected.out);
+            if (output.equals("app")) assertTrue(rejected.err.contains("FileAlreadyExistsException"), rejected.err);
+            else assertTrue(rejected.err.contains("test.ceylon:1:") && rejected.err.contains("plain String literal"), rejected.err);
+        }
+        assertFalse(Files.exists(dir.resolve("rejected")));
+        var after = new TreeMap<String, String>();
+        try (var files = Files.walk(dir.resolve("app"))) {
+            for (var file : files.filter(Files::isRegularFile).toList())
+                after.put(dir.resolve("app").relativize(file).toString(), Base64.getEncoder().encodeToString(Files.readAllBytes(file)));
+        }
+        assertEquals(before, after);
+    }
     @Test void sourceFailuresAndEntryFailures() throws Exception {
         for (var text : List.of("shared void run() { absent(); }", "shared void run() { print([1,2]); }",
                 "shared void run() { value [x,y]=[1,2]; }", "void run() {}", "shared Integer run()=>1;",

@@ -229,3 +229,16 @@ resource through checked singleton and virtual getter lowering. It adds no
 library source or native adaptation. Iterator, Basic and Identifiable are
 already bundled and supply descriptive metadata or checked ancestry here.
 See the [M21 evidence](docs/history/milestone-21-finished-singleton.md).
+
+## M22 original Comparison unit
+
+The existing bootstrap resource `org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Comparison.ceylon`
+retains the exact 1,287 bytes of `language/src/ceylon/language/Comparison.ceylon`
+at upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`, SHA-256
+`45b9f3b7875263e5cfef0ecf7c6f540c00a98d82e80dc1557a6cb1aaa9b4ea12`.
+Its Red Hat copyright, Apache-2.0 header, metadata, public API and real
+line-25/31/37 getter bodies remain unchanged. No new imported source, native
+adaptation, runtime dependency or library API change occurs. The parameter-backed
+string property and empty singleton initializers are accounted for separately
+from the three executable original getters. Comparable is checked metadata,
+not executable output. See [M22 evidence](docs/history/milestone-22-comparison.md).

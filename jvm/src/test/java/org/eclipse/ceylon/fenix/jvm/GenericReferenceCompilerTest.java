@@ -26,8 +26,11 @@ class GenericReferenceCompilerTest {
                 value saved = Box<Finished>(carry<Finished>(end()));
                 print(saved.item.string);
                 print(not<Finished>((Finished x) => x === finished)(finished));
+                value order = Box<Comparison>(carry<Comparison>(smaller));
+                print(order.item.reversed.string);
+                print(order.item.reversed.reversed === smaller);
             }
-            """, "finished\nfalse\n");
+            """, "finished\nfalse\nlarger\ntrue\n");
     }
 
     @Test void allFourCheckpointsExecuteWithOneBodyPerDeclaration() throws Exception {

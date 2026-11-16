@@ -12,8 +12,8 @@ class OriginalAndOrTest {
     @Test void identitiesOnBothRoutesAndIntactCallbackBindings() throws Exception {
         var previous = new HashMap<String, Object>();
         var sources = List.of(new SourceUnit("run.ceylon", "app",
-                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished} "
-                + "class X(){} Boolean p(X x)=>true; End end()=>stop;"
+                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished, Order=Comparison, less=smaller, sameOrder=equal, more=larger} "
+                + "Comparison order(Comparison c)=>c.reversed; class X(){} Boolean p(X x)=>true; End end()=>stop;"
                 + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());}"));
         for (boolean prepared : List.of(false,true)) {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
@@ -87,26 +87,41 @@ class OriginalAndOrTest {
             assertEquals(2, finished.iteratorTargets().size());
             for (var target : finished.iteratorTargets())
                 assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration("Iterator"), target.getDeclaration());
+            var comparison = checked.executableComparisonUnit();
+            assertNotNull(comparison);
+            assertNotSame(previous.put("Comparison", comparison.base().getDeclarationModel()), comparison.base().getDeclarationModel());
+            assertEquals(3, comparison.cases().size());
+            for (var c : comparison.cases()) {
+                assertTrue(comparison.owns(c.getDeclarationModel()));
+                assertTrue(comparison.owns(c.getAnonymousClass()));
+                assertSame(comparison.base().getDeclarationModel(), c.getAnonymousClass().getExtendedType().getDeclaration());
+                assertNotSame(previous.put(c.getDeclarationModel().getName(), c.getDeclarationModel()), c.getDeclarationModel());
+            }
+            sourceUnit.getImportList().visit(new Visitor() {
+                @Override public void visit(Tree.ImportMemberOrType n) {
+                    if (List.of("Comparison", "smaller", "equal", "larger").contains(n.getIdentifier().getText()))
+                        assertTrue(comparison.owns(n.getDeclarationModel()));
+                }
+            });
             var detached = new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings());
             assertTrue(detached.executableLanguageFunctions().isEmpty());
-            assertNull(detached.executableFinishedUnit());
+            assertNull(detached.executableFinishedUnit()); assertNull(detached.executableComparisonUnit());
         }
     }
-    @Test void finishedPinRejectsMissingChangedOrSwappedParserBytes() {
+    @Test void wholeUnitPinsRejectMissingChangedOrSwappedParserBytes() {
         var loader = getClass().getClassLoader();
-        var source = VerifiedFinishedUnit.SOURCE;
+        for (var source : List.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE))
         for (String mode : List.of("missing", "changed", "swapped")) {
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (!name.equals(source)) return loader.getResourceAsStream(name);
                 if (mode.equals("missing")) return null;
                 if (mode.equals("swapped")) return loader.getResourceAsStream(VerifiedLanguageFunction.SOURCE);
                 try (var in = loader.getResourceAsStream(name)) {
-                    byte[] bytes = in.readAllBytes();
-                    bytes[0] = (byte)'!';
+                    byte[] bytes = in.readAllBytes(); bytes[0] = (byte)'!';
                     return new ByteArrayInputStream(bytes);
                 }
             }), mode);
-            assertTrue(error.getMessage().contains("Finished.ceylon"), error.toString());
+            assertTrue(error.getMessage().contains(source.substring(source.lastIndexOf('/')+1)), error.toString());
         }
     }
 

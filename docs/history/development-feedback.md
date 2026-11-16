@@ -1300,3 +1300,152 @@ validation passed with `git -c core.whitespace=cr-at-eol diff --check`.
 The user reviewed and accepted the changes and authorized their commit. All
 621 frozen non-document inputs still match the final 523.6904847-second,
 316-test refactored run. Acceptance adds documentation only; no suite was rerun.
+
+## 2026-11-16 M22 Comparison clean completion
+
+Baseline `e0122ba310ddde796bbc2e74b37d835a4c3cb23e`; approved scope is
+[spec 022](../../specs/022-comparison.md). Windows/ESPERANZA, PowerShell,
+Temurin **25.0.4.1+1-LTS**, Gradle wrapper **9.2.1**; ordinary configured
+512 MiB test workers, two isolated JVM workers, JUnit sequential, default source
+launcher deadlines. From ceylon-fenix, frozen code/build/fixtures:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+| Frozen candidate | Wrapper-through-exit seconds | Exit | CLI | JVM | Typechecker | Total | Result |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| First | 607.5361818 | 0 | 38 | 177 | 107 | 322 | Over 600 s; not accepted completion |
+| Final, test feedback fix | **565.35895** | **0** | **38** | **177** | **107** | **322** | Passed; **34.64105 s** below 600 |
+
+Both runs freshly executed all three participating test tasks, including real
+CLI and packaged launches, with zero failures/errors/skips; model has no tests.
+Each clean invocation reported 26 actionable tasks executed. The successful
+run completes suite validation for its inputs. No additional predecessor gate,
+filter, exclusion, migration flag, deadline or concurrency change was used.
+
+The first candidate's ten frontend-valid unsupported shape checks separately
+bootstrapped the language and cost 22.962 testcase seconds. They now enter one
+checked batch in ten distinct packages. Every source independently requires its
+specific unsupported cause, source filename, line 1 and positive column; an
+accepted or masked input fails its own assertion. Frontend-invalid and
+scalar-print cases remain separate, and no generation/publication may occur.
+Existing negative families are unchanged. Focused feedback passed in 7.431
+seconds; the final full run measured **6.843 seconds** for the same case.
+Only ReferenceObjectCompilerTest changed between the two frozen candidates.
+No production code, fixture, build or coverage changed after the first run.
+
+The measured first/second summed testcase seconds were CLI 108.288/104.468,
+JVM 698.291/655.751 across two workers, and typechecker 79.566/73.378. These
+are not wall times. Relative to the previous refactor run, first-run new JVM
+cases cost 38.533 summed seconds while existing cases drifted +64.688; a late
+worker stack was RUNNABLE in ordinary bootstrap analysis, not blocked on host
+I/O. The batch removes nine repeated analyses. Other timings also varied; the
+full 42.1772318-second wrapper improvement is not attributed solely to batching,
+and one successful measured margin does not promise identical future timings.
+
+Coverage increased from 316 to 322 methods: five new ReferenceObjectCompilerTest
+cases and one relocated CompileCommandTest case. Existing generic transport and
+semantic identity/pin cases were extended. Added behavior covers exact Comparison
+and Direction oracles, both independent optional enum features, checked actual
+refinements, receiver/getter effects and short circuits, fresh concurrent lazy
+case access, original IR/source maps/bytecode, all-declaration selection/trust,
+per-source located exclusions and transactional output. Existing tests remain.
+
+Final **624-file non-Markdown input manifest** SHA-256:
+`3bcdd84e1d71e99f644294eb816ad95ddff43dc1f899751d0a3111db71c68aeb`.
+Before/after manifests are byte-identical, including exact file inventory.
+Additions are VerifiedComparisonUnit.java and the two Comparison CLI fixtures;
+there are no deletions. The first candidate's different test input and manifest
+are preserved separately. Documentation updates after completion change no
+validated inputs.
+
+Evidence is retained under ignored `build/m22-validation/`: `attempt-1/` and
+`attempt-2/` contain wrapper logs/timing, environment, manifests, XML results and
+counts; root files represent the final candidate. `jvm-cost-comparison.json`
+preserves first-run per-test costs. `oracle/` holds supplemental staged-CLI
+commands/streams, exact class-directory and executable-JAR output, java.base-only
+jdeps, Java/source-map/mapped-line evidence and javap listings. The same real
+class/JAR behavior was already part of the timed integrated suite. The supplemental
+preservation probe is not a replacement suite or additional required gate.
+
+All six executable original resources match pinned upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c` and the final staged typechecker JAR.
+Comparison is 1,287 bytes, SHA-256
+`45b9f3b7875263e5cfef0ecf7c6f540c00a98d82e80dc1557a6cb1aaa9b4ea12`.
+Unchanged originals: six; justified source/native adaptations: zero. Source/API,
+headers, metadata and real bodies remain intact. Production build/compiler inputs
+use Fenix sources and staged JARs; only the explicit provenance comparison reads
+upstream Git blobs in the sibling checkout. No OS-enforced filesystem/network
+trace was used. Independent review is pending; closure/commit are unauthorized.
+
+## 2026-11-16 M22 P2 concurrency harness validation
+
+The round-1 finding is addressed in the test harness; independent verification
+is pending in round 2. No production, build or Ceylon fixture changed relative
+to the reviewed candidate 2. The delta is exactly ReferenceObjectCompilerTest.java
+modified and test-only BoundedConcurrency.java added, with no deletions.
+
+BoundedConcurrency.within places the entire fresh-loader first-read, reciprocal
+getter, label/identity assertions and loader-close exercise on a daemon coordinator.
+Its caller waits at most ten seconds. The two participant workers are also daemon.
+Cleanup cancels the coordinator and calls shutdownNow without close or any await
+termination. Thus a VM class-initialization wait that ignores interruption cannot
+hold the JUnit caller or keep its process alive. All prior success assertions remain
+inside the bounded exercise; AssertionError/Exception causes are propagated.
+
+A permanent regression launches a standalone Java child using this same helper.
+Two class initializers synchronize at a barrier while holding their own initialization
+locks and then initialize each other. The one-second exercise deadline reports
+TimeoutException; the main thread throws it uncaught, with no System.exit. The child
+exited naturally with status 1 in **1.0643599 seconds**, empty stdout and the marker
+`Both initializers started; bounded exercise timed out` plus TimeoutException on
+stderr, under an external four-second watchdog. The permanent test enforces that
+watchdog and bounds forced-termination cleanup to two more seconds if a future
+regression prevents exit. Deliberately deadlocked classes never run in a Gradle
+worker. In the full suite this regression took 1.066 seconds and the preserved
+original Comparison case took 1.478 seconds.
+
+Focused command passed both affected tests (4.462 summed testcase seconds,
+Gradle reported 6 seconds):
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*ReferenceObjectCompilerTest.originalComparisonExecutesIntactUnit' --tests '*ReferenceObjectCompilerTest.reciprocalInitializationFailureCannotHangTheRunner' --offline --console=plain
+~~~
+
+Task discovery with the same selectors and --test-dry-run succeeded. Discovery is
+not execution evidence. The standalone reproducer command was
+`java -cp jvm/build/classes/java/test org.eclipse.ceylon.fenix.jvm.BoundedConcurrency`;
+its expected failure and external deadline are captured in cycle-probe.json.
+
+This is a substantive test-only correction. The default non-production completion
+command from the development guide was therefore run after freezing the inputs:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+It passed **323 fresh tests in 557.8027053 seconds**, exit 0, zero failures/errors/
+skips: CLI 38, JVM 178, typechecker 107. All three participating test tasks freshly
+executed; other tasks could remain incremental (3 executed, 19 up-to-date).
+The budget margin is **42.1972947 seconds**. Environment remains Windows/ESPERANZA,
+Temurin 25.0.4.1+1-LTS, wrapper 9.2.1, normal worker configuration and default
+launcher deadlines. All 322 prior testcase identifiers are retained, with exactly
+one new bounded-cycle case. No coverage, filter, exclusion or timeout was weakened.
+
+The **625-input** non-Markdown before/after manifests and inventories match
+exactly, SHA-256
+`ee0f934c69698c4217b4c29e066d14d3f622414e3db7cbd7c1889f5daa2a3ec1`.
+Relative to baseline e0122ba the additions are the Comparison capability, two CLI
+fixtures and the test-only concurrency helper; no input was deleted. Relative to
+the reviewed 565.35895-second candidate, only the two test sources above differ.
+Production/generator/distribution evidence from that prior clean run remains
+applicable to its unchanged inputs; the new unfiltered run validates the current
+test inputs. The old 607.5361818-second over-budget attempt remains historical,
+not accepted completion. No code/build/test/fixture changes followed this run.
+
+Evidence: ignored `build/m22-validation/review-fix-1/` contains focused.xml,
+discovery.log, cycle-probe.json, completion.log/JSON, counts.json, archived XML,
+before/after manifests, delta-from-reviewed.json and test-identifier-delta.json.
+The current all-file manifest including documentation is candidate-files.json in
+that directory. Round 2 is pending. No milestone closure or commit is authorized.

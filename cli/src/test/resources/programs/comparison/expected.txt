@@ -1,0 +1,6 @@
+larger
+smaller
+equal
+true
+true
+false

@@ -40,11 +40,12 @@ an executable subset to JVM class directories and JARs. Supported features inclu
   invocation, immutable capture, generic callbacks and required curried top-level
   functions.
 - Source-object reference identity with `===` and checked `Identifiable`
-  parameters; stateless top-level singletons, empty enumerated bases and explicit
-  checked `.string` dispatch.
+  parameters; top-level singletons and enumerated bases with optional literal
+  String state, an exact-base formal property and checked `.string` dispatch.
 - Unchanged original `ceylon.language` implementations: `not`, `and` and `or` on
   non-null source references and String; `identical` on source objects; and the
-  `Finished` unit with its singleton value and string getter.
+  `Finished` unit with its singleton value and string getter; the whole
+  `Comparison` unit with its three original reversed getters and stored labels.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The full original

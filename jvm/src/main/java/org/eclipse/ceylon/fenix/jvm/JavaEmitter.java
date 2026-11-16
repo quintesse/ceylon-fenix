@@ -60,6 +60,7 @@ final class JavaEmitter {
                     line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
                 line("private " + name + "(" + String.join(", ", object.parameters().stream()
                         .map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", object.location());
+                if (object.superArgument() != null) line("super(" + expression(object.superArgument()) + ");", object.superArgument().location());
                 statements(object.initializer());
                 line("}", null);
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);

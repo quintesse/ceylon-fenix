@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -65,7 +65,7 @@ final class LanguageBootstrap {
             var functions = VerifiedLanguageFunction.DESCRIPTORS.stream()
                     .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
             return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
-                    VerifiedFinishedUnit.verified(units, module));
+                    VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -80,6 +80,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, descriptor.bytes(), descriptor.sha256());
             if (source.equals(VerifiedFinishedUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedFinishedUnit.BYTES, VerifiedFinishedUnit.SHA256);
+            if (source.equals(VerifiedComparisonUnit.SOURCE))
+                verifyBytes(source, bytes, VerifiedComparisonUnit.BYTES, VerifiedComparisonUnit.SHA256);
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (IOException | java.security.NoSuchAlgorithmException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
     }

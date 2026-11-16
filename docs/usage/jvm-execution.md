@@ -57,7 +57,7 @@ current compiler behavior.
 | JavaInteropCompilerTest — [004](../../specs/004-java-interop.md), [005](../../specs/005-java-text-effects.md) | Explicit static Java utilities, long/boolean/String/void, effects, exceptions and linkage |
 | NullableTextCompilerTest — [006](../../specs/006-nullable-text-results.md) | Optional/unchecked text transport, exists snapshots, mutation and post-guard views |
 | LoopCompilerTest — [007](../../specs/007-bounded-loops.md) | Bounded literal spans, both directions, break/continue and nearest targets |
-| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md) | Construction, source references, virtual properties, reference identity, stateless singletons and empty enumerated bases |
+| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md) | Construction, source references, virtual properties, reference identity, stateless singletons and empty enumerated bases |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
 | ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md) | Lazy scalar/text conditional expressions, text defaulting and branch-local narrowing |
@@ -106,8 +106,9 @@ Both launches match the [28-line oracle](../../jvm/src/test/resources/programs/t
 The suite also executes source-reference predicates and throwing/skipped callbacks.
 Declaration identity, AST bindings and resource pins connect execution to the
 unchanged originals. Sources, annotations and public library signatures remain
-intact. Five bodies from five complete unchanged files execute within their
-admitted domains.
+intact. Including the Comparison unit below, eight bodies from six complete
+unchanged files execute within their admitted domains. Stored constructor
+properties and empty initializers are counted separately.
 
 Pins are verified even when unused. Named imports, including aliases, select
 bodies; no-use emits none. User homonyms retain ordinary declarations and
@@ -177,6 +178,44 @@ constructor parameter. Printing and interpolating still require Integer,
 Boolean or non-null String. General Object formatters, equality and hashing,
 Iterator next/union/narrowing and arbitrary class inheritance remain outside
 the executable subset.
+
+## Comparison and inherited literal state
+
+~~~ceylon
+Comparison reverse(Comparison c) => c.reversed;
+shared void run() {
+    print(reverse(smaller).string);
+    print(reverse(larger).string);
+    print(reverse(equal).string);
+    print(identical(reverse(equal), equal));
+    print(reverse(reverse(smaller)) === smaller);
+    print(reverse(larger) === larger);
+}
+~~~
+
+This executes all three unchanged original getter bodies and prints `larger`,
+`smaller`, `equal`, `true`, `true`, `false`. Named aliases and type-only uses of
+Comparison or any case select the complete checked unit. Comparable remains a
+metadata dependency and is not emitted. The relocated CLI fixture is
+`cli/src/test/resources/programs/comparison/run.ceylon`; compile it with the
+same `cli/compile.java --out <new-directory> --entry run <file>` command above.
+
+A source enumerated base may independently add one required immutable
+`shared actual String string` initializer parameter refining Object.string,
+and/or one shared formal immutable property with exactly that base type.
+Each singleton supplies the parameter's one plain String literal and implements
+the formal with a checked shortcut or explicit exact-result expression getter.
+The base initializes a final field before lazy publication; getter bodies execute
+on each read and may refer to sibling cases. Ordinary receivers evaluate once,
+and skipped short-circuit branches stay unevaluated. Existing per-application,
+per-defining-loader ownership continues to apply.
+
+General super expressions (including interpolation and singleton reads),
+defaulted parameters, extra base state/initializer statements, unrelated
+reference getters and arbitrary class inheritance receive located unsupported
+diagnostics before emission. Direct abstract construction and missing formal
+implementations retain semantic errors. Print/templates still require scalars.
+See [accepted spec 022](../../specs/022-comparison.md) for the exact boundary.
 
 ## Validation
 

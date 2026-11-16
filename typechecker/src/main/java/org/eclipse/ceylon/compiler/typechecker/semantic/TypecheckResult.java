@@ -13,6 +13,7 @@ public final class TypecheckResult {
     private final JavaBindings javaBindings;
     private final List<VerifiedLanguageFunction> executable;
     private final VerifiedFinishedUnit finished;
+    private final VerifiedComparisonUnit comparison;
     public List<CheckedUnit> units() { return units; }
     public List<Diagnostic> diagnostics() { return diagnostics; }
     public boolean analysisCompleted() { return analysisCompleted; }
@@ -21,15 +22,16 @@ public final class TypecheckResult {
     public VerifiedLanguageFunction executableLanguageFunction() { return executable.isEmpty() ? null : executable.getFirst(); }
     public List<VerifiedLanguageFunction> executableLanguageFunctions() { return executable; }
     public VerifiedFinishedUnit executableFinishedUnit() { return finished; }
+    public VerifiedComparisonUnit executableComparisonUnit() { return comparison; }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
-        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null);
+        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null);
     }
     TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted,
-            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished) {
+            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison) {
         this.units = List.copyOf(units); this.diagnostics = List.copyOf(diagnostics);
         this.analysisCompleted = analysisCompleted; this.javaBindings = Objects.requireNonNull(javaBindings);
         this.executable = List.copyOf(executable);
-        this.finished = finished;
+        this.finished = finished; this.comparison = comparison;
     }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted) {
         this(units, diagnostics, analysisCompleted, JavaBindings.empty());

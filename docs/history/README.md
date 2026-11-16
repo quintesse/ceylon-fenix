@@ -153,3 +153,8 @@ The [closure record](milestone-21-finished-singleton.md#2026-11-16-milestone-clo
 links the accepted scope and evidence. The clean completion command
 passed 315 tests in 437.261 seconds. Reference ownership across applications,
 general initialization and Iterator execution remain open.
+
+[M22: original Comparison cases](milestone-22-comparison.md) is closed after
+independent review round 2 and explicit user authorization on 2026-11-16. The
+[closure record](milestone-22-comparison.md#2026-11-16-milestone-closure) links the
+verified 625-input candidate and fresh 323-test validation in 557.8027053 seconds.
