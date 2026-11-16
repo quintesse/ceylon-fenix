@@ -70,8 +70,11 @@ public final class CeylonJvmCompiler {
             application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
         }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
-        for (var object : application.objects())
+        for (var object : application.objects()) {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
+            if (object.superclass() != null)
+                dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.singletonHolder());
+        }
         for (var signature : application.signatures())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
         for (var closure : application.closures())

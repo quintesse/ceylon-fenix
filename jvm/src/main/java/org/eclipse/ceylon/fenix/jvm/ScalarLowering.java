@@ -6,7 +6,9 @@ import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Value;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
@@ -15,6 +17,7 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class ScalarLowering {
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
+        "ObjectDefinition", "CaseTypes", "ExtendedType", "ExtendedTypeExpression",
         "FunctionType", "FunctionArgument", "FunctionModifier", "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
@@ -63,6 +66,8 @@ final class ScalarLowering {
                 }
                 @Override public void visitAny(Node n) {
                     if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
+                            || n instanceof Tree.ObjectDefinition object
+                                && (object.getExtendedType() == null || !tree.getDeclarations().contains(object))
                             || n instanceof Tree.RangeOp && !directRanges.contains(n)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1) {
@@ -85,6 +90,11 @@ final class ScalarLowering {
     private final IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, Reference> references = new IdentityHashMap<>();
     private final IdentityHashMap<Reference, Declaration> referenceModels = new IdentityHashMap<>();
+    private final IdentityHashMap<Declaration, Tree.ObjectDefinition> singletons = new IdentityHashMap<>();
+    private final IdentityHashMap<Declaration, Tree.ClassDefinition> enumerations = new IdentityHashMap<>();
+    private final Set<Declaration> stringReceivers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Declaration objectString;
+    private final Set<Tree.Declaration> finishedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
@@ -126,8 +136,10 @@ final class ScalarLowering {
     private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + nextBinding++); }
     private Location loc(Node n) {
         var t = n.getToken();
-        return new Location(!libraryUnits.contains(current) && VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(current.sourceName()))
-                ? "user:" + current.sourceName() : current.sourceName(), t == null ? 0 : t.getLine(),
+        String source = current.sourceName();
+        boolean pinned = source.equals(VerifiedFinishedUnit.SOURCE)
+                || VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(source));
+        return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
                 t == null ? 0 : t.getCharPositionInLine() + 1);
     }
     static Diagnostic diagnostic(String source, Node n, Diagnostic.Origin origin, String text) {
@@ -340,7 +352,7 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
-        return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || List.of("Integer", "Boolean", "String", "true", "false",
+        return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Integer", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -350,7 +362,8 @@ final class ScalarLowering {
         var list = n.getAnnotationList();
         if (list == null) return;
         boolean verified = metadataSites.contains(n);
-        if (list.getAnonymousAnnotation() != null && !verified) reject(list, "Documentation annotations are outside JVM scalar scope");
+        boolean finished = finishedOwners.contains(n);
+        if (list.getAnonymousAnnotation() != null && !verified && !finished) reject(list, "Documentation annotations are outside JVM scalar scope");
         if (verified && (list.getAnonymousAnnotation() == null
                 || list.getAnonymousAnnotation().getStringLiteral() == null
                 || list.getAnonymousAnnotation().getStringTemplate() != null
@@ -358,6 +371,7 @@ final class ScalarLowering {
             reject(list, "Unexpected metadata shape in verified library declaration");
         boolean identityOwner = verified && metadataOwners.get(n).declaration().getName().equals("identical");
         for (var a : list.getAnnotations()) {
+            if (finished && (a == list.getAnnotations().get(0) || a == list.getAnnotations().get(1))) continue;
             if (identityOwner && n == metadataOwners.get(n).method() && verifiedIdentitySee(a)) continue;
             if (verified && n == metadataOwners.get(n).method() && a.getPrimary() instanceof Tree.BaseMemberExpression metadata
                     && (language(metadata.getDeclaration(), "tagged") || !identityOwner && language(metadata.getDeclaration(), "since"))
@@ -386,6 +400,45 @@ final class ScalarLowering {
         return null;
     }
     private static boolean verifiedIdentitySee(Tree.Annotation a) { return identitySeeTarget(a) != null; }
+    private static void addDocumentation(Tree.Declaration site, Set<Node> nodes) {
+        var doc = site.getAnnotationList().getAnonymousAnnotation();
+        nodes.add(doc);
+        doc.visit(new Visitor() {
+            @Override public void visit(Tree.DocLink link) { nodes.add(link); }
+        });
+    }
+    private void selectFinished(TypecheckResult checked, List<CheckedUnit> units) {
+        var candidate = checked.executableFinishedUnit();
+        if (candidate == null) return;
+        boolean[] selected = {false};
+        var base = candidate.baseDeclaration();
+        var value = candidate.valueDeclaration();
+        for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
+            @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
+                if (n.getDeclaration() == value || n.getDeclaration() == base) selected[0] = true;
+                super.visit(n);
+            }
+            @Override public void visit(Tree.BaseType n) {
+                if (n.getDeclarationModel() == base || n.getDeclarationModel() == candidate.singleton().getAnonymousClass())
+                    selected[0] = true;
+                super.visit(n);
+            }
+            @Override public void visit(Tree.ImportMemberOrType n) {
+                if (n.getDeclarationModel() == value || n.getDeclarationModel() == base) selected[0] = true;
+                super.visit(n);
+            }
+        }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Finished selection failed", e); }));
+        if (!selected[0]) return;
+        libraryUnits.add(candidate.unit());
+        finishedOwners.add(candidate.base());
+        finishedOwners.add(candidate.singleton());
+        Set<Node> metadata = Collections.newSetFromMap(new IdentityHashMap<>());
+        addDocumentation(candidate.base(), metadata);
+        addDocumentation(candidate.singleton(), metadata);
+        metadata.addAll(candidate.iteratorTargets());
+        syntax(candidate.unit().compilationUnit(), candidate.unit().sourceName(), metadata, diagnostics);
+        units.add(candidate.unit());
+    }
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
         var units = new ArrayList<>(checked.units());
@@ -410,13 +463,7 @@ final class ScalarLowering {
                 metadataSites.addAll(sites);
                 for (var site : sites) metadataOwners.put(site, candidate);
                 Set<Node> docs = Collections.newSetFromMap(new IdentityHashMap<>());
-                for (var site : sites) {
-                    var list = required(site.getAnnotationList());
-                    docs.add(required(list.getAnonymousAnnotation()));
-                    list.getAnonymousAnnotation().visit(new Visitor() {
-                        @Override public void visit(Tree.DocLink link) { docs.add(link); }
-                    });
-                }
+                for (var site : sites) addDocumentation(site, docs);
                 if (candidate.declaration().getName().equals("identical"))
                     for (var annotation : candidate.method().getAnnotationList().getAnnotations()) {
                         var target = identitySeeTarget(annotation);
@@ -426,6 +473,7 @@ final class ScalarLowering {
                 units.add(candidate.unit());
             }
         }
+        selectFinished(checked, units);
         for (var u : units) for (var d : u.compilationUnit().getDeclarations())
             if (d instanceof Tree.AnyMethod m) {
                 var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
@@ -433,20 +481,57 @@ final class ScalarLowering {
                     variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
             }
         for (var u : units) for (var d : u.compilationUnit().getDeclarations()) {
-            if (d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition) {
-                var model = required(d.getDeclarationModel());
-                var ref = new Reference("$t" + references.size());
-                references.put(model, ref); referenceModels.put(ref, model);
-                for (var member : ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)model).getMembers()) {
-                    members.add(member); memberRoots.put(member, member);
-                }
+            ClassOrInterface model;
+            Tree.Body body;
+            if (d instanceof Tree.ObjectDefinition object) {
+                model = required(object.getAnonymousClass());
+                body = object.getClassBody();
+                singletons.put(required(object.getDeclarationModel()), object);
+            } else if (d instanceof Tree.ClassDefinition klass) {
+                model = required(klass.getDeclarationModel());
+                body = klass.getClassBody();
+                if (klass.getCaseTypes() != null) enumerations.put(model, klass);
+            } else if (d instanceof Tree.InterfaceDefinition iface) {
+                model = required(iface.getDeclarationModel());
+                body = iface.getInterfaceBody();
+            } else continue;
+            if (objectString == null)
+                objectString = required(d.getUnit().getObjectDeclaration().getDirectMember("string", null, false));
+            var ref = new Reference("$t" + references.size());
+            references.put(model, ref); referenceModels.put(ref, model);
+            for (var member : model.getMembers()) {
+                members.add(member);
+                memberRoots.put(member, member);
             }
+            for (var item : body.getStatements()) {
+                if (item instanceof Tree.SpecifierStatement spec && stringShortcut(spec))
+                    registerString(model, spec.getDeclaration());
+                if (item instanceof Tree.AttributeDeclaration attribute
+                        && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression
+                        && stringRefinement(attribute.getDeclarationModel(), d.getUnit()) && !(d instanceof Tree.InterfaceDefinition))
+                    registerString(model, attribute.getDeclarationModel());
+            }
+            if (d instanceof Tree.ClassDefinition klass && klass.getParameterList() != null)
+                for (var parameter : klass.getParameterList().getParameters())
+                    if (parameter instanceof Tree.ValueParameterDeclaration value
+                            && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
+                        registerString(model, value.getTypedDeclaration().getDeclarationModel());
         }
         // Register source edges before any body/use is lowered. Unsupported graphs
         // still receive declaration diagnostics below and cannot reach emission.
         for (var declaration : references.keySet()) {
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface) declaration;
-            parents.put(declaration, model.getSatisfiedTypes().stream().map(t -> (Declaration)t.resolveAliases().getDeclaration()).toList());
+            var directParents = new ArrayList<Declaration>();
+            model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
+            if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass && klass.isAnonymous()
+                    && enumerations.containsKey(klass.getExtendedType().getDeclaration()))
+                directParents.add(klass.getExtendedType().getDeclaration());
+            parents.put(declaration, List.copyOf(directParents));
+        }
+        for (var enumeration : enumerations.keySet()) {
+            var cases = ((ClassOrInterface)enumeration).getCaseTypes();
+            if (cases != null && !cases.isEmpty() && cases.stream().allMatch(c -> stringReceivers.contains(c.getDeclaration())))
+                stringReceivers.add(enumeration);
         }
         // Dispatch families follow frontend refinement identity; implementation bodies
         // retain their own declaration identity, including class overrides of defaults.
@@ -487,9 +572,10 @@ final class ScalarLowering {
                             "Entry must be shared, declared void, and have one empty parameter list"));
                 }
                 try {
-                    if (d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition) objects.add(objectType(d));
+                    if (d instanceof Tree.ObjectDefinition || d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition)
+                        objects.add(objectType(d));
                     else if (d instanceof Tree.AnyMethod m) lowered.add(function(m));
-                    else reject(d, "Only top-level functions, concrete classes and formal interfaces are executable");
+                    else reject(d, "Only top-level functions and admitted reference declarations are executable");
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
                 finally { loops.clear(); }
             }
@@ -854,16 +940,23 @@ final class ScalarLowering {
             self(t);
             return make(required(bindingKinds.get(m.getDeclaration())), "field", storage.get(m.getDeclaration()), List.of(), t);
         }
-        if (t instanceof Tree.QualifiedMemberExpression m && members.contains(m.getDeclaration())) {
+        if (t instanceof Tree.QualifiedMemberExpression m
+                && (members.contains(m.getDeclaration()) || (objectString != null && m.getDeclaration() == objectString))) {
             return property(m.getDeclaration(), receiver(m), t, t.getTypeModel());
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            var singleton = singletons.get(d);
+            if (singleton != null) {
+                var ref = required(references.get(singleton.getAnonymousClass()));
+                return make(ref, "singleton", ref.binding(), List.of(), t);
+            }
             if (storage.containsKey(d) && !d.isShared() && d.getContainer() == owner) {
                 self(t); return make(required(bindingKinds.get(d)), "field", storage.get(d), List.of(), t);
             }
             if (functions.contains(d) && d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, null, t);
-            if (members.contains(d)) return property(d, self(t), t, t.getTypeModel());
+            if (members.contains(d) || (objectString != null && d == objectString))
+                return property(d, self(t), t, t.getTypeModel());
             if (language(d, "null")) return make(Kind.NULL, "literal", "null", List.of(), t);
             var kind = bindingKinds.get(d);
             if (kind != null && bindings.containsKey(d)) return localRead(d, t);
@@ -1011,6 +1104,7 @@ final class ScalarLowering {
             if (!(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class klass))
                 reject(c, "Only concrete class construction is executable");
             var klass = (org.eclipse.ceylon.model.typechecker.model.Class)type.getDeclaration();
+            if (klass.isAbstract()) reject(c, "Only concrete class construction is executable");
             scalar(c.getTypeModel(), c);
             var args = arguments(c);
             consumeArguments(args, required(klass.getParameterList()).getParameters(), c);
@@ -1120,8 +1214,11 @@ final class ScalarLowering {
     private Expr property(Declaration d, Expr receiver, Node n, Type semanticType) {
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, receiver, (Tree.Term)n);
         if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Unsupported member reference");
-        var slot = (org.eclipse.ceylon.model.typechecker.model.Value)root(d);
-        var raw = make(scalar(slot.getType(), n), "memberCall", memberBinding(d), List.of(receiver), n);
+        var slot = d == objectString ? (Value)objectString : (Value)root(d);
+        if (slot == objectString && (!(receiver.type() instanceof Reference ref)
+                || !stringReceivers.contains(referenceModels.get(ref))))
+            reject(n, "Object.string requires an executable refinement on the receiver");
+        var raw = make(scalar(slot.getType(), n), "memberCall", bind(slot), List.of(receiver), n);
         return adapt(raw, semanticType, n);
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
@@ -1188,11 +1285,37 @@ final class ScalarLowering {
             reject(n, "Properties require admitted non-null scalar, source-reference or type-parameter state/results");
         return kind;
     }
+    private boolean stringRefinement(Declaration declaration, Unit declarationUnit) {
+        return declaration instanceof Value value && value.isActual() && value.isShared() && !value.isVariable()
+                && value.getRefinedDeclaration() == objectString
+                && value.getType().isExactly(declarationUnit.getStringType());
+    }
+    private boolean stringShortcut(Tree.SpecifierStatement spec) {
+        return spec.getRefinement() && spec.getRefined() == objectString
+                && spec.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
+                && stringRefinement(spec.getDeclaration(), spec.getUnit());
+    }
+    private void registerString(ClassOrInterface model, Declaration implementation) {
+        members.add(implementation);
+        memberRoots.put(objectString, objectString);
+        memberRoots.put(implementation, objectString);
+        stringReceivers.add(model);
+    }
+    private Function computedGetter(Value value, Tree.SpecifierOrInitializerExpression specifier, Node n, Kind kind) {
+        var expression = expr(specifier.getExpression());
+        consume(expression, kind, n);
+        return new Function(memberBinding(value), kind, List.of(),
+                List.of(stmt("return", null, kind, expression, List.of(), List.of(), specifier.getExpression())),
+                loc(n), value.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(value));
+    }
     private void signatureCompatible(Declaration implementation, Node n) {
         var container = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)implementation.getContainer();
         if (!implementation.isActual()) return;
         for (var inherited : container.getInheritedMembers(implementation.getName())) {
-            if (!members.contains(inherited)) reject(n, "Refinement of inherited runtime members is unsupported");
+            if (inherited == objectString && stringRefinement(implementation, unit)
+                    && memberRoots.get(implementation) == objectString) continue;
+            if (inherited == objectString || !members.contains(inherited))
+                reject(n, "Refinement of inherited runtime members is unsupported");
             var implementationReference = container.getType().getTypedReference(implementation, List.of());
             var inheritedReference = container.getType().getTypedReference(inherited, List.of());
             boolean same = false;
@@ -1216,11 +1339,54 @@ final class ScalarLowering {
             if (!same) reject(n, "Refinement signatures must be equal after parent substitution");
         }
     }
+    private ObjectType enumerationType(Tree.ClassDefinition syntax) {
+        annotations(syntax, Set.of("abstract", "shared"));
+        var model = syntax.getDeclarationModel();
+        var cases = syntax.getCaseTypes();
+        if (!model.isAbstract() || syntax.getParameterList() == null || !syntax.getParameterList().getParameters().isEmpty()
+                || syntax.getTypeParameterList() != null || syntax.getTypeConstraintList() != null
+                || syntax.getExtendedType() != null || model.getExtendedType().getDeclaration() != unit.getBasicDeclaration()
+                || syntax.getSatisfiedTypes() != null || syntax.getClassBody().getImportList() != null
+                || !syntax.getClassBody().getStatements().isEmpty() || !cases.getTypes().isEmpty()
+                || cases.getBaseMemberExpressions().isEmpty())
+            reject(syntax, "Enumerated bases require an empty abstract class with only singleton cases");
+        var checkedCases = required(model.getCaseTypes());
+        if (checkedCases.size() != cases.getBaseMemberExpressions().size())
+            reject(cases, "Enumerated bases require one checked type per singleton case");
+        for (var candidate : cases.getBaseMemberExpressions()) {
+            var object = singletons.get(candidate.getDeclaration());
+            if (object == null || object.getAnonymousClass().getExtendedType().getDeclaration() != model
+                    || checkedCases.stream().noneMatch(t -> t.getDeclaration() == object.getAnonymousClass()))
+                reject(candidate, "Each enumerated case must be a top-level singleton directly extending its base");
+        }
+        var methods = stringReceivers.contains(model)
+                ? List.of(new Function(bind(objectString), Kind.STRING, List.of(), List.of(), loc(syntax),
+                        BodyKind.ABSTRACT, bind(objectString)))
+                : List.<Function>of();
+        return new ObjectType(required(references.get(model)), false, true, null, List.of(), List.of(), List.of(),
+                List.of(), methods, loc(syntax));
+    }
+    private Reference singletonSuperclass(Tree.ObjectDefinition syntax) {
+        var model = syntax.getAnonymousClass();
+        var extended = syntax.getExtendedType();
+        var invocation = extended == null ? null : extended.getInvocationExpression();
+        var base = model.getExtendedType().getDeclaration();
+        if (syntax.getSatisfiedTypes() != null || invocation == null || invocation.getNamedArgumentList() != null
+                || invocation.getPositionalArgumentList() == null
+                || !invocation.getPositionalArgumentList().getPositionalArguments().isEmpty()
+                || !enumerations.containsKey(base) || base.getCaseTypes() == null
+                || base.getCaseTypes().stream().noneMatch(t -> t.getDeclaration() == model))
+            reject(syntax, "Singletons must directly extend their enumerated base with empty arguments and no interfaces");
+        return required(references.get(base));
+    }
     private ObjectType objectType(Tree.Declaration syntax) {
-        owner = required(syntax.getDeclarationModel());
+        var singleton = syntax instanceof Tree.ObjectDefinition object ? object : null;
+        owner = singleton == null ? required(syntax.getDeclarationModel()) : required(singleton.getAnonymousClass());
         formalOwner = syntax instanceof Tree.InterfaceDefinition;
         try {
+            if (enumerations.containsKey(owner)) return enumerationType(enumerations.get(owner));
             annotations(syntax, Set.of("shared"));
+            var superclass = singleton == null ? null : singletonSuperclass(singleton);
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             validateTypeParameters(model, !formalOwner, syntax);
             if (formalOwner && model.getSatisfiedTypes().size() > 1)
@@ -1241,7 +1407,9 @@ final class ScalarLowering {
             var state = new ArrayList<State>();
             var parameters = new ArrayList<Parameter>();
             var initializer = new ArrayList<Statement>();
-            if (syntax instanceof Tree.ClassDefinition klass) {
+            if (singleton != null) {
+                body = singleton.getClassBody();
+            } else if (syntax instanceof Tree.ClassDefinition klass) {
                 var cm = klass.getDeclarationModel();
                 if (cm.isAbstract() || klass.getExtendedType() != null || klass.getCaseTypes() != null
                         || klass.getTypeConstraintList() != null || klass.getParameterList() == null)
@@ -1271,7 +1439,7 @@ final class ScalarLowering {
             if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
             // Register every direct eager field before lowering member bodies. Frontend
             // identity/initialization checks have already run over the complete batch.
-            if (!formalOwner) for (var item : body.getStatements()) {
+            if (!formalOwner && singleton == null) for (var item : body.getStatements()) {
                 if (item instanceof Tree.AttributeDeclaration a
                         && a.getSpecifierOrInitializerExpression() != null
                         && !(a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)) {
@@ -1283,6 +1451,16 @@ final class ScalarLowering {
             var lowered = new ArrayList<Function>();
             for (var statement : body.getStatements()) {
                 try {
+                    if (statement instanceof Tree.SpecifierStatement spec && !formalOwner && stringShortcut(spec)) {
+                        var value = (Value)spec.getDeclaration();
+                        signatureCompatible(value, spec);
+                        lowered.add(computedGetter(value, spec.getSpecifierExpression(), spec, Kind.STRING));
+                        continue;
+                    }
+                    if (singleton != null && !(statement instanceof Tree.AnyMethod)
+                            && !(statement instanceof Tree.AttributeDeclaration attribute
+                                && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression))
+                        reject(statement, "Singletons require empty initialization and only computed properties or methods");
                     if (!(statement instanceof Tree.Declaration)) {
                         if (formalOwner) reject(statement, "Interface initializer statements are unsupported");
                         functionResult = Kind.VOID;
@@ -1306,6 +1484,8 @@ final class ScalarLowering {
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
                         var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
+                        if (singleton != null && kind != Kind.INTEGER && kind != Kind.BOOLEAN && kind != Kind.STRING)
+                            reject(attribute, "Singleton computed properties require non-null scalar results");
                         if (formalOwner && value.isFormal()) {
                             if (specifier != null) reject(attribute, "Formal interface properties require no body");
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
@@ -1316,16 +1496,14 @@ final class ScalarLowering {
                         } else {
                             if (value.isVariable()) reject(attribute, "Computed variable properties are unsupported");
                             if (!(specifier instanceof Tree.LazySpecifierExpression)) reject(attribute, "Only expression-bodied computed properties are executable");
-                            var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
-                            lowered.add(new Function(memberBinding(value), kind, List.of(),
-                                    List.of(stmt("return", null, kind, expression, List.of(), List.of(), attribute)), loc(attribute),
-                                    value.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(value)));
+                            lowered.add(computedGetter(value, specifier, attribute, kind));
                         }
                     } else reject(declaration, "Unsupported object member declaration");
                 } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }
                 finally { loops.clear(); }
             }
-            return new ObjectType(required(references.get(owner)), formalOwner, interfaces, state, parameters, initializer, lowered, loc(syntax));
+            return new ObjectType(required(references.get(owner)), formalOwner, false, superclass, interfaces,
+                    state, parameters, initializer, lowered, loc(syntax));
         } finally { owner = null; formalOwner = false; }
     }
 

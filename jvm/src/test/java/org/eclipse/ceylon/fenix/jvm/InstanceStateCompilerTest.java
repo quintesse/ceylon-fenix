@@ -14,6 +14,21 @@ class InstanceStateCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup() { objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup(); }
 
+    @Test void stringRefinementsPreserveConstructorStateAndGetterEffects() throws Exception {
+        objects.execute("""
+            String mark(String label) { print(label); return label; }
+            class Stored(shared actual String string) {}
+            class Explicit(String label) { shared actual String string => mark(label); }
+            class Shortcut(String label) { string => mark(label); }
+            shared void run() {
+                value left = Stored("first"); value right = Stored("second");
+                print(left.string); print(right.string);
+                print(Explicit("explicit").string);
+                print(Shortcut("shortcut").string);
+            }
+            """, "first\nsecond\nexplicit\nexplicit\nshortcut\nshortcut\n");
+    }
+
     @Test void privateParametersAndOrderedImmutableStorage() throws Exception {
         objects.execute("""
             Integer mark(Integer n){print("init");return n+1;}

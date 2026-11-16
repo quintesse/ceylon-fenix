@@ -13,58 +13,46 @@ are provisioned):
 .\gradlew.bat test --rerun --offline --no-build-cache --console=plain
 ~~~
 
-This freshly executes behavior, real CLI and packaging tests; a required clean offline check already
-executes the full suite and counts as the timed completion run. Historical milestone gates are retired. For focused feedback, see the
+This freshly executes behavior, real CLI and packaging tests. A required clean
+offline check already executes the full suite and counts as the timed completion
+run. For focused feedback, see the
 [development validation guide](docs/usage/development-feedback.md).
 
 ## Current capabilities
 
-Milestones 1–20 are closed after independent review. Syntax parsing, source-batch
-typechecking and bounded JVM applications work today, including scalar operations,
-explicit Java utility calls, nullable text, bounded integer loops, source classes,
-immutable scalar properties, formal-interface dispatch, direct inherited interface
-methods, inherited expression-bodied scalar interface getters and exact class
-overrides. M10 is closed within the approved direct scalar-getter scope.
-M11 adds single-parent interface chains, exact interface actuals and transitive
-reference upcasts; validation and independent review are complete with no actionable findings.
-M11 is closed within the approved single-parent interface-chain scope.
-M12 adds bounded lazy scalar/text conditional expressions, text defaulting and
-expression-local text narrowing. M12 is closed after independent review within
-[spec 012](specs/012-conditional-expressions.md), including verification of the
-logical-chain lowering performance fix.
-M13 adds bounded reference-valued properties, reference-only generic transport
-functions and invariant containers, plus covariant producer interfaces with
-substituted dispatch and result-only bridges. Its erased representation is private
-to generated applications; Integer/Boolean generic arguments and broader generic,
-bridge and runtime-library families remain excluded. M14 adds bounded ordered
-instance initialization and private mutable state; shared setters and late/global/
-object initialization remain excluded. M15 implements closed required-arity callable values,
-top-level/bound method references, immutable capture and indirect invocation;
-M15 is closed after independent review within the bounded scope of spec 015. See [callable usage](docs/usage/jvm-execution.md#current-behavior) and [implemented JVM usage](docs/usage/jvm-execution.md#current-behavior).
+Ceylon Fenix parses Ceylon syntax, typechecks explicit source batches and compiles
+an executable subset to JVM class directories and JARs. Supported features include:
 
-M16 adds reference-only generic callbacks, immutable generic capture and required
-curried top-level functions. See [usage and class/JAR commands](docs/usage/jvm-execution.md#current-behavior).
-M16 is closed after independent review. Its execution fixtures are synthetic.
-
-M17 implements the original unchanged `ceylon.language::not` body for M16's
-non-null source-reference arguments. See [usage and a runnable predicate
-example](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
-M17 is closed after independent review within the bounded scope of spec 017.
-M18 is closed and adds unchanged original `and`/`or` execution on that reference
-domain; see [usage](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
-M19 extends existing generic transport and all three
-original predicates to non-null String, including boxes, producer dispatch,
-callbacks and immutable capture. Java text requires non-null proof before entering
-a generic slot, for example an `exists` snapshot. See
-[String transport usage](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
-M19 is closed after independent review within spec 019.
+- Integer, Boolean and String operations; functions and recursion; local variables,
+  assignment, if/while control flow, bounded integer-literal range loops and
+  short-circuit Boolean operators.
+- Nullable text, `exists` snapshots, lazy scalar/text conditional expressions,
+  text defaulting, string templates and Unicode text.
+- Explicit local Java dependencies and static utility calls with
+  long/boolean/String parameters and long/boolean/String/void results, including
+  effects and exceptions.
+- Source classes, immutable scalar/reference properties, ordered instance
+  initialization and private mutable state; interface dispatch, inherited methods
+  and computed getters, exact refinements and single-parent interface chains.
+- Generic transport and invariant containers for non-null source references and
+  String, plus covariant producer interfaces with substituted result dispatch.
+- Required-arity callable values, top-level and bound method references, indirect
+  invocation, immutable capture, generic callbacks and required curried top-level
+  functions.
+- Source-object reference identity with `===` and checked `Identifiable`
+  parameters; stateless top-level singletons, empty enumerated bases and explicit
+  checked `.string` dispatch.
+- Unchanged original `ceylon.language` implementations: `not`, `and` and `or` on
+  non-null source references and String; `identical` on source objects; and the
+  `Finished` unit with its singleton value and string getter.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
-perform typechecking; typechecking does not generate code. The original language
-library runtime, general Java loading and full language execution are not yet
-supported. See [PLAN.md](PLAN.md) for current work and exclusions, and
-[JVM execution](docs/usage/jvm-execution.md#current-behavior) for
-the implemented boundary and runnable examples.
+perform typechecking; typechecking does not generate code. The full original
+language-library runtime, general Java loading and full language execution are
+not yet supported. See [JVM execution](docs/usage/jvm-execution.md#current-behavior)
+for detailed limits and runnable examples, [PLAN.md](PLAN.md) for current work
+and open decisions, and the [project history](docs/history/README.md) for
+implementation records, validation and reviews.
 
 ## Quick start
 
@@ -74,8 +62,6 @@ Run these PowerShell commands from the **ceylon-fenix project root**:
 ```powershell
 java -version
 .\gradlew.bat check :cli:prepareCompiler
-java --class-path "cli/build/parser/lib/*" cli/parse.java examples/hello.ceylon
-java --class-path "cli/build/parser/lib/*" cli/typecheck.java examples/hello.ceylon
 java --class-path "cli/build/parser/lib/*" cli/compile.java --out build/squares-app --entry run examples/jvm/squares.ceylon
 java --class-path build/squares-app/classes org.eclipse.ceylon.fenix.generated.Program
 ```
@@ -104,14 +90,10 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 | Compile/run/package applications; source objects, loops, output and API | [JVM execution](docs/usage/jvm-execution.md) |
 | Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
 | Current status, approved next action and unresolved decisions | [Implementation plan](PLAN.md) |
-| Historical commands, results, reviews and approvals | [Milestone history](docs/history/README.md) |
+| Historical commands, results, reviews and approvals | [Project history](docs/history/README.md) |
 | Project rules and source preservation | [AGENTS.md](AGENTS.md) |
 | Imported source inventory, provenance and adaptations | [IMPORTS.md](IMPORTS.md) |
 
 Exact execution contracts and investigations live in [specs/](specs).
 Generated files, applications, caches and validation logs belong under ignored
 build directories. Read the relevant usage guide for command options and limits.
-
-M20 adds source-object `===` and the unchanged original `identical` through ordinary
-calls with checked Identifiable parameters. See [identity usage](docs/usage/jvm-execution.md#source-object-identity).
-The [stringification fix passed independent verification](docs/history/milestone-20-reference-identity.md#2026-11-16-independent-verification-of-the-p2-fix). M20 is closed within the approved scope of spec 020.

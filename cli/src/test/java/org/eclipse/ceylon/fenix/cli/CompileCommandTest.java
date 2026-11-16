@@ -68,7 +68,9 @@ class CompileCommandTest {
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
         var jar = process("java", List.of("-jar", "app.jar"));
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(run.out, jar.out);
-        assertTrue(Files.readString(dir.resolve("app/source-map.tsv")).contains("test.ceylon"));
+        String sourceMap = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(sourceMap.contains("test.ceylon"));
+        assertTrue(sourceMap.lines().anyMatch(line -> line.contains("/Finished.ceylon\t21\t")), sourceMap);
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }
     @Test void sourceFailuresAndEntryFailures() throws Exception {

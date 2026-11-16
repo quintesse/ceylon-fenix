@@ -28,6 +28,9 @@ Ticket mark(String label, Ticket ticket) {
     return ticket;
 }
 
+Finished end() => finished;
+Finished other() => finished;
+
 shared void run() {
     value policy = and<String>(select("nonempty", hasText),
                                select("permitted", permitted));
@@ -46,4 +49,7 @@ shared void run() {
     print(identical(mark("left", first), mark("right", first)));
     print(identical(first, Ticket("A")));
     print(identical(first, Stamp()));
+    print(end().string);
+    print(end() === other());
+    print(identical(end(), other()));
 }

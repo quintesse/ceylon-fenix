@@ -3,16 +3,42 @@
 Run every command from the **ceylon-fenix project root**, not this directory.
 [Quick start](../../README.md) · [Current plan](../../PLAN.md) · [History](../history/README.md)
 
-Select JDK 25 and stage the compiler as described in [building and parsing](build-and-parser.md).
+Select JDK 25 as described in [building and parsing](build-and-parser.md).
 
 ## Typechecking
 
-Use the same `:cli:prepareParser` staging task and five-JAR classpath for both commands. The frontend JAR contains the exact 200-source language bootstrap and manifest. Each check validates that bundle through all semantic phases and constructs fresh invocation-owned models.
+`cli/typecheck.java` parses and checks the supplied Ceylon sources for name,
+type, refinement and control-flow errors. It does not execute the program or
+generate JVM class files.
+
+To check the included [hello example](../../examples/hello.ceylon), stage the
+compiler and launch the script from the project root:
 
 ```powershell
+.\gradlew.bat :cli:prepareCompiler
 java --class-path "cli/build/parser/lib/*" cli/typecheck.java examples/hello.ceylon
+```
+
+Expected stdout, with exit code **0** and empty stderr:
+
+```text
+Typechecked 1 source file(s) successfully (source-only semantics).
+```
+
+After build dependencies are provisioned, add `--offline` to the Gradle command.
+The compiler uses the same five staged JARs as the parser; `:cli:prepareCompiler`
+and `:cli:prepareParser` prepare the same directory. The frontend JAR contains
+the exact 200-source language bootstrap and manifest. Each check validates that
+bundle through all semantic phases and constructs fresh invocation-owned models.
+
+For a batch spanning multiple packages, provide the source root and each file:
+
+```powershell
 java --class-path "cli/build/parser/lib/*" cli/typecheck.java --source-root examples/packages examples/packages/run.ceylon examples/packages/helper/answer.ceylon
 ```
+
+This example reports `Typechecked 2 source file(s) successfully (source-only semantics).`
+and exits **0**.
 
 Supply every `.ceylon` file explicitly; directories are never searched. Without `--source-root`, all inputs belong to the default package. With it, relative parent directories define package identities. File operands remain relative to the process working directory. Inputs must resolve beneath the root; invalid package directories, duplicates, unreadable files, and malformed UTF-8 fail before analysis. `--help` describes usage.
 

@@ -146,3 +146,10 @@ M19 is closed after independent review within spec 019. The [closure record](mil
 [M20: original reference identity](milestone-20-reference-identity.md) is closed
 after independent review and verification of the stringification fix. Its single
 clean completion run passed 308 tests in 483.207 seconds. M21 planning follows.
+
+[M21: original Finished singleton](milestone-21-finished-singleton.md) is
+closed after independent review and user authorization on 2026-11-16.
+The [closure record](milestone-21-finished-singleton.md#2026-11-16-milestone-closure)
+links the accepted scope and evidence. The clean completion command
+passed 315 tests in 437.261 seconds. Reference ownership across applications,
+general initialization and Iterator execution remain open.

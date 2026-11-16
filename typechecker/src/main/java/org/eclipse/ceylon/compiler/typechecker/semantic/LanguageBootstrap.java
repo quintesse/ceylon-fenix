@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -62,7 +62,10 @@ final class LanguageBootstrap {
                 }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
-            return new Model(module, List.copyOf(units), diagnostics.sorted(), VerifiedLanguageFunction.DESCRIPTORS.stream().map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList());
+            var functions = VerifiedLanguageFunction.DESCRIPTORS.stream()
+                    .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
+            return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
+                    VerifiedFinishedUnit.verified(units, module));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -72,13 +75,20 @@ final class LanguageBootstrap {
              var input = resources.open(ROOT + name)) {
             if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
             byte[] bytes = input.readAllBytes();
-            for (var descriptor : VerifiedLanguageFunction.DESCRIPTORS) if ((ROOT + name).equals(descriptor.source())) {
-                String digest = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
-                if (bytes.length != descriptor.bytes() || !digest.equals(descriptor.sha256()))
-                    throw new IOException("Pinned bootstrap resource mismatch: " + ROOT + name);
-            }
+            String source = ROOT + name;
+            for (var descriptor : VerifiedLanguageFunction.DESCRIPTORS) if (source.equals(descriptor.source()))
+                verifyBytes(source, bytes, descriptor.bytes(), descriptor.sha256());
+            if (source.equals(VerifiedFinishedUnit.SOURCE))
+                verifyBytes(source, bytes, VerifiedFinishedUnit.BYTES, VerifiedFinishedUnit.SHA256);
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (IOException | java.security.NoSuchAlgorithmException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
+    }
+
+    private static void verifyBytes(String source, byte[] bytes, int size, String sha256)
+            throws IOException, java.security.NoSuchAlgorithmException {
+        String digest = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        if (bytes.length != size || !digest.equals(sha256))
+            throw new IOException("Pinned bootstrap resource mismatch: " + source);
     }
 
     static Package newPackage(Module module, String name) {

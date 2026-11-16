@@ -30,8 +30,10 @@ final class ScalarIr {
         Closure { captures = List.copyOf(captures); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
-    record ObjectType(Reference type, boolean formal, List<Reference> interfaces,
+    record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
+                      List<Reference> interfaces,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members, Location location) {
+        String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }
     record Location(String source, int line, int column) {}

@@ -52,7 +52,8 @@ final class JavaEmitter {
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
-            line("private static " + (object.formal() ? "interface " : "final class ") + name
+            line("private static " + (object.formal() ? "interface " : object.enumerated() ? "abstract class " : "final class ") + name
+                    + (object.superclass() == null ? "" : " extends " + type(object.superclass()))
                     + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ") + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
             if (!object.formal()) {
                 for (var state : object.state())
@@ -64,7 +65,14 @@ final class JavaEmitter {
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
             for (var f : object.members()) function(f, false, object.formal());
+            if (object.superclass() != null)
+                line("private static " + name + " $instance() { return " + object.singletonHolder() + ".$value; }", object.location());
             line("}", null);
+            if (object.superclass() != null) {
+                line("private static final class " + object.singletonHolder() + " {", null);
+                line("private static final " + name + " $value = new " + name + "();", object.location());
+                line("}", null);
+            }
         }
         for (var f : app.functions()) function(f, true, false);
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
@@ -74,7 +82,10 @@ final class JavaEmitter {
     private void function(Function f, boolean top, boolean formal) {
         String signature = (top ? "private static " : formal && f.bodyKind() != BodyKind.ABSTRACT ? "public default " : "public ") + type(f.result()) + " " + f.binding() + "("
                 + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ")";
-        if (f.bodyKind() == BodyKind.ABSTRACT) { line(signature + ";", f.location()); return; }
+        if (f.bodyKind() == BodyKind.ABSTRACT) {
+            line((formal ? "" : "abstract ") + signature + ";", f.location());
+            return;
+        }
         line(signature + " {", f.location());
         statements(f.body());
         if (f.result() != Kind.VOID)
@@ -194,6 +205,7 @@ final class JavaEmitter {
             }
             case "externalStaticCall" -> reference(e.externalTarget().binaryOwner()) + "." + e.externalTarget().methodName()
                     + "(" + String.join(", ", args) + ")";
+            case "singleton" -> e.value() + ".$instance()";
             case "construct" -> "new " + e.value() + "(" + String.join(", ", args) + ")";
             case "memberCall" -> "(" + args.getFirst() + ")." + e.value() + "(" + String.join(", ", args.subList(1, args.size())) + ")";
             case "call" -> e.value() + "(" + String.join(", ", args) + ")";

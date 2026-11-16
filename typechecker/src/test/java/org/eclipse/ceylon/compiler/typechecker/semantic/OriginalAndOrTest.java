@@ -12,7 +12,9 @@ class OriginalAndOrTest {
     @Test void identitiesOnBothRoutesAndIntactCallbackBindings() throws Exception {
         var previous = new HashMap<String, Object>();
         var sources = List.of(new SourceUnit("run.ceylon", "app",
-                "import ceylon.language {either=or, same=identical} class X(){}Boolean p(X x)=>true;shared void run(){and<X>(p,p);either(p,p);same(X(),X());}"));
+                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished} "
+                + "class X(){} Boolean p(X x)=>true; End end()=>stop;"
+                + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());}"));
         for (boolean prepared : List.of(false,true)) {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
@@ -66,9 +68,48 @@ class OriginalAndOrTest {
                     assertNotNull(((Tree.ValueParameterDeclaration)parameter).getTypedDeclaration().getAnnotationList().getAnonymousAnnotation());
                 }
             }
-            assertTrue(new TypecheckResult(checked.units(),checked.diagnostics(),true).executableLanguageFunctions().isEmpty());
+            var finished = checked.executableFinishedUnit();
+            assertNotNull(finished);
+            assertNotSame(previous.put("Finished", finished.baseDeclaration()), finished.baseDeclaration());
+            assertNotSame(previous.put("finished", finished.valueDeclaration()), finished.valueDeclaration());
+            assertNotSame(previous.put("finished class", finished.singleton().getAnonymousClass()), finished.singleton().getAnonymousClass());
+            assertSame(finished.baseDeclaration(), finished.singleton().getAnonymousClass().getExtendedType().getDeclaration());
+            assertSame(finished.singleton().getAnonymousClass(), finished.valueDeclaration().getType().getDeclaration());
+            var sourceUnit = checked.units().getFirst().compilationUnit();
+            sourceUnit.getImportList().visit(new Visitor() {
+                @Override public void visit(Tree.ImportMemberOrType n) {
+                    switch (n.getIdentifier().getText()) {
+                        case "Finished" -> assertSame(finished.baseDeclaration(), n.getDeclarationModel());
+                        case "finished" -> assertSame(finished.valueDeclaration(), n.getDeclarationModel());
+                    }
+                }
+            });
+            assertEquals(2, finished.iteratorTargets().size());
+            for (var target : finished.iteratorTargets())
+                assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration("Iterator"), target.getDeclaration());
+            var detached = new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings());
+            assertTrue(detached.executableLanguageFunctions().isEmpty());
+            assertNull(detached.executableFinishedUnit());
         }
     }
+    @Test void finishedPinRejectsMissingChangedOrSwappedParserBytes() {
+        var loader = getClass().getClassLoader();
+        var source = VerifiedFinishedUnit.SOURCE;
+        for (String mode : List.of("missing", "changed", "swapped")) {
+            var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
+                if (!name.equals(source)) return loader.getResourceAsStream(name);
+                if (mode.equals("missing")) return null;
+                if (mode.equals("swapped")) return loader.getResourceAsStream(VerifiedLanguageFunction.SOURCE);
+                try (var in = loader.getResourceAsStream(name)) {
+                    byte[] bytes = in.readAllBytes();
+                    bytes[0] = (byte)'!';
+                    return new ByteArrayInputStream(bytes);
+                }
+            }), mode);
+            assertTrue(error.getMessage().contains("Finished.ceylon"), error.toString());
+        }
+    }
+
     @Test void everyPinFailsClosedIncludingUnusedAndSwappedResources() {
         var loader=getClass().getClassLoader();
         for(var descriptor:VerifiedLanguageFunction.DESCRIPTORS)for(String mode:List.of("missing","doc","body","swapped")){

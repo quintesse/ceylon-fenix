@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-16. **M1–M20 are completed and closed after independent review.
+Updated 2026-11-16. **M1–M21 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -53,6 +53,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M18: original conjunction/disjunction | Closed after independent review within [spec 018](specs/018-original-and-or.md) | [Review and closure §§18.6–18.7](docs/history/milestone-18-original-and-or.md#187-milestone-closure-2026-11-15) |
 | M19: non-null String generic transport | Closed after independent review within [spec 019](specs/019-string-transport.md) | [Closure §19.10](docs/history/milestone-19-string-transport.md#1910-milestone-closure-2026-11-15) |
 | M20: original reference identity | Closed after independent review within [spec 020](specs/020-reference-identity.md) | [Review](docs/history/milestone-20-reference-identity.md#independent-review-2026-11-16) · [P2 fix](docs/history/milestone-20-reference-identity.md#2026-11-16-m20-p2-stringification-fix) |
+| M21: original Finished singleton | Closed after independent review within [spec 021](specs/021-finished-singleton.md) | [Review](docs/history/milestone-21-finished-singleton.md#2026-11-16-independent-review-round-1) · [Closure](docs/history/milestone-21-finished-singleton.md#2026-11-16-milestone-closure) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -61,12 +62,28 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-Plan M21 from the current compiler and original-library sources. Compare concrete
-execution gains and implementation dependencies, including the previously examined
-Finished singleton and selection from multi-declaration files. Propose a bounded
-contract with executable acceptance examples for approval.
+Plan the next bounded step toward full Ceylon and original `ceylon.language`
+source compatibility from the closed M21 baseline. Compare concrete executable
+callers and actual dependencies before proposing a scope for approval. General
+initialization, shared-library ownership, individual-body selection and Iterator
+semantics remain open; no next implementation scope is approved.
 
-## Latest completed milestone: M20
+## Latest completed milestone: M21
+
+M21 is closed with user authorization on 2026-11-16 after
+[review round 1](docs/history/milestone-21-finished-singleton.md#2026-11-16-independent-review-round-1)
+found no actionable issues. Stateless singleton cases, empty enumerated bases
+and checked string refinements execute, including the unchanged original Finished
+unit. Five complete unchanged original files now execute within admitted domains.
+
+The single clean offline completion run passed **315 tests in 437.2614607 seconds**,
+exit 0, zero failures/errors/skips. Review verified all 618 frozen input hashes
+and added eight focused CLI probes. The exact Finished caller runs from class
+directories and executable JARs with only java.base dependencies. See the
+[closure record](docs/history/milestone-21-finished-singleton.md#2026-11-16-milestone-closure)
+and [validation evidence](docs/history/development-feedback.md#2026-11-16-m21-clean-completion-validation).
+
+## Previous completed milestone: M20
 
 The [M20 P2 fix is independently verified](docs/history/milestone-20-reference-identity.md#2026-11-16-independent-verification-of-the-p2-fix). M20 is closed with user authorization on 2026-11-16. Print and string templates now reject an Identifiable parameter with a located unsupported-stringification diagnostic before emission. Separate regressions cover both sites. Source-object `===`
 and required checked Identifiable parameters now execute, including forwarding.
@@ -356,8 +373,8 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | --- | --- |
 | Source-object identity beyond M20 | [Accepted 020](specs/020-reference-identity.md) covers a logical Identifiable parameter with a private JVM reference representation for the admitted source-class domain. Broader Identifiable values and native/runtime classification remain open |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
-| Union/Finished and protocol iteration | The [M19 investigation](docs/history/milestone-19-string-transport.md) separates single-owner initialization and typed object identity from union results, narrowing, nullable elements and the original Iterable/Empty closure. Finished remains a future milestone candidate |
-| Trusted source selection beyond the four approved files | [Spec 018](specs/018-original-and-or.md) accepts three fixed pins and invocation-local selection with application-private emission. M20 authorizes a fourth sole-method pin with owner-specific descriptive metadata. Selection within multi-declaration files, general library linking and reflective metadata remain open |
+| Singleton ownership, refinement and protocol iteration | [Accepted 021](specs/021-finished-singleton.md) covers stateless source singletons, empty enumerated bases, explicit string refinements and lazy per-application/per-loader ownership. Effectful/cyclic initialization and shared library ownership stay open. Iterator unions/narrowing, null-as-data, Finished overlap and Iterable/Empty closure remain separate |
+| Trusted source selection beyond the five implemented files | M20 authorizes four sole-method pins with owner-specific metadata. [Accepted 021](specs/021-finished-singleton.md) authorizes the whole class/object Finished unit. Selecting individual bodies from intact multi-declaration files (identity/noop), general library linking and reflective metadata remain open |
 | Broader predicate domain | [Accepted 019](specs/019-string-transport.md) covers one non-null String leaf under private erasure. Scalar boxing/specialization, optional actuals, native ABI and callable variance remain open |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |

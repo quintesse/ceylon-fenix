@@ -1050,3 +1050,130 @@ The user authorized milestone closure and commit following independent fix
 verification. The final completion evidence remains the single clean offline run
 of 308 tests in 483.2065379 seconds. Closure changes documentation only and
 reuses the verified frozen inputs and focused CLI probes. M21 planning follows.
+
+## 2026-11-16 M21 planning probes
+
+Investigation only at `7571332`, Windows/PowerShell, Temurin 25.0.4.1+1, from the
+Fenix root. Commands:
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+python specs/experiments/021-finished/investigate.py --inspect-sources
+~~~
+
+Staging exited 0 with all 14 tasks up-to-date (Gradle reported 866 ms).
+The planning runner recorded 30 sequential diagnostic/model-reader commands,
+67.112 seconds summed child time, not a suite/wrapper-through-exit measurement.
+Twelve of thirteen cases typechecked; one supplied carry control compiled and ran
+with exact `A\ntrue\n`, exit 0 and empty stderr. Eleven compilations rejected
+with located diagnostics, empty stdout and no output directory. Direct abstract
+Finished construction failed checking. Sources, raw command streams and hashes
+are in ignored `build/m21-plan-0268f67517/`; the checked-in runner reproduces them.
+Optional source inspection verified 12 original Git/checkout/bootstrap/staged
+resource byte comparisons, separately from the diagnostic command count.
+
+A targeted model-reader extension (javac 0.780 s, Java 3.921 s, both exit 0)
+confirmed Object.string resolution on inferred/base-typed Finished receivers.
+Two additional typecheck-only commands passed for the proposed Signal caller and
+generic Finished storage/predicate caller (2.775 s and 2.754 s); neither executed.
+See the [M21 evidence](milestone-21-finished-singleton.md) for reproducible commands
+and the distinction between observations and proposed support.
+
+No production/test/build/library input changed, no maintained test was added or
+disabled, and no full suite or retired acceptance runner was invoked. Planning
+scripts are investigation artifacts, not new required gates. The verified
+completion baseline stays **308 tests / 483.207 seconds**, zero failures/errors/
+skips. M21 implementation is pending scope approval. Its future completion must
+freeze inputs and use one timed clean offline `check :cli:prepareCompiler` run,
+including the full fresh suite and real packaged launches, under 600 seconds.
+
+## 2026-11-16 M21 clean completion validation
+
+Windows 11 Pro 26200, AMD Ryzen 9 5950X (32 logical processors),
+PowerShell 7.6.9, Temurin JDK 25.0.4.1+1 LTS and Gradle 9.2.1. The timed
+command ran once from the Fenix root after focused checks, with code, build
+inputs and fixtures frozen:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$suiteExit = $LASTEXITCODE
+$timer.Stop()
+"Exit $suiteExit in $($timer.Elapsed.TotalSeconds) seconds"
+~~~
+
+Wrapper exit **0** in **437.2614607 seconds**. Gradle reported 7m 17s and
+26 executed tasks. Tree/parser generation, compilation, each participating test
+task, staging and the isolated CLI packaging test ran fresh. Model has no test
+sources.
+
+| XML reports | Tests | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| `cli/build/test-results/test/` | 37 | 0 | 0 | 0 |
+| `jvm/build/test-results/test/` | 171 | 0 | 0 | 0 |
+| `typechecker/build/test-results/test/` | 107 | 0 | 0 | 0 |
+| **Total** | **315** | **0** | **0** | **0** |
+
+The previously verified M20 baseline was 308 tests in 483.2065379 seconds.
+M21 adds six JVM tests and one typechecker test. It extends the existing
+collision, bootstrap route coverage and combined real CLI class/JAR oracle.
+New cases cover stateless enumeration, concurrent lazy first access, local
+and erased transport, original byte/dispatch attribution, explicit String
+refinements and independent early/publication guards. No test was removed or
+disabled. The elapsed result is below 600 seconds.
+
+The log, timing, counts, before/after manifests and artifact proof are retained
+in ignored `build/m21-validation/`. All 618 non-document inputs match by
+SHA-256. The manifest itself hashes to
+`5A4FC95673595640C1FB9647A758AFA3464C844299608424BB27A186C7699F0D`.
+The post-suite exact oracle, source map, class/JAR streams and javap output
+are in its `oracle/` directory. See the
+[M21 milestone evidence](milestone-21-finished-singleton.md#2026-11-16-implementation-candidate).
+
+
+## 2026-11-16 M21 independent review round 1
+
+Approved with no actionable findings within spec 021. Review verified all 618
+frozen input hashes, matching manifest SHA-256, fresh-task log, 315 current XML
+tests with zero failures/errors/skips, and staged/build/class artifact identity.
+Reused the one clean completion command: exit 0 in 437.2614607 seconds; no full
+suite rerun and no maintained coverage changes. Eight sequential focused CLI
+compilations added five successful execution controls and three located unused
+unsupported-declaration rejections with no output publication. Exact commands
+and streams are in `build/m21-review-r1/results.json`; scope, provenance and
+probe details are in [M21 review](milestone-21-finished-singleton.md#2026-11-16-independent-review-round-1).
+Review modified documentation only. Closure and commit remain pending.
+
+## 2026-11-16 README capabilities summary
+
+Replaced the README's milestone chronology with a summary of implemented
+features and linked the history index for implementation/validation/review
+records. Kept the executable-subset limits and quick-start commands. Local
+link/fence checks, command-block comparison against HEAD and
+`git -c core.whitespace=cr-at-eol diff --check` passed. This documentation-only
+edit changes no compiler, library, build or test input; no suite was rerun.
+The independently verified 315-test completion evidence remains applicable.
+
+## 2026-11-16 Typechecker quick-start documentation
+
+Removed the parser and typechecker invocations from the README quick start.
+Expanded docs/usage/typechecking.md with staging, a standalone source-launch
+example, expected output/status and the distinction from execution/code generation;
+retained the package-batch example and linked the guide from building-and-parser.
+
+From the Fenix root on the existing JDK 25, `:cli:prepareCompiler --offline
+--console=plain` exited 0 with all 14 tasks up-to-date. The two documented Java
+typecheck invocations for examples/hello.ceylon and the examples/packages batch
+produced their expected one-file/two-file success summaries. Local Markdown links,
+fences and whitespace were checked. Only documentation changed; no full suite
+was rerun and the existing 315-test completion evidence remains applicable.
+
+## 2026-11-16 M21 closure
+
+The user authorized closure and commit after independent approval in review
+round 1. Rechecked all 618 frozen hashes against the reviewed manifest before
+commit. The single 315-test clean completion result (437.2614607 seconds) and
+eight reviewer probes remain the validation evidence. Subsequent changes are
+documentation only, including the requested README cleanup and typechecker
+examples. No full suite was rerun. See the
+[M21 closure record](milestone-21-finished-singleton.md#2026-11-16-milestone-closure).

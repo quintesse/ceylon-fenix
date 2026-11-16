@@ -1,0 +1,98 @@
+[
+  {
+    "name": "Finished",
+    "bytes": 885,
+    "sha256": "23aeb048eb7e58296ef9a49cd8f81966a363ef0d7aa0946ea6824440e1acc68e",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Finished.ceylon",
+    "equal": true
+  },
+  {
+    "name": "functions",
+    "bytes": 740,
+    "sha256": "539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/functions.ceylon",
+    "equal": true
+  },
+  {
+    "name": "Comparison",
+    "bytes": 1287,
+    "sha256": "45b9f3b7875263e5cfef0ecf7c6f540c00a98d82e80dc1557a6cb1aaa9b4ea12",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Comparison.ceylon",
+    "equal": true
+  },
+  {
+    "name": "Summable",
+    "bytes": 1936,
+    "sha256": "24db457adcf25064cdf37e0f2c4d93ace21094122efcd298f687ef5d683812d9",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Summable.ceylon",
+    "equal": true
+  },
+  {
+    "name": "plus",
+    "bytes": 712,
+    "sha256": "482d6b935482e5b4214ba1752a3db3fe91af53514e4b99f8ae4bfbd907073dc8",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/plus.ceylon",
+    "equal": true
+  },
+  {
+    "name": "Iterator",
+    "bytes": 1874,
+    "sha256": "205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Iterator.ceylon",
+    "equal": true
+  },
+  {
+    "name": "parseBoolean",
+    "bytes": 1115,
+    "sha256": "407d7b1ebe374b02500fe9374e1d2214ce2651a3dcbc02ae2341ba2e61cfdb6b",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/parseBoolean.ceylon",
+    "equal": true
+  },
+  {
+    "name": "compose",
+    "bytes": 1095,
+    "sha256": "8379a35b6c20e9023eabb33856ce1a354fd62cedcf103876abf28f80f55df4c6",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/compose.ceylon",
+    "equal": true
+  },
+  {
+    "name": "curry",
+    "bytes": 2060,
+    "sha256": "9ef7bf1d46bc5441ce07e8c8e8dd8ea16db6cc6e20665d9b581895f0a47be4a5",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/curry.ceylon",
+    "equal": true
+  },
+  {
+    "name": "largest",
+    "bytes": 1244,
+    "sha256": "9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/largest.ceylon",
+    "equal": true
+  },
+  {
+    "name": "Basic",
+    "bytes": 896,
+    "sha256": "4107e177440ddf6ee1da7192fb593d30fcb0d9a70eeedc3ccdb7c8f6097140f2",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Basic.ceylon",
+    "equal": true
+  },
+  {
+    "name": "Identifiable",
+    "bytes": 1721,
+    "sha256": "1337898f0b8492baaa93ed326ec248102919bfee6e74475aa373a67d15e3c380",
+    "revision": "060c4faecbcf0f334565832354683b4bb1d31e2c",
+    "original": "language/src/ceylon/language/Identifiable.ceylon",
+    "equal": true
+  }
+]

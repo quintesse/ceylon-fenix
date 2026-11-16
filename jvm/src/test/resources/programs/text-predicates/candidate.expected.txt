@@ -23,3 +23,6 @@ right
 true
 false
 false
+finished
+true
+true

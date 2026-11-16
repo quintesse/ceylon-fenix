@@ -17,6 +17,19 @@ class GenericReferenceCompilerTest {
         objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup();
     }
 
+    @Test void finishedSurvivesGenericStorageCallsAndOriginalPredicates() throws Exception {
+        objects.execute("""
+            T carry<T>(T x) => x;
+            class Box<T>(shared T item) {}
+            Finished end() => finished;
+            shared void run() {
+                value saved = Box<Finished>(carry<Finished>(end()));
+                print(saved.item.string);
+                print(not<Finished>((Finished x) => x === finished)(finished));
+            }
+            """, "finished\nfalse\n");
+    }
+
     @Test void allFourCheckpointsExecuteWithOneBodyPerDeclaration() throws Exception {
         var result = objects.execute("""
             interface Named { shared formal String name; }

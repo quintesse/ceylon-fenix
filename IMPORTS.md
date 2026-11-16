@@ -215,3 +215,17 @@ library linking, unrestricted generic transport or a reusable library ABI.
 See [spec 018](specs/018-original-and-or.md), the
 [coverage ledger](specs/018-original-and-or-coverage.md) and
 [M18 evidence](docs/history/milestone-18-original-and-or.md).
+
+## M21 original Finished unit
+
+The existing bootstrap resource
+`org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Finished.ceylon`
+retains the exact 885 bytes from `language/src/ceylon/language/Finished.ceylon`
+at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. Its SHA-256 is
+`23aeb048eb7e58296ef9a49cd8f81966a363ef0d7aa0946ea6824440e1acc68e`.
+The file preserves its Red Hat copyright, Apache-2.0 header, metadata,
+declarations and line-21 getter. M21 changes the executable use of the existing
+resource through checked singleton and virtual getter lowering. It adds no
+library source or native adaptation. Iterator, Basic and Identifiable are
+already bundled and supply descriptive metadata or checked ancestry here.
+See the [M21 evidence](docs/history/milestone-21-finished-singleton.md).

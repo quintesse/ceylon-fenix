@@ -57,7 +57,7 @@ current compiler behavior.
 | JavaInteropCompilerTest — [004](../../specs/004-java-interop.md), [005](../../specs/005-java-text-effects.md) | Explicit static Java utilities, long/boolean/String/void, effects, exceptions and linkage |
 | NullableTextCompilerTest — [006](../../specs/006-nullable-text-results.md) | Optional/unchecked text transport, exists snapshots, mutation and post-guard views |
 | LoopCompilerTest — [007](../../specs/007-bounded-loops.md) | Bounded literal spans, both directions, break/continue and nearest targets |
-| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md) | Required construction, source references, methods, immutable properties and formal-interface dispatch |
+| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md) | Construction, source references, virtual properties, reference identity, stateless singletons and empty enumerated bases |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
 | ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md) | Lazy scalar/text conditional expressions, text defaulting and branch-local narrowing |
@@ -102,12 +102,12 @@ jar --create --file "$out/app.jar" --main-class org.eclipse.ceylon.fenix.generat
 java -jar "$out/app.jar"
 ~~~
 
-Both launches match the [25-line oracle](../../jvm/src/test/resources/programs/text-predicates/candidate.expected.txt).
+Both launches match the [28-line oracle](../../jvm/src/test/resources/programs/text-predicates/candidate.expected.txt).
 The suite also executes source-reference predicates and throwing/skipped callbacks.
 Declaration identity, AST bindings and resource pins connect execution to the
 unchanged originals. Sources, annotations and public library signatures remain
-intact. Four complete unchanged original bodies execute within their admitted domains; no full library
-runtime closure is claimed.
+intact. Five bodies from five complete unchanged files execute within their
+admitted domains.
 
 Pins are verified even when unused. Named imports, including aliases, select
 bodies; no-use emits none. User homonyms retain ordinary declarations and
@@ -117,7 +117,8 @@ with this compiler.
 
 ## Source-object identity
 
-`===` compares admitted concrete source-class references, or exact `Identifiable`
+`===` compares admitted source-class references, including stateless singletons,
+or exact `Identifiable`
 parameters of direct, non-generic, single-list top-level functions:
 
 ~~~ceylon
@@ -141,8 +142,41 @@ primitive carrier receives a located backend rejection before emission.
 The private Object parameter carrier accepts only checked source instances or
 already proven parameters. Identifiable results, storage, members, generic or
 callable positions, primitive boxing and native runtime identity remain outside
-this scope. The maintained caller above retains the 20 M19 lines and appends the
-five M20 lines `left`, `right`, `true`, `false`, `false` in both launch forms.
+this scope.
+
+## Stateless singletons and the original Finished
+
+~~~ceylon
+Finished end() => finished;
+Finished other() => finished;
+shared void run() {
+    print(end().string);
+    print(end() === other());
+    print(identical(end(), other()));
+}
+~~~
+
+The maintained caller appends these three operations to its original predicate
+and reference-identity checks. Both launches print `finished`, `true`, `true` on
+separate lines for the singleton check. A resolved value/type use or named
+import of `Finished` or `finished`, including an import alias, selects the whole
+original file. The getter executes the original line 21.
+
+User declarations can define top-level singletons as the cases of an empty
+abstract enumerated base, each extending the base directly with empty
+initializer arguments. Each object's body permits supported member functions
+and non-null computed scalar properties. The generated program initializes
+each case lazily on first read. All callers in one generated application and
+defining class loader share that instance. The scope of shared ownership
+across applications and initialization with effects or cycles remains open.
+
+Read `.string` explicitly to call a checked shortcut or explicit refinement.
+A base-typed receiver requires the refinement on every case. Existing concrete
+classes can supply a shortcut, an explicit computed getter or a shared actual
+constructor parameter. Printing and interpolating still require Integer,
+Boolean or non-null String. General Object formatters, equality and hashing,
+Iterator next/union/narrowing and arbitrary class inheritance remain outside
+the executable subset.
 
 ## Validation
 
