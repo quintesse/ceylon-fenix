@@ -54,6 +54,21 @@ class JavaCheckingTest {
     TypecheckResult check(JavaDependencyInputs inputs, String text) throws Exception {
         return CeylonTypechecker.check(List.of(new SourceUnit("test.ceylon", "", text)), inputs);
     }
+    /** One bootstrap for compatible failures; every source must retain its own located error. */
+    TypecheckResult rejectedBatch(JavaDependencyInputs inputs, List<String> texts,
+                                 boolean completed, String message) throws Exception {
+        var sources = new ArrayList<SourceUnit>();
+        for (int i = 0; i < texts.size(); i++)
+            sources.add(new SourceUnit("case" + i + "/test.ceylon", "case" + i, texts.get(i)));
+        var result = CeylonTypechecker.check(sources, inputs);
+        assertFalse(result.successful()); assertEquals(completed, result.analysisCompleted(), result.diagnostics().toString());
+        for (var source : sources)
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source.sourceName())
+                    && d.severity() == org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Severity.ERROR
+                    && d.line() > 0 && d.column() > 0 && d.message().contains(message)),
+                    source.source() + result.diagnostics());
+        return result;
+    }
     @Test void realIdentityAndFreshModels() throws Exception {
         var inputs = fixture(); String text = "import demo { N=Numbers } shared void run(){print(N.twice(21));}";
         var first = check(inputs, text); assertTrue(first.successful(), first.diagnostics().toString());
@@ -79,29 +94,25 @@ class JavaCheckingTest {
     }
     @Test void earlyUseBarrierAndNormalArgumentErrors() throws Exception {
         var inputs = fixture();
-        for (var body : List.of("value n=N();", "value f=N.twice;", "N? n=null;", "print(`N`);", "print(N.twice { arg0=21; });")) {
-            var result = check(inputs, "import demo { N=Numbers } shared void run(){" + body + "}");
-            assertFalse(result.successful(), body); assertFalse(result.analysisCompleted(), result.diagnostics().toString());
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("Unsupported Java owner use")), result.diagnostics().toString());
-            assertTrue(result.javaBindings().classPath().isEmpty());
-        }
-        for (var body : List.of("print(N.twice(true));", "print(N.twice());", "print(N.missing(21));")) {
-            var result = check(inputs, "import demo { N=Numbers } shared void run(){" + body + "}");
-            assertFalse(result.successful()); assertTrue(result.analysisCompleted(), result.diagnostics().toString());
-        }
+        var early = rejectedBatch(inputs, List.of("value n=N();", "value f=N.twice;", "N? n=null;", "print(`N`);", "print(N.twice { arg0=21; });")
+                .stream().map(body -> "import demo { N=Numbers } shared void run(){" + body + "}").toList(),
+                false, "Unsupported Java owner use");
+        assertTrue(early.javaBindings().classPath().isEmpty());
+        rejectedBatch(inputs, List.of("print(N.twice(true));", "print(N.twice());", "print(N.missing(21));")
+                .stream().map(body -> "import demo { N=Numbers } shared void run(){" + body + "}").toList(), true, "");
         for (var imports : List.of("import demo { ... }", "import demo { Numbers { twice } }")) {
             var result = check(inputs, imports + " shared void run(){}"); assertFalse(result.successful()); assertFalse(result.analysisCompleted());
         }
     }
     @Test void typePositionsAliasesShadowingAndJdkIsolation() throws Exception {
         var inputs = fixture();
-        for (String declaration : List.of("void consume(N? n) {}", "alias Alias => N;", "class Child() extends N() {}",
+        var positions = rejectedBatch(inputs, List.of("void consume(N? n) {}", "alias Alias => N;", "class Child() extends N() {}",
                 "interface Child satisfies N {}", "void consume(Object o){if(is N o){}}", "void consume(){value t=`class N`;}",
-                "void consume(){value f=N.twice;}", "void consume(){value n=N();}")) {
-            var result = check(inputs, "import demo { N=Numbers } " + declaration + " shared void run(){}");
-            assertFalse(result.successful(), declaration); assertFalse(result.analysisCompleted(), result.diagnostics().toString());
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED), result.diagnostics().toString());
-        }
+                "void consume(){value f=N.twice;}", "void consume(){value n=N();}")
+                .stream().map(declaration -> "import demo { N=Numbers } " + declaration + " shared void run(){}").toList(), false, "");
+        for (var source : positions.units())
+            assertTrue(positions.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source.sourceName())
+                    && d.origin() == org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED));
         var shadow = check(inputs, "import demo { N=Numbers } shared void run(){class N(){} value n=N();}");
         assertTrue(shadow.successful(), shadow.diagnostics().toString());
         var unused = check(inputs, "import demo { N=Numbers } shared void run(){}");
@@ -142,8 +153,9 @@ class JavaCheckingTest {
             }.setExceptionHandler((e,n)->{throw new AssertionError(e);}));
         }
         assertNotSame(types.getFirst(), types.getLast());
-        for (var body : List.of("T.write(1);", "T.write(true);", "T.write();", "T.missing();", "T.write {arg0=\"x\";}"))
-            assertFalse(check(inputs, "import demo {T=Text} shared void run(){"+body+"}").successful(), body);
+        rejectedBatch(inputs, List.of("T.write(1);", "T.write(true);", "T.write();", "T.missing();")
+                .stream().map(body -> "import demo {T=Text} shared void run(){" + body + "}").toList(), true, "");
+        assertFalse(check(inputs, "import demo {T=Text} shared void run(){T.write {arg0=\"x\";}}").successful());
         assertThrows(IllegalArgumentException.class, () -> new JavaStaticTarget("demo.Text", "write", "(J)V", List.of(JavaParameterKind.STRING), JavaResultKind.VOID));
         assertThrows(IllegalArgumentException.class, () -> new JavaStaticTarget("demo.Text", "write", "()Ljava/lang/String;", List.of(), JavaResultKind.VOID));
     }

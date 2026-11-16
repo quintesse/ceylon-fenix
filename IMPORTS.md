@@ -242,3 +242,22 @@ adaptation, runtime dependency or library API change occurs. The parameter-backe
 string property and empty singleton initializers are accounted for separately
 from the three executable original getters. Comparable is checked metadata,
 not executable output. See [M22 evidence](docs/history/milestone-22-comparison.md).
+
+## M23 original Comparable unit (implementation candidate)
+
+The existing bootstrap resource `org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Comparable.ceylon`
+retains all 3,917 bytes of `language/src/ceylon/language/Comparable.ceylon`
+at upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`, SHA-256
+`15d74d3dd293132164bee6de52cb6655f8bb4e8a4ea9d6c98148b988cb2d6a57`.
+Its Red Hat copyright, Apache-2.0 header, public API, documentation, metadata,
+recursive bound, formal method and four real bodies (lines 98/104/110/116)
+remain unchanged. No source was copied or adapted for M23; no native code,
+production dependency or library API changed. The complete unit now has an
+executable role alongside its semantic-bootstrap role, selected by checked use
+or a genuine named import. Its real result/case dependencies select the complete
+Comparison unit. Comparison's documentation reference selects no reverse edge.
+
+Four additional original bodies in one complete unchanged file bring demonstrated
+execution to twelve bodies in seven files within the admitted domains. This
+selects no permanent ABI or generalized library linker. See
+[spec 023](specs/023-comparable.md) and [M23 evidence](docs/history/milestone-23-comparable.md).

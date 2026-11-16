@@ -12,7 +12,7 @@ class OriginalAndOrTest {
     @Test void identitiesOnBothRoutesAndIntactCallbackBindings() throws Exception {
         var previous = new HashMap<String, Object>();
         var sources = List.of(new SourceUnit("run.ceylon", "app",
-                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished, Order=Comparison, less=smaller, sameOrder=equal, more=larger} "
+                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished, Order=Comparison, Ordering=Comparable, less=smaller, sameOrder=equal, more=larger} "
                 + "Comparison order(Comparison c)=>c.reversed; class X(){} Boolean p(X x)=>true; End end()=>stop;"
                 + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());}"));
         for (boolean prepared : List.of(false,true)) {
@@ -105,12 +105,20 @@ class OriginalAndOrTest {
             });
             var detached = new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings());
             assertTrue(detached.executableLanguageFunctions().isEmpty());
+            var comparable = checked.executableComparableUnit();
+            assertNotNull(comparable);
+            var comparableModel = comparable.metadataOwners().getFirst().getDeclarationModel();
+            assertNotSame(previous.put("Comparable", comparableModel), comparableModel);
+            assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration("Comparable"), comparableModel);
+            assertEquals(6, comparable.metadataOwners().size());
+            assertTrue(comparable.owns(comparableModel));
+            assertNull(detached.executableComparableUnit());
             assertNull(detached.executableFinishedUnit()); assertNull(detached.executableComparisonUnit());
         }
     }
     @Test void wholeUnitPinsRejectMissingChangedOrSwappedParserBytes() {
         var loader = getClass().getClassLoader();
-        for (var source : List.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE))
+        for (var source : List.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE, VerifiedComparableUnit.SOURCE))
         for (String mode : List.of("missing", "changed", "swapped")) {
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (!name.equals(source)) return loader.getResourceAsStream(name);

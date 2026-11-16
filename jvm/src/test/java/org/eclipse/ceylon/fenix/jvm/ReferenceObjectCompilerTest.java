@@ -398,12 +398,17 @@ class ReferenceObjectCompilerTest {
                 Map.entry("shared void run(){if(is Finished end=finished){}}", "IsCondition"),
                 Map.entry("tagged(\"Streams\") class User(){} shared void run(){}", "Unsupported annotation"),
                 Map.entry("see (interface Iterator) class User(){} shared void run(){}", "InterfaceLiteral"));
+        var typed = new LinkedHashMap<String, String>();
         for (var example : unsupported.entrySet()) {
-            var result = rejected(example.getKey(), Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals("bad.ceylon") && d.line() > 0 && d.column() > 0
-                    && d.message().contains(example.getValue())), example + ": " + result.diagnostics());
+            // Syntax failures short-circuit checking, so retain their separate compilations.
+            if (List.of("Unsupported JVM scalar syntax", "UnionType", "IsCondition", "InterfaceLiteral").contains(example.getValue())) {
+                var result = rejected(example.getKey(), Diagnostic.Origin.UNSUPPORTED);
+                assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && d.sourceName().equals("bad.ceylon") && d.line() > 0 && d.column() > 0
+                        && d.message().contains(example.getValue())), example + ": " + result.diagnostics());
+            } else typed.put(example.getKey(), example.getValue());
         }
+        rejectedBatch(typed);
         rejected("shared void run(){Finished();}", Diagnostic.Origin.SEMANTIC);
         rejected("class Other(){} shared void run(){print(finished === Other());}", Diagnostic.Origin.SEMANTIC);
     }
@@ -480,6 +485,7 @@ class ReferenceObjectCompilerTest {
                     && d.sourceName().equals("bad.ceylon") && d.line() == 3 && d.column() > 0
                     && d.message().contains("stringification")), statement + result.diagnostics());
         }
+        var declarations = new LinkedHashMap<String, String>();
         for (String declaration : List.of(
                 "Identifiable f(Identifiable x)=>x;",
                 "Boolean f<T>(Identifiable x)=>x===x;",
@@ -489,7 +495,8 @@ class ReferenceObjectCompilerTest {
                 "class C(){} Boolean f(Identifiable x){value g=()=>x===x;return g();}",
                 "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){value g=f;g(C());}",
                 "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){f(true);}"))
-            rejected(declaration + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+            declarations.put(declaration + " shared void run(){}", "");
+        rejectedBatch(declarations);
     }
 
     @Test void concreteConstructionAndIndependentState() throws Exception {
@@ -545,6 +552,26 @@ class ReferenceObjectCompilerTest {
                 print(a.choose(b,false).name); print(a.choose(b,true).name);
             }
             """, "8\n!a\nget:b\nb\nget:b\nb\nget:b\n?b\nget:b\nb\na\n");
+    }
+    void rejectedBatch(Map<String, String> examples) throws Exception {
+        var sources = new ArrayList<SourceUnit>();
+        var messages = new HashMap<String, String>();
+        int index = 0;
+        for (var example : examples.entrySet()) {
+            String pkg = "rejection" + index++;
+            sources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, example.getKey()));
+            messages.put(pkg + "/bad.ceylon", example.getValue());
+        }
+        Path output = temp.resolve("reject-batch" + helper.sequence++);
+        var result = CeylonJvmCompiler.compile(sources,
+                new JvmCompileOptions(new EntryPoint(sources.getFirst().packageName(), "run"), output),
+                app -> { throw new AssertionError("Rejected batch reached emission"); },
+                stage -> { throw new AssertionError("Rejected batch published"); });
+        assertFalse(result.successful()); assertTrue(result.artifacts().isEmpty()); assertFalse(Files.exists(output));
+        for (var source : sources)
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.sourceName().equals(source.sourceName()) && d.line() > 0 && d.column() > 0
+                    && d.message().contains(messages.get(source.sourceName()))), source.source() + result.diagnostics());
     }
     JvmCompileResult rejected(String source, Diagnostic.Origin origin) throws Exception {
         var output = temp.resolve("reject" + helper.sequence++);

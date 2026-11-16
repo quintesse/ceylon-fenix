@@ -1449,3 +1449,155 @@ discovery.log, cycle-probe.json, completion.log/JSON, counts.json, archived XML,
 before/after manifests, delta-from-reviewed.json and test-identifier-delta.json.
 The current all-file manifest including documentation is candidate-files.json in
 that directory. Round 2 is pending. No milestone closure or commit is authorized.
+
+## 2026-11-16 M23 Comparable implementation and feedback budget
+
+Approved [spec 023](../../specs/023-comparable.md) is implemented and awaiting
+independent review. Closure and commit remain unauthorized. Baseline is
+ed3915c78c3915e9ea33304869bd4a2b5d6219df. Four original defaults in one complete
+unchanged Comparable unit now execute through ordinary virtual protocol calls;
+its actual result/case dependencies select the existing complete Comparison unit.
+No Ceylon source/API/native adaptation or production dependency was added.
+
+After freezing the original candidate, a clean offline run regenerated/compiled
+all production, generator and distribution outputs and passed all 328 tests:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Exit 0, **646.5844733 s**, zero failures/errors/skips, all 26 actionable tasks
+executed. This exceeded the 600 s budget and was not accepted as timing
+completion. The 628-input before/after manifest matched exactly, SHA-256
+ad3e1e9976ed0eec8205ffdcbedbba625e3fd86213458734c6cb21d61567da7d.
+Preserved evidence is build/m23-validation/attempt-1/. An earlier invocation was
+canceled for an exact test-oracle correction at 166.4367085 s, exit -1; it is
+preserved under interrupted-attempt/ and is not completion evidence.
+
+The measured overrun was addressed by sharing bootstrap setup among compatible
+negative inputs in two existing test families. ReferenceObjectCompilerTest keeps
+all 17 singleton cases (13 typed, four separately gated syntax cases), its two
+semantic singleton cases, and every identity boundary input. Only the 13 typed
+singleton and eight identity-declaration cases share a bootstrap. Every source
+has a distinct package/path and independently requires its located unsupported
+error and original message fragment; emission/publication remain forbidden.
+JavaCheckingTest groups five early-owner, three ordinary argument, eight type-
+position and four String/void argument cases by analysis phase. Every source
+requires a located ERROR, analysis-completed expectations remain, and original
+unsupported-owner/origin assertions remain. Syntax/semantic phase causes,
+named arguments, import/JDK policy and fresh invocation identity cases stay
+separate. No input, behavior assertion, timeout, worker or coverage was removed.
+
+Task discovery and affected executions passed. Focused costs were 6.390 s for
+singleton rejections (clean run 22.333), 12.321 s for identity boundaries (17.075),
+and 23.349 s for JavaChecking (51.303); the stronger ERROR-severity assertions
+then passed a final 24 s focused run. Discovery uses --test-dry-run and supplies
+no execution evidence. The [M23 record](milestone-23-comparable.md) records
+commands, phase boundaries and the cost diagnosis. Stage costs varied broadly
+across retained cases; these numbers do not establish exclusive causation.
+A warmed 5,000-call microprobe measured 0.046448 ms/model verification and
+0.005063 ms/SHA-256 operation (initial full check 2432.6333 ms), without a
+claim of cold bootstrap repeatability.
+
+The production/build/fixture inputs are byte-identical to the successful clean
+run; only ReferenceObjectCompilerTest.java and JavaCheckingTest.java differ.
+The exact inventory/hash comparison is delta-from-clean.json; no additions or
+deletions occurred between these candidates. The guide's test-only completion
+command was therefore used once on the final frozen inputs:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+$exit = $LASTEXITCODE
+$timer.Stop()
+$timer.Elapsed.TotalSeconds
+$exit
+~~~
+
+**328 fresh tests passed in 521.8754392 seconds**, exit 0, zero failures/errors/
+skips: CLI 39, JVM 182, typechecker 107. All three test tasks executed freshly;
+other tasks were incremental (3 executed, 19 up-to-date). Margin below 600 s:
+**78.1245608 seconds**. The matching clean evidence above covers unchanged
+production regeneration/distribution outputs. Environment: Windows/ESPERANZA,
+Temurin 25.0.4.1+1-LTS, Gradle wrapper 9.2.1, normal two isolated JVM workers,
+sequential JUnit and default launcher deadlines. No deadline was increased.
+
+The final **628-input** non-Markdown before/after manifests match byte-for-byte,
+including inventory, SHA-256
+776f545624da6f0311b561e99e2ee72407dbed3572539d3dcc4171d70f0452ad.
+Relative to M22, the additions are VerifiedComparableUnit.java and two CLI
+fixtures; no input is deleted. All 323 prior testcase identifiers remain, with
+four new JVM cases and one new relocated CLI case. The new coverage includes
+the exact caller, truth table/counts/evaluation/override/bound-reference/second-
+class behavior, finite renamed protocol, direct and nested native-application
+rejection, original selection/trust/directional metadata behavior, source maps,
+virtual bytecode and real packaged launches.
+
+Evidence under ignored build/m23-validation/: final completion.log/JSON,
+environment.txt, inputs-before/after.json, delta-from-clean.json, counts.json,
+test-identifier-delta.json, costs.json, discovery.log, archived module XML, and
+candidate-files.json (all-file/documentation inventory). attempt-1/ preserves
+the complete over-budget run; interrupted-attempt/ preserves the canceled run.
+oracle/ additionally retains staged-CLI commands/streams, exact class/JAR output,
+java.base-only jdeps, generated Java/source-map/mapped-line evidence and javap.
+That supplemental archive repeats behavior already executed inside the timed
+suite and is not a replacement suite. The original interface has four virtual
+comparator invocations and lazy case reads, one Object input per method family;
+the concrete comparator has one recovery checkcast. Original lines 98,104,110,
+116 are mapped. All seven executed original resources match pinned upstream
+060c4faecbcf0f334565832354683b4bb1d31e2c and the final staged typechecker JAR.
+Unchanged originals: seven; justified source/native adaptations: zero.
+
+The complete Comparable unit remains 3,917 bytes, SHA-256
+15d74d3dd293132164bee6de52cb6655f8bb4e8a4ea9d6c98148b988cb2d6a57.
+Twelve bodies in seven complete unchanged files execute within admitted domains.
+Build/compiler source inspection and isolated staged-JAR runs show no sibling
+checkout, CMR/JBoss/bootclasspath or runtime repository dependency. Only explicit
+provenance comparison reads sibling upstream Git blobs. No OS-enforced filesystem
+or network trace is claimed. No code/build/test/fixture changed after completion.
+[Review handoff](../../specs/023-comparable-review-handoff.md); independent review
+is pending, and no staging, closure or commit occurred.
+
+## 2026-11-16 M23 round-1 fixes and round-2 candidate
+
+Round 1 returned CHANGES REQUIRED. Both findings are addressed; independent
+verification is pending in round 2 of three. Closure and commit remain unauthorized.
+
+P2: ScalarLowering.selfProtocol now compares the checked default result with
+the invocation's Boolean type using isExactly. The general scalar Boolean
+carrier predicate is unchanged. Two separate, well-typed source/package cases
+for singleton \Itrue and \Ifalse results join the existing outside-domain batch;
+each must produce its own located unsupported diagnostic before emission or
+publication. The original Comparable and renamed exact Boolean protocol
+positives remain. Three focused recursive tests passed in 12 seconds.
+
+P3: untouched documentation lines are restored byte-for-byte against HEAD in
+PLAN.md, development-feedback.md and jvm-execution.md. Final raw and whitespace-
+ignored diff statistics agree, recorded in the fix evidence; no unrelated old-
+line CRLF churn remains. Documentation writes were normalized after this record.
+
+The only non-Markdown changes relative to the round-1 candidate are
+ScalarLowering.java and GenericReferenceCompilerTest.java, with no additions or
+deletions. delta-from-round-1.json records that exact inventory. Frozen before/
+after manifests match **628 inputs**, SHA-256 626dc4f082c4b80bca7441bc27c9ce8a86712080d910e7a6be72eb23f12d3b0b.
+
+A production admission change requires fresh clean completion, so this run
+regenerated and compiled production/generator/distribution outputs and freshly
+executed every participating test task:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+**328 fresh tests passed in 581.3234559 seconds**, exit 0, zero failures/errors/skips:
+CLI 39, JVM 182, typechecker 107. Margin below 600 seconds: 18.6765441.
+All 328 round-1 testcase identifiers remain; two independent singleton-result
+source cases were added within the existing negative batch. No test, prior case,
+timeout, worker or coverage was removed or weakened. Environment remains
+Windows/ESPERANZA, Temurin 25.0.4.1+1-LTS, wrapper 9.2.1 and normal workers.
+
+Evidence: build/m23-validation/review-fix-1/ contains completion.log/JSON,
+focused.xml, counts/XML, exact manifests, delta-from-round-1.json, documentation
+diff/restoration checks and the final all-file candidate-files.json. Previous
+round-1 and over-budget evidence remains intact. The original seven pinned
+resources and API/native code are unchanged. No staging, closure or commit occurred.

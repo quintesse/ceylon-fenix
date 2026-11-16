@@ -158,3 +158,8 @@ general initialization and Iterator execution remain open.
 independent review round 2 and explicit user authorization on 2026-11-16. The
 [closure record](milestone-22-comparison.md#2026-11-16-milestone-closure) links the
 verified 625-input candidate and fresh 323-test validation in 557.8027053 seconds.
+
+[M23: original Comparable defaults](milestone-23-comparable.md) is closed after
+independent round-2 approval and explicit user authorization on 2026-11-16.
+The [closure record](milestone-23-comparable.md#2026-11-16-milestone-closure)
+links the exact reviewed inventory and clean 328-test result in 581.3234559 seconds.

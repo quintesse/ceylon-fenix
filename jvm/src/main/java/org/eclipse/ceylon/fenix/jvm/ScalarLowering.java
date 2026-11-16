@@ -22,7 +22,7 @@ final class ScalarLowering {
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
         "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments", "TypeArgumentList",
-        "TypeParameterList", "TypeParameterDeclaration", "TypeVariance",
+        "TypeParameterList", "TypeParameterDeclaration", "TypeVariance", "TypeConstraintList", "TypeConstraint",
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration",
         "AttributeDeclaration", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
@@ -98,6 +98,8 @@ final class ScalarLowering {
     private final Set<Tree.Declaration> comparisonOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Declaration> finishedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
+    private final Set<ClassOrInterface> selfProtocols = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.Declaration> comparableOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
@@ -139,7 +141,7 @@ final class ScalarLowering {
     private Location loc(Node n) {
         var t = n.getToken();
         String source = current.sourceName();
-        boolean pinned = source.equals(VerifiedComparisonUnit.SOURCE) || source.equals(VerifiedFinishedUnit.SOURCE)
+        boolean pinned = source.equals(VerifiedComparableUnit.SOURCE) || source.equals(VerifiedComparisonUnit.SOURCE) || source.equals(VerifiedFinishedUnit.SOURCE)
                 || VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
                 t == null ? 0 : t.getCharPositionInLine() + 1);
@@ -319,6 +321,43 @@ final class ScalarLowering {
                         List.of(stmt("return", null, null, value, List.of(), List.of(), n)), loc(n)), false, loc(n)));
         return new ConstructExpr(signature, name, receiver == null ? List.of() : List.of(receiver), loc(n));
     }
+    private boolean protocolMember(Declaration declaration) {
+        return declaration.getContainer() instanceof ClassOrInterface c && selfProtocols.contains(c);
+    }
+    /** A finite identity check of P<in T> given T satisfies P<T>; never expands its bound. */
+    private boolean selfProtocol(ClassOrInterface model) {
+        if (!(model instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
+                || !model.isToplevel() || !model.getSatisfiedTypes().isEmpty()
+                || model.getTypeParameters().size() != 1 || model.getCaseTypes() != null) return false;
+        var t = model.getTypeParameters().getFirst();
+        if (!t.isContravariant() || t.isDefaulted() || t.isTypeConstructor()
+                || t.getCaseTypes() != null || t.getSatisfiedTypes().size() != 1) return false;
+        var bound = t.getSatisfiedTypes().getFirst();
+        if (bound.getDeclaration() != model || !bound.getVarianceOverrides().isEmpty()
+                || bound.getTypeArgumentList().size() != 1 || bound.getTypeArgumentList().getFirst().getDeclaration() != t) return false;
+        int formals = 0;
+        for (var member : model.getMembers()) {
+            if (member == t) continue;
+            if (!(member instanceof org.eclipse.ceylon.model.typechecker.model.Function f)
+                    || !f.isShared() || f.isActual() || !f.getTypeParameters().isEmpty()
+                    || f.getParameterLists().size() != 1 || f.getFirstParameterList().getParameters().size() != 1) return false;
+            var p = f.getFirstParameterList().getParameters().getFirst();
+            if (p.isDefaulted() || p.isSequenced() || p.getType().getDeclaration() != t) return false;
+            if (f.isFormal()) {
+                var result = f.getType();
+                if (!references.containsKey(result.getDeclaration()) || !result.getTypeArgumentList().isEmpty()) return false;
+                formals++;
+            } else if (!f.isDefault() || !f.getType().isExactly(model.getUnit().getBooleanType())) return false;
+        }
+        return formals == 1;
+    }
+    private boolean directSelf(Type type) {
+        var t = type.resolveAliases();
+        if (!(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class c)
+                || !references.containsKey(c) || c.isAbstract() || c.isAnonymous() || !c.getTypeParameters().isEmpty()) return false;
+        return c.getSatisfiedTypes().stream().anyMatch(s -> selfProtocols.contains(s.getDeclaration())
+                && s.getTypeArgumentList().size() == 1 && s.getTypeArgumentList().getFirst().isExactly(t));
+    }
     private void validateApplication(Type type, Node n) {
         var t = required(type).resolveAliases();
         var declaration = required(t.getDeclaration());
@@ -326,6 +365,14 @@ final class ScalarLowering {
         var parameters = ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)declaration).getTypeParameters();
         var arguments = t.getTypeArgumentList();
         if (parameters.size() != arguments.size()) reject(n, "Generic source application requires all type arguments");
+        if (selfProtocols.contains(declaration)) {
+            if (!t.getVarianceOverrides().isEmpty()) reject(n, "Protocol projections are unsupported");
+            var argument = arguments.getFirst().resolveAliases();
+            if (argument.getDeclaration() == parameters.getFirst()) return;
+            if (!directSelf(argument) || ((ClassOrInterface)argument.getDeclaration()).getSatisfiedTypes().stream()
+                    .noneMatch(s -> s.getDeclaration() == declaration && s.isExactly(t)))
+                reject(n, "Protocol applications require a concrete direct self-application");
+        }
         for (var argument : arguments) validateGenericArgument(argument, n);
     }
     private void validateGenericArgument(Type type, Node n) {
@@ -338,6 +385,7 @@ final class ScalarLowering {
     }
     private void validateTypeParameters(org.eclipse.ceylon.model.typechecker.model.Generic declaration,
             boolean sourceClass, Node n) {
+        if (declaration instanceof ClassOrInterface c && selfProtocols.contains(c)) return;
         for (var parameter : declaration.getTypeParameters()) {
             if (parameter.isDefaulted() || parameter.isConstrained() || parameter.isTypeConstructor())
                 reject(n, "Generic defaults, constraints and higher-kinded parameters are unsupported");
@@ -346,12 +394,13 @@ final class ScalarLowering {
                 reject(n, "Only invariant class/function parameters and invariant/out interface parameters are executable");
         }
     }
-    private boolean booleanType(Type t) {
+    private boolean booleanType(Type t) { return booleanType(t, unit); }
+    private boolean booleanType(Type t, Unit unit) {
         var d = t.resolveAliases().getDeclaration();
         return d == unit.getBooleanDeclaration()
                 || d == unit.getTrueValueDeclaration().getType().getDeclaration()
                 || d == unit.getFalseValueDeclaration().getType().getDeclaration()
-                || t.isUnion() && !t.getCaseTypes().isEmpty() && t.getCaseTypes().stream().allMatch(this::booleanType);
+                || t.isUnion() && !t.getCaseTypes().isEmpty() && t.getCaseTypes().stream().allMatch(c -> booleanType(c, unit));
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
@@ -363,7 +412,7 @@ final class ScalarLowering {
     }
     private void annotations(Tree.Declaration n, Set<String> allowed) {
         var list = n.getAnnotationList();
-        if (list == null || comparisonOwners.contains(n)) return;
+        if (list == null || comparableOwners.contains(n) || comparisonOwners.contains(n)) return;
         boolean verified = metadataSites.contains(n);
         boolean finished = finishedOwners.contains(n);
         if (list.getAnonymousAnnotation() != null && !verified && !finished) reject(list, "Documentation annotations are outside JVM scalar scope");
@@ -477,9 +526,32 @@ final class ScalarLowering {
             }
         }
         selectFinished(checked, units);
+        var comparable = checked.executableComparableUnit();
+        boolean[] selectedComparable = {false};
+        if (comparable != null) {
+            for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
+                    if (comparable.owns(n.getDeclaration())) selectedComparable[0] = true;
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.BaseType n) {
+                    if (comparable.owns(n.getDeclarationModel())) selectedComparable[0] = true;
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.ImportMemberOrType n) {
+                    if (comparable.owns(n.getDeclarationModel())) selectedComparable[0] = true;
+                    super.visit(n);
+                }
+            }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Comparable selection failed", e); }));
+            if (selectedComparable[0]) {
+                libraryUnits.add(comparable.unit()); comparableOwners.addAll(comparable.metadataOwners());
+                syntax(comparable.unit().compilationUnit(), comparable.unit().sourceName(), comparable.metadata(), diagnostics);
+                units.add(comparable.unit());
+            }
+        }
         var comparison = checked.executableComparisonUnit();
         if (comparison != null) {
-            boolean[] selected = {false};
+            boolean[] selected = {selectedComparable[0]};
             for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
                 @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
                     if (comparison.owns(n.getDeclaration())) selected[0] = true;
@@ -546,6 +618,10 @@ final class ScalarLowering {
                     if (parameter instanceof Tree.ValueParameterDeclaration value
                             && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
                         registerString(model, value.getTypedDeclaration().getDeclarationModel());
+        }
+        for (var declaration : references.keySet()) {
+            var model = (ClassOrInterface)declaration;
+            if (selfProtocol(model)) selfProtocols.add(model);
         }
         for (var enumeration : enumerations.values())
             for (var item : enumeration.getClassBody().getStatements())
@@ -652,6 +728,7 @@ final class ScalarLowering {
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
+        var recovery = new ArrayList<Statement>();
         for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "Only required scalar value parameters are supported");
             var pm = required(p.getParameterModel());
@@ -662,7 +739,12 @@ final class ScalarLowering {
                 reject(p, "Parameter modifiers are unsupported");
             var kind = parameterKind(pm, p);
             bindingKinds.put(pm.getModel(), kind);
-            parameters.add(new Parameter(kind, bind(pm.getModel())));
+            if (owner != null && protocolMember(root(model)) && kind != Kind.ERASED) {
+                String erased = bind(pm.getModel()) + "$input";
+                parameters.add(new Parameter(Kind.ERASED, erased));
+                recovery.add(stmt("local", bind(pm.getModel()), kind,
+                        new CastExpr(kind, new LocalRead(Kind.ERASED, erased, loc(p)), loc(p)), List.of(), List.of(), p));
+            } else parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
         if (parameters.stream().mapToInt(p -> p.type() == Kind.INTEGER ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
             reject(m, "Function/stage exceeds JVM parameter-slot limit");
@@ -693,6 +775,7 @@ final class ScalarLowering {
             if (result != Kind.VOID) consume(e, result, spec);
             body = List.of(stmt(result == Kind.VOID ? "eval" : "return", null, result, e, List.of(), List.of(), m));
         }
+        if (!recovery.isEmpty()) { recovery.addAll(body); body = recovery; }
         return new Function(owner == null ? bind(model) : memberBinding(model), result, parameters, body, loc(m),
                 model.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(model));
     }
@@ -1154,7 +1237,15 @@ final class ScalarLowering {
             if (primary.getTypeArguments() instanceof Tree.TypeArgumentList) reject(c, "Generic member calls are unsupported");
             var recv = primary instanceof Tree.QualifiedMemberExpression m ? receiver(m) : self(c);
             var args = arguments(c);
-            consumeArguments(args, method.getFirstParameterList().getParameters(), c);
+            if (protocolMember(root(method))) {
+                var applied = required(primary.getTarget());
+                var ps = method.getFirstParameterList().getParameters();
+                if (args.size() != ps.size()) reject(c, "Protocol calls require exact arity");
+                for (int i = 0; i < args.size(); i++) {
+                    consume(args.get(i), scalar(applied.getTypedParameter(ps.get(i)).getFullType(), c), c);
+                    args.set(i, boundary(args.get(i), Kind.ERASED, c));
+                }
+            } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);
             Kind result = method.isDeclaredVoid() ? Kind.VOID : scalar(root(method) instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
                     ? typed.getType() : method.getType(), c);
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
@@ -1364,7 +1455,7 @@ final class ScalarLowering {
                 for (int i = 0; same && i < ap.size(); i++) {
                     same &= implementationReference.getTypedParameter(ap.get(i)).getType()
                             .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getType());
-                    if (same && !scalar(ap.get(i).getType(), n).equals(scalar(bp.get(i).getType(), n)))
+                    if (same && !protocolMember(inherited) && !scalar(ap.get(i).getType(), n).equals(scalar(bp.get(i).getType(), n)))
                         reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
                 }
             } else if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Value a
@@ -1469,6 +1560,9 @@ final class ScalarLowering {
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
                         ) reject(syntax, "Satisfaction requires admitted source interfaces");
                 validateApplication(type, syntax);
+                if (selfProtocols.contains(type.getDeclaration())
+                        && (formalOwner || !type.getTypeArgumentList().getFirst().isExactly(model.getType())))
+                    reject(syntax, "Protocol satisfaction requires direct self-application");
                 for (var ancestor : ancestry(type.getDeclaration()))
                     if (!seen.add(ancestor)) reject(syntax, "Repeated source-interface ancestors are unsupported");
                 interfaces.add(ref);
@@ -1502,7 +1596,7 @@ final class ScalarLowering {
                 }
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
-                if (iface.getCaseTypes() != null || iface.getTypeConstraintList() != null || iface.getDynamic())
+                if (iface.getCaseTypes() != null || iface.getTypeConstraintList() != null && !selfProtocols.contains(model) || iface.getDynamic())
                     reject(iface, "Only plain direct interfaces are executable");
                 body = iface.getInterfaceBody();
             }

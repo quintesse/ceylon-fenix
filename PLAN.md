@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-16. **M1–M22 are completed and closed after independent review.
+Updated 2026-11-16. **M1–M23 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -55,6 +55,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M20: original reference identity | Closed after independent review within [spec 020](specs/020-reference-identity.md) | [Review](docs/history/milestone-20-reference-identity.md#independent-review-2026-11-16) · [P2 fix](docs/history/milestone-20-reference-identity.md#2026-11-16-m20-p2-stringification-fix) |
 | M21: original Finished singleton | Closed after independent review within [spec 021](specs/021-finished-singleton.md) | [Review](docs/history/milestone-21-finished-singleton.md#2026-11-16-independent-review-round-1) · [Closure](docs/history/milestone-21-finished-singleton.md#2026-11-16-milestone-closure) |
 | M22: original Comparison cases | Closed after independent review round 2 within [spec 022](specs/022-comparison.md) | [Review](docs/history/milestone-22-comparison.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-22-comparison.md#2026-11-16-milestone-closure) |
+| M23: original Comparable defaults | Closed after independent review round 2 within [spec 023](specs/023-comparable.md) | [Review](docs/history/milestone-23-comparable.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -63,12 +64,10 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-Plan the next bounded step toward full Ceylon and unchanged original-library
-source compatibility from the closed M22 baseline. Compare concrete executable
-callers and actual dependencies before proposing a scope for approval. General
-initializer expressions/effects, arbitrary superclass state, shared-library
-ownership, individual-body selection, Comparable/operators and Iterator semantics
-remain open; no next implementation milestone is authorized by M22 closure.
+M23 is closed after independent round-2 approval and explicit user closure
+and commit authorization on 2026-11-16. Select the next bounded milestone
+through the proposal/approval workflow; no M24 scope is approved.
+See the [M23 closure record](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure).
 
 ## Backend maintenance
 
@@ -82,7 +81,25 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M22
+## Latest completed milestone: M23
+
+M23 is closed within [spec 023](specs/023-comparable.md) after independent
+round-2 approval and explicit user authorization. All four unchanged Comparable
+Boolean defaults execute on direct concrete self-applications through one erased
+input slot with checked entry recovery and ordinary virtual dispatch. The complete
+unit selects its real Comparison dependency; reverse metadata stays inert.
+Twelve original bodies in seven complete unchanged files now execute within the
+admitted domains, with no library source/API/native adaptation or new dependency.
+
+Closure verified the full reviewed 754-file inventory and all 628 implementation
+hashes. The fresh clean offline suite passed 328 tests in 581.3234559 seconds,
+exit 0, zero failures/errors/skips. See [closure](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure),
+[review](docs/history/milestone-23-comparable.md#2026-11-16-independent-review-round-2)
+and [validation](docs/history/development-feedback.md#2026-11-16-m23-round-1-fixes-and-round-2-candidate).
+Broader bounds/variance, native scalar implementations, operators and library ABI
+remain separate decisions.
+
+## Previous completed milestone: M22
 
 M22 is closed with explicit user authorization on 2026-11-16 after independent
 [review round 2](docs/history/milestone-22-comparison.md#2026-11-16-independent-review-round-2)

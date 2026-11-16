@@ -17,6 +17,144 @@ class GenericReferenceCompilerTest {
         objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup();
     }
 
+    @Test void recursiveInputProtocolAndOriginalDefaultsExecute() throws Exception {
+        var result = objects.execute("""
+            class Rank(shared Integer n) satisfies Comparable<Rank> {
+                shared actual Comparison compare(Rank other) {
+                    print("compare");
+                    if (n < other.n) { return smaller; }
+                    if (n > other.n) { return larger; }
+                    return equal;
+                }
+            }
+            Comparable<Rank> viewed(Rank rank) => rank;
+            shared void run() {
+                value low = Rank(1);
+                value high = Rank(2);
+                print(viewed(low).compare(high).string);
+                print(viewed(high).largerThan(low));
+                print(low.smallerThan(high));
+                print(viewed(low).notSmallerThan(low));
+                print(high.notLargerThan(low));
+            }
+            """, "compare\nsmaller\ncompare\ntrue\ncompare\ntrue\ncompare\ntrue\ncompare\nfalse\n");
+        var classes = objects.helper.classes(result);
+        String protocol = objects.helper.tool("javap", "-classpath", classes.toString(), "-c", "-p", "-s",
+                CeylonJvmCompiler.MAIN_CLASS + "$$t1").output();
+        assertEquals(4, protocol.lines().filter(line -> line.contains("invokeinterface")).count(), protocol);
+        assertEquals(4, protocol.lines().filter(line -> line.contains("$instance:")).count(), protocol);
+        assertEquals(5, protocol.lines().filter(line -> line.contains("descriptor: (Ljava/lang/Object;)")).count(), protocol);
+        String concrete = objects.helper.tool("javap", "-classpath", classes.toString(), "-c", "-p",
+                CeylonJvmCompiler.MAIN_CLASS + "$$t0").output();
+        assertEquals(1, concrete.lines().filter(line -> line.contains("checkcast")).count(), concrete);
+    }
+
+    @Test void recursiveProtocolsPreserveDispatchTruthTableAndEvaluation() throws Exception {
+        var result = objects.execute("""
+            interface Order<in T> given T satisfies Order<T> {
+                shared formal Comparison relation(T other);
+                shared default Boolean above(T other) => relation(other) === larger;
+            }
+            class Ticket(shared Integer n) satisfies Order<Ticket> {
+                shared actual Comparison relation(Ticket other) {
+                    if (n < other.n) { return smaller; }
+                    if (n > other.n) { return larger; }
+                    return equal;
+                }
+            }
+            Boolean higher(Order<Ticket> lhs, Ticket rhs) => lhs.above(rhs);
+            class Rank(shared Integer n) satisfies Comparable<Rank> {
+                shared actual Comparison compare(Rank other) {
+                    print("compare");
+                    if (n < other.n) { return smaller; }
+                    if (n > other.n) { return larger; }
+                    return equal;
+                }
+            }
+            class Reverse(shared Integer n) satisfies Comparable<Reverse> {
+                shared actual Comparison compare(Reverse other) => equal;
+                shared actual Boolean largerThan(Reverse other) { print("override"); return true; }
+            }
+            void row(Comparable<Rank> a, Rank b) {
+                print(a.largerThan(b)); print(a.smallerThan(b));
+                print(a.notSmallerThan(b)); print(a.notLargerThan(b));
+            }
+            Reverse mark(String label) { print(label); return Reverse(1); }
+            Comparable<Reverse> reverse(Reverse x) => x;
+            shared void run() {
+                value a = Ticket(1); value b = Ticket(2); print(higher(b,a)); print(higher(a,b));
+                row(Rank(1),Rank(2)); row(Rank(1),Rank(1)); row(Rank(2),Rank(1));
+                print(mark("recv").smallerThan(mark("arg")));
+                print(false && mark("skip1").largerThan(mark("skip2")));
+                value r = Reverse(0); print(reverse(r).largerThan(r));
+                value bound = reverse(r).largerThan; print(bound(r));
+                print(reverse(r).smallerThan(r));
+            }
+            """, "true\nfalse\n"
+                + "compare\nfalse\ncompare\ntrue\ncompare\nfalse\ncompare\ntrue\n"
+                + "compare\nfalse\ncompare\nfalse\ncompare\ntrue\ncompare\ntrue\n"
+                + "compare\ntrue\ncompare\nfalse\ncompare\ntrue\ncompare\nfalse\n"
+                + "recv\narg\nfalse\nfalse\noverride\ntrue\noverride\ntrue\nfalse\n");
+        String map = Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
+        for (int line : List.of(98,104,110,116))
+            assertTrue(map.lines().anyMatch(row -> row.contains("/Comparable.ceylon\t" + line + "\t")), map);
+        String generated = Files.readString(objects.helper.classes(result).getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(generated.contains("$input"), generated);
+        // The original four defaults are emitted once, shared by both applications.
+        assertEquals(5, generated.lines().filter(line -> line.contains("default boolean")).count(), generated);
+    }
+
+    @Test void recursiveProtocolsRejectOutsideDomainBeforeEmission() throws Exception {
+        String rank = "class Rank() satisfies Comparable<Rank> { shared actual Comparison compare(Rank other)=>equal; } ";
+        var badSources = new ArrayList<SourceUnit>();
+        int index = 0;
+        for (String bad : List.of(
+                "class Foreign() satisfies Comparable<Rank> { shared actual Comparison compare(Rank other)=>equal; }",
+                "Comparable<String> bad(String x)=>x;",
+                "class Box<T>(shared T item){} Box<Comparable<String>> bad(Box<Comparable<String>> x)=>x;",
+                "T constrained<T>(T x) given T satisfies Comparable<T> =>x;",
+                "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Itrue known(T other)=>true;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
+                "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Ifalse known(T other)=>false;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
+                "interface Other<in T> given T satisfies Comparable<T> {shared formal Comparison compare(T other);}",
+                "interface Sink<T> {shared formal String receive(T x);} class Text(){} class Printer() satisfies Sink<Text>{shared actual String receive(Text x)=>\"x\";}",
+                "void bad(Rank a,Rank b){print(a < b);}")) {
+            String pkg = "bad" + index++;
+            badSources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, rank + bad));
+        }
+        var batch = new ArrayList<>(badSources);
+        batch.add(new SourceUnit("entry.ceylon", "app", "shared void run(){}"));
+        Path output = temp.resolve("rejected-protocols");
+        var rejected = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("app","run"), output),
+                app -> { throw new AssertionError("Unsupported protocol batch reached emission"); },
+                stage -> { throw new AssertionError("Unsupported protocol batch reached publication"); });
+        assertFalse(rejected.successful()); assertFalse(Files.exists(output));
+        for (var bad : badSources)
+            assertTrue(rejected.diagnostics().stream().anyMatch(d -> d.sourceName().equals(bad.sourceName())
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() > 0 && d.column() > 0),
+                    bad.sourceName() + rejected.diagnostics());
+        objects.rejected(rank + "void bad(Rank a,Rank b){print(a <=> b);} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected(rank + "class Other(){} shared void run(){Rank().largerThan(Other());}", Diagnostic.Origin.SEMANTIC);
+    }
+
+    @Test void comparableSelectionIsDirectionalAndOriginOwned() throws Exception {
+        for (String source : List.of("import ceylon.language { Ordering=Comparable } shared void run(){}",
+                "shared void run(){print(equal.string);}", "shared void run(){}",
+                "interface Comparable<in T> given T satisfies Comparable<T>{shared formal Comparison relation(T x);}" +
+                " class K() satisfies Comparable<K>{shared actual Comparison relation(K x)=>equal;} shared void run(){}")) {
+            var output = temp.resolve("selection" + objects.helper.sequence++);
+            var result = CeylonJvmCompiler.compile(List.of(new SourceUnit(
+                    org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE, "app", source)),
+                    new JvmCompileOptions(new EntryPoint("app","run"), output));
+            assertTrue(result.successful(), result.diagnostics().toString());
+            var map = Files.readString(output.resolve("source-map.tsv"));
+            boolean original = source.startsWith("import");
+            assertEquals(original, map.lines().anyMatch(row -> row.split("\t")[1].equals(
+                    org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE)), map);
+            assertEquals(original || source.contains("equal"), map.contains("/Comparison.ceylon\t"), map);
+            assertTrue(map.contains("user:" + org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE), map);
+        }
+    }
+
     @Test void finishedSurvivesGenericStorageCallsAndOriginalPredicates() throws Exception {
         objects.execute("""
             T carry<T>(T x) => x;

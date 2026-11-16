@@ -195,8 +195,8 @@ shared void run() {
 
 This executes all three unchanged original getter bodies and prints `larger`,
 `smaller`, `equal`, `true`, `true`, `false`. Named aliases and type-only uses of
-Comparison or any case select the complete checked unit. Comparable remains a
-metadata dependency and is not emitted. The relocated CLI fixture is
+Comparison or any case select the complete checked unit. In this Comparison-only
+program Comparable stays a metadata dependency and is not emitted. The relocated CLI fixture is
 `cli/src/test/resources/programs/comparison/run.ceylon`; compile it with the
 same `cli/compile.java --out <new-directory> --entry run <file>` command above.
 
@@ -216,6 +216,31 @@ reference getters and arbitrary class inheritance receive located unsupported
 diagnostics before emission. Direct abstract construction and missing formal
 implementations retain semantic errors. Print/templates still require scalars.
 See [accepted spec 022](../../specs/022-comparison.md) for the exact boundary.
+
+## Original Comparable defaults
+
+A concrete source class may directly satisfy `Comparable<Rank>` and implement
+`shared actual Comparison compare(Rank other)`. It inherits the original
+`largerThan`, `smallerThan`, `notSmallerThan` and `notLargerThan` methods.
+Exact `Comparable<Rank>` views and closed bound references preserve virtual
+refinement dispatch. Receiver and argument evaluate once, in that order.
+The [exact runnable caller](../../cli/src/test/resources/programs/comparable/run.ceylon)
+uses the ordinary compile command above and prints the
+[required output](../../cli/src/test/resources/programs/comparable/expected.txt).
+
+A renamed top-level `P<in T> given T satisfies P<T>` protocol has the same bounded
+execution support when it has one formal reference-result method and Boolean
+defaults, each with one required T input. Multiple independent concrete classes
+may each directly satisfy their own exact application. The private JVM input
+slot is Object; the concrete implementation recovers its proven source type
+once at entry. This establishes no library ABI.
+
+The complete pinned Comparable unit selects its Comparison execution dependency.
+Comparison alone still omits Comparable. Cross-class satisfaction, native scalar
+applications such as `Comparable<String>`, general constrained algorithms and
+other input bridges receive located unsupported diagnostics before emission.
+Named rank method calls are supported; user-rank operators and `<=>` remain
+outside this execution subset. See [spec 023](../../specs/023-comparable.md).
 
 ## Validation
 

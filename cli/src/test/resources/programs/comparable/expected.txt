@@ -1,0 +1,10 @@
+compare
+smaller
+compare
+true
+compare
+true
+compare
+true
+compare
+false
