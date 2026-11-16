@@ -29,7 +29,7 @@ final class ScalarLowering {
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
-        "RemainderOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp",
+        "RemainderOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp", "IdenticalOp",
         "AndOp", "OrOp", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
@@ -158,6 +158,23 @@ final class ScalarLowering {
         if (booleanType(t)) return Kind.BOOLEAN;
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
+    }
+    // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
+    private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (p.getType().resolveAliases().isExactly(unit.getIdentifiableType())) {
+            if (!(p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f)
+                    || !f.isToplevel() || !f.getTypeParameters().isEmpty() || f.getParameterLists().size() != 1
+                    || p.isDefaulted() || p.isSequenced())
+                reject(n, "Identifiable requires a direct non-generic single-list top-level parameter");
+            return Identity.IDENTIFIABLE;
+        }
+        return scalar(p.getType(), n);
+    }
+    private boolean identityValue(Expr value) {
+        return value.type() == Identity.IDENTIFIABLE
+                || value.type() instanceof Reference r
+                    && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
+                    && c.getType().isSubtypeOf(unit.getIdentifiableType());
     }
     private Logical closed(Type type, Node n) {
         var t = required(type).resolveAliases();
@@ -324,7 +341,7 @@ final class ScalarLowering {
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
         return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || List.of("Integer", "Boolean", "String", "true", "false",
-                "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
+                "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
         annotations(n, function ? Set.of("shared") : Set.of("variable"));
@@ -339,15 +356,17 @@ final class ScalarLowering {
                 || list.getAnonymousAnnotation().getStringTemplate() != null
                 || list.getAnnotations().size() != (n == metadataOwners.get(n).method() ? 3 : 0)))
             reject(list, "Unexpected metadata shape in verified library declaration");
+        boolean identityOwner = verified && metadataOwners.get(n).declaration().getName().equals("identical");
         for (var a : list.getAnnotations()) {
+            if (identityOwner && n == metadataOwners.get(n).method() && verifiedIdentitySee(a)) continue;
             if (verified && n == metadataOwners.get(n).method() && a.getPrimary() instanceof Tree.BaseMemberExpression metadata
-                    && (language(metadata.getDeclaration(), "tagged") || language(metadata.getDeclaration(), "since"))
+                    && (language(metadata.getDeclaration(), "tagged") || !identityOwner && language(metadata.getDeclaration(), "since"))
                     && a.getNamedArgumentList() == null && a.getPositionalArgumentList() != null
                     && a.getPositionalArgumentList().getPositionalArguments().size() == 1
                     && a.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument arg
                     && arg.getExpression().getTerm() instanceof Tree.StringLiteral literal
                     && literal.getToken().getText().equals(language(metadata.getDeclaration(), "tagged")
-                            ? "\"Functions\"" : "\"1.1.0\"")) continue;
+                            ? identityOwner ? "\"Comparisons\"" : "\"Functions\"" : "\"1.1.0\"")) continue;
             if (!(a.getPrimary() instanceof Tree.BaseMemberExpression m)
                     || !allowed.stream().anyMatch(name -> language(m.getDeclaration(), name))
                     || a.getPositionalArgumentList() == null
@@ -356,6 +375,17 @@ final class ScalarLowering {
                 reject(a, "Unsupported annotation for JVM scalar declaration");
         }
     }
+    private static Tree.FunctionLiteral identitySeeTarget(Tree.Annotation a) {
+        if (a.getPrimary() instanceof Tree.BaseMemberExpression m
+                && m.getDeclaration() == a.getUnit().getLanguageModuleDeclaration("see")
+                && a.getNamedArgumentList() == null && a.getPositionalArgumentList() != null
+                && a.getPositionalArgumentList().getPositionalArguments().size() == 1
+                && a.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument arg
+                && arg.getExpression().getTerm() instanceof Tree.FunctionLiteral literal
+                && literal.getDeclaration() == a.getUnit().getLanguageModuleDeclaration("identityHash")) return literal;
+        return null;
+    }
+    private static boolean verifiedIdentitySee(Tree.Annotation a) { return identitySeeTarget(a) != null; }
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
         var units = new ArrayList<>(checked.units());
@@ -383,7 +413,15 @@ final class ScalarLowering {
                 for (var site : sites) {
                     var list = required(site.getAnnotationList());
                     docs.add(required(list.getAnonymousAnnotation()));
+                    list.getAnonymousAnnotation().visit(new Visitor() {
+                        @Override public void visit(Tree.DocLink link) { docs.add(link); }
+                    });
                 }
+                if (candidate.declaration().getName().equals("identical"))
+                    for (var annotation : candidate.method().getAnnotationList().getAnnotations()) {
+                        var target = identitySeeTarget(annotation);
+                        if (target != null) docs.add(target);
+                    }
                 syntax(candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
                 units.add(candidate.unit());
             }
@@ -501,7 +539,7 @@ final class ScalarLowering {
             annotations(td, false);
             if (td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
                 reject(p, "Parameter modifiers are unsupported");
-            var kind = scalar(pm.getModel().getType(), p);
+            var kind = parameterKind(pm, p);
             bindingKinds.put(pm.getModel(), kind);
             parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
@@ -728,6 +766,10 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
+        if (expected == Identity.IDENTIFIABLE) {
+            if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
+            return;
+        }
         if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference
                 || value.type() == Kind.STRING)) return;
         boolean text = expected == Kind.NULLABLE_STRING
@@ -855,6 +897,12 @@ final class ScalarLowering {
             if (operand.type() != (op.equals("!") ? Kind.BOOLEAN : Kind.INTEGER)) reject(t, "Unsupported unary operand");
             return make(k, "unary", op, List.of(operand), t);
         }
+        if (t instanceof Tree.IdenticalOp b) {
+            var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
+            if (!identityValue(left) || !identityValue(right))
+                reject(t, "Identity operands require admitted source instances or proven Identifiable parameters");
+            return make(Kind.BOOLEAN, "identity", null, List.of(left, right), t);
+        }
         if (t instanceof Tree.BinaryOperatorExpression b) {
             String op = switch (t) {
                 case Tree.SumOp x -> "+"; case Tree.DifferenceOp x -> "-"; case Tree.ProductOp x -> "*";
@@ -942,8 +990,9 @@ final class ScalarLowering {
             case STRING -> Kind.NULLABLE_STRING; };
     }
     private void scalarValue(Expr e, Node n) {
-        if (e.type() instanceof Reference || e.type() instanceof Callable || e.type() instanceof Variable || e.type() == Kind.ERASED)
-            reject(n, "Object and opaque generic stringification and identity operations are unsupported");
+        var type = e.type();
+        if (type != Kind.INTEGER && type != Kind.BOOLEAN && type != Kind.STRING)
+            reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
@@ -1035,8 +1084,14 @@ final class ScalarLowering {
         for (int i = 0; i < args.size(); i++) {
             var p = formals.get(i);
             if (p.isDefaulted() || p.isSequenced()) reject(c, "Defaulted and sequenced parameters are unsupported");
-            consume(args.get(i), scalar(applied.getTypedParameter(p).getFullType(), c), c);
-            args.set(i, boundary(args.get(i), scalar(p.getType(), c), c));
+            var parameter = parameterKind(p, c);
+            if (parameter == Identity.IDENTIFIABLE) {
+                var argument = ((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression();
+                if (!argument.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
+                    reject(argument, "Identity argument lacks checked Identifiable subtype proof");
+            }
+            consume(args.get(i), parameter == Identity.IDENTIFIABLE ? parameter : scalar(applied.getTypedParameter(p).getFullType(), c), c);
+            args.set(i, boundary(args.get(i), parameter, c));
         }
         Kind result = functionResult(function, 1, c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");

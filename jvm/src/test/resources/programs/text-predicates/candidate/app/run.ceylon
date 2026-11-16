@@ -21,6 +21,13 @@ T() remember<T>(T item) => () => item;
 Boolean(T) forward<T>(Boolean(T) predicate) => predicate;
 class Box<T>(shared T item) {}
 
+class Ticket(String label) {}
+class Stamp() {}
+Ticket mark(String label, Ticket ticket) {
+    print(label);
+    return ticket;
+}
+
 shared void run() {
     value policy = and<String>(select("nonempty", hasText),
                                select("permitted", permitted));
@@ -35,4 +42,8 @@ shared void run() {
     print(policy(""));
     print(fallback("audit"));
     print(held());
+    value first = Ticket("A");
+    print(identical(mark("left", first), mark("right", first)));
+    print(identical(first, Ticket("A")));
+    print(identical(first, Stamp()));
 }

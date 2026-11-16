@@ -1,6 +1,8 @@
 # Development validation
 
-Run from ceylon-fenix with JDK 25 and provisioned dependencies:
+Freeze code, build inputs and fixtures. From ceylon-fenix with JDK 25 and
+provisioned dependencies, choose exactly one timed completion command. When
+clean regeneration is required, use the clean command below. Otherwise run:
 
 ~~~powershell
 .\gradlew.bat test --rerun --offline --no-build-cache --console=plain
@@ -46,13 +48,15 @@ JDK 25 development machine. Diagnose/revise an over-budget run; if necessary
 behavior blocks the budget, report its measured cost and leave completion open.
 
 Production build/generator changes affecting generated or distribution outputs
-additionally require clean offline regeneration:
+require this single completion command:
 
 ~~~powershell
 .\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
 ~~~
 
-This conditional check does not add a second routine milestone suite. Changes to
+After `clean`, `check` executes every participating test task freshly. Count this
+entire invocation against the same 600-second limit. A successful run completes
+suite validation for these inputs. Changes to
 grammar/tree generation also demonstrate regeneration and rejection of invalid
 generator inputs. Check Sync cleanup when changing distribution wiring.
 

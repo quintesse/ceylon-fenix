@@ -66,7 +66,10 @@ Use the integrated suite and focused-feedback workflow in
 [docs/usage/development-feedback.md](docs/usage/development-feedback.md).
 Future milestones extend existing behavior families; do not add predecessor
 gates, milestone exclusion matrices or migration flags. Run affected cases during
-edits, then freeze code/build/fixtures and run the full suite once:
+edits, then freeze code/build/fixtures and choose one timed completion command.
+For production build or generator changes affecting generated/compiler/distribution
+outputs, use the clean offline command in the development guide. Its `check` runs
+the full suite. For other changes use:
 
 ~~~powershell
 .\gradlew.bat test --rerun --offline --no-build-cache --console=plain
@@ -81,8 +84,7 @@ report its measured cost and leave the plan open. Historical M1–M19 acceptance
 the M11 coordinator and standalone infrastructure scripts are archival evidence,
 not additional required commands.
 
-Clean offline regeneration remains required for production build or generator
-changes affecting generated/compiler/distribution outputs. Test-only wiring
+A successful fresh clean check completes suite validation for those inputs. Test-only wiring
 changes use task discovery and affected tests. Run one suite at a time and
 diagnose host stalls before retrying. Independent review may reuse full evidence
 for identical inputs and probe specific uncovered risks.

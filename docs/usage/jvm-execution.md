@@ -102,11 +102,11 @@ jar --create --file "$out/app.jar" --main-class org.eclipse.ceylon.fenix.generat
 java -jar "$out/app.jar"
 ~~~
 
-Both launches match the [20-line oracle](../../jvm/src/test/resources/programs/text-predicates/candidate.expected.txt).
+Both launches match the [25-line oracle](../../jvm/src/test/resources/programs/text-predicates/candidate.expected.txt).
 The suite also executes source-reference predicates and throwing/skipped callbacks.
 Declaration identity, AST bindings and resource pins connect execution to the
 unchanged originals. Sources, annotations and public library signatures remain
-intact. Three complete original bodies execute within this domain; no full library
+intact. Four complete unchanged original bodies execute within their admitted domains; no full library
 runtime closure is claimed.
 
 Pins are verified even when unused. Named imports, including aliases, select
@@ -114,6 +114,35 @@ bodies; no-use emits none. User homonyms retain ordinary declarations and
 annotation rules. Display paths cannot grant trust; colliding user paths carry
 user: in maps. Layouts/calling conventions remain private to applications built
 with this compiler.
+
+## Source-object identity
+
+`===` compares admitted concrete source-class references, or exact `Identifiable`
+parameters of direct, non-generic, single-list top-level functions:
+
+~~~ceylon
+class Ticket() {}
+Boolean same(Identifiable x, Identifiable y) => x === y;
+shared void run() {
+    value first = Ticket();
+    print(same(first, first)); // true
+    print(identical(first, Ticket())); // false
+}
+~~~
+
+`identical` selects the complete unchanged original `identical.ceylon`; an alias
+in a named import also selects it. Its original line 20 performs JVM reference
+comparison through the ordinary call path. Operands and arguments evaluate once,
+left to right. `identical(Ticket(), Stamp())` returns false for disjoint classes;
+direct `Ticket() === Stamp()` retains the checker's empty-intersection error.
+Strings fail semantic checking. Boolean identity is frontend-valid but its
+primitive carrier receives a located backend rejection before emission.
+
+The private Object parameter carrier accepts only checked source instances or
+already proven parameters. Identifiable results, storage, members, generic or
+callable positions, primitive boxing and native runtime identity remain outside
+this scope. The maintained caller above retains the 20 M19 lines and appends the
+five M20 lines `left`, `right`, `true`, `false`, `false` in both launch forms.
 
 ## Validation
 

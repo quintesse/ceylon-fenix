@@ -37,7 +37,8 @@ scripts from temporary directories with copied artifacts and fresh homes.
 Tests do not enforce OS-level network denial. Windows/JDK 25 is exercised;
 Linux/macOS and full legacy-corpus compatibility remain unestablished.
 
-Clean offline regeneration is conditional on production build/generator changes:
+When production build/generator changes require clean offline regeneration,
+use this as the single timed completion run:
 
 ~~~powershell
 .\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain

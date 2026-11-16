@@ -59,7 +59,7 @@ class CompileCommandTest {
         var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
         assertTrue(result.out.contains("org.eclipse.ceylon.fenix.generated.Program"));
         var run = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
-        assertEquals(0, run.exit, run.err); try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate.expected.txt")) {
+        assertEquals(0, run.exit, run.err); assertEquals("", run.err); try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate.expected.txt")) {
             assertEquals(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"), run.out);
         }
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
@@ -67,7 +67,7 @@ class CompileCommandTest {
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
         var jar = process("java", List.of("-jar", "app.jar"));
-        assertEquals(0, jar.exit, jar.err); assertEquals(run.out, jar.out);
+        assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(run.out, jar.out);
         assertTrue(Files.readString(dir.resolve("app/source-map.tsv")).contains("test.ceylon"));
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }

@@ -25,6 +25,91 @@ class ReferenceObjectCompilerTest {
         return result;
     }
 
+    @Test void sourceIdentityAndProvenParameterForwarding() throws Exception {
+        execute("""
+            class Ticket() {}
+            Boolean same(Identifiable x, Identifiable y) => x === y;
+            Boolean forwarded(Identifiable x, Identifiable y) => same(x, y);
+            Ticket mark(String label, Ticket ticket) { print(label); return ticket; }
+            shared void run() {
+                value t = Ticket();
+                print(same(t, t)); print(forwarded(t, Ticket()));
+                print(mark("left", t) === mark("right", t));
+            }
+            """, "true\nfalse\nleft\nright\ntrue\n");
+    }
+
+    @Test void originalIdentityAliasHomonymAndComparisonAttribution() throws Exception {
+        ScalarIr.Application[] lowered = {null};
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("identity.ceylon", "", """
+            import ceylon.language { original=identical }
+            class Ticket() {} class Stamp() {}
+            Boolean identical(Identifiable x, Identifiable y) => true;
+            shared void run() {
+                print(identical(Ticket(), Stamp()));
+                print(original(Ticket(), Stamp()));
+            }
+            """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("identity")),
+            app -> { lowered[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = helper.classes(result);
+        var run = helper.tool("java", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output()); assertEquals("true\nfalse\n", run.output());
+        var originals = lowered[0].functions().stream().filter(f -> f.location().source().endsWith("/identical.ceylon")).toList();
+        assertEquals(1, originals.size());
+        var original = originals.getFirst();
+        var comparison = original.body().getFirst().expression();
+        assertEquals("identity", comparison.operation());
+        assertEquals(20, comparison.location().line());
+        assertTrue(original.parameters().stream().allMatch(p -> p.type() == ScalarIr.Identity.IDENTIFIABLE));
+        assertEquals(original.parameters().stream().map(ScalarIr.Parameter::binding).toList(),
+                comparison.operands().stream().map(ScalarIr.Expr::value).toList());
+        var caller = lowered[0].functions().stream().filter(f -> f.binding().equals(lowered[0].entry())).findFirst().orElseThrow();
+        assertEquals(original.binding(), caller.body().get(1).expression().operands().getFirst().value());
+        String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        String generated = Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(map.lines().anyMatch(row -> {
+            var fields = row.split("\t");
+            return fields[1].endsWith("/identical.ceylon") && fields[2].equals("20")
+                    && generated.lines().toList().get(Integer.parseInt(fields[0])-1).contains(" == ");
+        }), map);
+        var bytecode = helper.tool("javap", "-c", "-p", "-classpath", classes.toString(), result.mainClass());
+        assertEquals(0, bytecode.exit(), bytecode.output());
+        String body = bytecode.output().split("boolean " + java.util.regex.Pattern.quote(original.binding()) + "\\(")[1].split("private static|public static")[0];
+        assertTrue(body.contains("if_acmpne") || body.contains("if_acmpeq"), body);
+        assertTrue(bytecode.output().contains("Method " + original.binding() + ":(Ljava/lang/Object;Ljava/lang/Object;)Z"), bytecode.output());
+    }
+
+    @Test void identitySemanticAndCarrierBoundariesFailBeforeEmission() throws Exception {
+        rejected("class Ticket(){} class Stamp(){} shared void run(){print(Ticket() === Stamp());}", Diagnostic.Origin.SEMANTIC);
+        rejected("shared void run(){print(identical(\"A\", \"A\"));}", Diagnostic.Origin.SEMANTIC);
+        rejected("shared void run(){print(\"A\" === \"A\");}", Diagnostic.Origin.SEMANTIC);
+        var primitive = rejected("shared void run(){print(identical(true, true));}", Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(primitive.diagnostics().stream().anyMatch(d -> d.sourceName().equals("bad.ceylon")
+                && d.message().contains("Identifiable requires an admitted")), primitive.diagnostics().toString());
+        for (String statement : List.of("print(x);", "print(\"value: ``x``\");")) {
+            var result = rejected("""
+                class Ticket() {}
+                void show(Identifiable x) {
+                    %s
+                }
+                shared void run() { show(Ticket()); }
+                """.formatted(statement), Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.sourceName().equals("bad.ceylon") && d.line() == 3 && d.column() > 0
+                    && d.message().contains("stringification")), statement + result.diagnostics());
+        }
+        for (String declaration : List.of(
+                "Identifiable f(Identifiable x)=>x;",
+                "Boolean f<T>(Identifiable x)=>x===x;",
+                "Boolean f(Identifiable x)()=>x===x;",
+                "class C(){ shared Boolean f(Identifiable x)=>x===x; }",
+                "class C(){} Boolean f(Identifiable x){Identifiable y=x;return x===y;}",
+                "class C(){} Boolean f(Identifiable x){value g=()=>x===x;return g();}",
+                "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){value g=f;g(C());}",
+                "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){f(true);}"))
+            rejected(declaration + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void concreteConstructionAndIndependentState() throws Exception {
         execute("""
             class Label(shared String name, shared Integer count, shared Boolean active) {

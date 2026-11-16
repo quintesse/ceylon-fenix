@@ -13,13 +13,13 @@ are provisioned):
 .\gradlew.bat test --rerun --offline --no-build-cache --console=plain
 ~~~
 
-This freshly executes behavior, real CLI and packaging tests; ordinary check uses
-the same suite. Historical milestone gates are retired. For focused feedback, see the
+This freshly executes behavior, real CLI and packaging tests; a required clean offline check already
+executes the full suite and counts as the timed completion run. Historical milestone gates are retired. For focused feedback, see the
 [development validation guide](docs/usage/development-feedback.md).
 
 ## Current capabilities
 
-Milestones 1–19 are closed after independent review. Syntax parsing, source-batch
+Milestones 1–20 are closed after independent review. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
@@ -111,3 +111,7 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 Exact execution contracts and investigations live in [specs/](specs).
 Generated files, applications, caches and validation logs belong under ignored
 build directories. Read the relevant usage guide for command options and limits.
+
+M20 adds source-object `===` and the unchanged original `identical` through ordinary
+calls with checked Identifiable parameters. See [identity usage](docs/usage/jvm-execution.md#source-object-identity).
+The [stringification fix passed independent verification](docs/history/milestone-20-reference-identity.md#2026-11-16-independent-verification-of-the-p2-fix). M20 is closed within the approved scope of spec 020.

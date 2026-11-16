@@ -18,3 +18,8 @@ nonempty [audit]
 permitted [audit]
 true
 allow
+left
+right
+true
+false
+false

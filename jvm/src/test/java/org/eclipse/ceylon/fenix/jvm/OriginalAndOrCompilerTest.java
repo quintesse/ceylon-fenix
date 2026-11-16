@@ -33,14 +33,14 @@ class OriginalAndOrCompilerTest {
     }
 
     @Test void unusedAliasedImportsSelectNoneOneOrAllOriginalPredicates() throws Exception {
-        for(int mask : List.of(0, 2, 7)){
+        for(int mask : List.of(0, 2, 15)){
             String imports="";
-            for(int i=0;i<3;i++)if((mask&(1<<i))!=0)imports+=(imports.isEmpty()?"":",")+"alias"+i+"="+VerifiedLanguageFunction.DESCRIPTORS.get(i).name();
+            for(int i=0;i<VerifiedLanguageFunction.DESCRIPTORS.size();i++)if((mask&(1<<i))!=0)imports+=(imports.isEmpty()?"":",")+"alias"+i+"="+VerifiedLanguageFunction.DESCRIPTORS.get(i).name();
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("run.ceylon","app",(imports.isEmpty()?"":"import ceylon.language {"+imports+"} ")+"shared void run(){print(true);}")),
                     new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("subset-"+mask)));
             assertTrue(result.successful(),result.diagnostics().toString());
             String map=Files.readString(temp.resolve("subset-"+mask+"/source-map.tsv"));
-            for(int i=0;i<3;i++)assertEquals((mask&(1<<i))!=0,map.contains("\t"+VerifiedLanguageFunction.DESCRIPTORS.get(i).source()+"\t"));
+            for(int i=0;i<VerifiedLanguageFunction.DESCRIPTORS.size();i++)assertEquals((mask&(1<<i))!=0,map.contains("\t"+VerifiedLanguageFunction.DESCRIPTORS.get(i).source()+"\t"));
         }
     }
 }

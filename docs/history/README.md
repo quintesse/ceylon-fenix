@@ -142,3 +142,7 @@ original body selection, non-null String transport and the Finished/Iterator
 route at closed M18. The user accepted spec 019 for implementation on 2026-11-15.
 
 M19 is closed after independent review within spec 019. The [closure record](milestone-19-string-transport.md#1910-milestone-closure-2026-11-15) links the validation and resolution of all review findings.
+
+[M20: original reference identity](milestone-20-reference-identity.md) is closed
+after independent review and verification of the stringification fix. Its single
+clean completion run passed 308 tests in 483.207 seconds. M21 planning follows.

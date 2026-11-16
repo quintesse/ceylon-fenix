@@ -885,3 +885,168 @@ passed 305 tests in 523.332 seconds with zero failures, errors or skips.
 The [independent follow-up](#2026-11-16-independent-review-of-the-three-fixes)
 confirmed the three requested fixes. Its optional refinement to the processor
 positive control remains documented there. M20 planning is the next action.
+
+## 2026-11-16 M20 reference identity candidate
+
+Production baseline `63b260e1b6aef30418d36ddd1d458cfa255bf00d`; same working tree
+and normal JDK 25 development machine, no alternate checkout. Windows 11 Pro
+10.0.26200 (ESPERANZA), AMD Ryzen 9 5950X (16 cores / 32 logical processors),
+Temurin **25.0.4.1+1-LTS**, Gradle **9.2.1**, PowerShell **7.6.9**. Existing worker
+configuration is unchanged (two isolated JVM workers, one per other module;
+sequential JUnit). No timeout override, test exclusion, tag, shard, cache or
+historical milestone gate was introduced. Commands ran from the Fenix root.
+
+Production/compiler outputs changed, so clean offline regeneration was required:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Exit **0**, wrapper-through-exit **481.0844402 s**, 26 actionable tasks all executed.
+Parser/tree generators, Java compilation, staged distribution and all 308 tests
+passed, with zero failures/errors/skips. Log/timing/counts and archived reports:
+`build/m20-validation/clean.log`, `clean.json`, `clean-counts.json`, `clean-reports/`.
+Existing imported-source/deprecation/internal-API warnings remain warnings.
+
+Code/build/fixtures were frozen before this command. After the standalone exact
+spec-caller capture, the required fresh unfiltered suite ran once on that freeze:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+$suiteExit = $LASTEXITCODE
+$timer.Stop()
+"Exit $suiteExit in $($timer.Elapsed.TotalSeconds) seconds"
+~~~
+
+**Exit 0 in 445.4337808 seconds** (7m 25s reported by Gradle), including wrapper,
+staging checks, real CLI processes, class/JAR launches and reports. This is
+**154.5662192 seconds below** the strict 600-second ceiling. All three participating
+test tasks executed freshly; 22 actionable tasks: three executed, nineteen
+up-to-date prerequisites. No test task was up-to-date or cached. Model remains
+NO-SOURCE. The commands' output was captured with Tee-Object inside the measured
+wrapper-to-exit interval. No second full rerun was needed.
+
+| Module | Fresh tests | Failures / errors / skips |
+| --- | ---: | --- |
+| typechecker | 106 | 0 / 0 / 0 |
+| jvm | 165 | 0 / 0 / 0 |
+| cli | 37 | 0 / 0 / 0 |
+| **Total** | **308** | **0 / 0 / 0** |
+
+Coverage grows from 305 to 308 through three reference-object tests: user identity
+and forwarding/ordered operands; original alias/homonym execution plus IR/map/
+bytecode attribution; and located semantic/backend admission failures before
+emission. Existing bootstrap/original-selection tests now verify four invocation-
+owned handles, both checker routes, the fourth corrupted pin and selective emission.
+Their predicate-specific binding/callback assertions remain intact. The existing
+text-predicate fixture retains all 20 M19 lines and appends the exact five M20
+lines. Its JVM test and existing real packaged CLI test share the 25-line oracle;
+both class/JAR launches require success and empty stderr, with java.base only.
+No old coverage family was removed. The lower observed time than the preceding
+523.332-second run is not attributed to a performance change.
+
+Evidence is under ignored `build/m20-validation/`: `full.log`, `full.json`,
+`full-results.json`, `full-reports/{typechecker,jvm,cli}/`, `inputs.json` and
+`jars.json`. The post-run comparison found **zero changed inputs among 617
+non-document files and zero changed staged JARs among five**. XML timestamps
+confirm fresh runs (UTC): CLI 00:51:29.579–00:52:55.011, JVM
+00:52:55.721–00:57:21.124, typechecker 00:57:35.707–00:58:42.863 (suite start
+stamps, not exact module elapsed intervals). Current XML/HTML reports also remain
+in each module's ordinary build directories. Only documentation changed after
+the freeze. `git -c core.whitespace=cr-at-eol diff --check` passed.
+
+The standalone exact spec caller, observed output, generated call, original
+line-20 attribution and source-byte/provenance comparison are in the
+[M20 record](milestone-20-reference-identity.md#2026-11-16--implementation-candidate-for-independent-review).
+See the [review handoff](../../specs/020-reference-identity-review-handoff.md).
+The candidate meets the implementation validation budget; independent review,
+milestone closure and commit remain pending.
+
+## 2026-11-16 M20 review and single-run validation
+
+For the frozen M20 candidate, the clean offline check above already executed
+all three participating test tasks and staged the compiler. Its **481.084 s**
+wrapper time satisfies the 600-second limit. The subsequent **445.434 s** test
+invocation repeated that coverage, bringing the two invocations to **926.518 s**.
+The development workflow now chooses exactly one timed completion command.
+
+Independent review rehashed all 617 manifest inputs and all five staged JARs.
+All hashes matched, and the working tree contained no additional tracked or
+unignored non-document inputs. Recounting the archived clean JUnit XML gave
+106 typechecker, 165 JVM and 37 CLI tests, zero failures, errors or skips.
+The clean log shows all three test tasks executed. Review reused this run
+and exercised two focused CLI probes on Temurin 25.0.4.1+1-LTS. The
+[review finding and reproduction](milestone-20-reference-identity.md#independent-review-2026-11-16)
+record the uncovered stringification case. Maintained coverage remains 308 tests.
+
+## 2026-11-16 M20 P2 stringification fix
+
+Run from the `ceylon-fenix` root on ESPERANZA, Windows 11 Pro build 26200,
+with 32 logical processors, 68,624,924,672 bytes of physical memory, Temurin
+OpenJDK 25.0.4.1+1-LTS and pinned Gradle 9.2.1. The focused editing run exited
+**0** with one passing JUnit test (Gradle reported 22 s).
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*ReferenceObjectCompilerTest.identitySemanticAndCarrierBoundariesFailBeforeEmission' --offline --console=plain
+~~~
+
+After freezing code, build inputs and fixtures, the single completion run was:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$suiteExit = $LASTEXITCODE
+$timer.Stop()
+"Exit $suiteExit in $($timer.Elapsed.TotalSeconds) seconds"
+~~~
+
+The clean run exited **0** in **483.2065379 s** from wrapper invocation through
+exit, including log capture. This was **116.7934621 s** below the strict
+600-second limit and 2.1220977 s above the reviewed clean baseline
+(481.0844402 s). All 26 actionable tasks executed, including parser/tree
+regeneration and compiler staging. The clean log confirms fresh execution of
+`:cli:test`, `:jvm:test` and `:typechecker:test`. Model reported `NO-SOURCE`.
+
+| Module | Fresh tests | Failures / errors / skips |
+| --- | ---: | --- |
+| typechecker | 106 | 0 / 0 / 0 |
+| jvm | 165 | 0 / 0 / 0 |
+| cli | 37 | 0 / 0 / 0 |
+| **Total** | **308** | **0 / 0 / 0** |
+
+Coverage adds two separately compiled rejection inputs to the existing JVM
+boundary test. Each requires a located unsupported-stringification diagnostic
+and checks that compilation never reaches emission and publishes no output.
+The suite retains positive scalar output, reference comparison, parameter
+forwarding and execution of the original `identical`. The fresh
+`CompileCommandTest.isolatedDistributionCompileRunJdepsAndJar` executed the real
+CLI compiler and launched the generated program from classes and an executable
+JAR, checking the exact output, exit status, empty stderr and `java.base`
+dependency closure. The test count matches the reviewed baseline.
+
+All 617 non-document inputs matched by SHA-256 before and after the run. The
+Gradle build and Java sources contain no reference to the sibling
+`ceylon-eclipse` checkout. The log, timing, counts, focused XML and input
+manifests are in ignored `build/m20-p2-validation/`. Fresh JUnit XML reports
+are in each participating module's `build/test-results/test/`. The
+[milestone record](milestone-20-reference-identity.md#2026-11-16-m20-p2-stringification-fix)
+describes the fix and pending independent verification.
+
+## 2026-11-16 Independent verification of the M20 P2 fix
+
+Reused the 483.2065379-second clean run after rechecking all 617 input hashes
+and recounting the XML reports at 308 tests, zero failures/errors/skips.
+The staged compiler modules match their build JARs and class files. Two focused
+CLI probes independently confirmed print and interpolation reject Identifiable
+values with located diagnostics, exit 1 and absent output directories.
+Coverage totals remain unchanged. The
+[independent verification record](milestone-20-reference-identity.md#2026-11-16-independent-verification-of-the-p2-fix)
+contains the commands and result paths. The finding is resolved.
+
+## 2026-11-16 M20 closure
+
+The user authorized milestone closure and commit following independent fix
+verification. The final completion evidence remains the single clean offline run
+of 308 tests in 483.2065379 seconds. Closure changes documentation only and
+reuses the verified frozen inputs and focused CLI probes. M21 planning follows.

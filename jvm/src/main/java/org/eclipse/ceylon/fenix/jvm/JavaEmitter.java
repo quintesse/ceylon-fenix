@@ -87,7 +87,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
-        if (k == Kind.ERASED || k instanceof Variable) return reference("java.lang.Object");
+        if (k == Kind.ERASED || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
@@ -161,7 +161,7 @@ final class JavaEmitter {
         var args = e.operands().stream().map(this::expression).toList();
         // Multiple source operands may share a generated Java line. These are
         // source anchors, not a claim of precise runtime stack/column recovery.
-        if (Set.of("indirect", "construct", "memberCall", "call", "cast").contains(e.operation())) {
+        if (Set.of("indirect", "construct", "memberCall", "call", "cast", "identity").contains(e.operation())) {
             var location = e.location();
             map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                     .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -173,6 +173,8 @@ final class JavaEmitter {
             case "present" -> "(" + e.value() + " != null)";
             case "string" -> quote(e.value());
             case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";
+            case "identity" -> "((" + reference("java.lang.Object") + ")(" + args.get(0) + ") == ("
+                    + reference("java.lang.Object") + ")(" + args.get(1) + "))";
             case "binary" -> {
                 if (e.type() == Kind.STRING)
                     yield concatenation(e, args);
