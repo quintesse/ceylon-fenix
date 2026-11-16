@@ -43,7 +43,7 @@ class InterfacePropertyCompilerTest {
         var override = app.objects().get(2).members().get(1);
         assertEquals(inherited.get(1).binding(), override.binding());
         assertNotEquals(inherited.get(1).implementation(), override.implementation());
-        assertEquals("memberCall", inherited.get(2).body().getFirst().expression().operands().getFirst().operation());
+        assertInstanceOf(MemberCall.class, assertInstanceOf(BinaryExpr.class, inherited.get(2).body().getFirst().expression()).left());
         assertTrue(new JavaEmitter().emit(app).source().contains("public default boolean " + inherited.get(1).binding()));
         objects.execute(source, "true\ntrue\n18\n");
     }

@@ -40,19 +40,81 @@ final class ScalarIr {
     record Region(List<Statement> statements, Expr value) {
         Region { statements = List.copyOf(statements); }
     }
-    record Expr(Kind type, String operation, String value, List<Expr> operands, Location location,
-                JavaStaticTarget externalTarget, Region region) {
-        Expr(Kind type, String operation, String value, List<Expr> operands, Location location, JavaStaticTarget target) {
-            this(type, operation, value, operands, location, target, null);
+    sealed interface Expr {
+        Kind type();
+        Location location();
+    }
+    enum UnaryOperator {
+        POSITIVE("+"), NEGATIVE("-"), NOT("!");
+        final String symbol;
+        UnaryOperator(String symbol) { this.symbol = symbol; }
+    }
+    enum BinaryOperator {
+        ADD("+"), SUBTRACT("-"), MULTIPLY("*"), DIVIDE("/"), REMAINDER("%"),
+        LESS("<"), GREATER(">"), LESS_EQUAL("<="), GREATER_EQUAL(">="),
+        EQUAL("=="), NOT_EQUAL("!="), AND("&&"), OR("||");
+        final String symbol;
+        BinaryOperator(String symbol) { this.symbol = symbol; }
+    }
+    record IntegerLiteral(long value, Location location) implements Expr {
+        public Kind type() { return Kind.INTEGER; }
+    }
+    record BooleanLiteral(boolean value, Location location) implements Expr {
+        public Kind type() { return Kind.BOOLEAN; }
+    }
+    record StringLiteral(String value, Location location) implements Expr {
+        public Kind type() { return Kind.STRING; }
+    }
+    record NullLiteral(Location location) implements Expr {
+        public Kind type() { return Kind.NULL; }
+    }
+    record LocalRead(Kind type, String binding, Location location) implements Expr {}
+    record ThisExpr(Kind type, Location location) implements Expr {}
+    record FieldRead(Kind type, String binding, Location location) implements Expr {}
+    record SingletonRead(Reference singleton, Location location) implements Expr {
+        public Kind type() { return singleton; }
+    }
+    record UnaryExpr(Kind type, UnaryOperator operator, Expr operand, Location location) implements Expr {
+        UnaryExpr { java.util.Objects.requireNonNull(operator); java.util.Objects.requireNonNull(operand); }
+    }
+    record BinaryExpr(Kind type, BinaryOperator operator, Expr left, Expr right, Location location) implements Expr {
+        BinaryExpr {
+            java.util.Objects.requireNonNull(operator);
+            java.util.Objects.requireNonNull(left); java.util.Objects.requireNonNull(right);
         }
-        Expr(Kind type, String operation, String value, List<Expr> operands, Location location) {
-            this(type, operation, value, operands, location, null, null);
-        }
-        Expr {
-            operands = List.copyOf(operands);
-            if (operation.equals("externalStaticCall") != (externalTarget != null))
-                throw new IllegalArgumentException("Only external static calls carry a physical target");
-        }
+    }
+    record IdentityExpr(Expr left, Expr right, Location location) implements Expr {
+        public Kind type() { return Kind.BOOLEAN; }
+    }
+    record StringTemplate(List<Expr> parts, Location location) implements Expr {
+        StringTemplate { parts = List.copyOf(parts); }
+        public Kind type() { return Kind.STRING; }
+    }
+    record PresentExpr(Expr operand, Location location) implements Expr {
+        public Kind type() { return Kind.BOOLEAN; }
+    }
+    record SelectExpr(Kind type, Expr condition, Expr whenTrue, Expr whenFalse, Location location) implements Expr {}
+    record ConstructExpr(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
+        ConstructExpr { arguments = List.copyOf(arguments); }
+    }
+    record DirectCall(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
+        DirectCall { arguments = List.copyOf(arguments); }
+    }
+    record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {
+        MemberCall { java.util.Objects.requireNonNull(receiver); arguments = List.copyOf(arguments); }
+    }
+    record IndirectCall(Kind type, Expr callable, List<Expr> arguments, Location location) implements Expr {
+        IndirectCall { java.util.Objects.requireNonNull(callable); arguments = List.copyOf(arguments); }
+    }
+    record ExternalStaticCall(Kind type, JavaStaticTarget target, List<Expr> arguments, Location location) implements Expr {
+        ExternalStaticCall { java.util.Objects.requireNonNull(target); arguments = List.copyOf(arguments); }
+    }
+    record CastExpr(Kind type, Expr operand, Location location) implements Expr {}
+    record PrintExpr(Expr operand, Location location) implements Expr {
+        public Kind type() { return Kind.VOID; }
+    }
+    record RegionExpr(Region region, Location location) implements Expr {
+        public Kind type() { return region.value().type(); }
     }
     record Capture(String binding, Expr value) {}
     // Each source loop owns one target; transfers retain that exact object.

@@ -1177,3 +1177,126 @@ eight reviewer probes remain the validation evidence. Subsequent changes are
 documentation only, including the requested README cleanup and typechecker
 examples. No full suite was rerun. See the
 [M21 closure record](milestone-21-finished-singleton.md#2026-11-16-milestone-closure).
+
+## 2026-11-16 Structured expression IR refactor
+
+User-authorized backend maintenance replaces the generic ScalarIr.Expr record
+with a sealed Expr interface and 22 expression records. UnaryOperator and
+BinaryOperator remain enums with fixed emission symbols. Literal records carry
+long/boolean/String values; calls expose their receiver, callable, arguments or
+physical Java target explicitly. Fixed-result expressions derive their Kind.
+List-bearing records preserve defensive copies. Lowering creates records
+directly, without a compatibility factory or string operation tags.
+
+ExpressionRegions and JavaEmitter dispatch exhaustively over the sealed types.
+Sequencing retains one traversal per operand, snapshots before later statement
+regions, and lazy conditional/logical branches. Existing IR assertions now check
+the concrete expression records and retain their binding/location checks.
+The new callReceiversAndCallablesPrecedeArgumentRegions execution regression
+checks receiver/callable effects before conditional argument effects and ensures
+unselected branches do not execute. No original library sources, language scope,
+public library APIs, dependencies, build wiring or generators changed.
+
+Focused feedback passed 38 tests across ConditionalExpressionCompilerTest,
+InterfacePropertyCompilerTest and ReferenceObjectCompilerTest (Gradle reported
+2m 6s). A subsequent three-case run passed the new evaluation-order regression,
+JvmCompilerTest.exactIntegerOperationsAndLiterals and
+JvmCompilerTest.largeStringExplicitLimitAndNoConcatFolding (20s). Commands:
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*ConditionalExpressionCompilerTest' --tests '*InterfacePropertyCompilerTest' --tests '*ReferenceObjectCompilerTest' --offline --console=plain
+.\gradlew.bat :jvm:test --tests '*ConditionalExpressionCompilerTest.callReceiversAndCallablesPrecedeArgumentRegions' --tests '*JvmCompilerTest.exactIntegerOperationsAndLiterals' --tests '*JvmCompilerTest.largeStringExplicitLimitAndNoConcatFolding' --offline --console=plain
+~~~
+
+Completion: froze all 621 tracked non-Markdown inputs, then timed the entire
+wrapper invocation through exit with a PowerShell Stopwatch:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+On Windows 11 (NT 10.0.26200.0), Eclipse Temurin JDK 25.0.4.1+1-LTS and
+Gradle 9.2.1, the command exited 0 in **544.8060339 seconds**, below 600 seconds.
+All 26 actionable tasks executed, including clean parser/AST regeneration,
+compilation, all three participating test tasks and compiler staging. The model
+module has no test sources. Fresh totals: **316 tests, zero failures, errors or
+skips** (cli 37, jvm 172, typechecker 107). Real CLI subprocess and packaged-program
+runs are included in the maintained suite. Coverage increases by one execution
+regression; no existing cases were disabled or excluded. This is maintenance of
+the existing supported domains, with no new original-library closure claim.
+
+Reports: cli/build/test-results/test/, jvm/build/test-results/test/ and
+typechecker/build/test-results/test/ (HTML under each build/reports/tests/test/).
+Local timing/log and frozen hashes are under .gradle/expression-records-*.
+All 621 frozen hashes still matched after completion. The diff changes only the
+project-owned backend, its tests and documentation; it introduces no sibling
+checkout references or runtime/dependency lookup. Original .ceylon and native
+library implementation sources are unchanged. Whitespace validation passed with
+`git -c core.whitespace=cr-at-eol diff --check`.
+
+## 2026-11-16 Original/refactored IR timing comparison
+
+At the user's explicit request, stashed all nine refactor/documentation changes,
+ran the original suite, restored the exact stashed contents, then ran the
+refactored suite. No production code, build or fixture inputs were edited during
+this comparison. Both runs used the same JDK 25.0.4.1+1-LTS, Gradle 9.2.1,
+Windows NT 10.0.26200.0 development machine and command, sequentially:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+A PowerShell Stopwatch measured wrapper invocation through exit, including log
+capture. Both runs exited 0, executed all 26 actionable tasks freshly, completed
+compiler staging and stayed below 600 seconds. All failures/errors/skips are zero.
+
+| Run | Wrapper seconds | CLI tests | JVM tests | Typechecker tests | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Recorded M21 completion | 437.2614607 | 37 | 171 | 107 | 315 |
+| Initial refactor completion | 544.8060339 | 37 | 172 | 107 | 316 |
+| Fresh original baseline, changes stashed | 550.5627358 | 37 | 171 | 107 | 315 |
+| Fresh refactor, changes restored | 523.6904847 | 37 | 172 | 107 | 316 |
+
+The fresh refactor finished **26.8722511 seconds (4.8809%) faster** than the
+adjacent fresh original baseline. All 315 original testcase identifiers remain
+present; the additional evaluation-order regression took 1.296 seconds.
+The fresh unchanged baseline itself took 113.3012751 seconds longer than the
+recorded M21 result. This comparison therefore does not reproduce the historical
+107.5445732-second increase as a refactor-specific slowdown. One sequential pair
+does not establish a repeatable speedup or identify the underlying timing
+variation; no causal claim about host load, JIT, scheduling or allocation is made.
+
+| Summed testcase seconds | Original | Refactor |
+| --- | ---: | ---: |
+| CLI | 93.900 | 96.320 |
+| JVM | 653.595 | 595.032 |
+| Typechecker | 77.140 | 77.559 |
+
+JVM testcase durations sum across two workers and are not suite wall time.
+Real CLI and packaged-program runs remain included; no filters, exclusions,
+coverage reductions, deadline changes or test/build wiring changes were used.
+
+The baseline was commit 32d82b5773fb6a180cae24c09041a51b6f818aad.
+All 618 inputs from the M21 frozen manifest matched byte-for-byte. The current
+621-file tracked non-Markdown inventory additionally includes three M21
+experiment files. All 621 baseline hashes matched after its run. After restoring
+the stash, all nine changed files matched their pre-stash hashes, and all 621
+refactor hashes matched the initial refactor completion inputs before and after
+the second run. The temporary stash was removed only after verifying restoration.
+The working tree retains the refactor; subsequent edits append this evidence and
+update the plan only.
+
+Preserved evidence is in ignored .gradle/ir-ab-20261116-01/: run.ps1,
+baseline/ and refactor/ contain logs, wrapper timing/environment JSON, timestamped
+log events, counts, individual testcase timings, XML reports and HTML reports.
+comparison.json records the computed differences. previous-refactor/ preserves
+the original 544.806-second run's reports and timing. Frozen hashes, pre-stash
+patch and restoration hashes are retained alongside them. Normal reports and
+staged compiler artifacts now represent the final refactored run. Whitespace
+validation passed with `git -c core.whitespace=cr-at-eol diff --check`.
+
+## 2026-11-16 Expression IR refactor acceptance
+
+The user reviewed and accepted the changes and authorized their commit. All
+621 frozen non-document inputs still match the final 523.6904847-second,
+316-test refactored run. Acceptance adds documentation only; no suite was rerun.

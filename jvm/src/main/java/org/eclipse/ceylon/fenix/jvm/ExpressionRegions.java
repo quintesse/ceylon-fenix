@@ -8,15 +8,14 @@ final class ExpressionRegions {
     private int next;
     private String temporary() { return "$e" + next++; }
     private Expr read(Kind kind, String name, Location location) {
-        return new Expr(kind, "read", name, List.of(), location);
+        return new LocalRead(kind, name, location);
     }
     private Statement local(String name, Expr value) {
         return new Statement("local", name, value.type(), value, List.of(), List.of(), value.location());
     }
     private Expr wrap(Region region) {
         var value = region.value();
-        return region.statements().isEmpty() ? value : new Expr(value.type(), "region", null,
-                List.of(), value.location(), null, region);
+        return region.statements().isEmpty() ? value : new RegionExpr(region, value.location());
     }
     Application lower(Application app) {
         return new Application(app.functions().stream().map(this::function).toList(), app.entry(),
@@ -36,24 +35,55 @@ final class ExpressionRegions {
                 s.loop(), s.span())).toList();
     }
     private Region region(Expr e) {
-        if (e.operation().equals("region")) {
-            var value = region(e.region().value());
-            var prelude = new ArrayList<>(statements(e.region().statements()));
-            prelude.addAll(value.statements());
-            return new Region(prelude, value.value());
-        }
-        if (e.operation().equals("select"))
-            return select(e, region(e.operands().get(0)), region(e.operands().get(1)), region(e.operands().get(2)));
-        var operands = e.operands().stream().map(this::region).toList();
-        if (e.operation().equals("binary") && (e.value().equals("&&") || e.value().equals("||"))) {
-            var left = operands.get(0);
-            var right = operands.get(1);
-            if (!right.statements().isEmpty()) {
-                var literal = new Region(List.of(), new Expr(Kind.BOOLEAN, "literal",
-                        e.value().equals("&&") ? "false" : "true", List.of(), e.location()));
-                return e.value().equals("&&") ? select(e, left, right, literal) : select(e, left, literal, right);
+        var type = e.type();
+        var location = e.location();
+        return switch (e) {
+            case IntegerLiteral x -> new Region(List.of(), x);
+            case BooleanLiteral x -> new Region(List.of(), x);
+            case StringLiteral x -> new Region(List.of(), x);
+            case NullLiteral x -> new Region(List.of(), x);
+            case LocalRead x -> new Region(List.of(), x);
+            case ThisExpr x -> new Region(List.of(), x);
+            case FieldRead x -> new Region(List.of(), x);
+            case SingletonRead x -> new Region(List.of(), x);
+            case RegionExpr x -> {
+                var value = region(x.region().value());
+                var prelude = new ArrayList<>(statements(x.region().statements()));
+                prelude.addAll(value.statements());
+                yield new Region(prelude, value.value());
             }
-        }
+            case SelectExpr x -> select(x, region(x.condition()), region(x.whenTrue()), region(x.whenFalse()));
+            case UnaryExpr x -> sequence(List.of(x.operand()), v -> new UnaryExpr(type, x.operator(), v.getFirst(), location));
+            case BinaryExpr x -> {
+                var left = region(x.left());
+                var right = region(x.right());
+                if ((x.operator() == BinaryOperator.AND || x.operator() == BinaryOperator.OR) && !right.statements().isEmpty()) {
+                    var literal = new Region(List.of(), new BooleanLiteral(x.operator() == BinaryOperator.OR, location));
+                    yield x.operator() == BinaryOperator.AND ? select(x, left, right, literal) : select(x, left, literal, right);
+                }
+                yield sequenced(List.of(left, right), v -> new BinaryExpr(type, x.operator(), v.get(0), v.get(1), location));
+            }
+            case IdentityExpr x -> sequence(List.of(x.left(), x.right()), v -> new IdentityExpr(v.get(0), v.get(1), location));
+            case StringTemplate x -> sequence(x.parts(), v -> new StringTemplate(v, location));
+            case PresentExpr x -> sequence(List.of(x.operand()), v -> new PresentExpr(v.getFirst(), location));
+            case ConstructExpr x -> sequence(x.arguments(), v -> new ConstructExpr(type, x.binding(), v, location));
+            case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
+            case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
+                    v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));
+            case IndirectCall x -> sequence(prepend(x.callable(), x.arguments()),
+                    v -> new IndirectCall(type, v.getFirst(), v.subList(1, v.size()), location));
+            case ExternalStaticCall x -> sequence(x.arguments(), v -> new ExternalStaticCall(type, x.target(), v, location));
+            case CastExpr x -> sequence(List.of(x.operand()), v -> new CastExpr(type, v.getFirst(), location));
+            case PrintExpr x -> sequence(List.of(x.operand()), v -> new PrintExpr(v.getFirst(), location));
+        };
+    }
+    private List<Expr> prepend(Expr first, List<Expr> rest) {
+        var values = new ArrayList<Expr>(); values.add(first); values.addAll(rest); return values;
+    }
+    private Region sequence(List<Expr> inputs, java.util.function.Function<List<Expr>, Expr> rebuild) {
+        return sequenced(inputs.stream().map(this::region).toList(), rebuild);
+    }
+    private Region sequenced(List<Region> operands, java.util.function.Function<List<Expr>, Expr> rebuild) {
         var prelude = new ArrayList<Statement>();
         var values = new ArrayList<Expr>();
         for (int i = 0; i < operands.size(); i++) {
@@ -67,7 +97,7 @@ final class ExpressionRegions {
             }
             values.add(value);
         }
-        return new Region(prelude, new Expr(e.type(), e.operation(), e.value(), values, e.location(), e.externalTarget()));
+        return new Region(prelude, rebuild.apply(values));
     }
     private Region select(Expr e, Region condition, Region yes, Region no) {
         var name = temporary();

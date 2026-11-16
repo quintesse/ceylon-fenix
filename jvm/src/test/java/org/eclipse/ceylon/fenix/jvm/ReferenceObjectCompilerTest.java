@@ -6,6 +6,7 @@ import java.io.File;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.fenix.interop.*;
+import org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -77,14 +78,13 @@ class ReferenceObjectCompilerTest {
             var expression = getter.body().getFirst().expression();
             assertEquals(VerifiedFinishedUnit.SOURCE, expression.location().source());
             assertEquals(21, expression.location().line());
-            assertEquals("string", expression.operation());
+            assertInstanceOf(StringLiteral.class, expression);
             var end = app.functions().stream().filter(f -> f.location().source().equals("left.ceylon")).findFirst().orElseThrow();
             var other = app.functions().stream().filter(f -> f.location().source().equals("right.ceylon")
                     && f.location().line() == 1).findFirst().orElseThrow();
             for (var caller : List.of(end, other)) {
                 var read = caller.body().getFirst().expression();
-                assertEquals("singleton", read.operation());
-                assertEquals(singleton.type().binding(), read.value());
+                assertEquals(singleton.type(), assertInstanceOf(SingletonRead.class, read).singleton());
             }
             try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
                 var program = loader.loadClass(result.mainClass());
@@ -240,14 +240,13 @@ class ReferenceObjectCompilerTest {
         var originals = lowered[0].functions().stream().filter(f -> f.location().source().endsWith("/identical.ceylon")).toList();
         assertEquals(1, originals.size());
         var original = originals.getFirst();
-        var comparison = original.body().getFirst().expression();
-        assertEquals("identity", comparison.operation());
+        var comparison = assertInstanceOf(IdentityExpr.class, original.body().getFirst().expression());
         assertEquals(20, comparison.location().line());
         assertTrue(original.parameters().stream().allMatch(p -> p.type() == ScalarIr.Identity.IDENTIFIABLE));
         assertEquals(original.parameters().stream().map(ScalarIr.Parameter::binding).toList(),
-                comparison.operands().stream().map(ScalarIr.Expr::value).toList());
+                List.of(comparison.left(), comparison.right()).stream().map(e -> assertInstanceOf(LocalRead.class, e).binding()).toList());
         var caller = lowered[0].functions().stream().filter(f -> f.binding().equals(lowered[0].entry())).findFirst().orElseThrow();
-        assertEquals(original.binding(), caller.body().get(1).expression().operands().getFirst().value());
+        assertEquals(original.binding(), assertInstanceOf(DirectCall.class, assertInstanceOf(PrintExpr.class, caller.body().get(1).expression()).operand()).binding());
         String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
         String generated = Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
         assertTrue(map.lines().anyMatch(row -> {

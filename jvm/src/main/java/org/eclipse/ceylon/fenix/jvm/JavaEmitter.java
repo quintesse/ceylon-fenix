@@ -165,54 +165,62 @@ final class JavaEmitter {
     }
     private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
-        if (e.operation().equals("region")) {
-            statements(e.region().statements());
-            return expression(e.region().value());
-        }
-        var args = e.operands().stream().map(this::expression).toList();
-        // Multiple source operands may share a generated Java line. These are
-        // source anchors, not a claim of precise runtime stack/column recovery.
-        if (Set.of("indirect", "construct", "memberCall", "call", "cast", "identity").contains(e.operation())) {
-            var location = e.location();
-            map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
-                    .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
-        }
-        return switch (e.operation()) {
-            case "literal", "read" -> e.value().equals("this") ? instance : e.value();
-            case "field" -> instance + "." + e.value();
-            case "indirect" -> "(" + args.getFirst() + ").$invoke(" + String.join(", ", args.subList(1, args.size())) + ")";
-            case "present" -> "(" + e.value() + " != null)";
-            case "string" -> quote(e.value());
-            case "unary" -> "(" + e.value() + "(" + args.getFirst() + "))";
-            case "identity" -> "((" + reference("java.lang.Object") + ")(" + args.get(0) + ") == ("
-                    + reference("java.lang.Object") + ")(" + args.get(1) + "))";
-            case "binary" -> {
-                if (e.type() == Kind.STRING)
-                    yield concatenation(e, args);
-                if ((e.value().equals("==") || e.value().equals("!=")) && e.operands().getFirst().type() == Kind.STRING)
-                    yield "(" + (e.value().equals("!=") ? "!" : "") + "(" + args.get(0) + ").equals(" + args.get(1) + "))";
-                yield "(" + args.get(0) + " " + e.value() + " " + args.get(1) + ")";
+        return switch (e) {
+            case IntegerLiteral x -> Long.toString(x.value()) + "L";
+            case BooleanLiteral x -> Boolean.toString(x.value());
+            case StringLiteral x -> quote(x.value());
+            case NullLiteral x -> "null";
+            case LocalRead x -> x.binding();
+            case ThisExpr x -> instance;
+            case FieldRead x -> instance + "." + x.binding();
+            case SingletonRead x -> x.singleton().binding() + ".$instance()";
+            case UnaryExpr x -> "(" + x.operator().symbol + "(" + expression(x.operand()) + "))";
+            case BinaryExpr x -> {
+                var left = expression(x.left()); var right = expression(x.right());
+                if (x.type() == Kind.STRING) yield concatenation(x, List.of(left, right));
+                if ((x.operator() == BinaryOperator.EQUAL || x.operator() == BinaryOperator.NOT_EQUAL) && x.left().type() == Kind.STRING)
+                    yield "(" + (x.operator() == BinaryOperator.NOT_EQUAL ? "!" : "") + "(" + left + ").equals(" + right + "))";
+                yield "(" + left + " " + x.operator().symbol + " " + right + ")";
             }
-            case "template" -> {
+            case IdentityExpr x -> mapped(x, "((" + reference("java.lang.Object") + ")(" + expression(x.left()) + ") == ("
+                    + reference("java.lang.Object") + ")(" + expression(x.right()) + "))");
+            case StringTemplate x -> {
+                var args = x.parts().stream().map(this::expression).toList();
                 var parts = new ArrayList<String>();
                 for (int i = 0; i < args.size(); i++) {
-                    var operand = e.operands().get(i);
+                    var operand = x.parts().get(i);
                     // The first String operand forces concatenation even for numeric templates.
-                    if (i == 0 || !operand.operation().equals("string") || !operand.value().isEmpty())
+                    if (i == 0 || !(operand instanceof StringLiteral literal) || !literal.value().isEmpty())
                         parts.add(args.get(i));
                 }
-                yield concatenation(e, parts);
+                yield concatenation(x, parts);
             }
-            case "externalStaticCall" -> reference(e.externalTarget().binaryOwner()) + "." + e.externalTarget().methodName()
-                    + "(" + String.join(", ", args) + ")";
-            case "singleton" -> e.value() + ".$instance()";
-            case "construct" -> "new " + e.value() + "(" + String.join(", ", args) + ")";
-            case "memberCall" -> "(" + args.getFirst() + ")." + e.value() + "(" + String.join(", ", args.subList(1, args.size())) + ")";
-            case "call" -> e.value() + "(" + String.join(", ", args) + ")";
-            case "cast" -> "((" + type(e.type()) + ")(" + args.getFirst() + "))";
-            case "print" -> reference("java.lang.System") + ".out.println(" + args.getFirst() + ")";
-            default -> throw new IllegalStateException("Unknown IR expression " + e.operation());
+            case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
+            case ConstructExpr x -> mapped(x, "new " + x.binding() + "(" + arguments(x.arguments()) + ")");
+            case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
+            case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
+            case IndirectCall x -> mapped(x, "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");
+            case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
+                    + "(" + arguments(x.arguments()) + ")";
+            case CastExpr x -> mapped(x, "((" + type(x.type()) + ")(" + expression(x.operand()) + "))");
+            case PrintExpr x -> reference("java.lang.System") + ".out.println(" + expression(x.operand()) + ")";
+            case RegionExpr x -> {
+                statements(x.region().statements());
+                yield expression(x.region().value());
+            }
+            case SelectExpr x -> throw new IllegalStateException("Unlowered conditional expression");
         };
+    }
+    private String arguments(List<Expr> arguments) {
+        return String.join(", ", arguments.stream().map(this::expression).toList());
+    }
+    private String mapped(Expr e, String emitted) {
+        // Multiple source operands may share a generated Java line. These are
+        // source anchors, not a claim of precise runtime stack/column recovery.
+        var location = e.location();
+        map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
+                .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
+        return emitted;
     }
     private String concatenation(Expr e, List<String> parts) {
         if (concatConstantBytes(e) > MAX_CONCAT_CONSTANT_BYTES)
@@ -220,22 +228,23 @@ final class JavaEmitter {
         return "(" + String.join(" + ", parts) + ")";
     }
     private static boolean isConcatenation(Expr e) {
-        return e.type() == Kind.STRING && (e.operation().equals("binary") || e.operation().equals("template"));
+        return e instanceof StringTemplate || e instanceof BinaryExpr && e.type() == Kind.STRING;
     }
     // Bound both folded constants and the literal text in invokedynamic recipes.
     // A nested builder fallback breaks folding and contributes no recipe constant.
     private static long concatConstantBytes(Expr e) {
-        if (e.operation().equals("string"))
-            return e.value().chars().map(c -> c == 0 ? 2 : c <= 127 ? 1 : c <= 2047 ? 2 : 3).asLongStream().sum();
+        if (e instanceof StringLiteral literal)
+            return literal.value().chars().map(c -> c == 0 ? 2 : c <= 127 ? 1 : c <= 2047 ? 2 : 3).asLongStream().sum();
         if (isConcatenation(e)) {
+            var operands = e instanceof BinaryExpr binary ? List.of(binary.left(), binary.right()) : ((StringTemplate)e).parts();
             long bytes = 0;
-            for (var operand : e.operands()) {
+            for (var operand : operands) {
                 long part = concatConstantBytes(operand);
                 if (!isConcatenation(operand) || part <= MAX_CONCAT_CONSTANT_BYTES) bytes += part;
             }
             return bytes;
         }
-        if (e.operation().equals("literal") || e.operation().equals("unary") || e.operation().equals("binary"))
+        if (e instanceof IntegerLiteral || e instanceof BooleanLiteral || e instanceof UnaryExpr || e instanceof BinaryExpr)
             return e.type() == Kind.INTEGER ? 20 : e.type() == Kind.BOOLEAN ? 5 : 0;
         return 0;
     }

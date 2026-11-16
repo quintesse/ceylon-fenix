@@ -17,36 +17,38 @@ class ConditionalExpressionCompilerTest {
     }
     private void assertLogicalPrefixLoweredOnce(String operator, int operands) {
         var prefixLocation = new Location("chain.ceylon", 1, 3);
-        var literal = new Expr(Kind.BOOLEAN, "literal", "true", List.of(), prefixLocation);
-        Expr original = new Expr(Kind.BOOLEAN, "select", null, List.of(literal, literal, literal), prefixLocation);
+        var literal = new BooleanLiteral(true, prefixLocation);
+        Expr original = new SelectExpr(Kind.BOOLEAN, literal, literal, literal, prefixLocation);
         for (int i = 1; i < operands; i++) {
             var location = new Location("chain.ceylon", i + 1, 5);
-            original = new Expr(Kind.BOOLEAN, "binary", operator,
-                    List.of(original, new Expr(Kind.BOOLEAN, "literal", "true", List.of(), location)), location);
+            original = new BinaryExpr(Kind.BOOLEAN, operator.equals("&&") ? BinaryOperator.AND : BinaryOperator.OR,
+                    original, new BooleanLiteral(true, location), location);
         }
         var statement = new Statement("return", null, null, original, List.of(), List.of(), prefixLocation);
         var function = new Function("chain", Kind.BOOLEAN, List.of(), List.of(statement), prefixLocation);
         var lowered = new ExpressionRegions().lower(new Application(List.of(function), "chain"))
                 .functions().getFirst().body().getFirst().expression();
         assertEquals(Kind.BOOLEAN, lowered.type());
-        assertEquals(2, lowered.region().statements().size());
+        var region = assertInstanceOf(RegionExpr.class, lowered).region();
+        assertEquals(2, region.statements().size());
         // Only the prefix select allocates a temporary. Repeated traversal consumes
         // identities even when its earlier results are discarded. Check a short
         // chain before a long one so the old defect fails deterministically first.
-        var declaration = lowered.region().statements().getFirst();
+        var declaration = region.statements().getFirst();
         assertEquals("$e0", declaration.binding());
         assertEquals(prefixLocation, declaration.location());
         assertEquals(Kind.BOOLEAN, declaration.type());
-        var value = lowered.region().value();
+        var value = region.value();
         for (int i = operands - 1; i > 0; i--) {
-            assertEquals(original.operation(), value.operation());
-            assertEquals(original.value(), value.value());
-            assertEquals(original.type(), value.type());
-            assertEquals(original.location(), value.location());
-            assertEquals(original.operands().get(1), value.operands().get(1));
-            original = original.operands().getFirst(); value = value.operands().getFirst();
+            var expected = assertInstanceOf(BinaryExpr.class, original);
+            var actual = assertInstanceOf(BinaryExpr.class, value);
+            assertEquals(expected.operator(), actual.operator());
+            assertEquals(expected.type(), actual.type());
+            assertEquals(expected.location(), actual.location());
+            assertEquals(expected.right(), actual.right());
+            original = expected.left(); value = actual.left();
         }
-        assertEquals("read", value.operation()); assertEquals("$e0", value.value());
+        assertEquals("$e0", assertInstanceOf(LocalRead.class, value).binding());
         assertEquals(Kind.BOOLEAN, value.type()); assertEquals(prefixLocation, value.location());
     }
     @Test void longLogicalChainsLowerEachOperandOnce() {
@@ -97,6 +99,19 @@ class ConditionalExpressionCompilerTest {
                 print(if(false) then "bad" else if(true) then "nested" else "bad");
             }
             """, "3\nfalse\nleft\nright\n3\narith\nrhs\n9\nt:3\nfalse\ntrue\nif\nlast\nnested\n");
+    }
+
+    @Test void callReceiversAndCallablesPrecedeArgumentRegions() throws Exception {
+        objects.execute("""
+            class Box(Integer base) { shared Integer add(Integer n)=>base+n; }
+            Box receiver(){print("receiver");return Box(10);}
+            Integer(Integer) callable(){print("callable");return (Integer n)=>20+n;}
+            Integer argument(String label){print(label);return 2;}
+            shared void run(){
+                print(receiver().add(if(true) then argument("member argument") else argument("BAD")));
+                print(callable()(if(false) then argument("BAD") else argument("indirect argument")));
+            }
+            """, "receiver\nmember argument\n12\ncallable\nindirect argument\n22\n");
     }
 
     @Test void snapshotsDefaultsAndPrimitivePairsAreLazy() throws Exception {

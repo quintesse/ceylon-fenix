@@ -68,6 +68,18 @@ callers and actual dependencies before proposing a scope for approval. General
 initialization, shared-library ownership, individual-body selection and Iterator
 semantics remain open; no next implementation scope is approved.
 
+## Backend maintenance
+
+The expression IR refactor is complete and user-reviewed/accepted on 2026-11-16. A sealed Expr interface
+and 22 records replace the generic expression record; unary/binary operators use
+enums. Exhaustive sequencing/emission preserves the existing supported domains.
+The clean offline suite passed 316 tests in 544.8060339 seconds, exit 0; see
+[scope and validation](docs/history/development-feedback.md#2026-11-16-structured-expression-ir-refactor).
+A requested fresh original/refactored comparison passed in 550.5627358 and
+523.6904847 seconds respectively, with the refactor restored. The comparison
+[does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
+No new language milestone scope is selected by this maintenance change.
+
 ## Latest completed milestone: M21
 
 M21 is closed with user authorization on 2026-11-16 after
