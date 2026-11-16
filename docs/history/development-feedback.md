@@ -1601,3 +1601,70 @@ focused.xml, counts/XML, exact manifests, delta-from-round-1.json, documentation
 diff/restoration checks and the final all-file candidate-files.json. Previous
 round-1 and over-budget evidence remains intact. The original seven pinned
 resources and API/native code are unchanged. No staging, closure or commit occurred.
+
+## 2026-11-17 M24 focused operator feedback
+
+Approved scope: five binary comparison operators on exact original Comparable<K>
+source-class applications, preserving named virtual relational dispatch.
+Production edits are confined to ScalarLowering; existing generic-reference and
+CLI comparable families carry the new coverage. The combined API case adds all
+twelve inherited truth cells, canonical Comparison identity, aliases, exact
+interface receivers, all four predicate overrides, left/right sequencing and
+skipped &&/|| effects. Two superseded rank-operator negatives became positive
+coverage; independent unused String-relation, Integer-three-way and WithinOp
+failures and wrong-type/lookalike frontend controls replace them. Existing named
+calls, original-body mapping, scalar-only selection and CLI packaging coverage
+remain in place.
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*GenericReferenceCompilerTest' --offline --console=plain
+~~~
+
+Windows, JDK 25, Gradle 9.2.1: exit 0, wrapper-reported 47s; 12 tests,
+zero failures/errors/skips, XML test time 36.076s. Log:
+build/m24-focused-jvm.log; XML:
+jvm/build/test-results/test/TEST-org.eclipse.ceylon.fenix.jvm.GenericReferenceCompilerTest.xml.
+This is filtered feedback, not suite completion. Initial sandbox execution was
+denied on the Gradle wrapper lock; escalated execution passed. Pending CLI
+escalations were interrupted before a command result; coordinator owns focused
+CLI and the single clean timed completion. Frozen 628-input manifest:
+build/m24-validation/inputs-before.json, SHA-256
+`eb983d6766f1f0bd8c13e66a1a30befab6624cdede74b643141bdf4078228c89`.
+
+## 2026-11-17 M24 clean completion
+
+The final frozen M24 candidate passed the single clean offline completion:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Coordinator timed wrapper invocation through exit: **516.5960156 seconds**,
+exit 0, all 26 actionable tasks executed. Windows ESPERANZA, Temurin
+25.0.4.1+1-LTS, JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, Gradle wrapper 9.2.1.
+This regenerated and compiled outputs, freshly executed all participating tests,
+ran the real CLI and packaged applications, and staged the compiler. Totals:
+**329 tests** (CLI39/JVM183/typechecker107), zero failures, errors or skips;
+83.4039844 seconds below the strict 600-second budget.
+
+The preceding focused CLI command
+`.\gradlew.bat :cli:test --tests '*CompileCommandTest.isolatedComparableUnitAndRejectedPublication' --offline --console=plain`
+passed exit 0, wrapper 8s, command wall 8.7836s, one case, test time 6.565s,
+zero failures/errors/skips. Class-directory and executable-JAR outputs include
+the unchanged named-call block followed by the exact 13-line operator oracle;
+java.base and publication checks pass through the maintained test.
+
+Both completion manifests match all 628 non-Markdown inputs, SHA-256
+`eb983d6766f1f0bd8c13e66a1a30befab6624cdede74b643141bdf4078228c89`.
+There are no non-Markdown additions or deletions. Compared with final M23 XML,
+all 328 testcase identities remain, with exactly one new combined operator case.
+The prior operator rejection expectations were intentionally promoted to
+positive coverage and independent unsupported controls retained; no unrelated
+coverage was removed. Evidence under build/m24-validation/: completion.log,
+completion.json, inputs-before.json, inputs-after.json, counts.json,
+test-identifiers.json, test-identifier-delta.json and per-module copied XML.
+The read-only manifest script is build/m24-manifest.py; final all-file inventory
+is candidate-files.json, generated after documentation. No original library/API,
+native code or production dependency changed; compiler/build inputs contain no
+new sibling-checkout access. Current phase: ready for independent review round 1,
+without closure, staging or commit.

@@ -239,8 +239,18 @@ The complete pinned Comparable unit selects its Comparison execution dependency.
 Comparison alone still omits Comparable. Cross-class satisfaction, native scalar
 applications such as `Comparable<String>`, general constrained algorithms and
 other input bridges receive located unsupported diagnostics before emission.
-Named rank method calls are supported; user-rank operators and `<=>` remain
-outside this execution subset. See [spec 023](../../specs/023-comparable.md).
+Named rank method calls and five binary comparison operators are supported.
+For an admitted concrete K directly satisfying the original Comparable<K>, the
+left operand may have type K or exact Comparable<K>; the right must have type K.
+`<=>` calls compare and returns its canonical Comparison object. `<`, `>`, `<=`
+and `>=` call smallerThan, largerThan, notLargerThan and notSmallerThan,
+respectively, using virtual dispatch, including refinements.
+Operands evaluate once, left before right; skipped Boolean branches stay lazy.
+Integer relations keep their existing scalar path. Integer three-way comparison,
+String relations, chained comparison syntax and constrained generic algorithms
+remain outside this domain and receive located diagnostics before generation.
+See [spec 023](../../specs/023-comparable.md) and
+[spec 024](../../specs/024-comparison-operators.md).
 
 ## Validation
 

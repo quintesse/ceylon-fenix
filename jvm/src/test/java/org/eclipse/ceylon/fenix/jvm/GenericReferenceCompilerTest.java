@@ -104,6 +104,47 @@ class GenericReferenceCompilerTest {
         assertEquals(5, generated.lines().filter(line -> line.contains("default boolean")).count(), generated);
     }
 
+    @Test void comparisonOperatorsUseOriginalVirtualSlotsAndCanonicalResults() throws Exception {
+        var result = objects.execute("""
+            import ceylon.language { Ordering=Comparable }
+            class Rank(shared Integer n) satisfies Ordering<Rank> {
+                shared actual Comparison compare(Rank other) {
+                    print("compare");
+                    if(n<other.n){return smaller;} if(n>other.n){return larger;} return equal;
+                }
+            }
+            class Marked() satisfies Comparable<Marked> {
+                shared actual Comparison compare(Marked other){print("unexpected");return equal;}
+                shared actual Boolean smallerThan(Marked other){print("less");return true;}
+                shared actual Boolean largerThan(Marked other){print("greater");return false;}
+                shared actual Boolean notLargerThan(Marked other){print("at most");return false;}
+                shared actual Boolean notSmallerThan(Marked other){print("at least");return true;}
+            }
+            void row(Ordering<Rank> a, Rank b){print(a<b);print(a>b);print(a<=b);print(a>=b);}
+            Ordering<Rank> viewed(Rank a)=>a;
+            Rank mark(String label,Integer n){print(label);return Rank(n);}
+            Comparable<Marked> marked(Marked a)=>a;
+            shared void run(){
+                row(Rank(1),Rank(2));row(Rank(1),Rank(1));row(Rank(2),Rank(1));
+                print((Rank(1)<=>Rank(2))===smaller);
+                print((viewed(Rank(1))<=>Rank(1))===equal);
+                print((Rank(2)<=>Rank(1))===larger);
+                print((viewed(mark("left",1))<=>mark("right",2)).reversed.string);
+                value a=Marked();print(marked(a)<a);print(a>a);print(marked(a)<=a);print(a>=a);
+                print(false && mark("skipped",1)<Rank(2));
+                print(true || mark("skipped",1)>=Rank(2));
+            }
+            """, "compare\ntrue\ncompare\nfalse\ncompare\ntrue\ncompare\nfalse\n"
+                + "compare\nfalse\ncompare\nfalse\ncompare\ntrue\ncompare\ntrue\n"
+                + "compare\nfalse\ncompare\ntrue\ncompare\nfalse\ncompare\ntrue\n"
+                + "compare\ntrue\ncompare\ntrue\ncompare\ntrue\nleft\nright\ncompare\nlarger\n"
+                + "less\ntrue\ngreater\nfalse\nat most\nfalse\nat least\ntrue\nfalse\ntrue\n");
+        String map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t"), map);
+        for(int line:List.of(98,104,110,116))
+            assertTrue(map.lines().anyMatch(row->row.contains("/Comparable.ceylon\t"+line+"\t")),map);
+    }
+
     @Test void recursiveProtocolsRejectOutsideDomainBeforeEmission() throws Exception {
         String rank = "class Rank() satisfies Comparable<Rank> { shared actual Comparison compare(Rank other)=>equal; } ";
         var badSources = new ArrayList<SourceUnit>();
@@ -117,7 +158,7 @@ class GenericReferenceCompilerTest {
                 "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Ifalse known(T other)=>false;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
                 "interface Other<in T> given T satisfies Comparable<T> {shared formal Comparison compare(T other);}",
                 "interface Sink<T> {shared formal String receive(T x);} class Text(){} class Printer() satisfies Sink<Text>{shared actual String receive(Text x)=>\"x\";}",
-                "void bad(Rank a,Rank b){print(a < b);}")) {
+                "Boolean bad()=> \"A\" < \"B\";")) {
             String pkg = "bad" + index++;
             badSources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, rank + bad));
         }
@@ -132,13 +173,17 @@ class GenericReferenceCompilerTest {
             assertTrue(rejected.diagnostics().stream().anyMatch(d -> d.sourceName().equals(bad.sourceName())
                     && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() > 0 && d.column() > 0),
                     bad.sourceName() + rejected.diagnostics());
-        objects.rejected(rank + "void bad(Rank a,Rank b){print(a <=> b);} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("void bad(){print(1 <=> 2);} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected(rank + "void bad(){print(Rank() <= Rank() < Rank());} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected(rank + "class Other(){} shared void run(){print(Rank() < Other());}", Diagnostic.Origin.SEMANTIC);
+        objects.rejected("interface Order<in T> given T satisfies Order<T>{shared formal Comparison compare(T x);}" +
+                "class K() satisfies Order<K>{shared actual Comparison compare(K x)=>equal;} shared void run(){print(K()<K());}", Diagnostic.Origin.SEMANTIC);
         objects.rejected(rank + "class Other(){} shared void run(){Rank().largerThan(Other());}", Diagnostic.Origin.SEMANTIC);
     }
 
     @Test void comparableSelectionIsDirectionalAndOriginOwned() throws Exception {
         for (String source : List.of("import ceylon.language { Ordering=Comparable } shared void run(){}",
-                "shared void run(){print(equal.string);}", "shared void run(){}",
+                "shared void run(){print(equal.string);}", "shared void run(){print(1<2);print(2>2);print(1<=1);print(1>=2);}",
                 "interface Comparable<in T> given T satisfies Comparable<T>{shared formal Comparison relation(T x);}" +
                 " class K() satisfies Comparable<K>{shared actual Comparison relation(K x)=>equal;} shared void run(){}")) {
             var output = temp.resolve("selection" + objects.helper.sequence++);

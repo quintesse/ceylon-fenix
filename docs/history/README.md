@@ -163,3 +163,11 @@ verified 625-input candidate and fresh 323-test validation in 557.8027053 second
 independent round-2 approval and explicit user authorization on 2026-11-16.
 The [closure record](milestone-23-comparable.md#2026-11-16-milestone-closure)
 links the exact reviewed inventory and clean 328-test result in 581.3234559 seconds.
+
+[M24 investigation and proposal](milestone-24-comparison-operators.md) compares
+source-reference ordering operators, original algorithms, native Integer and
+Iterator. The user approved the scope and named virtual dispatch choice on
+2026-11-16. The clean 329-test validation passed.
+[Round 1 approved M24](milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1)
+on 2026-11-17. The user authorized closure and commit; see the
+[closure record](milestone-24-comparison-operators.md#2026-11-17-milestone-closure).

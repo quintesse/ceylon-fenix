@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-16. **M1–M23 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M24 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -56,6 +56,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M21: original Finished singleton | Closed after independent review within [spec 021](specs/021-finished-singleton.md) | [Review](docs/history/milestone-21-finished-singleton.md#2026-11-16-independent-review-round-1) · [Closure](docs/history/milestone-21-finished-singleton.md#2026-11-16-milestone-closure) |
 | M22: original Comparison cases | Closed after independent review round 2 within [spec 022](specs/022-comparison.md) | [Review](docs/history/milestone-22-comparison.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-22-comparison.md#2026-11-16-milestone-closure) |
 | M23: original Comparable defaults | Closed after independent review round 2 within [spec 023](specs/023-comparable.md) | [Review](docs/history/milestone-23-comparable.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure) |
+| M24: source-class comparison operators | Closed after independent review round 1 within [spec 024](specs/024-comparison-operators.md) | [Review](docs/history/milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -64,10 +65,11 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-M23 is closed after independent round-2 approval and explicit user closure
-and commit authorization on 2026-11-16. Select the next bounded milestone
-through the proposal/approval workflow; no M24 scope is approved.
-See the [M23 closure record](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure).
+M24 is closed after independent round-1 approval and explicit user closure
+authorization. See the [closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure)
+and [validation](docs/history/development-feedback.md#2026-11-17-m24-clean-completion).
+No successor milestone is approved. Investigate the next bounded capability
+before proposing further implementation scope.
 
 ## Backend maintenance
 
@@ -81,7 +83,21 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M23
+## Latest completed milestone: M24
+
+M24 is closed within [spec 024](specs/024-comparison-operators.md). All five
+binary comparison operators execute on exact original Comparable<K> source-class
+applications, preserving canonical Comparison identity, named virtual predicate
+overrides, left-before-right evaluation and Boolean laziness. No library API,
+source, native implementation or dependency changed; seven unchanged original
+files and twelve original bodies remain the count.
+
+Closure verified the 758-file post-verdict inventory and all 628 implementation
+hashes. The matching clean offline suite passed 329 tests in 516.5960156 seconds,
+exit 0, zero failures/errors/skips. See [review](docs/history/milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1)
+and [closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure).
+
+## Previous completed milestone: M23
 
 M23 is closed within [spec 023](specs/023-comparable.md) after independent
 round-2 approval and explicit user authorization. All four unchanged Comparable
@@ -96,7 +112,7 @@ hashes. The fresh clean offline suite passed 328 tests in 581.3234559 seconds,
 exit 0, zero failures/errors/skips. See [closure](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure),
 [review](docs/history/milestone-23-comparable.md#2026-11-16-independent-review-round-2)
 and [validation](docs/history/development-feedback.md#2026-11-16-m23-round-1-fixes-and-round-2-candidate).
-Broader bounds/variance, native scalar implementations, operators and library ABI
+Broader bounds/variance, native scalar implementations and library ABI
 remain separate decisions.
 
 ## Previous completed milestone: M22

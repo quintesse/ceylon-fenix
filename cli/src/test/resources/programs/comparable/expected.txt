@@ -8,3 +8,16 @@ compare
 true
 compare
 false
+left
+right
+compare
+larger
+compare
+true
+compare
+true
+compare
+false
+override
+false
+false

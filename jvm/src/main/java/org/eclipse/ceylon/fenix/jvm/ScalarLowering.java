@@ -32,7 +32,7 @@ final class ScalarLowering {
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
-        "RemainderOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp", "IdenticalOp",
+        "RemainderOp", "CompareOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp", "IdenticalOp",
         "AndOp", "OrOp", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
@@ -98,6 +98,7 @@ final class ScalarLowering {
     private final Set<Tree.Declaration> comparisonOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Declaration> finishedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
+    private ClassOrInterface originalComparable;
     private final Set<ClassOrInterface> selfProtocols = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Declaration> comparableOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -544,6 +545,7 @@ final class ScalarLowering {
                 }
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Comparable selection failed", e); }));
             if (selectedComparable[0]) {
+                originalComparable = ((Tree.InterfaceDefinition)comparable.unit().compilationUnit().getDeclarations().getFirst()).getDeclarationModel();
                 libraryUnits.add(comparable.unit()); comparableOwners.addAll(comparable.metadataOwners());
                 syntax(comparable.unit().compilationUnit(), comparable.unit().sourceName(), comparable.metadata(), diagnostics);
                 units.add(comparable.unit());
@@ -1114,6 +1116,11 @@ final class ScalarLowering {
                 reject(t, "Identity operands require admitted source instances or proven Identifiable parameters");
             return new IdentityExpr(left, right, loc(t));
         }
+        if (t instanceof Tree.BinaryOperatorExpression b
+                && (t instanceof Tree.CompareOp || (t instanceof Tree.SmallerOp || t instanceof Tree.LargerOp
+                    || t instanceof Tree.SmallAsOp || t instanceof Tree.LargeAsOp)
+                    && !b.getLeftTerm().getTypeModel().resolveAliases().isExactly(unit.getIntegerType())))
+            return comparisonOperator(b);
         if (t instanceof Tree.BinaryOperatorExpression b) {
             BinaryOperator op = switch (t) {
                 case Tree.SumOp x -> BinaryOperator.ADD; case Tree.DifferenceOp x -> BinaryOperator.SUBTRACT; case Tree.ProductOp x -> BinaryOperator.MULTIPLY;
@@ -1137,6 +1144,35 @@ final class ScalarLowering {
         }
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
+    }
+    /** Bind operator syntax to the verified language protocol, never a spelling-compatible user member. */
+    private Expr comparisonOperator(Tree.BinaryOperatorExpression n) {
+        var leftType = required(n.getLeftTerm().getTypeModel()).resolveAliases();
+        var rightType = required(n.getRightTerm().getTypeModel()).resolveAliases();
+        var applied = originalComparable == null ? null : leftType.getSupertype(originalComparable);
+        if (applied == null || !references.containsKey(leftType.getDeclaration()))
+            reject(n, "Comparison operators require an admitted original Comparable direct self-application");
+        validateApplication(applied, n);
+        var argument = applied.getTypeArgumentList().getFirst().resolveAliases();
+        if (!directSelf(argument) || !(leftType.isExactly(argument) || leftType.isExactly(applied))
+                || !rightType.isExactly(argument))
+            reject(n, "Comparison operator operands require the exact Comparable self-application");
+        String name = switch (n) {
+            case Tree.CompareOp ignored -> "compare";
+            case Tree.SmallerOp ignored -> "smallerThan";
+            case Tree.LargerOp ignored -> "largerThan";
+            case Tree.SmallAsOp ignored -> "notLargerThan";
+            case Tree.LargeAsOp ignored -> "notSmallerThan";
+            default -> throw new IllegalStateException("Unexpected comparison operator");
+        };
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function)required(originalComparable.getDirectMember(name, null, false));
+        if (!members.contains(method) || !protocolMember(root(method)))
+            reject(n, "Comparison operator protocol member is not executable");
+        var left = expr(n.getLeftTerm());
+        var right = expr(n.getRightTerm());
+        consume(right, scalar(argument, n), n);
+        return new MemberCall(scalar(method.getType(), n), left, memberBinding(method),
+                List.of(boundary(right, Kind.ERASED, n)), loc(n));
     }
     private boolean text(Expr e) {
         return e.type() == Kind.STRING || possiblyNull(e);
