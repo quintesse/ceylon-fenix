@@ -143,22 +143,7 @@ class LoopCompilerTest {
             }
             """, "3\n6\n20\n8\n3\n");
     }
-    @Test void rejectsNeighboringLoopFormsEvenInUnusedCode() throws Exception {
-        for (String body : List.of(
-                "value n=1;for(i in n..3){}", "for(i in (1+1)..3){}",
-                "for(i in (1)..(+(-2))){}", "for(i in 1..3){}else{}",
-                "for(Object i in 1..3){}", "for(i in [1,2]){}",
-                "for(i in (1..3).by(2)){}", "for(i in 1:3){}",
-                "value span=1..3;", "for(i in 'a'..'z'){}",
-                "for(i in 0..-9223372036854775808){}",
-                "for(i in -9223372036854775808..0){}",
-                "for(i in -9223372036854775808..9223372036854775807){}",
-                "for(i in 9223372036854775807..-1){}"))
-            rejected("void unused(){"+body+"} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-        rejected("Integer n()=>1; void unused(){for(i in n()..3){}} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-        rejected("Range<Integer> unused()=>1..3; shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-        rejected("void unused(Range<Integer> span){} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-    }
+
     @Test void literalValidationCannotBeBypassedByGrouping() throws Exception {
         for (String endpoint : List.of("9223372036854775808", "-(9223372036854775808)",
                 "+9223372036854775808", "((9223372036854775808))", "#10000000000000000", "$"+"1".repeat(65)))

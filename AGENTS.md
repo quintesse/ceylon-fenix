@@ -62,14 +62,27 @@ For the parser milestone, verify clean regeneration/compilation, a valid source 
 
 Run commands from the `ceylon-fenix` directory. Use `README.md` for quick-start build/run commands, `docs/usage/` for detailed implemented usage, and `PLAN.md` for current milestone status, next action and unresolved decisions. Append dated validation/review evidence to the relevant record in `docs/history/`, preserving earlier results, and link it from the plan. Record reproducible commands and results, and verify that the build and compiler do not read the sibling legacy checkout.
 
-Use the incremental, checkpoint, final-candidate and independent-review tiers in
-`docs/usage/development-feedback.md`. During edits run focused affected tests
-without clean; freeze inputs before one fresh full JUnit gate and the mapped
-acceptance gate. Clean regeneration remains required for production build or
-generator changes affecting generated/compiler/distribution outputs and any
-explicitly accepted milestone requirement. Test-task-only registration/filtering
-changes use focused task discovery/execution and affected acceptance instead.
-Run one suite at a time;
-diagnose host stalls before retrying. M11's current acceptance entry point and
-complete old-to-new assertion ledger are linked from that guide. Other historical
-acceptance gates remain unchanged until explicitly mapped and replaced.
+Use the integrated suite and focused-feedback workflow in
+[docs/usage/development-feedback.md](docs/usage/development-feedback.md).
+Future milestones extend existing behavior families; do not add predecessor
+gates, milestone exclusion matrices or migration flags. Run affected cases during
+edits, then freeze code/build/fixtures and run the full suite once:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+All participating test tasks must execute freshly, including real CLI and
+packaged-program runs. Time wrapper invocation through exit; completion requires
+less than 600 seconds on the normal JDK 25 development machine. Record command,
+environment, elapsed time, exit, test totals and coverage changes in
+docs/history/development-feedback.md. If necessary coverage remains over budget,
+report its measured cost and leave the plan open. Historical M1–M19 acceptance,
+the M11 coordinator and standalone infrastructure scripts are archival evidence,
+not additional required commands.
+
+Clean offline regeneration remains required for production build or generator
+changes affecting generated/compiler/distribution outputs. Test-only wiring
+changes use task discovery and affected tests. Run one suite at a time and
+diagnose host stalls before retrying. Independent review may reuse full evidence
+for identical inputs and probe specific uncovered risks.

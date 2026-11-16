@@ -24,26 +24,9 @@ tasks.named('test') {
 tasks.register('prepareCompiler') { dependsOn stage }
 tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }
 
-// Acceptance is explicit, sequential and independently selectable; ordinary unit tests stay fast.
-tasks.named('test') { useJUnitPlatform { excludeTags 'm11-acceptance' } }
-tasks.register('m11Acceptance', Test) {
-    description = 'M11 in-process negative acceptance matrix (retained external checks run separately).'
-    group = 'verification'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'm11-acceptance' }
-    def workers = providers.gradleProperty('fenixM11Workers').map { it as int }.getOrElse(1)
-    if (!(workers in [1, 2])) throw new GradleException('fenixM11Workers must be 1 or 2')
-    maxParallelForks = workers
-    systemProperty 'fenix.m11.workers', workers
-    if (workers == 1) include '**/M11AcceptanceSingleTest.class'
-    else include '**/M11AcceptanceShard?Test.class'
-    reports.junitXml.outputLocation = layout.buildDirectory.dir("test-results/m11Acceptance-workers${workers}")
-    reports.html.outputLocation = layout.buildDirectory.dir("reports/tests/m11Acceptance-workers${workers}")
-    if (providers.gradleProperty('fenixM11CaseFile').isPresent()) {
-        if (providers.gradleProperty('fenixM11Case').isPresent())
-            throw new GradleException('Supply fenixM11Case or fenixM11CaseFile, not both')
-        systemProperty 'fenix.m11.case', file(providers.gradleProperty('fenixM11CaseFile').get()).getText('UTF-8')
-    } else if (providers.gradleProperty('fenixM11Case').isPresent())
-        systemProperty 'fenix.m11.case', providers.gradleProperty('fenixM11Case').get()
+// One maintained oracle is shared by API and relocated source-launch tests.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/text-predicates')) {
+        into 'programs/text-predicates'
+    }
 }

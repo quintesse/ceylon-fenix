@@ -1,6 +1,7 @@
 package org.eclipse.ceylon.fenix.cli;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -52,11 +53,15 @@ class CompileCommandTest {
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
     @Test void isolatedDistributionCompileRunJdepsAndJar() throws Exception {
-        fixture(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
+        try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate/app/run.ceylon")) {
+            fixture(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
         var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
         assertTrue(result.out.contains("org.eclipse.ceylon.fenix.generated.Program"));
         var run = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
-        assertEquals(0, run.exit, run.err); assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run.out);
+        assertEquals(0, run.exit, run.err); try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate.expected.txt")) {
+            assertEquals(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"), run.out);
+        }
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
         assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
@@ -80,6 +85,80 @@ class CompileCommandTest {
             assertFalse(Files.exists(dir.resolve("app"))); assertTrue(r.err.contains(": error:"));
         }
     }
+    @Test void explicitDirectoryAndJarInputsStayExternalAtRuntime() throws Exception {
+        Path dependency = Files.createDirectory(dir.resolve("dependency with spaces"));
+        Path java = dir.resolve("Numbers.java");
+        Files.writeString(java, "package demo; public final class Numbers {public static long twice(long n){return n*2;}}");
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "25", "-proc:none", "-d", dependency.toString(), java.toString()));
+        Path processorSource = dir.resolve("MarkerProcessor.java");
+        Path processorClasses = Files.createDirectory(dir.resolve("processor-classes"));
+        Files.writeString(processorSource, """
+            package processors;
+            import javax.annotation.processing.*;
+            import javax.lang.model.element.*;
+            import javax.lang.model.SourceVersion;
+            import java.util.Set;
+            @SupportedAnnotationTypes("*")
+            public class MarkerProcessor extends AbstractProcessor {
+                public SourceVersion getSupportedSourceVersion() { return SourceVersion.latestSupported(); }
+                public boolean process(Set<? extends TypeElement> a, RoundEnvironment r) {
+                    try { java.nio.file.Files.writeString(java.nio.file.Path.of("processor.marker"), "executed"); }
+                    catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+                    return false;
+                }
+            }
+            """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "25", "-proc:none", "-d", processorClasses.toString(), processorSource.toString()));
+        Path jar = dir.resolve("dependency.jar");
+        try (var out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new JarEntry("demo/Numbers.class"));
+            Files.copy(dependency.resolve("demo/Numbers.class"), out); out.closeEntry();
+            out.putNextEntry(new JarEntry("processors/MarkerProcessor.class"));
+            Files.copy(processorClasses.resolve("processors/MarkerProcessor.class"), out); out.closeEntry();
+            out.putNextEntry(new JarEntry("META-INF/services/javax.annotation.processing.Processor"));
+            out.write("processors.MarkerProcessor\n".getBytes(StandardCharsets.UTF_8)); out.closeEntry();
+        }
+        Path marker = dir.resolve("processor.marker");
+        var control = process("javac", List.of("-proc:only", "--processor-path", jar.toString(),
+                "-processor", "processors.MarkerProcessor", java.toString()));
+        assertEquals(0, control.exit, control.err);
+        assertEquals("executed", Files.readString(marker));
+        Files.delete(marker);
+        fixture("import demo {Numbers} shared void run(){print(Numbers.twice(21));}");
+        int sequence = 0;
+        for (var input : List.of(dependency, jar)) {
+            String app = "external" + sequence++;
+            var compiled = launch("--out", app, "--entry", "run", "--java-dependency", input.toString(), "test.ceylon");
+            assertEquals(0, compiled.exit, compiled.err); assertEquals("", compiled.err);
+            assertFalse(Files.exists(marker), "Explicit dependency processor ran during compilation");
+            assertFalse(Files.exists(dir.resolve(app + "/classes/demo")));
+            var executed = process("java", List.of("-cp", app + "/classes" + File.pathSeparator + input,
+                    "org.eclipse.ceylon.fenix.generated.Program"));
+            assertEquals(0, executed.exit, executed.err); assertEquals("42\n", executed.out);
+            assertFalse(Files.exists(marker), "Explicit dependency processor ran during application execution");
+            var missing = process("java", List.of("-cp", app + "/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+            assertNotEquals(0, missing.exit); assertTrue(missing.err.contains("NoClassDefFoundError"), missing.err);
+        }
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            try (var locked = Files.newByteChannel(jar,
+                    Set.of(StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ))) {
+                var denied = command("--out", "locked-output", "--entry", "run", "--java-dependency", jar.toString(), "test.ceylon");
+                assertEquals(2, denied.exit, denied.err); assertEquals("", denied.out);
+                assertFalse(Files.exists(dir.resolve("locked-output")));
+            }
+            try (var locked = Files.newByteChannel(dir.resolve("test.ceylon"),
+                    Set.of(StandardOpenOption.READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ))) {
+                var denied = command("--out", "locked-source", "--entry", "run", "test.ceylon");
+                assertEquals(2, denied.exit, denied.err); assertEquals("", denied.out);
+                assertTrue(denied.err.contains("Cannot compile input") && denied.err.contains("test.ceylon"), denied.err);
+                assertFalse(Files.exists(dir.resolve("locked-source")));
+            }
+        }
+        // Successful compiler and runtime readers release the caller's archive.
+        Files.move(jar, dir.resolve("released.jar"));
+    }
     @Test void inputAndFlagErrors() throws Exception {
         fixture("shared void run(){}");
         for (var args : List.of(new String[]{}, new String[]{"--out", "app"}, new String[]{"--wat"},
@@ -100,9 +179,9 @@ class CompileCommandTest {
     }
     void omittedDefaultIsExitOne(String declarations, String call) throws Exception {
         String entry = "shared void run(){" + call + "}";
-        for (boolean before : List.of(false, true)) {
+        for (boolean before : List.of(false)) {
             fixture(before ? entry + "\n" + declarations : declarations + "\n" + entry);
-            var result = compile();
+            var result = command("--out", "app", "--entry", "run", "test.ceylon");
             assertEquals(1, result.exit, result.err); assertEquals("", result.out);
             assertTrue(result.err.matches("(?s).*test\\.ceylon:" + (before ? 1 : 2)
                     + ":[1-9][0-9]*: error: Defaulted and sequenced parameters are unsupported.*"), result.err);

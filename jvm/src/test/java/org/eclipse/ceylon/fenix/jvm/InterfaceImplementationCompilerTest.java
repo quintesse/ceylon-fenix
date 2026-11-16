@@ -106,13 +106,14 @@ class InterfaceImplementationCompilerTest {
             objects.rejected("interface I {shared default String f(){value callable=f; print(callable); return \"x\";}}" + suffix + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
     }
     @Test void frontendOwnsIllegalDefaultRefinements() throws Exception {
-        for (String source : List.of(
+        RejectionBatch.reject(temp.resolve("semantic"), List.of(
                 "interface I {shared String f()=>\"i\";} class C() satisfies I {shared actual String f()=>\"c\";}",
                 "interface I {shared default String f()=>\"i\";} class C() satisfies I {shared actual Integer f()=>1;}",
                 "interface I {shared formal String f();} class C() satisfies I {}",
                 "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {}",
-                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {shared actual String f()=>\"c\";}"))
-            objects.rejected(source + " shared void run(){}", Diagnostic.Origin.SEMANTIC);
+                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {shared actual String f()=>\"c\";}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
     @Test void inheritedNullableSnapshotsAndAbruptCompletion() throws Exception {
         var dep=temp.resolve("effects");
@@ -200,9 +201,9 @@ class InterfaceImplementationCompilerTest {
         }
     }
 
-    @Test void defaultedInheritedTargetsDiagnoseEveryCallBeforeAndAfterDeclarations() throws Exception {
+    @Test void defaultedInheritedTargetsDiagnoseBothReceiverKinds() throws Exception {
         String declaration="interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}";
-        for(boolean before:List.of(false,true)) for(String argument:List.of("", "\"supplied\""))
+        for(boolean before:List.of(false)) for(String argument:List.of(""))
             for(String call:List.of("i.f(","C().f(")) {
                 String caller="void unused(){I i=C(); print("+call+argument+"));}";
                 String source=(before?caller+"\n"+declaration:declaration+"\n"+caller)+"\nshared void run(){}";

@@ -49,7 +49,7 @@ class InstanceStateCompilerTest {
             ""","begin\n1\n1\nready\n99\n6\nchange\n6\ntrue\n7\nfalse\ntrue\n");
     }
     @Test void canonicalUnchangedSourceAndExactOracle() throws Exception {
-        Path root=Path.of("../specs/experiments/014-instance-state");
+        Path root=Path.of(getClass().getResource("/programs/instance-state").toURI());
         var sources=new ArrayList<SourceUnit>();
         try(var paths=Files.walk(root.resolve("candidate"))){
             for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){
@@ -66,27 +66,17 @@ class InstanceStateCompilerTest {
         for(String point:List.of("Cell.ceylon\t8\t22","Cell.ceylon\t9\t5","Cell.ceylon\t10\t5","Cell.ceylon\t24\t9"))
             assertTrue(map.contains(point),point+"\n"+map);
     }
-    @Test void frontendRulesAndAdjacentExclusionsRemainBarriers() throws Exception {
-        for(String bad:List.of("class C(){shared variable Integer n=0;}",
-                "class C(){late Integer n;}","class C(){late variable Integer n;shared void bad(){print(n);n=2;}}","class C(){Integer n;n=1;}",
-                "class C(){variable Integer n=0;shared void put(C other){other.n=1;}}",
-                "class C(){return;}","class C<T>(T x){print(x);}","class C<T>(T x){shared void show(){print(x);}}"))
-            objects.rejected(bad+" shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
-        for(String bad:List.of("class C(){print(n);Integer n=1;}",
-                "void take(C c){}class C(){take(this);}"))
-            objects.rejected(bad+" shared void run(){}",Diagnostic.Origin.SEMANTIC);
+    @Test void frontendRejectsForwardStateAndEscapingUninitializedThis() throws Exception {
+        RejectionBatch.reject(temp.resolve("frontend"), List.of(
+                "class C(){print(n);Integer n=1;} shared void run(){}",
+                "void take(C c){}class C(){take(this);} shared void run(){}"),
+                d -> d.origin()==Diagnostic.Origin.SEMANTIC);
     }
-    @Test void actualFilePackageDeclarationPermutationsRejectBeforeEmission() throws Exception {
-        for(int permutation=0;permutation<4;permutation++){
-            String pkg=permutation%2==0?"a":"z";
-            String bad="shared class Bad<T>(T x){print(x);}";
-            String good="shared Integer valid()=>1;";
-            var units=List.of(new SourceUnit(pkg+"/"+(permutation<2?"A":"Z")+".ceylon",pkg,
-                    permutation%2==0?bad+good:good+bad),new SourceUnit("entry.ceylon","","shared void run(){}"));
-            var result=CeylonJvmCompiler.compile(units,new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("reject"+permutation)),
-                    app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
-            assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());
-            assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()==1&&d.column()>0));
-        }
+    @Test void untakenInitializerAndMemberEachRejectOpaquePrinting() throws Exception {
+        // Separate sources ensure neither branch can hide the other regression.
+        RejectionBatch.reject(temp.resolve("untaken"), List.of(
+                "class C<T>(T item){if(false){print(item);}} shared void run(){}",
+                "class C<T>(T item){shared void unused(){if(false){print(item);}}} shared void run(){}"),
+                d -> d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("stringification"));
     }
 }

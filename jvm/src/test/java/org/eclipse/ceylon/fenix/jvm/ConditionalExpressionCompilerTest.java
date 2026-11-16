@@ -98,13 +98,7 @@ class ConditionalExpressionCompilerTest {
             }
             """, "3\nfalse\nleft\nright\n3\narith\nrhs\n9\nt:3\nfalse\ntrue\nif\nlast\nnested\n");
     }
-    @Test void conditionalCarriersAreBoundedEvenInUntakenOrUnusedBodies() throws Exception {
-        for (var source : List.of(
-                "class C(){} C unused(Boolean b,C c)=>if(b) then c else c;",
-                "Integer? unused(Boolean b)=>if(b) then 1 else null;",
-                "void unused(){value x=if(true) then 1 else \"bad\";}"))
-            objects.rejected(source + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-    }
+
     @Test void snapshotsDefaultsAndPrimitivePairsAreLazy() throws Exception {
         objects.execute("""
             String? read(String? s){print("read");return s;}

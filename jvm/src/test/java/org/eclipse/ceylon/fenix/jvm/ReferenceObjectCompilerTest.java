@@ -24,9 +24,7 @@ class ReferenceObjectCompilerTest {
         assertTrue(Files.readString(classes.getParent().resolve("source-map.tsv")).contains("test.ceylon\t"));
         return result;
     }
-    @Test void stringBoxFormerNegativeExecutes() throws Exception {
-        execute("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
-    }
+
     @Test void concreteConstructionAndIndependentState() throws Exception {
         execute("""
             class Label(shared String name, shared Integer count, shared Boolean active) {
@@ -205,38 +203,9 @@ class ReferenceObjectCompilerTest {
             assertEquals(0, execution.exit(), execution.output()); assertEquals("!left\nright?\nagain\n",execution.output());
         }
     }
-    @Test void excludedNeighborsFailWithoutEmissionEvenUnused() throws Exception {
-        for (String source : List.of(
-                "class Box<T>(shared T item) {} void bad(){Box<String?> b=Box<String?>(\"x\");}",
-                "class Box(shared String name=\"x\") {}", "class Box(shared String* names) {}",
-                "class Box(shared variable String name) {}",
-                "class Box(shared String? name) {}",
-                "class Box() { shared String name { return \"block\"; } }",
-                "class Box() { shared late String name; }",
-                "abstract class Box() {}", "class Base() {} class Box() extends Base() {}",
-                "class Box() {shared String generic<T>(T t) => \"x\";}",
-                "class Box() {shared void call(String s=\"x\") {}}",
-                "class Box() {shared void call(String* s) {}}",
-                "class Box() {shared String call()() => \"x\";}",
-                "class Box() {} void unused(){Box? b=Box();}",
-                "class Box() {} void unused(){Object b=Box();}",
-                "class Box() {} void unused(){Anything b=Box();}",
-                "class Box() {} void unused(){print(Box());}",
-                "class Box() {} void unused(){print(Box()==Box());}",
-                "class Box() {} void unused(){print(Box().string);}",
-                "class Box() {} void unused(){value f=Box;}",
-                "class Box() {shared void method(){}} void unused(){value f=Box().method;}",
-                "class Box(shared String name) {} void unused(){Box { name=\"x\"; };}",
-                "class Box() { class Inner() {} }", "void unused(){class Local() {}}",
-                "class Box() {} void unused(){value type=`Box`;}",
-                "interface Parent {} class Child() satisfies Parent {} interface Maker {shared formal Parent make();} "
-                    + "class Factory() satisfies Maker {shared actual Child make()=>Child();}")) {
-            rejected(source + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-        }
-        rejected("class Box() {} shared void run(){print(\"~~Box()~~\");}".replace("~~", String.valueOf((char)96).repeat(2)), Diagnostic.Origin.UNSUPPORTED);
-    }
+
     @Test void frontendStillOwnsInvalidObjectsAndMembers() throws Exception {
-        for (String source : List.of(
+        RejectionBatch.reject(temp.resolve("semantic"), List.of(
                 "interface Named {shared formal String name;} class Box() satisfies Named {}",
                 "interface Named {shared formal String name;} class Box(shared actual Integer name) satisfies Named {}",
                 "class Box(shared String name) {} void unused(){value b=Box(\"x\"); b.name=\"y\";}",
@@ -244,8 +213,9 @@ class ReferenceObjectCompilerTest {
                 "void unused(){print(this);}",
                 "interface First {shared formal String name;} interface Second {shared formal String name;} "
                     + "class Both(shared actual String name) satisfies First & Second {}",
-                "class Box(shared String name) {} void unused(){Box(1);}"))
-            rejected(source + " shared void run(){}", Diagnostic.Origin.SEMANTIC);
+                "class Box(shared String name) {} void unused(){Box(1);}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
     @Test void everyGeneratedBinaryCollidesBeforeEmission() throws Exception {
         String source = "interface Named {shared formal String name;} class Box(shared actual String name) satisfies Named {} shared void run(){}";

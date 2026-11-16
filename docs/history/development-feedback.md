@@ -567,3 +567,321 @@ one worker by default and two opt-in is justified. Further analysis profiling
 or balanced deterministic partitioning remains future work, not an implemented
 semantic speedup. No production/test edits, broad rerun or commit were made
 by this review; only review/status documentation was appended or updated.
+
+## 2026-11-15 Pre-M20 consolidation plan
+
+The [implementation plan](../../specs/test-suite-consolidation.md) records the
+decision to replace cumulative milestone acceptance with a single maintained
+suite before M20. Summing the 18 accepted M19 gate durations gives 9,760.985 s.
+The M6–M18 runners account for 7,497.318 s. These totals combine recorded
+completed gates, including resumed work. The plan uses them as the baseline
+and sets a target of less than 600 s for a fresh integrated run on the development
+machine with dependencies provisioned and incremental compilation. [M19 timings](milestone-19-string-transport.md#complete-sequential-gate-results)
+
+This entry records planning. Execution, gate retirement and measurement of the
+replacement belong in the implementation follow-up.
+
+## 2026-11-15 Integrated compiler suite before M20
+
+Implements [the consolidation plan](../../specs/test-suite-consolidation.md)
+against the recorded M19 baseline at eb7e39d. No production compiler, original
+library body/API, dependency policy or runtime artifact changed. The maintained
+suite uses the existing module JUnit source sets and ordinary test resources.
+
+### Coverage and retirement decisions
+
+Names below refer to ordinary module test classes. Each retained family is
+selected by the unfiltered test/check graph; there is no additional acceptance
+phase.
+
+| Behavior family | Current contract / maintained owner | Consolidation or retirement decision |
+| --- | --- | --- |
+| Parser, model and source identity | ParserTest, SourceNamesTest, BootstrapTest, TypecheckerTest | Keep valid/unresolved syntax, lexer/parser recovery, located errors, source/package/name identity and fresh bootstrap/models. Model has no independent tests; its real declarations are exercised through these consumers. |
+| Checking/reporting and input failures | TypecheckCommandTest, TypecheckReportsTest, ParseCommandTest | Keep semantic diagnostics, AST/types/warnings, UTF-8, missing/directory/invalid inputs and status/stream contracts. Routine options/recovery run in process; actual relocated parse/typecheck launchers remain. |
+| Scalars, text, loops and lazy effects | JvmCompilerTest, LoopCompilerTest, NullableTextCompilerTest, ConditionalExpressionCompilerTest | Execute arithmetic/literal boundaries, Unicode/large text, control flow, both span directions, narrowing, snapshots, lazy branches, ordering and throwing effects. Scope-only neighboring-syntax exclusions are retired. |
+| Objects, inheritance, generics and state | ReferenceObjectCompilerTest, InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest, InterfaceChainCompilerTest, GenericReferenceCompilerTest, InstanceStateCompilerTest | Keep construction, exact dispatch/refinement, transitive transport, lexical receivers, result bridges, initialization order, private mutation and instance isolation. Superseded String/generic/eager-state exclusions become current execution controls. |
+| Callbacks, capture and currying | CallableCompilerTest, GenericCallableCompilerTest, TextPredicateCompilerTest | Keep required calls, bound/indirect references, transitive immutable capture, live owners, nested generic callbacks, curried lifetimes, slot limits and exact logical signatures. Retire the broad callable “not yet implemented” inventory; keep mutable capture's soundness barrier. |
+| Original not/and/or implementations | OriginalNotTest, OriginalAndOrTest, OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest; CLI CompileCommandTest | Execute real reference/text bodies, complete 20-line text oracle, aliases/composition, observable skipped/throwing callbacks, original declaration/binding/annotation identity, pins/corruption and provenance maps. No handwritten predicate implementation substitutes for the originals. Keep no-use/all-selected import controls; retire the redundant eight-subset product and repeated M17 canonical packaging. |
+| Known miscompilations/admission defects | ConditionalExpressionCompilerTest logical chains; GenericCallableCompilerTest projections; TextPredicateCompilerTest both callback slots; NullableTextCompilerTest erased crossings; GenericReferenceCompilerTest opaque print; InstanceStateCompilerTest untaken initializer/member print; default-call and naming tests | Preserve deterministic linear-lowering and runtime-effect detectors, independently mismatched callbacks, physical Java-null fences and opaque generic operations even in dormant bodies. The two M14 untaken contexts have separate source/error obligations. String transport additionally checks reference identity for empty, equal-but-distinct and supplementary strings without pinning generated names. |
+| Independent semantic and nullable errors | RejectionBatch with object/interface/state/nullable test owners | Compatible cases use independent packages and one bootstrap. Every named source must produce its own located ERROR of the expected origin/fence; warnings or an unrelated entry error cannot satisfy a case. Throwing emission/publication seams and empty artifacts/output are required. This replaces repeated work without allowing one rejected source to mask another. |
+| Explicit Java inputs and hostile environments | JavaInputsTest, JavaPolicyTest, JavaMetadataTest, JavaCheckingTest, JavaInteropCompilerTest, JavaDependencyCommandTest | Keep directory/JAR resolution, malformed/annotated/metadata inputs, manifests, signature closure, bytecode-only runtime dependencies, no initialization during compilation, alias/root identity, changed-root rejection and namespace capture. Keep actual Windows sharing-denied source/archive and junction rejection. Do not cross directory/JAR layout with every ordinary binding spelling. |
+| CLI/distribution and packaging | CompileCommandTest, ParseCommandTest, TypecheckCommandTest | Relocate five staged JARs and real source launchers into fresh homes/directories; sanitize ambient Java options. Compile/execute the original text caller from classes and an executable JAR, inspect java.base, exercise explicit directory/JAR dependencies and absent runtime roots, corrupt bootstrap and poison processors/hidden sources. JVM tests also retain reference/currying artifact execution. Replaces both standalone infrastructure gates. |
+| Publication and generated artifacts | OutputPublicationTest and compiler/CLI integration tests | Keep bounded sharing-denial retries, interruption, unrelated I/O, existing/racing destination preservation, cleanup and retained internal-failure evidence. Collision tests cover application, nested class/interface and callable signature/closure kinds. Repeating every ancestor index is retired; bridge/carrier/map/inventory assertions retain a concrete emission, provenance or collision reason, not a permanent ABI commitment. |
+| Historical matrices and workflow machinery | Ordinary behavior families above | Retire all M1–M19 acceptance runners, M19 final-candidate driver, migration modes, standalone required infrastructure commands and M11 task/tag/regex/shard wrappers together. Delete obsolete M11 test classes/resource. Declaration/file/package/order products and tests solely freezing an unimplemented valid-language boundary are not ported. Coordinator regex/shard and freeze-helper accented-path defects retire with their harnesses; they are not compiler regressions. Archived experiments/evidence remain, with no maintained build/test/instruction dependency. |
+
+Sixteen maintained program/oracle files were copied byte-for-byte from the
+M14/M15/M16/M18/M19 candidates into jvm/src/test/resources/programs/. CLI resource
+processing shares the maintained text caller/oracle. The source-to-fixture SHA-256
+ledger is build/consolidation-fixtures.json; all sixteen equality checks passed.
+No maintained test reads specs/experiments or the sibling legacy checkout.
+Static build/test path inspection found no sibling reference; actual relocated
+distribution tests use only copied compiler JARs and explicit local inputs.
+This is not an OS-level filesystem/network-denial claim.
+
+### Implementation feedback and verification
+
+The recorded M19 eighteen-gate baseline is 9,760.985 seconds; predecessor
+acceptance accounts for 7,497.318 seconds and clean ordinary JUnit/staging for
+800.019 seconds. Old gates were inspected/mapped, not rerun for this change.
+
+The first integrated, incremental-prerequisite candidate passed 303 tests but
+took **785.046 seconds**, exit 0, and therefore failed the budget. Evidence:
+build/consolidation-timed-1.json and .log, with reports preserved in
+build/consolidation-first-reports/. JVM cases alone totaled 588.767 seconds;
+chain collision permutations cost 24.344 seconds, the callable exclusion inventory
+18.667, nullable consumption 18.512, generic nullable crossings 13.772 and projected
+callable checks 13.103. A thread sample showed active semantic analysis rather
+than a host I/O stall.
+
+Revision batches compatible independent errors, removes the scope-only callable
+inventory and duplicated ancestor/archive/order dimensions, and uses Gradle's
+ordinary two isolated JVM test workers. Each worker runs JUnit/compiler calls
+sequentially with its own process-global checker state and default 512 MiB heap.
+Other modules use one worker. A process snapshot confirms distinct worker PIDs
+(build/consolidation-workers.json); this is not shared-model/thread concurrency
+or a claim about RSS/universal speedup. No deadlines, production optimizations,
+bootstrap caches, retries or special caller properties were introduced.
+
+Focused batch verification passed in 67 seconds. A temporary deliberate assertion
+in TextPredicateCompilerTest made Gradle exit 1: nine selected tests, exactly one
+intentional failure, with all original bytes restored in finally. The other eight
+checks included original-source documentation admission, String identity and the
+M14 untaken regressions. Evidence: build/consolidation-assertion-probe.log/.json.
+The Windows input probe initially expected the parser's wording; observed compiler
+wording is “Cannot compile input”. Corrected the test to the real compiler contract;
+the directory/JAR/locked-source/archive and junction checks then passed in 11
+seconds (build/consolidation-input-boundaries-fixed.log).
+
+A subsequent timing attempt was deliberately cancelled during review, before
+completion, to require ERROR severity per independent source and remove a dead
+helper. It supplies no completion evidence. The final candidate is frozen in
+build/consolidation-final-inputs.json (438 code/build/fixture/example/license
+inputs); documentation may be completed against those same inputs.
+
+The pinned wrapper's test and check dry-run graphs select cli:test, jvm:test,
+model:test and typechecker:test, with CLI staging/resource prerequisites.
+Model is NO-SOURCE. The CLI task inventory contains no retired acceptance task.
+No tags, selectors, assumptions or exclusions remove maintained cases. Evidence:
+build/consolidation-test-graph.log, build/consolidation-check-graph.log and
+build/consolidation-cli-tasks.log. Production build/generator outputs were not
+changed, so the separate conditional clean-regeneration check was not required.
+
+### Final unfiltered measurement — PASS
+
+Environment: Windows, Temurin OpenJDK 25.0.4.1+1, pinned Gradle 9.2.1,
+normal development machine with 32 logical processors and approximately 64 GiB RAM.
+Provisioned dependencies, normal developer settings, incremental prerequisites,
+one suite at a time; no command-line worker/deadline/filter override.
+
+Measured from wrapper invocation through exit, including staging prerequisites,
+real CLI launches, packaged-program execution and reports:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+$result = $LASTEXITCODE
+$timer.Stop()
+$timer.Elapsed.TotalSeconds
+$result
+~~~
+
+**458.411 seconds (7m38s), exit 0, 305 tests, zero failures/errors/skips.**
+The result is below 600 seconds by 141.589 seconds. Gradle reports 22 actionable
+tasks: four executed (three fresh test tasks plus test compilation), eighteen
+incremental/up-to-date prerequisites. No participating test task was filtered,
+cached or up-to-date. Model has no test sources and is explicitly NO-SOURCE.
+
+| Module | Tests | Failures / errors / skips |
+| --- | ---: | --- |
+| model | 0 (NO-SOURCE) | 0 / 0 / 0 |
+| typechecker | 106 | 0 / 0 / 0 |
+| jvm | 162 | 0 / 0 / 0 |
+| cli | 37 | 0 / 0 / 0 |
+
+Measurement/log: build/consolidation-timed-3.json and .log. Machine-readable
+totals and the unchanged 438-input comparison: build/consolidation-final-results.json.
+The five staged compiler JAR hashes are in build/consolidation-final-staged.json.
+Fresh XML/HTML reports live in each participating module's
+build/test-results/test/ and build/reports/tests/test/; preserved XML copies are
+under build/consolidation-final-reports/{typechecker,jvm,cli}/.
+JVM XML durations sum across concurrent workers and are not end-to-end wall time.
+
+Fixture provenance at eb7e39d, with unchanged relative candidate paths/oracles:
+specs/experiments/014-instance-state → programs/instance-state;
+015-callable-capture → programs/callable-capture;
+016-generic-callables → programs/generic-callables;
+018-original-and-or → programs/reference-predicates;
+019-string-transport → programs/text-predicates.
+All destinations are under jvm/src/test/resources/. There are no source
+adaptations in these copies.
+
+Final source/build/test inspection confirms no required historical gate, milestone
+task/tag/selector, historical experiment fixture dependency, disabled test or
+sibling checkout input. AGENTS, README, PLAN and the build/parser, JVM, interop
+and feedback guides adopt the integrated workflow. Dated milestone evidence is
+preserved. Future milestones extend these behavior families and run this single
+suite; no predecessor acceptance is required.
+
+The consolidation completion criteria are met. No necessary behavior remains a
+measured budget blocker. This records implementation/verification, not an
+independent review or a new language/library milestone.
+
+## 2026-11-16 Independent consolidation review
+
+Reviewed the working tree against the pre-M20 plan and the M19 baseline. All
+438 recorded input hashes and all five staged JAR hashes match. The 33 saved
+JUnit XML files total 305 tests with zero skips, errors or failures. The
+wrapper log records fresh CLI, JVM and typechecker tasks and NO-SOURCE for
+model. Reused the 458.411 s unfiltered run on those inputs. Three coverage
+findings remain for follow-up.
+
+| Maintained test | Gap and focused correction |
+| --- | --- |
+| `CompileCommandTest.explicitDirectoryAndJarInputsStayExternalAtRuntime` | Its explicit inputs contain just Numbers. The only processor test supplies its JAR on the launcher classpath. The retired interop gate also exercised a processor on the explicit dependency path, which feeds the backend javac classpath. Include a marker processor in the explicit JAR case and check that its application still executes with the marker absent. |
+| `OriginalAndOrCompilerTest.allSelectionSubsetsAndDuplicateNamedImports` | Its masks are 0 and 7. Both pass when any named import selects every predicate. Use one partial selection and assert the selected and absent source-map entries. |
+| `TextPredicateCompilerTest.bothPredicateSlotsRequireExactProjectedSubstitution` | Each case accepts any located UNSUPPORTED diagnostic anywhere in the source. An implementation that rejects the supported exact `Box<String>` call too would pass. Exercise an exact callback with the same declarations and require the mismatch diagnostic at the call. |
+
+Fresh probes used the staged compiler and new outputs under
+`build/integrated-review-qgjxf4cr/`. Compile each probe with
+`java -cp "cli/build/parser/lib/*" cli/compile.java --entry run --out <fresh-output> <source>`.
+For `partial_import.ceylon`, an unused aliased `and` import compiled with exit
+0 and only `and.ceylon` among the three predicate map entries.
+`projected_ok.ceylon` compiled with exit 0. Changing only the second callback
+from `yes` to `wide` in `projected_bad.ceylon` returned 1 and reported
+“Unsupported value carrier for scalar consumption” at the call on line 1,
+column 107.
+
+For the explicit-input probe, JDK 25 javac with `-proc:only --processor-path`
+invoked the marker processor in a JAR containing a callable Java utility.
+After clearing the marker, compiling `explicit.ceylon` through the staged CLI
+with `--java-dependency` pointing to that JAR returned 0 and left the marker
+absent. Launching the application with the dependency printed 42. The exact
+commands and results are in `processor-probe.json` in the probe directory.
+All three probes observed correct production behavior. The fixes belong in
+the maintained tests.
+
+## 2026-11-16 Consolidation coverage findings resolved
+
+Resolved the three findings above in the existing integrated tests. No production
+compiler, library source/API, fixture or build input changed. All historical
+milestone gates remain retired; no new gate, exclusion or migration mode was added.
+
+- `CompileCommandTest.explicitDirectoryAndJarInputsStayExternalAtRuntime` now
+  packages Numbers and a service-registered marker processor in the same explicit
+  dependency JAR. A real javac `-proc:only --processor-path <jar> -processor
+  processors.MarkerProcessor <Numbers.java>` invocation proves the processor
+  creates the marker, then the test deletes it. The real source-launch compiler
+  receives this JAR only through `--java-dependency`, compiles successfully with
+  the marker absent, and its application prints 42 with the external dependency.
+  Missing-runtime-dependency checks remain. The separate launcher-classpath poison
+  processor test remains unchanged and passed in the full run.
+- Renamed the selection test to
+  `OriginalAndOrCompilerTest.unusedAliasedImportsSelectNoneOneOrAllOriginalPredicates`.
+  Its masks are now 0, 2 and 7: the new unused aliased `and` import must put
+  `and.ceylon` in the source map while omitting `not.ceylon` and `or.ceylon`.
+- `TextPredicateCompilerTest.bothPredicateSlotsRequireExactProjectedSubstitution`
+  shares the same Box<T>, yes and wide declarations and call layout between the
+  successful `and<Box<String>>(yes,yes)` control and five rejection cases (not's
+  slot and both slots of and/or). Each mismatch changes only the selected callback
+  and requires an ERROR of origin UNSUPPORTED for the carrier mismatch at
+  `bad.ceylon:5:5`, the call's own line. Throwing emission/publication seams and
+  absent output/empty artifacts remain checked by the rejection helper.
+
+Focused command from the repository root:
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.explicitDirectoryAndJarInputsStayExternalAtRuntime' :jvm:test --tests '*OriginalAndOrCompilerTest.unusedAliasedImportsSelectNoneOneOrAllOriginalPredicates' --tests '*TextPredicateCompilerTest.bothPredicateSlotsRequireExactProjectedSubstitution' --rerun --offline --no-build-cache --console=plain
+~~~
+
+Final focused result: **25.621 seconds, exit 0, three tests, zero failures/errors/skips**.
+During editing, corrected a test-source package-name shadowing compilation error
+and moved the marker processor out of the default package to avoid a source/binary
+package conflict. Neither required production changes. Final focused log/timing:
+`build/coverage-gaps-focused.log` and `.json`; preserved XML:
+`build/coverage-gaps-focused-reports/{cli,jvm}/`.
+
+After freezing code, fixtures and build inputs, ran exactly one unfiltered suite:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+$result = $LASTEXITCODE
+$timer.Stop()
+$timer.Elapsed.TotalSeconds
+$result
+~~~
+
+Environment: Windows development machine ESPERANZA, Temurin OpenJDK
+25.0.4.1+1-LTS, pinned Gradle 9.2.1, 32 logical processors and 68,624,924,672
+bytes physical RAM (approximately 64 GiB). Provisioned offline dependencies,
+incremental prerequisites and normal developer settings; one suite at a time,
+without worker/deadline/filter overrides. JVM uses its ordinary two isolated workers.
+
+**523.332 seconds from wrapper invocation through exit, exit 0, 305 tests,
+zero failures/errors/skips**, including real CLI and packaged-program runs.
+This is 76.668 seconds below the 600-second limit. Gradle reports 22 actionable
+tasks: three executed (`cli:test`, `jvm:test`, `typechecker:test`), nineteen
+up-to-date prerequisites; model:test is NO-SOURCE. No participating test task
+was cached, up-to-date or filtered. Test count is unchanged because coverage was
+added within three existing tests.
+
+| Module | Tests | Failures / errors / skips |
+| --- | ---: | --- |
+| model | 0 (NO-SOURCE) | 0 / 0 / 0 |
+| typechecker | 106 | 0 / 0 / 0 |
+| jvm | 162 | 0 / 0 / 0 |
+| cli | 37 | 0 / 0 / 0 |
+
+Full log/timing: `build/coverage-gaps-full.log` and `.json`. Machine-readable
+totals and zero changed frozen inputs: `build/coverage-gaps-full-results.json`;
+input hashes: `build/coverage-gaps-final-inputs.json`. Preserved XML reports:
+`build/coverage-gaps-full-reports/{cli,jvm,typechecker}/`. Current XML and HTML
+reports are in each module's `build/test-results/test/` and
+`build/reports/tests/test/`. The final changed test files pass whitespace checking
+with the repository's CRLF line endings recognized.
+
+Only tests and project records were edited for this follow-up. No sibling legacy
+checkout or historical experiment input was added; the existing relocated
+distribution checks still exercise staged JARs and explicit local inputs.
+Production/generator outputs are unchanged, so clean regeneration was not required.
+All three review findings are resolved within the maintained suite.
+
+## 2026-11-16 Independent review of the three fixes
+
+The explicit dependency test exercises the real CLI with the combined utility
+and processor JAR. The selective import test verifies both missing predicates
+and the selected body. The callback test accepts an exact control and requires
+the carrier error at the call site for each of five mismatches. The original
+three findings are resolved. All 1,312 hashes in the follow-up manifest match
+the working tree. Independently counted 305 tests and zero failures, errors or
+skips in the archived full XML. Reused the full run on these inputs.
+
+One low-priority improvement remains in the processor positive control. Its
+explicit `-processor processors.MarkerProcessor` bypasses service discovery.
+A JDK 25 probe using the maintained processor source created the marker with a
+registered JAR and automatic discovery, and also with an unregistered JAR when
+the class was named explicitly. Without registration or the explicit name, it
+left the marker absent. Dropping the explicit name from the control would let
+the same invocation detect a missing service entry. The current fixture is
+registered correctly. Probe data: `build/consolidation-rereview-d06zl4nd/results.json`.
+
+Compared `build/consolidation-final-reports/` with
+`build/coverage-gaps-full-reports/` and their wrapper timing records. The full
+elapsed time increased from 458.411 s to 523.332 s (+64.921 s), leaving 76.668 s
+of budget. From the earliest suite start to the latest suite end within each
+module, CLI went from 101.349 s to 99.529 s, JVM from 263.568 s to 325.776 s,
+and typechecker from 88.333 s to 93.777 s. Of 162 JVM tests, 155 were slower.
+Individual JUnit durations for the processor, selection and callback tests
+changed by −0.298 s, +3.092 s and +4.676 s, respectively. The two JVM workers
+overlap, so the +7.470 s sum is not a wall-time attribution. This pair of runs
+locates the slowdown mainly in JVM testing but cannot establish its cause or
+the recurring cost of the new assertions.
+
+## 2026-11-16 Performance round closure
+
+The user authorized closure and commit. Rechecked all 1,312 manifest hashes
+and the archived XML before committing. The [final full run](#2026-11-16-consolidation-coverage-findings-resolved)
+passed 305 tests in 523.332 seconds with zero failures, errors or skips.
+The [independent follow-up](#2026-11-16-independent-review-of-the-three-fixes)
+confirmed the three requested fixes. Its optional refinement to the processor
+positive control remains documented there. M20 planning is the next action.

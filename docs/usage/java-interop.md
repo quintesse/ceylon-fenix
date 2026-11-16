@@ -19,13 +19,15 @@ $env:JAVA_HOME = 'C:\Users\tako\.jbang\cache\jdks\25.0.4.1+1-temurin-jbang'
 .\gradlew.bat :cli:prepareCompiler --offline --console=plain
 $trial = 'build/java-example'
 New-Item -ItemType Directory -Force "$trial/dependency" | Out-Null
-& "$env:JAVA_HOME/bin/javac.exe" --release 25 -proc:none -d "$trial/dependency" specs/experiments/004-java-interop/fixtures/demo/Numbers.java
+'package demo; public final class Numbers {public static long twice(long n){return n*2;}}' | Set-Content "$trial/Numbers.java"
+'import demo {Numbers} shared void run(){print(Numbers.twice(21));}' | Set-Content "$trial/run.ceylon"
+& "$env:JAVA_HOME/bin/javac.exe" --release 25 -proc:none -d "$trial/dependency" "$trial/Numbers.java"
 & "$env:JAVA_HOME/bin/jar.exe" --create --file "$trial/numbers.jar" -C "$trial/dependency" .
-& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/dependency" specs/experiments/004-java-interop/program.ceylon
-& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/dependency" --out "$trial/dir-app" --entry run specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/dependency" "$trial/run.ceylon"
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/dependency" --out "$trial/dir-app" --entry run "$trial/run.ceylon"
 & "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/dir-app/classes;$trial/dependency" org.eclipse.ceylon.fenix.generated.Program
-& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/numbers.jar" specs/experiments/004-java-interop/program.ceylon
-& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/numbers.jar" --out "$trial/jar-app" --entry run specs/experiments/004-java-interop/program.ceylon
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/typecheck.java --java-dependency "$trial/numbers.jar" "$trial/run.ceylon"
+& "$env:JAVA_HOME/bin/java.exe" --class-path 'cli/build/parser/lib/*' cli/compile.java --java-dependency "$trial/numbers.jar" --out "$trial/jar-app" --entry run "$trial/run.ceylon"
 & "$env:JAVA_HOME/bin/java.exe" --class-path "$trial/jar-app/classes;$trial/numbers.jar" org.eclipse.ceylon.fenix.generated.Program
 ```
 
@@ -37,17 +39,10 @@ The API adds `CeylonTypechecker.check(sources, JavaDependencyInputs)` (throws IO
 
 Inputs are canonicalized and fully indexed before analysis. Duplicate/overlapping roots, duplicate binaries, exact source/binary package collisions, malformed/unsupported classfiles, reserved platform/bootstrap packages, manifest Class-Path, multi-release layouts, module descriptors and recognizable Ceylon metadata fail as input errors (exit 2). Unsupported owners/uses and missing signature references are source-located errors (exit 1). Internal failures remain exit 3; no failed compilation publishes an application. No JDK declarations become visible to user Ceylon code. Both javac tasks use release 25, explicit classpath and empty source/module/processor paths, with processors disabled. No source discovery, repository lookup, download, dependency classloading or loading-time initialization occurs.
 
-Reproduce production acceptance, including copied distributions, separate runtime linkage, Boolean/alias calls, hostile processors, hidden-source controls, manifest rejection and Windows locked/reparse inputs:
-
-```powershell
-pwsh -NoProfile -File scripts/verify-jvm.ps1 -JdkHome $env:JAVA_HOME
-pwsh -NoProfile -File scripts/verify-java-interop.ps1 -JdkHome $env:JAVA_HOME
-```
-
-The first script performs the full clean offline regression. The second stages incrementally and records production CLI probes under `build/acceptance-java-interop/`; it never invokes the experimental translator. Windows/JDK 25 is the validated platform. Other platforms, OS-enforced network denial, general Java/JDK interop, JPMS, named Ceylon modules and a reusable Ceylon binary ABI remain unestablished. Independent Milestone 4 review passed; see the [M4 record](../history/milestone-04-java-interop.md), section 4.7. The publication fix has separately passed independent review; see the [M3 record](../history/milestone-03-jvm-execution.md), section 3.13.
-
-
-
+Use the [integrated suite](development-feedback.md) for explicit directory/JAR
+inputs, real launchers, runtime linkage, processor isolation, structured diagnostics
+and publication contracts. Historical infrastructure runners are archival.
+Windows/JDK 25 is the exercised platform.
 
 
 ## Java text arguments and effects
@@ -99,19 +94,15 @@ Get-Content "$trial/output.txt"
 
 The application prints `first` and an empty line, and writes exact UTF-8 `read: hello` without a trailing newline. With the input absent, it prints `No text` before the repeated-read output. Checking and compilation perform no façade I/O. Java owns resource lifetime, exceptions and null argument consequences; runtime dependency roots remain separate. Nullable text uses Java String references and null, with no new runtime artifact.
 
-String? supports initialized immutable/mutable locals, inferred optionals and unchecked String copies, required source parameters, explicit source results, forwarding, assignment and returns. Successful exists bindings permit scalar operations. Optional Integer/Boolean, explicit Null/Nothing declarations, standalone inferred null locals, arbitrary unions, negated/multiple conditions, assert/is/nonempty, default/conditional expressions, safe navigation and general iteration remain excluded.
+String? supports initialized immutable/mutable locals, inferred optionals and unchecked String copies, required source parameters, explicit source results, forwarding, assignment and returns. Successful exists bindings permit scalar operations. Optional Integer/Boolean, explicit Null/Nothing declarations, standalone inferred null locals, arbitrary unions, negated/multiple conditions, assert/is/nonempty, safe navigation and general iteration remain excluded.
 
 
 
 
-## Acceptance and evidence
+## Validation and evidence
 
-The interop runner above also covers Java text/effects. After staging, reproduce
-nullable-text acceptance with:
-
-```powershell
-python specs/experiments/006-nullable-text/run.py --jdk $env:JAVA_HOME
-```
-
-M4–M6 are closed after independent review. Historical commands, counts and limits
-are in the [M4](../history/milestone-04-java-interop.md), [M5](../history/milestone-05-java-text-effects.md) and [M6](../history/milestone-06-nullable-text.md) records.
+Use the [integrated suite](development-feedback.md) for Java text/effects,
+nullable provenance and generic-boundary regressions. No standalone infrastructure
+or milestone runner is required. Historical commands and results remain in the
+[M4](../history/milestone-04-java-interop.md), [M5](../history/milestone-05-java-text-effects.md)
+and [M6](../history/milestone-06-nullable-text.md) records.

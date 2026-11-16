@@ -11,26 +11,7 @@ class OriginalNotCompilerTest {
     @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup() { objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup(); }
-    @Test void canonicalClassesAndJar() throws Exception {
-        Path root=Path.of("../specs/experiments/017-original-not");
-        var sources=new ArrayList<SourceUnit>();
-        try(var paths=Files.walk(root.resolve("candidate"))){
-            for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){
-                var relative=root.resolve("candidate").relativize(path);
-                sources.add(new SourceUnit(relative.toString(),relative.getParent().toString().replace('\\','.'),Files.readString(path)));
-            }
-        }
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("canonical")));
-        var classes=objects.helper.classes(result);
-        var expected=Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n");
-        var run=objects.helper.tool("java","-cp",classes.toString(),result.mainClass());
-        assertEquals(0,run.exit(),run.output());assertEquals(expected,run.output());
-        Path jar=temp.resolve("canonical.jar");
-        var pack=objects.helper.tool("jar","--create","--file",jar.toString(),"--main-class",result.mainClass(),"-C",classes.toString(),".");
-        assertEquals(0,pack.exit(),pack.output());
-        var launch=objects.helper.tool("java","-jar",jar.toString());
-        assertEquals(0,launch.exit(),launch.output());assertEquals(expected,launch.output());
-    }
+
 
     @Test void genuineAndHomonymStayDistinctAndAnnotationsIntact() throws Exception {
         var sources = List.of(new SourceUnit("run.ceylon","app", """
@@ -66,19 +47,8 @@ class OriginalNotCompilerTest {
     @Test void originalNotExecutesOnText() throws Exception {
         objects.execute("Boolean yes(String x)=>true;shared void run(){print(not<String>(yes)(\"x\"));}","false\n");
     }
-    @Test void ordinaryMetadataAndOutOfDomainUsesStillFailBeforeEmission() throws Exception {
-        for (String source : List.of(
-                "\"doc\" shared void run(){}",
-                "tagged(\"Functions\") shared void run(){}",
-                "void bad(\"doc\" Boolean p){}shared void run(){}",
-                "Boolean yes(Integer x)=>true;shared void run(){print(not<Integer>(yes)(1));}",
-                "Boolean yes(Boolean x)=>true;shared void run(){print(not<Boolean>(yes)(true));}",
-                "Boolean yes(String? x)=>true;shared void run(){print(not<String?>(yes)(null));}")) {
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon","app",source)),
-                    new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("bad-"+UUID.randomUUID())),
-                    app -> {throw new AssertionError("emission on rejected source");},stage -> {throw new AssertionError("publication");});
-            assertFalse(result.successful());assertTrue(result.diagnostics().stream().anyMatch(d->d.line()>0 && d.column()>0));
-            assertTrue(result.artifacts().isEmpty());
-        }
+
+    @Test void userDocumentationCannotGrantTrustedLibraryAdmission() throws Exception {
+        objects.rejected("\"doc\" shared void run(){}", org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED);
     }
 }

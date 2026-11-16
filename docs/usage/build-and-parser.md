@@ -30,20 +30,20 @@ The Java API is `CeylonParserFacade.parse(String sourceName, String source)` or 
 
 Generation inputs live in `typechecker/src/main/antlr`, `src/main/tree`, and `src/treegen`. Generated Java and generator classes stay under `build/`. `model` contains the real isolated type-model core required by AST signatures; it does not load dependencies. See [IMPORTS.md](../../IMPORTS.md) for provenance and adaptations.
 
-Additional build acceptance (PowerShell, from this directory):
+Use the [integrated validation suite](development-feedback.md) for parser,
+checker, JVM, real source-launcher and packaging coverage. Routine command/AST
+combinations run in process; selected launch/status/stream cases run the actual
+scripts from temporary directories with copied artifacts and fresh homes.
+Tests do not enforce OS-level network denial. Windows/JDK 25 is exercised;
+Linux/macOS and full legacy-corpus compatibility remain unestablished.
 
-```powershell
-pwsh -NoProfile -File scripts/verify-build.ps1
-```
+Clean offline regeneration is conditional on production build/generator changes:
 
-This runs clean tests, checks an offline up-to-date build, temporarily edits and restores all three generation-input kinds, requires broken lexical/syntactic inputs to fail, verifies Sync cleanup, and rebuilds restored inputs offline. Logs are in `build/acceptance/`; test reports are in `cli/build/reports/tests/test/` and `typechecker/build/reports/tests/test/`. The script restores input bytes in `finally` blocks; do not edit those inputs concurrently.
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
 
-Tests launch the actual Java source script from separate temporary directories containing copied artifacts and a fresh user home. They do not enforce OS-level network denial. No Linux/macOS or full legacy-corpus compatibility claim is made.
-
-To rerun all three project test tasks in separate Gradle worker JVMs:
-
-```powershell
-.\gradlew.bat :cli:test --rerun :jvm:test --rerun :typechecker:test --rerun --parallel --max-workers=3 --offline --console=plain --profile
-```
-
-This forces test execution while allowing compilation/staging prerequisites to stay up to date. It does not measure a clean build. Keep JUnit thread-level parallelism disabled; separate worker processes do not establish concurrent compiler API safety. No global Gradle settings are required. Historical and follow-up measurements are in the [M3 record](../history/milestone-03-jvm-execution.md), sections 3.7–3.9.
+When changing grammar/tree generation, demonstrate regeneration of affected
+outputs and rejection of invalid inputs. When changing distribution wiring,
+verify Sync removes obsolete staged artifacts. The historical build acceptance
+script is archival, not a second required milestone gate.

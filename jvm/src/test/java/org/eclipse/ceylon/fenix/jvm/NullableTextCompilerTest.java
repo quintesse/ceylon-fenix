@@ -90,9 +90,10 @@ class NullableTextCompilerTest {
                 """, "line:first\nline:\n3\nABSENT\nABSENT\nABSENT\nABSENT\ntext!\ntrue\nnone\nguard\n", dependency);
         }
     }
-    @Test void genericCrossingsRequirePhysicalPresenceBothDependencyForms() throws Exception {
+    @Test void genericCrossingsRequirePhysicalPresence() throws Exception {
         var root=fixture();
-        for(var dep:List.of(root,helper.jar(root))) {
+        for(var dep:List.of(root)) {
+            var rejections = new ArrayList<String>();
             for(var body:List.of("carry<String>(T.absent());", "value raw=T.absent();carry<String>(raw);",
                     "Box<String>(T.absent());", "Box(T.absent());", "value raw=if(true) then T.absent() else \"ok\";Box(raw);",
                     "C<String>().put(T.absent());", "apply<String>((String x)=>x,T.absent());",
@@ -100,8 +101,9 @@ class NullableTextCompilerTest {
                 String source="import demo {T=Text} T carry<T>(T x)=>x;class Box<T>(shared T item){} "
                     +"class C<T>(){shared void put(T x){}}T apply<T>(T(T) f,T x)=>f(x);T() hold<T>(T x)=>()=>x;"
                     +"shared void run(){"+body+"}";
-                rejected(source,dep,true);
+                rejections.add(source);
             }
+            rejectFences(rejections, dep);
             run("""
                 import demo {T=Text}
                 class Box<T>(shared T item){} T() hold<T>(T x)=>()=>x;
@@ -115,43 +117,27 @@ class NullableTextCompilerTest {
 
     @Test void allNonNullConsumptionBoundariesRejectUncheckedValuesBeforeEmission() throws Exception {
         var root = fixture();
+        var rejections = new ArrayList<String>();
         for (var body : List.of(
                 "String s=T.absent();", "variable String s=\"x\"; s=T.absent();",
                 "value x=T.absent(); String y=x;", "value x=T.absent(); value y=x; print(y);",
                 "nonNull(T.absent());", "print(T.absent());", "print(\"``T.absent()``\");",
                 "print(T.absent()+\"x\");", "print(T.absent()==\"x\");",
                 "String? x=null; print(x);", "print(null);")) {
-            rejected("import demo {T=Text} void nonNull(String s){} shared void run(){"+body+"}", root, true);
+            rejections.add("import demo {T=Text} void nonNull(String s){} shared void run(){"+body+"}");
         }
         for (var function : List.of("String bad()=>T.absent();", "String bad(){return T.absent();}",
                 "String bad(){value s=T.absent();return s;}")) {
-            rejected("import demo {T=Text} "+function+" shared void run(){}", root, true);
+            rejections.add("import demo {T=Text} "+function+" shared void run(){}");
         }
+        rejectFences(rejections, root);
         helper.assertNoStaging();
     }
-    void rejected(String source, Path root, boolean fence) throws Exception {
-        var destination = temp.resolve("rejected"+helper.sequence++);
-        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("nullable.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), destination,
-                        root == null ? JavaDependencyInputs.empty() : new JavaDependencyInputs(List.of(root))),
-                app -> { throw new AssertionError("Rejected source reached emission: "+source); }, stage -> {});
-        assertFalse(result.successful(), source); assertFalse(Files.exists(destination));
-        assertNull(result.mainClass()); assertTrue(result.artifacts().isEmpty());
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.line()>0 && d.column()>0), result.diagnostics().toString());
-        if (fence) assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin()==Diagnostic.Origin.UNSUPPORTED
-                && (d.message().contains("nullable storage or exists narrowing") || d.message().contains("Unchecked nullable capture"))), result.diagnostics().toString());
-    }
-    @Test void neighboringSyntaxAndTypesRemainExcluded() throws Exception {
-        for (var body : List.of("Integer? i=1;", "Boolean? b=true;", "Null n=null;", "Nothing n= nothing;",
-                "value n=null;", "String|Null s=null;", "String? s=null; if(!exists s){}",
-                "String? s=null; if(exists s,true){}", "String? s=null; assert(exists s);",
-                "String? s=null; if(is String s){}",
-                "String? s=\"x\"; if(exists Object broader=s){print(broader);}",
-                "for(i in 1..3){}else{}", "for(Object i in 1..3){}", "if(exists n=null){}")) {
-            rejected("shared void run(){"+body+"}", null, false);
-        }
-        // Shorthand mutation narrowing is a real frontend restriction.
-        rejected("shared void run(){variable String? s=\"x\"; if(exists s){print(s);}}", null, false);
+    void rejectFences(List<String> cases, Path dependency) throws Exception {
+        RejectionBatch.reject(temp.resolve("fences"+helper.sequence++), cases,
+                d -> d.origin()==Diagnostic.Origin.UNSUPPORTED
+                    && (d.message().contains("nullable storage or exists narrowing")
+                        || d.message().contains("Unchecked nullable capture")), dependency);
     }
     @Test void returnedTextFidelityAndNullMutableTransport() throws Exception {
         var root = fixture();

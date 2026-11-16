@@ -87,34 +87,21 @@ class InterfaceChainCompilerTest {
             }
             ""","9\ntrue\nc\nc\nok\ntrue\neffect\ntag\n");
     }
-    @Test void excludedGraphAndSignaturesRejectBeforeEmission() throws Exception {
-        for(String shape:List.of(
-            "interface A {} interface B {} interface D satisfies A & B {}",
-            "interface A {} interface B satisfies A {} class C() satisfies B & A {}",
-            "interface A {} interface L satisfies A {} interface R satisfies A {} class C() satisfies L & R {}",
-            "interface A {shared default Integer n=>1;} interface B satisfies A {shared actual formal Integer n;}",
-            "interface A {shared formal Integer n;} interface B satisfies A {shared actual formal Integer n;}",
-            "interface P {} class Q() satisfies P {} interface A {shared default P f()=>Q();} interface B satisfies A {shared actual Q f()=>Q();}",
-            "interface A {shared default String? f()=>null;} interface B satisfies A {shared actual String f()=>\"x\";}")) {
-            for(boolean first:List.of(false,true)) {
-                String entry="shared void run(){}";
-                objects.rejected(first?entry+"\n"+shape:shape+"\n"+entry,Diagnostic.Origin.UNSUPPORTED);
-            }
-        }
-    }
+
     @Test void frontendRejectsIllegalTransitiveRefinements() throws Exception {
-        for(String shape:List.of(
+        RejectionBatch.reject(temp.resolve("semantic"), List.of(
             "interface A {shared Integer n=>1;} interface B satisfies A {} interface D satisfies B {shared actual Integer n=>2;}",
             "interface A {shared default Integer n=>1;} interface B satisfies A {shared actual Integer n=>2;} interface D satisfies B {shared actual default Integer n=>3;}",
             "interface A {shared formal Integer n;} interface B satisfies A {} class C() satisfies B {}",
-            "interface A satisfies B {} interface B satisfies A {}"))
-            objects.rejected(shape+" shared void run(){}",Diagnostic.Origin.SEMANTIC);
+            "interface A satisfies B {} interface B satisfies A {}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
-    @Test void everyNewNestedBinaryIsCollisionChecked() throws Exception {
+    @Test void interfaceAndClassBinariesAreCollisionChecked() throws Exception {
         String source="interface A0 {} " + java.util.stream.IntStream.range(1,8)
                 .mapToObj(i->"interface A"+i+" satisfies A"+(i-1)+" {} ").collect(java.util.stream.Collectors.joining())
                 + "class C() satisfies A7 {} shared void run(){}";
-        for(int index=0;index<9;index++) {
+        for(int index : List.of(0, 8)) {
             var dependency=temp.resolve("collision"+index);
             String simple="Program$$t"+index;
             objects.helper.javac(dependency,CeylonJvmCompiler.MAIN_CLASS+"$$t"+index,

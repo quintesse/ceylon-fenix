@@ -38,7 +38,7 @@ class GenericCallableCompilerTest {
             """, "yes\n7\nyes\nyes\n8\nyes\n");
     }
     @Test void canonicalClassesAndJar() throws Exception {
-        Path root=Path.of("../specs/experiments/016-generic-callables");
+        Path root=Path.of(getClass().getResource("/programs/generic-callables").toURI());
         var sources=new ArrayList<SourceUnit>();
         try(var paths=Files.walk(root.resolve("candidate"))){
             for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){

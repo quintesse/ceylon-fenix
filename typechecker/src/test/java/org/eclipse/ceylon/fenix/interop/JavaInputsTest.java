@@ -44,6 +44,23 @@ class JavaInputsTest {
         return out;
     }
     PreparedJavaDependencies prepare(Path... paths) throws Exception { return PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(paths)), List.of()); }
+    @Test void linkedEntriesCannotExpandDependencyRoots() throws Exception {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path outside = Files.createDirectory(temp.resolve("outside"));
+        Path link = root.resolve("link");
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            var process = new ProcessBuilder("cmd.exe", "/c", "mklink", "/J", link.toString(), outside.toString())
+                    .redirectErrorStream(true).start();
+            if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly(); fail("Junction creation timed out");
+            }
+            assertEquals(0, process.exitValue(), new String(process.getInputStream().readAllBytes()));
+        } else Files.createSymbolicLink(link, outside);
+        try {
+            var error = assertThrows(DependencyInputException.class, () -> prepare(root));
+            assertTrue(error.getMessage().contains("Symlink/reparse"), error.getMessage());
+        } finally { Files.delete(link); }
+    }
     @Test void directoryJarFactsAndReleasedHandles() throws Exception {
         Path root = fixture(), jar = jar(root, "numbers.jar");
         var automatic = jar(root, "automatic.jar", "Automatic-Module-Name", "demo.utility", "Class-Path", "");

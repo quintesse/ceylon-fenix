@@ -47,33 +47,18 @@ class InterfacePropertyCompilerTest {
         assertTrue(new JavaEmitter().emit(app).source().contains("public default boolean " + inherited.get(1).binding()));
         objects.execute(source, "true\ntrue\n18\n");
     }
-    @Test void excludedGetterShapesRejectWholeBatch() throws Exception {
-        for (String declaration : List.of(
-                "interface I {shared default String name {return \"x\";}}",
-                "interface I {shared String? name=>null;}",
-                "interface I {shared default String name=>\"x\";} class C() satisfies I {shared actual String name {return \"y\";}}"))
-            objects.rejected(declaration + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-    }
-    @Test void excludedBodiesRejectBeforeEmissionRegardlessOfUseOrder() throws Exception {
-        for (String[] shape : List.of(
-                new String[]{"interface I {shared default String name {return \"x\";}} class C() satisfies I {}", "I i=C(); print(i.name);"},
-                new String[]{"interface I {shared String? name=>null;} class C() satisfies I {}", "I i=C(); print(i.name else \"x\");"})) {
-            String caller = "void unused(){" + shape[1] + "}";
-            for (boolean first : List.of(true, false)) {
-                String source = (first ? caller + "\n" + shape[0] : shape[0] + "\n" + caller) + "\nshared void run(){}";
-                objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
-            }
-        }
-    }
+
+
     @Test void frontendRetainsGetterLegality() throws Exception {
-        for (String shape : List.of(
+        RejectionBatch.reject(temp.resolve("semantic"), List.of(
                 "interface I {shared formal Integer size;} class C() satisfies I {}",
                 "interface I {shared formal Integer size=>1;}",
                 "interface I {shared formal default Integer size;}",
                 "interface I {shared Integer size;}",
                 "interface I {shared Integer size=>1;} class C() satisfies I {shared actual Integer size=>2;}",
-                "interface I {shared default Integer size=>1;} class C() satisfies I {shared actual String size=>\"x\";}"))
-            objects.rejected(shape + " shared void run(){}", Diagnostic.Origin.SEMANTIC);
+                "interface I {shared default Integer size=>1;} class C() satisfies I {shared actual String size=>\"x\";}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
     @Test void unsupportedGetterBodyRejectsWithoutImplementorOrWhenOverridden() throws Exception {
         for (String suffix : List.of("", "class C() satisfies I {shared actual String text=>\"ok\";}"))

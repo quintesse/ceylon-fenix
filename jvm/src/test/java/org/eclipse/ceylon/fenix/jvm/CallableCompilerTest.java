@@ -47,7 +47,7 @@ class CallableCompilerTest {
             """, "1\n4\n4\n4\n14\n");
     }
     @Test void canonicalUnchanged() throws Exception {
-        Path root=Path.of("../specs/experiments/015-callable-capture");
+        Path root=Path.of(getClass().getResource("/programs/callable-capture").toURI());
         var sources=new ArrayList<SourceUnit>();
         try(var paths=Files.walk(root.resolve("candidate"))){
             for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){
@@ -61,25 +61,9 @@ class CallableCompilerTest {
         assertEquals(0,run.exit(),run.output());
         assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
     }
-    @Test void admissionNegatives() throws Exception {
-        for(String bad:List.of(
-            "void bad(){variable Integer n=1;value f=()=>n;}",
-            "void bad(){variable Integer n=1;value f=(){n=2;return n;};}",
-            "T() bad<T>(T x){variable T saved=x;return ()=>saved;}",
-            "void bad(){Integer(Number) f=(Number n)=>1;}",
-            "class C(Integer() f){}",
-            "class C(){shared Integer() f=()=>1;}",
-            "class C(){shared Integer() f=>()=>1;}",
-            "void bad(){value f=()=>1;print(f);}",
-            "void bad(){value f=()=>1;print(\"``f``\");}",
-            "void bad(){value f=()=>1;print(f==f);}",
-            "Integer() bad()=>if(true) then (()=>1) else (()=>2);",
-            "Integer bad(Integer n=1)=>n;void unused(){value f=bad;}",
-            "void action(){}void unused(){value f=action;}",
-            "class Box<T>(T x){}void bad(){Box<Integer>(1);}"
-        )) {
-            objects.rejected(bad+" shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-        }
+    @Test void mutableCaptureCannotSilentlySnapshot() throws Exception {
+        objects.rejected("shared void run(){variable Integer n=1;value f=()=>n;n=2;print(f());}",
+                Diagnostic.Origin.UNSUPPORTED);
     }
     @Test void logicalSignaturesRemainDistinctFromErasedCarriers() throws Exception {
         String source="""

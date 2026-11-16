@@ -86,14 +86,14 @@ class TypecheckCommandTest {
     @Test void crossPackageSourcesAndRootContainment() throws Exception {
         fixture("src/helper/answer.ceylon", "shared Integer answer() => 42;");
         fixture("src/run.ceylon", "import helper { answer } shared void run() { print(answer()); }");
-        var result = launch("--source-root", "src", "src/run.ceylon", "src/helper/answer.ceylon");
+        var result = command("--source-root", "src", "src/run.ceylon", "src/helper/answer.ceylon");
         assertEquals(0, result.exit, result.err); assertTrue(result.out.contains("Typechecked 2"));
-        assertEquals(1, launch("--source-root", "src", "src/run.ceylon").exit);
-        assertEquals(1, launch("src/run.ceylon", "src/helper/answer.ceylon").exit);
+        assertEquals(1, command("--source-root", "src", "src/run.ceylon").exit);
+        assertEquals(1, command("src/run.ceylon", "src/helper/answer.ceylon").exit);
         fixture("outside.ceylon", "shared void outside() {}");
-        assertEquals(2, launch("--source-root", "src", "outside.ceylon").exit);
+        assertEquals(2, command("--source-root", "src", "outside.ceylon").exit);
         // Operands are working-directory relative, not root-relative.
-        assertEquals(2, launch("--source-root", "src", "run.ceylon").exit);
+        assertEquals(2, command("--source-root", "src", "run.ceylon").exit);
         for (var folder : List.of("if", "a.b", "Upper", "ceylon/language")) {
             fixture("src/" + folder + "/x.ceylon", "shared void x() {}");
             assertEquals(2, command("--source-root", "src", "src/" + folder + "/x.ceylon").exit, folder);

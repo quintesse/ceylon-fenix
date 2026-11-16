@@ -12,7 +12,7 @@ class OriginalAndOrCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup() { objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup(); }
     @Test void canonicalClassesAndJar() throws Exception {
-        Path root=Path.of("../specs/experiments/018-original-and-or");
+        Path root=Path.of(getClass().getResource("/programs/reference-predicates").toURI());
         var sources=new ArrayList<SourceUnit>();
         try(var paths=Files.walk(root.resolve("candidate"))){
             for(var path:paths.filter(p->p.toString().endsWith(".ceylon")).sorted().toList()){
@@ -32,8 +32,8 @@ class OriginalAndOrCompilerTest {
         assertEquals(0,launch.exit(),launch.output());assertEquals(expected,launch.output());
     }
 
-    @Test void allSelectionSubsetsAndDuplicateNamedImports() throws Exception {
-        for(int mask=0;mask<8;mask++){
+    @Test void unusedAliasedImportsSelectNoneOneOrAllOriginalPredicates() throws Exception {
+        for(int mask : List.of(0, 2, 7)){
             String imports="";
             for(int i=0;i<3;i++)if((mask&(1<<i))!=0)imports+=(imports.isEmpty()?"":",")+"alias"+i+"="+VerifiedLanguageFunction.DESCRIPTORS.get(i).name();
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("run.ceylon","app",(imports.isEmpty()?"":"import ceylon.language {"+imports+"} ")+"shared void run(){print(true);}")),

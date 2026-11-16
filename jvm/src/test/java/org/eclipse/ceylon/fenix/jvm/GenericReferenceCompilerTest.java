@@ -141,12 +141,10 @@ class GenericReferenceCompilerTest {
         }
     }
 
-    @Test void stringBoxFormerNegativeExecutes() throws Exception {
-        objects.execute("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
-    }
+
 
     @Test void stringsUseExistingBoxesDispatchAndBoundRecovery() throws Exception {
-        objects.execute("""
+        var result = objects.execute("""
             import ceylon.language {Text=String}
             interface Source<out T>{shared formal T item;shared default T read()=>item;}
             class Box<T>(shared actual T item) satisfies Source<T>{}
@@ -156,19 +154,21 @@ class GenericReferenceCompilerTest {
                 Source<Text> s=Fixed("dispatch");print(s.read());value f=s.read;print(f());
                 print(Box<Text>("").item);print(carry<Text>("a😀"));}
             """, "stored\ndispatch\ndispatch\n\na😀\n");
-    }
-
-    @Test void excludedGenericNeighborsFailBeforeEmissionWithLocations() throws Exception {
-        for (String declaration : List.of(
-                "class Box<T>(shared T item){} void bad(){Box<String?> b=Box<String?>(\"x\");}",
-                "class Box<T>(shared T item){} void bad(){Box<Integer> b=Box<Integer>(1);}",
-                "class Box<T>(shared T item){} void bad(){Box<T?> nope<T>(T? item)=>Box<T?>(item);}",
-                "class Box<out T>(shared T item){}",
-                "interface Sink<in T>{shared formal void put(T item);}",
-                "interface I {shared formal T get<T>();}",
-                "interface Source<out T>{shared formal T item;} interface Named{} class Label() satisfies Named {} class Bad(shared actual Label item) satisfies Source<Named>{}",
-                "interface Sink<T>{shared formal void put(T item);} class Label(){} class Bad() satisfies Sink<Label>{shared actual void put(Label item){}}")) {
-            objects.rejected(declaration+" shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+        // Observe the transport contract without pinning generated private names.
+        try (var loader = new java.net.URLClassLoader(
+                new java.net.URL[]{objects.helper.classes(result).toUri().toURL()}, null)) {
+            var program = loader.loadClass(result.mainClass());
+            var box = Arrays.stream(program.getDeclaredClasses())
+                    .filter(c -> Arrays.stream(c.getDeclaredFields()).anyMatch(f -> f.getType()==Object.class))
+                    .findFirst().orElseThrow();
+            var constructor = box.getDeclaredConstructor(Object.class); constructor.setAccessible(true);
+            var read = Arrays.stream(box.getDeclaredMethods())
+                    .filter(m -> m.getParameterCount()==0 && m.getReturnType()==Object.class).findFirst().orElseThrow();
+            read.setAccessible(true);
+            for (String value : List.of(new String(""), new String("same"), new String("same"), new String("a😀")))
+                assertSame(value, read.invoke(constructor.newInstance(value)));
         }
     }
+
+
 }

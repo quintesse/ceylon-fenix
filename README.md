@@ -6,12 +6,20 @@ use ordinary class directories and JARs, with explicit local dependencies.
 There is no automatic Ceylon repository lookup, `.car` requirement, JBoss Modules
 or forked Java compiler.
 
-For focused tests and final acceptance commands, see the
+The maintained compiler suite runs with one offline command (after dependencies
+are provisioned):
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+This freshly executes behavior, real CLI and packaging tests; ordinary check uses
+the same suite. Historical milestone gates are retired. For focused feedback, see the
 [development validation guide](docs/usage/development-feedback.md).
 
 ## Current capabilities
 
-Milestones 1–18 are closed after independent review. Syntax parsing, source-batch
+Milestones 1–19 are closed after independent review. Syntax parsing, source-batch
 typechecking and bounded JVM applications work today, including scalar operations,
 explicit Java utility calls, nullable text, bounded integer loops, source classes,
 immutable scalar properties, formal-interface dispatch, direct inherited interface
@@ -32,30 +40,30 @@ bridge and runtime-library families remain excluded. M14 adds bounded ordered
 instance initialization and private mutable state; shared setters and late/global/
 object initialization remain excluded. M15 implements closed required-arity callable values,
 top-level/bound method references, immutable capture and indirect invocation;
-M15 is closed after independent review within the bounded scope of spec 015. See [callable usage](docs/usage/jvm-execution.md#required-callables-and-immutable-capture) and [implemented JVM usage](docs/usage/jvm-execution.md#ordered-instance-initialization-and-private-state).
+M15 is closed after independent review within the bounded scope of spec 015. See [callable usage](docs/usage/jvm-execution.md#current-behavior) and [implemented JVM usage](docs/usage/jvm-execution.md#current-behavior).
 
 M16 adds reference-only generic callbacks, immutable generic capture and required
-curried top-level functions. See [usage and canonical class/JAR commands](docs/usage/jvm-execution.md#reference-generic-callbacks-and-required-currying).
+curried top-level functions. See [usage and class/JAR commands](docs/usage/jvm-execution.md#current-behavior).
 M16 is closed after independent review. Its execution fixtures are synthetic.
 
 M17 implements the original unchanged `ceylon.language::not` body for M16's
-non-null source-reference arguments. See [usage and the six-line classes/JAR
-example](docs/usage/jvm-execution.md#original-ceylonlanguagenot-on-reference-arguments).
+non-null source-reference arguments. See [usage and a runnable predicate
+example](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
 M17 is closed after independent review within the bounded scope of spec 017.
 M18 is closed and adds unchanged original `and`/`or` execution on that reference
-domain; see [usage](docs/usage/jvm-execution.md#original-ceylonlanguageand-and-or-on-reference-arguments).
+domain; see [usage](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
 M19 extends existing generic transport and all three
 original predicates to non-null String, including boxes, producer dispatch,
 callbacks and immutable capture. Java text requires non-null proof before entering
 a generic slot, for example an `exists` snapshot. See
-[String transport usage](docs/usage/jvm-execution.md#non-null-string-generic-transport).
+[String transport usage](docs/usage/jvm-execution.md#original-predicates-and-text-transport).
 M19 is closed after independent review within spec 019.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The original language
 library runtime, general Java loading and full language execution are not yet
 supported. See [PLAN.md](PLAN.md) for current work and exclusions, and
-[JVM execution](docs/usage/jvm-execution.md#lazy-conditional-expressions) for
+[JVM execution](docs/usage/jvm-execution.md#current-behavior) for
 the implemented boundary and runnable examples.
 
 ## Quick start
@@ -65,7 +73,7 @@ Run these PowerShell commands from the **ceylon-fenix project root**:
 
 ```powershell
 java -version
-.\gradlew.bat clean check :cli:prepareCompiler
+.\gradlew.bat check :cli:prepareCompiler
 java --class-path "cli/build/parser/lib/*" cli/parse.java examples/hello.ceylon
 java --class-path "cli/build/parser/lib/*" cli/typecheck.java examples/hello.ceylon
 java --class-path "cli/build/parser/lib/*" cli/compile.java --out build/squares-app --entry run examples/jvm/squares.ceylon

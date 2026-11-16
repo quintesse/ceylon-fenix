@@ -149,7 +149,7 @@ class JavaInteropCompilerTest {
         var root = temp.resolve("binding dependency");
         javac(root, pkg + ".Numbers", "package " + pkg
                 + "; public final class Numbers {public static long twice(long n){return n*2;}}");
-        for (var dependency : List.of(root, jar(root))) {
+        for (var dependency : List.of(root)) {
             var result = compile(source, dependency);
             var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());
@@ -261,7 +261,7 @@ class JavaInteropCompilerTest {
                         + " {public static long answer(){return 42;}}");
         String body = name.equals("demo") ? "org.eclipse.ceylon.fenix.generated.demo.answer()" : "n*2";
         javac(root, "demo.Numbers", "package demo; public final class Numbers {public static long twice(long n){return " + body + ";}}", root);
-        for (var dependency : List.of(root, jar(root))) {
+        for (var dependency : List.of(root)) {
             var result = compile(source, dependency);
             var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-15. **M1–M19 are completed and closed after independent review.
+Updated 2026-11-16. **M1–M19 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -58,9 +58,26 @@ The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 provides roadmap R1–R5, not blanket implementation approval. Its historical
 record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
 
-## Next action: select the next milestone
+## Next action
 
-Use the open decisions below to propose a bounded next milestone for approval.
+The [pre-M20 test consolidation](specs/test-suite-consolidation.md) closed on
+2026-11-16 after independent review. The unfiltered offline command freshly passed **305 tests in
+523.332 seconds**, including real CLI and packaged-program execution, below the
+600-second budget. All historical milestone gates are retired from required
+validation; future milestones extend the integrated behavior families.
+[Coverage decisions and measured evidence](docs/history/development-feedback.md#2026-11-15-integrated-compiler-suite-before-m20)
+record the M19 baseline, over-budget diagnosis, replacement and final result.
+No production compiler or original library implementation changed.
+
+The three coverage findings from the
+[independent consolidation review](docs/history/development-feedback.md#2026-11-16-independent-consolidation-review)
+are resolved and verified: explicit-dependency processor isolation, selective
+original-predicate emission and exact projected-callback controls.
+[Focused and fresh full-suite evidence](docs/history/development-feedback.md#2026-11-16-consolidation-coverage-findings-resolved)
+records the changes and measurement. The [independent follow-up](docs/history/development-feedback.md#2026-11-16-independent-review-of-the-three-fixes)
+confirms the fixes and compares the two full-run timings. Select the next language milestone. Its completion uses the
+[development validation workflow](docs/usage/development-feedback.md), without
+predecessor gates. The design questions below remain open.
 
 ## Latest completed milestone: M19
 

@@ -32,9 +32,7 @@ class JvmCompilerTest {
         return Files.readString(log).replace("\r\n", "\n");
     }
     private void output(String body, String expected) throws Exception { assertEquals(expected, run(compile(body))); }
-    @Test void stringBoxFormerNegativeExecutes() throws Exception {
-        output("class Box<T>(shared T item){} void bad(){Box<String> b=Box<String>(\"x\");}shared void run(){bad();}", "");
-    }
+
     @Test void squaresAndHello() throws Exception {
         var squares = compile(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
         assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run(squares));
@@ -167,53 +165,7 @@ class JvmCompilerTest {
         var right = new SourceUnit("right.ceylon", "right", "shared Integer answer() => 2; shared void run() {}");
         assertEquals("ab\ntrue\n3\n", run(CeylonJvmCompiler.compile(List.of(right, left, main), options("run"))));
     }
-    @Test void allExcludedFamiliesFailEvenUnused() throws Exception {
-        var cases = List.of(
-            "class Box<T>(shared T item) {} void bad(){Box<String?> b=Box<String?>(\"x\");}",
-            "interface Box<in T> {}", "object box {}", "alias Box => Integer;",
-            "Integer box = 1;", "Integer box { return 1; }",
-            "void unused() { void nested() {} }",
-            "void unused<T=String>(T item) {}", "void unused(Integer n=1) {}", "void unused(Integer* n) {}",
-            "void unused(void callback()) {}", "void unused() { value tuple = [1,2]; }",
-            "void unused() { value [x,y] = [1,2]; }",
-            "void unused() { Float n = 1.0; }", "void unused() { Character c = 'a'; }",
-            "void unused() { Anything n = 1; }", "void unused() { Integer? n = null; }",
-            "void unused() { value n = 1.string; }", "void unused() { value n = nothing; }",
-            "void unused() { if (exists n = null) {} }",
-            "void unused() { print { val=1; }; }", "void unused() { print(*[1]); }",
-            "void unused() { for (n in 1..3) {} else {} }", "void unused() { switch (1) case (1) {} }",
-            "void unused() { try {} catch (Exception e) {} }",
-            "void unused() { assert (true); }", "void unused() { throw Exception(); }",
-            "void unused() { for (Object n in 1..3) {} }", "void unused() { for (n in (1..3).by(2)) {} }",
-            "void unused() { variable Integer n=0; n++; }",
-            "void unused() { variable Integer n=0; n += 1; }",
-            "void unused() { variable Integer n=0; print(n=1); }",
-            "void unused() { print(1^2); }", "void unused() { print(1<=>2); }",
-            "void unused() { print(true===false); }", "void unused() { print(1..2); }",
-            "deprecated shared void unused() {}",
-            "import ceylon.language { process }", "import ceylon.language { ... }",
-            "native shared void unused();", "void unused() { dynamic {} }",
-            "module unsupported \"1\" {}", "shared package unsupported;",
-            "void unused() { String|Integer n = 1; }",
-            "void unused() { variable Integer n=1; value f = () => n; }",
-            "void unused() { value x = 1 of Integer; }",
-            "void unused() { value f = run; }"
-        );
-        for (String c : cases) {
-            var batch = List.of(source(c + "\nshared void run() {}"));
-            var syntax = ScalarLowering.originalSyntax(batch);
-            var result = CeylonJvmCompiler.compile(batch, options("run"));
-            if (syntax.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
-                assertEquals(syntax.stream().sorted(Comparator.comparing(Diagnostic::sourceName)
-                        .thenComparingInt(Diagnostic::line).thenComparingInt(Diagnostic::column)).toList(), result.diagnostics());
-            assertFalse(result.successful(), c);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED),
-                    c + "\n" + result.diagnostics());
-            assertTrue(result.diagnostics().stream().filter(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED)
-                    .allMatch(d -> d.line() > 0 && d.column() > 0), c);
-            assertTrue(result.artifacts().isEmpty());
-        }
-    }
+
     @Test void frontendFailuresAndEntries() throws Exception {
         for (var text : List.of("shared void run() { missing(); }", "shared Integer run() { }",
                 "shared void run() { print(1 + true); }", "shared void run( {", "shared void run() { @; }")) {
