@@ -1,4 +1,4 @@
-import ceylon.language { asc=increasing, desc=decreasing, chain=comparing }
+import ceylon.language { asc=increasing, desc=decreasing, chain=comparing, add=plus, multiply=times }
 class Rank(shared Integer n) satisfies Comparable<Rank> {
     shared actual Comparison compare(Rank other) {
         print("compare");
@@ -47,6 +47,7 @@ ChainRank second(ChainRow r){print("second ``r.secondary.n``");return r.secondar
 Comparison(ChainRow,ChainRow) install(String label,Comparison(ChainRow,ChainRow) fn){print("make "+label);return fn;}
 ChainRow row(String label,Integer a,Integer b){print(label);return ChainRow(ChainRank(a),ChainRank(b));}
 shared void run() {
+    numericRun();
     value low = Rank(1);
     value high = Rank(2);
     print(viewed(low).compare(high).string);
@@ -86,4 +87,38 @@ shared void run() {
     print(firstThenSecond(row("L",2,3),row("R",2,8)).string);
     print(firstThenSecond(row("L",2,8),row("R",2,8)).string);
     print(emptyOrder(row("L",1,4),row("R",2,8)).string);
+}
+
+class Whole(shared Integer n) satisfies Numeric<Whole> {
+    shared actual Whole plus(Whole other) {
+        print("add"); return Whole(n + other.n);
+    }
+    shared actual Whole negated => taggedWhole("neg", -n);
+    shared actual Whole times(Whole other) {
+        print("mul"); return Whole(n * other.n);
+    }
+    shared actual Whole divided(Whole other) {
+        print("div"); return Whole(n / other.n);
+    }
+}
+Whole taggedWhole(String label, Integer n) { print(label); return Whole(n); }
+Numeric<Whole> numeric(Whole x) => x;
+Invertible<Whole> invertible(Whole x) => x;
+Summable<Whole> summable(Whole x) => x;
+Multiplicable<Whole> multiplicable(Whole x) => x;
+
+void numericRun() {
+    value x = Whole(12);
+    value y = Whole(3);
+    print((numeric(taggedWhole("left",12)) - taggedWhole("right",3)).n);
+    print(invertible(x).minus(y).n);
+    print((summable(x) + y).n);
+    print((multiplicable(x) * y).n);
+    print((numeric(x) / y).n);
+    print((-invertible(y)).n);
+    value positive = +invertible(x);
+    print(positive === x);
+    value product = multiply<Whole>;
+    print(product(x,y).n);
+    print(add(x,y).n);
 }

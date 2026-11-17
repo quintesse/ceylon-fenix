@@ -202,3 +202,13 @@ Iterator and tuple-based function composition. The scope awaits user approval.
 approved original comparing and bounded listed-callback traversal without
 findings. The user explicitly authorized closure and commit on 2026-11-17;
 see the [closure record](milestone-27-comparing.md#2026-11-17-milestone-closure).
+
+[M28 investigation and proposal](milestone-28-source-addition.md) compares
+the original plus function and Summable interface on source classes with
+Boolean stream algorithms, native String ordering, noop and broader arithmetic.
+The user subsequently requested the complete Numeric interface and its parents.
+The [expanded proposal and probes](milestone-28-source-addition.md#2026-11-17-expanded-numeric-investigation)
+cover all four original interfaces and the two proposed top-level plus/times
+clients. The expanded scope was approved, implemented and independently approved
+in round 2. The user explicitly authorized closure and commit on 2026-11-17;
+see the [M28 closure record](milestone-28-source-addition.md#2026-11-17-milestone-closure).

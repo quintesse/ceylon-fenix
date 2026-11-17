@@ -23,6 +23,9 @@ run. For focused feedback, see the
 Ceylon Fenix parses Ceylon syntax, typechecks explicit source batches and compiles
 an executable subset to JVM class directories and JARs. Supported features include:
 
+- Original Numeric/Invertible/Multiplicable/Summable on concrete source classes,
+  all six numeric operators, inherited subtraction and original plus/times clients
+  with exact closed source witnesses; see [the Numeric contract](specs/028-numeric-hierarchy.md).
 - Integer, Boolean and String operations; functions and recursion; local variables,
   assignment, if/while control flow, bounded integer-literal range loops and
   short-circuit Boolean operators.

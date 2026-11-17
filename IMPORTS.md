@@ -334,3 +334,36 @@ No source, API, native implementation or dependency was adapted. This adds one
 complete unchanged file and one body: 20 original bodies, ten complete unchanged
 files and three additional intact files with selected owners. See
 [spec 027](specs/027-comparing.md).
+
+## M28 complete Numeric hierarchy and arithmetic clients
+
+The six complete resources below were already bundled from upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, under
+`language/src/ceylon/language/`. M28 promotes their actual checked declarations
+and bodies to execution, preserving every parser-input byte and header.
+
+| Original file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Summable.ceylon | 1,936 | 24db457adcf25064cdf37e0f2c4d93ace21094122efcd298f687ef5d683812d9 |
+| Invertible.ceylon | 1,524 | d9571ac6326bc60e97fbac775a03b3bb53d6ac879616f0b7bb2b836caa189764 |
+| Multiplicable.ceylon | 1,805 | 9ec1121c8d918f9fff5b8ead086355f848d78b7054df52182a2f0c99dff38067 |
+| Numeric.ceylon | 2,983 | f2f8f8cf82be1b70b2cbcc9a5446ed1526d808052e4f131fc6d8bd8b3a6074d0 |
+| plus.ceylon | 712 | 482d6b935482e5b4214ba1752a3db3fe91af53514e4b99f8ae4bfbd907073dc8 |
+| times.ceylon | 720 | afdf9f97e1b69758be8b6cfbf6ed4987bda1777ff3cfa8d882fe1c34458a954f |
+
+Whole-resource pins precede parsing even for unused resources. Invocation-owned
+handles verify original package, self-case, recursive bound, exact parent and
+member identities, formal signatures, metadata owners and the actual inherited
+minus AST. The top-level plus/times declarations are distinct from their
+same-named member slots. Selection follows actual executable parent closure;
+metadata links neither select executable owners nor resolve artifacts.
+
+The original Invertible.minus at line 43 and plus/times at line 17 lower through
+ordinary checked virtual calls and getters, retaining one body per owner.
+Erased input slots, checked reference recovery and covariant Java result bridges
+are private compiler conventions, with no library API or native adaptation.
+Bounded renamed self interfaces/functions use the same mechanisms. Native
+Integer/Float/String witnesses and downstream protocols remain unsupported.
+This adds three bodies and six complete unchanged files: cumulative 23 original
+bodies in 16 complete unchanged files plus three intact selected-owner files.
+All 200 original source streams remain preserved. See [spec 028](specs/028-numeric-hierarchy.md).

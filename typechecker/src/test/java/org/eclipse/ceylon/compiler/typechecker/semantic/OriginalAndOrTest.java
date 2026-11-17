@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(12,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(14,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -90,6 +90,15 @@ class OriginalAndOrTest {
                     assertEquals(name.equals("increasing")||name.equals("decreasing")?4:1,handle.unit().compilationUnit().getDeclarations().size());
                     continue;
                 }
+                if(VerifiedLanguageFunction.arithmeticName(name)) {
+                    var method=(Tree.MethodDeclaration)handle.method();
+                    var op=assertInstanceOf(Tree.BinaryOperatorExpression.class,method.getSpecifierExpression().getExpression().getTerm());
+                    assertEquals(name.equals("plus")?Tree.SumOp.class:Tree.ProductOp.class,op.getClass());
+                    assertEquals(17,op.getToken().getLine());
+                    int i=0;for(var term:List.of(op.getLeftTerm(),op.getRightTerm()))
+                        assertSame(method.getParameterLists().getFirst().getParameters().get(i++).getParameterModel().getModel(),((Tree.BaseMemberExpression)term).getDeclaration());
+                    continue;
+                }
                 if(name.equals("not"))continue;
                 var method=(Tree.MethodDeclaration)handle.method();
                 var op=assertInstanceOf(Tree.BinaryOperatorExpression.class,method.getSpecifierExpression().getExpression().getTerm());
@@ -150,13 +159,29 @@ class OriginalAndOrTest {
             assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration("Comparable"), comparableModel);
             assertEquals(6, comparable.metadataOwners().size());
             assertTrue(comparable.owns(comparableModel));
+            assertTrue(detached.executableNumericUnits().isEmpty());
+            assertEquals(4,checked.executableNumericUnits().size());
+            for(var numeric:checked.executableNumericUnits()) {
+                var model=numeric.declaration();
+                assertNotSame(previous.put(model.getName(),model),model);
+                assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration(model.getName()),model);
+                assertTrue(numeric.owns(model));
+                assertSame(model,model.getTypeParameters().getFirst().getSelfTypedDeclaration());
+                if(model.getName().equals("Invertible")) {
+                    var method=(Tree.MethodDeclaration)numeric.metadataOwners().getLast();
+                    var sum=assertInstanceOf(Tree.SumOp.class,method.getSpecifierExpression().getExpression().getTerm());
+                    assertEquals(43,sum.getToken().getLine()); assertInstanceOf(Tree.This.class,sum.getLeftTerm());
+                    var negative=assertInstanceOf(Tree.NegativeOp.class,sum.getRightTerm());
+                    assertSame(method.getParameterLists().getFirst().getParameters().getFirst().getParameterModel().getModel(),((Tree.BaseMemberExpression)negative.getTerm()).getDeclaration());
+                }
+            }
             assertNull(detached.executableComparableUnit());
             assertNull(detached.executableFinishedUnit()); assertNull(detached.executableComparisonUnit());
         }
     }
     @Test void wholeUnitPinsRejectMissingChangedOrSwappedParserBytes() {
         var loader = getClass().getClassLoader();
-        for (var source : List.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE, VerifiedComparableUnit.SOURCE))
+        for (var source : java.util.stream.Stream.concat(java.util.stream.Stream.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE, VerifiedComparableUnit.SOURCE),VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)).toList())
         for (String mode : List.of("missing", "changed", "swapped")) {
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (!name.equals(source)) return loader.getResourceAsStream(name);
@@ -180,10 +205,10 @@ class OriginalAndOrTest {
                 String replacement=mode.equals("swapped")?VerifiedLanguageFunction.DESCRIPTORS.get(descriptor.file().equals("and")?2:1).source():name;
                 byte[] raw;try(var in=loader.getResourceAsStream(replacement)){raw=in.readAllBytes();}
                 String text=new String(raw,StandardCharsets.UTF_8);
-                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity").replace("A single comparator", "a single comparator");
+                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity").replace("A single comparator", "a single comparator").replace("Add the given", "add the given").replace("Multiply the given", "multiply the given");
                 if(mode.equals("sibling"))text=descriptor.file().startsWith("by")?text.replace("=> x.key <=> y.key", "=> y.key <=> y.key").replace("=> y.key <=> x.key", "=> x.key <=> x.key"):descriptor.file().equals("functions")?text.replace("noop", "noOp"):text+" ";
                 if(mode.equals("item"))text=descriptor.file().startsWith("by")?text.replace("=> x.item <=> y.item", "=> y.item <=> y.item").replace("=> y.item <=> x.item", "=> x.item <=> x.item"):text+" ";
-                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):text.replace("||","&&");
+                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):descriptor.file().equals("plus")?text.replace("x+y","y+x"):descriptor.file().equals("times")?text.replace("x*y","y*x"):text.replace("||","&&");
                 if(!mode.equals("swapped")) assertFalse(Arrays.equals(raw,text.getBytes(StandardCharsets.UTF_8)),descriptor.file()+" "+mode+" mutation must change bytes");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.file()+" "+mode);

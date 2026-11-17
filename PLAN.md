@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M27 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M28 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -60,6 +60,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M25: original increasing/decreasing and smallest/largest | Closed after independent review round 2 within [spec 025](specs/025-natural-order-functions.md) | [Review](docs/history/milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-25-natural-order-functions.md#2026-11-17-milestone-closure) |
 | M26: projected comparators, identity and closed generic function values | Closed after independent review round 2 — [026](specs/026-projected-comparators.md) | [Review](docs/history/milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-26-projected-comparators.md#2026-11-17-milestone-closure) |
 | M27: original comparing and bounded listed callback traversal | Closed after independent review round 1 — [027](specs/027-comparing.md) | [Review](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure) |
+| M28: complete original Numeric hierarchy on source classes | Closed after independent review round 2 — [028](specs/028-numeric-hierarchy.md) | [Numeric investigation](docs/history/milestone-28-source-addition.md#2026-11-17-expanded-numeric-investigation) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -68,15 +69,18 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-M27 is closed after [independent round-1 approval](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1)
-and explicit user **close and commit** authorization on 2026-11-17. The
-[closure record](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure)
-links the verified candidate and matching clean 340-test result in
-560.7036033 seconds, exit 0. No review findings remain.
+M28 is closed after [independent round-2 approval](docs/history/milestone-28-source-addition.md#2026-11-17-independent-review-round-2)
+and the user's explicit **close and commit** authorization on 2026-11-17.
+The [closure record](docs/history/milestone-28-source-addition.md#2026-11-17-milestone-closure)
+links the matching 779-path approved candidate and 631 frozen implementation
+inputs to the accepted clean result: 345 fresh tests in 594.3109416 seconds,
+exit 0, all 26 tasks executed. No review findings remain. The prior over-budget
+attempt and bounded diagnosis remain recorded; accepted timing margin is
+5.6890584 seconds.
 
-No subsequent milestone is approved. Investigate and propose the next bounded
-step before implementing new language or library scope; the open decisions
-below retain the broader sequence/Iterable, native key and library boundaries.
+No M29 scope is approved. Investigate and propose the next bounded milestone.
+Native numeric witnesses and downstream Number/Integral/Exponentiable remain
+separate decisions; do not infer their approval from M28 closure.
 
 ## Backend maintenance
 
@@ -90,7 +94,25 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M27
+## Latest completed milestone: M28
+
+M28 is closed within [spec 028](specs/028-numeric-hierarchy.md). Four complete
+unchanged original Numeric hierarchy units and original plus/times clients
+execute on exact nongeneric source self witnesses. All six operators, inherited
+minus versus actual override, ancestor calls/getters, exact bound references and
+ordinary renamed bounded hierarchies preserve checked dispatch and evaluation.
+The round-1 extra self-parameter case-bound finding is independently verified
+fixed; round 2 approved with no remaining findings.
+
+Closure verified all 779 post-verdict paths and 631 frozen input hashes.
+The matching clean offline completion passed 345 fresh tests in 594.3109416
+seconds, exit 0, all 26 tasks executed. All 200 original resource streams remain
+unchanged, with zero source/API/native/dependency adaptations. Cumulative
+execution is 23 original bodies in 16 complete unchanged files and three intact
+selected-owner files. See [review](docs/history/milestone-28-source-addition.md#2026-11-17-independent-review-round-2)
+and [closure](docs/history/milestone-28-source-addition.md#2026-11-17-milestone-closure).
+
+## Previous completed milestone: M27
 
 M27 is closed within [spec 027](specs/027-comparing.md). The complete unchanged
 original `comparing` executes through ordinary bounded listed-callback factories,

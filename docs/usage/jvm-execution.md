@@ -373,3 +373,31 @@ work, including nested range/while loops. Pack aliasing, member access, escape,
 nested-lambda capture, arbitrary Iterable input, spreads and named arguments
 remain unsupported. No runtime collection or Ceylon installation is required.
 `!=` also works for genuine non-null original Comparison values and cases.
+
+## Source-defined Numeric operations
+
+Concrete nongeneric source classes can implement the unchanged original
+`Numeric<Self>`, its `Invertible<Self>`/`Multiplicable<Self>` parents, or
+`Summable<Self>` independently. Implement plus, negated, times and divided for
+Numeric; the inherited original minus executes `this + -other`. An actual minus
+override dispatches through both method and subtraction syntax. Exact ancestor
+views retain the concrete self result, so ordinary calls/getters, closed bound
+methods and operators can return it for further member access.
+
+`+`, `-`, `*`, `/`, unary `-` and unary `+` bind to the checked original protocols.
+Unary positive evaluates once and returns the same self value. Binary operations
+evaluate left then right once; exceptions skip subsequent work. The receiver's
+minus slot runs for subtraction, and its inherited body invokes the right
+operand's negated getter before the left receiver's plus.
+
+Original `plus<Self>(x,y)` requires Summable; original `times<Self>(x,y)` requires
+Numeric. Direct calls may infer Self; function values require explicit fully
+closed type arguments, for example `value multiply=times<Whole>;`. Ordinary
+same-shaped constrained functions and renamed bounded self hierarchies also
+execute. See the complete [example and contract](../../specs/028-numeric-hierarchy.md).
+
+Native String/Integer/Float generic witnesses, projected protocol views,
+parameterized concrete witnesses, open function references, overlapping ancestor
+diamonds and downstream Number/Integral/Exponentiable protocols remain outside
+this execution subset. Existing primitive Integer arithmetic and String
+concatenation continue through their scalar lowering.

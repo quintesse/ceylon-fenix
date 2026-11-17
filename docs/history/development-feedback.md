@@ -2000,3 +2000,134 @@ no suite rerun was needed. The [closure record](milestone-27-comparing.md#2026-1
 links the exact reviewed/post-verdict/frozen identities and preserved evidence.
 `build/m27-validation/review-1/closure-verification.json` records independent
 pre-closure enumeration/hashing and staged implementation verification.
+
+## 2026-11-17 M28 complete Numeric hierarchy
+
+User-approved scope: four complete original Numeric/Invertible/Multiplicable/
+Summable units, original inherited minus, all six operators on concrete source
+witnesses, and original plus/times clients. No native/library API adaptations.
+Implementation is ready for independent review; no closure or commit is claimed.
+
+Frozen code/build/tests/fixtures, normal ESPERANZA Windows 10.0.26200.0 host,
+PowerShell, Temurin 25.0.4.1+1-LTS at
+`C:\Users\tako\.jbang\currentjdk`, Gradle wrapper 9.2.1, offline provisioned
+build dependencies. Timed wrapper invocation through exit:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+**518.994299 seconds, exit 0; 26 actionable tasks executed.** Fresh tests:
+CLI 39 + JVM 199 + typechecker 107 = **345**, zero failures/errors/skips. Model has
+no test sources. Clean parser/tree regeneration, compilation, real CLI processes,
+class-directory execution and executable-JAR runs all participated. The complete
+required suite is 81.005701 seconds under 600; no extra predecessor gates, filters,
+exclusions, disabled tests or larger deadlines. Five added Numeric JVM test IDs,
+zero removed IDs; existing checker/CLI ownership, pin, status and packaging
+coverage was extended. See the [M28 coverage/evidence record](milestone-28-source-addition.md#2026-11-17-completion-and-review-candidate).
+
+The five new behavior tests cover the exact original spec trace; named and
+operator ancestor dispatch, inherited default and override identity, exact
+bound-method receiver capture, unary-positive identity, ordinary renamed
+hierarchy in both orders, closed/inferred/reference clients and scalar controls;
+six actual owner/parent closures; independently attributed unused native/open/
+projected/parameterized/shape failures and frontend operand/formal/self/bound
+errors; five abrupt runtime cases with original Invertible43/plus17/times17
+stack mappings and colliding original/user source paths. The existing isolated
+CLI case adds the contiguous 21-line trace to both classes and JAR runs and
+verifies empty stderr, java.base-only dependencies and publication preservation.
+
+Affected-family checkpoint passed 25 JVM + 3 typechecker tests in 1m24s; the final
+typed ancestor-bound-reference fixture plus real CLI case passed in 21s. During
+edits only focused cases/families ran. After freeze exactly one timed unfiltered
+clean completion ran, with matching before/after 631-input manifests SHA-256
+`4de0a173acc8c65d83c196bd855a8168466caba52210c6128d4697b660509cab`.
+
+All 200 original resource streams match baseline and fresh JAR; original Ceylon,
+native and public-library API adaptations are separately zero. Actual original
+body execution reaches 23 bodies in 16 complete unchanged files plus three intact
+selected-owner files. A copied launcher/JAR distribution with no legacy sibling
+also compiled and ran the full fixture as classes and JAR with exact stdout,
+empty stderr and only java.base. Build/compiler inputs do not read sibling files.
+
+Raw completion log/metadata, copied full module XML/counts/IDs/delta, focused XML,
+resource preservation, isolated distribution results, before/after freeze and
+all-path candidate inventory are in `build/m28-validation/`; standard reports
+remain each module's `build/test-results/test/` and `build/reports/tests/test/`.
+The [review handoff](../../specs/028-numeric-hierarchy-review-handoff.md) identifies
+this candidate. Reproduce with `build/m28-manifest.py`, `build/m28-report.py`,
+`build/m28-resources.py` and `build/m28-standalone.py`.
+
+## 2026-11-17 M28 round-1 correction and revalidation
+
+The sole round-1 P2 is corrected: the bounded invariant self-protocol classifier
+rejects an additional enumerated case constraint on its TypeParameter, while
+retaining the interface's required `of T`. An independently attributable unused
+Restricted/C/D negative extends the existing arithmetic pre-emission/publication
+family. Ordinary renamed hierarchy in both input orders and complete original
+Numeric success passed alongside the rejection family (three focused tests,
+15 seconds). Only ScalarLowering.java and GenericReferenceCompilerTest.java
+changed among frozen inputs; no build/fixture/library/native/API changes.
+
+Same normal host/environment and required command as the M28 result above:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+First corrected attempt: 345 fresh tests passed, all 26 tasks executed, exit 0,
+**609.3614005 seconds**; over budget by 9.3614005 seconds, therefore not accepted
+completion. Preserved all evidence in `build/m28-validation/round2/`. Before
+retrying, compared actual class XML: CLI sum +8.912 seconds; JVM sum +156.798
+(two workers); checker sum -0.014 relative to the prior 518.994299-second result.
+Unrelated JVM families also slowed. A bounded host snapshot found ample free
+memory/no disk queue, without proving a historical cause. A subsequent unchanged
+InterfaceImplementation control passed eight tests in 40.397 class seconds
+(42.5467369 wrapper), versus 50.365 in the slow full run and 34.068 previously.
+It had one active worker and does not establish full-phase causality. The
+coordinator authorized one monitored identical retry on this improvement; no
+process/configuration, input, deadline or coverage changed. Full comparisons,
+host snapshot, control XML/log and caveats are in the
+[M28 diagnosis record](milestone-28-source-addition.md#2026-11-17-round-1-fix-and-round-2-validation).
+
+The identical retry passed: **594.3109416 seconds, exit 0, 26 tasks executed**.
+**345 fresh tests**: CLI 39, JVM 199, checker 107; zero failures/errors/skips,
+with real CLI and packaged-program runs and clean regeneration. This satisfies
+the unchanged 600-second limit with **5.6890584 seconds** headroom. No test IDs
+added or removed; one additional negative case in the existing behavior family.
+The small timing margin is recorded, not hidden by a coverage change.
+
+Retry before/after 631-input inventories match SHA-256
+`b451e6126be8a3631656846027dfba5a5e3e217879c4cce3298496f62143c714`.
+Fresh all-200-resource preservation matched baseline and JAR, zero adaptations.
+The same corrected inputs also have exact real source-launcher failure evidence
+(exit 1, empty stdout, line 1:1 unsupported, no destination) and successful
+copied-distribution class/JAR isolation with exact output/empty stderr/java.base;
+those results in round2 are reused without further probes.
+
+Accepted current completion evidence, copied full XML/counts/IDs/delta, resource
+hashes, lightweight monitor, freeze inventories and final all-path manifest are
+in `build/m28-validation/round2/retry1/`; first corrected attempt/diagnosis and
+prior round-1 evidence remain intact. Standard reports are each module's
+`build/test-results/test/` and `build/reports/tests/test/`. The
+[round-2 handoff](../../specs/028-numeric-hierarchy-review-handoff.md) identifies
+the candidate awaiting independent verification; no approval/closure/commit.
+
+## 2026-11-17 M28 closure verification
+
+Following independent round-2 APPROVED with no outstanding findings, the user
+explicitly authorized **close and commit**. Before closure documentation changed,
+all 779 post-verdict paths/hashes, nine additions and zero deletions matched
+approved manifest SHA-256
+`107fd80d781e915cc25c449932eb0c526c674ee47482c366902ed65974463249`.
+All 631 frozen implementation inputs matched
+`b451e6126be8a3631656846027dfba5a5e3e217879c4cce3298496f62143c714`.
+The initial index was empty and HEAD remained closed M27. No code/build/test/
+fixture/resource input changed; no additional suite run was necessary.
+
+The accepted clean result is unchanged: 345 fresh tests, zero failures/errors/
+skips, 594.3109416 seconds, exit 0, all 26 tasks executed. Prior over-budget
+attempt and host diagnosis remain preserved. The
+[closure record](milestone-28-source-addition.md#2026-11-17-milestone-closure)
+links the independent verdict and verified candidate; detailed pre-closure and
+staged checks are in `build/m28-validation/round2/review2/closure-verification.json`.

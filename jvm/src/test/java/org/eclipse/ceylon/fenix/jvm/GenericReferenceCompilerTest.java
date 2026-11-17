@@ -605,4 +605,160 @@ class GenericReferenceCompilerTest {
             }
         }
     }
+    private String numericResource(String name) throws Exception {
+        try(var in=getClass().getResourceAsStream("/programs/numeric/"+name)) {
+            return new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n");
+        }
+    }
+    @Test void completeOriginalNumericBodiesAndExactReferencesExecute() throws Exception {
+        String source=numericResource("success.ceylon");
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("numeric.ceylon","",source)),
+            new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("numeric")),app->{
+                for(String name:List.of("plus","times")) assertEquals(1,app.functions().stream()
+                    .filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
+                assertEquals(1,app.objects().stream().flatMap(o->o.members().stream())
+                    .filter(f->f.location().source().endsWith("/Invertible.ceylon") && f.bodyKind()==ScalarIr.BodyKind.OVERRIDABLE).count());
+                return new JavaEmitter().emit(app);
+            },stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output()); assertEquals(numericResource("expected.txt"),run.output());
+        var map=Files.readString(temp.resolve("numeric/source-map.tsv"));
+        for(String name:List.of("plus","times")) assertTrue(map.contains("/"+name+".ceylon\t17\t"),map);
+        assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
+    }
+    @Test void renamedSelfHierarchyIsIndependentOfSourceOrder() throws Exception {
+        String protocols="""
+            shared interface Join<T> of T given T satisfies Join<T> {shared formal T combine(T other);}
+            shared interface Opp<T> of T satisfies Join<T> given T satisfies Opp<T> {
+                shared formal T inverse; shared default T difference(T other)=>this.combine(other.inverse);
+            }
+            shared interface Product<T> of T given T satisfies Product<T> {shared formal T product(T other);}
+            shared interface Operations<T> of T satisfies Opp<T>&Product<T> given T satisfies Operations<T> {shared formal T quotient(T other);}
+            """;
+        String client="""
+            import api { Operations }
+            class Item() satisfies Operations<Item> {
+                shared actual Item combine(Item other)=>other; shared actual Item inverse=>this;
+                shared actual Item product(Item other)=>other; shared actual Item quotient(Item other)=>other;
+            }
+            shared void run(){value y=Item();value original=Item();Operations<Item> x=original;print(x.difference(y)===y);print(x.inverse===original);}
+            """;
+        var api=new SourceUnit("api.ceylon","api",protocols);var app=new SourceUnit("app.ceylon","app",client);
+        for(var inputs:List.of(List.of(api,app),List.of(app,api))) {
+            var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("renamed"+objects.helper.sequence++)),ir->{
+                assertTrue(ir.functions().stream().noneMatch(f->f.location().source().contains("/bootstrap/")));
+                assertTrue(ir.objects().stream().noneMatch(o->o.location().source().contains("/bootstrap/")));
+                return new JavaEmitter().emit(ir);
+            },stage->{});
+            assertTrue(result.successful(),result.diagnostics().toString());
+            var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+            assertEquals(0,run.exit(),run.output());assertEquals("true\ntrue\n",run.output());
+        }
+    }
+    @Test void numericOwnersSelectOnlyActualParentClosure() throws Exception {
+        for(var selection:Map.of(
+                "Summable",Set.of("Summable"),"Invertible",Set.of("Invertible","Summable"),
+                "Multiplicable",Set.of("Multiplicable"),"Numeric",Set.of("Numeric","Invertible","Summable","Multiplicable"),
+                "plus",Set.of("Summable"),"times",Set.of("Numeric","Invertible","Summable","Multiplicable")).entrySet()) {
+            String name=selection.getKey();
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("unused.ceylon","","import ceylon.language { "+(Character.isUpperCase(name.charAt(0))?"Selected":"selected")+"="+name+" } shared void run(){}")),
+                new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("select"+name)),app->{
+                    var sources=app.objects().stream().map(o->o.location().source()).filter(n->n.contains("/bootstrap/"))
+                        .map(n->n.substring(n.lastIndexOf('/')+1).replace(".ceylon","")).collect(java.util.stream.Collectors.toSet());
+                    assertEquals(selection.getValue(),sources);
+                    assertEquals(name.equals("plus")||name.equals("times")?1:0,app.functions().stream().filter(f->f.location().source().contains("/bootstrap/")).count());
+                    return new JavaEmitter().emit(app);
+                },stage->{});
+            assertTrue(result.successful(),result.diagnostics().toString());
+        }
+    }
+    @Test void arithmeticRejectionsRemainLocatedAndPrecedeEmission() throws Exception {
+        var unsupported=new ArrayList<SourceUnit>();int index=0;
+        for(String source:List.of(
+                "void bad(){times<Integer>(6,7);}","void bad(){plus<String>(\"a\",\"b\");}",
+                "void bad<T>() given T satisfies Summable<T> {value f=plus<T>;}",
+                "class Box<T>() satisfies Summable<Box<T>> {shared actual Box<T> plus(Box<T> x)=>x;}",
+                "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;} Summable<out X> bad(X x)=>x;",
+                "interface Root<T> of T given T satisfies Root<T>{shared formal T op(T x);} interface Child<T> of T satisfies Root<T> given T satisfies Child<T>{shared formal T more(T x);}",
+                "void bad(){value f=plus;}",
+                "interface Restricted<T> of T given T of C|D satisfies Restricted<T>{shared formal T mix(T x);} "
+                    +"class C() satisfies Restricted<C>{shared actual C mix(C other)=>other;} "
+                    +"class D() satisfies Restricted<D>{shared actual D mix(D other)=>other;} "
+                    +"void bad(){C c=C();print(c.mix(c)===c);}")) {
+            String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,source));
+        }
+        unsupported.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
+        Path out=temp.resolve("numeric-rejections");
+        var result=CeylonJvmCompiler.compile(unsupported,new JvmCompileOptions(new EntryPoint("app","run"),out),
+            app->{throw new AssertionError("Unsupported arithmetic reached emission");},stage->{throw new AssertionError("Unsupported arithmetic published");});
+        assertFalse(result.successful());assertFalse(Files.exists(out));
+        for(int i=0;i<index;i++) {String name="bad"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
+        var semantic=new ArrayList<SourceUnit>();index=0;
+        for(String source:List.of(
+                "class X() satisfies Numeric<X>{shared actual X plus(X x)=>x;shared actual X negated=>this;shared actual X times(X x)=>x;}",
+                "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;}class Y(){}void bad(){X()+Y();}",
+                "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;}class Foreign() satisfies Summable<X>{shared actual X plus(X x)=>x;}",
+                "class Fake(){shared Fake plus(Fake x)=>x;}void bad(){Fake()+Fake();}",
+                "class X() satisfies Multiplicable<X>{shared actual X times(X x)=>x;}void bad(){times(X(),X());}")) {
+            String pkg="semantic"+index++;semantic.add(new SourceUnit(pkg+".ceylon",pkg,source));
+        }
+        semantic.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
+        result=CeylonJvmCompiler.compile(semantic,new JvmCompileOptions(new EntryPoint("app","run"),out),
+            app->{throw new AssertionError("Invalid arithmetic reached emission");},stage->{throw new AssertionError("Invalid arithmetic published");});
+        assertFalse(result.successful());assertFalse(Files.exists(out));
+        for(int i=0;i<index;i++){String name="semantic"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.SEMANTIC&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
+    }
+
+    @Test void numericAbruptCompletionPreservesOriginalAndCollidingUserOrigins() throws Exception {
+        String pinned=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit.RESOURCES.get(1).source();
+        var inputs=new ArrayList<SourceUnit>();
+        for(String mode:List.of("left","right","getter","plus","times")) {
+            String source="""
+                class Item(shared Integer zero) satisfies Numeric<Item> {
+                    shared actual Item plus(Item other){print("plus");value failure=1/zero;return other;}
+                    shared actual Item negated {print("neg");value failure=1/%s;return this;}
+                    shared actual Item times(Item other){print("times");value failure=1/zero;return other;}
+                    shared actual Item divided(Item other)=>other;
+                }
+                Item argument(String label,Boolean fail){print(label);if(fail){value zero=0;value failure=1/zero;}return Item(%s);}
+                shared void run(){value ignored=%s}
+                """.formatted(mode.equals("getter")?"zero":"1",mode.equals("getter")||mode.equals("plus")||mode.equals("times")?"0":"1",
+                    mode.equals("plus")?"plus(argument(\"left\",false),argument(\"right\",false));":mode.equals("times")?"times(argument(\"left\",false),argument(\"right\",false));":
+                    "argument(\"left\","+mode.equals("left")+")-argument(\"right\","+mode.equals("right")+");");
+            // A computed getter uses the admitted expression body plus an ordinary helper.
+            source=source.replace("shared actual Item negated {print(\"neg\");value failure=1/"+(mode.equals("getter")?"zero":"1")+";return this;}",
+                "shared actual Item negated=>negate(this,"+(mode.equals("getter")?"zero":"1")+");")
+                +"Item negate(Item item,Integer zero){print(\"neg\");value failure=1/zero;return item;}";
+            inputs.add(new SourceUnit(mode.equals("left")?pinned:mode+".ceylon",mode,source));
+        }
+        var entries=new HashMap<String,String>();Path out=temp.resolve("numeric-abrupt");
+        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),out),app->{
+            for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        String map=Files.readString(out.resolve("source-map.tsv"));assertTrue(map.contains("user:"+pinned+"\t"),map);
+        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+            var program=loader.loadClass(result.mainClass());
+            for(String mode:List.of("left","right","getter","plus","times")) {
+                var method=program.getDeclaredMethod(entries.get(mode.equals("left")?"user:"+pinned:mode+".ceylon"));method.setAccessible(true);
+                var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
+                java.lang.reflect.InvocationTargetException failure;
+                try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
+                    System.setOut(capture); failure=assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null));
+                } finally {System.setOut(saved);}
+                assertInstanceOf(ArithmeticException.class,failure.getCause());
+                String expected=mode.equals("left")?"left\n":mode.equals("right")?"left\nright\n":mode.equals("times")?"left\nright\ntimes\n":mode.equals("plus")?"left\nright\nplus\n":"left\nright\nneg\n";
+                assertEquals(expected,bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
+                if(!mode.equals("left")&&!mode.equals("right")) {
+                    String original=mode.equals("getter")?"/Invertible.ceylon":"/"+mode+".ceylon";
+                    int originalLine=mode.equals("getter")?43:17;
+                    var lines=map.lines().map(l->l.split("\t")).filter(l->l[1].endsWith(original)&&!l[1].startsWith("user:")&&l[2].equals(""+originalLine)).map(l->Integer.parseInt(l[0])).toList();
+                    assertFalse(lines.isEmpty());assertTrue(Arrays.stream(failure.getCause().getStackTrace()).anyMatch(f->f.getFileName().equals("Program.java")&&lines.contains(f.getLineNumber())),failure.getCause()+map);
+                }
+            }
+        }
+    }
+
 }

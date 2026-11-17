@@ -23,7 +23,9 @@ public final class VerifiedLanguageFunction {
             new Resource("smallest",1249,"5a0472a43ae14a5e1b57bf20b9bbf1fb9a6746ef089a2a5dfd26afa73ea4d9cf"),
             new Resource("largest",1244,"9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde"),
             new Resource("functions",740,"539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c"),
-            new Resource("comparing",1582,"5c6b305b836c5ba9940b75b6b759dd901f57e613508397a104c5d382c43b052b"));
+            new Resource("comparing",1582,"5c6b305b836c5ba9940b75b6b759dd901f57e613508397a104c5d382c43b052b"),
+            new Resource("plus",712,"482d6b935482e5b4214ba1752a3db3fe91af53514e4b99f8ae4bfbd907073dc8"),
+            new Resource("times",720,"afdf9f97e1b69758be8b6cfbf6ed4987bda1777ff3cfa8d882fe1c34458a954f"));
     public record Descriptor(String name, Resource resource) {
         public String source() { return resource.source(); }
     }
@@ -33,7 +35,8 @@ public final class VerifiedLanguageFunction {
             new Descriptor("increasing",RESOURCES.get(4)), new Descriptor("decreasing",RESOURCES.get(5)),
             new Descriptor("smallest",RESOURCES.get(6)), new Descriptor("largest",RESOURCES.get(7)),
             new Descriptor("byIncreasing",RESOURCES.get(4)), new Descriptor("byDecreasing",RESOURCES.get(5)),
-            new Descriptor("identity",RESOURCES.get(8)), new Descriptor("comparing",RESOURCES.get(9)));
+            new Descriptor("identity",RESOURCES.get(8)), new Descriptor("comparing",RESOURCES.get(9)),
+            new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
@@ -55,6 +58,22 @@ public final class VerifiedLanguageFunction {
         if (declarations.size() != (partial ? 4 : descriptor.name().equals("identity") ? 2 : 1) || matches.size() != 1
                 || !(matches.getFirst() instanceof Tree.MethodDeclaration method) || !method.getDeclarationModel().isShared())
             throw new IllegalStateException("Unexpected pinned " + descriptor.name() + " declaration");
+        if (arithmeticName(descriptor.name())) {
+            var f=method.getDeclarationModel(); var pkg=module.getPackage("ceylon.language");
+            if(f.getTypeParameters().size()!=1 || f.getParameterLists().size()!=1) throw new IllegalStateException("Unexpected arithmetic signature");
+            var t=f.getTypeParameters().getFirst(); var ps=f.getFirstParameterList().getParameters();
+            if(t.isCovariant() || t.isContravariant() || t.isDefaulted() || t.isTypeConstructor()
+                || t.getSatisfiedTypes().size()!=1 || f.getType().getDeclaration()!=t || ps.size()!=2
+                || ps.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced() || p.getType().getDeclaration()!=t)) throw new IllegalStateException("Unexpected arithmetic parameters");
+            var bound=t.getSatisfiedTypes().getFirst();
+            if(bound.getDeclaration()!=pkg.getDirectMember(descriptor.name().equals("plus")?"Summable":"Numeric",null,false)
+                || bound.getTypeArgumentList().size()!=1 || bound.getTypeArgumentList().getFirst().getDeclaration()!=t
+                || !bound.getVarianceOverrides().isEmpty()) throw new IllegalStateException("Unexpected arithmetic bound");
+            var expression=method.getSpecifierExpression().getExpression().getTerm();
+            if(descriptor.name().equals("plus") ? !(expression instanceof Tree.SumOp) : !(expression instanceof Tree.ProductOp)) throw new IllegalStateException("Unexpected arithmetic body");
+            var op=(Tree.BinaryOperatorExpression)expression;
+            operand(op.getLeftTerm(),ps.get(0).getModel()); operand(op.getRightTerm(),ps.get(1).getModel());
+        }
         if (naturalOrderName(descriptor.name())) verifyNaturalOrder(method, module);
         if (projectedName(descriptor.name())) verifyProjected(method, module);
         if (descriptor.name().equals("identity")) {
@@ -81,6 +100,7 @@ public final class VerifiedLanguageFunction {
         }
         return new VerifiedLanguageFunction(unit, method);
     }
+    public static boolean arithmeticName(String name) { return name.equals("plus") || name.equals("times"); }
     public static boolean naturalOrderName(String name) {
         return List.of("increasing", "decreasing", "smallest", "largest").contains(name);
     }
