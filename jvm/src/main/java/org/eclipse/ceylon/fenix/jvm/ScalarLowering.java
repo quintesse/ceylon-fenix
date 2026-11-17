@@ -30,7 +30,7 @@ final class ScalarLowering {
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "LetExpression", "LetClause", "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
-        "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
+        "Throw", "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
@@ -87,13 +87,25 @@ final class ScalarLowering {
     }
 
     private VerifiedNativeNumbers nativeNumbers;
+    private VerifiedNumericUnit binaryUnit;
+    private ClassOrInterface originalBinary;
+    private Expr binaryDefault(Node site) {
+        var declaration=(Tree.MethodDeclaration)binaryUnit.metadataOwners().stream().filter(d->d.getDeclarationModel()==originalBinary.getDirectMember("set",null,false)).findFirst().orElseThrow();
+        var bit=(Tree.AttributeDeclaration)((Tree.ValueParameterDeclaration)declaration.getParameterLists().getFirst().getParameters().getLast()).getTypedDeclaration();
+        var expression=bit.getSpecifierOrInitializerExpression().getExpression();
+        var saved=current;var savedUnit=unit;current=binaryUnit.unit();unit=current.compilationUnit().getUnit();libraryUnits.add(current);
+        try {
+            var value=expr(expression);var name="$s"+nextSnapshot++;
+            return region(List.of(stmt("local",name,Kind.BOOLEAN,value,List.of(),List.of(),expression)),new LocalRead(Kind.BOOLEAN,name,loc(expression)),expression);
+        } finally {current=saved;unit=savedUnit;}
+    }
     private Expr primitiveReceiver;
     private final Map<Kind,Set<ClassOrInterface>> nativeViews=new LinkedHashMap<>();
     private final Set<String> nativePredicates=new LinkedHashSet<>();
-    private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT; }
-    private boolean nativeType(Type t) { return nativeNumbers!=null && (t.resolveAliases().getDeclaration()==nativeNumbers.integer() || t.resolveAliases().getDeclaration()==nativeNumbers.floating()); }
-    private Kind nativeKind(Type t) { return t.resolveAliases().getDeclaration()==nativeNumbers.integer()?Kind.INTEGER:Kind.FLOAT; }
-    private boolean nativeProtocol(Declaration d) { return arithmeticOwners.get(d.getName())==d && Set.of("Summable","Invertible","Multiplicable","Numeric").contains(d.getName()); }
+    private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
+    private boolean nativeType(Type t) { return nativeNumbers!=null && (t.resolveAliases().getDeclaration()==nativeNumbers.integer() || t.resolveAliases().getDeclaration()==nativeNumbers.floating() || t.resolveAliases().getDeclaration()==nativeNumbers.bytes()); }
+    private Kind nativeKind(Type t) { return t.resolveAliases().getDeclaration()==nativeNumbers.integer()?Kind.INTEGER:t.resolveAliases().getDeclaration()==nativeNumbers.bytes()?Kind.BYTE:Kind.FLOAT; }
+    private boolean nativeProtocol(Declaration d) { return arithmeticOwners.get(d.getName())==d || d==originalComparable; }
     private void nativeView(Kind kind, ClassOrInterface protocol) {
         nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>())).add(protocol);
     }
@@ -262,6 +274,7 @@ final class ScalarLowering {
     // '$' is a Java identifier character, but cannot start an admitted dependency package segment.
     private String bind(Declaration d) { return bindings.computeIfAbsent(required(d), key -> "$b" + nextBinding++); }
     private Location loc(Node n) {
+        if(n==null) return null;
         var t = n.getToken();
         String source = current.sourceName();
         boolean pinned = source.equals(VerifiedComparableUnit.SOURCE) || source.equals(VerifiedComparisonUnit.SOURCE) || source.equals(VerifiedFinishedUnit.SOURCE)
@@ -288,6 +301,7 @@ final class ScalarLowering {
             return references.get(d);
         }
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
+        if (language(d,"Byte")) return Kind.BYTE;
         if (nativeNumbers!=null && d==nativeNumbers.floating()) return Kind.FLOAT;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
         if (t.isExactly(unit.getOptionalType(unit.getStringType()))
@@ -343,22 +357,36 @@ final class ScalarLowering {
                 : t.isExactly(unit.getFalseValueDeclaration().getType()) ? BooleanDomain.FALSE : BooleanDomain.GENERAL;
         return new Logical(k, arguments, projections, booleanDomain);
     }
+    private boolean binaryCallableSite(Node n) {
+        if(n instanceof Tree.AttributeDeclaration attribute && attribute.getSpecifierOrInitializerExpression()!=null)
+            return binaryCallableSite(ungroup(attribute.getSpecifierOrInitializerExpression().getExpression()));
+        if(n instanceof Tree.StaticMemberOrTypeExpression member) {
+            var declaration=member.getDeclaration();
+            return binarySet(declaration) || bindingKinds.get(declaration) instanceof Callable c && c.defaultBit();
+        }
+        return false;
+    }
     private Callable callable(Type t, Node n) {
         var tuple = required(unit.getCallableTuple(t));
         var types = unit.getCallableArgumentTypes(t);
-        if (unit.isCallableVariadic(t) || unit.getCallableRequiredParamCount(t) != types.size()
+        boolean defaultBit=unit.getCallableRequiredParamCount(t)==1 && types.size()==2 && binaryCallableSite(n);
+        if (unit.isCallableVariadic(t) || !defaultBit && unit.getCallableRequiredParamCount(t) != types.size()
                 || unit.getTupleMaximumLength(tuple) != types.size())
             reject(n, "Callables require one finite required positional signature");
         var parameters = types.stream().map(a -> closed(a, n)).toList();
         var result = closed(unit.getCallableReturnType(t), n);
+        if(defaultBit) {
+            for(var signature:signatures) if(signature.defaultBit() && signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
+            var signature=new Callable("$sig"+signatures.size(),result,parameters,true);signatures.add(signature);return signature;
+        }
         return signature(result, parameters, n);
     }
     private Callable signature(Logical result, List<Logical> parameters, Node n) {
         // A private interface instance method has at most 254 JVM argument slots.
-        if (parameters.stream().mapToInt(a -> numeric(a.carrier()) ? 2 : 1).sum() > 254)
+        if (parameters.stream().mapToInt(a -> numeric(a.carrier()) && a.carrier()!=Kind.BYTE ? 2 : 1).sum() > 254)
             reject(n, "Callable signature exceeds JVM parameter-slot limit");
         for (var signature : signatures)
-            if (signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
+            if (!signature.defaultBit() && signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
         var signature = new Callable("$sig" + signatures.size(), result, parameters);
         signatures.add(signature); return signature;
     }
@@ -418,7 +446,7 @@ final class ScalarLowering {
                 fields.add(new Parameter(references.get(owner), "$owner"));
                 values.add(new ThisExpr(references.get(owner), loc(n)));
             }
-            if (fields.stream().mapToInt(p -> numeric(p.type()) ? 2 : 1).sum() > 254)
+            if (fields.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > 254)
                 reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
             closures.add(new Closure(name, signature, fields,
                     new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n)));
@@ -432,7 +460,7 @@ final class ScalarLowering {
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
         for (var p : f.getFirstParameterList().getParameters())
-            if (p.isDefaulted() || p.isSequenced()) reject(n, "Function references require required parameters");
+            if (p.isDefaulted() && !binarySet(f) || p.isSequenced()) reject(n, "Function references require required parameters");
         if (receiver != null && !f.isShared()) reject(n, "Bound references require shared methods");
         if (receiver != null) {
             var logical = closed(n instanceof Tree.QualifiedMemberExpression m ? m.getPrimary().getTypeModel()
@@ -502,6 +530,7 @@ final class ScalarLowering {
     }
     /** Bounded invariant self hierarchy: root, inverse-root, disjoint two-parent numeric. */
     private int numericRole(ClassOrInterface model, Set<ClassOrInterface> visiting) {
+        if (arithmeticOwners.containsValue(model)) return 5;
         if (numericRoles.containsKey(model)) return numericRoles.get(model);
         if (!visiting.add(model)) return 0;
         try {
@@ -577,12 +606,16 @@ final class ScalarLowering {
         }
         return bools==2 && selfs==2 && ints==3 && selfDefault==1 && intDefault==1 && compare==1;
     }
+    private int selfPosition(ClassOrInterface protocol) {
+        return protocol.getSelfType()==null?0:protocol.getTypeParameters().indexOf(protocol.getSelfType().getDeclaration());
+    }
+    private Type selfArgument(Type application) {
+        return application.getTypeArgumentList().get(selfPosition((ClassOrInterface)application.getDeclaration()));
+    }
     private boolean exactWitness(Type actual, ClassOrInterface protocol) {
-        if(nativeType(actual)) return nativeProtocol(protocol);
-        if(!directSelf(actual)) return false;
+        if(!nativeType(actual) && !directSelf(actual)) return false;
         var applied=actual.getSupertype(protocol);
-        return applied!=null && applied.getVarianceOverrides().isEmpty() && applied.getTypeArgumentList().size()==1
-                && applied.getTypeArgumentList().getFirst().isExactly(actual);
+        return applied!=null && applied.getVarianceOverrides().isEmpty() && selfArgument(applied).isExactly(actual);
     }
     private boolean numericFunction(org.eclipse.ceylon.model.typechecker.model.Function f) {
         if(!f.isToplevel() || f.getTypeParameters().size()!=1 || f.getParameterLists().size()!=1) return false;
@@ -600,7 +633,7 @@ final class ScalarLowering {
         if (!(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class c)
                 || !references.containsKey(c) || c.isAbstract() || c.isAnonymous() || !c.getTypeParameters().isEmpty()) return false;
         return c.getSatisfiedTypes().stream().anyMatch(s -> selfProtocols.contains(s.getDeclaration())
-                && s.getTypeArgumentList().size() == 1 && s.getTypeArgumentList().getFirst().isExactly(t));
+                && selfArgument(s).isExactly(t));
     }
     private void validateApplication(Type type, Node n) {
         var t = required(type).resolveAliases();
@@ -611,16 +644,17 @@ final class ScalarLowering {
         if (parameters.size() != arguments.size()) reject(n, "Generic source application requires all type arguments");
         if (selfProtocols.contains(declaration)) {
             if (!t.getVarianceOverrides().isEmpty()) reject(n, "Protocol projections are unsupported");
-            var argument = arguments.getFirst().resolveAliases();
-            if (argument.getDeclaration() == parameters.getFirst()
+            var protocol=(ClassOrInterface)declaration;
+            var argument = selfArgument(t).resolveAliases();
+            if (argument.getDeclaration() == parameters.get(selfPosition(protocol))
                     || argument.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p
                         && p.getContainer() instanceof ClassOrInterface c && numericProtocols.contains(c)
-                        && c.getType().getSupertype((ClassOrInterface)declaration).isExactly(t)) return;
-            if(nativeType(argument) && nativeProtocol(declaration)) { nativeView(nativeKind(argument),(ClassOrInterface)declaration); return; }
-            if (!directSelf(argument) || !exactWitness(argument, (ClassOrInterface)declaration))
-                reject(n, "Protocol applications require a concrete direct self-application");
+                        && c.getType().getSupertype(protocol)!=null && c.getType().getSupertype(protocol).isExactly(t)) return;
+            if (!exactWitness(argument,protocol) || !argument.getSupertype(protocol).isExactly(t))
+                reject(n, "Protocol applications require an exact concrete direct self-application");
+            if(nativeType(argument)) nativeView(nativeKind(argument),protocol);
         }
-        for (var argument : arguments) validateGenericArgument(argument, n);
+        for (var argument : arguments) if(!selfProtocols.contains(declaration) || !nativeType(argument)) validateGenericArgument(argument, n);
     }
     private void validateGenericArgument(Type type, Node n) {
         var t = required(type).resolveAliases();
@@ -652,7 +686,7 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
-        return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Integer", "Float", "infinity", "Boolean", "String", "true", "false",
+        return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -745,6 +779,7 @@ final class ScalarLowering {
         Set<Declaration> demand=Collections.newSetFromMap(new IdentityHashMap<>());
         var candidates=checked.executableNumericUnits();
         for(var u:List.copyOf(units)) u.compilationUnit().visit(new Visitor(){
+            @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.BaseType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
             @Override public void visit(Tree.ImportMemberOrType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
             @Override public void visit(Tree.StaticMemberOrTypeExpression n){demand.add(n.getDeclaration());super.visit(n);}
@@ -755,6 +790,8 @@ final class ScalarLowering {
             for(var candidate:candidates) if(candidate.metadataOwners().stream().anyMatch(d->demand.contains(d.getDeclarationModel()))) {
                 if(demand.add(candidate.declaration())) changed=true;
                 for(var parent:candidate.declaration().getSatisfiedTypes()) if(demand.add(parent.getDeclaration())) changed=true;
+                for(var parameter:candidate.declaration().getTypeParameters()) for(var bound:parameter.getSatisfiedTypes())
+                    if(demand.add(bound.getDeclaration())) changed=true;
             }
         } while(changed);
         for(var candidate:candidates) if(demand.contains(candidate.declaration())) {
@@ -767,6 +804,8 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
+        binaryUnit=checked.executableNumericUnits().stream().filter(u->u.declaration().getName().equals("Binary")).findFirst().orElseThrow();
+        originalBinary=binaryUnit.declaration();
         var units = new ArrayList<>(checked.units());
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
@@ -809,6 +848,7 @@ final class ScalarLowering {
         boolean[] selectedComparable = {selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> VerifiedLanguageFunction.naturalOrderName(m.getDeclarationModel().getName()) || VerifiedLanguageFunction.projectedName(m.getDeclarationModel().getName()))};
         if (comparable != null) {
             for (var u : List.copyOf(units)) u.compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.AnnotationList n) {}
                 @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
                     if (comparable.owns(n.getDeclaration())) selectedComparable[0] = true;
                     super.visit(n);
@@ -1029,7 +1069,7 @@ final class ScalarLowering {
         for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration && projected(model) && list==0)) reject(p, "Only required value parameters and admitted projection parameters are supported");
             var pm = required(p.getParameterModel());
-            if (pm.isDefaulted() || pm.isSequenced() && !(list==0 && comparing(model))) reject(p, "Defaulted and sequenced parameters are unsupported");
+            if (pm.isDefaulted() && !binarySet(model) || pm.isSequenced() && !(list==0 && comparing(model))) reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
             annotations(td, false);
             if(p instanceof Tree.FunctionalParameterDeclaration functional) {
@@ -1049,12 +1089,16 @@ final class ScalarLowering {
             bindingKinds.put(pm.getModel(), kind);
             if (owner != null && protocolMember(root(model)) && kind != Kind.ERASED) {
                 String erased = bind(pm.getModel()) + "$input";
+                if(numeric(kind) && ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()).getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
+                    nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 parameters.add(new Parameter(Kind.ERASED, erased));
                 recovery.add(stmt("local", bind(pm.getModel()), kind,
-                        new CastExpr(kind, new LocalRead(Kind.ERASED, erased, loc(p)), loc(p)), List.of(), List.of(), p));
+                        (numeric(kind) && ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()-1).getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter
+                            ? new NumericCastExpr(kind,new LocalRead(Kind.ERASED,erased,loc(p)),loc(p))
+                            : new CastExpr(kind,new LocalRead(Kind.ERASED,erased,loc(p)),loc(p))), List.of(), List.of(), p));
             } else parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
-        if (parameters.stream().mapToInt(p -> numeric(p.type()) ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
+        if (parameters.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
             reject(m, "Function/stage exceeds JVM parameter-slot limit");
         List<Statement> body;
         var savedBody=projectedBody; var savedPack=packBody;
@@ -1068,7 +1112,7 @@ final class ScalarLowering {
                 try {
                     var stage = functionStage(m, list + 1);
                     var fields = frame.captureOrder.stream().map(frame.captured::get).toList();
-                    if (fields.stream().mapToInt(p -> numeric(p.type()) ? 2 : 1).sum() > 254)
+                    if (fields.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > 254)
                         reject(m, "Stage capture exceeds JVM constructor parameter-slot limit");
                     closures.add(new Closure(name, (Callable)result, fields,
                             new Function("$invoke", stage.result(), stage.parameters(), stage.body(), loc(m)), false, loc(m)));
@@ -1129,6 +1173,15 @@ final class ScalarLowering {
         return result;
     }
     private Statement statement(Tree.Statement s) {
+        if(s instanceof Tree.Throw thr) {
+            if(owner!=arithmeticOwners.get("Integral") || !current.sourceName().equals(arithmeticOwners.get("Integral")==null?"":VerifiedNumericUnit.RESOURCES.stream().filter(r->r.name().equals("Integral")).findFirst().orElseThrow().source())
+                || !(thr.getExpression().getTerm() instanceof Tree.InvocationExpression call)
+                || !(call.getPrimary() instanceof Tree.BaseTypeExpression bt) || !language(bt.getDeclaration(),"AssertionError"))
+                reject(s,"Throw requires the verified original Integral assertion site");
+            var call=(Tree.InvocationExpression)thr.getExpression().getTerm();var args=arguments(call);
+            if(args.size()!=1 || args.getFirst().type()!=Kind.STRING) reject(s,"Integral assertion requires its String message");
+            return stmt("throw",null,null,new ConstructExpr(Kind.ERASED,"ceylon.language.AssertionError",args,loc(s)),List.of(),List.of(),s);
+        }
         if (s instanceof Tree.Break || s instanceof Tree.Continue) {
             // Invalid contexts must already have been diagnosed by ControlFlowVisitor.
             if (loops.isEmpty()) throw new IllegalStateException("Transfer without checked source loop");
@@ -1313,6 +1366,8 @@ final class ScalarLowering {
         }
         if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference
                 || value.type() == Kind.STRING)) return;
+        if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
+                && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
         boolean text = expected == Kind.NULLABLE_STRING
                 && (value.type() == Kind.STRING || possiblyNull(value));
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
@@ -1382,38 +1437,54 @@ final class ScalarLowering {
         }
         return new FloatLiteral(value,loc(n));
     }
+    private boolean binarySet(Declaration d) {
+        var binary=originalBinary;
+        if(binary==null) return false;
+        var formal=binary.getDirectMember("set",null,false);
+        if(d==null) return false;
+        var refined=d;while(refined!=refined.getRefinedDeclaration()) refined=refined.getRefinedDeclaration();
+        return refined==formal || d==formal || members.contains(d) && members.contains(formal) && root(d)==root(formal);
+    }
     private boolean update(Tree.Term t) {
-        return t instanceof Tree.ArithmeticAssignmentOp || t instanceof Tree.IncrementOp || t instanceof Tree.DecrementOp
+        return t instanceof Tree.UnionAssignOp || t instanceof Tree.IntersectAssignOp || t instanceof Tree.ArithmeticAssignmentOp || t instanceof Tree.IncrementOp || t instanceof Tree.DecrementOp
             || t instanceof Tree.PostfixIncrementOp || t instanceof Tree.PostfixDecrementOp;
     }
     private Expr updateExpr(Tree.Term t) {
         var binary=t instanceof Tree.BinaryOperatorExpression b?b:null;
         var operand=ungroup(binary!=null?binary.getLeftTerm():((Tree.UnaryOperatorExpression)t).getTerm());
-        if(!(operand instanceof Tree.BaseMemberExpression)) reject(t,"Numeric updates require a mutable numeric local");
-        var d=((Tree.BaseMemberExpression)operand).getDeclaration();
-        if(!(d instanceof Value v) || !v.isVariable() || storage.containsKey(d) || members.contains(d)
-            || !bindings.containsKey(d) || !numeric(bindingKinds.get(d))) reject(t,"Numeric updates require a mutable numeric local");
-        var kind=bindingKinds.get(d); var old=localRead(d,t); var oldName="$s"+nextSnapshot++;
-        var oldRead=new LocalRead(kind,oldName,loc(t));
-        var rhs=binary==null?new IntegerLiteral(1,loc(t)):expr(binary.getRightTerm());
-        String operation=t instanceof Tree.AddAssignOp || t instanceof Tree.IncrementOp || t instanceof Tree.PostfixIncrementOp?"plus"
-            :t instanceof Tree.SubtractAssignOp || t instanceof Tree.DecrementOp || t instanceof Tree.PostfixDecrementOp?"minus"
-            :t instanceof Tree.MultiplyAssignOp?"times":t instanceof Tree.DivideAssignOp?"divided":"remainder";
-        if(!numeric(rhs.type()) || kind==Kind.INTEGER && rhs.type()!=Kind.INTEGER || operation.equals("remainder") && kind!=Kind.INTEGER
-            || binary==null && kind!=Kind.INTEGER) reject(t,"Unsupported numeric update operands");
-        var next="$s"+nextSnapshot++;
-        var result=new NativeCall(kind,kind,operation,List.of(oldRead,rhs),loc(t));
-        var newRead=new LocalRead(kind,next,loc(t));
-        return region(List.of(stmt("local",oldName,kind,old,List.of(),List.of(),t),
-            stmt("local",next,kind,result,List.of(),List.of(),t),stmt("assign",bind(d),null,newRead,List.of(),List.of(),t)),
-            t instanceof Tree.PostfixIncrementOp || t instanceof Tree.PostfixDecrementOp?oldRead:newRead,t);
+        Declaration d=operand instanceof Tree.BaseMemberExpression m?m.getDeclaration():operand instanceof Tree.QualifiedMemberExpression m && m.getPrimary() instanceof Tree.This?m.getDeclaration():null;
+        if(!(d instanceof Value v) || !v.isVariable()) reject(t,"Updates require a mutable local or private owning-instance field");
+        boolean field=storage.containsKey(d);
+        if(field ? d.isShared() || d.getContainer()!=owner : members.contains(d) || !bindings.containsKey(d) || !bindingKinds.containsKey(d))
+            reject(t,"Updates require a mutable local or private owning-instance field");
+        if(field) self(t);
+        var logical=((Value)d).getType(); var kind=bindingKinds.get(d);
+        var old=field?new FieldRead(kind,storage.get(d),loc(t)):localRead(d,t);
+        var oldName="$s"+nextSnapshot++; var oldRead=new LocalRead(kind,oldName,loc(t));
+        String operation=binary==null?(t instanceof Tree.IncrementOp || t instanceof Tree.PostfixIncrementOp?"successor":"predecessor")
+            :t instanceof Tree.AddAssignOp?"plus":t instanceof Tree.SubtractAssignOp?"minus":t instanceof Tree.MultiplyAssignOp?"times"
+            :t instanceof Tree.DivideAssignOp?"divided":t instanceof Tree.RemainderAssignOp?"remainder":t instanceof Tree.UnionAssignOp?"or":"and";
+        var args=binary==null?new ArrayList<Expr>():new ArrayList<>(List.of(expr(binary.getRightTerm())));
+        Expr result;
+        if(nativeType(logical)) result=nativeOperation(binary==null?"get"+Character.toUpperCase(operation.charAt(0))+operation.substring(1):operation,oldRead,args,kind,t);
+        else {
+            var protocol=arithmeticOwners.get(binary==null?"Ordinal":operation.equals("plus")?"Summable":operation.equals("minus")?"Invertible":operation.equals("times")?"Multiplicable":operation.equals("divided")?"Numeric":operation.equals("remainder")?"Integral":"Binary");
+            var applied=arithmeticApplication(logical,protocol,t); var member=(org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)protocol.getDirectMember(operation,null,false);
+            for(int i=0;i<args.size();i++) args.set(i,boundary(args.get(i),Kind.ERASED,t));
+            result=adapt(new MemberCall(scalar(member.getType(),t),new CastExpr(references.get(protocol),oldRead,loc(t)),memberBinding(member),args,loc(t)),selfArgument(applied),t);
+        }
+        consume(result,kind,t); result=boundary(result,kind,t);
+        var next="$s"+nextSnapshot++; var newRead=new LocalRead(kind,next,loc(t));
+        var value=t instanceof Tree.PostfixIncrementOp || t instanceof Tree.PostfixDecrementOp?oldRead:newRead;
+        return region(List.of(stmt("local",oldName,kind,old,List.of(),List.of(),t),stmt("local",next,kind,result,List.of(),List.of(),t),
+            stmt(field?"store":"assign",field?storage.get(d):bind(d),null,newRead,List.of(),List.of(),t)),boundary(value,scalar(t.getTypeModel(),t),t),t);
     }
     private Expr nativeOperator(Tree.BinaryOperatorExpression n) {
         var left=expr(n.getLeftTerm()); var right=expr(n.getRightTerm());
         String method=switch(n) {
             case Tree.SumOp x -> "plus"; case Tree.DifferenceOp x -> "minus"; case Tree.ProductOp x -> "times";
             case Tree.QuotientOp x -> "divided"; case Tree.RemainderOp x -> "remainder"; case Tree.PowerOp x -> "power";
-            case Tree.CompareOp x -> "compare"; case Tree.SmallerOp x -> "smallerThan"; case Tree.LargerOp x -> "largerThan";
+            case Tree.UnionOp x -> "or"; case Tree.IntersectionOp x -> "and"; case Tree.CompareOp x -> "compare"; case Tree.SmallerOp x -> "smallerThan"; case Tree.LargerOp x -> "largerThan";
             case Tree.SmallAsOp x -> "notLargerThan"; case Tree.LargeAsOp x -> "notSmallerThan";
             case Tree.EqualOp x -> "equals"; case Tree.NotEqualOp x -> "equals";
             default -> null;
@@ -1441,8 +1512,9 @@ final class ScalarLowering {
         var owner=(ClassOrInterface)m.getPrimary().getTypeModel().getDeclaration();
         if(d!=owner.getMember(d.getName(),null,false) || !Set.of("plus","minus","times","divided","power","compare",
             "largerThan","smallerThan","notLargerThan","notSmallerThan","plusInteger","timesInteger","powerOfInteger","equals",
-            "remainder","modulo","divides").contains(d.getName())) reject(site,"Unselected native numeric member");
-        if(arguments.size()!=1) reject(site,"Native numeric method requires one argument");
+            "remainder","modulo","divides","neighbour","offset","offsetSign","leftLogicalShift","rightLogicalShift","rightArithmeticShift","and","or","xor","get","set","clear","flip").contains(d.getName())) reject(site,"Unselected native numeric member");
+        if(d.getName().equals("set") && arguments.size()==1) arguments.add(binaryDefault(site));
+        if(arguments.size()!=(d.getName().equals("set")?2:1)) reject(site,"Native numeric method requires its selected arity");
         return nativeOperation(d.getName(),receiver,arguments,site==m ? callable(m.getTypeModel(),m).result().carrier() : scalar(((Tree.Term)site).getTypeModel(),site),site);
     }
     private Expr nativeProperty(Tree.QualifiedMemberExpression m) {
@@ -1466,7 +1538,7 @@ final class ScalarLowering {
             return new DirectCall(Kind.BOOLEAN,"$float$"+name,List.of(receiver),loc(m));
         }
         if(!Set.of("negated","magnitude","sign","positive","negative","wholePart","fractionalPart","hash","string",
-            "zero","unit","even","float","nearestFloat","predecessor","successor","integer","strictlyPositive","strictlyNegative").contains(name))
+            "byte","not","signed","unsigned","zero","unit","even","float","nearestFloat","predecessor","successor","integer","strictlyPositive","strictlyNegative").contains(name))
             reject(m,"Unselected native numeric property");
         var method=name.equals("hash")?"hashCode":name.equals("string")?"toString":"get"+Character.toUpperCase(name.charAt(0))+name.substring(1);
         return nativeOperation(method,receiver,List.of(),scalar(m.getTypeModel(),m),m);
@@ -1489,25 +1561,37 @@ final class ScalarLowering {
         var boxes=new ArrayList<NativeBox>();
         for(var item:nativeViews.entrySet()) {
             var kind=item.getKey(); var interfaces=new LinkedHashSet<Reference>(); var implementations=new LinkedHashMap<Declaration,Function>();
+            var nativeOwner=kind==Kind.INTEGER?nativeNumbers.integer():kind==Kind.FLOAT?nativeNumbers.floating():(ClassOrInterface)unit.getLanguageModuleDeclaration("Byte");
             var pending=new ArrayDeque<ClassOrInterface>(item.getValue());
             while(!pending.isEmpty()) {
-                var protocol=pending.removeFirst(); var ref=references.get(protocol);
+                var protocol=pending.removeFirst(); var ref=required(references.get(protocol));
                 if(!interfaces.add(ref)) continue;
                 for(var parent:protocol.getSatisfiedTypes()) pending.add((ClassOrInterface)parent.getDeclaration());
+                var applied=nativeOwner.getType().getSupertype(protocol);
                 for(var member:protocol.getMembers()) {
                     if(!(member instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)) continue;
                     var root=root(member); var params=new ArrayList<Parameter>(); var args=new ArrayList<Expr>();
+                    var signature=applied.getTypedReference(typed,List.of());
                     if(member instanceof org.eclipse.ceylon.model.typechecker.model.Function f) {
                         for(int i=0;i<f.getFirstParameterList().getParameters().size();i++) {
+                            var p=f.getFirstParameterList().getParameters().get(i);
                             params.add(new Parameter(Kind.ERASED,"$arg"+i));
-                            args.add(new NumericCastExpr(kind,new LocalRead(Kind.ERASED,"$arg"+i,null),null));
+                            var target=scalar(signature.getTypedParameter(p).getType(),null);
+                            var read=new LocalRead(Kind.ERASED,"$arg"+i,null);
+                            args.add(p.getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter
+                                ? new NumericCastExpr(target,read,null):new CastExpr(target,read,null));
                         }
                     }
-                    String method=member instanceof Value?"getNegated":member.getName();
-                    var result=new NativeCall(kind,kind,method,prepend(new FieldRead(kind,"$value",null),args),null);
-                    implementations.put(root,new Function(memberBinding(member),Kind.ERASED,params,
-                        List.of(new Statement("return",null,null,new NumericCastExpr(Kind.ERASED,result,null),List.of(),List.of(),null)),null));
+                    String method=member instanceof Value?"get"+Character.toUpperCase(member.getName().charAt(0))+member.getName().substring(1):member.getName();
+                    var actualResult=scalar(signature.getType(),null); var slotResult=scalar(typed.getType(),null);
+                    var result=nativeOperation(method,new FieldRead(kind,"$value",null),args,actualResult,null);
+                    implementations.put(root,new Function(memberBinding(member),slotResult,params,
+                        List.of(new Statement("return",null,null,boundary(result,slotResult,null),List.of(),List.of(),null)),null));
                 }
+            }
+            if(arithmeticOwners.get("Integral")!=null && item.getValue().stream().anyMatch(p->p.getType().getSupertype(arithmeticOwners.get("Integral"))!=null)) {
+                var text=nativeOperation("toString",new FieldRead(kind,"$value",null),List.of(),Kind.STRING,null);
+                implementations.put(objectString,new Function(bind(objectString),Kind.STRING,List.of(),List.of(new Statement("return",null,null,text,List.of(),List.of(),null)),null));
             }
             boxes.add(new NativeBox(kind,new ArrayList<>(interfaces),new ArrayList<>(implementations.values())));
         }
@@ -1522,10 +1606,12 @@ final class ScalarLowering {
         if (t instanceof Tree.OfOp of) {
             if(!(owner instanceof ClassOrInterface c) || !numericProtocols.contains(c)
                     || !(ungroup(of.getTerm()) instanceof Tree.This)
-                    || of.getTypeModel().getDeclaration()!=c.getTypeParameters().getFirst())
+                    || of.getTypeModel().getDeclaration()!=c.getSelfType().getDeclaration())
                 reject(of,"Self narrowing requires owning this and its exact single self case");
             return boundary(self(of),scalar(of.getTypeModel(),of),of);
         }
+        if(t instanceof Tree.BitwiseOp bitwise && !bitwise.getBinary() || t instanceof Tree.BitwiseAssignmentOp assignment && !assignment.getBinary())
+            reject(t,"Set operators are outside the admitted Binary surface");
         if(update(t)) return updateExpr(t);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
@@ -1579,7 +1665,10 @@ final class ScalarLowering {
             for (int i = 0; i < st.getStringLiterals().size(); i++) {
                 parts.add(string(st.getStringLiterals().get(i)));
                 if (i < st.getExpressions().size()) {
-                    var part = expr(st.getExpressions().get(i)); nonNull(part, st.getExpressions().get(i)); scalarValue(part, st.getExpressions().get(i)); parts.add(part);
+                    var part = expr(st.getExpressions().get(i));
+                    if(owner==arithmeticOwners.get("Integral") && openArithmetic(st.getExpressions().get(i).getTypeModel()))
+                        part=new MemberCall(Kind.STRING,new CastExpr(references.get(owner),part,loc(st)),bind(objectString),List.of(),loc(st));
+                    nonNull(part, st.getExpressions().get(i)); scalarValue(part, st.getExpressions().get(i)); if(part.type()==Kind.BYTE) part=nativeOperation("toString",part,List.of(),Kind.STRING,st); parts.add(part);
                 }
             }
             return new StringTemplate(parts, loc(t));
@@ -1591,6 +1680,11 @@ final class ScalarLowering {
             if (!bindings.containsKey(d) || functions.contains(d)) reject(t, "Only local scalar reads are supported");
             return new LocalRead(k, bind(d), loc(t));
         }
+        if (t instanceof Tree.FlipOp flip) {
+            if(nativeType(flip.getTerm().getTypeModel())) return nativeOperation("getNot",expr(flip.getTerm()),List.of(),k,t);
+            var protocol=arithmeticOwners.get("Binary");arithmeticApplication(flip.getTerm().getTypeModel(),protocol,t);
+            return property(protocol.getDirectMember("not",null,false),new CastExpr(references.get(protocol),expr(flip.getTerm()),loc(t)),t,t.getTypeModel());
+        }
         if (t instanceof Tree.UnaryOperatorExpression u) {
             UnaryOperator op = t instanceof Tree.NegativeOp ? UnaryOperator.NEGATIVE
                     : t instanceof Tree.PositiveOp ? UnaryOperator.POSITIVE : t instanceof Tree.NotOp ? UnaryOperator.NOT : null;
@@ -1601,7 +1695,7 @@ final class ScalarLowering {
             var operand = expr(u.getTerm());
             nonNull(operand, u);
             if (op==UnaryOperator.NOT ? operand.type()!=Kind.BOOLEAN : !numeric(operand.type())) reject(t, "Unsupported unary operand");
-            return new UnaryExpr(k, op, operand, loc(t));
+            return k==Kind.BYTE?(op==UnaryOperator.POSITIVE?operand:nativeOperation("getNegated",operand,List.of(),k,t)):new UnaryExpr(k, op, operand, loc(t));
         }
         if (t instanceof Tree.IdenticalOp b) {
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
@@ -1617,15 +1711,16 @@ final class ScalarLowering {
         }
         if(t instanceof Tree.BinaryOperatorExpression b && nativeType(b.getLeftTerm().getTypeModel()) && nativeType(b.getRightTerm().getTypeModel())
                 && (nativeKind(b.getLeftTerm().getTypeModel())==Kind.FLOAT || nativeKind(b.getRightTerm().getTypeModel())==Kind.FLOAT
-                    || t instanceof Tree.PowerOp || t instanceof Tree.CompareOp)) return nativeOperator(b);
+                    || nativeKind(b.getLeftTerm().getTypeModel())==Kind.BYTE || nativeKind(b.getRightTerm().getTypeModel())==Kind.BYTE
+                    || t instanceof Tree.PowerOp || t instanceof Tree.CompareOp || t instanceof Tree.UnionOp || t instanceof Tree.IntersectionOp)) return nativeOperator(b);
         if (t instanceof Tree.BinaryOperatorExpression b
                 && (t instanceof Tree.CompareOp || (t instanceof Tree.SmallerOp || t instanceof Tree.LargerOp
                     || t instanceof Tree.SmallAsOp || t instanceof Tree.LargeAsOp)
                     && !b.getLeftTerm().getTypeModel().resolveAliases().isExactly(unit.getIntegerType())))
             return comparisonOperator(b);
         if (t instanceof Tree.BinaryOperatorExpression b
-                && (t instanceof Tree.SumOp || t instanceof Tree.DifferenceOp || t instanceof Tree.ProductOp || t instanceof Tree.QuotientOp)
-                && !b.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType())
+                && (t instanceof Tree.SumOp || t instanceof Tree.DifferenceOp || t instanceof Tree.ProductOp || t instanceof Tree.QuotientOp || t instanceof Tree.RemainderOp || t instanceof Tree.PowerOp || t instanceof Tree.UnionOp || t instanceof Tree.IntersectionOp || t instanceof Tree.ScaleOp)
+                && (t instanceof Tree.ScaleOp || !b.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType()))
                 && !(t instanceof Tree.SumOp && b.getLeftTerm().getTypeModel().isExactly(unit.getStringType())))
             return arithmeticOperator(b);
         if (t instanceof Tree.BinaryOperatorExpression b) {
@@ -1659,7 +1754,7 @@ final class ScalarLowering {
         var variable=(Tree.Variable)clause.getVariables().getFirst(); var model=variable.getDeclarationModel();
         if(model.isVariable() || variable.getSpecifierExpression()==null) reject(variable,"Let binding must be immutable and eagerly initialized");
         var kind=scalar(model.getType(),variable);
-        if(kind!=Kind.INTEGER && kind!=Kind.FLOAT && kind!=Kind.BOOLEAN && kind!=Kind.STRING && !(kind instanceof Reference)
+        if(kind!=Kind.BYTE && kind!=Kind.INTEGER && kind!=Kind.FLOAT && kind!=Kind.BOOLEAN && kind!=Kind.STRING && !(kind instanceof Reference)
                 && !(kind instanceof Variable) && kind!=Kind.ERASED)
             reject(variable,"Let bindings require a non-null scalar, reference or proven self value");
         if((kind instanceof Variable || kind==Kind.ERASED) && !openArithmetic(model.getType())) reject(variable,"Let self values require a proven self owner");
@@ -1672,17 +1767,17 @@ final class ScalarLowering {
     private boolean openArithmetic(Type argument) {
         if(!(argument.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p)) return false;
         return frames.isEmpty() && (p==arithmeticVariable
-                || owner instanceof ClassOrInterface c && numericProtocols.contains(c) && c.getTypeParameters().getFirst()==p);
+                || owner instanceof ClassOrInterface c && numericProtocols.contains(c) && c.getSelfType().getDeclaration()==p);
     }
     private Type arithmeticApplication(Type receiver, ClassOrInterface protocol, Node n) {
         var applied=protocol==null ? null : receiver.getSupertype(protocol);
         if(applied==null || !applied.getVarianceOverrides().isEmpty()) reject(n,"Arithmetic operators require the checked original self protocol");
-        var argument=applied.getTypeArgumentList().getFirst();
+        var argument=selfArgument(applied);
         if(!openArithmetic(argument)) {
             validateApplication(applied,n);
             if(!exactWitness(argument,protocol) || !receiver.isExactly(argument)
                     && (!numericProtocols.contains(receiver.getDeclaration()) || !receiver.getVarianceOverrides().isEmpty()
-                        || !receiver.getTypeArgumentList().getFirst().isExactly(argument)))
+                        || !selfArgument(receiver).isExactly(argument)))
                 reject(n,"Arithmetic operators require an exact source self view");
         }
         return applied;
@@ -1700,18 +1795,29 @@ final class ScalarLowering {
     }
     private Expr arithmeticOperator(Tree.BinaryOperatorExpression n) {
         String protocolName=n instanceof Tree.SumOp ? "Summable" : n instanceof Tree.DifferenceOp ? "Invertible"
-                : n instanceof Tree.ProductOp ? "Multiplicable" : "Numeric";
+                : n instanceof Tree.ProductOp ? "Multiplicable" : n instanceof Tree.RemainderOp ? "Integral" : n instanceof Tree.PowerOp ? "Exponentiable" : n instanceof Tree.ScaleOp ? "Scalable" : n instanceof Tree.UnionOp || n instanceof Tree.IntersectionOp ? "Binary" : "Numeric";
         String memberName=n instanceof Tree.SumOp ? "plus" : n instanceof Tree.DifferenceOp ? "minus"
-                : n instanceof Tree.ProductOp ? "times" : "divided";
+                : n instanceof Tree.ProductOp ? "times" : n instanceof Tree.RemainderOp ? "remainder" : n instanceof Tree.PowerOp ? "power" : n instanceof Tree.ScaleOp ? "scale" : n instanceof Tree.UnionOp ? "or" : n instanceof Tree.IntersectionOp ? "and" : "divided";
         var protocol=arithmeticOwners.get(protocolName);
-        var applied=arithmeticApplication(n.getLeftTerm().getTypeModel(),protocol,n);
-        var argument=applied.getTypeArgumentList().getFirst();
-        if(!n.getRightTerm().getTypeModel().isExactly(argument)) reject(n,"Arithmetic right operand requires the exact checked self type");
+        boolean scale=n instanceof Tree.ScaleOp;
+        var receiverTerm=scale?n.getRightTerm():n.getLeftTerm();
+        var inputTerm=scale?n.getLeftTerm():n.getRightTerm();
+        var applied=arithmeticApplication(receiverTerm.getTypeModel(),protocol,n);
         var method=(org.eclipse.ceylon.model.typechecker.model.Function)required(protocol.getDirectMember(memberName,null,false));
-        var left=new CastExpr(references.get(protocol),expr(n.getLeftTerm()),loc(n));
-        var right=boundary(expr(n.getRightTerm()),Kind.ERASED,n);
-        return adapt(new MemberCall(scalar(method.getType(),n),left,memberBinding(method),List.of(right),loc(n)),argument,n);
+        var parameter=applied.getTypedReference(method,List.of()).getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getType();
+        var argument=selfArgument(applied);
+        boolean widen=scale && parameter.isExactly(unit.getFloatType()) && inputTerm.getTypeModel().isExactly(unit.getIntegerType());
+        if(!inputTerm.getTypeModel().isExactly(parameter) && !widen) reject(n,"Operator input requires the exact checked parameter type");
+        var input=expr(inputTerm); if(widen) input=new NumericCastExpr(Kind.FLOAT,input,loc(n));
+        var receiver=expr(receiverTerm);
+        var prefix=new ArrayList<Statement>();
+        if(scale) { var snapshot="$s"+nextSnapshot++; prefix.add(stmt("local",snapshot,input.type(),input,List.of(),List.of(),n)); input=new LocalRead(input.type(),snapshot,loc(n)); }
+        var left=new CastExpr(references.get(protocol),boundary(receiver,references.get(protocol),n),loc(n));
+        var right=boundary(input,Kind.ERASED,n);
+        var result=adapt(new MemberCall(scalar(method.getType(),n),left,memberBinding(method),List.of(right),loc(n)),argument,n);
+        return prefix.isEmpty()?result:region(prefix,result,n);
     }
+
     /** Bind operator syntax to the verified language protocol, never a spelling-compatible user member. */
     private Expr comparisonOperator(Tree.BinaryOperatorExpression n) {
         var leftType = required(n.getLeftTerm().getTypeModel()).resolveAliases();
@@ -1762,7 +1868,7 @@ final class ScalarLowering {
         }
         var semantic = scalar(semanticType, n);
         Kind kind;
-        if (yes.type() == no.type() && (yes.type() == Kind.INTEGER || yes.type() == Kind.FLOAT || yes.type() == Kind.BOOLEAN))
+        if (yes.type() == no.type() && (yes.type() == Kind.BYTE || yes.type() == Kind.INTEGER || yes.type() == Kind.FLOAT || yes.type() == Kind.BOOLEAN))
             kind = yes.type();
         else if (text(yes) && text(no) && semantic != Kind.NULL)
             kind = possiblyNull(yes) || possiblyNull(no) ? Kind.NULLABLE_STRING : Kind.STRING;
@@ -1827,10 +1933,14 @@ final class ScalarLowering {
     }
     private void scalarValue(Expr e, Node n) {
         var type = e.type();
-        if (type != Kind.INTEGER && type != Kind.FLOAT && type != Kind.BOOLEAN && type != Kind.STRING)
+        if (type != Kind.BYTE && type != Kind.INTEGER && type != Kind.FLOAT && type != Kind.BOOLEAN && type != Kind.STRING)
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if(c.getPrimary() instanceof Tree.BaseTypeExpression bt && language(bt.getDeclaration(),"Byte")) {
+            var args=arguments(c); if(args.size()!=1 || args.getFirst().type()!=Kind.INTEGER) reject(c,"Byte requires one Integer");
+            return new NativeCall(Kind.BYTE,Kind.INTEGER,"getByte",args,loc(c));
+        }
         if(c.getPrimary() instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) {
             if(!(m.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function)) reject(c,"Native value is not a method");
             return nativeMethod(m,expr(m.getPrimary()),arguments(c),c);
@@ -1842,6 +1952,7 @@ final class ScalarLowering {
             var callee = expr(c.getPrimary());
             if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type(); var args = arguments(c);
+            if(signature.defaultBit() && args.size()==1) args.add(binaryDefault(c));
             if (args.size() != signature.parameters().size()) reject(c, "Indirect invocation requires exact arity");
             for (int i = 0; i < args.size(); i++) {
                 var parameter=signature.parameters().get(i).carrier();
@@ -1873,10 +1984,11 @@ final class ScalarLowering {
             if (protocolMember(root(method))) {
                 var applied = required(primary.getTarget());
                 var ps = method.getFirstParameterList().getParameters();
+                if(binarySet(method) && args.size()==1) args.add(binaryDefault(c));
                 if (args.size() != ps.size()) reject(c, "Protocol calls require exact arity");
                 for (int i = 0; i < args.size(); i++) {
                     consume(args.get(i), scalar(applied.getTypedParameter(ps.get(i)).getFullType(), c), c);
-                    args.set(i, nativeType(ps.get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
+                    args.set(i, nativeType(((org.eclipse.ceylon.model.typechecker.model.Function)root(method)).getFirstParameterList().getParameters().get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
                 }
             } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);
             Kind result = method.isDeclaredVoid() ? Kind.VOID : scalar(root(method) instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
@@ -1926,7 +2038,7 @@ final class ScalarLowering {
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
             nonNull(args.getFirst(), c); scalarValue(args.getFirst(), c);
-            return new PrintExpr(args.getFirst(), loc(c));
+            return new PrintExpr(args.getFirst().type()==Kind.BYTE?nativeOperation("toString",args.getFirst(),List.of(),Kind.STRING,c):args.getFirst(), loc(c));
         }
         var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
         if (!function.getTypeParameters().isEmpty())
@@ -2045,7 +2157,7 @@ final class ScalarLowering {
             nonNull(raw, n);
             return new CastExpr(target, raw, loc(n));
         }
-        if (raw.type() instanceof Reference && target instanceof Reference) return raw;
+        if (raw.type() instanceof Reference && target instanceof Reference) return new CastExpr(target,raw,loc(n));
         if(raw.type() instanceof Reference && numeric(target)) return new NumericCastExpr(target,raw,loc(n));
         consume(raw, target, n);
         return raw;
@@ -2072,7 +2184,7 @@ final class ScalarLowering {
     }
     private Kind stateScalar(Type type, Node n) {
         var kind = scalar(type, n);
-        if (kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
+        if (kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                 && kind != Kind.ERASED && !(kind instanceof Reference))
             reject(n, "Properties require admitted non-null scalar, source-reference or type-parameter state/results");
         return kind;
@@ -2228,12 +2340,16 @@ final class ScalarLowering {
                         ) reject(syntax, "Satisfaction requires admitted source interfaces");
                 validateApplication(type, syntax);
                 if (selfProtocols.contains(type.getDeclaration())
-                        && (formalOwner ? !numericProtocols.contains(model) : !type.getTypeArgumentList().getFirst().isExactly(model.getType())))
+                        && (formalOwner ? !numericProtocols.contains(model) : !selfArgument(type).isExactly(model.getType())))
                     reject(syntax, "Protocol satisfaction requires direct self-application");
                 for (var ancestor : ancestry(type.getDeclaration()))
-                    if (!seen.add(ancestor)) reject(syntax, "Repeated source-interface ancestors are unsupported");
+                    if (!seen.add(ancestor) && !(ancestor instanceof ClassOrInterface c && selfProtocols.contains(c)
+                            && model.getType().getSupertype(c)!=null && type.getSupertype(c).isExactly(model.getType().getSupertype(c)))) reject(syntax, "Repeated source-interface ancestors are unsupported");
                 interfaces.add(ref);
             }
+            var integral=arithmeticOwners.get("Integral");
+            if(!formalOwner && integral!=null && model.getType().getSupertype(integral)!=null && !stringReceivers.contains(model))
+                reject(syntax,"Executable source Integral witnesses require an executable Object.string refinement");
             Tree.Body body;
             var state = new ArrayList<State>();
             var parameters = new ArrayList<Parameter>();
@@ -2319,7 +2435,7 @@ final class ScalarLowering {
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
                         var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
-                        if (singleton != null && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
+                        if (singleton != null && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                                 && !enumerationRefinement(value))
                             reject(attribute, "Singleton computed properties require non-null scalar results");
                         if (formalOwner && value.isFormal()) {
@@ -2338,6 +2454,7 @@ final class ScalarLowering {
                 } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }
                 finally { loops.clear(); }
             }
+            if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
             StringLiteral superArgument = null;
             if (singleton != null) {
                 var args = singleton.getExtendedType().getInvocationExpression().getPositionalArgumentList().getPositionalArguments();

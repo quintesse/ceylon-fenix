@@ -232,3 +232,10 @@ The [broader numerical assessment](../../specs/030-numerical-scope-investigation
 reconsiders the narrow proposal after the user's follow-up. The choice of M30 direction is pending.
 
 The user approved practical Integer/Float first. The [accepted contract](../../specs/030-practical-numbers.md), [handoff](../../specs/030-practical-numbers-implementation-handoff.md) and [planning record](milestone-30-practical-numbers.md) supersede the narrow proposal. [Independent review approved M30 in round 2](milestone-30-practical-numbers.md#2026-11-17-independent-review-round-2). The user explicitly authorized closure and commit on 2026-11-17; [M30 is closed](milestone-30-practical-numbers.md#2026-11-17-milestone-closure) within the practical-numbers contract. The earlier ordinal proposal remains superseded historical evidence.
+
+[M31 investigation and focused probes](milestone-31-numerical-protocols.md)
+supported the approved numerical-protocols and native Byte contract in
+[spec 031](../../specs/031-numerical-protocols.md). Independent review approved
+round 1 with no findings. The user explicitly authorized closure and commit;
+[M31 is closed](milestone-31-numerical-protocols.md#2026-11-17-milestone-closure)
+within that contract, including both approved execution boundaries.

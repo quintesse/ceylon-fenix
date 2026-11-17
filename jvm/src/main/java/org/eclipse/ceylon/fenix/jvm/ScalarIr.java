@@ -6,11 +6,11 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
     sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack {
-        Kind FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
+        Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
     }
-    enum Scalar implements Kind { FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    enum Scalar implements Kind { BYTE, FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
@@ -31,7 +31,8 @@ final class ScalarIr {
     record PackExpr(CallbackPack type, List<Expr> elements, Location location) implements Expr {
         PackExpr { elements = List.copyOf(elements); }
     }
-    record Callable(String binding, Logical result, List<Logical> parameters) implements Kind {
+    record Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit) implements Kind {
+        Callable(String binding, Logical result, List<Logical> parameters) { this(binding,result,parameters,false); }
         Callable { parameters = List.copyOf(parameters); }
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,

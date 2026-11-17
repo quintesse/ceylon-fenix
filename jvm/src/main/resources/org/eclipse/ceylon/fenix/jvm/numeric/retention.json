@@ -566,5 +566,357 @@
     "originalBodySHA256": "801a3d8dc1f560d2c6e87629752b0911dad757c5a39655dece1835c5ad8a7472",
     "unchangedBody": true,
     "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "neighbour",
+    "parameters": "long value, long offset",
+    "originalBodySHA256": "0ba9c67203c79a6a98e015a2cd75daac7fa08f6fb4a1d092fca52dc62cb082ef",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "offset",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "82a4704279ebdd183a7901df24f2de0af6e91cfa5e2306ba852e5b5e2274220c",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "offsetSign",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "e014419147693aa2b0409ec8e11eb9c9341e5404f87e7dea01e15315b48da93d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getByte",
+    "parameters": "long value",
+    "originalBodySHA256": "b7b53932415d4418112ccbb079ceb6447ef03750a678e2d95c37918184a17db2",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getNot",
+    "parameters": "long value",
+    "originalBodySHA256": "3e419c307586b5df923700e472f04278f66755db7f68b1d95b5f932473e47f41",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "leftLogicalShift",
+    "parameters": "long value, long shift",
+    "originalBodySHA256": "473ce49b2dd4dd9cc27463ae3ab8bfdb68bd994be1ce039ed5afc9cf4130ca1b",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "rightLogicalShift",
+    "parameters": "long value, long shift",
+    "originalBodySHA256": "8afd330a251233f8c89a31a3186b1b6f8f7467a7593ad8a7c6194ac2f163c66c",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "rightArithmeticShift",
+    "parameters": "long value, long shift",
+    "originalBodySHA256": "77a7876505ba4e1456cc2a65221f1c30ea0bb31e1fb192e091f9a6bb3a5b7509",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "and",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "065e98f750cd3043767f9527b6c6cf6fbc815a960225f2a3fdf9b24e1ab25319",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "or",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "fdf88a48ab2754aea183b727e7935329e429d6511610e05c0f1871c772a859f5",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "xor",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "f089b74a30a803204096c8bb60d158987c92ed3dbafc9569fd7751a69e2ab40a",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "get",
+    "parameters": "long value, long index",
+    "originalBodySHA256": "18c63829ff0ba72d279319d04e83948bbe65e8ed5b5b8770f557f72f1d24a65c",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "set",
+    "parameters": "long value, long index",
+    "originalBodySHA256": "b5e92a44c479d56d65acac71773f8ce9ba7a9910f6c4d6e927564312aad09ddb",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "set",
+    "parameters": "long value, long index, boolean bit",
+    "originalBodySHA256": "547a8404a4f129d6f9ceb02de9999d80e8897b79bcd4b942cdb6ad309505a67f",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "clear",
+    "parameters": "long value, long index",
+    "originalBodySHA256": "f0e1eccb0719f84fb90e5d96e903065e663037a94441c922e27f5ddf52e51fa8",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "flip",
+    "parameters": "long value, long index",
+    "originalBodySHA256": "115e526d0c0ceef6fb19325f8cea84f6512e135f6617f8e7f833936d8a3cf012",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getEven",
+    "parameters": "byte value",
+    "originalBodySHA256": "bbc46a1853bb30608b6d66fefe5412eaf7f08dee19beeb6fb41e6c9b839a6485",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getZero",
+    "parameters": "byte value",
+    "originalBodySHA256": "938b9e52d12415d072fb17fcc52e66752ed1a3a2522f7fd935599baf5d9eadaf",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getUnit",
+    "parameters": "byte value",
+    "originalBodySHA256": "efa404a5f1c4c3570f505b6b2a74fd4b52078f65f198717613f3a34e362bf3ad",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getNegated",
+    "parameters": "byte value",
+    "originalBodySHA256": "689d896323689ed37484ebc819a5f70288ac38898cb5375f656892c3a010ac0d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "plus",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "4fae61b0248bb0e42beed73957f04aad6a286c2c050fba30d7d829155f498cd7",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "minus",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "b78aa82a1ec59bc295355e931a0ccd4d5c400954fa9f742d27c649f60b62f0cc",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "and",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "4c811362900618786f420cc0ad9e28052f2f4fc1749e04b71d5902a0f41987f7",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "or",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "37b0c9a0681667da73693cd663c7b0f3d8a6d7e2e36647c888b11100c93cea97",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "xor",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "518bfc1e0cdf83a8115a9073fbe4652c832bfbc8a2d5b3e8c9823492fa1997c3",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getNot",
+    "parameters": "byte value",
+    "originalBodySHA256": "d48ab19d6c07b31832130b6cb12b3a3f03e7c38f90347259534c17568ab2951d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "leftLogicalShift",
+    "parameters": "byte value, long shift",
+    "originalBodySHA256": "4fa185f21f9905d7e473a4166d5f7877a6762d71d4d92e4c5d7c9e6fee672580",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "rightArithmeticShift",
+    "parameters": "byte value, long shift",
+    "originalBodySHA256": "36011a200daeee171c5817c9f5927e82f09a2c1fee490c68ef2e86f9e5b65d19",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "rightLogicalShift",
+    "parameters": "byte value, long shift",
+    "originalBodySHA256": "a9c20daf01cff720dab9acb8740db9abac67fd980562150a5c4d07d6a34ef224",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "clear",
+    "parameters": "byte value, long index",
+    "originalBodySHA256": "5a49b969c0625fd12ebd46c84d96a6ffc2edf5c2975ea332852e0d2fe83c3ca9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "flip",
+    "parameters": "byte value, long index",
+    "originalBodySHA256": "c80b3c0ae8711dad40fdf96508488a0c82815f390eae6409d46596bb80fa96a8",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "set",
+    "parameters": "byte value, long index",
+    "originalBodySHA256": "b5e92a44c479d56d65acac71773f8ce9ba7a9910f6c4d6e927564312aad09ddb",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "set",
+    "parameters": "byte value, long index, boolean bit",
+    "originalBodySHA256": "1c889726f4d3bb9398320a0b26c7a9699646a38c38580d982f9a41def062458e",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "get",
+    "parameters": "byte value, long index",
+    "originalBodySHA256": "7d3561e6ad7b1e52b48788dc880f38fb63fb7d49b6a4e96b13656c7d586f03e1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getUnsigned",
+    "parameters": "byte value",
+    "originalBodySHA256": "0a03214d6481c1dd227edf6f1aeca76d39285dac2fa9fd785dd1979ade129cea",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getSigned",
+    "parameters": "byte value",
+    "originalBodySHA256": "d2f451e3e81185d47247a15f5677b079448e30bb8afd9710aacc6caa411a3881",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "equals",
+    "parameters": "byte value, java.lang.Object obj",
+    "originalBodySHA256": "66b89b6bb8080c04a4a80747123f2e13aaf7bef6b6fe68eb67ea99d2249d9367",
+    "unchangedBody": false,
+    "adaptation": "sole application ByteValue box identity and payload"
+  },
+  {
+    "class": "Byte",
+    "method": "getPredecessor",
+    "parameters": "byte value",
+    "originalBodySHA256": "f7b6b685bbb799a84ecd80c05dd0d456d2a43114c6dd18308df56422eaf35265",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "getSuccessor",
+    "parameters": "byte value",
+    "originalBodySHA256": "d82f0cbd9a645475d7b5eca82c1f59afc4522875614362e3119e3d96c3b546c7",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "hashCode",
+    "parameters": "byte value",
+    "originalBodySHA256": "d2f451e3e81185d47247a15f5677b079448e30bb8afd9710aacc6caa411a3881",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "toString",
+    "parameters": "byte value",
+    "originalBodySHA256": "5dd963f3f63243cfb10c407a463a523b21f56b3b110195dc28f5e31423d45eeb",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "neighbour",
+    "parameters": "byte value, long offset",
+    "originalBodySHA256": "c5dca54815a34dae3c71b754742f32d3428fe6c5bcd1057052ea1b46738efd4d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "offset",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "eddd8357084ca81165d816a61db4c2015bcc46c329d2d9b3293505370702ecbc",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Byte",
+    "method": "offsetSign",
+    "parameters": "byte value, byte other",
+    "originalBodySHA256": "6c454d74d56888002f6411af64b1d435ee7ab94aef2cdb7ab20233f620bfb2ed",
+    "unchangedBody": true,
+    "adaptation": null
   }
 ]

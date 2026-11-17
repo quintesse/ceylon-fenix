@@ -239,4 +239,103 @@ public final class Integer {
     public static long powerOfInteger(long value, long integer) {
         return power(value,integer);
     }
+    public static byte getByte(long value) {
+        return (byte) value;
+    }
+
+    public static long neighbour(long value, long offset) {
+        long neighbour = value+offset;
+        //Overflow iff both arguments have the opposite sign of the result
+        if (((value^neighbour) & (offset^neighbour)) < 0) {
+            throw new OverflowException(value + " has no neighbour with offset " + offset);
+        }
+        return neighbour;
+    }
+
+    public static long offset(long value, long other) {
+        long offset = value-other;
+        //Overflow iff the arguments have different signs and
+        //the sign of the result is different than the sign of x
+        if (((value^other) & (value^offset)) < 0) {
+            throw new OverflowException(
+                    "offset from " + value + " to " + other + " cannot be represented as a 64 bit integer.");
+        }
+        return offset;
+    }
+
+    public static long offsetSign(long value, long other) {
+        if (value>other) {
+            return 1;
+        }
+        else if (value<other) {
+            return -1;
+        }
+        else {
+            return 0;
+        }
+    }
+
+    public static long getNot(long value){
+        return ~value;
+    }
+
+    public static long leftLogicalShift(long value, long shift) {
+        return value << shift;
+    }
+
+    public static long rightLogicalShift(long value, long shift) {
+        return value >>> shift;
+    }
+
+    public static long rightArithmeticShift(long value, long shift) {
+        return value >> shift;
+    }
+
+    public static long and(long value, long other){
+        return value & other;
+    }
+
+    public static long or(long value, long other){
+        return value | other;
+    }
+
+    public static long xor(long value, long other){
+        return value ^ other;
+    }
+
+    public static long clear(long value, long index) {
+        if (index < 0 || index > 63) {
+            return value;
+        }
+        long mask = 1l << index;
+        return value & ~mask;
+    }
+
+    public static long flip(long value, long index) {
+        if (index < 0 || index > 63) {
+            return value;
+        }
+        long mask = 1l << index;
+        return value ^ mask;
+    }
+
+    public static boolean get(long value, long index) {
+        if (index < 0 || index > 63) {
+            return false;
+        }
+        long mask = 1l << index;
+        return (value & mask) != 0;
+    }
+
+    public static long set(long value, long index) {
+        return set(value, index, true);
+    }
+
+    public static long set(long value, long index, boolean bit) {
+        if (index < 0 || index > 63) {
+            return value;
+        }
+        long mask = 1l << index;
+        return bit ? value | mask : value & ~mask;
+    }
 }

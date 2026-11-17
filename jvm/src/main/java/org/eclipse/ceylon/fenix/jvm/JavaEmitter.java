@@ -38,11 +38,12 @@ final class JavaEmitter {
         }
         for(var box:app.boxes()) {
             var name=boxName(box.primitive());
-            line("private static final class "+name+" implements "+reference("org.eclipse.ceylon.fenix.runtime.NumericValue")
+            line("private static final class "+name+" implements "+reference(box.primitive()==Kind.BYTE?"org.eclipse.ceylon.fenix.runtime.ByteValue":"org.eclipse.ceylon.fenix.runtime.NumericValue")
                 +(box.interfaces().isEmpty()?"":", "+String.join(", ",box.interfaces().stream().map(this::type).toList()))+" {",null);
             line("private final "+type(box.primitive())+" $value;",null);
             line("private "+name+"("+type(box.primitive())+" value) { $value=value; }",null);
-            line("public boolean $integer() { return "+(box.primitive()==Kind.INTEGER)+"; }",null);
+            if(box.primitive()==Kind.BYTE) line("public byte $byte() { return $value; }",null);
+            else line("public boolean $integer() { return "+(box.primitive()==Kind.INTEGER)+"; }",null);
             line("public long $long() { return (long)$value; }",null);
             line("public double $double() { return (double)$value; }",null);
             for(var member:box.members()) function(member,false,false);
@@ -113,7 +114,7 @@ final class JavaEmitter {
             return r.binding();
         }
         if (k == Kind.ERASED || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
-        return switch ((Scalar)k) { case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
+        return switch ((Scalar)k) { case BYTE -> "byte"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private void statements(List<Statement> body) {
@@ -174,6 +175,7 @@ final class JavaEmitter {
                 case "store" -> line(instance + "." + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
                 case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
+                case "throw" -> line("throw " + e + ";",s.location());
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
                 case "while" -> {
@@ -198,7 +200,7 @@ final class JavaEmitter {
         return switch (e) {
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
-            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
+            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
@@ -229,7 +231,7 @@ final class JavaEmitter {
                 yield concatenation(x, parts);
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
-            case ConstructExpr x -> mapped(x, "new " + x.binding() + "(" + arguments(x.arguments()) + ")");
+            case ConstructExpr x -> mapped(x, "new " + (x.binding().contains(".")?reference(x.binding()):x.binding()) + "(" + arguments(x.arguments()) + ")");
             case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case IndirectCall x -> mapped(x, "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");
@@ -250,8 +252,8 @@ final class JavaEmitter {
             case SelectExpr x -> throw new IllegalStateException("Unlowered conditional expression");
         };
     }
-    private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT; }
-    private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":"$floatBox"; }
+    private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
+    private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
     private String arguments(List<Expr> arguments) {
         return String.join(", ", arguments.stream().map(this::expression).toList());
     }

@@ -66,7 +66,7 @@ class CompileCommandTest {
         assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("-jar", "app.jar"));
+        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(run.out, jar.out);
         String sourceMap = Files.readString(dir.resolve("app/source-map.tsv"));
         assertTrue(sourceMap.contains("test.ceylon"));
@@ -82,13 +82,13 @@ class CompileCommandTest {
         try (var in = getClass().getResourceAsStream("/programs/comparison/expected.txt")) {
             expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
         assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("-jar", "app.jar"));
+        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(expected, jar.out);
         var before = new TreeMap<String, String>();
         try (var files = Files.walk(dir.resolve("app"))) {
@@ -117,7 +117,11 @@ class CompileCommandTest {
             try(var numeric=getClass().getResourceAsStream("/programs/practical-numbers/run.ceylon")) {
                 String number=new String(numeric.readAllBytes(),StandardCharsets.UTF_8).replace("import ceylon.language { add=plus, multiply=times }","")
                     .replace("shared void run() {","void practicalRun() {");
-                fixture(base.replace("shared void run() {","shared void run() { practicalRun();")+number);
+                try(var protocol=getClass().getResourceAsStream("/programs/protocols/run.ceylon")) {
+                    String source=new String(protocol.readAllBytes(),StandardCharsets.UTF_8).replace("shared void run() {","void protocolRun() {")
+                        .replace("class Whole", "class ProtocolWhole").replace("Whole", "ProtocolWhole").replace("ProtocolProtocolWhole","ProtocolWhole");
+                    fixture(base.replace("shared void run() {","shared void run() { practicalRun(); protocolRun();")+number+source);
+                }
             }
         }
         var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
@@ -126,22 +130,29 @@ class CompileCommandTest {
             expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
         try(var numeric=getClass().getResourceAsStream("/programs/practical-numbers/expected.txt")) {
-            expected=new String(numeric.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n")+expected;
+            try(var protocol=getClass().getResourceAsStream("/programs/protocols/expected.txt")) {
+                expected=new String(numeric.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n")
+                    +new String(protocol.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n")+expected;
+            }
         }
         String map=Files.readString(dir.resolve("app/source-map.tsv"));
         for(String file:List.of("byIncreasing","byDecreasing"))for(int line:List.of(27,44)) assertTrue(map.contains("/"+file+".ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/functions.ceylon\t13\t"),map);
+        for(int line:List.of(78,79,94)) assertTrue(map.contains("/Enumerable.ceylon\t"+line+"\t"),map);
+        for(int line:List.of(76,77,79,80,81,83,96)) assertTrue(map.contains("/Integral.ceylon\t"+line+"\t"),map);
+        for(int line:List.of(77,83)) assertTrue(map.contains("/Binary.ceylon\t"+line+"\t"),map);
+        assertTrue(Files.readString(dir.resolve("app/native-origins.tsv")).contains("ceylon.language.Byte\tlanguage/runtime/ceylon/language/Byte.java"));
         for(String file:List.of("plus","times")) assertTrue(map.contains("/"+file+".ceylon\t17\t"),map);
         assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
         for(int line:List.of(47,48,49,61,62,63,110,111,112,113)) assertTrue(map.contains("/Number.ceylon\t"+line+"\t"),map);
         for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
-        var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
         assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("-jar", "app.jar"));
+        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(expected, jar.out);
         var before = new TreeMap<String, String>();
         try (var files = Files.walk(dir.resolve("app"))) {

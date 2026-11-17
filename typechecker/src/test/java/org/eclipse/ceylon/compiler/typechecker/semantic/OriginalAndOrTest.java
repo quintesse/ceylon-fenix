@@ -167,13 +167,13 @@ class OriginalAndOrTest {
             assertEquals(List.of("undefined","infinite","finite"),nativeNumbers.predicates().stream().map(p->p.getDeclarationModel().getName()).toList());
             assertTrue(nativeNumbers.predicates().stream().allMatch(p->p.getDeclarationModel().getContainer()==nativeNumbers.floating()));
             assertTrue(detached.executableNumericUnits().isEmpty());
-            assertEquals(5,checked.executableNumericUnits().size());
+            assertEquals(11,checked.executableNumericUnits().size());
             for(var numeric:checked.executableNumericUnits()) {
                 var model=numeric.declaration();
                 assertNotSame(previous.put(model.getName(),model),model);
                 assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration(model.getName()),model);
                 assertTrue(numeric.owns(model));
-                assertSame(model,model.getTypeParameters().getFirst().getSelfTypedDeclaration());
+                assertSame(model,((org.eclipse.ceylon.model.typechecker.model.TypeParameter)model.getSelfType().getDeclaration()).getSelfTypedDeclaration());
                 if(model.getName().equals("Number")) {
                     assertEquals(11,numeric.metadataOwners().size());
                     var t=model.getTypeParameters().getFirst();

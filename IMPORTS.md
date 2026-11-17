@@ -457,3 +457,52 @@ the existing semantic package's package-private trusted bootstrap/result boundar
 Existing primitive II arithmetic/equality/Boolean ordering retain ordinary scalar
 IR and do not demand native artifacts; power, three-way comparison, selected
 native members and protocol slots select the pinned native boundary.
+
+## M31 numerical protocols and native Byte
+
+The user-approved spec 031 extends M30 at the same upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. No original Ceylon resource was changed.
+The six complete original files Ordinal, Enumerable, Integral, Exponentiable,
+Binary and Scalable are byte pinned and checked by invocation-owned identity,
+self/bound/variance and parent proofs. Enumerable contributes three original
+getter/method bodies, Integral two and Binary.clear one. Binary.set's original
+Boolean default expression is verified and lowered separately, including retained
+one-argument calls. The cumulative executable-source count is **35 bodies in
+23 complete unchanged files plus four intact selected-body files**; the default
+expression has its own count of one. Native Byte headers and all bridges add zero.
+
+The packaged native retention ledger now lists **115 exact descriptors**:
+56 Integer, 31 Float and 28 Byte. **110 bodies are unchanged**; the four M30
+adaptations remain and Byte.equals is the fifth. The new selections are sixteen
+Integer conversion/bit/ordinal overloads and twenty-eight Byte methods. Every
+selected descriptor/body hash is recorded in `numeric/retention.json`. Full
+upstream Byte.java SHA-256 is
+`39171aadf7845649d3373334c06f6443323263cd9a34e3cc259ecaf120b01ce3`
+at original path `language/runtime/ceylon/language/Byte.java`. Copyright/package
+headers are retained, and the existing Apache license is packaged with the inputs.
+
+Byte.equals changes only the legacy wrapper type/field access to the application's
+sole `ByteValue` marker/payload. Byte boxes do not implement NumericValue, so the
+existing Integer/Float mixed-equality implementation never treats a Byte as a
+Float. All other new primitive method bodies are unchanged. `Byte(Integer)` uses
+the unchanged Integer.getByte narrowing method as its constructor representation
+seam; no second wrapper or legacy constructor shell is imported. Byte's wrapper
+metadata, serialization, TypeDescriptor, generated mixins and Util are omitted.
+The new ByteValue interface and generated box/slot methods are compiler-owned
+adapters, receive no original-source credit, and use `org.eclipse.ceylon.fenix`.
+
+Native boxes derive each parameter/result from its checked protocol application
+and root slot. Fixed Integer/Boolean positions keep Java primitive-wrapper
+carriers on erased inputs; substituted native exponent/factor/self positions use
+the application's matching numeric box. Each demanded kind has one box; it
+implements only demanded exact views and ancestors and invokes the original
+native overrides, including minus, modulo, clear, successor and offsetSign.
+No native API, public library declaration or M30 compatibility decision changed.
+
+Source Integral's original assertion calls the existing one-String AssertionError
+counterpart. Its modulus is rendered by an internal virtual Object.string slot;
+source witnesses require an executable refinement. This is an execution boundary,
+not a library API edit. The general inherited Object renderer remains unsupported.
+Native origins stay separate from original Ceylon body/default source locations.
+No product, build or runtime reads the sibling checkout; only the explicit
+provenance comparison used its pinned Git blobs.

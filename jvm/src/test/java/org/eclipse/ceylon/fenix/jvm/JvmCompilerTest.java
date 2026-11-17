@@ -33,6 +33,26 @@ class JvmCompilerTest {
     }
     private void output(String body, String expected) throws Exception { assertEquals(expected, run(compile(body))); }
 
+    @Test void protocolDemandOmitsDocumentationEdgesAndNativeInputs() throws Exception {
+        var selected=new ArrayList<String>();
+        var source=source("""
+            class Step() satisfies Ordinal<Step>{shared actual Step successor=>this;shared actual Step predecessor=>this;}
+            class Bits() satisfies Binary<Bits>{shared actual Bits not=>this;
+                shared actual Bits leftLogicalShift(Integer k)=>this;shared actual Bits rightLogicalShift(Integer k)=>this;
+                shared actual Bits rightArithmeticShift(Integer k)=>this;shared actual Bits and(Bits x)=>this;shared actual Bits or(Bits x)=>this;
+                shared actual Bits xor(Bits x)=>this;shared actual Boolean get(Integer i)=>true;shared actual Bits set(Integer i,Boolean bit)=>this;shared actual Bits flip(Integer i)=>this;}
+            shared void run(){value x=Bits();print(x.set(2)===x);print(x.clear(1)===x);value step=Step();print(step.successor===step);}
+            """);
+        var result=CeylonJvmCompiler.compile(List.of(source),options("run"),app->{
+            for(var object:app.objects()) if(object.location().source().contains("bootstrap/")) selected.add(object.location().source().substring(object.location().source().lastIndexOf('/')+1));
+            assertTrue(app.boxes().isEmpty());return new JavaEmitter().emit(app);
+        },stage->{});
+        assertEquals("true\ntrue\ntrue\n",run(result));assertEquals(Set.of("Ordinal.ceylon","Binary.ceylon"),new HashSet<>(selected));
+        var output=result.artifacts().stream().filter(p->p.toString().endsWith("source-map.tsv")).findFirst().orElseThrow().getParent();
+        assertFalse(Files.exists(output.resolve("classes/ceylon")));assertFalse(Files.exists(output.resolve("native-origins.tsv")));
+        var map=Files.readString(output.resolve("source-map.tsv"));assertTrue(map.contains("/Binary.ceylon\t77\t"));assertTrue(map.contains("/Binary.ceylon\t83\t"));
+    }
+
     @Test void squaresAndHello() throws Exception {
         var squares = compile(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
         assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run(squares));

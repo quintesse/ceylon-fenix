@@ -16,7 +16,13 @@ public final class VerifiedNumericUnit {
         new Resource("Multiplicable",1805,"9ec1121c8d918f9fff5b8ead086355f848d78b7054df52182a2f0c99dff38067",List.of(),List.of("times")),
         new Resource("Numeric",2983,"f2f8f8cf82be1b70b2cbcc9a5446ed1526d808052e4f131fc6d8bd8b3a6074d0",List.of("Invertible","Multiplicable"),List.of("divided")),
         new Resource("Number",4108,"f3a9746b22d3e5118072ca8acbbdf5f71add75081febca3cdda329dd64c8e324",List.of("Numeric","Comparable"),
-            List.of("magnitude","sign","positive","negative","fractionalPart","wholePart","timesInteger","plusInteger","powerOfInteger","compare")));
+            List.of("magnitude","sign","positive","negative","fractionalPart","wholePart","timesInteger","plusInteger","powerOfInteger","compare")),
+        new Resource("Ordinal",2097,"ebd0df864f4f3bddad7ec6e11a4174b66d1b9beb138914c5048d7c9b4b2e608f",List.of(),List.of("successor","predecessor")),
+        new Resource("Enumerable",3399,"8a1a0434750235703fa3f31eaa38cf2de24048880fbce83d3a3dd8595dac57bb",List.of("Ordinal"),List.of("neighbour","successor","predecessor","offset","offsetSign")),
+        new Resource("Integral",3519,"dba18690bff58dfd931d35f24b9c3d57ee97e16311b325814fec2ff72c9632d5",List.of("Number","Enumerable"),List.of("remainder","modulo","zero","unit","divides")),
+        new Resource("Exponentiable",1652,"940fa1123af8e4d954141239995c9abae0e5a4f63a4a1df77467ea659f3a4951",List.of("Numeric"),List.of("power")),
+        new Resource("Binary",3363,"538bd1f4d08fcbdb6125764d0a5eea9b762ceef4b76ccc8da8dde20bd6a18025",List.of(),List.of("not","leftLogicalShift","rightLogicalShift","rightArithmeticShift","and","or","xor","get","set","clear","flip")),
+        new Resource("Scalable",1763,"0f8cf8f10d461c0063ab8f67cef9cf1dba9cd34018b78bc5358e48144b9d2c2c",List.of(),List.of("scale")));
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -29,7 +35,9 @@ public final class VerifiedNumericUnit {
         require(selected.size()==1); var unit=selected.getFirst(); var ds=unit.compilationUnit().getDeclarations();
         require(ds.size()==1 && ds.getFirst() instanceof Tree.InterfaceDefinition);
         var syntax=(Tree.InterfaceDefinition)ds.getFirst(); var model=syntax.getDeclarationModel(); var pkg=module.getPackage("ceylon.language");
-        require(model==pkg.getDirectMember(resource.name(),null,false) && model.isShared() && model.getTypeParameters().size()==1);
+        require(model==pkg.getDirectMember(resource.name(),null,false) && model.isShared());
+        if(RESOURCES.indexOf(resource)>=5) return verifyProtocol(resource,unit,syntax,pkg);
+        require(model.getTypeParameters().size()==1);
         var t=model.getTypeParameters().getFirst();
         require(t.getContainer()==model && !t.isCovariant() && !t.isContravariant() && !t.isDefaulted()
             && t.getSelfTypedDeclaration()==model && model.getSelfType().getDeclaration()==t
@@ -83,6 +91,55 @@ public final class VerifiedNumericUnit {
             }
             annotations.visit(new Visitor(){ @Override public void visitAny(Node n){metadata.add(n);super.visitAny(n);} });
         }
+        return new VerifiedNumericUnit(unit,syntax,owners,metadata);
+    }
+    private static VerifiedNumericUnit verifyProtocol(Resource resource, CheckedUnit unit, Tree.InterfaceDefinition syntax,
+            org.eclipse.ceylon.model.typechecker.model.Package pkg) {
+        var model=syntax.getDeclarationModel(); var ps=model.getTypeParameters();
+        boolean pair=resource.name().equals("Exponentiable") || resource.name().equals("Scalable");
+        require(ps.size()==(pair?2:1)); int self=resource.name().equals("Scalable")?1:0;
+        require(model.getSelfType().getDeclaration()==ps.get(self) && model.getCaseTypes().size()==1
+            && model.getCaseTypes().getFirst().getDeclaration()==ps.get(self));
+        for(int i=0;i<ps.size();i++) {
+            var p=ps.get(i);
+            require(p.getContainer()==model && !p.isDefaulted() && !p.isTypeConstructor()
+                && p.isCovariant()==(resource.name().equals("Ordinal") || resource.name().equals("Scalable") && i==1)
+                && p.isContravariant()==(resource.name().equals("Scalable") && i==0) && p.getSatisfiedTypes().size()==1);
+            var bound=p.getSatisfiedTypes().getFirst();
+            require(bound.getVarianceOverrides().isEmpty());
+            if(i==self) {
+                require(p.getSelfTypedDeclaration()==model && bound.getDeclaration()==model && bound.getTypeArgumentList().size()==ps.size());
+                for(int j=0;j<ps.size();j++) require(bound.getTypeArgumentList().get(j).getDeclaration()==ps.get(j));
+            } else require(bound.getDeclaration()==pkg.getDirectMember("Numeric",null,false)
+                && bound.getTypeArgumentList().size()==1 && bound.getTypeArgumentList().getFirst().getDeclaration()==p);
+        }
+        require(model.getSatisfiedTypes().size()==resource.parents().size());
+        for(int i=0;i<resource.parents().size();i++) {
+            var edge=model.getSatisfiedTypes().get(i);
+            require(edge.getDeclaration()==pkg.getDirectMember(resource.parents().get(i),null,false)
+                && edge.getVarianceOverrides().isEmpty() && edge.getTypeArgumentList().size()==1
+                && edge.getTypeArgumentList().getFirst().getDeclaration()==ps.get(self));
+        }
+        var owners=new ArrayList<Tree.Declaration>(); owners.add(syntax);
+        var body=syntax.getInterfaceBody().getStatements(); require(body.size()==resource.members().size());
+        for(int i=0;i<body.size();i++) {
+            require(body.get(i) instanceof Tree.Declaration); var d=(Tree.Declaration)body.get(i);
+            require(d.getDeclarationModel()==model.getDirectMember(resource.members().get(i),null,false)
+                && d.getDeclarationModel().getContainer()==model && d.getDeclarationModel().isShared()); owners.add(d);
+        }
+        if(resource.name().equals("Binary")) {
+            var set=(Tree.MethodDeclaration)owners.get(resource.members().indexOf("set")+1);
+            var modelSet=set.getDeclarationModel();var parameters=modelSet.getFirstParameterList().getParameters();
+            require(modelSet.isFormal() && parameters.size()==2 && !parameters.getFirst().isDefaulted() && parameters.getLast().isDefaulted()
+                && parameters.getFirst().getType().getDeclaration()==pkg.getDirectMember("Integer",null,false)
+                && parameters.getLast().getType().getDeclaration()==pkg.getDirectMember("Boolean",null,false));
+            var bit=(Tree.AttributeDeclaration)((Tree.ValueParameterDeclaration)set.getParameterLists().getFirst().getParameters().getLast()).getTypedDeclaration();
+            require(bit.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression truth
+                && truth.getDeclaration()==unit.compilationUnit().getUnit().getTrueValueDeclaration());
+        }
+        Set<Node> metadata=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(var d:owners) if(d.getAnnotationList()!=null)
+            d.getAnnotationList().visit(new Visitor(){@Override public void visitAny(Node n){metadata.add(n);super.visitAny(n);}});
         return new VerifiedNumericUnit(unit,syntax,owners,metadata);
     }
     private static void verifyNumberMember(Tree.Declaration d, TypeParameter t, org.eclipse.ceylon.model.typechecker.model.Package pkg) {

@@ -14,6 +14,69 @@ class InstanceStateCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup() { objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup(); }
 
+    @Test void protocolAndNativeUpdatesUseSavedOwnerStorage() throws Exception {
+        objects.execute("""
+            class Step(shared Integer n) satisfies Ordinal<Step> {
+                shared actual Step successor=>Step(n+2);shared actual Step predecessor=>Step(n-3);
+            }
+            class Cell(){variable Integer slot=3;variable Byte b=255.byte;variable Ordinal<Step> step=Step(3);
+                shared Integer read()=>slot;
+                shared void change(){print(slot += (this.slot += 2));print(slot);print((b++).unsigned);print(b.unsigned);
+                    print((step++).successor.n);print(step.successor.n);print((++step).successor.n);
+                    print(--b);b|=128.byte;print(b.signed);b&=127.byte;print(b.unsigned);}}
+            shared void run(){value cell=Cell();value same=cell;same.change();print(cell.read());}
+            """, "8\n8\n255\n0\n5\n7\n9\n255\n-1\n127\n8\n");
+    }
+
+    @Test void abruptUpdatesPreserveInnerWritesAndTheOriginalOrdinal() throws Exception {
+        var inputs=new ArrayList<SourceUnit>();
+        for(var mode:List.of("rhs","operation","ordinal")) {
+            String source=mode.equals("ordinal")?"""
+                class Step(shared Integer n) satisfies Ordinal<Step>{shared actual Step successor=>explode(n);shared actual Step predecessor=>this;}
+                Step explode(Integer n){print("ordinal");value z=0;return Step(n+1/z);}
+                class Cell(){variable Step slot=Step(3);shared Integer read()=>slot.n;shared void trigger(){slot++;}}
+                Cell make()=>Cell();
+                Integer observe(Cell cell)=>cell.read();
+                void trigger(Cell cell)=>cell.trigger();
+                shared void run(){}
+                """:"""
+                class Cell(){variable Integer slot=3;shared Integer read()=>slot;
+                    Integer rhs(){slot+=2;print("inner");%s}
+                    shared void trigger(){slot %s rhs();}}
+                Cell make()=>Cell();
+                Integer observe(Cell cell)=>cell.read();
+                void trigger(Cell cell)=>cell.trigger();
+                shared void run(){}
+                """.formatted(mode.equals("rhs")?"value z=0;return 1/z;":"return 0;",mode.equals("rhs")?"+=":"/=");
+            inputs.add(new SourceUnit(mode+".ceylon",mode,source));
+        }
+        var functions=new HashMap<String,List<ScalarIr.Function>>();
+        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("rhs","run"),temp.resolve("abrupt-fields")),app->{
+            for(var f:app.functions()) functions.computeIfAbsent(f.location().source(),k->new ArrayList<>()).add(f);
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+            var program=loader.loadClass(result.mainClass());
+            for(var mode:List.of("rhs","operation","ordinal")) {
+                var fs=functions.get(mode+".ceylon");
+                var factory=fs.stream().filter(f->f.parameters().isEmpty() && f.result() instanceof ScalarIr.Reference).findFirst().orElseThrow();
+                var make=program.getDeclaredMethod(factory.binding());make.setAccessible(true);var cell=make.invoke(null);
+                var observe=fs.stream().filter(f->f.result()==ScalarIr.Kind.INTEGER && f.parameters().size()==1).findFirst().orElseThrow();
+                var trigger=fs.stream().filter(f->f.result()==ScalarIr.Kind.VOID && f.parameters().size()==1).findFirst().orElseThrow();
+                var read=program.getDeclaredMethod(observe.binding(),cell.getClass());read.setAccessible(true);
+                var fail=program.getDeclaredMethod(trigger.binding(),cell.getClass());fail.setAccessible(true);
+                var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
+                try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
+                    System.setOut(capture);
+                    assertInstanceOf(ArithmeticException.class,assertThrows(java.lang.reflect.InvocationTargetException.class,()->fail.invoke(null,cell)).getCause());
+                } finally {System.setOut(saved);}
+                assertEquals(mode.equals("ordinal")?3L:5L,read.invoke(null,cell));
+                assertEquals(mode.equals("ordinal")?"ordinal\n":"inner\n",bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
+            }
+        }
+    }
+
     @Test void stringRefinementsPreserveConstructorStateAndGetterEffects() throws Exception {
         objects.execute("""
             String mark(String label) { print(label); return label; }

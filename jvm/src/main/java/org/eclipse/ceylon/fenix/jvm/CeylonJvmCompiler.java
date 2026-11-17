@@ -96,14 +96,16 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language."))) {
-                for(var name:List.of("Integer","Float","Exception","OverflowException","AssertionError"))
+            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language.") || t.startsWith("org.eclipse.ceylon.fenix.runtime."))) {
+                for(var name:List.of("Byte","Integer","Float","Exception","OverflowException","AssertionError"))
                     dependencies.rejectBinaryCollision("ceylon.language."+name);
                 dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.NumericValue");
+                dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.ByteValue");
                 javaSources.addAll(NativeNumbers.stage(stage.resolve("src")));
                 Files.writeString(stage.resolve("native-origins.tsv"),
                     "ceylon.language.Integer\tlanguage/runtime/ceylon/language/Integer.java\n"
-                    +"ceylon.language.Float\tlanguage/runtime/ceylon/language/Float.java\n",StandardCharsets.UTF_8);
+                    +"ceylon.language.Float\tlanguage/runtime/ceylon/language/Float.java\n"
+                    +"ceylon.language.Byte\tlanguage/runtime/ceylon/language/Byte.java\n",StandardCharsets.UTF_8);
             }
             Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
             }

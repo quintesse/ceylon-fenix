@@ -35,3 +35,11 @@ tasks.named('processTestResources') {
 tasks.named('processTestResources') {
     from(rootProject.file('jvm/src/test/resources/programs/practical-numbers')) { into 'programs/practical-numbers' }
 }
+
+// Share M31's accepted oracle between API and isolated product executions.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/protocols')) {
+        into 'programs/protocols'
+        rename 'success.ceylon', 'run.ceylon'
+    }
+}

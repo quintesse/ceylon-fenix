@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M30 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M31 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -63,18 +63,19 @@ evidence are preserved. Historical pending statements do not override this table
 | M28: complete original Numeric hierarchy on source classes | Closed after independent review round 2 — [028](specs/028-numeric-hierarchy.md) | [Numeric investigation](docs/history/milestone-28-source-addition.md#2026-11-17-expanded-numeric-investigation) |
 | M29: original Number on source classes | Closed after independent review round 2 — [029](specs/029-number.md) | [Review](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-29-number.md#2026-11-17-milestone-closure) |
 | M30: practical Integer and Float | Closed after independent review round 2 — [accepted contract](specs/030-practical-numbers.md) | [Review](docs/history/milestone-30-practical-numbers.md#2026-11-17-independent-review-round-2) |
+| M31: numerical protocols and Byte | Closed after independent review round 1 — [031](specs/031-numerical-protocols.md); 365 fresh tests in 509.9736397 s | [Investigation](docs/history/milestone-31-numerical-protocols.md) · [Implementation handoff](specs/031-numerical-protocols-implementation-handoff.md) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-M30 is closed within [spec 030](specs/030-practical-numbers.md) after independent
-round-2 approval and the user's explicit **close and commit** authorization.
-The accepted 353-test clean result is unchanged and its reviewed inputs matched
-exactly before closure. [Closure evidence](docs/history/milestone-30-practical-numbers.md#2026-11-17-milestone-closure).
-The remaining numerical protocols and Byte are the follow-on; a next milestone
-proposal requires its own scope approval.
+M31 is closed after independent round-1 approval and the user's explicit
+close-and-commit authorization. The reviewed implementation inputs matched before
+closure; the 365-test clean result in 509.9736397 s is reused without a suite rerun.
+See the [closure record](docs/history/milestone-31-numerical-protocols.md#2026-11-17-milestone-closure).
+No successor milestone is approved. Investigate the next bounded step against the
+remaining language/library roadmap before proposing its contract.
 
 ## Backend maintenance
 
@@ -538,7 +539,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| Scalar native member execution and ordinal protocols | [Practical M30](specs/030-practical-numbers.md) is closed within its approved scope, including three pinned-JVM boundary outcomes. Remaining numerical protocols and Byte are the follow-on. Ranges, collections and numeric parse/format have separate dependencies |
+| Remaining numerical protocols, native Byte and writable targets | [Approved M31](specs/031-numerical-protocols.md) is closed after implementation, validation and independent round-1 approval. It carries forward all three approved [M30 JVM choices](specs/030-practical-numbers.md). General Object.string rendering, first-class ranges, collections/reducers and numeric parse/format have separate dependencies |
 | Beyond M26's approved comparators, identity and closed generic function values | [Closed 026](specs/026-projected-comparators.md) covers two projected functions, identity's owner in functions.ceylon and explicit fully closed generic references. Native key ordering, Entry, noop, open/polymorphic function values, callable variance and general source selection remain open |
 | Source-object identity beyond M20 | [Accepted 020](specs/020-reference-identity.md) covers a logical Identifiable parameter with a private JVM reference representation for the admitted source-class domain. Broader Identifiable values and native/runtime classification remain open |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |

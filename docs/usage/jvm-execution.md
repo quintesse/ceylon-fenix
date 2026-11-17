@@ -443,7 +443,7 @@ admitted property/method and the pinned JVM boundary outcomes.
 
 Numeric mutable locals support `+= -= *= /=`, Integer `%=` and prefix/postfix
 Integer `++ --`. Old value, RHS, operation and store occur once in that order;
-exceptions skip the store. New compound field/property/index targets are rejected.
+exceptions skip the store. Private fields on the owning instance also support these updates under M31; public setters, other-receiver fields and index targets remain unsupported.
 Original `Float.undefined`, `Float.infinite` and `Float.finite` execute their actual
 Ceylon getter bodies. The genuine top-level `infinity` value supports named aliases.
 
@@ -452,9 +452,9 @@ accept N=Integer or Float. Direct inferred/explicit plus/times, closed retained
 references, required callbacks and same-shaped bounded functions use one original
 body shared with source witnesses. Private per-application boxes implement the
 selected virtual slots, including native subtraction. General generic scalar
-transport (`Box<Integer>`, `identity<Float>`), native Number/Comparable and other
-numerical protocol views, optional/union numerics, Byte, bits, constructors and
-static reducers/parse/format remain unsupported.
+transport (`Box<Integer>`, `identity<Float>`), optional/union numerics and static
+reducers/parse/format remain unsupported. The following M31 surface extends the
+original M30 protocol and scalar boundary.
 
 The [24-line application](../../specs/030-practical-numbers.md#acceptance-program)
 compiles through the ordinary CLI commands above and runs as classes or a JAR
@@ -464,3 +464,42 @@ there is no compiler, Ceylon installation, sibling checkout or network requireme
 at execution. These counterparts do not add source-level exception construction
 or try/catch. Native source origins are recorded separately in `native-origins.tsv`;
 `source-map.tsv` retains Ceylon call sites and selected original source bodies.
+
+## Numerical protocols and Byte
+
+The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.
+Exact Ordinal, Enumerable, Integral, Exponentiable, Binary and Scalable applications
+execute original defaults and source overrides. The exponent and scale factor may
+be independent types. `s ** v` saves the factor before evaluating the vector and
+calls its virtual scale once; the checked Integer factor for a Float scale uses
+JVM widening. Named Float scale still requires a Float argument.
+
+Binary supports complement, AND/OR, named xor, shifts, indexed bits, clear and flip.
+An omitted set bit evaluates the original true default, including retained source,
+view and native methods. A retained set also converts to a full-arity required
+callback. Other defaulted callables/default arguments remain outside admission.
+
+Byte uses a signed JVM byte payload with low-eight-bit construction via `Byte(n)`
+or `n.byte`. Its string, templates and print are unsigned; signed, unsigned and
+hash retain the original JVM behavior. Arithmetic wraps; native bit indexes use
+eight-bit bounds and shifts mask counts to three bits. Integer bit indexes use
+64-bit bounds and shifts mask counts to six bits. Native Integer neighbour/offset
+throw OverflowException on overflow, while successor/predecessor wrap. Byte
+participates in Binary, Invertible/Summable and Enumerable/Ordinal, with its own
+equality identity; it is not Number, Comparable or Integral.
+
+Exact native Number/Comparable/Exponentiable views and Integer's Integral and
+ordinal/bit views are supported as listed in the contract. Source Integral defaults
+check positivity, remainder, sign and conditional addition in original order.
+Nonpositive modulus renders that modulus once through its executable string
+refinement before throwing language AssertionError. An inherited-only Object.string
+witness is rejected even in unused code. Native Integer.modulo retains the approved
+JVM zero/negative behavior. Source throws and general fallback rendering remain
+outside the execution boundary.
+
+Compound arithmetic/bit updates and prefix/postfix ordinal updates work on mutable
+locals and already writable private owner fields. They save the old value before
+RHS evaluation and write once after normal return; a failure preserves successful
+inner effects. Public setters, index stores, mutable lexical capture, projected or
+widened protocol applications, optional Byte, infix `~`/`~=`, general collections,
+ranges and formatting remain outside this delivery.

@@ -2312,3 +2312,81 @@ were reverified; no suite rerun or implementation changes. Closure/status Markdo
 is the only post-review change. Staged identity checks are retained under
 `build/m30-validation/round2/closure/`; see the
 [closure record](milestone-30-practical-numbers.md#2026-11-17-milestone-closure).
+
+
+## 2026-11-17 M31 numerical protocols: frozen completion candidate
+
+Exact command from ceylon-fenix:
+`.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain`.
+Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, provisioned
+offline inputs and existing bounded workers. Stopwatch covered wrapper invocation
+through exit: **509.9736397 s**, exit **0**, **27 tasks executed**. Headroom below
+600 s is 90.0263603 s. No unchanged-input retry was needed.
+
+**365 fresh tests: 39 CLI / 219 JVM / 107 checker**, zero failures/errors/skips.
+All 353 M30 IDs remain; twelve JVM tests were added. Existing rejection families
+now exercise remaining negatives alongside new positive numerical/view/update
+witnesses. The new behavior families cover six original protocols/defaults,
+independent exponent/factor substitution, inherited/retained Binary default,
+Byte scalar/box transport and equality, native bit/ordinal edges, bounded Integral
+rendering/assertions, virtual overrides, operand failures and private owner fields.
+The existing CLI family combines the accepted oracle with prior compatible
+programs and executes classes/JARs freshly with java.base isolation and jdeps.
+Two complement rejection cases compile independently because a syntax rejection
+stops lowering of the entire multi-source batch; this is a test-wiring correction,
+not disabled behavior.
+
+All **477 frozen non-Markdown build/source/test/fixture/license inputs** match
+before/after SHA-256 manifest
+`570dceb4e3c5479cbe25cea2f75f26c5996a07725a6aa72ca18466102bdc0b40`.
+`build/m31-validation/` retains the timed log/JSON, per-module XML copies,
+counts and exact ID delta, candidate patch/manifests, environment and source/native
+proofs. Fresh staged JARs contain all 200 original streams equal to frozen sources,
+baseline and pinned upstream. Native ledger: 115 descriptors, 110 unchanged bodies,
+five documented adaptations. Source preservation adds six bodies, six complete
+unchanged files and one separately counted default expression: cumulative
+35 bodies / 23 complete files / four intact selected-body files. Byte native
+headers, helpers, boxes and the assertion adapter add zero to that source count.
+
+A retained post-suite artifact replay uses copied fresh compiler JARs, an empty
+home and the exact accepted source. Isolated classes and executable JAR both
+produce the exact 23-line oracle with empty stderr under `--limit-modules java.base`;
+jdeps reports java.base only. Six located semantic/backend rejection programs
+leave fresh output absent, and existing-output refusal returns 2 without byte
+changes. A small retained origin probe executes original plus on Byte and a source
+Whole in one application and checks generated native Byte minus/ordinal slots
+separately from the original source defaults. These are artifact/evidence replays,
+not additional maintained suite gates. See `product-replay.json` and
+`isolated-product-candidate/` under the evidence directory.
+
+Phase: ready for independent review round 1; no commit/closure.
+[M31 history](milestone-31-numerical-protocols.md#2026-11-17-clean-completion-and-review-candidate).
+
+
+### 2026-11-17 M31 independent review round 1
+
+APPROVED; awaiting user closure. The reviewer independently matched the 817-path
+candidate and all 477 frozen completion inputs, recounted 365 passing XML tests,
+and reused the 509.9736397 s clean completion above. No production/test/build
+input changed, no full suite was rerun, and no maintained coverage was removed.
+Additional CLI transport/stored-string probes and exact java.base class/JAR
+replays passed their stated oracles. All 200 original streams and 115 native
+descriptors were independently compared again. Commands and results are retained
+in `build/m31-validation/review-round1/`; see the
+[M31 review record](milestone-31-numerical-protocols.md#2026-11-17-independent-review-round-1).
+
+
+### 2026-11-17 M31 closure verification
+
+After independent round-1 approval and explicit user close-and-commit authorization,
+all 817 candidate paths were checked exhaustively. All 477 frozen completion inputs
+matched manifest SHA-256
+`570dceb4e3c5479cbe25cea2f75f26c5996a07725a6aa72ca18466102bdc0b40`.
+The three documented review/status Markdown changes were reconstructed exactly;
+no unexplained change, addition or deletion remained. Verified post-review manifest
+SHA-256: `0fd183fa771ef5b878b2e3465ad410ab528d6c98ce6976d10106cb3098f93dcd`.
+The matching 509.9736397 s clean result is reused: 365 fresh tests, all 27 tasks
+executed, exit 0 and zero failures/errors/skips. No implementation/build/test/fixture
+changed and no suite was rerun. Closure evidence and staged identity checks are
+retained in `build/m31-validation/closure/`;
+[M31 is closed](milestone-31-numerical-protocols.md#2026-11-17-milestone-closure).
