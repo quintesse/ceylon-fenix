@@ -21,7 +21,13 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(8,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(9,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            var fold=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("fold",null,false);
+            assertTrue(iterable.owns(fold));assertEquals(1,fold.getTypeParameters().size());
+            assertSame(fold.getTypeParameters().getFirst(),fold.getType().getDeclaration());
+            var callback=(org.eclipse.ceylon.model.typechecker.model.Function)fold.getFirstParameterList().getParameters().getLast().getModel();
+            assertSame(fold.getTypeParameters().getFirst(),callback.getType().getDeclaration());
+            assertSame(iterable.declaration().getTypeParameters().getFirst(),callback.getFirstParameterList().getParameters().getLast().getType().getDeclaration());
             assertNotNull(iterable.declaration().getDirectMember("contains",null,false));
             assertFalse(iterable.owns(iterable.declaration().getDirectMember("contains",null,false)));
             for(var owner:iterable.owners()) assertNotNull(owner.getAnnotationList().getAnonymousAnnotation());

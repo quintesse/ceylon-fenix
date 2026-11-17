@@ -2529,3 +2529,94 @@ Markdown is the only closure change; staged inputs must match the approved manif
 See [closure evidence](milestone-32-source-streams.md#2026-11-17-milestone-closure)
 and `build/m32-validation/round2/closure/` for manifests, exact review/status deltas
 and staged verification.
+
+
+## 2026-11-17 M33 first candidate (superseded)
+
+Command from ceylon-fenix, Windows 11 10.0.26200 / Temurin 25.0.4.1+1-LTS /
+Gradle 9.2.1, unchanged worker bounds/deadlines:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Wrapper-to-exit **554.8566323 s**, exit **0**, all **27 actionable tasks executed**,
+UTC 20:08:52.6039798Z–20:18:07.4664735Z. Fresh CLI40/JVM232/checker109 = **381**,
+zero failures/errors/skips. All **377** baseline IDs retained; four new JVM IDs
+cover fold oracle, ordinary generic members, effects/retained transport and M32
+selection. Existing shared stream fixture/CLI packaging/failure/rejection coverage
+was extended; no family, ID or required execution was removed. No deadline,
+predecessor gate, flag or exclusion matrix changed.
+
+The 482 frozen inputs matched before/after, manifest SHA-256
+`aa84607557074c4916be7e33e7e5ae807e307cc2f666c3f4083de6b38cf289de`.
+All 200 original streams and 115 descriptors retain source/packaged provenance.
+Complete logs/XML/IDs/counts/manifests live in
+`build/m33-validation/initial-candidate/`. This successful result belongs to its
+own inputs. Subsequent review of equivalent explicit Callable-value spelling
+required a bounded correction to the existing callback structure; that probe and
+changed candidate are described in [M33 history](milestone-33-stream-fold.md).
+Final inputs require a new freeze and clean completion; this result is not reused.
+
+
+## 2026-11-17 M33 final candidate
+
+Same clean offline command and environment as the superseded candidate:
+Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, bounded workers and
+unchanged deadlines. After the callback-spelling correction, focused Stream13
+and three affected GenericReference cases passed sequentially; inputs were then
+frozen again. One timed completion was run on the final inputs:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Wrapper-to-exit **542.0012243 s**, exit **0**, all **27 actionable tasks
+executed**, UTC 2026-11-17T20:21:49.7209546Z–2026-11-17T20:30:51.7421731Z. Clean regeneration/staging and every
+participating test task ran freshly, **57.9987757 s below 600 s**.
+
+| Module | Fresh tests | Failures / errors / skips |
+| --- | ---: | --- |
+| CLI | 40 | 0 / 0 / 0 |
+| JVM | 232 | 0 / 0 / 0 |
+| Typechecker | 109 | 0 / 0 / 0 |
+| Total | **381** | **0 / 0 / 0** |
+
+All **377** closed-M32 IDs retained, with four JVM fold/generic/effect/selection
+IDs added. Existing shared CLI packaging, stream failure/rejection/provenance and
+source-map families are extended. This includes functional and explicit Callable
+parameter equivalence and alpha-renamed mixed-spelling actuals; stored callable
+variance remains rejected. No coverage removed or test task skipped; no exclusion,
+predecessor gate, migration flag or deadline increase.
+
+All **482** before/after input hashes and path inventories match, SHA-256
+`dd9b797e928fe78bd36abe0a298b000779a25a434a3ec572d20c60bf75103ae8`. All 200 source streams and 115 native descriptors retain source/packaged
+provenance. Evidence: `build/m33-validation/` final completion/log/XML/IDs/counts,
+input manifests and retention records; the earlier candidate is isolated under
+`initial-candidate/`. Supplemental retained classes/JAR/source-map replay uses
+the already covered 44-line shared fixture under java.base, without adding a
+suite requirement. See [M33 history](milestone-33-stream-fold.md) and
+[review handoff](../../specs/033-stream-fold-review-handoff.md).
+Independent review round 1 is next; no closure or commit is authorized.
+
+
+## 2026-11-17 M33 authorized closure
+
+Independent round 1 APPROVED with no findings; the user explicitly authorized
+“close and commit.” Closure verified the complete **830-path** approved inventory
+including additions/deletions, and all **482** approved implementation hashes.
+Only PLAN, M33 history and review handoff had post-candidate review/status changes;
+released bytes were reconstructed from the retained patch and matched their
+approved hashes before the exact review amendments were inspected. No unexplained
+drift or implementation change was present.
+
+Matching clean offline evidence is reused: **542.0012243 s**, exit **0**, all **27
+active tasks executed**, **381 fresh tests (40 CLI / 232 JVM / 109 checker)**,
+zero failures/errors/skips, all 377 baseline IDs retained. Read-only XML/input/
+packaged-resource checks confirm the same evidence; no suite rerun is required.
+All 200 original streams and 115 native descriptors remain preserved. The approved
+implementation manifest SHA-256 remains
+`dd9b797e928fe78bd36abe0a298b000779a25a434a3ec572d20c60bf75103ae8`.
+Closure adds only authorized status/evidence Markdown. See
+[closure](milestone-33-stream-fold.md#2026-11-17-milestone-closure) and
+`build/m33-validation/closure/` for reconstruction, manifests and staged checks.

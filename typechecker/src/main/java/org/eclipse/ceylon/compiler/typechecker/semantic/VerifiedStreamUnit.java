@@ -14,7 +14,7 @@ public final class VerifiedStreamUnit {
         new Resource("Iterator",1874,"205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422"),
         new Resource("Iterable",71556,"444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd"),
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
-    public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every");
+    public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold");
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -45,8 +45,21 @@ public final class VerifiedStreamUnit {
             if(!iterable || member.getName().equals("iterator") || DEFAULTS.contains(member.getName())) {
                 require(member==model.getDirectMember(member.getName(),null,false) && member.isShared() && member.getContainer()==model);
                 require(member.isFormal()==(!iterable || member.getName().equals("iterator")));
-                if(member instanceof Function f) require(f.getTypeParameters().isEmpty() && f.getParameterLists().size()==1);
-                if(iterable && DEFAULTS.contains(member.getName())) {
+                if(member instanceof Function f) require((member.getName().equals("fold") ? f.getTypeParameters().size()==1 : f.getTypeParameters().isEmpty()) && f.getParameterLists().size()==1);
+                if(iterable && member.getName().equals("fold")) {
+                    var f=(Function)member;var r=f.getTypeParameters().getFirst();
+                    require(r.getContainer()==f && !r.isCovariant() && !r.isContravariant() && !r.isDefaulted() && !r.isConstrained());
+                    require(f.isDefault() && f.getType().getDeclaration()==r);
+                    var inputs=f.getFirstParameterList().getParameters();require(inputs.size()==2);
+                    for(var input:inputs)require(!input.isDefaulted() && !input.isSequenced());
+                    require(inputs.getFirst().getType().getDeclaration()==r && inputs.getLast().getModel() instanceof Function);
+                    var callback=(Function)inputs.getLast().getModel();
+                    require(callback.getType().getDeclaration()==r && callback.getTypeParameters().isEmpty() && callback.getParameterLists().size()==1);
+                    var args=callback.getFirstParameterList().getParameters();require(args.size()==2);
+                    require(args.getFirst().getType().getDeclaration()==r && args.getLast().getType().getDeclaration()==ps.getFirst());
+                    for(var arg:args) require(!arg.isDefaulted() && !arg.isSequenced() && arg.getModel() instanceof Value);
+                    require(d instanceof Tree.MethodDefinition block && block.getBlock().getStatements().stream().anyMatch(statementNode->statementNode instanceof Tree.ForStatement));
+                } else if(iterable && DEFAULTS.contains(member.getName())) {
                     require(member.isDefault() && !member.isActual());
                     var result=((TypedDeclaration)member).getType();
                     require(result.getDeclaration()==pkg.getDirectMember(Set.of("size","count").contains(member.getName())?"Integer":member.getName().equals("each")?"Anything":"Boolean",null,false));
@@ -63,7 +76,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?8:2));
+        require(owners.size()==(iterable?9:2));
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
         if(iterable) require(formal.getType().getDeclaration()==pkg.getDirectMember("Iterator",null,false)

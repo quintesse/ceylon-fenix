@@ -543,3 +543,21 @@ code is compiler-owned and receives zero original-source credit.
 
 There is no library API/source adaptation, placeholder implementation, legacy
 module/runtime wrapper, remote lookup or sibling build input in this change.
+
+
+## M33 original stream fold
+
+The already pinned Iterable stream supplies one additional unchanged body,
+`fold<Result>(Result initial, Result accumulating(Result partial, Element element))`.
+Its accumulator, for loop and callback execute in one erased member body with
+private exact typed adapters. Ordinary generic members add no original credit.
+
+One body, zero complete-file and zero selected-file additions bring the validated
+candidate to **45 bodies / 27 complete unchanged files / five intact selected-body
+files**. Independent round 1 approved without findings; M33 closed with user
+authorization on 2026-11-17. Iterable now has seven selected defaults. Iterator/Category add zero
+executable bodies; Binary's separate default-expression credit is unchanged.
+All 200 streams and 115 native descriptors (110 unchanged, five adapted) remain
+the preservation boundary, without an M33 source/API/native adaptation.
+See [spec 033](specs/033-stream-fold.md) and
+[validation record](docs/history/milestone-33-stream-fold.md).

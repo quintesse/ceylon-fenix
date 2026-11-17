@@ -249,3 +249,12 @@ identifies the frozen round-2 candidate. Independent round 2 APPROVED with no
 findings. The user authorized closure and commit on 2026-11-17;
 [M32 is closed](milestone-32-source-streams.md#2026-11-17-milestone-closure) within
 the accepted source-stream contract.
+
+[M33 fold investigation and implementation](milestone-33-stream-fold.md) records
+the approved exact generic accumulation scope and validation. The user approved
+[spec 033](../../specs/033-stream-fold.md) on 2026-11-17; the
+[implementation handoff](../../specs/033-stream-fold-implementation-handoff.md)
+and [review handoff](../../specs/033-stream-fold-review-handoff.md) describe the
+bounded delivery. Independent round 1 approved without findings; the user
+authorized closure and commit on 2026-11-17. [M33 is closed](milestone-33-stream-fold.md#2026-11-17-milestone-closure)
+within the accepted fold/generic-member contract.

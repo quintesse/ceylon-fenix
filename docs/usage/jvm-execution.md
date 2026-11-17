@@ -516,8 +516,8 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The six selected original Iterable defaults are `empty`, `size`, `each`, `count`,
-`any` and `every`. Calls and retained methods dispatch virtually: inherited size
+The seven selected original Iterable defaults are `empty`, `size`, `each`, `count`,
+`any`, `every` and `fold`. Calls and retained methods dispatch virtually: inherited size
 calls the class's count override. each accepts a required unary void callback;
 predicate methods accept exact unary Boolean callbacks. `empty` performs a single
 next call; size/count include null elements. any/every stop at the decisive item.
@@ -552,3 +552,33 @@ projected/widened applications, generic producer classes, sequence literals,
 comprehensions, first-class ranges and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
 source next implementations own the permanent-exhaustion protocol.
+
+
+### Exact generic member fold
+
+`stream.fold<Integer>(0, (Integer total,Integer element)=>total+element)` executes
+the unchanged original ordered left fold. Empty streams return the identical
+initial argument. Null elements/accumulators are data; callback/iterator failures
+propagate before another next. Closed result types are independent of E and use
+the same Boolean/Integer/Float/Byte/String/String?/concrete source-class domain,
+including optional source references. Optional numeric/Boolean, singleton,
+Object/Anything, Finished, protocol and generic-class result arguments remain
+unsupported.
+
+Shared members on admitted nongeneric source classes/interfaces may declare one
+invariant implicit-bound T, one required list and explicit T result. Value and
+unary/binary callback positions use T or a fixed closed domain type. T stays
+opaque. Alpha-renamed actual refinements use the same virtual slot. Additional
+or constrained type parameters, generic owners, generic forwarding and
+curried/defaulted/sequenced lists remain unsupported. Exact original Iterable is
+the existing owner exception.
+
+Direct calls may infer R. Retained members require explicit complete arguments,
+for example `value fold=stream.fold<Integer>;`, and save the receiver once. Exact
+callable transport/capture works without stored-callable variance conversions.
+Required callback declarations support functional and explicit Callable-value
+spellings with the same checked signature. Inline callbacks keep exact input
+positions and use the expected member result.
+Other unselected Iterable members, including reduce and longerThan/shorterThan,
+remain unsupported even in unused user bodies. See
+[spec 033](../../specs/033-stream-fold.md) for the bounded contract.

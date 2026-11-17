@@ -22,9 +22,11 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(6,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(7,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
+        assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
         assertTrue(ir[0].closures().stream().anyMatch(c->c.location().source().endsWith("/Iterable.ceylon") && c.location().line()==197));
         var isolated=CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedStreamUnit.RESOURCES.getFirst().source(),"","""
@@ -40,6 +42,112 @@ class StreamCompilerTest {
         var isolatedMap=Files.readString(isolatedClasses.getParent().resolve("source-map.tsv"));
         assertFalse(isolatedMap.contains("/Iterable.ceylon\t"),isolatedMap);
         assertTrue(isolatedMap.contains("user:"+VerifiedStreamUnit.RESOURCES.getFirst().source()),isolatedMap);
+    }
+
+    @Test void ordinaryGenericMembersAndAlphaRenamedOverrides() throws Exception {
+        objects.execute("""
+            interface Accumulator {
+                shared default Result combine<Result>(Result initial,Integer next,
+                    Result accumulating(Result partial,Integer element))=>accumulating(initial,next);
+            }
+            interface ValueAccumulator {
+                shared default T combine<T>(T initial,Integer next,T(T,Integer) accumulating)=>accumulating(initial,next);
+                shared default T change<T>(T initial,T(T) callback)=>callback(initial);
+            }
+            class ValueDefault() satisfies ValueAccumulator {}
+            class ValueActual() satisfies ValueAccumulator {
+                shared actual Answer combine<Answer>(Answer initial,Integer next,
+                    Answer accumulating(Answer partial,Integer element))=>initial;
+            }
+            class DefaultAccumulator() satisfies Accumulator {}
+            class IdentityAccumulator() satisfies Accumulator {
+                shared actual Answer combine<Answer>(Answer initial,Integer next,
+                    Answer accumulating(Answer partial,Integer element))=>initial;
+            }
+            class InlineActual() satisfies Accumulator {
+                shared actual Answer combine<Answer>(Answer initial,Integer next,Answer(Answer,Integer) accumulating)=>initial;
+            }
+            Accumulator marked() { print("receiver"); return DefaultAccumulator(); }
+            class Empty() satisfies Iterator<Integer> {shared actual Integer|Finished next()=>finished;}
+            class Override() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator(){print("bad iterator");return Empty();}
+                shared actual Answer fold<Answer>(Answer seed,
+                    Answer accumulating(Answer previous,Integer element))=>seed;
+            }
+            shared void run() {
+                value retained=marked().combine<Integer>;
+                print(retained(2,3,(Integer a,Integer b)=>a+b));
+                Accumulator special=IdentityAccumulator();
+                print(special.combine<Integer>(2,3,(Integer a,Integer b)=>a+b));
+                print(DefaultAccumulator().combine<String>("v",3,(String a,Integer b)=>a+b.string));
+                {Integer*} values=Override();
+                print(values.fold(42,(Integer a,Integer b)=>a+b));
+                value fold=values.fold<Integer>;print(fold(43,(Integer a,Integer b)=>a+b));
+                print(ValueDefault().combine<String>("value",3,(String a,Integer b)=>a+b.string));
+                print(ValueDefault().change<Integer>(7,(Integer a)=>a+1));
+                ValueAccumulator valueActual=ValueActual();value combine=valueActual.combine<Integer>;
+                print(combine(11,9,(Integer a,Integer b)=>a+b));
+                Accumulator inlineActual=InlineActual();
+                print(inlineActual.combine<String>("inline",8,(String a,Integer b)=>a+b.string));
+            }
+            ""","receiver\n5\n2\nv3\n42\n43\nvalue3\n8\n11\ninline\n");
+    }
+    @Test void foldEffectsEmptyIdentityAndRetainedTransport() throws Exception {
+        objects.execute("""
+            class Cursor(Integer length) satisfies Iterator<Integer> {
+                variable Integer i=0;
+                shared actual Integer|Finished next(){print("next");if(i>=length){return finished;}return ++i;}
+            }
+            class Values(Integer length) satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator(){print("iterator");return Cursor(length);}
+            }
+            {Integer*} source(Integer length){print("receiver");return Values(length);}
+            Integer initial(){print("initial");return 20;}
+            Integer(Integer,Integer) callback(){print("factory");return (Integer a,Integer b){print("callback");return a-b;};}
+            Integer(Integer,Integer(Integer,Integer)) keep(Integer(Integer,Integer(Integer,Integer)) f)=>f;
+            void invoke(Integer(Integer,Integer(Integer,Integer)) f){print(f(20,callback()));}
+            shared void run(){
+                print(source(3).fold<Integer>(initial(),callback()));
+                print(source(0).fold<Integer>(initial(),callback()));
+                print(source(1).fold<Integer>(initial(),callback()));
+                value f=keep(source(1).fold<Integer>);value capture=()=>f;
+                invoke(capture());invoke(f);
+            }
+            ""","receiver\ninitial\nfactory\niterator\nnext\ncallback\nnext\ncallback\nnext\ncallback\nnext\n14\nreceiver\ninitial\nfactory\niterator\nnext\n20\nreceiver\ninitial\nfactory\niterator\nnext\ncallback\nnext\n19\nreceiver\nfactory\niterator\nnext\ncallback\nnext\n19\nfactory\niterator\nnext\ncallback\nnext\n19\n");
+    }
+    @Test void m32OnlyProgramsDoNotSelectFold() throws Exception {
+        ScalarIr.Application[] ir={null};
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","","""
+            class Values() satisfies Iterator<Integer>&{Integer*} {
+                shared actual Integer|Finished next()=>finished;
+                shared actual Iterator<Integer> iterator()=>this;
+            }
+            shared void run(){print(Values().size);}
+            """)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("m32-only")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        objects.helper.classes(result);
+        assertEquals(6,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+    }
+    @Test void originalFoldExecutes() throws Exception {
+        objects.execute("""
+class Cursor(Integer length) satisfies Iterator<Integer> {
+ variable Integer index=0;
+ shared actual Integer|Finished next(){if(index>=length){return finished;}return ++index;}
+}
+class Numbers(Integer length) satisfies {Integer*} {
+ shared actual Iterator<Integer> iterator()=>Cursor(length);
+}
+shared void run(){
+ value numbers=Numbers(3);
+ print(numbers.fold<Integer>(0,(Integer total,Integer n)=>total+n));
+ print(numbers.fold<String>("seed",(String total,Integer n)=>total+n.string));
+ value retained=numbers.fold<Integer>;
+ print(retained(10,(Integer total,Integer n)=>total+n));
+ print(Numbers(0).fold<Integer>(17,(Integer total,Integer n)=>total+n));
+ value nullable=numbers.fold<String?>(null,(String? previous,Integer n)=>n.string);
+ if(exists nullable){print(nullable);}
+}
+
+            ""","6\nseed123\n16\n17\n3\n");
     }
     @Test void nullableReferenceResultsNarrowStoreCaptureAndRetain() throws Exception {
         objects.execute("""
@@ -241,11 +349,12 @@ class StreamCompilerTest {
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
+                if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
             """,dependency);
         var classes=objects.helper.classes(result);String cp=classes+java.io.File.pathSeparator+dependency;
-        for(var stage:List.of("source","iterator","next","callback")) {
-            var run=objects.helper.tool("java","-Dfail="+stage,"-cp",cp,result.mainClass());
+        for(int mode:List.of(0,4))for(var stage:List.of("source","iterator","next","callback")) {
+            var run=objects.helper.tool("java","-Dmode="+mode,"-Dfail="+stage,"-cp",cp,result.mainClass());
             assertNotEquals(0,run.exit(),run.output());
             var prefix=new StringBuilder();for(var point:List.of("source","iterator","next","callback")){prefix.append(point).append("\n");if(point.equals(stage))break;}
             assertTrue(run.output().startsWith(prefix.toString()),run.output());
@@ -263,6 +372,9 @@ class StreamCompilerTest {
     @Test void malformedProtocolRefinementsAndArgumentsRemainFrontendErrors() throws Exception {
         RejectionBatch.reject(temp.resolve("frontend"),List.of(
             "class C() satisfies Iterator<Boolean>{}",
+            "interface C{shared default T member<T>(T x,T y)=>if(x==y) then x else y;}",
+            "void unused({Integer*} x){x.fold<Integer>(0,(String a,Integer b)=>b);}",
+            "interface Parent{shared default T member<T>(T x)=>x;}class C() satisfies Parent{shared actual T member<T>(Integer x)=>x;}",
             "class C() satisfies Iterator<Boolean>{shared actual String next()=>\"bad\";}",
             "class C() satisfies {Boolean*}{shared actual Integer iterator()=>1;}",
             "class C() satisfies Iterator<Boolean>{shared actual Boolean|Finished next()=>1;}",
@@ -272,6 +384,18 @@ class StreamCompilerTest {
     @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
         RejectionBatch.reject(temp.resolve("unsupported"),List.of(
             "void unused(Iterator<Anything> input){}",
+            "void unused({Integer*} x){value f=x.fold;}",
+            "void unused({Integer*} x){x.fold<Anything>(null,(Anything a,Integer b)=>a);}",
+            "void unused({Integer*} x){x.fold<Integer?>(null,(Integer? a,Integer b)=>a);}",
+            "void unused({Integer*} x){value callback=(String? a,Integer b)=>b.string;x.fold<String?>(null,callback);}",
+            "interface C{shared default T member<T,U>(T x)=>x;}",
+            "interface C{shared default T member<T>(T x,T(T,Integer,Integer) callback)=>x;}",
+            "interface C{shared default T member<T>(T x,T(T,Integer*) callback)=>x;}",
+            "interface C{shared default T member<T>(T x) given T satisfies Object =>x;}",
+            "interface C{shared default T member<T>(T x)=>this.member<T>(x);}",
+            "interface C{shared default T member<T>(T x){value f=this.member<T>;return x;}}",
+            "void unused({Integer*} x){x.longerThan(1);}",
+            "void unused({Integer*} x){x.reduce((Integer a,Integer b)=>a+b);}",
             "void unused(Iterator<Finished> input){}",
             "void unused(Iterator<Integer?> input){}",
             "void unused({Integer+} input){}",
@@ -299,6 +423,7 @@ class StreamCompilerTest {
 
 
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("interface C{shared default T member<T>(T x,T(T,Integer=) callback)=>x;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("shared void run(){value range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("void unused(Iterator<out String> input){} shared void run(){}",Diagnostic.Origin.SEMANTIC);
     }

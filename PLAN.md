@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M32 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M33 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -65,22 +65,41 @@ evidence are preserved. Historical pending statements do not override this table
 | M30: practical Integer and Float | Closed after independent review round 2 — [accepted contract](specs/030-practical-numbers.md) | [Review](docs/history/milestone-30-practical-numbers.md#2026-11-17-independent-review-round-2) |
 | M31: numerical protocols and Byte | Closed after independent review round 1 — [031](specs/031-numerical-protocols.md); 365 fresh tests in 509.9736397 s | [Investigation](docs/history/milestone-31-numerical-protocols.md) · [Implementation handoff](specs/031-numerical-protocols-implementation-handoff.md) |
 | M32: original stream algorithms on source iterators | Closed after independent review round 2 — [032](specs/032-source-streams.md); 377 fresh tests in 543.3663655 s | [Review and closure](docs/history/milestone-32-source-streams.md#2026-11-17-milestone-closure) · [Review handoff](specs/032-source-streams-review-handoff.md) |
+| M33: original stream fold and exact generic members | Closed after independent review round 1 — 381 fresh tests in 542.0012243 s — [033](specs/033-stream-fold.md) | [Review and closure](docs/history/milestone-33-stream-fold.md#2026-11-17-milestone-closure) · [Review handoff](specs/033-stream-fold-review-handoff.md) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-M32 is closed within [spec 032](specs/032-source-streams.md) after independent
-round-2 APPROVED and the user's explicit 2026-11-17 closure/commit authorization.
-All 482 approved implementation inputs matched before closure; the same 377-test
-clean result in 543.3663655 s is reused without rerunning the suite. The full
-826-path audit accounted for the three review/status documentation amendments.
-See the [closure record](docs/history/milestone-32-source-streams.md#2026-11-17-milestone-closure).
-No successor milestone is approved. Further library reuse should start with a
-bounded proposal and the unresolved decisions below.
+M33 is closed within [spec 033](specs/033-stream-fold.md) after independent
+round-1 APPROVED with no findings and the user's explicit 2026-11-17 “close and
+commit” authorization. Closure verified all 830 reviewed paths, accounted for
+the three review/status Markdown amendments, and matched all 482 frozen inputs
+including added/deleted paths. The identical-input **381-test clean result in
+542.0012243 s** is reused; no suite rerun or implementation change was needed.
+See [closure](docs/history/milestone-33-stream-fold.md#2026-11-17-milestone-closure)
+and [review](docs/history/milestone-33-stream-fold.md#2026-11-17-independent-review--round-1-of-3).
+No successor milestone is approved; select the next bounded capability through
+investigation and explicit scope approval.
 
-## Latest completed milestone: M32
+## Latest completed milestone: M33
+
+The unchanged original Iterable.fold executes over source-produced streams with
+an independent exact closed result type, ordered callbacks and null-preserving
+opaque accumulation. Bounded generic source members share the checked erased
+representation, alpha-renamed virtual refinements and explicit closed retained
+references. Functional and explicit Callable-valued parameter spellings agree;
+stored callable signatures remain exact.
+
+Source credit is **45 bodies in 27 complete unchanged files plus five intact
+selected-body files**: one additional original fold body, no new complete or
+selected-file credit. All 200 original streams and 115 native descriptors remain
+preserved; Iterator and Category add zero executable bodies and Binary's separate
+default-expression credit is unchanged. Full Iterable/runtime support, wider
+generic methods and a reusable library ABI remain separate decisions.
+
+## Previous completed milestone: M32
 
 Real exact Iterator/Iterable source producers execute through genuine Finished
 narrowing and null-preserving traversal. The three complete original any/every/
@@ -570,6 +589,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| M33 original fold and bounded generic members | [Closed 033](specs/033-stream-fold.md), independent round-1 approval and user-authorized closure: independent closed result types over the M32 domain, opaque generic member accumulation, exact alpha-matched actuals and retained closed methods using private erased adapters. No broader generic methods, reducers or source/API changes implied |
 | Beyond M32 source streams and selected Iterable defaults | [Closed M32](specs/032-source-streams.md) establishes exact source producers, null distinct from Finished, private matched carriers and selective executable slots. Full Iterable/Category, nonempty/widened streams, collections/ranges and reducers remain later work |
 | Remaining numerical protocols, native Byte and writable targets | [Approved M31](specs/031-numerical-protocols.md) is closed after implementation, validation and independent round-1 approval. It carries forward all three approved [M30 JVM choices](specs/030-practical-numbers.md). General Object.string rendering, first-class ranges, collections/reducers and numeric parse/format have separate dependencies |
 | Beyond M26's approved comparators, identity and closed generic function values | [Closed 026](specs/026-projected-comparators.md) covers two projected functions, identity's owner in functions.ceylon and explicit fully closed generic references. Native key ordering, Entry, noop, open/polymorphic function values, callable variance and general source selection remain open |
