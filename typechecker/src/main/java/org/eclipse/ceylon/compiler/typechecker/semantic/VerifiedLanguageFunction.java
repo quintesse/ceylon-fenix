@@ -22,7 +22,8 @@ public final class VerifiedLanguageFunction {
             new Resource("byDecreasing",2476,"08c194e38d1e6d902db393f02a36d658e1869b076f7b8c8fe56fdd588724dbd8"),
             new Resource("smallest",1249,"5a0472a43ae14a5e1b57bf20b9bbf1fb9a6746ef089a2a5dfd26afa73ea4d9cf"),
             new Resource("largest",1244,"9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde"),
-            new Resource("functions",740,"539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c"));
+            new Resource("functions",740,"539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c"),
+            new Resource("comparing",1582,"5c6b305b836c5ba9940b75b6b759dd901f57e613508397a104c5d382c43b052b"));
     public record Descriptor(String name, Resource resource) {
         public String source() { return resource.source(); }
     }
@@ -32,10 +33,10 @@ public final class VerifiedLanguageFunction {
             new Descriptor("increasing",RESOURCES.get(4)), new Descriptor("decreasing",RESOURCES.get(5)),
             new Descriptor("smallest",RESOURCES.get(6)), new Descriptor("largest",RESOURCES.get(7)),
             new Descriptor("byIncreasing",RESOURCES.get(4)), new Descriptor("byDecreasing",RESOURCES.get(5)),
-            new Descriptor("identity",RESOURCES.get(8)));
+            new Descriptor("identity",RESOURCES.get(8)), new Descriptor("comparing",RESOURCES.get(9)));
     private final CheckedUnit unit;
-    private final Tree.MethodDeclaration method;
-    private VerifiedLanguageFunction(CheckedUnit unit, Tree.MethodDeclaration method) {
+    private final Tree.AnyMethod method;
+    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
         this.unit = unit; this.method = method;
     }
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
@@ -44,6 +45,12 @@ public final class VerifiedLanguageFunction {
         var unit = selected.getFirst();
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
+        if (descriptor.name().equals("comparing")) {
+            if (declarations.size()!=1 || matches.size()!=1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
+                throw new IllegalStateException("Unexpected comparing block owner");
+            verifyComparing(block,module);
+            return new VerifiedLanguageFunction(unit,block);
+        }
         boolean partial = descriptor.name().equals("increasing") || descriptor.name().equals("decreasing") || projectedName(descriptor.name());
         if (declarations.size() != (partial ? 4 : descriptor.name().equals("identity") ? 2 : 1) || matches.size() != 1
                 || !(matches.getFirst() instanceof Tree.MethodDeclaration method) || !method.getDeclarationModel().isShared())
@@ -144,7 +151,55 @@ public final class VerifiedLanguageFunction {
         if (!(term instanceof Tree.BaseMemberExpression read) || read.getDeclaration()!=expected)
             throw new IllegalStateException("Unexpected ordering operand binding");
     }
+    private static void verifyComparing(Tree.MethodDefinition method, Module module) {
+        var f=method.getDeclarationModel(); var unit=f.getUnit(); var pkg=module.getPackage("ceylon.language");
+        if (!f.isShared() || f.getTypeParameters().size()!=1 || f.getParameterLists().size()!=2
+                || f.getType().getDeclaration()!=pkg.getDirectMember("Comparison",null,false)) failComparing();
+        var v=f.getTypeParameters().getFirst();
+        var first=f.getFirstParameterList().getParameters(); var values=f.getParameterLists().getLast().getParameters();
+        if (!v.isContravariant() || v.isConstrained() || first.size()!=1 || values.size()!=2
+                || !first.getFirst().isSequenced() || first.getFirst().isAtLeastOne()
+                || values.stream().anyMatch(p -> p.getType().getDeclaration()!=v || p.isDefaulted() || p.isSequenced())) failComparing();
+        var element=unit.getSequentialElementType(first.getFirst().getType());
+        if (element==null || element.getDeclaration()!=unit.getCallableDeclaration() || unit.isCallableVariadic(element)
+                || unit.getCallableRequiredParamCount(element)!=2 || unit.getCallableArgumentTypes(element).size()!=2
+                || unit.getCallableArgumentTypes(element).stream().anyMatch(t -> t.getDeclaration()!=v)
+                || unit.getCallableReturnType(element).getDeclaration()!=f.getType().getDeclaration()) failComparing();
+        if (method.getBlock().getStatements().size()!=1 || !(method.getBlock().getStatements().getFirst() instanceof Tree.ForStatement)) failComparing();
+        var loop=(Tree.ForStatement)method.getBlock().getStatements().getFirst();
+        if (!(loop.getForClause().getForIterator() instanceof Tree.ValueIterator) || loop.getElseClause()==null) failComparing();
+        var iterator=(Tree.ValueIterator)loop.getForClause().getForIterator();
+        operand(iterator.getSpecifierExpression().getExpression().getTerm(),first.getFirst().getModel());
+        if (!iterator.getVariable().getDeclarationModel().getType().isExactly(element)) failComparing();
+        var statements=loop.getForClause().getBlock().getStatements();
+        if (statements.size()!=2 || !(statements.get(0) instanceof Tree.AttributeDeclaration)
+                || !(statements.get(1) instanceof Tree.IfStatement)) failComparing();
+        var result=(Tree.AttributeDeclaration)statements.get(0);
+        var call=result.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        if (!(call instanceof Tree.InvocationExpression invocation) || !(invocation.getPrimary() instanceof Tree.BaseMemberExpression target)
+                || target.getDeclaration()!=iterator.getVariable().getDeclarationModel()
+                || invocation.getPositionalArgumentList().getPositionalArguments().size()!=2) failComparing();
+        var invocation=(Tree.InvocationExpression)call;
+        for (int i=0;i<2;i++) {
+            var arg=invocation.getPositionalArgumentList().getPositionalArguments().get(i);
+            if (!(arg instanceof Tree.ListedArgument)) failComparing();
+            operand(((Tree.ListedArgument)arg).getExpression().getTerm(),values.get(i).getModel());
+        }
+        var branch=(Tree.IfStatement)statements.get(1);
+        var conditions=branch.getIfClause().getConditionList().getConditions();
+        if (branch.getElseClause()!=null || conditions.size()!=1 || !(conditions.getFirst() instanceof Tree.BooleanCondition)
+                || !(((Tree.BooleanCondition)conditions.getFirst()).getExpression().getTerm() instanceof Tree.NotEqualOp)) failComparing();
+        var test=(Tree.NotEqualOp)((Tree.BooleanCondition)conditions.getFirst()).getExpression().getTerm();
+        operand(test.getLeftTerm(),result.getDeclarationModel()); operand(test.getRightTerm(),pkg.getDirectMember("equal",null,false));
+        verifyReturn(branch.getIfClause().getBlock(),result.getDeclarationModel());
+        verifyReturn(loop.getElseClause().getBlock(),pkg.getDirectMember("equal",null,false));
+    }
+    private static void verifyReturn(Tree.Block block, org.eclipse.ceylon.model.typechecker.model.Declaration d) {
+        if (block.getStatements().size()!=1 || !(block.getStatements().getFirst() instanceof Tree.Return)) failComparing();
+        operand(((Tree.Return)block.getStatements().getFirst()).getExpression().getTerm(),d);
+    }
+    private static void failComparing() { throw new IllegalStateException("Unexpected pinned comparing binding"); }
     public CheckedUnit unit() { return unit; }
-    public Tree.MethodDeclaration method() { return method; }
+    public Tree.AnyMethod method() { return method; }
     public Function declaration() { return method.getDeclarationModel(); }
 }

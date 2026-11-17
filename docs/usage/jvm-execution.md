@@ -338,3 +338,38 @@ infrastructure scripts are archival, with no required gate remaining.
 Windows/Temurin JDK 25 is the exercised platform. OS-enforced network denial,
 other platforms, general Java loading, named-module packaging, permanent library
 ABI and full runtime/debugger integration remain unestablished.
+
+## Listed comparator composition
+
+The unchanged original `comparing` accepts individually listed callbacks and
+returns an exact retained `Comparison(V,V)` callable. For example:
+
+~~~ceylon
+Comparison order(String x,String y) => equal;
+shared void run() {
+    value chain = comparing<String>(order, order);
+    print(chain("left", "right").string);
+    print(comparing<String>()("left", "right").string);
+}
+~~~
+
+Each factory argument runs once, left to right. Invocation arguments run left
+to right, including for an empty chain. Each invocation traverses from the first
+callback and returns the first non-equal Comparison unchanged, or equal after
+exhaustion. Callback exceptions propagate and skip later callbacks.
+
+This bounded execution domain accepts closed non-null source-reference types,
+applied source-reference types and String. Inference works when the checker
+supplies such a closed type; empty factories need an explicit type argument.
+Callback logical signatures must match exactly, including applied arguments and
+projections. Variance-compatible wider callbacks are checked but unsupported
+for execution. A reference to the variadic factory is also unsupported.
+
+Ordinary top-level factories with the same two-list signature, one invariant or
+`in` unconstrained type parameter and an ordinary block use the same lowering.
+The listed parameter can only be traversed directly in the retained stage with
+one immutable iterator. Optional exhaustion else, targeted break and continue
+work, including nested range/while loops. Pack aliasing, member access, escape,
+nested-lambda capture, arbitrary Iterable input, spreads and named arguments
+remain unsupported. No runtime collection or Ceylon installation is required.
+`!=` also works for genuine non-null original Comparison values and cases.

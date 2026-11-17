@@ -83,3 +83,28 @@ ref x
 ref y
 cmp 1 2
 true
+make one
+make two
+ready
+L
+R
+first 1
+first 2
+smaller
+L
+R
+first 2
+first 2
+second 8
+second 3
+larger
+L
+R
+first 2
+first 2
+second 8
+second 8
+equal
+L
+R
+equal

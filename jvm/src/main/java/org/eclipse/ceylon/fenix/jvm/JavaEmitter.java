@@ -94,6 +94,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private String type(Kind k) {
+        if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -107,6 +108,21 @@ final class JavaEmitter {
         for (var s : body) {
             String e = s.expression() == null || s.operation().equals("while") ? "" : expression(s.expression());
             switch (s.operation()) {
+                case "pack" -> {
+                    String cursor = "$cursor" + s.loop().id;
+                    String exhausted = "$exhausted" + s.loop().id;
+                    String pack = "$pack" + s.loop().id;
+                    line("{", s.location());
+                    line(type(s.expression().type()) + " " + pack + " = " + e + ";", s.location());
+                    line("boolean " + exhausted + " = true;", s.location());
+                    line(label(s.loop()) + ": for (int " + cursor + " = 0; condition(" + cursor + " < " + pack + ".length); " + cursor + "++) {", s.location());
+                    line("final " + type(s.type()) + " " + s.binding() + " = " + pack + "[" + cursor + "];", s.location());
+                    statements(s.body()); line("}", null);
+                    if (!s.alternative().isEmpty()) {
+                        line("if (condition(" + exhausted + ")) {", s.location()); statements(s.alternative()); line("}", null);
+                    }
+                    line("}", null);
+                }
                 case "span" -> {
                     var span = s.span();
                     String cursor = "$cursor" + s.loop().id;
@@ -122,7 +138,7 @@ final class JavaEmitter {
                     line("final long " + span.binding() + " = " + cursor + ";", s.location());
                     statements(s.body()); line("}", null); line("}", null);
                 }
-                case "break", "continue" -> line("if (condition(true)) { " + s.operation() + " "
+                case "break", "continue" -> line("if (condition(true)) { " + (s.operation().equals("break") && s.loop().pack ? "$exhausted" + s.loop().id + " = false; " : "") + s.operation() + " "
                         + label(s.loop()) + "; }", s.location());
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
@@ -167,6 +183,7 @@ final class JavaEmitter {
     private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
         return switch (e) {
+            case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());

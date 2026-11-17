@@ -1,4 +1,4 @@
-import ceylon.language { asc=increasing, desc=decreasing }
+import ceylon.language { asc=increasing, desc=decreasing, chain=comparing }
 class Rank(shared Integer n) satisfies Comparable<Rank> {
     shared actual Comparison compare(Rank other) {
         print("compare");
@@ -36,6 +36,16 @@ class Row(shared String label,shared ProjectedRank rank){}
 ProjectedRank(Row) choose(String tag) {print("make "+tag);return (Row row){print(tag+" "+row.label);return row.rank;};}
 Row projectMark(String label,Integer n) {print("arg "+label);return Row(label,ProjectedRank(n));}
 T echo<T>(T x) {print("echo");return x;}
+class ChainRank(shared Integer n) satisfies Comparable<ChainRank> {
+    shared actual Comparison compare(ChainRank other) {
+        if(n<other.n){return smaller;}if(n>other.n){return larger;}return equal;
+    }
+}
+class ChainRow(shared ChainRank primary,shared ChainRank secondary){}
+ChainRank first(ChainRow r){print("first ``r.primary.n``");return r.primary;}
+ChainRank second(ChainRow r){print("second ``r.secondary.n``");return r.secondary;}
+Comparison(ChainRow,ChainRow) install(String label,Comparison(ChainRow,ChainRow) fn){print("make "+label);return fn;}
+ChainRow row(String label,Integer a,Integer b){print(label);return ChainRow(ChainRank(a),ChainRank(b));}
 shared void run() {
     value low = Rank(1);
     value high = Rank(2);
@@ -69,4 +79,11 @@ shared void run() {
     print("references ready");print(identity(x)===x);print(keep(y)===y);print(identity<String>("text"));
     print(note(x)===x);print(back(x,y)===larger);
     value order=factory(choose("ref"));print(order(Row("x",x),Row("y",y))===smaller);
+    value firstThenSecond=chain<ChainRow>(install("one",byIncreasing(first)),install("two",byDecreasing(second)));
+    value emptyOrder=chain<ChainRow>();
+    print("ready");
+    print(firstThenSecond(row("L",1,4),row("R",2,8)).string);
+    print(firstThenSecond(row("L",2,3),row("R",2,8)).string);
+    print(firstThenSecond(row("L",2,8),row("R",2,8)).string);
+    print(emptyOrder(row("L",1,4),row("R",2,8)).string);
 }

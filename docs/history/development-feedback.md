@@ -1928,3 +1928,75 @@ links reviewed/post-verdict/implementation digests and preserved validation.
 Ignored `build/m26-validation/round2/closure-verification.json` records the
 pre-closure inventory and staged implementation comparison. No original
 source/API/native/dependency policy changed during closure.
+
+## 2026-11-17 M27 original comparing clean completion
+
+User-approved [M27](../../specs/027-comparing.md) implementation candidate,
+awaiting independent review (review count 0). Frozen compiler/build/test/fixture
+inputs ran once through:
+
+~~~powershell
+$timer=[Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$exitCode=$LASTEXITCODE
+$timer.Stop()
+$timer.Elapsed.TotalSeconds
+$exitCode
+~~~
+
+**560.7036033 seconds, exit 0**, all 26 actionable tasks executed. ESPERANZA,
+Windows NT 10.0.26200.0, PowerShell, Temurin 25.0.4.1+1-LTS (64-bit), pinned
+Gradle 9.2.1, JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, provisioned offline
+inputs. This is 39.2963967 seconds below the 600-second completion limit.
+
+| Module | Tests | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| cli | 39 | 0 | 0 | 0 |
+| jvm | 194 | 0 | 0 | 0 |
+| typechecker | 107 | 0 | 0 | 0 |
+| Total | 340 | 0 | 0 | 0 |
+
+Four test IDs added, none removed relative to M26's 336-test inventory. New
+integrated cases cover retained 4-callback traversal/empty/reuse/interleaving,
+String/applied types and renamed factories, targeted transfers/exhaustion,
+independently attributed unsupported signatures/open actuals/escape/shapes,
+spread/named/loop-source rejection, three abrupt completions and colliding
+source-map origins with the original line-38 throwing call. Existing direct/
+prepared/pin/detached, owner-selection, full Comparable CLI classes/JAR/java.base,
+status/streams and publication tests gained coverage. No predecessor gates,
+filters or disabled tests were introduced.
+
+Before freeze, affected-family checkpoint: 47 JVM and 3 typechecker tests passed
+in 1m35s; focused real CLI case passed in 16s. Final copied focused XML/counts,
+raw completion log, stopwatch/environment metadata, full copied XML/counts/IDs
+and ID delta are under `build/m27-validation/`. Standard reports are each
+module's build/test-results/test and build/reports/tests/test.
+
+Both 628-input inventories (`inputs-before.json`, `inputs-after.json`) match
+SHA-256 `f2eb68cadee7d6fa7e81dbd50f572e8c3cb6bb52643e0e996a10b660fceedcc8`.
+The final all-path candidate inventory includes added/deleted paths and SHA-256
+hashes of documentation too. Reproduction helpers are
+`build/m27-manifest.py`, `build/m27-report.py`, `build/m27-resources.py`.
+All 200 original resource streams match baseline Git blobs and fresh JAR;
+comparing separately matches pinned upstream. No .ceylon/API/native/dependency
+adaptation: cumulative 20 original bodies, ten complete unchanged files and
+three additional intact selected-owner files. The isolated copied-Fenix probe
+with no legacy sibling also compiled and ran classes/JAR with exact stdout,
+empty stderr and java.base only (`standalone.json`). See the
+[M27 record](milestone-27-comparing.md#2026-11-17-implementation-completion-and-review-candidate)
+and [review handoff](../../specs/027-comparing-review-handoff.md). No commit,
+closure or independent verdict is claimed.
+
+## 2026-11-17 M27 closure verification
+
+Following independent round-1 APPROVED with no findings, the user explicitly
+authorized **close and commit**. Before closure documentation changed, all 770
+approved post-verdict paths/bytes, their four additions and zero deletions,
+and both 628-input implementation inventories matched. Baseline HEAD and empty
+initial index were verified. The matching clean offline completion remains
+340 fresh tests, zero failures/errors/skips, 560.7036033 seconds, exit 0,
+26 actionable tasks executed. No compiler/build/test/fixture input changed;
+no suite rerun was needed. The [closure record](milestone-27-comparing.md#2026-11-17-milestone-closure)
+links the exact reviewed/post-verdict/frozen identities and preserved evidence.
+`build/m27-validation/review-1/closure-verification.json` records independent
+pre-closure enumeration/hashing and staged implementation verification.

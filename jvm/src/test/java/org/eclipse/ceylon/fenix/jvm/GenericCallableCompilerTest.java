@@ -219,4 +219,95 @@ class GenericCallableCompilerTest {
         },stage->{throw new AssertionError("publication reached");}));
         assertFalse(Files.exists(options.outputDirectory()));
     }
+
+    @Test void listedComparatorsRetainExactStagesAndLoopTargets() throws Exception {
+        String source="""
+            class Label(){} class Box<T>(shared T item){}
+            Comparison one(String x,String y){print("one");return equal;}
+            Comparison two(String x,String y){print("two");return equal;}
+            Comparison three(String x,String y){print("three");return smaller;}
+            Comparison four(String x,String y){print("four");return larger;}
+            Comparison box(Box<Label> x,Box<Label> y)=>larger;
+            Comparison(String,String) install(String tag,Comparison(String,String) f){print(tag);return f;}
+            Comparison renamed<in V>(Comparison(V,V)* callbacks)(V x,V y) {
+                for(fn in callbacks){value c=fn(x,y);if(c!=equal){return c;}}else{return equal;}
+            }
+            Comparison stopped<V>(Comparison(V,V)* callbacks)(V x,V y) {
+                for(fn in callbacks){break;}else{return smaller;}return larger;
+            }
+            Comparison continued<V>(Comparison(V,V)* callbacks)(V x,V y) {
+                for(fn in callbacks){for(i in 1..1){break;}while(true){break;}fn(x,y);continue;}else{return equal;}
+            }
+            shared void run(){
+                value saved=comparing(install("make1",one),install("make2",two),install("make3",three),install("make4",four));
+                value empty=comparing<String>();value different=comparing<String>(four);
+                print("ready");print(saved("x","y")===smaller);print(empty("x","y")===equal);
+                print(different("x","y")===larger);print(saved("x","y")===smaller);
+                print(renamed<String>(one,two)("x","y")===equal);
+                print(stopped<String>(four)("x","y")===larger);print(stopped<String>()("x","y")===smaller);
+                print(continued<String>(one,two)("x","y")===equal);
+                value a=Box(Label());print(comparing<Box<Label>>(box)(a,a)===larger);
+                print(smaller!=equal);print(larger!=equal);print(equal!=equal);
+            }
+            """;
+        String expected="make1\nmake2\nmake3\nmake4\nready\none\ntwo\nthree\ntrue\ntrue\nfour\ntrue\none\ntwo\nthree\ntrue\none\ntwo\ntrue\ntrue\ntrue\none\ntwo\ntrue\ntrue\ntrue\ntrue\nfalse\n";
+        String pinned=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals("comparing")).findFirst().orElseThrow().source();
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("listed-positive")),app->{
+            assertEquals(1,app.functions().stream().filter(f->f.location().source().equals(pinned)).count());
+            assertEquals(1,app.closures().stream().filter(c->c.location().source().equals(pinned)&&c.captures().stream().anyMatch(p->p.type() instanceof ScalarIr.CallbackPack)).count());
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output());assertEquals(expected,run.output());
+        var map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
+        for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
+    }
+
+    @Test void listedComparatorFailuresAreLocatedBeforeEmission() throws Exception {
+        var sources=new ArrayList<SourceUnit>();int i=0;
+        String pre="class Row() satisfies Label{} interface Label{} class Box<T>(shared T item){} Comparison wide(Label x,Label y)=>equal;";
+        for(String bad:List.of(
+                "void bad(){comparing<Row>(wide);}",
+                "Comparison other(Box<out Row> x,Box<out Row> y)=>equal;void bad(){comparing<Box<Row>>(other);}",
+                "void bad<T>(Comparison(T,T) f){comparing<T>(f);}",
+                "void bad<T>(Comparison(Box<T>,Box<T>) f){comparing<Box<T>>(f);}",
+                "void bad(){value f=comparing<Row>;}",
+                "Comparison invalid<V>(Comparison(V,V)+ f)(V x,V y)=>equal;",
+                "Comparison invalid<V>(Comparison(V,V)* f)(V x,V y){value escaped=f;return equal;}",
+                "Comparison invalid<V>(Comparison(V,V)* f)(V x,V y){print(f.size);return equal;}",
+                "Comparison invalid<V>(Comparison(V,V)* f)(V x,V y){value nested=(){for(fn in f){fn(x,y);}return equal;};return equal;}",
+                "void bad(Comparison(String,String)* f){for(fn in f){fn(\"a\",\"b\");}}",
+                "Comparison invalid<V>(V extra,Comparison(V,V)* f)(V x,V y)=>equal;",
+                "void bad(){comparing<Integer>();}",
+                "void bad(){comparing<Boolean>();}")) {
+            String pkg="pack"+i++;sources.add(new SourceUnit(pkg+".ceylon",pkg,pre+bad));
+        }
+        sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
+        var checked=org.eclipse.ceylon.compiler.typechecker.semantic.CeylonTypechecker.check(sources);
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var out=temp.resolve("pack-rejections");
+        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+                app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
+        assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
+        for(var source:sources.subList(0,sources.size()-1))assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())
+                &&d.origin()==org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),source.sourceName()+result.diagnostics());
+        objects.rejected("Boolean wrong(String x,String y)=>true;shared void run(){comparing<String>(wrong);}",org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.SEMANTIC);
+    }
+
+    @Test void listedFactorySyntaxFailuresRemainIndependentAndLocated() throws Exception {
+        var sources=new ArrayList<SourceUnit>();int i=0;
+        for(String bad:List.of(
+                "void bad(Comparison(String,String)[] callbacks){comparing<String>(*callbacks);}",
+                "void bad(){comparing<String>(comparators=[]);}",
+                "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in callbacks.reversed){fn(x,y);}return equal;}",
+                "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in [callbacks]){}return equal;}")) {
+            String pkg="syntaxPack"+i++;sources.add(new SourceUnit(pkg+".ceylon",pkg,bad));
+        }
+        sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
+        var out=temp.resolve("pack-syntax");
+        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+                app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
+        assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
+        for(var source:sources.subList(0,sources.size()-1))assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())&&d.line()>0&&d.column()>0),source.sourceName()+result.diagnostics());
+    }
 }

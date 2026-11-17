@@ -25,7 +25,7 @@ class OriginalNotCompilerTest {
                 new JavaEmitter()::emit, stage -> {}, inputs -> observed[0] = CeylonTypechecker.check(inputs));
         var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals("true\nfalse\n",run.output());
-        var method=observed[0].executableLanguageFunction().method();
+        var method=(org.eclipse.ceylon.compiler.typechecker.tree.Tree.MethodDeclaration)observed[0].executableLanguageFunction().method();
         assertNotNull(method.getAnnotationList().getAnonymousAnnotation());
         assertEquals(3,method.getAnnotationList().getAnnotations().size());
         assertNotNull(((org.eclipse.ceylon.compiler.typechecker.tree.Tree.ValueParameterDeclaration)

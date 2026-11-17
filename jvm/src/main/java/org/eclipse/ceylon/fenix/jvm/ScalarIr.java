@@ -5,7 +5,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack {
         Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
@@ -26,6 +26,10 @@ final class ScalarIr {
         }
         Logical(Kind carrier, List<Logical> arguments) { this(carrier, arguments, List.of()); }
         Logical { arguments = List.copyOf(arguments); projections = List.copyOf(projections); }
+    }
+    record CallbackPack(Callable element) implements Kind {}
+    record PackExpr(CallbackPack type, List<Expr> elements, Location location) implements Expr {
+        PackExpr { elements = List.copyOf(elements); }
     }
     record Callable(String binding, Logical result, List<Logical> parameters) implements Kind {
         Callable { parameters = List.copyOf(parameters); }
@@ -125,6 +129,7 @@ final class ScalarIr {
     // Each source loop owns one target; transfers retain that exact object.
     static final class Loop {
         final int id;
+        boolean pack;
         Loop(int id) { this.id = id; }
     }
     record IntegerSpan(long first, long last, String binding) {}

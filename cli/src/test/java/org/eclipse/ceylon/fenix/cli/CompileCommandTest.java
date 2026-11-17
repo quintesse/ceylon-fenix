@@ -123,6 +123,7 @@ class CompileCommandTest {
         String map=Files.readString(dir.resolve("app/source-map.tsv"));
         for(String file:List.of("byIncreasing","byDecreasing"))for(int line:List.of(27,44)) assertTrue(map.contains("/"+file+".ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/functions.ceylon\t13\t"),map);
+        for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
         var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
@@ -155,6 +156,8 @@ class CompileCommandTest {
         for(String bad:List.of(
                 "class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} String wrong(Rank x)=>\"x\";shared void run(){byIncreasing<Rank,Rank>(wrong);}",
                 "String key(String x)=>x;shared void run(){byIncreasing<String,String>(key);}",
+                "Boolean wrong(String x,String y)=>true;shared void run(){comparing<String>(wrong);}",
+                "interface Label{}class Row() satisfies Label{}Comparison wide(Label x,Label y)=>equal;shared void run(){comparing<Row>(wide);}",
                 "interface Named{}class Row() satisfies Named{}class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} Rank wide(Named x)=>Rank();shared void run(){byIncreasing<Row,Rank>(wide);}")) {
             fixture(bad);
             var rejected=command("--out","m26-rejected","--entry","run","test.ceylon");

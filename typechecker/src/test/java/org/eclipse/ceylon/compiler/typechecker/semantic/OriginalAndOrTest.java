@@ -12,14 +12,14 @@ class OriginalAndOrTest {
     @Test void identitiesOnBothRoutesAndIntactCallbackBindings() throws Exception {
         var previous = new HashMap<String, Object>();
         var sources = List.of(new SourceUnit("run.ceylon", "app",
-                "import ceylon.language {either=or, same=identical, End=Finished, stop=finished, Order=Comparison, Ordering=Comparable, less=smaller, sameOrder=equal, more=larger} "
+                "import ceylon.language {either=or, chain=comparing, same=identical, End=Finished, stop=finished, Order=Comparison, Ordering=Comparable, less=smaller, sameOrder=equal, more=larger} "
                 + "Comparison order(Comparison c)=>c.reversed; class X(){} Boolean p(X x)=>true; End end()=>stop;"
-                + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());}"));
+                + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());chain<X>()(X(),X());}"));
         for (boolean prepared : List.of(false,true)) {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(11,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(12,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -35,8 +35,15 @@ class OriginalAndOrTest {
                         super.visit(n);
                     }
                 });
+                if(name.equals("comparing")) {
+                    var method=assertInstanceOf(Tree.MethodDefinition.class,handle.method());
+                    var loop=assertInstanceOf(Tree.ForStatement.class,method.getBlock().getStatements().getFirst());
+                    assertEquals(37,loop.getToken().getLine()); assertNotNull(loop.getElseClause());
+                    assertTrue(handle.declaration().getTypeParameters().getFirst().isContravariant());
+                    continue;
+                }
                 if(name.equals("identical")) {
-                    var method = handle.method();
+                    var method = (Tree.MethodDeclaration)handle.method();
                     var op = assertInstanceOf(Tree.IdenticalOp.class, method.getSpecifierExpression().getExpression().getTerm());
                     assertEquals(20, op.getToken().getLine());
                     int i = 0;
@@ -54,7 +61,7 @@ class OriginalAndOrTest {
                 }
                 if(name.equals("identity")) {
                     assertEquals(2,handle.unit().compilationUnit().getDeclarations().size());
-                    var method=handle.method();
+                    var method=(Tree.MethodDeclaration)handle.method();
                     var read=assertInstanceOf(Tree.BaseMemberExpression.class,method.getSpecifierExpression().getExpression().getTerm());
                     assertEquals(13,read.getToken().getLine());
                     assertSame(method.getParameterLists().getFirst().getParameters().getFirst().getParameterModel().getModel(),read.getDeclaration());
@@ -63,7 +70,7 @@ class OriginalAndOrTest {
                 if(VerifiedLanguageFunction.projectedName(name)) {
                     var sibling=checked.executableLanguageFunctions().stream().filter(h->h.declaration().getName().equals(name.equals("byIncreasing")?"increasing":"decreasing")).findFirst().orElseThrow();
                     assertSame(sibling.unit(),handle.unit());assertNotSame(sibling.method(),handle.method());
-                    var method=handle.method();var op=assertInstanceOf(Tree.CompareOp.class,method.getSpecifierExpression().getExpression().getTerm());
+                    var method=(Tree.MethodDeclaration)handle.method();var op=assertInstanceOf(Tree.CompareOp.class,method.getSpecifierExpression().getExpression().getTerm());
                     assertEquals(27,op.getToken().getLine());
                     var callback=method.getParameterLists().getFirst().getParameters().getFirst().getParameterModel().getModel();
                     int index=name.equals("byIncreasing")?0:1;
@@ -84,7 +91,7 @@ class OriginalAndOrTest {
                     continue;
                 }
                 if(name.equals("not"))continue;
-                var method=handle.method();
+                var method=(Tree.MethodDeclaration)handle.method();
                 var op=assertInstanceOf(Tree.BinaryOperatorExpression.class,method.getSpecifierExpression().getExpression().getTerm());
                 assertEquals(name.equals("and")?Tree.AndOp.class:Tree.OrOp.class,op.getClass());
                 int i=0;
@@ -173,10 +180,10 @@ class OriginalAndOrTest {
                 String replacement=mode.equals("swapped")?VerifiedLanguageFunction.DESCRIPTORS.get(descriptor.file().equals("and")?2:1).source():name;
                 byte[] raw;try(var in=loader.getResourceAsStream(replacement)){raw=in.readAllBytes();}
                 String text=new String(raw,StandardCharsets.UTF_8);
-                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity");
+                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity").replace("A single comparator", "a single comparator");
                 if(mode.equals("sibling"))text=descriptor.file().startsWith("by")?text.replace("=> x.key <=> y.key", "=> y.key <=> y.key").replace("=> y.key <=> x.key", "=> x.key <=> x.key"):descriptor.file().equals("functions")?text.replace("noop", "noOp"):text+" ";
                 if(mode.equals("item"))text=descriptor.file().startsWith("by")?text.replace("=> x.item <=> y.item", "=> y.item <=> y.item").replace("=> y.item <=> x.item", "=> x.item <=> x.item"):text+" ";
-                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):text.replace("||","&&");
+                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):text.replace("||","&&");
                 if(!mode.equals("swapped")) assertFalse(Arrays.equals(raw,text.getBytes(StandardCharsets.UTF_8)),descriptor.file()+" "+mode+" mutation must change bytes");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.file()+" "+mode);

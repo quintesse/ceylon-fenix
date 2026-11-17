@@ -193,3 +193,12 @@ closed generic function values together. See the [expanded approval and
 handoff](milestone-26-projected-comparators.md#2026-11-17-expanded-approval-and-handoff).
 
 [M26 independent review round 2](milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) approved the combined scope after verifying the round-1 P2 fix. The user authorized closure and commit on 2026-11-17; see the [closure record](milestone-26-projected-comparators.md#2026-11-17-milestone-closure).
+
+[M27 investigation and proposal](milestone-27-comparing.md) compares original
+comparator composition with source addition, native key ordering, noop, Entry,
+Iterator and tuple-based function composition. The scope awaits user approval.
+
+[M27 independent review round 1](milestone-27-comparing.md#2026-11-17-independent-review-round-1)
+approved original comparing and bounded listed-callback traversal without
+findings. The user explicitly authorized closure and commit on 2026-11-17;
+see the [closure record](milestone-27-comparing.md#2026-11-17-milestone-closure).

@@ -375,13 +375,13 @@ class GenericReferenceCompilerTest {
             assertEquals(original, map.lines().anyMatch(row -> row.split("\t")[1].equals(
                     org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE)), map);
             assertEquals(original || source.contains("equal"), map.contains("/Comparison.ceylon\t"), map);
-            for(var name:List.of("byIncreasing","byDecreasing","smallest","largest")) assertFalse(map.contains("/"+name+".ceylon\t"),map);
+            for(var name:List.of("byIncreasing","byDecreasing","smallest","largest","comparing")) assertFalse(map.contains("/"+name+".ceylon\t"),map);
             assertTrue(map.contains("user:" + org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE), map);
         }
     }
 
     @Test void naturalOrderImportSelectionIsOwnerBoundAndDirectional() throws Exception {
-        for (var name:List.of("increasing","decreasing","smallest","largest","byIncreasing","byDecreasing","identity")) {
+        for (var name:List.of("increasing","decreasing","smallest","largest","byIncreasing","byDecreasing","identity","comparing")) {
             var output=temp.resolve("owner-"+name);
             String source="import ceylon.language {chosen="+name+"} shared void run(){}";
             var pin=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals(name)).findFirst().orElseThrow();
@@ -390,7 +390,7 @@ class GenericReferenceCompilerTest {
             String map=Files.readString(output.resolve("source-map.tsv"));
             assertTrue(map.contains(pin.source()+"\t"),map);
             assertTrue(map.contains("user:"+pin.source()+"\t"),map);
-            assertEquals(!name.equals("identity"),map.contains("/Comparable.ceylon\t"),map);assertEquals(!name.equals("identity"),map.contains("/Comparison.ceylon\t"),map);
+            assertEquals(!name.equals("identity") && !name.equals("comparing"),map.contains("/Comparable.ceylon\t"),map);assertEquals(!name.equals("identity"),map.contains("/Comparison.ceylon\t"),map);
             if(name.equals("identity")) { assertTrue(map.contains(pin.source()+"\t13\t"),map); assertFalse(map.contains(pin.source()+"\t19\t"),map); }
             for(var other:org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS)
                 if(!other.name().equals(name)) {
@@ -571,4 +571,38 @@ class GenericReferenceCompilerTest {
     }
 
 
+
+    @Test void comparingAbruptCompletionKeepsOriginsAndSkipsLaterWork() throws Exception {
+        String pinned=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals("comparing")).findFirst().orElseThrow().source();
+        for (String mode:List.of("callback","argument","factory")) {
+            String source="""
+                class Row(shared Integer n){}
+                Comparison first(Row x,Row y){print("first");return equal;}
+                Comparison second(Row x,Row y){print("second");value failure=1/x.n;return smaller;}
+                Comparison third(Row x,Row y){print("must not call third");return larger;}
+                Row row(String tag,Boolean fail){print(tag);if(fail){value zero=0;value failure=1/zero;}return Row(0);}
+                Comparison(Row,Row) install(String tag,Boolean fail,Comparison(Row,Row) f){print(tag);if(fail){value zero=0;value failure=1/zero;}return f;}
+                shared void run(){
+                    value order=comparing<Row>(install("make1",false,first),install("make2",%s,second),install("make3",false,third));
+                    print("ready");order(row("left",%s),row("right",false));
+                }
+                """.formatted(mode.equals("factory"),mode.equals("argument"));
+            var out=temp.resolve("abrupt-"+mode);
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),out),app->{
+                assertEquals(1,app.functions().stream().filter(f->f.location().source().equals(pinned)).count());
+                assertEquals(1,app.closures().stream().filter(c->c.location().source().equals(pinned)&&c.captures().stream().anyMatch(p->p.type() instanceof ScalarIr.CallbackPack)).count());
+                return new JavaEmitter().emit(app);
+            },stage->{});
+            var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+            String prefix=mode.equals("factory")?"make1\nmake2\n":mode.equals("argument")?"make1\nmake2\nmake3\nready\nleft\n":"make1\nmake2\nmake3\nready\nleft\nright\nfirst\nsecond\n";
+            assertNotEquals(0,run.exit());assertTrue(run.output().startsWith(prefix),run.output());assertFalse(run.output().contains("must not"),run.output());
+            assertTrue(run.output().contains("ArithmeticException"),run.output());
+            var map=Files.readString(out.resolve("source-map.tsv"));
+            assertTrue(map.contains("user:"+pinned+"\t"),map);
+            if(mode.equals("callback")) {
+                var lines=map.lines().map(l->l.split("\t")).filter(l->l[1].equals(pinned)&&l[2].equals("38")).map(l->l[0]).toList();
+                assertFalse(lines.isEmpty());assertTrue(lines.stream().anyMatch(l->run.output().contains("Program.java:"+l+")")),run.output()+map);
+            }
+        }
+    }
 }

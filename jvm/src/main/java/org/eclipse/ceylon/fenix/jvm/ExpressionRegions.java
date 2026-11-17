@@ -38,6 +38,7 @@ final class ExpressionRegions {
         var type = e.type();
         var location = e.location();
         return switch (e) {
+            case PackExpr x -> sequence(x.elements(), v -> new PackExpr(x.type(), v, location));
             case IntegerLiteral x -> new Region(List.of(), x);
             case BooleanLiteral x -> new Region(List.of(), x);
             case StringLiteral x -> new Region(List.of(), x);

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M26 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M27 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -59,6 +59,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M24: source-class comparison operators | Closed after independent review round 1 within [spec 024](specs/024-comparison-operators.md) | [Review](docs/history/milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure) |
 | M25: original increasing/decreasing and smallest/largest | Closed after independent review round 2 within [spec 025](specs/025-natural-order-functions.md) | [Review](docs/history/milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-25-natural-order-functions.md#2026-11-17-milestone-closure) |
 | M26: projected comparators, identity and closed generic function values | Closed after independent review round 2 — [026](specs/026-projected-comparators.md) | [Review](docs/history/milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-26-projected-comparators.md#2026-11-17-milestone-closure) |
+| M27: original comparing and bounded listed callback traversal | Closed after independent review round 1 — [027](specs/027-comparing.md) | [Review](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -67,12 +68,15 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-M26 is closed after [independent round-2 approval](docs/history/milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2)
-and explicit user closure/commit authorization. The
-[closure record](docs/history/milestone-26-projected-comparators.md#2026-11-17-milestone-closure)
-links verified candidate identity and the matching clean 336-test result in
-575.3310278 seconds. No review findings remain. Investigate the next bounded
-language/library increment; no subsequent implementation milestone is approved.
+M27 is closed after [independent round-1 approval](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1)
+and explicit user **close and commit** authorization on 2026-11-17. The
+[closure record](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure)
+links the verified candidate and matching clean 340-test result in
+560.7036033 seconds, exit 0. No review findings remain.
+
+No subsequent milestone is approved. Investigate and propose the next bounded
+step before implementing new language or library scope; the open decisions
+below retain the broader sequence/Iterable, native key and library boundaries.
 
 ## Backend maintenance
 
@@ -86,7 +90,25 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M26
+## Latest completed milestone: M27
+
+M27 is closed within [spec 027](specs/027-comparing.md). The complete unchanged
+original `comparing` executes through ordinary bounded listed-callback factories,
+private immutable capture and direct ordered traversal. Retained stages preserve
+first-decisive return, zero-callback exhaustion, targeted break/continue and
+nested-loop targets; genuine Comparison inequality and original block/source
+identity are verified. The round-1 independent review approved without findings.
+
+Closure matched all 770 approved post-verdict paths and 628 implementation
+hashes. The matching clean offline suite passed 340 tests in 560.7036033 seconds,
+exit 0, with all 26 actionable tasks fresh. All 200 original resource streams
+remain unchanged; cumulative execution is 20 bodies in ten complete unchanged
+files and three additional intact selected-owner files. No original API/source/
+native/dependency adaptation was made. See
+[review](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1)
+and [closure](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure).
+
+## Previous completed milestone: M26
 
 M26 is closed within [spec 026](specs/026-projected-comparators.md). Original
 `byIncreasing`, `byDecreasing` and `identity` execute unchanged, alongside
@@ -480,6 +502,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Source-object identity beyond M20 | [Accepted 020](specs/020-reference-identity.md) covers a logical Identifiable parameter with a private JVM reference representation for the admitted source-class domain. Broader Identifiable values and native/runtime classification remain open |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
 | Singleton ownership, refinement and protocol iteration | [Accepted 021](specs/021-finished-singleton.md) covers stateless source singletons, empty enumerated bases, explicit string refinements and lazy per-application/per-loader ownership. [Accepted 022](specs/022-comparison.md) adds one literal String parameter and one exact-base formal property. Effectful/cyclic initialization and shared library ownership stay open. Iterator unions/narrowing, null-as-data, Finished overlap and Iterable/Empty closure remain separate |
+| General sequence/Iterable representation beyond M27 | [Approved 027](specs/027-comparing.md) uses a private typed array only for listed comparator factory inputs and direct traversal. Real sequence protocols, arbitrary Iterable input and a general variadic ABI remain future decisions |
 | Further trusted source selection | M20 authorizes four sole-method pins. M21–M23 authorize the whole Finished, Comparison and Comparable units. [Closed 025](specs/025-natural-order-functions.md) adds the plain comparators and the two complete extrema units. [Closed 026](specs/026-projected-comparators.md) adds the two projected comparators and identity. Other owners, including noop, general library linking and reflective metadata remain open |
 | Broader predicate domain | [Accepted 019](specs/019-string-transport.md) covers one non-null String leaf under private erasure. Scalar boxing/specialization, optional actuals, native ABI and callable variance remain open |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |

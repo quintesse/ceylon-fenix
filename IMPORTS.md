@@ -312,3 +312,25 @@ files and three further intact files with selected declarations. Identity alone
 has no ordering dependency; projected owners select genuine Comparable and
 Comparison. Whole-resource pinning includes unused key/item/noop siblings.
 [Spec 026](specs/026-projected-comparators.md) records the bounded domains.
+
+## M27 original comparing
+
+The already bundled complete upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`
+`language/src/ceylon/language/comparing.ceylon` now executes unchanged. Its
+1,582 parser-input bytes have SHA-256
+`5c6b305b836c5ba9940b75b6b759dd901f57e613508397a104c5d382c43b052b`.
+The invocation-owned verified handle retains the actual block, both lists,
+sequenced formal, iterator, callback call, result local, case reads and returns.
+Named imports select only this owner and original Comparison; documentation
+references do not select Comparable, projections or Iterable.
+
+Ordinary same-shaped factories use an internal immutable typed callback array,
+created once per first application and captured in the retained stage. Only
+ordered direct traversal of that formal is admitted. This temporary adapter
+must be replaced or extended when a real sequence/Iterable calling convention
+is implemented; it supplies no source-visible collection API. Traversal lowers
+the actual block, including targeted break/continue and normal-exhaustion else.
+No source, API, native implementation or dependency was adapted. This adds one
+complete unchanged file and one body: 20 original bodies, ten complete unchanged
+files and three additional intact files with selected owners. See
+[spec 027](specs/027-comparing.md).

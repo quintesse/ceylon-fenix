@@ -31,7 +31,7 @@ class OriginalNotTest {
                 }
             });
             assertEquals(1, matches[0]);
-            var method = handle.method();
+            var method = (Tree.MethodDeclaration)handle.method();
             var negation = assertInstanceOf(Tree.NotOp.class, method.getSpecifierExpression().getExpression().getTerm());
             var call = assertInstanceOf(Tree.InvocationExpression.class, negation.getTerm());
             assertSame(method.getParameterLists().getFirst().getParameters().getFirst().getParameterModel().getModel(),
