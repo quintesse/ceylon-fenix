@@ -32,13 +32,14 @@ final class ExpressionRegions {
     private List<Statement> statements(List<Statement> input) {
         return input.stream().map(s -> new Statement(s.operation(), s.binding(), s.type(),
                 s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
-                s.location(), s.capture() == null ? null : new Capture(s.capture().binding(), wrap(region(s.capture().value()))),
+                s.location(), s.capture() == null ? null : new Capture(s.capture().binding(), wrap(region(s.capture().value())),s.capture().view(),s.capture().other(),s.capture().test()),
                 s.loop(), s.span())).toList();
     }
     private Region region(Expr e) {
         var type = e.type();
         var location = e.location();
         return switch (e) {
+            case FinishedTest x -> sequence(List.of(x.operand()), v -> new FinishedTest(v.getFirst(),x.singleton(),x.negative(),location));
             case PackExpr x -> sequence(x.elements(), v -> new PackExpr(x.type(), v, location));
             case FloatLiteral x -> new Region(List.of(), x);
             case NativeCall x -> sequence(x.arguments(), v -> new NativeCall(type,x.owner(),x.method(),v,location));

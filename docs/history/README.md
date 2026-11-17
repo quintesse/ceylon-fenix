@@ -239,3 +239,13 @@ supported the approved numerical-protocols and native Byte contract in
 round 1 with no findings. The user explicitly authorized closure and commit;
 [M31 is closed](milestone-31-numerical-protocols.md#2026-11-17-milestone-closure)
 within that contract, including both approved execution boundaries.
+
+[M32 source-stream investigation](milestone-32-source-streams.md) compares real
+source iteration with ranges/reducers, Entry and numerical text operations at
+closed M31. The user approved [spec 032](../../specs/032-source-streams.md) on
+2026-11-17. Round-1 findings have been fixed; fresh corrected validation passed 377 tests in
+543.3663655 s; [the review handoff](../../specs/032-source-streams-review-handoff.md)
+identifies the frozen round-2 candidate. Independent round 2 APPROVED with no
+findings. The user authorized closure and commit on 2026-11-17;
+[M32 is closed](milestone-32-source-streams.md#2026-11-17-milestone-closure) within
+the accepted source-stream contract.

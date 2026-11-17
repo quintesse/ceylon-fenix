@@ -1,0 +1,22 @@
+true
+false
+2
+false
+true
+0
+false
+true
+4
+2
+true
+false
+true
+false
+true
+false
+null item
+tail
+2
+true
+false
+true

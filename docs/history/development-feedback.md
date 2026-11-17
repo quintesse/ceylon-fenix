@@ -2390,3 +2390,142 @@ executed, exit 0 and zero failures/errors/skips. No implementation/build/test/fi
 changed and no suite was rerun. Closure evidence and staged identity checks are
 retained in `build/m31-validation/closure/`;
 [M31 is closed](milestone-31-numerical-protocols.md#2026-11-17-milestone-closure).
+
+## 2026-11-17 M32 source streams
+
+Final frozen completion from ceylon-fenix:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, unchanged bounded
+workers/deadlines (JVM two isolated workers, other modules one). Timed wrapper
+invocation through exit: **539.9906995 seconds**, exit **0**, from
+2026-11-17T18:54:03.8905872Z through 19:03:03.8837993Z. All 27 actionable tasks
+executed, including clean regeneration, distribution preparation and each fresh
+test task. The result is **60.0093005 seconds below 600**.
+
+| Module | Fresh tests | Failures / errors / skips |
+| --- | ---: | --- |
+| CLI | 40 | 0 / 0 / 0 |
+| JVM | 226 | 0 / 0 / 0 |
+| Typechecker | 109 | 0 / 0 / 0 |
+| Total | **375** | **0 / 0 / 0** |
+
+All **365** M31 baseline IDs are retained. Ten IDs were added: seven stream JVM
+behavior cases, two checked identity/pin cases and one shared-fixture isolated CLI
+classes/JAR/publication case. Existing GenericCallable syntax/typed grouping was
+updated for newly admitted qualified stream expressions; its callback-pack
+rejection vector remains tested. ReferenceObject keeps its test IDs and replaces
+two now-admitted Iterator/result negatives with broader unsupported element/union
+vectors plus explicit positives. Already-Finished tests retain their bounded
+unsupported diagnostic. No test family was disabled, no baseline ID was removed,
+and no predecessor gates, exclusion matrix or migration flags were added.
+
+The coverage includes all nine new original bodies/maps, actual/default virtual
+slots, nullable/reference/scalar payload boundaries, exact closed producer/result
+storage/capture/callbacks, positive/negative binding/post-if snapshots, source and
+receiver evaluation counts, nested transfers/loop-else, repeated exhaustion,
+short-circuit infinite streams and failure type/message/cause/order at each
+boundary. Public copied-distribution execution uses an empty home and java.base
+classes/JARs; missing/corrupt new pins, unsupported unused code and existing-output
+protection retain required statuses/streams/bytes. All 200 original streams and
+115 native descriptors are independently verified and fresh staged bytes match.
+
+Evidence is under `build/m32-validation/`: `completion.json`,
+`clean-completion.log`, `counts.json`, copied module `test-results/`,
+`test-identifiers.json`, `test-identifier-delta.json`, `inputs-before.json`,
+`inputs-after.json`, `source-retention-before.json`, `native-retention.json`,
+`packaged-retention.json` and retained `product-replay.json`/`isolated-product-review/`.
+All **482** code/build/test/fixture/license inputs are unchanged across completion,
+including additions/deletions, manifest SHA-256
+`f05b87303e6cc6fd9f27e70b6b05b32983b9714e1e4d4a33a86634c32360c8ee`.
+The replay preserves inspectable artifacts for the same maintained fixture and
+is not a second suite gate. See [M32 history](milestone-32-source-streams.md) and
+[review handoff](../../specs/032-source-streams-review-handoff.md).
+
+An earlier diagnostic clean exited 1 in **467.84175 s**, after 40 CLI and 226 JVM
+tests (four JVM failures); checker tests were not reached. Its unchanged original
+482-input candidate/logs/XML are preserved under `diagnostic-candidate/`. The
+regressions were void invocation discard, two unnecessary IR casts and one
+superseded syntax assertion. Exact eager-state/dual-producer checks and numeric
+callback/import-only witnesses were added after audit. All affected nullable text,
+reference and stream cases passed focused feedback before the corrected final
+freeze. The fresh final command above validates the changed inputs; the failed
+attempt is not acceptance evidence. No unchanged-suite retry was counted.
+
+## 2026-11-17 M32 round-1 corrections and fresh round-2 candidate
+
+The independently reported optional-reference post-guard kind, retained stream
+argument exactness and conditional capture/view defects are fixed. New witnesses
+cover captured non-null post-guards, null/non-null calls, exact retained functions/
+lambdas, unused Iterator/Iterable widening rejection, positive/negative Finished
+and optional-reference scalar/text conditionals, null/end distinction and once-only
+source evaluation. Excluded reference/general union conditional/defaulting results
+reject before javac. Empty Integer/Float/Byte results and empty Float traversal
+also verify matched box demand at actual payload extraction, preserving minimal
+Iterator-only demand. Existing nullable-text/conditional/callable cases stay active.
+
+Fresh focused feedback passed Stream9 + NullableText7 in 35 s, then affected
+GenericCallable/ConditionalExpression families and the updated isolated CLI case
+in 65 s. All four exact reviewer public repros now have their required compile/
+runtime statuses and output. Completion uses the newly frozen changed inputs;
+prior evidence was not reused for changed production code.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Final wrapper-to-exit time **543.3663655 s**, exit **0**, all **27 actionable tasks
+executed**. UTC interval: 2026-11-17T19:24:27.2377653Z–19:33:30.6070324Z. Environment:
+Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, unchanged bounded
+workers and deadlines. Clean generation/staging and every test task ran freshly;
+**56.6336345 s below the 600-second limit**.
+
+| Module | Fresh tests | Failures / errors / skips |
+| --- | ---: | --- |
+| CLI | 40 | 0 / 0 / 0 |
+| JVM | 228 | 0 / 0 / 0 |
+| Typechecker | 109 | 0 / 0 / 0 |
+| Total | **377** | **0 / 0 / 0** |
+
+All **375** first-candidate IDs (including all **365** closed-M31 IDs) are retained;
+two JVM behavior IDs were added. Existing unsupported vectors were expanded and
+the existing public CLI case now verifies retained widening's status 1, empty
+stdout, located error and no fresh destination. No baseline ID/coverage family was
+removed; no extra predecessor gate, exclusion matrix or migration flag was added.
+
+Evidence lives under `build/m32-validation/round2/`: completion/log/counts, copied
+XML, test IDs/delta, exact reviewer repros, before/after input manifests and staged/
+source/native preservation reports. All **482** code/build/test/fixture/license
+inputs match before/after, including additions/deletions; manifest SHA-256
+`2fb6b1b2d3aff7ba64792e2a04f4625b00bd615f073740e1ce506ee92e273f8b`.
+All 200 original streams and 115 native descriptors remain verified. The retained
+classes/JAR replay matches the same 22-line oracle under java.base and preserves
+all nine original body maps, with copied compiler JAR hashes matching staging.
+No completion inputs changed after freeze. Root-level 375-test evidence remains
+historical for the first candidate. Independent round 2 is next; no approval,
+closure or commit is claimed. See [M32 history](milestone-32-source-streams.md) and
+[the current handoff](../../specs/032-source-streams-review-handoff.md).
+
+
+## 2026-11-17 M32 authorized closure
+
+Independent round 2 APPROVED and the user explicitly authorized closure/commit.
+Closure verified all 826 candidate paths with no additions/deletions and all 482
+approved implementation/build/test/fixture/license hashes unchanged. The only
+pre-closure differences were the three known review/status documents; their
+approved bytes were reconstructed from the retained patch and their exact deltas
+inspected. No unexplained drift remains.
+
+The matching clean offline completion is reused: **543.3663655 s**, exit **0**,
+all 27 actionable tasks executed; **377 fresh tests (40 CLI / 228 JVM / 109 checker)**,
+zero failures/errors/skips. All previous IDs remain; no suite rerun or implementation
+change was necessary. Read-only XML/input/packaged-retention auditing passed again.
+The 200 original streams and 115 native descriptors remain preserved. Status/evidence
+Markdown is the only closure change; staged inputs must match the approved manifest
+`2fb6b1b2d3aff7ba64792e2a04f4625b00bd615f073740e1ce506ee92e273f8b` before commit.
+See [closure evidence](milestone-32-source-streams.md#2026-11-17-milestone-closure)
+and `build/m32-validation/round2/closure/` for manifests, exact review/status deltas
+and staged verification.

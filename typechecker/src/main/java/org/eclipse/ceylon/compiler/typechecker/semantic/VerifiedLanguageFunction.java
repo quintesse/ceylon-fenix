@@ -25,7 +25,10 @@ public final class VerifiedLanguageFunction {
             new Resource("functions",740,"539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c"),
             new Resource("comparing",1582,"5c6b305b836c5ba9940b75b6b759dd901f57e613508397a104c5d382c43b052b"),
             new Resource("plus",712,"482d6b935482e5b4214ba1752a3db3fe91af53514e4b99f8ae4bfbd907073dc8"),
-            new Resource("times",720,"afdf9f97e1b69758be8b6cfbf6ed4987bda1777ff3cfa8d882fe1c34458a954f"));
+            new Resource("times",720,"afdf9f97e1b69758be8b6cfbf6ed4987bda1777ff3cfa8d882fe1c34458a954f"),
+            new Resource("any",887,"58a0624d9a6f9f2bc952d9c9f9c426298f81e175851d3d27983812b6efa0822f"),
+            new Resource("every",893,"035e29a07dfdb4134e52c9d8792a1244658c0ba04a1eeebf2eade3df20324c69"),
+            new Resource("count",812,"cc021bfa471fc26a134f228694de9cc2882336733120d38749c009366cbfda9f"));
     public record Descriptor(String name, Resource resource) {
         public String source() { return resource.source(); }
     }
@@ -36,7 +39,8 @@ public final class VerifiedLanguageFunction {
             new Descriptor("smallest",RESOURCES.get(6)), new Descriptor("largest",RESOURCES.get(7)),
             new Descriptor("byIncreasing",RESOURCES.get(4)), new Descriptor("byDecreasing",RESOURCES.get(5)),
             new Descriptor("identity",RESOURCES.get(8)), new Descriptor("comparing",RESOURCES.get(9)),
-            new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)));
+            new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)),
+            new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
@@ -48,6 +52,22 @@ public final class VerifiedLanguageFunction {
         var unit = selected.getFirst();
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
+        if (streamName(descriptor.name())) {
+            if(declarations.size()!=1 || matches.size()!=1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
+                throw new IllegalStateException("Unexpected pinned stream algorithm owner");
+            var f=block.getDeclarationModel();var pkg=module.getPackage("ceylon.language");
+            var ps=f.getFirstParameterList().getParameters();
+            if(!f.isShared() || !f.getTypeParameters().isEmpty() || f.getParameterLists().size()!=1 || ps.size()!=1
+                || ps.getFirst().isDefaulted() || ps.getFirst().isSequenced()
+                || ps.getFirst().getType().getDeclaration()!=pkg.getDirectMember("Iterable",null,false)
+                || ps.getFirst().getType().getTypeArgumentList().size()!=2
+                || ps.getFirst().getType().getTypeArgumentList().getFirst().getDeclaration()!=pkg.getDirectMember("Boolean",null,false)
+                || ps.getFirst().getType().getTypeArgumentList().getLast().getDeclaration()!=pkg.getDirectMember("Null",null,false)
+                || f.getType().getDeclaration()!=pkg.getDirectMember(descriptor.name().equals("count")?"Integer":"Boolean",null,false)
+                || block.getBlock().getStatements().stream().noneMatch(t->t instanceof Tree.ForStatement))
+                throw new IllegalStateException("Unexpected pinned stream algorithm signature");
+            return new VerifiedLanguageFunction(unit,block);
+        }
         if (descriptor.name().equals("comparing")) {
             if (declarations.size()!=1 || matches.size()!=1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
                 throw new IllegalStateException("Unexpected comparing block owner");
@@ -100,6 +120,7 @@ public final class VerifiedLanguageFunction {
         }
         return new VerifiedLanguageFunction(unit, method);
     }
+    public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean arithmeticName(String name) { return name.equals("plus") || name.equals("times"); }
     public static boolean naturalOrderName(String name) {
         return List.of("increasing", "decreasing", "smallest", "largest").contains(name);

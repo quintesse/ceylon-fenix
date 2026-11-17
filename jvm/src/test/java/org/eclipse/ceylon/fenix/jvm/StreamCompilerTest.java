@@ -1,0 +1,305 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class StreamCompilerTest {
+    @TempDir(factory=JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
+    ReferenceObjectCompilerTest objects;
+    @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
+    @Test void originalAlgorithmsAndDefaultsExecuteWithOriginalMaps() throws Exception {
+        ScalarIr.Application[] ir={null};
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",Files.readString(Path.of("src/test/resources/programs/streams/success.ceylon")))),
+            new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("acceptance")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        var classes=objects.helper.classes(result);
+        var run=objects.helper.tool("java","--limit-modules","java.base","-cp",classes.toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output());assertEquals(Files.readString(Path.of("src/test/resources/programs/streams/expected.txt")).replace("\r\n","\n"),run.output());
+        var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
+        ir[0].objects().forEach(o->original.addAll(o.members()));
+        for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
+        assertEquals(6,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
+        String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
+        assertTrue(ir[0].closures().stream().anyMatch(c->c.location().source().endsWith("/Iterable.ceylon") && c.location().line()==197));
+        var isolated=CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedStreamUnit.RESOURCES.getFirst().source(),"","""
+            import ceylon.language { Cursor=Iterator }
+            Cursor<String> keep(Cursor<String> cursor)=>cursor;
+            Integer|Finished stop()=>finished;
+            shared void run(){if(is Finished end=stop()){print(end===finished);}}
+            """)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("iterator-only")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        var isolatedClasses=objects.helper.classes(isolated);
+        var isolatedRun=objects.helper.tool("java","--limit-modules","java.base","-cp",isolatedClasses.toString(),isolated.mainClass());
+        assertEquals(0,isolatedRun.exit(),isolatedRun.output());assertEquals("true\n",isolatedRun.output());
+        assertTrue(ir[0].boxes().isEmpty());
+        var isolatedMap=Files.readString(isolatedClasses.getParent().resolve("source-map.tsv"));
+        assertFalse(isolatedMap.contains("/Iterable.ceylon\t"),isolatedMap);
+        assertTrue(isolatedMap.contains("user:"+VerifiedStreamUnit.RESOURCES.getFirst().source()),isolatedMap);
+    }
+    @Test void nullableReferenceResultsNarrowStoreCaptureAndRetain() throws Exception {
+        objects.execute("""
+            class Item(shared Integer number) {}
+            class Cursor(Item item) satisfies Iterator<Item?> {
+                variable Integer i=0;
+                shared actual Item?|Finished next(){i++;if(i==1){return null;}if(i==2){return item;}return finished;}
+            }
+            class Items(Item item) satisfies {Item?*} {
+                shared actual Iterator<Item?> iterator()=>Cursor(item);
+            }
+            class Store(shared Iterator<Item?> cursor,shared Item?|Finished result) {}
+            Iterator<Item?> marked(Item item){print("receiver");return Cursor(item);}
+            Item? echo(Item? item)=>item;
+            void guarded(Item?|Finished result,Item expected){if(is Finished result){return;}if(exists result){print(result===expected);}}
+            void endGuard(Item?|Finished result){if(!is Finished result){return;}print(result===finished);}
+            shared void run(){
+                value item=Item(7);value items=Items(item);print(items.empty);print(items.size);
+                print(items.count((Item? x)=>true));items.each((Item? x){if(exists x){print(x===item);}else{print("null");}});
+                for(x in items){value saved=()=>echo(x);if(exists y=saved()){print(y===item);}else{print("captured null");}}
+                value cursor=Cursor(item);value get=marked(item).next;value result=get();value store=Store(cursor,result);
+                value stored=store.result;if(is Finished stored){print("bad");}else{if(exists stored){print("bad");}else{print("stored null");}}
+                value second=get();if(!is Finished second){if(exists second){value retain=()=>second;print(retain()===item);}}
+                value end=get();if(is Finished end){print(end===finished);}else{print("bad");}
+                if(!is Finished end){print("bad");}else{print(end===finished);}
+                print(get() is Finished);guarded(second,item);endGuard(end);
+                while(is Finished stop=get()){print(stop===finished);break;}
+                value cursorCapture=()=>cursor;print(cursorCapture().next() is Finished);
+            }
+            ""","false\n2\n2\nnull\ntrue\ncaptured null\ntrue\nreceiver\nstored null\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
+    }
+    @Test void traceShortCircuitLoopElseAndNestedTransfers() throws Exception {
+        objects.execute("""
+            class Cursor(Integer length) satisfies Iterator<Boolean> {
+                variable Integer i=0;
+                shared actual Boolean|Finished next(){print("next");if(i>=length){return finished;}i++;return i==2;}
+            }
+            class Values(Integer length) satisfies {Boolean*} {
+                shared actual Iterator<Boolean> iterator(){print("iterator");return Cursor(length);}
+            }
+            {Boolean*} source(Integer length){print("source");return Values(length);}
+            Boolean callback(Boolean b){print("callback");return b;}
+            void returned(){for(b in source(3)){print(b);return;}else{print("bad");}}
+            shared void run(){
+                print(any(source(3)));print(every(source(3)));
+                print(source(3).any(callback));print(source(3).every(callback));
+                for(b in source(0)){print("bad");}else{print("empty else");}
+                for(b in source(2)){if(!b){continue;}print(b);}else{print("continued else");}
+                for(a in source(2)){for(b in source(2)){break;}else{print("bad");}if(a){break;}}else{print("bad");}
+                returned();
+            }
+            ""","source\niterator\nnext\nnext\ntrue\nsource\niterator\nnext\nfalse\nsource\niterator\nnext\ncallback\nnext\ncallback\ntrue\nsource\niterator\nnext\ncallback\nfalse\nsource\niterator\nnext\nempty else\nsource\niterator\nnext\nnext\ntrue\nnext\ncontinued else\nsource\niterator\nnext\nsource\niterator\nnext\nnext\nsource\niterator\nnext\nsource\niterator\nnext\nfalse\n");
+    }
+    @Test void numericPayloadBitsAndVirtualOverrides() throws Exception {
+        objects.execute("""
+            class Longs() satisfies Iterator<Integer> & {Integer*} {
+                variable Integer i=0;
+                shared actual Iterator<Integer> iterator()=>this;
+                shared actual Integer|Finished next(){i++;if(i==1){return 9007199254740993;}return finished;}
+            }
+            class Floats() satisfies Iterator<Float> & {Float*} {
+                variable Integer i=0;
+                shared actual Iterator<Float> iterator()=>this;
+                shared actual Float|Finished next(){i++;if(i==1){return -0.0;}if(i==2){return 0.0/0.0;}return finished;}
+            }
+            class Bytes() satisfies Iterator<Byte> & {Byte*} {
+                variable Integer i=0;
+                shared actual Iterator<Byte> iterator()=>this;
+                shared actual Byte|Finished next(){i++;if(i==1){return 255.byte;}return finished;}
+            }
+            class Override() satisfies {Boolean*} {
+                shared actual Iterator<Boolean> iterator()=>Empty();
+                shared actual Boolean empty=>false;
+                shared actual Integer count(Boolean selecting(Boolean b))=>41;
+                shared actual Boolean any(Boolean selecting(Boolean b))=>true;
+                shared actual Boolean every(Boolean selecting(Boolean b))=>false;
+                shared actual void each(void step(Boolean b)){step(true);}
+            }
+            class Empty() satisfies Iterator<Boolean>{shared actual Boolean|Finished next()=>finished;}
+            class Pair() satisfies Iterator<Boolean> & {Boolean*} {
+                variable Integer i=0;
+                shared actual Iterator<Boolean> iterator()=>this;
+                shared actual Boolean|Finished next(){i++;if(i>2){return finished;}return i==2;}
+            }
+            class NumberResult(){shared Integer|Finished result=>9007199254740993;}
+            {Boolean*} marked(){print("marked");return Override();}
+            void relay(void step(Boolean b)){step(true);}
+            shared void run(){
+                for(n in Longs()){print(n);print(n+1);}
+                for(f in Floats()){print(f);print(f==f);}
+                for(b in Bytes()){print(b.unsigned);}
+                {Boolean*} stream=Override();print(stream.empty);print(stream.size);print(stream.count((Boolean b)=>b));
+                print(stream.any((Boolean b)=>b));print(stream.every((Boolean b)=>b));stream.each((Boolean b){print(b);});
+                value count=marked().count;print(count((Boolean b)=>false));
+                value each=marked().each;each((Boolean b){print(b);});
+                value factory=marked().iterator;value cursor=factory();value next=cursor.next;print(next() is Finished);
+                variable Boolean() first=()=>false;variable Boolean() second=()=>false;
+                for(b in Pair()){if(!b){first=()=>b;}else{second=()=>b;}}
+                print(first());print(second());
+                value left=Pair();value right=Pair();value l=left.next();value r=right.next();
+                if(!is Finished l){print(l);}if(!is Finished r){print(r);}
+                value get=()=>NumberResult().result;if(!is Finished n=get()){print(n);}
+                print(Longs().count((Integer n)=>n==9007199254740993));
+                Bytes().each((Byte b){print(b.unsigned);});
+                print(Floats().any((Float f)=>f!=f));
+                relay((Boolean b){print(b);});relay((Boolean b)=>print(b));
+            }
+            ""","9007199254740993\n9007199254740994\n-0.0\ntrue\nNaN\nfalse\n255\nfalse\n41\n41\ntrue\nfalse\ntrue\nmarked\n41\nmarked\ntrue\nmarked\ntrue\nfalse\ntrue\nfalse\nfalse\n9007199254740993\n1\n255\ntrue\ntrue\ntrue\n");
+    }
+    @Test void postGuardReferencesAndScalarConditionalsRetainPayloadViews() throws Exception {
+        objects.execute("""
+            class Item(shared Integer id) {}
+            void visit(Item? item) {
+                if(exists item){}else{return;}
+                value saved=()=>item;print(saved().id);
+            }
+            Integer visitExpression(Item? item)=>if(exists item) then item.id else 0;
+            Item? reference(Item? item){print("reference");return item;}
+            Integer|Finished number(Boolean end){print("number");if(end){return finished;}return 7;}
+            Float|Finished floating()=>-0.0;
+            Byte|Finished byteValue()=>255.byte;
+            Boolean|Finished bit()=>false;
+            Integer|Finished emptyInteger()=>finished;
+            Float|Finished emptyFloat()=>finished;
+            Byte|Finished emptyByte()=>finished;
+            class EmptyFloats() satisfies Iterator<Float> & {Float*} {
+                shared actual Float|Finished next()=>finished;
+                shared actual Iterator<Float> iterator()=>this;
+            }
+            String?|Finished nextText(Integer state){print("text");if(state==0){return null;}if(state==1){return "ok";}return finished;}
+            shared void run(){
+                visit(Item(3));visit(null);print(visitExpression(Item(4)));print(visitExpression(null));
+                print(if(exists item=reference(Item(9))) then item.id else 0);
+                print(if(exists item=reference(null)) then item.id else 0);
+                value n=number(false);print(if(!is Finished n) then n else 0);print(if(is Finished n) then 0 else n);
+                print(if(!is Finished item=number(true)) then item else 0);
+                print(if(is Finished end=number(true)) then end===finished else false);
+                print(if(!is Finished valueFloat=floating()) then 1.0/valueFloat else 1.0);
+                print(if(!is Finished valueByte=byteValue()) then valueByte.unsigned else 0);
+                print(if(!is Finished valueBoolean=bit()) then valueBoolean else true);
+                value text0=nextText(0);print(if(is Finished text0) then "end" else if(exists text0) then text0 else "null");
+                value text1=nextText(1);print(if(is Finished text1) then "end" else if(exists text1) then text1 else "null");
+                value text2=nextText(2);print(if(is Finished text2) then "end" else if(exists text2) then text2 else "null");
+                print(if(!is Finished i=emptyInteger()) then i else 0);
+                print(if(!is Finished f=emptyFloat()) then f else 0.0);
+                print(if(!is Finished b=emptyByte()) then b.unsigned else 0);
+                for(f in EmptyFloats()){print("bad");}else{print("empty float");}
+            }
+            ""","3\n4\n0\nreference\n9\nreference\n0\nnumber\n7\n7\nnumber\n0\nnumber\ntrue\n-Infinity\n255\nfalse\ntext\nnull\ntext\nok\ntext\nend\n0\n0.0\n0\nempty float\n");
+    }
+    @Test void retainedStreamArgumentsKeepExactLogicalApplications() throws Exception {
+        objects.execute("""
+            class Texts() satisfies Iterator<String> & {String*} {
+                shared actual String|Finished next()=>finished;
+                shared actual Iterator<String> iterator()=>this;
+            }
+            Boolean accept(Iterator<String> cursor)=>cursor.next() is Finished;
+            Boolean acceptIterable({String*} stream)=>stream.empty;
+            Boolean apply(Boolean(Iterator<String>) callback,Iterator<String> cursor)=>callback(cursor);
+            shared void run(){
+                value acceptCursor=accept;print(acceptCursor(Texts()));
+                value acceptStream=acceptIterable;print(acceptStream(Texts()));
+                value lambda=(Iterator<String> cursor)=>cursor.next() is Finished;print(lambda(Texts()));
+                print(apply(acceptCursor,Texts()));
+            }
+            ""","true\ntrue\ntrue\ntrue\n");
+    }
+    @Test void failuresPropagateAtEachBoundaryAndInfiniteAlgorithmsStop() throws Exception {
+        var dependency=temp.resolve("dependency");
+        objects.helper.javac(dependency,"demo.StreamFailure","""
+            package demo;
+            public final class StreamFailure {
+                public static void hit(String name) {
+                    System.out.println(name);
+                    if(name.equals(System.getProperty("fail"))) throw new IllegalStateException(name,new ArithmeticException("cause"));
+                }
+                public static long mode(){return Long.parseLong(System.getProperty("mode","0"));}
+                public static void step(long index){if(index>2)throw new ArithmeticException("forbidden next");}
+            }
+            """);
+        var result=objects.helper.compile("""
+            import demo { StreamFailure }
+            class Cursor() satisfies Iterator<Boolean> {
+                shared actual Boolean|Finished next(){StreamFailure.hit("next");return true;}
+            }
+            class Values() satisfies {Boolean*} {
+                shared actual Iterator<Boolean> iterator(){StreamFailure.hit("iterator");return Cursor();}
+            }
+            {Boolean*} source(){StreamFailure.hit("source");return Values();}
+            void callback(Boolean b){StreamFailure.hit("callback");}
+            class Infinite() satisfies Iterator<Boolean> & {Boolean*} {
+                variable Integer i=0;
+                shared actual Iterator<Boolean> iterator()=>this;
+                shared actual Boolean|Finished next(){i++;StreamFailure.step(i);return i==2;}
+            }
+            shared void run(){
+                value mode=StreamFailure.mode();
+                if(mode==0){source().each(callback);print("bad");}
+                if(mode==1){print(any(Infinite()));print(every(Infinite()));}
+                if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
+                if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
+            }
+            """,dependency);
+        var classes=objects.helper.classes(result);String cp=classes+java.io.File.pathSeparator+dependency;
+        for(var stage:List.of("source","iterator","next","callback")) {
+            var run=objects.helper.tool("java","-Dfail="+stage,"-cp",cp,result.mainClass());
+            assertNotEquals(0,run.exit(),run.output());
+            var prefix=new StringBuilder();for(var point:List.of("source","iterator","next","callback")){prefix.append(point).append("\n");if(point.equals(stage))break;}
+            assertTrue(run.output().startsWith(prefix.toString()),run.output());
+            assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
+            assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
+        }
+        for(int mode=1;mode<=3;mode++) {
+            var run=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
+            assertEquals(0,run.exit(),run.output());assertEquals(mode==3?"false\n":"true\nfalse\n",run.output());
+        }
+        var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
+        assertTrue(map.contains("test.ceylon\t"),map);
+    }
+    @Test void malformedProtocolRefinementsAndArgumentsRemainFrontendErrors() throws Exception {
+        RejectionBatch.reject(temp.resolve("frontend"),List.of(
+            "class C() satisfies Iterator<Boolean>{}",
+            "class C() satisfies Iterator<Boolean>{shared actual String next()=>\"bad\";}",
+            "class C() satisfies {Boolean*}{shared actual Integer iterator()=>1;}",
+            "class C() satisfies Iterator<Boolean>{shared actual Boolean|Finished next()=>1;}",
+            "void unused({Integer*} stream){stream.any((String text)=>true);}"
+        ),d->d.origin()==Diagnostic.Origin.SEMANTIC);
+    }
+    @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
+        RejectionBatch.reject(temp.resolve("unsupported"),List.of(
+            "void unused(Iterator<Anything> input){}",
+            "void unused(Iterator<Finished> input){}",
+            "void unused(Iterator<Integer?> input){}",
+            "void unused({Integer+} input){}",
+            "void unused({Integer*} input){input.sequence();}",
+            "void unused({Integer*} input){input.contains(1);}",
+            "void unused({Integer*} input){value f=input.sequence;}",
+            "class C<T>() satisfies Iterator<T>{shared actual T|Finished next()=>finished;}",
+            "Iterator<String?> widened(Iterator<String> x)=>x;",
+            "{String?*} widened({String*} x)=>x;",
+            "void unused(Iterator<String> x){Iterator<String?> wider=x;}",
+            "void consume(Iterator<String?> x){}void unused(Iterator<String> x){consume(x);}",
+            "class C(Iterator<String> input){shared Iterator<String?> widened=input;}",
+            "class C(Iterator<String> input){shared Iterator<String?> widened=>input;}",
+            "Iterator<String?> widened(Iterator<String> x){return x;}",
+            "class TextCursor() satisfies Iterator<String>{shared actual String|Finished next()=>finished;} class Both() satisfies Iterator<Boolean>&{String*}{shared actual Boolean|Finished next()=>finished;shared actual Iterator<String> iterator()=>TextCursor();}",
+            "void unused(Boolean callback(Boolean b)){}",
+            "void accept(Iterator<String?> x){}void unused(Iterator<String> x){value f=accept;f(x);}",
+            "void accept({String?*} x){}void unused({String*} x){value f=accept;f(x);}",
+            "void unused(Iterator<String> x){value f=(Iterator<String?> c)=>true;f(x);}",
+            "void unused({String*} x){value f=({String?*} c)=>true;f(x);}",
+            "class Item(){}Item? choose(Boolean b,Item? item)=>if(b) then item else null;",
+            "Integer|Finished choose(Boolean b)=>if(b) then 7 else finished;",
+            "class Item(){}Item choose(Item? x,Item fallback)=>x else fallback;"
+
+
+
+        ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("shared void run(){value range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("void unused(Iterator<out String> input){} shared void run(){}",Diagnostic.Origin.SEMANTIC);
+    }
+}

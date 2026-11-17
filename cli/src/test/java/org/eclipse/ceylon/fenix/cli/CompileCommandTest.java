@@ -52,6 +52,39 @@ class CompileCommandTest {
         return new Run(exit, out.toString(), err.toString());
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
+    @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
+        String expected;
+        try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}
+        try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
+        var compiled=compile();assertEquals(0,compiled.exit,compiled.err);assertEquals("",compiled.err);
+        var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
+        var deps=process("jdeps",List.of("--print-module-deps","app/classes"));assertEquals(0,deps.exit,deps.err);assertEquals("java.base\n",deps.out);
+        assertEquals(0,process("jar",List.of("--create","--file","app.jar","--main-class","org.eclipse.ceylon.fenix.generated.Program","-C","app/classes",".")).exit);
+        var jar=process("java",List.of("--limit-modules","java.base","-jar","app.jar"));assertEquals(0,jar.exit,jar.err);assertEquals("",jar.err);assertEquals(expected,jar.out);
+        var files=new TreeMap<Path,byte[]>();try(var paths=Files.walk(dir.resolve("app"))){for(var path:paths.filter(Files::isRegularFile).toList())files.put(path,Files.readAllBytes(path));}
+        var old=compile();assertEquals(2,old.exit,old.err);assertEquals("",old.out);for(var e:files.entrySet())assertArrayEquals(e.getValue(),Files.readAllBytes(e.getKey()));
+        fixture("void unused({Integer*} stream){stream.sequence();} shared void run(){}");
+        var rejected=launch("--out","rejected","--entry","run","test.ceylon");assertEquals(1,rejected.exit,rejected.err);assertEquals("",rejected.out);assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),rejected.err);assertFalse(Files.exists(dir.resolve("rejected")));
+        fixture("void accept(Iterator<String?> cursor){}void unused(Iterator<String> cursor){value call=accept;call(cursor);}shared void run(){}");
+        var widened=launch("--out","widened","--entry","run","test.ceylon");
+        assertEquals(1,widened.exit,widened.err);assertEquals("",widened.out);assertTrue(widened.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),widened.err);assertFalse(Files.exists(dir.resolve("widened")));
+        Path inputJar=lib.resolve("typechecker-0.1.0.jar");byte[] intact=Files.readAllBytes(inputJar);
+        for(var pin:List.of("Iterator","Iterable")) {
+            Files.write(inputJar,intact);Path changed=lib.resolve("changed.tmp");
+            try(var input=new JarFile(inputJar.toFile());var output=new JarOutputStream(Files.newOutputStream(changed))) {
+                for(var entry:Collections.list(input.entries())) {
+                    boolean target=entry.getName().endsWith("/bootstrap/ceylon/language/"+pin+".ceylon");
+                    if(target && pin.equals("Iterator"))continue;
+                    output.putNextEntry(new JarEntry(entry.getName()));
+                    try(var data=input.getInputStream(entry)){var bytes=data.readAllBytes();if(target)bytes[0]^=1;output.write(bytes);}output.closeEntry();
+                }
+            }
+            Files.move(changed,inputJar,StandardCopyOption.REPLACE_EXISTING);
+            fixture("shared void run(){}");var failed=launch("--out","broken"+pin,"--entry","run","test.ceylon");
+            assertEquals(3,failed.exit,failed.err);assertEquals("",failed.out);assertTrue(failed.err.contains(pin+".ceylon"),failed.err);assertFalse(Files.exists(dir.resolve("broken"+pin)));
+        }
+    }
     @Test void isolatedDistributionCompileRunJdepsAndJar() throws Exception {
         try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate/app/run.ceylon")) {
             fixture(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));

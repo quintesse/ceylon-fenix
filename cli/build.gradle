@@ -43,3 +43,8 @@ tasks.named('processTestResources') {
         rename 'success.ceylon', 'run.ceylon'
     }
 }
+
+// Source protocol execution shares one oracle with the JVM behavior family.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/streams')) { into 'programs/streams' }
+}

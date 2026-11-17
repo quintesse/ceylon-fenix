@@ -5,10 +5,15 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack, OptionalReference, NextResult {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
+    }
+    record OptionalReference(Reference element) implements Kind {}
+    record NextResult(Kind element) implements Kind {}
+    record FinishedTest(Expr operand, Reference singleton, boolean negative, Location location) implements Expr {
+        public Kind type() { return Kind.BOOLEAN; }
     }
     enum Scalar implements Kind { BYTE, FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Identity implements Kind { IDENTIFIABLE }
@@ -133,11 +138,15 @@ final class ScalarIr {
     record RegionExpr(Region region, Location location) implements Expr {
         public Kind type() { return region.value().type(); }
     }
-    record Capture(String binding, Expr value) {}
+    record Capture(String binding, Expr value, Kind view, Kind other, Expr test) {
+        Capture(String binding,Expr value,Kind present) { this(binding,value,present,Kind.NULL,null); }
+    }
     // Each source loop owns one target; transfers retain that exact object.
     static final class Loop {
         final int id;
         boolean pack;
+        String next;
+        Reference finished;
         Loop(int id) { this.id = id; }
     }
     record IntegerSpan(long first, long last, String binding) {}

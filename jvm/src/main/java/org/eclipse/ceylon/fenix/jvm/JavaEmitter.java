@@ -107,6 +107,8 @@ final class JavaEmitter {
         line("}", null);
     }
     private String type(Kind k) {
+        if (k instanceof NextResult) return reference("java.lang.Object");
+        if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
@@ -121,6 +123,21 @@ final class JavaEmitter {
         for (var s : body) {
             String e = s.expression() == null || s.operation().equals("while") ? "" : expression(s.expression());
             switch (s.operation()) {
+                case "stream" -> {
+                    String iterator="$iterator"+s.loop().id,result="$next"+s.loop().id,exhausted="$exhausted"+s.loop().id;
+                    line("{",s.location());
+                    line(type(s.expression().type())+" "+iterator+" = "+e+";",s.location());
+                    line("boolean "+exhausted+" = true;",s.location());
+                    line(label(s.loop())+": while (condition(true)) {",s.location());
+                    line("java.lang.Object "+result+" = "+iterator+"."+s.loop().next+"();",s.location());
+                    line("if (condition("+result+" == "+s.loop().finished.binding()+".$instance())) { break; }",s.location());
+                    Expr raw=new LocalRead(Kind.ERASED,result,s.location());
+                    Expr converted=numeric(s.type())?new NumericCastExpr(s.type(),raw,s.location()):new CastExpr(s.type(),raw,s.location());
+                    line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());
+                    statements(s.body());line("}",null);
+                    if(!s.alternative().isEmpty()) { line("if (condition("+exhausted+")) {",s.location());statements(s.alternative());line("}",null); }
+                    line("}",null);
+                }
                 case "pack" -> {
                     String cursor = "$cursor" + s.loop().id;
                     String exhausted = "$exhausted" + s.loop().id;
@@ -156,18 +173,20 @@ final class JavaEmitter {
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
                     var capture = s.capture();
-                    line(type(Kind.NULLABLE_STRING) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
-                    line("if (condition(" + capture.binding() + " != null)) {", s.location());
+                    line(type(capture.value().type()) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
+                    line("if (condition(" + (capture.test()==null?capture.binding()+" != null":expression(capture.test())) + ")) {", s.location());
+                    capturedView(capture,capture.view(),s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
-                        line("else {", s.location()); statements(s.alternative()); line("}", null);
+                        line("else {", s.location()); capturedView(capture,capture.other(),s.location()); statements(s.alternative()); line("}", null);
                     }
                 }
                 case "whileExists" -> {
                     var capture = s.capture();
                     line(label(s.loop()) + ": while (condition(true)) {", s.location());
-                    line(type(Kind.NULLABLE_STRING) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
-                    line("if (condition(" + capture.binding() + " == null)) { break; }", s.location());
+                    line(type(capture.value().type()) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
+                    line("if (condition(!(" + (capture.test()==null?capture.binding()+" != null":expression(capture.test())) + "))) { break; }", s.location());
+                    capturedView(capture,capture.view(),s.location());
                     statements(s.body()); line("}", null);
                 }
                 case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());
@@ -195,9 +214,17 @@ final class JavaEmitter {
             }
         }
     }
+    private void capturedView(Capture capture, Kind kind, Location location) {
+        if(capture.test()!=null) {
+            Expr value=new LocalRead(capture.value().type(),capture.binding(),location);
+            Expr converted=numeric(kind)?new NumericCastExpr(kind,value,location):new CastExpr(kind,value,location);
+            line("final "+type(kind)+" "+capture.binding()+"$view = "+expression(converted)+";",location);
+        }
+    }
     private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
         return switch (e) {
+            case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+x.singleton().binding()+".$instance())";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
             case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");

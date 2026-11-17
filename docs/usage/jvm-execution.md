@@ -503,3 +503,52 @@ RHS evaluation and write once after normal return; a failure preserves successfu
 inner effects. Public setters, index stores, mutable lexical capture, projected or
 widened protocol applications, optional Byte, infix `~`/`~=`, general collections,
 ranges and formatting remain outside this delivery.
+
+## Source streams
+
+Named nongeneric source producers may satisfy exact `Iterator<E>` and
+`Iterable<E,Null>` (`{E*}`) applications. E is Boolean, Integer, Float, Byte,
+String, String?, or a concrete admitted nongeneric source class, optionally
+nullable. The original formal iterator/next slots dispatch to the source actuals.
+`for` evaluates its source once, acquires one iterator and calls next once per
+attempt, including the terminating call. It preserves null elements, order,
+identity, break/continue/return, exceptions and loop-else on normal exhaustion.
+Factories may return fresh or shared iterators according to the source body.
+
+The original top-level `any`, `every` and `count` execute their unchanged blocks.
+The six selected original Iterable defaults are `empty`, `size`, `each`, `count`,
+`any` and `every`. Calls and retained methods dispatch virtually: inherited size
+calls the class's count override. each accepts a required unary void callback;
+predicate methods accept exact unary Boolean callbacks. `empty` performs a single
+next call; size/count include null elements. any/every stop at the decisive item.
+
+Next results retain their checked `E|Finished` shape through parameters, returns,
+locals, instance storage, immutable capture and exact callbacks. A null payload
+is distinct from the genuine Finished singleton. `is Finished` / `!is Finished`
+conditions support single-condition if/while narrowing, including binding form:
+
+~~~ceylon
+value cursor = source.iterator();
+while (!is Finished item = cursor.next()) {
+    print(item);
+}
+~~~
+
+This print example assumes a printable non-null scalar E. Nullable text/reference
+payloads support positive exists narrowing before their non-null use. These
+conditions also work in existing scalar/text if expressions, with branch-local
+payload recovery after the test. General reference/union conditional results
+remain outside the executable result domain. The complete
+[accepted example](../../specs/032-source-streams.md#acceptance-program) is also
+maintained as [one shared fixture](../../jvm/src/test/resources/programs/streams/success.ceylon)
+for API and isolated CLI classes/JAR tests using the commands above.
+
+The full original checked Iterable/Category source remains intact, but the private
+JVM layout includes only executable stream slots. Category values and other
+Iterable members, including contains/sequence, receive located unsupported
+execution diagnostics even in unused user code. Object/Anything or
+Finished-overlapping elements, optional Boolean/numeric elements, nonempty streams,
+projected/widened applications, generic producer classes, sequence literals,
+comprehensions, first-class ranges and complete collection/runtime support remain
+outside this execution boundary. The compiler adds no hidden exhaustion latch;
+source next implementations own the permanent-exhaustion protocol.

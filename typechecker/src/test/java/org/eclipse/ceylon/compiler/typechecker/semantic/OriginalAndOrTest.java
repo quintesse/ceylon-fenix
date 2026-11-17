@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(14,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(17,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -35,6 +35,12 @@ class OriginalAndOrTest {
                         super.visit(n);
                     }
                 });
+                if(VerifiedLanguageFunction.streamName(name)) {
+                    var block=assertInstanceOf(Tree.MethodDefinition.class,handle.method());
+                    assertEquals(1,block.getParameterLists().size());
+                    assertTrue(block.getBlock().getStatements().stream().anyMatch(s->s instanceof Tree.ForStatement));
+                    continue;
+                }
                 if(name.equals("comparing")) {
                     var method=assertInstanceOf(Tree.MethodDefinition.class,handle.method());
                     var loop=assertInstanceOf(Tree.ForStatement.class,method.getBlock().getStatements().getFirst());
@@ -225,10 +231,10 @@ class OriginalAndOrTest {
                 String replacement=mode.equals("swapped")?VerifiedLanguageFunction.DESCRIPTORS.get(descriptor.file().equals("and")?2:1).source():name;
                 byte[] raw;try(var in=loader.getResourceAsStream(replacement)){raw=in.readAllBytes();}
                 String text=new String(raw,StandardCharsets.UTF_8);
-                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity").replace("A single comparator", "a single comparator").replace("Add the given", "add the given").replace("Multiply the given", "multiply the given");
+                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two").replace("The identity", "the identity").replace("A single comparator", "a single comparator").replace("Add the given", "add the given").replace("Multiply the given", "multiply the given").replace("Determines", "determines").replace("Counts", "counts").replace("A count", "a count");
                 if(mode.equals("sibling"))text=descriptor.file().startsWith("by")?text.replace("=> x.key <=> y.key", "=> y.key <=> y.key").replace("=> y.key <=> x.key", "=> x.key <=> x.key"):descriptor.file().equals("functions")?text.replace("noop", "noOp"):text+" ";
                 if(mode.equals("item"))text=descriptor.file().startsWith("by")?text.replace("=> x.item <=> y.item", "=> y.item <=> y.item").replace("=> y.item <=> x.item", "=> x.item <=> x.item"):text+" ";
-                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):descriptor.file().equals("plus")?text.replace("x+y","y+x"):descriptor.file().equals("times")?text.replace("x*y","y*x"):text.replace("||","&&");
+                if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):descriptor.file().equals("plus")?text.replace("x+y","y+x"):descriptor.file().equals("times")?text.replace("x*y","y*x"):VerifiedLanguageFunction.streamName(descriptor.file())?text.replace("return true", "return false").replace("count++", "count--"):text.replace("||","&&");
                 if(!mode.equals("swapped")) assertFalse(Arrays.equals(raw,text.getBytes(StandardCharsets.UTF_8)),descriptor.file()+" "+mode+" mutation must change bytes");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.file()+" "+mode);

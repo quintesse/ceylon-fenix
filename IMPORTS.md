@@ -506,3 +506,40 @@ not a library API edit. The general inherited Object renderer remains unsupporte
 Native origins stay separate from original Ceylon body/default source locations.
 No product, build or runtime reads the sibling checkout; only the explicit
 provenance comparison used its pinned Git blobs.
+
+## M32 original source streams
+
+Spec 032 adds no imported resource and changes none of the existing 200 original
+Ceylon streams. Whole-byte pins at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` now cover Iterator, Iterable, Category,
+any, every and count. The checked capability verifies original owners, parameter
+variance/defaults, the genuine Category<Object> semantic edge, formal signatures
+and selected callable signatures. Invocation-owned capabilities retain the full
+checked source/model; public detached TypecheckResult constructors confer no trust. The
+verifier continues the established package-private semantic bootstrap/result
+boundary; new JVM representation code uses the project-owned fenix package.
+
+The complete Iterator file contributes its formal next slot and zero bodies.
+The three complete any/every/count files contribute three original blocks.
+Iterable contributes six selected unchanged bodies: empty, size, each, count, any
+and every. Its remaining declarations and helper owners remain byte intact and
+semantically checked, with zero executable credit. Category contributes zero
+bodies. This adds nine bodies, four complete unchanged files and one intact
+selected-body file: cumulative **44 bodies in 27 complete unchanged files plus
+five additional intact selected-body files**, with Binary's default expression
+still separately counted once. This is partial Iterable execution.
+
+Private protocol interfaces omit unselected slots and the nonexecutable Category
+parent identity. They do not constitute a reusable complete library ABI. Actual
+source refinements and original defaults share checked dispatch roots; typed
+callable adapters preserve exact signatures. Next results carry the admitted
+payload shape independently of Java Object erasure, using the genuine Finished
+singleton; null remains data. Integer/Float/Byte reuse existing matched native
+boxes, Boolean uses Java's private boxed carrier at stream/callback boundaries,
+and String/source references retain their existing reference identity. No native
+Boolean wrapper is imported. The 115 native descriptors and their 110 unchanged
+bodies/five documented adaptations remain unchanged; all new carrier/test/bridge
+code is compiler-owned and receives zero original-source credit.
+
+There is no library API/source adaptation, placeholder implementation, legacy
+module/runtime wrapper, remote lookup or sibling build input in this change.

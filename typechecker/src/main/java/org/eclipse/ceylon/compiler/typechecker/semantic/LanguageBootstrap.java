@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -66,7 +66,7 @@ final class LanguageBootstrap {
                     .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
             return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
                     VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module), VerifiedComparableUnit.verified(units, module),
-                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), VerifiedNativeNumbers.verified(units,module));
+                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), VerifiedNativeNumbers.verified(units,module), VerifiedStreamUnit.RESOURCES.stream().limit(2).map(r->VerifiedStreamUnit.verified(r,units,module)).toList());
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -84,6 +84,8 @@ final class LanguageBootstrap {
             if (source.equals(VerifiedComparisonUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedComparisonUnit.BYTES, VerifiedComparisonUnit.SHA256);
             for(var resource:VerifiedNumericUnit.RESOURCES) if(source.equals(resource.source()))
+                verifyBytes(source,bytes,resource.bytes(),resource.sha256());
+            for(var resource:VerifiedStreamUnit.RESOURCES) if(source.equals(resource.source()))
                 verifyBytes(source,bytes,resource.bytes(),resource.sha256());
             for(var pin:VerifiedNativeNumbers.PINS) if(source.equals(pin.source()))
                 verifyBytes(source,bytes,pin.bytes(),pin.sha256());

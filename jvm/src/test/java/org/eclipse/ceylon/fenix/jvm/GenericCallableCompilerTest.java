@@ -295,11 +295,11 @@ class GenericCallableCompilerTest {
     }
 
     @Test void listedFactorySyntaxFailuresRemainIndependentAndLocated() throws Exception {
+        objects.rejected("Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in callbacks.reversed){fn(x,y);}return equal;} shared void run(){}",org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED);
         var sources=new ArrayList<SourceUnit>();int i=0;
         for(String bad:List.of(
                 "void bad(Comparison(String,String)[] callbacks){comparing<String>(*callbacks);}",
                 "void bad(){comparing<String>(comparators=[]);}",
-                "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in callbacks.reversed){fn(x,y);}return equal;}",
                 "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in [callbacks]){}return equal;}")) {
             String pkg="syntaxPack"+i++;sources.add(new SourceUnit(pkg+".ceylon",pkg,bad));
         }
