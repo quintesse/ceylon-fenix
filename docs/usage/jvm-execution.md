@@ -398,6 +398,26 @@ execute. See the complete [example and contract](../../specs/028-numeric-hierarc
 
 Native String/Integer/Float generic witnesses, projected protocol views,
 parameterized concrete witnesses, open function references, overlapping ancestor
-diamonds and downstream Number/Integral/Exponentiable protocols remain outside
+diamonds and downstream Integral/Exponentiable protocols remain outside
 this execution subset. Existing primitive Integer arithmetic and String
 concatenation continue through their scalar lowering.
+
+## Source-defined Number defaults
+
+A concrete nongeneric class satisfying `Number<Self>` inherits both Numeric and
+Comparable. Supply plus, negated, times, divided; Boolean positive/negative;
+self-valued fractionalPart/wholePart; and self-valued timesInteger, plusInteger,
+powerOfInteger with one Integer parameter. The unchanged original magnitude,
+sign and compare bodies execute through virtual dispatch; exact Number/ancestor
+views preserve their checked signatures. Compare binds subtraction once and
+tests its actual result; a class compare override also governs operators and
+Comparable's ordering defaults. Magnitude preserves receiver identity on its
+nonnegative branch. See [the executable example](../../specs/029-number.md).
+
+The bounded expression extension supports one simple immutable eager `let`
+binding of an admitted non-null scalar/reference or proven self value, exact
+owning-this self narrowing, fused lazy self `then`/`else` choices, and Boolean
+`if` expressions returning original Comparison cases. Arbitrary reference
+conditionals/unions, casts, multiple/destructured let bindings, optional reference
+defaults, native Number witnesses and general recursive constraints remain
+outside the executable subset. Existing scalar/text conditionals are retained.

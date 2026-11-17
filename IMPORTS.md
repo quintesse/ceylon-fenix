@@ -367,3 +367,17 @@ Integer/Float/String witnesses and downstream protocols remain unsupported.
 This adds three bodies and six complete unchanged files: cumulative 23 original
 bodies in 16 complete unchanged files plus three intact selected-owner files.
 All 200 original source streams remain preserved. See [spec 028](specs/028-numeric-hierarchy.md).
+
+## M29 complete Number source witness
+
+`language/src/ceylon/language/Number.ceylon` at the pinned upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` is now an executable complete unit.
+The existing resource is unchanged: 4,108 bytes, SHA-256
+`f3a9746b22d3e5118072ca8acbbdf5f71add75081febca3cdda329dd64c8e324`.
+Its three original bodies (magnitude, sign, compare) execute on exact source
+self witnesses via Numeric and Comparable; annotations remain inert metadata.
+Fresh checked owner/signature/self/parent/refinement proofs accompany its pin.
+No native code or runtime was imported or adapted. This brings executable
+preservation to 26 bodies in 17 complete unchanged files plus three intact
+selected-owner files. All 200 bundled original streams remain unchanged.
+See [approved spec 029](specs/029-number.md).

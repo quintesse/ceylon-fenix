@@ -516,7 +516,7 @@ manifest hashes and all 26 frozen inputs still match after completion. All
 matrix cases executed freshly; compiler/generator/staging dependencies were
 up-to-date (each matrix build executed one task with sixteen up-to-date).
 Environment remains Windows 11 Pro build 26200/ESPERANZA, JDK25.0.4.1,
-Gradle9.2.1, same E: checkout. Runs resumed after an idle interruption; OS/JIT
+Gradle 9.2.1, same E: checkout. Runs resumed after an idle interruption; OS/JIT
 caches and host activity were uncontrolled, and full modes have one sample each.
 No failed/interrupted gate was counted, no timeout increase/retry/clean was used,
 and no compiler/library behavior or prior regression was weakened.
@@ -2131,3 +2131,119 @@ attempt and host diagnosis remain preserved. The
 [closure record](milestone-28-source-addition.md#2026-11-17-milestone-closure)
 links the independent verdict and verified candidate; detailed pre-closure and
 staged checks are in `build/m28-validation/round2/review2/closure-verification.json`.
+
+
+## 2026-11-17 M29 Number: measured feedback and consolidation
+
+User approved complete original Number source-witness scope (spec 029).
+Environment: Windows NT 10.0.26200.0, PowerShell, Temurin 25.0.4.1+1-LTS,
+JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, pinned Gradle 9.2.1,
+provisioned offline dependencies, two bounded JVM test workers.
+
+Command, timed wrapper invocation through exit:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+An initial input candidate was deliberately interrupted at 49.246214s (exit -1)
+to tighten ordinary Number-shaped admission to exact original parents; process
+inspection confirmed no test/wrapper remained before the next suite.
+The corrected frozen candidate passed all 26 actionable tasks and 348 fresh tests
+(39 CLI/202 JVM/107 checker), zero failures/errors/skips, **exit 0 in
+608.7830662s**, exceeding the limit by 8.7830662s. This is not completion.
+Matching 635-input inventories SHA-256:
+`254c3ddf62ca449f5ae6311f457be3ec35149fa7a86e592cc1130b621a5801a3`.
+Evidence: `build/m29-validation-over-budget/` (full XML, counts, IDs, timings,
+worker observations, preservation, manifests and log); interrupted attempt:
+`build/m29-validation-interrupted/`.
+
+Measured per-family diagnosis against accepted M28: CLI summed 109.371 vs117.810s,
+checker 61.351 vs61.269s, JVM 719.646 vs684.092s. New GenericReference work grew
+6.308s, while untouched GenericCallable grew 6.666s, ReferenceObject 6.523s,
+conditionals 4.561s and loops 4.316s. Active worker CPU was observed; no idle stall
+was established. No blind identical retry was performed.
+
+Consolidated compatible Number positives/abrupt samples and independently
+attributable frontend/backend rejections into existing Numeric compilations;
+reused an existing Comparable positive for reverse omission. This eliminates six
+repeated 200-source bootstrap initializations and redundant javac/launch work.
+All nine Number negatives, six abrupt modes, exact output/identity/override/let
+controls, all original/default/map assertions and real CLI/classes/JAR coverage
+remain. Existing baseline test IDs remain; the three preliminary standalone
+Number methods become coverage in those existing families. Focused four-family
+check passed (8.819s test time, 10s wrapper); combined three Numeric/Number
+families summed 7.280s vs 16.334s for split counterparts in the full run. This
+9.054s observed reduction measures removed work in differing run contexts, not
+elimination of host variability. Final completion evidence follows when measured.
+
+
+### M29 accepted consolidated clean completion
+
+Same command/environment, final frozen inputs: **485.9156525s, exit 0**, all 26
+participating actionable tasks executed. **345 fresh tests: 39 CLI/199 JVM/107
+checker**, zero failures/errors/skips. Existing baseline test IDs are unchanged;
+new Number source/default/let/dispatch/negative/abrupt coverage extends those
+families. Classes and executable JAR run freshly in the retained real CLI case.
+Margin below 600s: **114.0843475s**. Full GenericReference family: 25 tests/71.406s;
+combined positive 1.592s, abrupt 1.394s, rejection 2.361s. Unchanged families also
+ran faster; overall improvement is not attributed solely to consolidation.
+
+635-input before/after inventories match SHA-256
+`b8b014391fbe31b7bb9969ae968497be0ba056ca7be43eaf89f570507237878f`.
+All 200 original resource streams match baseline and fresh JAR; zero Ceylon/native
+adaptations. Original execution increases from 23 to 26 bodies and 16 to 17 complete
+unchanged files, plus the same three intact selected-owner files.
+Evidence: `build/m29-validation/` contains log, completion JSON, copied cli/jvm/
+typechecker XML, counts, IDs/delta, resource pins, worker samples, focused XML,
+input manifests and complete candidate inventory/patch. Earlier interrupted and
+over-budget runs remain separate. Review can reuse this matching full result;
+M29 is ready for independent round 1, with closure/commit unauthorized.
+
+
+## 2026-11-17 M29 round-1 P2 fixes: fresh round-2 completion
+
+Restricted original Comparison choices to exactly one Boolean condition; added
+unused exists-choice rejection while preserving nested Boolean and scalar/text
+exists positives. Admitted Object.equals override on Number witnesses by the
+existing exact inherited Comparable proof; original smallest now exercises the
+nonreflexive equality once on x, returns y by identity and skips comparison.
+All regressions extend existing positive/rejection batches with no extra bootstrap
+invocations or test IDs.
+
+Focused existing positive+negative families passed after each sequential fix.
+Frozen mandatory command:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Same Windows NT 10.0.26200.0, PowerShell, Temurin 25.0.4.1+1-LTS at
+`C:\Users\tako\.jbang\currentjdk`, pinned Gradle 9.2.1, provisioned offline
+inputs and two bounded JVM workers. **479.8253209s through exit, exit 0**, all 26
+participating actionable tasks executed; **345 fresh tests: 39 CLI/199 JVM/107
+checker**, zero failures/errors/skips, no baseline test IDs added/removed.
+Margin 120.1746791s. Real classes/JAR and CLI packaging/status checks retained.
+
+635-input before/after manifests match SHA-256
+`9c61ed55aae9cf88b4779e30b7b793ffbf562a2840d118e4b5cbc27bf310290e`.
+Four implementation files changed from round 1, none added/deleted. All 200 original
+resources match baseline and new JAR, zero source/native/API adaptations.
+Evidence:`build/m29-validation/round2/` includes completion/log, copied XML,
+counts, IDs/delta, resources, worker samples, input delta and candidate inventories.
+Prior review/validation evidence is preserved; ready for independent round 2 of 3.
+No closure/commit authorized.
+
+
+### 2026-11-17 M29 closure verification
+
+Following independent round-2 approval, user explicitly authorized closure and
+local commit. Before status edits, all 787 reviewed tracked/nonignored paths
+matched post-verdict SHA-256
+`5d59a99149a4a3c57ef1dc96c5580d344fa6b6445b3bb47a2f2366afe7ac8136`;
+all 635 implementation inputs matched accepted SHA-256
+`9c61ed55aae9cf88b4779e30b7b793ffbf562a2840d118e4b5cbc27bf310290e`.
+Reused the matching 479.8253209s clean result (345 fresh tests, all 26 tasks,
+exit 0, no failures/errors/skips); no suite rerun or implementation changes.
+Closure verification and staged comparison are under
+`build/m29-validation/closure/`. Earlier evidence remains preserved.

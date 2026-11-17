@@ -212,3 +212,13 @@ cover all four original interfaces and the two proposed top-level plus/times
 clients. The expanded scope was approved, implemented and independently approved
 in round 2. The user explicitly authorized closure and commit on 2026-11-17;
 see the [M28 closure record](milestone-28-source-addition.md#2026-11-17-milestone-closure).
+
+[M29 investigation and proposal](milestone-29-number.md) compares complete
+original Number with exponentiation, enumeration, Integral, native Integer
+witnesses and Boolean streams. It records the closed-M28 control and the
+historical reason for retiring the parked M8 reminder. User approved M29; complete
+original Number is implemented and the clean offline suite passed 345 fresh tests
+in 485.9156525s. The two round-1 fixes passed a fresh clean run in 479.8253209s.
+[Independent round 2 approved the candidate](milestone-29-number.md#2026-11-17-independent-review-round-2).
+The user explicitly authorized closure and commit on 2026-11-17;
+[M29 is closed](milestone-29-number.md#2026-11-17-milestone-closure) within spec 029.

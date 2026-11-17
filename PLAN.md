@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M28 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M29 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -61,11 +61,10 @@ evidence are preserved. Historical pending statements do not override this table
 | M26: projected comparators, identity and closed generic function values | Closed after independent review round 2 — [026](specs/026-projected-comparators.md) | [Review](docs/history/milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-26-projected-comparators.md#2026-11-17-milestone-closure) |
 | M27: original comparing and bounded listed callback traversal | Closed after independent review round 1 — [027](specs/027-comparing.md) | [Review](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure) |
 | M28: complete original Numeric hierarchy on source classes | Closed after independent review round 2 — [028](specs/028-numeric-hierarchy.md) | [Numeric investigation](docs/history/milestone-28-source-addition.md#2026-11-17-expanded-numeric-investigation) |
+| M29: original Number on source classes | Closed after independent review round 2 — [029](specs/029-number.md) | [Review](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-29-number.md#2026-11-17-milestone-closure) |
 
-The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
-**parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
-provides roadmap R1–R5, not blanket implementation approval. Its historical
-record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm-language-library-investigation-2026-10-31).
+The completed [library reuse investigation](specs/language-library-reuse-report.md)
+provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
@@ -78,9 +77,17 @@ exit 0, all 26 tasks executed. No review findings remain. The prior over-budget
 attempt and bounded diagnosis remain recorded; accepted timing margin is
 5.6890584 seconds.
 
-No M29 scope is approved. Investigate and propose the next bounded milestone.
-Native numeric witnesses and downstream Number/Integral/Exponentiable remain
-separate decisions; do not infer their approval from M28 closure.
+M29 is closed within [spec 029](specs/029-number.md), after independent
+[round-2 approval](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2)
+and the user's explicit **close and commit** authorization on 2026-11-17.
+The [closure record](docs/history/milestone-29-number.md#2026-11-17-milestone-closure)
+records exact matches for all 787 reviewed paths and 635 frozen implementation
+inputs. Accepted clean completion: 345 fresh tests in 479.8253209s, exit 0,
+all 26 tasks executed. Both P2 fixes are independently verified; no findings remain.
+Original execution totals 26 bodies in 17 complete unchanged files plus three
+intact selected-owner files; all 200 bundled streams remain unchanged.
+No further implementation scope is approved. Native numeric witnesses, Integral,
+Enumerable and Exponentiable remain separate decisions.
 
 ## Backend maintenance
 
@@ -380,8 +387,8 @@ commit on 2026-11-13; [closure §15.5](docs/history/milestone-15-callable-captur
 closes M15 within spec 015. Earlier handoffs and pending statements are historical.
 
 The [post-M14 investigation](specs/015-callable-capture-investigation.md) retains the
-original-body dependency comparison and accepted rationale. The String-predicate
-proposal stays parked. No library source/API/native adaptation or runtime input
+original-body dependency comparison and accepted rationale. No library
+source/API/native adaptation or runtime input
 was added. Newly demonstrated complete unchanged original-library closures: zero.
 M16 extends this baseline with exact reference-generic callable substitution and
 required top-level lists. Mutable cells, callable variance/storage, defaults/
@@ -491,7 +498,7 @@ closure and commit on 2026-11-02, recorded in
 This is **compiler prerequisites only**, with zero newly demonstrated complete
 unchanged original library implementation closures. No library sources or public
 APIs, runtime dependencies, remote discovery policy or permanent ABI are changed.
-The parked String proposal and broader R2–R5 work remain separate decisions.
+Broader R2–R5 work remains a separate decision.
 
 ## Previous completed milestone: M10
 
@@ -528,7 +535,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Further trusted source selection | M20 authorizes four sole-method pins. M21–M23 authorize the whole Finished, Comparison and Comparable units. [Closed 025](specs/025-natural-order-functions.md) adds the plain comparators and the two complete extrema units. [Closed 026](specs/026-projected-comparators.md) adds the two projected comparators and identity. Other owners, including noop, general library linking and reflective metadata remain open |
 | Broader predicate domain | [Accepted 019](specs/019-string-transport.md) covers one non-null String leaf under private erasure. Scalar boxing/specialization, optional actuals, native ABI and callable variance remain open |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
-| Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |
+| General reference/optional-numeric conditional results and generalized condition lists | Beyond M29's bounded self and original Comparison choices; scalar/text conditionals remain supported |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
 | Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |

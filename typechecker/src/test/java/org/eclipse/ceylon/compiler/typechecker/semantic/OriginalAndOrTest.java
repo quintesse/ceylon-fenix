@@ -160,13 +160,26 @@ class OriginalAndOrTest {
             assertEquals(6, comparable.metadataOwners().size());
             assertTrue(comparable.owns(comparableModel));
             assertTrue(detached.executableNumericUnits().isEmpty());
-            assertEquals(4,checked.executableNumericUnits().size());
+            assertEquals(5,checked.executableNumericUnits().size());
             for(var numeric:checked.executableNumericUnits()) {
                 var model=numeric.declaration();
                 assertNotSame(previous.put(model.getName(),model),model);
                 assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration(model.getName()),model);
                 assertTrue(numeric.owns(model));
                 assertSame(model,model.getTypeParameters().getFirst().getSelfTypedDeclaration());
+                if(model.getName().equals("Number")) {
+                    assertEquals(11,numeric.metadataOwners().size());
+                    var t=model.getTypeParameters().getFirst();
+                    assertSame(t,model.getCaseTypes().getFirst().getDeclaration());
+                    assertEquals(List.of("Numeric","Comparable"),model.getSatisfiedTypes().stream().map(x->x.getDeclaration().getName()).toList());
+                    assertTrue(model.getSatisfiedTypes().stream().allMatch(x->x.getTypeArgumentList().getFirst().getDeclaration()==t));
+                    var compare=(Tree.MethodDeclaration)numeric.metadataOwners().getLast();
+                    assertSame(((org.eclipse.ceylon.model.typechecker.model.Interface)comparableModel).getDirectMember("compare",null,false),compare.getDeclarationModel().getRefinedDeclaration());
+                    var let=assertInstanceOf(Tree.LetExpression.class,compare.getSpecifierExpression().getExpression().getTerm());
+                    var variable=(Tree.Variable)let.getLetClause().getVariables().getFirst();
+                    assertInstanceOf(Tree.DifferenceOp.class,variable.getSpecifierExpression().getExpression().getTerm());
+                    assertEquals(110,let.getToken().getLine());
+                }
                 if(model.getName().equals("Invertible")) {
                     var method=(Tree.MethodDeclaration)numeric.metadataOwners().getLast();
                     var sum=assertInstanceOf(Tree.SumOp.class,method.getSpecifierExpression().getExpression().getTerm());

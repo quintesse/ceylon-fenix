@@ -47,6 +47,7 @@ ChainRank second(ChainRow r){print("second ``r.secondary.n``");return r.secondar
 Comparison(ChainRow,ChainRow) install(String label,Comparison(ChainRow,ChainRow) fn){print("make "+label);return fn;}
 ChainRow row(String label,Integer a,Integer b){print(label);return ChainRow(ChainRank(a),ChainRank(b));}
 shared void run() {
+    numberRun();
     numericRun();
     value low = Rank(1);
     value high = Rank(2);
@@ -121,4 +122,36 @@ void numericRun() {
     value product = multiply<Whole>;
     print(product(x,y).n);
     print(add(x,y).n);
+}
+
+Boolean numberMark(String label, Boolean answer) { print(label); return answer; }
+NumberWhole numberTagged(String label, Integer n) { print(label); return NumberWhole(n); }
+Integer numberPower(Integer n, Integer exponent) {
+    variable Integer p=1; variable Integer i=0;
+    while (i<exponent) { p=p*n; i=i+1; }
+    return p;
+}
+class NumberWhole(shared Integer n) satisfies Number<NumberWhole> {
+    shared actual NumberWhole plus(NumberWhole other) => numberTagged("plus", n+other.n);
+    shared actual NumberWhole negated => numberTagged("negated",-n);
+    shared actual NumberWhole times(NumberWhole other) => NumberWhole(n*other.n);
+    shared actual NumberWhole divided(NumberWhole other) => NumberWhole(n/other.n);
+    shared actual Boolean positive => numberMark("positive",n>0);
+    shared actual Boolean negative => numberMark("negative",n<0);
+    shared actual NumberWhole fractionalPart => NumberWhole(0);
+    shared actual NumberWhole wholePart => this;
+    shared actual NumberWhole timesInteger(Integer k) => NumberWhole(n*k);
+    shared actual NumberWhole plusInteger(Integer k) => NumberWhole(n+k);
+    shared actual NumberWhole powerOfInteger(Integer k) => NumberWhole(numberPower(n,k));
+}
+Number<NumberWhole> numberView(NumberWhole x) => x;
+void numberRun() {
+    value x=NumberWhole(2); value y=NumberWhole(-3);
+    print(numberView(x).magnitude === x); print(numberView(y).magnitude.n);
+    print(numberView(x).sign); print(numberView(y).sign); print(numberView(NumberWhole(0)).sign);
+    print(numberView(numberTagged("left",2)).compare(numberTagged("right",3))===smaller);
+    print((x<=>NumberWhole(2))===equal); print(x>y);
+    print(numberView(x).fractionalPart.n); print(numberView(x).wholePart===x);
+    print(numberView(x).timesInteger(3).n); print(numberView(x).plusInteger(3).n);
+    print(numberView(x).powerOfInteger(3).n);
 }

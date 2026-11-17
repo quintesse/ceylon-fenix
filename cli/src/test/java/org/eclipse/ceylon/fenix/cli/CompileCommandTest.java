@@ -125,6 +125,7 @@ class CompileCommandTest {
         assertTrue(map.contains("/functions.ceylon\t13\t"),map);
         for(String file:List.of("plus","times")) assertTrue(map.contains("/"+file+".ceylon\t17\t"),map);
         assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
+        for(int line:List.of(47,48,49,61,62,63,110,111,112,113)) assertTrue(map.contains("/Number.ceylon\t"+line+"\t"),map);
         for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
         var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
@@ -333,7 +334,7 @@ class CompileCommandTest {
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");
         try (var input = new JarFile(jar.toFile()); var output = new JarOutputStream(Files.newOutputStream(corrupt))) {
             for (var entry : Collections.list(input.entries())) {
-                if (entry.getName().endsWith("/bootstrap/sources.txt")) continue;
+                if (entry.getName().endsWith("/bootstrap/ceylon/language/Number.ceylon")) continue;
                 output.putNextEntry(new JarEntry(entry.getName()));
                 try (var data = input.getInputStream(entry)) { data.transferTo(output); }
                 output.closeEntry();

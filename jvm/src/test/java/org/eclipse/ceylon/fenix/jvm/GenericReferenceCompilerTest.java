@@ -307,6 +307,7 @@ class GenericReferenceCompilerTest {
                 + "less\ntrue\ngreater\nfalse\nat most\nfalse\nat least\ntrue\nfalse\ntrue\n");
         String map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
         assertTrue(map.contains("test.ceylon\t"), map);
+        assertFalse(map.contains("/Number.ceylon\t"),map);
         for(int line:List.of(98,104,110,116))
             assertTrue(map.lines().anyMatch(row->row.contains("/Comparable.ceylon\t"+line+"\t")),map);
     }
@@ -610,10 +611,71 @@ class GenericReferenceCompilerTest {
             return new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n");
         }
     }
+    private String numberResource(String name) throws Exception {
+        try(var in=getClass().getResourceAsStream("/programs/number/"+name)) {
+            return new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n");
+        }
+    }
+    private List<String> numberRejections() throws Exception {
+        String base=numberResource("success.ceylon").replace("shared void run()", "void sample()");
+        String renamed=numberResource("extra.ceylon");
+        String restricted=renamed.substring(0,renamed.indexOf("class Difference"));
+        String fakeNumeric="interface FakeNumeric<T> of T satisfies Invertible<T>&Multiplicable<T> given T satisfies FakeNumeric<T>{shared formal T divided(T other);}";
+        String wrongParent=fakeNumeric+restricted.replace("satisfies Numeric<T>&Comparable<T>","satisfies FakeNumeric<T>&Comparable<T>")+" Integer ipow(Integer n,Integer p)=>1;";
+        String implementation=restricted.substring(restricted.indexOf("class Renamed"));
+        restricted=restricted.replace("given T satisfies Ordered<T>","given T of Renamed|Different satisfies Ordered<T>")
+            +implementation.replace("Renamed","Different")+" Integer ipow(Integer n,Integer p)=>1;";
+        return List.of(
+            base+" Number<out Whole> unused(Whole x)=>x;",
+            "Number<Integer> unused(Integer x)=>x;",
+            "Integer f()=>let(a=1,b=2) a+b;",
+            "class Item(){} Item choice(Boolean b,Item x,Item y)=>b then x else y;",
+            "interface NoSelf<T> given T satisfies NoSelf<T>{shared default T bad=>this of T;}",
+            base.replace("    shared actual Boolean positive => mark(\"positive\",n>0);", ""),
+            base+" void bad(){Whole(2).plusInteger(Whole(3));}",
+            restricted,wrongParent,
+            "Comparison unused(String? s)=>if(exists s) then larger else smaller;"
+        );
+    }
+    private List<SourceUnit> numberAbruptInputs() throws Exception {
+        String base=numberResource("success.ceylon");
+        String members=base.substring(base.indexOf("class Whole"),base.indexOf("Number<Whole> view"));
+        var inputs=new ArrayList<SourceUnit>();
+        for(String mode:List.of("minus","positive","negative","magnitude","signPositive","signNegative")) {
+            String source=members.replace("mark(\"positive\",n>0)","probe(\"positive\",n>0,"+(mode.equals("positive")||mode.equals("signPositive"))+")")
+                .replace("mark(\"negative\",n<0)","probe(\"negative\",n<0,"+(mode.equals("negative")||mode.equals("magnitude")||mode.equals("signNegative"))+")");
+            if(mode.equals("minus")) source=source.replace("class Whole(shared Integer n) satisfies Number<Whole> {",
+                "class Whole(shared Integer n) satisfies Number<Whole> {shared actual Whole minus(Whole other){print(\"minus\");value z=0;value fail=1/z;return this;}");
+            source+="Boolean probe(String label,Boolean answer,Boolean fail){print(label);if(fail){value z=0;value ignored=1/z;}return answer;} "
+                +"Whole tagged(String label,Integer n){print(label);return Whole(n);} Integer ipow(Integer n,Integer p)=>1; "
+                +"shared void run(){value ignored="+(mode.equals("magnitude")?"Whole(1).magnitude":mode.startsWith("sign")?"Whole(-1).sign":"Whole(1).compare(Whole(3))")+";}";
+            inputs.add(new SourceUnit(mode+".ceylon",mode,source));
+        }
+        return inputs;
+    }
+    private void verifyNumberAbrupt(Class<?> program, Map<String,String> entries, String map) throws Exception {
+            for(String mode:List.of("minus","positive","negative","magnitude","signPositive","signNegative")) {
+                var method=program.getDeclaredMethod(entries.get(mode+".ceylon"));method.setAccessible(true);
+                var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
+                java.lang.reflect.InvocationTargetException failure;
+                try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
+                    System.setOut(capture);failure=assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null));
+                } finally {System.setOut(saved);}
+                assertInstanceOf(ArithmeticException.class,failure.getCause());
+                assertEquals(mode.equals("minus")?"minus\n":mode.equals("magnitude")?"negative\n":mode.equals("signPositive")?"positive\n":mode.equals("signNegative")?"positive\nnegative\n":mode.equals("positive")?"negated\nplus\npositive\n":"negated\nplus\npositive\nnegative\n",bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
+                int line=mode.equals("magnitude")?47:mode.equals("signPositive")?61:mode.equals("signNegative")?62:mode.equals("minus")?110:mode.equals("positive")?111:112;
+                var generated=map.lines().map(l->l.split("\t")).filter(l->l[1].endsWith("/Number.ceylon")&&l[2].equals(""+line)).map(l->Integer.parseInt(l[0])).toList();
+                assertFalse(generated.isEmpty());assertTrue(Arrays.stream(failure.getCause().getStackTrace()).anyMatch(f->"Program.java".equals(f.getFileName())&&generated.contains(f.getLineNumber())),failure.getCause()+map);
+            }
+    }
     @Test void completeOriginalNumericBodiesAndExactReferencesExecute() throws Exception {
-        String source=numericResource("success.ceylon");
-        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("numeric.ceylon","",source)),
+        String source="import number {numberRun=run}\n"+numericResource("success.ceylon").replace("shared void run() {","shared void run() {numberRun();");
+        String number=numberResource("success.ceylon").replace("shared void run() {","shared void run() {extra();");
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("numeric.ceylon","",source),
+            new SourceUnit("number.ceylon","number",number),new SourceUnit("extra.ceylon","number",numberResource("extra.ceylon"))),
             new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("numeric")),app->{
+                assertEquals(3,app.objects().stream().flatMap(o->o.members().stream())
+                    .filter(f->f.location().source().endsWith("/Number.ceylon") && f.bodyKind()==ScalarIr.BodyKind.OVERRIDABLE).count());
                 for(String name:List.of("plus","times")) assertEquals(1,app.functions().stream()
                     .filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
                 assertEquals(1,app.objects().stream().flatMap(o->o.members().stream())
@@ -622,8 +684,9 @@ class GenericReferenceCompilerTest {
             },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
         var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
-        assertEquals(0,run.exit(),run.output()); assertEquals(numericResource("expected.txt"),run.output());
+        assertEquals(0,run.exit(),run.output()); assertEquals(numberResource("extra-expected.txt")+numberResource("expected.txt")+numericResource("expected.txt"),run.output());
         var map=Files.readString(temp.resolve("numeric/source-map.tsv"));
+        for(int line:List.of(47,48,49,61,62,63,110,111,112,113)) assertTrue(map.contains("/Number.ceylon\t"+line+"\t"),map);
         for(String name:List.of("plus","times")) assertTrue(map.contains("/"+name+".ceylon\t17\t"),map);
         assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
     }
@@ -660,7 +723,8 @@ class GenericReferenceCompilerTest {
         for(var selection:Map.of(
                 "Summable",Set.of("Summable"),"Invertible",Set.of("Invertible","Summable"),
                 "Multiplicable",Set.of("Multiplicable"),"Numeric",Set.of("Numeric","Invertible","Summable","Multiplicable"),
-                "plus",Set.of("Summable"),"times",Set.of("Numeric","Invertible","Summable","Multiplicable")).entrySet()) {
+                "plus",Set.of("Summable"),"times",Set.of("Numeric","Invertible","Summable","Multiplicable"),
+                "Number",Set.of("Number","Numeric","Invertible","Summable","Multiplicable","Comparable","Comparison")).entrySet()) {
             String name=selection.getKey();
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("unused.ceylon","","import ceylon.language { "+(Character.isUpperCase(name.charAt(0))?"Selected":"selected")+"="+name+" } shared void run(){}")),
                 new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("select"+name)),app->{
@@ -688,6 +752,8 @@ class GenericReferenceCompilerTest {
                     +"void bad(){C c=C();print(c.mix(c)===c);}")) {
             String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,source));
         }
+        var numberBad=numberRejections();
+        for(int sample:List.of(0,1,2,3,7,8,9)) {String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
         unsupported.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         Path out=temp.resolve("numeric-rejections");
         var result=CeylonJvmCompiler.compile(unsupported,new JvmCompileOptions(new EntryPoint("app","run"),out),
@@ -703,6 +769,7 @@ class GenericReferenceCompilerTest {
                 "class X() satisfies Multiplicable<X>{shared actual X times(X x)=>x;}void bad(){times(X(),X());}")) {
             String pkg="semantic"+index++;semantic.add(new SourceUnit(pkg+".ceylon",pkg,source));
         }
+        for(int sample:List.of(4,5,6)) {String pkg="semantic"+index++;semantic.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
         semantic.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         result=CeylonJvmCompiler.compile(semantic,new JvmCompileOptions(new EntryPoint("app","run"),out),
             app->{throw new AssertionError("Invalid arithmetic reached emission");},stage->{throw new AssertionError("Invalid arithmetic published");});
@@ -732,6 +799,7 @@ class GenericReferenceCompilerTest {
                 +"Item negate(Item item,Integer zero){print(\"neg\");value failure=1/zero;return item;}";
             inputs.add(new SourceUnit(mode.equals("left")?pinned:mode+".ceylon",mode,source));
         }
+        inputs.addAll(numberAbruptInputs());
         var entries=new HashMap<String,String>();Path out=temp.resolve("numeric-abrupt");
         var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),out),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
@@ -758,6 +826,7 @@ class GenericReferenceCompilerTest {
                     assertFalse(lines.isEmpty());assertTrue(Arrays.stream(failure.getCause().getStackTrace()).anyMatch(f->f.getFileName().equals("Program.java")&&lines.contains(f.getLineNumber())),failure.getCause()+map);
                 }
             }
+            verifyNumberAbrupt(program,entries,map);
         }
     }
 

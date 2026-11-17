@@ -14,7 +14,9 @@ public final class VerifiedNumericUnit {
         new Resource("Summable",1936,"24db457adcf25064cdf37e0f2c4d93ace21094122efcd298f687ef5d683812d9",List.of(),List.of("plus")),
         new Resource("Invertible",1524,"d9571ac6326bc60e97fbac775a03b3bb53d6ac879616f0b7bb2b836caa189764",List.of("Summable"),List.of("negated","minus")),
         new Resource("Multiplicable",1805,"9ec1121c8d918f9fff5b8ead086355f848d78b7054df52182a2f0c99dff38067",List.of(),List.of("times")),
-        new Resource("Numeric",2983,"f2f8f8cf82be1b70b2cbcc9a5446ed1526d808052e4f131fc6d8bd8b3a6074d0",List.of("Invertible","Multiplicable"),List.of("divided")));
+        new Resource("Numeric",2983,"f2f8f8cf82be1b70b2cbcc9a5446ed1526d808052e4f131fc6d8bd8b3a6074d0",List.of("Invertible","Multiplicable"),List.of("divided")),
+        new Resource("Number",4108,"f3a9746b22d3e5118072ca8acbbdf5f71add75081febca3cdda329dd64c8e324",List.of("Numeric","Comparable"),
+            List.of("magnitude","sign","positive","negative","fractionalPart","wholePart","timesInteger","plusInteger","powerOfInteger","compare")));
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -47,8 +49,13 @@ public final class VerifiedNumericUnit {
         var body=syntax.getInterfaceBody().getStatements(); require(body.size()==resource.members().size());
         for(int i=0;i<body.size();i++) {
             require(body.get(i) instanceof Tree.Declaration); var d=(Tree.Declaration)body.get(i); var m=d.getDeclarationModel();
-            require(m==model.getDirectMember(resource.members().get(i),null,false) && m.getContainer()==model && m.isShared()
-                && ((TypedDeclaration)m).getType().getDeclaration()==t);
+            require(m==model.getDirectMember(resource.members().get(i),null,false) && m.getContainer()==model && m.isShared());
+            if(resource.name().equals("Number")) {
+                verifyNumberMember(d,t,pkg);
+                owners.add(d);
+                continue;
+            }
+            require(((TypedDeclaration)m).getType().getDeclaration()==t);
             if(m instanceof Function f) {
                 require(f.getTypeParameters().isEmpty() && f.getParameterLists().size()==1 && f.getFirstParameterList().getParameters().size()==1);
                 var p=f.getFirstParameterList().getParameters().getFirst();
@@ -77,6 +84,28 @@ public final class VerifiedNumericUnit {
             annotations.visit(new Visitor(){ @Override public void visitAny(Node n){metadata.add(n);super.visitAny(n);} });
         }
         return new VerifiedNumericUnit(unit,syntax,owners,metadata);
+    }
+    private static void verifyNumberMember(Tree.Declaration d, TypeParameter t, org.eclipse.ceylon.model.typechecker.model.Package pkg) {
+        var m=(TypedDeclaration)d.getDeclarationModel(); var name=m.getName();
+        var result=switch(name) { case "positive","negative" -> pkg.getDirectMember("Boolean",null,false);
+            case "sign" -> pkg.getDirectMember("Integer",null,false); case "compare" -> pkg.getDirectMember("Comparison",null,false); default -> t; };
+        require(m.getType().getDeclaration()==result && m.isActual()==name.equals("compare"));
+        if(m instanceof Function f) {
+            require(f.getTypeParameters().isEmpty() && f.getParameterLists().size()==1 && f.getFirstParameterList().getParameters().size()==1);
+            var p=f.getFirstParameterList().getParameters().getFirst();
+            require(!p.isDefaulted() && !p.isSequenced() && p.getType().getDeclaration()==(name.equals("compare") ? t : pkg.getDirectMember("Integer",null,false)));
+            var method=(Tree.MethodDeclaration)d;
+            if(name.equals("compare")) {
+                require(f.isDefault() && f.getRefinedDeclaration()==((TypeDeclaration)pkg.getDirectMember("Comparable",null,false)).getDirectMember("compare",null,false)
+                    && method.getSpecifierExpression().getExpression().getTerm() instanceof Tree.LetExpression);
+            } else require(f.isFormal() && method.getSpecifierExpression()==null);
+        } else {
+            var v=(Value)m; var expression=((Tree.AttributeDeclaration)d).getSpecifierOrInitializerExpression();
+            require(!v.isVariable());
+            if(name.equals("magnitude")) require(v.isDefault() && expression.getExpression().getTerm() instanceof Tree.DefaultOp);
+            else if(name.equals("sign")) require(v.isDefault() && expression.getExpression().getTerm() instanceof Tree.IfExpression);
+            else require(v.isFormal() && expression==null);
+        }
     }
     private static void require(boolean condition) { if(!condition) throw new IllegalStateException("Unexpected pinned Numeric hierarchy model"); }
     public CheckedUnit unit(){return unit;}

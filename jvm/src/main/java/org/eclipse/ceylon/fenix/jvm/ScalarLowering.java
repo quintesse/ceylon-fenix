@@ -28,7 +28,7 @@ final class ScalarLowering {
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
         "ForStatement", "ForClause", "ValueIterator", "RangeOp", "SequencedType",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
-        "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
+        "LetExpression", "LetClause", "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
@@ -183,7 +183,7 @@ final class ScalarLowering {
         if(!ordering(f) && !projected(f)) return;
         for(var actual:actuals) closedArgument(actual,n);
         var k=actuals.getLast().resolveAliases();
-        if(!directSelf(k) || ((ClassOrInterface)k.getDeclaration()).getSatisfiedTypes().stream().noneMatch(t -> t.getDeclaration()==originalComparable && t.getTypeArgumentList().getFirst().isExactly(k)))
+        if(!exactWitness(k,originalComparable))
             reject(n,"Ordering calls require an exact concrete original Comparable self-application");
     }
     private boolean comparisonValue(Type t) {
@@ -195,8 +195,8 @@ final class ScalarLowering {
     }
     private boolean equalityRefinement(Declaration d) {
         if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) || !f.isActual() || !f.isShared()
-                || !(f.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Class c) || !directSelf(c.getType())
-                || c.getSatisfiedTypes().stream().noneMatch(t -> t.getDeclaration()==originalComparable)
+                || !(f.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Class c)
+                || originalComparable==null || !exactWitness(c.getType(),originalComparable)
                 || !f.getTypeParameters().isEmpty() || f.getParameterLists().size()!=1 || !f.getType().isExactly(f.getUnit().getBooleanType())) return false;
         var ps=f.getFirstParameterList().getParameters();
         var root=f.getRefinedDeclaration();
@@ -501,6 +501,7 @@ final class ScalarLowering {
             var bound=t.getSatisfiedTypes().getFirst();
             if(bound.getDeclaration()!=model || bound.getTypeArgumentList().size()!=1
                     || bound.getTypeArgumentList().getFirst().getDeclaration()!=t || !bound.getVarianceOverrides().isEmpty()) return 0;
+            if(numberRole(model,t,visiting)) { numericRoles.put(model,4); return 4; }
             int methods=0, defaults=0, getters=0;
             for(var m:model.getMembers()) {
                 if(m==t) continue;
@@ -525,6 +526,40 @@ final class ScalarLowering {
             if(role!=0) numericRoles.put(model,role);
             return role;
         } finally { visiting.remove(model); }
+    }
+    private boolean numberRole(ClassOrInterface model, org.eclipse.ceylon.model.typechecker.model.TypeParameter t, Set<ClassOrInterface> visiting) {
+        var edges=model.getSatisfiedTypes();
+        if(edges.size()!=2 || originalComparable==null) return false;
+        boolean numeric=false, comparable=false;
+        for(var edge:edges) {
+            if(edge.getTypeArgumentList().size()!=1 || edge.getTypeArgumentList().getFirst().getDeclaration()!=t || !edge.getVarianceOverrides().isEmpty()) return false;
+            if(edge.getDeclaration()==originalComparable) comparable=true;
+            else if(edge.getDeclaration()==arithmeticOwners.get("Numeric")) numeric=true;
+            else return false;
+        }
+        if(!numeric || !comparable) return false;
+        int bools=0,selfs=0,ints=0,selfDefault=0,intDefault=0,compare=0;
+        for(var member:model.getMembers()) {
+            if(member==t) continue;
+            if(!member.isShared()) return false;
+            if(member instanceof Value v && !v.isVariable() && !v.isActual()) {
+                var result=v.getType().getDeclaration();
+                if(v.isFormal() && result==model.getUnit().getBooleanDeclaration()) bools++;
+                else if(v.isFormal() && result==t) selfs++;
+                else if(v.isDefault() && result==t) selfDefault++;
+                else if(v.isDefault() && result==model.getUnit().getIntegerDeclaration()) intDefault++;
+                else return false;
+            } else if(member instanceof org.eclipse.ceylon.model.typechecker.model.Function f) {
+                if(!f.getTypeParameters().isEmpty() || f.getParameterLists().size()!=1 || f.getFirstParameterList().getParameters().size()!=1) return false;
+                var p=f.getFirstParameterList().getParameters().getFirst();
+                if(p.isDefaulted() || p.isSequenced()) return false;
+                if(f.isFormal() && !f.isActual() && f.getType().getDeclaration()==t && p.getType().getDeclaration()==model.getUnit().getIntegerDeclaration()) ints++;
+                else if(f.isDefault() && f.isActual() && f.getRefinedDeclaration()==originalComparable.getDirectMember("compare",null,false)
+                    && f.getType().getDeclaration()==model.getUnit().getLanguageModuleDeclaration("Comparison") && p.getType().getDeclaration()==t) compare++;
+                else return false;
+            } else return false;
+        }
+        return bools==2 && selfs==2 && ints==3 && selfDefault==1 && intDefault==1 && compare==1;
     }
     private boolean exactWitness(Type actual, ClassOrInterface protocol) {
         if(!directSelf(actual)) return false;
@@ -754,7 +789,7 @@ final class ScalarLowering {
         var comparable = checked.executableComparableUnit();
         boolean[] selectedComparable = {selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> VerifiedLanguageFunction.naturalOrderName(m.getDeclarationModel().getName()) || VerifiedLanguageFunction.projectedName(m.getDeclarationModel().getName()))};
         if (comparable != null) {
-            for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
+            for (var u : List.copyOf(units)) u.compilationUnit().visit(new Visitor() {
                 @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
                     if (comparable.owns(n.getDeclaration())) selectedComparable[0] = true;
                     super.visit(n);
@@ -1309,6 +1344,14 @@ final class ScalarLowering {
     private Expr expr(Tree.Term t) {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (t instanceof Tree.LetExpression let) return let(let);
+        if (t instanceof Tree.OfOp of) {
+            if(!(owner instanceof ClassOrInterface c) || !numericProtocols.contains(c)
+                    || !(ungroup(of.getTerm()) instanceof Tree.This)
+                    || of.getTypeModel().getDeclaration()!=c.getTypeParameters().getFirst())
+                reject(of,"Self narrowing requires owning this and its exact single self case");
+            return boundary(self(of),scalar(of.getTypeModel(),of),of);
+        }
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
         if (t instanceof Tree.DefaultOp d) return defaulting(d);
@@ -1427,6 +1470,23 @@ final class ScalarLowering {
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
     }
+    private Expr let(Tree.LetExpression expression) {
+        var clause=expression.getLetClause();
+        if(clause.getVariables().size()!=1 || !(clause.getVariables().getFirst() instanceof Tree.Variable))
+            reject(expression,"Let expressions require one simple immutable binding");
+        var variable=(Tree.Variable)clause.getVariables().getFirst(); var model=variable.getDeclarationModel();
+        if(model.isVariable() || variable.getSpecifierExpression()==null) reject(variable,"Let binding must be immutable and eagerly initialized");
+        var kind=scalar(model.getType(),variable);
+        if(kind!=Kind.INTEGER && kind!=Kind.BOOLEAN && kind!=Kind.STRING && !(kind instanceof Reference)
+                && !(kind instanceof Variable) && kind!=Kind.ERASED)
+            reject(variable,"Let bindings require a non-null scalar, reference or proven self value");
+        if((kind instanceof Variable || kind==Kind.ERASED) && !openArithmetic(model.getType())) reject(variable,"Let self values require a proven self owner");
+        var value=expr(variable.getSpecifierExpression().getExpression()); nonNull(value,variable); consume(value,kind,variable);
+        var previous=bindingKinds.put(model,kind); var name=bind(model);
+        try {
+            return region(List.of(stmt("local",name,kind,value,List.of(),List.of(),variable)),expr(clause.getExpression()),expression);
+        } finally { if(previous==null) bindingKinds.remove(model); else bindingKinds.put(model,previous); }
+    }
     private boolean openArithmetic(Type argument) {
         if(!(argument.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p)) return false;
         return frames.isEmpty() && (p==arithmeticVariable
@@ -1480,7 +1540,9 @@ final class ScalarLowering {
             reject(n, "Comparison operators require an admitted original Comparable direct self-application");
         if (!open) validateApplication(applied, n);
         var argument = applied.getTypeArgumentList().getFirst().resolveAliases();
-        if (!open && (!directSelf(argument) || !(leftType.isExactly(argument) || leftType.isExactly(applied))
+        if (!open && (!directSelf(argument) || !(leftType.isExactly(argument) || leftType.isExactly(applied)
+                || numericProtocols.contains(leftType.getDeclaration()) && leftType.getVarianceOverrides().isEmpty()
+                    && leftType.getTypeArgumentList().size()==1 && leftType.getTypeArgumentList().getFirst().isExactly(argument))
                 || !rightType.isExactly(argument)))
             reject(n, "Comparison operator operands require the exact Comparable self-application");
         String name = switch (n) {
@@ -1506,12 +1568,23 @@ final class ScalarLowering {
     }
     private Expr select(Expr test, Expr yes, Expr no, Node n, Type semanticType) {
         consume(test, Kind.BOOLEAN, n);
+        if(n instanceof Tree.IfExpression conditional && comparisonValue(semanticType)
+                && conditional.getIfClause().getConditionList().getConditions().size()==1
+                && conditional.getIfClause().getConditionList().getConditions().getFirst() instanceof Tree.BooleanCondition
+                && comparisonValue(conditional.getIfClause().getExpression().getTypeModel())
+                && comparisonValue(conditional.getElseClause().getExpression().getTypeModel())) {
+            var carrier=references.get(unit.getLanguageModuleDeclaration("Comparison"));
+            return new SelectExpr(carrier,test,yes,no,loc(n));
+        }
         var semantic = scalar(semanticType, n);
         Kind kind;
         if (yes.type() == no.type() && (yes.type() == Kind.INTEGER || yes.type() == Kind.BOOLEAN))
             kind = yes.type();
         else if (text(yes) && text(no) && semantic != Kind.NULL)
             kind = possiblyNull(yes) || possiblyNull(no) ? Kind.NULLABLE_STRING : Kind.STRING;
+        else if(n instanceof Tree.DefaultOp && (semantic instanceof Variable || semantic==Kind.ERASED) && openArithmetic(semanticType)
+                && semanticType.isExactly(((Tree.DefaultOp)n).getRightTerm().getTypeModel())
+                && yes.type().equals(semantic) && no.type().equals(semantic)) kind=semantic;
         else if (n instanceof Tree.IfExpression conditional
                 && conditional.getIfClause().getConditionList().getConditions().size()==1
                 && conditional.getIfClause().getConditionList().getConditions().getFirst() instanceof Tree.BooleanCondition
