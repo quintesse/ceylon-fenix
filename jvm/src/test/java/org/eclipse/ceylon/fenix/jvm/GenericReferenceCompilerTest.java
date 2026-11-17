@@ -17,6 +17,48 @@ class GenericReferenceCompilerTest {
         objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup();
     }
 
+    @Test void originalNaturalOrderFunctionsAndOrdinaryBoundBodiesExecute() throws Exception {
+        var result=objects.execute("""
+            import ceylon.language { asc=increasing, desc=decreasing }
+            class Rank(shared Integer n) satisfies Comparable<Rank> {
+                shared actual Comparison compare(Rank other) { print(n); if(n<other.n){return smaller;} if(n>other.n){return larger;} return equal; }
+            }
+            class Constant() satisfies Comparable<Constant> { shared actual Comparison compare(Constant other)=>larger; }
+            Rank mark(String label,Integer n) {print(label);return Rank(n);}
+            Comparison back<T>(T a,T b) given T satisfies Comparable<T> { print("ordered"); return b<=>a; }
+            T pick<T>(T a,T b) given T satisfies Comparable<T> => if(a!=a || b<a) then b else a;
+            Comparison down(Rank x,Rank y)=>decreasing(x,y);
+            Comparison applyTo(Comparison(Rank,Rank) f,Rank x,Rank y)=>f(x,y);
+            T echo<T>(String label,T x) {print(label);return x;}
+            T lazy<T>(T a,T b) given T satisfies Comparable<T> => if(a!=a) then echo("yes",b) else echo("no",a);
+            class Override() satisfies Comparable<Override> {
+                shared actual Comparison compare(Override other) => equal;
+                shared actual Boolean smallerThan(Override other) {print("strict smaller");return true;}
+                shared actual Boolean largerThan(Override other) {print("strict larger");return true;}
+            }
+            class Score(shared String label,shared Integer n,shared Boolean reflexive) satisfies Comparable<Score> {
+                shared actual Boolean equals(Object that) {print("eq " + label);return reflexive;}
+                shared actual Comparison compare(Score other) {print("cmp " + label);if(n<other.n){return smaller;}if(n>other.n){return larger;}return equal;}
+            }
+            shared void run() {
+                print(asc(mark("left",1),mark("right",2)) === smaller);
+                print(desc<Rank>(mark("left",1),mark("right",2)) === larger);
+                print(asc(Rank(2),Rank(2)) === equal);
+                print(back(Constant(),Constant()) === larger);
+                print(asc(Constant(),Constant()) === larger);print(desc(Constant(),Constant()) === larger);
+                value a=Rank(1); value b=Rank(2); print(pick(a,b)===a);
+                value lo=Score("lo",1,true);value hi=Score("hi",2,true);value tie=Score("tie",1,true);value odd=Score("odd",3,false);
+                print(smallest(hi,lo)===lo);print(largest(lo,hi)===hi);print(smallest(lo,tie)===lo);print(largest(lo,tie)===lo);
+                print(smallest(odd,hi)===hi);print(largest(odd,hi)===hi);
+                print(applyTo(down,Rank(1),Rank(2))===larger);
+                print(lazy(odd,hi)===hi);print(lazy(lo,hi)===lo);
+                value first=Override();value second=Override();print(smallest(first,second)===second);print(largest(first,second)===second);
+            }
+            """, "left\nright\n1\ntrue\nleft\nright\n2\ntrue\n2\ntrue\nordered\ntrue\ntrue\ntrue\n2\ntrue\neq hi\ncmp lo\ntrue\neq lo\ncmp hi\ntrue\neq lo\ncmp tie\ntrue\neq lo\ncmp tie\ntrue\neq odd\ntrue\neq odd\ntrue\n2\ntrue\neq odd\nyes\ntrue\neq lo\nno\ntrue\nstrict smaller\ntrue\nstrict larger\ntrue\n");
+        String map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
+        for(var source:List.of("byIncreasing.ceylon\t44\t","byDecreasing.ceylon\t44\t","smallest.ceylon\t29\t","largest.ceylon\t29\t")) assertTrue(map.contains(source),map);
+    }
+
     @Test void recursiveInputProtocolAndOriginalDefaultsExecute() throws Exception {
         var result = objects.execute("""
             class Rank(shared Integer n) satisfies Comparable<Rank> {
@@ -154,13 +196,26 @@ class GenericReferenceCompilerTest {
                 "Comparable<String> bad(String x)=>x;",
                 "class Box<T>(shared T item){} Box<Comparable<String>> bad(Box<Comparable<String>> x)=>x;",
                 "T constrained<T>(T x) given T satisfies Comparable<T> =>x;",
+                "Comparison back<T>(T x,T y) given T satisfies Comparable<T> => x<=>y; Comparison bad()=>back(\"A\",\"B\");",
+                "Comparison back<T>(T x,T y) given T satisfies Comparable<T> => x<=>y; Comparison bad<T>(T x,T y) given T satisfies Comparable<T> => back(x,y);",
+                "Comparison bad<T>(T x,T y) given T satisfies Comparable<T> {print(x);return x<=>y;}",
+                "T bad<T>(T x,T y) given T satisfies Comparable<T> => if(x<=y) then x else y;",
+                "T scoped<T>(T x,T y) given T satisfies Comparable<T> => (x!=x) then y else x;",
+                "String? maybe()=>null; T scoped<T>(T x,T y) given T satisfies Comparable<T> => if(exists s=maybe()) then y else x;",
+                "Comparison bad<T>(T x,T y) given T satisfies Comparable<T> {value f=()=>x<=>y; return equal;}",
+                "Boolean bad(Object x)=>true;",
+                "class EqualsRank() satisfies Comparable<EqualsRank>{shared actual Comparison compare(EqualsRank x)=>equal;shared actual Boolean equals(Object that){print(that);return true;}}",
+                "void bad(){value f=increasing<Rank>;}",
+                "Rank bad(Boolean b,Rank x,Rank y)=> if(b) then x else y;",
+                "import ceylon.language { byIncreasing }",
+                "Comparison bad<T>(T x,T y) given T satisfies Comparable<T> {print(x==y);return x<=>y;}",
                 "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Itrue known(T other)=>true;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
                 "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Ifalse known(T other)=>false;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
                 "interface Other<in T> given T satisfies Comparable<T> {shared formal Comparison compare(T other);}",
                 "interface Sink<T> {shared formal String receive(T x);} class Text(){} class Printer() satisfies Sink<Text>{shared actual String receive(Text x)=>\"x\";}",
                 "Boolean bad()=> \"A\" < \"B\";")) {
             String pkg = "bad" + index++;
-            badSources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, rank + bad));
+            badSources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, (bad.startsWith("import ")?bad+rank:rank+bad)));
         }
         var batch = new ArrayList<>(badSources);
         batch.add(new SourceUnit("entry.ceylon", "app", "shared void run(){}"));
@@ -196,7 +251,25 @@ class GenericReferenceCompilerTest {
             assertEquals(original, map.lines().anyMatch(row -> row.split("\t")[1].equals(
                     org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE)), map);
             assertEquals(original || source.contains("equal"), map.contains("/Comparison.ceylon\t"), map);
+            for(var name:List.of("byIncreasing","byDecreasing","smallest","largest")) assertFalse(map.contains("/"+name+".ceylon\t"),map);
             assertTrue(map.contains("user:" + org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE), map);
+        }
+    }
+
+    @Test void naturalOrderImportSelectionIsOwnerBoundAndDirectional() throws Exception {
+        for (var name:List.of("increasing","decreasing","smallest","largest")) {
+            var output=temp.resolve("owner-"+name);
+            String source="import ceylon.language {chosen="+name+"} shared void run(){}";
+            var pin=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals(name)).findFirst().orElseThrow();
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pin.source(),"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),output));
+            assertTrue(result.successful(),result.diagnostics().toString());
+            String map=Files.readString(output.resolve("source-map.tsv"));
+            assertTrue(map.contains(pin.source()+"\t"),map);
+            assertTrue(map.contains("user:"+pin.source()+"\t"),map);
+            assertTrue(map.contains("/Comparable.ceylon\t"),map);assertTrue(map.contains("/Comparison.ceylon\t"),map);
+            for(var other:org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS)
+                if(org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.naturalOrderName(other.name()) && !other.name().equals(name)) assertFalse(map.contains(other.source()+"\t"),map);
+            assertFalse(map.contains("/Iterable.ceylon\t"),map);
         }
     }
 

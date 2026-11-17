@@ -1,3 +1,4 @@
+import ceylon.language { asc=increasing, desc=decreasing }
 class Rank(shared Integer n) satisfies Comparable<Rank> {
     shared actual Comparison compare(Rank other) {
         print("compare");
@@ -12,6 +13,19 @@ class Marked() satisfies Comparable<Marked> {
     shared actual Boolean smallerThan(Marked other) { print("override"); return false; }
 }
 Rank mark(String label, Integer n) { print(label); return Rank(n); }
+class Natural(shared Integer n) satisfies Comparable<Natural> {
+    shared actual Comparison compare(Natural other) {
+        print(n); if(n<other.n){return smaller;} if(n>other.n){return larger;} return equal;
+    }
+}
+Natural naturalMark(String label,Integer n) {print(label);return Natural(n);}
+class Score(shared String label,shared Integer n,shared Boolean reflexive) satisfies Comparable<Score> {
+    shared actual Boolean equals(Object that) {print("eq " + label);return reflexive;}
+    shared actual Comparison compare(Score other) {
+        print("cmp " + label);if(n<other.n){return smaller;}if(n>other.n){return larger;}return equal;
+    }
+}
+Score scoreMark(String tag,Score score) {print(tag);return score;}
 shared void run() {
     value low = Rank(1);
     value high = Rank(2);
@@ -26,4 +40,11 @@ shared void run() {
     print(Rank(1) >= Rank(2));
     print(Marked() < Marked());
     print(false && mark("skip",1) < Rank(2));
+    print(asc(naturalMark("left",1),naturalMark("right",2)) === smaller);
+    print(desc<Natural>(naturalMark("left",1),naturalMark("right",2)) === larger);
+    print(asc(Natural(2),Natural(2)) === equal);
+    value lo=Score("lo",1,true);value hi=Score("hi",2,true);value tie=Score("tie",1,true);value odd=Score("odd",3,false);
+    print(smallest(scoreMark("left",hi),scoreMark("right",lo))===lo);
+    print(largest(lo,hi)===hi);print(smallest(lo,tie)===lo);print(largest(lo,tie)===lo);
+    print(smallest(odd,hi)===hi);print(largest(odd,hi)===hi);
 }

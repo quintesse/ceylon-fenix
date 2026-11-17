@@ -171,3 +171,15 @@ Iterator. The user approved the scope and named virtual dispatch choice on
 [Round 1 approved M24](milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1)
 on 2026-11-17. The user authorized closure and commit; see the
 [closure record](milestone-24-comparison-operators.md#2026-11-17-milestone-closure).
+
+[M25 investigation and proposal](milestone-25-natural-order-functions.md)
+compares direct original increasing/decreasing calls with complete-file,
+comparison syntax and iterator alternatives at closed M24.
+
+The user approved M25 with both comparator bodies and both whole-file extrema.
+The [expanded handoff and probes](milestone-25-natural-order-functions.md#2026-11-17-expanded-approval-and-extrema-handoff)
+record the four-function implementation and review scope.
+
+[Independent round 2 approved M25](milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2)
+after verification of the conditional admission fix. The user authorized closure
+and commit on 2026-11-17; see the [closure record](milestone-25-natural-order-functions.md#2026-11-17-milestone-closure).

@@ -47,7 +47,9 @@ an executable subset to JVM class directories and JARs. Supported features inclu
   `Finished` unit with its singleton value and string getter; the whole
   `Comparison` unit with its three original reversed getters and stored labels;
   the whole `Comparable` unit with four Boolean defaults on direct concrete
-  self-applications such as `Comparable<Rank>`.
+  self-applications such as `Comparable<Rank>`; original `increasing`,
+  `decreasing`, `smallest` and `largest` on these exact source-class types,
+  preserving virtual equality/ordering and the selected input's identity.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The full original

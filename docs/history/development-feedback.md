@@ -1668,3 +1668,135 @@ is candidate-files.json, generated after documentation. No original library/API,
 native code or production dependency changed; compiler/build inputs contain no
 new sibling-checkout access. Current phase: ready for independent review round 1,
 without closure, staging or commit.
+
+## 2026-11-17 M25 clean completion
+
+From ceylon-fenix on Windows ESPERANZA, Temurin 25.0.4.1+1-LTS,
+JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, Gradle wrapper 9.2.1:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+The corrected frozen candidate passed in **540.5067201 seconds**, exit 0,
+**26 actionable tasks executed**, 59.4932799 seconds below the strict
+600-second limit. All participating test tasks executed freshly after clean:
+**331 tests** (CLI39/JVM185/typechecker107), zero failures, errors or skips.
+This includes real CLI processes, class-directory and executable-JAR applications,
+java.base dependency inspection, failed publication and the prepared compiler.
+The two original spec oracles are contiguous blocks in the comparable CLI fixture.
+
+A preceding completion attempt exited 1 in **486.9139729 seconds**. Its CLI39
+passed; JVM185 had one failed assertion and no other failure/error/skip. The
+checker task had not run. `TextPredicateCompilerTest` assumed every pinned
+function was selected by its text fixture. M25 extends the descriptor catalog;
+the fixture intentionally selects the same original four functions. Its map
+assertion now explicitly requires not/and/or/identical, preserving all four
+checks. The affected test passed freshly with
+`.\gradlew.bat :jvm:test --tests '*TextPredicateCompilerTest.originalTextBodiesAndShortCircuitEffects' --offline --console=plain`
+(wrapper reported 4s). The failed run, XML and old manifest are preserved under
+`build/m25-validation/failed-run/`; they are not completion evidence.
+
+Final before/after manifests match all **628 non-Markdown inputs**, SHA-256
+`80a05d9b3413e855e16c6ad4c5b17013cefc63f92c6ca060b5d962863baa1aa8`.
+There are no non-Markdown additions/deletions. All 329 M24 testcase identities
+remain, with exactly two new combined cases in GenericReferenceCompilerTest:
+original natural-order/user bodies and owner-bound directional imports.
+Existing generic rejection, pin-corruption and CLI families were extended.
+No coverage was removed. The text assertion correction narrows its expected
+selection to the actual unchanged fixture; it does not disable execution.
+
+Evidence: `build/m25-validation/completion.log`, `completion.json`,
+`counts.json`, `inputs-before.json`, `inputs-after.json`,
+`test-identifiers.json`, `test-identifier-delta.json`, per-module XML,
+`resource-pins.json` and the final `candidate-files.json` after documentation.
+The read-only inventory helper is `build/m25-manifest.py`.
+All four bundled resources retain their pinned bytes and match their staged
+JAR entries. No original Ceylon source/API, native implementation, build input
+or dependency changed; no sibling-checkout access was added. M25 contributes
+four bodies, for sixteen total in nine complete unchanged files plus two intact
+partial-file owners. Independent review may reuse this result for identical
+inputs. Current phase: ready for independent review round 1; no closure/commit.
+
+## 2026-11-17 M25 independent review round 1
+
+Reused the clean 540.5067201s, exit-0, 331-test result after checking every
+candidate path and digest. Six staged compiler probes checked source conditional
+forms, wrong-class arguments, native Integer and open member access. Two
+out-of-scope reference-result forms unexpectedly published; the approved
+control executed and the three argument/member negatives rejected without
+publication. [Round 1 finding and reproduction](milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-1).
+Verdict: **CHANGES REQUIRED**. No production or test inputs were edited by review.
+
+## 2026-11-17 M25 round-1 P2 fix clean completion
+
+Independent round 1 required one bounded correction: T-result admission in the
+shared select helper also admitted defaulting and exists-conditioned forms.
+ScalarLowering now requires an actual Tree.IfExpression with exactly one
+Tree.BooleanCondition before granting the new lexical T result. Preexisting
+primitive/text select branches remain unchanged. Both reported forms are
+independent unused-source negatives in the existing rejection batch, requiring
+located unsupported diagnostics and forbidding emission/publication. Original
+extrema, renamed Boolean-if selectors and lazy branch effects remain positive.
+
+Focused command:
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*GenericReferenceCompilerTest.originalNaturalOrderFunctionsAndOrdinaryBoundBodiesExecute' --tests '*GenericReferenceCompilerTest.recursiveProtocolsRejectOutsideDomainBeforeEmission' --tests '*ConditionalExpressionCompilerTest' --offline --console=plain
+~~~
+
+Passed 12 tests (generic 2/conditional 10), zero failures/errors/skips, wrapper
+37s. This includes prior primitive/text defaulting and exists behavior.
+Code/build/tests/fixtures were then frozen and the single required completion
+on the corrected inputs ran:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+**Passed in 555.4494228 seconds**, exit 0, all **26 actionable tasks executed**;
+**331 tests** (CLI39/JVM185/typechecker107), zero failures/errors/skips. All test
+tasks were fresh after clean, including real CLI/class-directory/JAR programs.
+The wrapper-through-exit result is 44.5505772s below the strict 600s budget.
+Environment remains Windows ESPERANZA, Temurin 25.0.4.1+1-LTS,
+JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, Gradle wrapper 9.2.1.
+
+Before/after manifests match all 628 non-Markdown inputs, SHA-256
+`7cdcd8d4954ee5ace90d0e7f57aa3c312241f6de8dbbcb8fcae8cc7d859e7905`.
+No inputs were added/deleted. Relative to the round-1 tested candidate, exactly
+two inputs changed: ScalarLowering.java and GenericReferenceCompilerTest.java.
+Testcase identities are unchanged: zero added/removed; two independently located
+negative sources extend existing coverage without removing any prior case.
+All four staged original resources again match their unchanged bundled bytes.
+
+Evidence is under `build/m25-validation/round2/`: completion.log/json, copied
+per-module XML, counts.json, test-identifiers.json, test-identifier-delta.json,
+inputs-before/after.json, focused XML, resource-pins.json and the final all-file
+candidate-files.json. Inventory helper: `build/m25-round2-manifest.py`.
+Previous failed-run and successful round-1 evidence remain intact under their
+original paths; the 540.5067201s result describes the prior candidate, while this
+555.4494228s result covers the P2 fix. No library/native/API/dependency changes,
+extra sibling reads, staging, commit or closure. Ready for independent round 2.
+
+## 2026-11-17 M25 independent review round 2
+
+The reviewer matched every candidate file and both validation inventories,
+then repeated the two round-1 failures and the valid Boolean-if control with
+the staged compiler. Both invalid forms now reject before publication. The
+control compiled and executed with its expected output. The corrected clean
+run passed all 331 tests in 555.4494228 seconds. Independent round 2 approved
+the candidate, which is awaiting user closure.
+[Review evidence](milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2).
+
+## 2026-11-17 M25 closure verification
+
+After independent round-2 APPROVED and explicit user "Close and commit",
+all 762 approved post-verdict paths/bytes and 628 non-Markdown implementation
+inputs matched the retained inventories before closure documentation changed.
+The reviewed clean 331-test result in 555.4494228 seconds remains valid; no
+implementation/build/test/fixture input changed and no suite rerun was needed.
+The [closure record](milestone-25-natural-order-functions.md#2026-11-17-milestone-closure)
+links the exact inventory digests and validation/review evidence. Ignored
+`build/m25-validation/round2/closure-verification.json` records the pre-closure
+and staged implementation comparison. Closure leaves the approved scope and
+all original-source/API/native/dependency boundaries unchanged.

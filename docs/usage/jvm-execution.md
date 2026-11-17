@@ -247,10 +247,42 @@ and `>=` call smallerThan, largerThan, notLargerThan and notSmallerThan,
 respectively, using virtual dispatch, including refinements.
 Operands evaluate once, left before right; skipped Boolean branches stay lazy.
 Integer relations keep their existing scalar path. Integer three-way comparison,
-String relations, chained comparison syntax and constrained generic algorithms
+String relations, chained comparison syntax and broader constrained generic algorithms
 remain outside this domain and receive located diagnostics before generation.
 See [spec 023](../../specs/023-comparable.md) and
 [spec 024](../../specs/024-comparison-operators.md).
+
+## Original natural-order functions
+
+Direct calls to `increasing`, `decreasing`, `smallest` and `largest` accept two
+values of the exact same concrete, nongeneric source class K directly satisfying
+the original `Comparable<K>`. Arguments evaluate once, left to right. The
+comparators return the canonical Comparison from x.compare(y) or y.compare(x).
+The extrema run the original self-inequality test, then lazily dispatch the
+strict predicate on y, returning the exact chosen input reference and retaining
+the first input on a tie. A genuine source Boolean equals(Object) refinement is
+executed even for self-comparison; implicit Basic equality uses identity.
+
+The [runnable fixture](../../cli/src/test/resources/programs/comparable/run.ceylon)
+appends both [spec 025](../../specs/025-natural-order-functions.md) output blocks
+to the named-call/operator examples. The ordinary compile, class-directory and
+executable-JAR commands above apply. The compiler selects only increasing or
+decreasing from the intact multi-declaration original file, or the sole method
+from either extrema file; a named import alone selects its owner and genuine
+Comparable/Comparison dependencies. Metadata selects no extra functions.
+
+Same-shaped top-level functions with a single invariant T, exactly its recursive
+Comparable<T> bound, two required T parameters and Comparison or T result use the
+same lowering. Their own T operands admit <=>, <, > and !=; Boolean conditionals
+may return that same T. Expression and block bodies use existing sequencing,
+scalar effects and generic transport. Each declaration has one erased body.
+
+Native String/Integer actuals, open-to-open constrained calls, generic function
+values, other constraint/signature shapes, open inclusive relations, arbitrary
+Object operations, nested callable ordering and general reference conditionals
+remain unsupported. Equality refinement admits only the exact genuine
+Boolean equals(Object) signature on the bounded source-class domain; its Object
+input cannot be inspected or transported. No hash/native runtime is imported.
 
 ## Validation
 

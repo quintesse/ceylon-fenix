@@ -21,3 +21,31 @@ false
 override
 false
 false
+left
+right
+1
+true
+left
+right
+2
+true
+2
+true
+left
+right
+eq hi
+cmp lo
+true
+eq lo
+cmp hi
+true
+eq lo
+cmp tie
+true
+eq lo
+cmp tie
+true
+eq odd
+true
+eq odd
+true

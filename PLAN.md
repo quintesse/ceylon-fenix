@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M24 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M25 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -57,6 +57,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M22: original Comparison cases | Closed after independent review round 2 within [spec 022](specs/022-comparison.md) | [Review](docs/history/milestone-22-comparison.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-22-comparison.md#2026-11-16-milestone-closure) |
 | M23: original Comparable defaults | Closed after independent review round 2 within [spec 023](specs/023-comparable.md) | [Review](docs/history/milestone-23-comparable.md#2026-11-16-independent-review-round-2) · [Closure](docs/history/milestone-23-comparable.md#2026-11-16-milestone-closure) |
 | M24: source-class comparison operators | Closed after independent review round 1 within [spec 024](specs/024-comparison-operators.md) | [Review](docs/history/milestone-24-comparison-operators.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure) |
+| M25: original increasing/decreasing and smallest/largest | Closed after independent review round 2 within [spec 025](specs/025-natural-order-functions.md) | [Review](docs/history/milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-25-natural-order-functions.md#2026-11-17-milestone-closure) |
 
 The earlier M8 [String-predicate proposal](specs/008-text-predicates.md) remains
 **parked, not approved**. The completed [library reuse investigation](specs/language-library-reuse-report.md)
@@ -65,11 +66,12 @@ record is [§8.5](docs/history/milestone-08-reference-objects.md#85-complete-jvm
 
 ## Next action
 
-M24 is closed after independent round-1 approval and explicit user closure
-authorization. See the [closure](docs/history/milestone-24-comparison-operators.md#2026-11-17-milestone-closure)
-and [validation](docs/history/development-feedback.md#2026-11-17-m24-clean-completion).
-No successor milestone is approved. Investigate the next bounded capability
-before proposing further implementation scope.
+M25 is closed after [independent round-2 approval](docs/history/milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2)
+and explicit user closure/commit authorization. The
+[closure record](docs/history/milestone-25-natural-order-functions.md#2026-11-17-milestone-closure)
+links verified candidate identity and the matching clean 331-test result in
+555.4494228 seconds. No review findings remain. The next milestone remains to
+be proposed and approved; closure grants no broader implementation scope.
 
 ## Backend maintenance
 
@@ -83,7 +85,26 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M24
+## Latest completed milestone: M25
+
+M25 is closed within [spec 025](specs/025-natural-order-functions.md). The four
+unchanged original increasing/decreasing/smallest/largest bodies execute on
+exact concrete source classes directly satisfying original Comparable<K>.
+Ordinary bounded generic lowering preserves virtual comparison/equality,
+left-to-right arguments, lazy Boolean-if branches and selected-reference identity.
+Owner-specific selection keeps the two multi-declaration files intact and their
+unselected siblings out of generated output. Sixteen original bodies now execute
+in nine complete unchanged files plus two intact partial-file owners.
+
+The round-1 conditional-admission finding is fixed and independently verified.
+The [round-2 clean completion](docs/history/development-feedback.md#2026-11-17-m25-round-1-p2-fix-clean-completion)
+passed 331 tests in 555.4494228 seconds, exit 0, all 26 tasks fresh. Before closure,
+all 762 approved post-verdict paths and 628 implementation inputs matched their
+reviewed hashes. No original-library/API/native/dependency adaptation was made.
+See [closure](docs/history/milestone-25-natural-order-functions.md#2026-11-17-milestone-closure)
+for the preserved validation/review evidence and bounded exclusions.
+
+## Previous completed milestone: M24
 
 M24 is closed within [spec 024](specs/024-comparison-operators.md). All five
 binary comparison operators execute on exact original Comparable<K> source-class
@@ -439,7 +460,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | Source-object identity beyond M20 | [Accepted 020](specs/020-reference-identity.md) covers a logical Identifiable parameter with a private JVM reference representation for the admitted source-class domain. Broader Identifiable values and native/runtime classification remain open |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |
 | Singleton ownership, refinement and protocol iteration | [Accepted 021](specs/021-finished-singleton.md) covers stateless source singletons, empty enumerated bases, explicit string refinements and lazy per-application/per-loader ownership. [Accepted 022](specs/022-comparison.md) adds one literal String parameter and one exact-base formal property. Effectful/cyclic initialization and shared library ownership stay open. Iterator unions/narrowing, null-as-data, Finished overlap and Iterable/Empty closure remain separate |
-| Trusted source selection beyond the six implemented files | M20 authorizes four sole-method pins with owner-specific metadata. [Accepted 021](specs/021-finished-singleton.md) authorizes the whole class/object Finished unit. [Accepted 022](specs/022-comparison.md) adds the whole Comparison unit. Selecting individual bodies from intact multi-declaration files (identity/noop), general library linking and reflective metadata remain open |
+| Trusted source selection beyond the nine complete files and two partial-file owners | M20 authorizes four sole-method pins. M21–M23 authorize the whole Finished, Comparison and Comparable units. [Closed 025](specs/025-natural-order-functions.md) adds two specific owners in intact multi-declaration files and the two complete extrema units. Selection of other owners (including identity/noop), general library linking and reflective metadata remain open |
 | Broader predicate domain | [Accepted 019](specs/019-string-transport.md) covers one non-null String leaf under private erasure. Scalar boxing/specialization, optional actuals, native ABI and callable variance remain open |
 | State beyond accepted M14 | [Spec 014](specs/014-instance-state.md) authorizes private state/constructor lowering; M15 permits immutable/owner capture, while public setters, late/global/object state and mutable lexical cells remain separate decisions |
 | Reference/optional-numeric conditional results and generalized condition lists | Before expanding accepted spec 012; its scalar/text scope and private expression sequencing are approved |

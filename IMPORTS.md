@@ -261,3 +261,32 @@ Four additional original bodies in one complete unchanged file bring demonstrate
 execution to twelve bodies in seven files within the admitted domains. This
 selects no permanent ABI or generalized library linker. See
 [spec 023](specs/023-comparable.md) and [M23 evidence](docs/history/milestone-23-comparable.md).
+
+## M25 four original natural-order bodies
+
+The existing bundled resources under
+`org/eclipse/ceylon/fenix/bootstrap/ceylon/language/` remain byte-for-byte copies
+from upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`, original paths
+under `language/src/ceylon/language/`. No source, API, copyright/license header or
+native implementation is adapted.
+
+| Original basename | Bytes | SHA-256 | Executable selection |
+| --- | ---: | --- | --- |
+| byIncreasing.ceylon | 2478 | ef28d5c6c9b8cd553be10ef3114cb55fa41c1a276962d435ada56b4e786a675b | increasing only; all four declarations retained |
+| byDecreasing.ceylon | 2476 | 08c194e38d1e6d902db393f02a36d658e1869b076f7b8c8fe56fdd588724dbd8 | decreasing only; all four declarations retained |
+| smallest.ceylon | 1249 | 5a0472a43ae14a5e1b57bf20b9bbf1fb9a6746ef089a2a5dfd26afa73ea4d9cf | Complete sole-method unit |
+| largest.ceylon | 1244 | 9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde | Complete sole-method unit |
+
+Whole-resource bytes are pinned on the parser's input read. Full bootstrap
+semantic analysis precedes invocation-owned owner/parameter/bound/result checks.
+Only resolved user uses or named imports select an executable owner; its genuine
+Comparable and Comparison dependencies follow. Documentation and `see` links
+remain inert. The other six comparator declarations retain their checking models
+and receive unsupported diagnostics when requested for execution.
+
+Four additional unchanged bodies bring the bounded executable total to sixteen:
+nine fully executable unchanged files and two intact partial-file owners. The
+private JVM equals(Object) override and inherited identity fallback add no
+original implementation bodies and no runtime/library adaptation. Ordinary AST
+lowering also handles same-shaped user functions; there are no name-based
+algorithm replacements or new dependency inputs.

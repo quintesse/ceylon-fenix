@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(4,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(8,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -50,6 +50,13 @@ class OriginalAndOrTest {
                             assertSame(tree.getUnit().getLanguageModuleDeclaration("identityHash"), n.getDeclaration());
                         }
                     });
+                    continue;
+                }
+                if (VerifiedLanguageFunction.naturalOrderName(name)) {
+                    var f=handle.declaration(); var t=f.getTypeParameters().getFirst();
+                    assertSame(tree.getUnit().getLanguageModuleDeclaration("Comparable"),t.getSatisfiedTypes().getFirst().getDeclaration());
+                    assertSame(t,t.getSatisfiedTypes().getFirst().getTypeArgumentList().getFirst().getDeclaration());
+                    assertEquals(name.equals("increasing")||name.equals("decreasing")?4:1,handle.unit().compilationUnit().getDeclarations().size());
                     continue;
                 }
                 if(name.equals("not"))continue;
@@ -135,15 +142,16 @@ class OriginalAndOrTest {
 
     @Test void everyPinFailsClosedIncludingUnusedAndSwappedResources() {
         var loader=getClass().getClassLoader();
-        for(var descriptor:VerifiedLanguageFunction.DESCRIPTORS)for(String mode:List.of("missing","doc","body","swapped")){
+        for(var descriptor:VerifiedLanguageFunction.DESCRIPTORS)for(String mode:List.of("missing","doc","body","swapped","sibling")){
             assertThrows(BootstrapException.class,()->LanguageBootstrap.load(name->{
                 if(!name.equals(descriptor.source()))return loader.getResourceAsStream(name);
                 if(mode.equals("missing"))return null;
                 String replacement=mode.equals("swapped")?VerifiedLanguageFunction.DESCRIPTORS.get(descriptor.name().equals("and")?2:1).source():name;
                 byte[] raw;try(var in=loader.getResourceAsStream(replacement)){raw=in.readAllBytes();}
                 String text=new String(raw,StandardCharsets.UTF_8);
-                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine");
-                if(mode.equals("body"))text=descriptor.name().equals("identical")?text.replace("===","!=="):descriptor.name().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.name().equals("and")?text.replace("&&","||"):text.replace("||","&&");
+                if(mode.equals("doc"))text=text.replace("Returns","returns").replace("Determine","determine").replace("A comparator", "a comparator").replace("Given two", "given two");
+                if(mode.equals("sibling"))text=descriptor.name().equals("increasing")||descriptor.name().equals("decreasing")?text.replace("comparable(x)","comparable(y)"):text+" ";
+                if(mode.equals("body"))text=descriptor.name().equals("identical")?text.replace("===","!=="):descriptor.name().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.name().equals("and")?text.replace("&&","||"):VerifiedLanguageFunction.naturalOrderName(descriptor.name())?text.replace("<=>",">=<").replace("!=","=="):text.replace("||","&&");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.name()+" "+mode);
         }
