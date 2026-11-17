@@ -36,6 +36,18 @@ final class JavaEmitter {
                     + String.join(", ", java.util.stream.IntStream.range(0, signature.parameters().size())
                         .mapToObj(i -> type(signature.parameters().get(i).carrier()) + " $arg" + i).toList()) + "); }", null);
         }
+        for(var box:app.boxes()) {
+            var name=boxName(box.primitive());
+            line("private static final class "+name+" implements "+reference("org.eclipse.ceylon.fenix.runtime.NumericValue")
+                +(box.interfaces().isEmpty()?"":", "+String.join(", ",box.interfaces().stream().map(this::type).toList()))+" {",null);
+            line("private final "+type(box.primitive())+" $value;",null);
+            line("private "+name+"("+type(box.primitive())+" value) { $value=value; }",null);
+            line("public boolean $integer() { return "+(box.primitive()==Kind.INTEGER)+"; }",null);
+            line("public long $long() { return (long)$value; }",null);
+            line("public double $double() { return (double)$value; }",null);
+            for(var member:box.members()) function(member,false,false);
+            line("}",null);
+        }
         for (var closure : app.closures()) {
             line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + " {", closure.location());
             for (var capture : closure.captures())
@@ -101,7 +113,7 @@ final class JavaEmitter {
             return r.binding();
         }
         if (k == Kind.ERASED || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
-        return switch ((Scalar)k) { case INTEGER -> "long"; case BOOLEAN -> "boolean";
+        return switch ((Scalar)k) { case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private void statements(List<Statement> body) {
@@ -161,6 +173,7 @@ final class JavaEmitter {
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
                 case "store" -> line(instance + "." + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
+                case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (condition(true)) { return " + e + "; }", s.location());
                 case "while" -> {
@@ -184,6 +197,8 @@ final class JavaEmitter {
     private String expression(Expr e) {
         return switch (e) {
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
+            case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
+            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
@@ -220,7 +235,13 @@ final class JavaEmitter {
             case IndirectCall x -> mapped(x, "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");
             case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
                     + "(" + arguments(x.arguments()) + ")";
-            case CastExpr x -> mapped(x, "((" + type(x.type()) + ")(" + expression(x.operand()) + "))");
+            case NumericCastExpr x -> {
+                var source=x.operand().type(); var target=x.type(); var value=expression(x.operand());
+                if(numeric(source) && !numeric(target)) yield mapped(x,"new "+boxName(source)+"("+value+")");
+                if(!numeric(source) && numeric(target)) yield mapped(x,"(("+boxName(target)+")("+value+")).$value");
+                yield mapped(x,"(("+type(target)+")("+value+"))");
+            }
+            case CastExpr x -> mapped(x,"(("+type(x.type())+")("+expression(x.operand())+"))");
             case PrintExpr x -> reference("java.lang.System") + ".out.println(" + expression(x.operand()) + ")";
             case RegionExpr x -> {
                 statements(x.region().statements());
@@ -229,6 +250,8 @@ final class JavaEmitter {
             case SelectExpr x -> throw new IllegalStateException("Unlowered conditional expression");
         };
     }
+    private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT; }
+    private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":"$floatBox"; }
     private String arguments(List<Expr> arguments) {
         return String.join(", ", arguments.stream().map(this::expression).toList());
     }
@@ -236,6 +259,7 @@ final class JavaEmitter {
         // Multiple source operands may share a generated Java line. These are
         // source anchors, not a claim of precise runtime stack/column recovery.
         var location = e.location();
+        if(location==null) return emitted;
         map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
         return emitted;

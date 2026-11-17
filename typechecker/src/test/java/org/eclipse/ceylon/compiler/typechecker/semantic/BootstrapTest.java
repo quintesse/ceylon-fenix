@@ -33,7 +33,7 @@ class BootstrapTest {
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (name.endsWith("sources.txt") && failure == 2)
                     return new ByteArrayInputStream("duplicate\nduplicate\n".getBytes(StandardCharsets.UTF_8));
-                if (name.endsWith("/Integer.ceylon")) {
+                if (name.endsWith("/Character.ceylon")) {
                     if (failure == 0) return null;
                     if (failure == 1) return new ByteArrayInputStream("shared class {".getBytes(StandardCharsets.UTF_8));
                     if (failure == 3) throw new java.io.IOException("injected read failure");

@@ -30,3 +30,8 @@ tasks.named('processTestResources') {
         into 'programs/text-predicates'
     }
 }
+
+// Public API and relocated CLI share the approved practical-number oracle.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/practical-numbers')) { into 'programs/practical-numbers' }
+}

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M29 are completed and closed after independent review.
+Updated 2026-11-17. **M1–M30 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -62,32 +62,19 @@ evidence are preserved. Historical pending statements do not override this table
 | M27: original comparing and bounded listed callback traversal | Closed after independent review round 1 — [027](specs/027-comparing.md) | [Review](docs/history/milestone-27-comparing.md#2026-11-17-independent-review-round-1) · [Closure](docs/history/milestone-27-comparing.md#2026-11-17-milestone-closure) |
 | M28: complete original Numeric hierarchy on source classes | Closed after independent review round 2 — [028](specs/028-numeric-hierarchy.md) | [Numeric investigation](docs/history/milestone-28-source-addition.md#2026-11-17-expanded-numeric-investigation) |
 | M29: original Number on source classes | Closed after independent review round 2 — [029](specs/029-number.md) | [Review](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2) · [Closure](docs/history/milestone-29-number.md#2026-11-17-milestone-closure) |
+| M30: practical Integer and Float | Closed after independent review round 2 — [accepted contract](specs/030-practical-numbers.md) | [Review](docs/history/milestone-30-practical-numbers.md#2026-11-17-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-M28 is closed after [independent round-2 approval](docs/history/milestone-28-source-addition.md#2026-11-17-independent-review-round-2)
-and the user's explicit **close and commit** authorization on 2026-11-17.
-The [closure record](docs/history/milestone-28-source-addition.md#2026-11-17-milestone-closure)
-links the matching 779-path approved candidate and 631 frozen implementation
-inputs to the accepted clean result: 345 fresh tests in 594.3109416 seconds,
-exit 0, all 26 tasks executed. No review findings remain. The prior over-budget
-attempt and bounded diagnosis remain recorded; accepted timing margin is
-5.6890584 seconds.
-
-M29 is closed within [spec 029](specs/029-number.md), after independent
-[round-2 approval](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2)
-and the user's explicit **close and commit** authorization on 2026-11-17.
-The [closure record](docs/history/milestone-29-number.md#2026-11-17-milestone-closure)
-records exact matches for all 787 reviewed paths and 635 frozen implementation
-inputs. Accepted clean completion: 345 fresh tests in 479.8253209s, exit 0,
-all 26 tasks executed. Both P2 fixes are independently verified; no findings remain.
-Original execution totals 26 bodies in 17 complete unchanged files plus three
-intact selected-owner files; all 200 bundled streams remain unchanged.
-No further implementation scope is approved. Native numeric witnesses, Integral,
-Enumerable and Exponentiable remain separate decisions.
+M30 is closed within [spec 030](specs/030-practical-numbers.md) after independent
+round-2 approval and the user's explicit **close and commit** authorization.
+The accepted 353-test clean result is unchanged and its reviewed inputs matched
+exactly before closure. [Closure evidence](docs/history/milestone-30-practical-numbers.md#2026-11-17-milestone-closure).
+The remaining numerical protocols and Byte are the follow-on; a next milestone
+proposal requires its own scope approval.
 
 ## Backend maintenance
 
@@ -101,7 +88,31 @@ A requested fresh original/refactored comparison passed in 550.5627358 and
 [does not reproduce a refactor-specific slowdown](docs/history/development-feedback.md#2026-11-16-originalrefactored-ir-timing-comparison).
 This maintenance change itself selected no new language milestone scope; M22 is separately approved below the maintenance baseline.
 
-## Latest completed milestone: M28
+## Latest completed milestone: M30
+
+Practical Integer/Float execution is closed within [spec 030](specs/030-practical-numbers.md).
+Independent round 2 approved both callback-boundary and constructor-slot fixes;
+the user explicitly authorized closure and commit on 2026-11-17. All 809 reviewed
+paths and 649 frozen implementation inputs matched before closure. Reused the
+matching clean result: 353 fresh tests in 502.9410019s, exit 0, all 27 tasks executed,
+zero failures/errors/skips. Preservation remains 29 original bodies in 17 complete
+unchanged files plus four intact selected-body files; all 200 streams are unchanged.
+Native reuse/adaptations remain separately recorded in IMPORTS and the
+[closure record](docs/history/milestone-30-practical-numbers.md#2026-11-17-milestone-closure).
+
+## Previous completed milestone: M29
+
+M29 is closed within [spec 029](specs/029-number.md), after independent
+[round-2 approval](docs/history/milestone-29-number.md#2026-11-17-independent-review-round-2)
+and the user's explicit **close and commit** authorization on 2026-11-17.
+The [closure record](docs/history/milestone-29-number.md#2026-11-17-milestone-closure)
+records exact matches for all 787 reviewed paths and 635 frozen implementation
+inputs. Accepted clean completion: 345 fresh tests in 479.8253209s, exit 0,
+all 26 tasks executed. Both P2 fixes are independently verified; no findings remain.
+Original execution totals 26 bodies in 17 complete unchanged files plus three
+intact selected-owner files; all 200 bundled streams remain unchanged.
+
+## Previous completed milestone: M28
 
 M28 is closed within [spec 028](specs/028-numeric-hierarchy.md). Four complete
 unchanged original Numeric hierarchy units and original plus/times clients
@@ -527,6 +538,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| Scalar native member execution and ordinal protocols | [Practical M30](specs/030-practical-numbers.md) is closed within its approved scope, including three pinned-JVM boundary outcomes. Remaining numerical protocols and Byte are the follow-on. Ranges, collections and numeric parse/format have separate dependencies |
 | Beyond M26's approved comparators, identity and closed generic function values | [Closed 026](specs/026-projected-comparators.md) covers two projected functions, identity's owner in functions.ceylon and explicit fully closed generic references. Native key ordering, Entry, noop, open/polymorphic function values, callable variance and general source selection remain open |
 | Source-object identity beyond M20 | [Accepted 020](specs/020-reference-identity.md) covers a logical Identifiable parameter with a private JVM reference representation for the admitted source-class domain. Broader Identifiable values and native/runtime classification remain open |
 | Expansion beyond accepted M16 | [Spec 016](specs/016-generic-callables.md) covers reference-only actuals, exact logical substitution, private typed adapters, immutable T capture and required currying. Both review fixes are verified. Mutable cells, callable variance/storage and wider invocation conventions remain separate |

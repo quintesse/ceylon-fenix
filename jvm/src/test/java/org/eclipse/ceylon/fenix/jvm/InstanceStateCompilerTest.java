@@ -94,4 +94,14 @@ class InstanceStateCompilerTest {
                 "class C<T>(T item){shared void unused(){if(false){print(item);}}} shared void run(){}"),
                 d -> d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("stringification"));
     }
+    @Test void constructorParameterSlotsCountNumericWidth() throws Exception {
+        String parameters=String.join(",",java.util.stream.IntStream.range(0,127).mapToObj(i->"Float p"+i).toList());
+        String arguments=String.join(",",java.util.Collections.nCopies(127,"1.0"));
+        objects.execute("class Full("+parameters+"){shared Float last=>p126;} shared void run(){print(Full("+arguments+").last);}","1.0\n");
+        String tooMany=parameters+",Float extra";
+        String mixed=String.join(",",java.util.stream.IntStream.range(0,126).mapToObj(i->"Float p"+i).toList())+",Integer whole,Boolean flag";
+        RejectionBatch.reject(temp.resolve("wide-constructors"),List.of("class TooWide("+tooMany+"){}","class Mixed("+mixed+"){}"),
+            d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.message().contains("Constructor exceeds JVM parameter-slot limit"));
+    }
+
 }

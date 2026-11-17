@@ -18,7 +18,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -66,7 +66,7 @@ final class LanguageBootstrap {
                     .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
             return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
                     VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module), VerifiedComparableUnit.verified(units, module),
-                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList());
+                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), VerifiedNativeNumbers.verified(units,module));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -85,6 +85,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, VerifiedComparisonUnit.BYTES, VerifiedComparisonUnit.SHA256);
             for(var resource:VerifiedNumericUnit.RESOURCES) if(source.equals(resource.source()))
                 verifyBytes(source,bytes,resource.bytes(),resource.sha256());
+            for(var pin:VerifiedNativeNumbers.PINS) if(source.equals(pin.source()))
+                verifyBytes(source,bytes,pin.bytes(),pin.sha256());
             if (source.equals(VerifiedComparableUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedComparableUnit.BYTES, VerifiedComparableUnit.SHA256);
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();

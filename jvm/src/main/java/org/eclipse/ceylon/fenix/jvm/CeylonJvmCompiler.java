@@ -89,11 +89,22 @@ public final class CeylonJvmCompiler {
         boolean retained = false;
         try {
             Path source, classes;
+            var javaSources=new ArrayList<Path>();
             try (var phase = CompilerPhase.start("filesystem.stage")) {
             source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
             classes = Files.createDirectory(stage.resolve("classes"));
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
+            javaSources.add(source);
+            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language."))) {
+                for(var name:List.of("Integer","Float","Exception","OverflowException","AssertionError"))
+                    dependencies.rejectBinaryCollision("ceylon.language."+name);
+                dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.NumericValue");
+                javaSources.addAll(NativeNumbers.stage(stage.resolve("src")));
+                Files.writeString(stage.resolve("native-origins.tsv"),
+                    "ceylon.language.Integer\tlanguage/runtime/ceylon/language/Integer.java\n"
+                    +"ceylon.language.Float\tlanguage/runtime/ceylon/language/Float.java\n",StandardCharsets.UTF_8);
+            }
             Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
             }
             var listener = new DiagnosticCollector<JavaFileObject>();
@@ -110,7 +121,7 @@ public final class CeylonJvmCompiler {
                         MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes());
                 success = compiler.getTask(writer, generatedManager, listener,
                         List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8"),
-                        null, manager.getJavaFileObjectsFromPaths(List.of(source))).call();
+                        null, manager.getJavaFileObjectsFromPaths(javaSources)).call();
             } catch (RuntimeException e) {
                 retained = true;
                 throw internal(stage, listener, writer, e);

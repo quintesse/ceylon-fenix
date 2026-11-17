@@ -159,6 +159,13 @@ class OriginalAndOrTest {
             assertSame(sourceUnit.getUnit().getLanguageModuleDeclaration("Comparable"), comparableModel);
             assertEquals(6, comparable.metadataOwners().size());
             assertTrue(comparable.owns(comparableModel));
+            assertNull(detached.executableNativeNumbers());
+            var nativeNumbers=checked.executableNativeNumbers();assertNotNull(nativeNumbers);
+            assertSame(sourceUnit.getUnit().getIntegerDeclaration(),nativeNumbers.integer());
+            assertSame(sourceUnit.getUnit().getFloatDeclaration(),nativeNumbers.floating());
+            assertNotSame(previous.put("nativeFloat",nativeNumbers.floating()),nativeNumbers.floating());
+            assertEquals(List.of("undefined","infinite","finite"),nativeNumbers.predicates().stream().map(p->p.getDeclarationModel().getName()).toList());
+            assertTrue(nativeNumbers.predicates().stream().allMatch(p->p.getDeclarationModel().getContainer()==nativeNumbers.floating()));
             assertTrue(detached.executableNumericUnits().isEmpty());
             assertEquals(5,checked.executableNumericUnits().size());
             for(var numeric:checked.executableNumericUnits()) {
@@ -194,7 +201,7 @@ class OriginalAndOrTest {
     }
     @Test void wholeUnitPinsRejectMissingChangedOrSwappedParserBytes() {
         var loader = getClass().getClassLoader();
-        for (var source : java.util.stream.Stream.concat(java.util.stream.Stream.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE, VerifiedComparableUnit.SOURCE),VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)).toList())
+        for (var source : java.util.stream.Stream.concat(java.util.stream.Stream.of(VerifiedFinishedUnit.SOURCE, VerifiedComparisonUnit.SOURCE, VerifiedComparableUnit.SOURCE),java.util.stream.Stream.concat(VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source),VerifiedNativeNumbers.PINS.stream().map(VerifiedNativeNumbers.Pin::source))).toList())
         for (String mode : List.of("missing", "changed", "swapped")) {
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (!name.equals(source)) return loader.getResourceAsStream(name);

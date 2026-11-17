@@ -2247,3 +2247,68 @@ Reused the matching 479.8253209s clean result (345 fresh tests, all 26 tasks,
 exit 0, no failures/errors/skips); no suite rerun or implementation changes.
 Closure verification and staged comparison are under
 `build/m29-validation/closure/`. Earlier evidence remains preserved.
+
+## 2026-11-17 M30 practical Integer/Float candidate
+
+Frozen production command: `.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain`.
+Environment: Windows NT 10.0.26200.0, PowerShell, Temurin 25.0.4.1+1-LTS at
+`C:\Users\tako\.jbang\currentjdk`, Gradle 9.2.1, provisioned offline dependencies;
+existing two bounded JVM test workers, no concurrency or deadline changes.
+**499.4791255s through wrapper exit, exit 0**, all 27 participating actionable
+tasks executed; **352 fresh tests (39 CLI / 206 JVM / 107 checker)**,
+zero failures/errors/skips. 100.5208745s below the limit. Seven JVM IDs added; no baseline ID removed.
+
+649 inputs match before/after SHA-256 `24d45f5809ed35552c5ecf80f8ac030089cffb8d3df87873ddc780e26c5a9645`. Native scalar/member/update,
+boxed original-client/slot/callback, error/abrupt/diagnostic/pin/unused rejection
+coverage extends existing families. The real CLI case retains existing source
+witness checks and adds the exact numeric oracle in both classes/JAR modes.
+Supplemental isolated exact 24-line products and jdeps are retained. All 200
+original streams match closed M29, upstream and fresh JAR. Native accounting is
+67 unchanged bodies and four adapted equality/comparison bodies across 71 exact
+method descriptors, plus documented shells/error/seam adapters; zero Ceylon/API
+changes. Original-body preservation is 29/17 plus four partial intact files.
+
+Prior attempts: 555.5861011s failed production II artifact/IR checks; 587.8497132s
+failed the generic corruption probe after new early Integer pinning; an interrupted
+namespace-correction run has a 373.564s daemon interval but no complete wrapper
+measurement; 615.2871579s was green on prior inputs but exceeded budget. These are
+separate from this final candidate result. Profiles show existing bootstrap semantic
+analysis dominates warm ordinary compilation; no native lowering/staging hotspot or
+memory stall was found. No speculative cache/concurrency change was made. See the
+[M30 record](milestone-30-practical-numbers.md#2026-11-17-implementation-candidate-and-validation)
+and `build/m30-validation/` for all logs, inputs, focused/full XML, IDs, profiling,
+source/native proofs, isolated products and candidate manifest. Phase: ready for independent review round 1.
+
+## 2026-11-17 M30 review-round-1 fixes: revised completion
+
+Fixed checked native argument widening at indirect calls and enforced the JVM
+254-explicit-slot source-constructor bound. Existing native callback/abrupt
+families and real CLI rejection coverage were extended; one constructor boundary
+test was added, with no baseline or round-1 test ID removed.
+
+Exact command: `.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain`.
+Same Windows/JDK25/Gradle9.2.1 offline environment and two bounded JVM workers.
+**502.9410019s through wrapper exit, exit 0**, all 27 tasks executed;
+**353 fresh tests: 39 CLI / 207 JVM / 107 checker**, zero failed/errored/skipped;
+97.0589981s below 600s. Focused four-case run passed in 23s, with exact reviewer public-CLI
+replays also passing corrected statuses/streams. All class/JAR CLI runs are fresh.
+
+649 input manifests match SHA-256 `da6dbdad855ced1927ea32b272982fc2a54f7bf81dcefe6a86175884b74762f2`; four modified inputs relative to
+round 1, no additions/deletions. All 200 original Ceylon streams and fresh JAR
+match baseline/upstream; unchanged native retention/body accounting. Evidence and
+candidate identity are in `build/m30-validation/round2/`. Phase: ready for independent review round 2.
+[Milestone record](milestone-30-practical-numbers.md#2026-11-17-round-1-fixes-and-revised-round-2-candidate).
+
+### 2026-11-17 M30 closure verification
+
+After independent round-2 approval and explicit user close-and-commit authorization,
+all 809 reviewed paths matched post-verdict SHA-256
+`11c74f5c30a9d6d6fad29c1ed3142f3ab5c04be927dee25338f799580bc49bdd`;
+all 649 frozen inputs matched SHA-256
+`da6dbdad855ced1927ea32b272982fc2a54f7bf81dcefe6a86175884b74762f2`.
+Reused the identical-input 502.9410019s clean result: 353 fresh tests, 27 executed
+tasks, exit 0, zero failures/errors/skips. XML and fresh-JAR resource evidence
+were reverified; no suite rerun or implementation changes. Closure/status Markdown
+is the only post-review change. Staged identity checks are retained under
+`build/m30-validation/round2/closure/`; see the
+[closure record](milestone-30-practical-numbers.md#2026-11-17-milestone-closure).

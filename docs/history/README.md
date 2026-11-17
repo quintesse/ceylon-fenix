@@ -222,3 +222,13 @@ in 485.9156525s. The two round-1 fixes passed a fresh clean run in 479.8253209s.
 [Independent round 2 approved the candidate](milestone-29-number.md#2026-11-17-independent-review-round-2).
 The user explicitly authorized closure and commit on 2026-11-17;
 [M29 is closed](milestone-29-number.md#2026-11-17-milestone-closure) within spec 029.
+
+[M30 investigation](milestone-30-enumerable.md) compares Ordinal/Enumerable,
+Integral, Exponentiable and native numeric witnessing against closed M29.
+[Spec 030](../../specs/030-enumerable.md) proposes the complete ordinal protocols
+and the original scalar Integer.sign getter. User approval is pending.
+
+The [broader numerical assessment](../../specs/030-numerical-scope-investigation.md)
+reconsiders the narrow proposal after the user's follow-up. The choice of M30 direction is pending.
+
+The user approved practical Integer/Float first. The [accepted contract](../../specs/030-practical-numbers.md), [handoff](../../specs/030-practical-numbers-implementation-handoff.md) and [planning record](milestone-30-practical-numbers.md) supersede the narrow proposal. [Independent review approved M30 in round 2](milestone-30-practical-numbers.md#2026-11-17-independent-review-round-2). The user explicitly authorized closure and commit on 2026-11-17; [M30 is closed](milestone-30-practical-numbers.md#2026-11-17-milestone-closure) within the practical-numbers contract. The earlier ordinal proposal remains superseded historical evidence.

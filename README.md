@@ -29,7 +29,10 @@ an executable subset to JVM class directories and JARs. Supported features inclu
 - Original Numeric/Invertible/Multiplicable/Summable on concrete source classes,
   all six numeric operators, inherited subtraction and original plus/times clients
   with exact closed source witnesses; see [the Numeric contract](specs/028-numeric-hierarchy.md).
-- Integer, Boolean and String operations; functions and recursion; local variables,
+- Practical signed Integer and binary64 Float arithmetic, numeric members and local
+  updates, plus original generic plus/times and the four numeric protocol views
+  for these native witnesses; see [the numeric contract](specs/030-practical-numbers.md).
+- Integer, Float, Boolean and String operations; functions and recursion; local variables,
   assignment, if/while control flow, bounded integer-literal range loops and
   short-circuit Boolean operators.
 - Nullable text, `exists` snapshots, lazy scalar/text conditional expressions,

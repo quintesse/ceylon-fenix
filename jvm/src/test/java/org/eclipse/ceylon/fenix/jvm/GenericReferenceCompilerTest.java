@@ -740,7 +740,7 @@ class GenericReferenceCompilerTest {
     @Test void arithmeticRejectionsRemainLocatedAndPrecedeEmission() throws Exception {
         var unsupported=new ArrayList<SourceUnit>();int index=0;
         for(String source:List.of(
-                "void bad(){times<Integer>(6,7);}","void bad(){plus<String>(\"a\",\"b\");}",
+                "void bad(Number<Integer> x){times<Integer>(6,7);}","void bad(){plus<String>(\"a\",\"b\");}",
                 "void bad<T>() given T satisfies Summable<T> {value f=plus<T>;}",
                 "class Box<T>() satisfies Summable<Box<T>> {shared actual Box<T> plus(Box<T> x)=>x;}",
                 "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;} Summable<out X> bad(X x)=>x;",
@@ -827,6 +827,171 @@ class GenericReferenceCompilerTest {
                 }
             }
             verifyNumberAbrupt(program,entries,map);
+        }
+    }
+
+    private String practicalResource(String name) throws Exception {
+        try(var input=getClass().getResourceAsStream("/programs/practical-numbers/"+name)) {
+            return new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n");
+        }
+    }
+    @Test void practicalScalarNumbersAndBoundaryVectorsExecute() throws Exception {
+        objects.execute(practicalResource("run.ceylon"),practicalResource("expected.txt"));
+        objects.execute(practicalResource("edges.ceylon"),"true\n".repeat(4)+"value -0.0\n"+"true\n".repeat(30)
+            +"once\nonce\n3.0\n3.0\n2.5\n5.0\n1.0\n8\n8\n6\n18\n9\n1\n");
+    }
+    @Test void nativeProtocolBoxesShareOriginalBodiesWithSourceWitnesses() throws Exception {
+        String source="""
+            class Item(shared Integer n) satisfies Numeric<Item>{
+                shared actual Item plus(Item other)=>Item(n+other.n);
+                shared actual Item negated=>Item(-n);
+                shared actual Item times(Item other)=>Item(n*other.n);
+                shared actual Item divided(Item other)=>Item(n/other.n);
+            }
+            N renamed<N>(N x,N y) given N satisfies Numeric<N> => x*y;
+            Float mark(Float x){print("receiver");return x;}
+            Float through(Float(Float,Float) f,Float x)=>f(x,2.0);
+            Summable<Integer> widen(Integer x)=>x;
+            Float positive(Invertible<Float> x)=>+x;
+            Integer positiveInteger(Invertible<Integer> x)=>+x;
+            Float markScalar(String label,Float x){print(label);return x;}
+            Float joinViews(Invertible<Float> x,Invertible<Float> y){print("dispatch");return +x + +y;}
+            Float(Invertible<Float>,Invertible<Float>) viewCallback(){print("callee");return joinViews;}
+            Float choosePositive(Boolean flag,Invertible<Float> x)=>if(flag) then +x else -x;
+            Float invoke(Float(Invertible<Float>) f,Invertible<Float> x)=>f(x);
+            Invertible<Float> markedView(Invertible<Float> x){print("view");return x;}
+            class Holder(Invertible<Float> item){shared Float recovered=>+item;shared Float recover()=>+item;}
+            class Stored(){shared Invertible<Float> item=2.0;shared Float recover()=>+item;}
+            shared void run(){
+                Numeric<Float> v=0.0;print(v.minus(-0.0).strictlyPositive);
+                Summable<Integer> i=widen(3);print(i.plus(4));
+                Invertible<Float> inverse=v;print(inverse.negated.strictlyNegative);
+                Multiplicable<Float> product=v;print(product.times(2.0));
+                value method=mark(2.0).times;print(method(3.0));
+                value bound=v.minus;print(bound(-0.0).strictlyPositive);
+                print(renamed(3.0,4.0));print(through(times<Float>,3.0));
+                print(times(Item(6),Item(7)).n);print(times<Integer>(6,7));print(plus(1.0,2.0));
+                print(choosePositive(true,inverse));print(choosePositive(false,inverse));print(invoke(positive,inverse));
+                Invertible<Integer> integerView=5;print(+integerView);
+                print(positive(markedView(inverse)));print(Holder(inverse).recovered);print(Stored().recover());
+                value recover=Holder(inverse).recover;print(recover());
+                value floatCallback=positive;value integerCallback=positiveInteger;
+                print(floatCallback(2.5));print(integerCallback(6));print(positive(2.5));
+                print(viewCallback()(markScalar("left",1.5),markScalar("right",2.5)));
+            }
+            """;
+        ScalarIr.Application[] captured={null};
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("native.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("native")),
+            app->{captured[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        var run=objects.helper.tool("java","--limit-modules","java.base","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output());assertEquals("true\n7\ntrue\n0.0\nreceiver\n6.0\ntrue\n12.0\n6.0\n42\n42\n3.0\n0.0\n-0.0\n0.0\n5\nview\n0.0\n0.0\n2.0\n0.0\n2.5\n6\n2.5\ncallee\nleft\nright\ndispatch\n4.0\n",run.output());
+        for(var name:List.of("plus","times")) assertEquals(1,captured[0].functions().stream().filter(x->x.location().source().endsWith("/"+name+".ceylon")).count());
+        assertEquals(2,captured[0].boxes().size());
+        var box=captured[0].boxes().stream().filter(b->b.primitive()==ScalarIr.Kind.FLOAT).findFirst().orElseThrow();
+        // The actual overriding slot invokes the native helper, not the inherited source default.
+        assertTrue(box.members().stream().anyMatch(m->m.body().stream().anyMatch(st->st.expression() instanceof ScalarIr.NumericCastExpr c
+            && c.operand() instanceof ScalarIr.NativeCall call && call.method().equals("minus"))));
+    }
+
+    @Test void nativeFailuresRetainTypesMessagesAndSourceSites() throws Exception {
+        var vectors=new LinkedHashMap<String,List<String>>();
+        vectors.put("modzero",List.of("7.modulo(0)","java.lang.ArithmeticException","/ by zero"));
+        vectors.put("modnegative",List.of("7.modulo(-3)","ceylon.language.AssertionError","modulus must be positive: -3"));
+        vectors.put("power",List.of("2^(-1)","ceylon.language.AssertionError","2^-1 cannot be represented as an Integer"));
+        vectors.put("powernamed",List.of("2.powerOfInteger(-1)","ceylon.language.AssertionError","2^-1 cannot be represented as an Integer"));
+        vectors.put("exactpositive",List.of("9007199254740992.float","ceylon.language.OverflowException","9007199254740992 cannot be coerced into a 64 bit floating point value"));
+        vectors.put("exactnegative",List.of("(-9007199254740992).float","ceylon.language.OverflowException","-9007199254740992 cannot be coerced into a 64 bit floating point value"));
+        vectors.put("nan",List.of("(0.0/0.0)<=>0.0","ceylon.language.Exception","NaN is not comparable"));
+        vectors.put("nanright",List.of("0.0.compare(0.0/0.0)","ceylon.language.Exception","NaN is not comparable"));
+        vectors.put("infinite",List.of("infinity.integer","ceylon.language.OverflowException",""));
+        vectors.put("notnumber",List.of("(0.0/0.0).integer","ceylon.language.OverflowException",""));
+        vectors.put("above",List.of("9223372036854777856.0.integer","ceylon.language.OverflowException",""));
+        vectors.put("below",List.of("(-9223372036854777856.0).integer","ceylon.language.OverflowException",""));
+        vectors.put("divides",List.of("0.divides(1)","java.lang.ArithmeticException","/ by zero"));
+        var inputs=new ArrayList<SourceUnit>();
+        vectors.forEach((name,v)->inputs.add(new SourceUnit(name+".ceylon",name,"shared void run(){value ignored="+v.getFirst()+";}")));
+        var entries=new HashMap<String,String>();Path out=temp.resolve("native-failures");
+        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("modzero","run"),out),app->{
+            for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        String map=Files.readString(out.resolve("source-map.tsv"));
+        assertTrue(Files.readString(out.resolve("native-origins.tsv")).contains("language/runtime/ceylon/language/Integer.java"));
+        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+            var program=loader.loadClass(result.mainClass());
+            assertTrue(loader.loadClass("ceylon.language.Exception").isAssignableFrom(loader.loadClass("ceylon.language.OverflowException")));
+            assertTrue(Error.class.isAssignableFrom(loader.loadClass("ceylon.language.AssertionError")));
+            for(var item:vectors.entrySet()) {
+                var method=program.getDeclaredMethod(entries.get(item.getKey()+".ceylon"));method.setAccessible(true);
+                var failure=assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null)).getCause();
+                assertEquals(item.getValue().get(1),failure.getClass().getName());
+                if(!item.getValue().get(2).isEmpty()) assertEquals(item.getValue().get(2),failure.getMessage());
+                var mapped=map.lines().map(l->l.split("\t")).filter(l->l[1].equals(item.getKey()+".ceylon")).map(l->Integer.parseInt(l[0])).toList();
+                assertTrue(Arrays.stream(failure.getStackTrace()).anyMatch(frame->"Program.java".equals(frame.getFileName()) && mapped.contains(frame.getLineNumber())),failure.toString());
+            }
+        }
+    }
+    @Test void unsupportedNumericDomainsFailInUnusedDeclarations() throws Exception {
+        var sources=new ArrayList<SourceUnit>();int index=0;
+        for(var source:List.of(
+            "Number<Integer> bad(Integer x)=>x;", "Summable<out Integer> bad(Integer x)=>x;",
+            "Float? bad()=>null;", "Boolean bad(Object x)=>1.equals(x);",
+            "class X(variable Integer n){shared void bad(){n+=1;}}",
+            "Integer bad()=>1.neighbour(2);", "Integer bad()=>1.offset(2);",
+            "Integer bad()=>1.hash; Float bad2()=>identity<Float>(1.0);",
+            "class Box<T>(shared T item){} Box<Integer> bad()=>Box<Integer>(1);")) {
+            var name="bad"+index++;sources.add(new SourceUnit(name+".ceylon",name,source));
+        }
+        sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
+        Path out=temp.resolve("numeric-rejected");
+        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+            app->{throw new AssertionError("Unsupported native use reached emission");},stage->{throw new AssertionError("Unsupported native use published");});
+        assertFalse(result.successful());assertFalse(Files.exists(out));
+        for(int i=0;i<index;i++){var name="bad"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
+    }
+
+    @Test void nativeSequencingAndExceptionalUpdatesKeepSourceOrigins() throws Exception {
+        var inputs=new ArrayList<SourceUnit>();
+        String collision=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNativeNumbers.PINS.get(1).source();
+        for(var mode:List.of("left","right","retained","compound","division","viewleft","viewright")) {
+            String calculation=switch(mode){
+                case "left" -> "argument(\"left\",true)+argument(\"right\",false)";
+                case "right" -> "plus(argument(\"left\",false),argument(\"right\",true))";
+                case "retained" -> "operation(argument(\"left\",false),argument(\"right\",true))";
+                case "viewleft" -> "viewOperation(argument(\"left\",true),argument(\"right\",false))";
+                case "viewright" -> "viewOperation(argument(\"left\",false),argument(\"right\",true))";
+                case "compound" -> "i+=fail()";
+                default -> "i/=zero()";
+            };
+            String source="""
+                Float argument(String label,Boolean fail){print(label);if(fail){value z=0;value ignored=1/z;}return 1.5;}
+                Float joinViews(Invertible<Float> x,Invertible<Float> y){print("dispatch");return +x + +y;}
+                Integer fail(){print("rhs");value z=0;return 1/z;}
+                Integer zero(){print("rhs");return 0;}
+                shared void run(){print(1.0.finite);variable Integer i=3;value operation=times<Float>;value viewOperation=joinViews;value ignored=%s;print(i);}
+                """.formatted(calculation);
+            inputs.add(new SourceUnit(mode.equals("left")?collision:mode+".ceylon",mode,source));
+        }
+        var entries=new HashMap<String,String>();Path output=temp.resolve("native-abrupt");
+        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),output),app->{
+            for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID&&f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        assertTrue(result.successful(),result.diagnostics().toString());
+        var map=Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(map.contains("user:"+collision+"\t"));assertTrue(map.contains(collision+"\t"));
+        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+            var program=loader.loadClass(result.mainClass());
+            for(var mode:List.of("left","right","retained","compound","division","viewleft","viewright")) {
+                var method=program.getDeclaredMethod(entries.get(mode.equals("left")?"user:"+collision:mode+".ceylon"));method.setAccessible(true);
+                var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
+                try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
+                    System.setOut(capture);assertInstanceOf(ArithmeticException.class,assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null)).getCause());
+                } finally {System.setOut(saved);}
+                assertEquals("true\n"+(mode.equals("left")||mode.equals("viewleft")?"left\n":mode.equals("right")||mode.equals("retained")||mode.equals("viewright")?"left\nright\n":"rhs\n"),bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
+            }
         }
     }
 

@@ -246,8 +246,8 @@ left operand may have type K or exact Comparable<K>; the right must have type K.
 and `>=` call smallerThan, largerThan, notLargerThan and notSmallerThan,
 respectively, using virtual dispatch, including refinements.
 Operands evaluate once, left before right; skipped Boolean branches stay lazy.
-Integer relations keep their existing scalar path. Integer three-way comparison,
-String relations, chained comparison syntax and broader constrained generic algorithms
+Integer and Float comparisons use their native scalar paths, including genuine
+Comparison cases for three-way comparison. String relations, chained comparison syntax and broader constrained generic algorithms
 remain outside this domain and receive located diagnostics before generation.
 See [spec 023](../../specs/023-comparable.md) and
 [spec 024](../../specs/024-comparison-operators.md).
@@ -396,11 +396,11 @@ closed type arguments, for example `value multiply=times<Whole>;`. Ordinary
 same-shaped constrained functions and renamed bounded self hierarchies also
 execute. See the complete [example and contract](../../specs/028-numeric-hierarchy.md).
 
-Native String/Integer/Float generic witnesses, projected protocol views,
+Native String generic witnesses, projected protocol views,
 parameterized concrete witnesses, open function references, overlapping ancestor
 diamonds and downstream Integral/Exponentiable protocols remain outside
-this execution subset. Existing primitive Integer arithmetic and String
-concatenation continue through their scalar lowering.
+this source-witness subset. The bounded native Integer/Float witnesses below
+reuse the same original plus/times bodies; String concatenation retains its scalar path.
 
 ## Source-defined Number defaults
 
@@ -421,3 +421,46 @@ owning-this self narrowing, fused lazy self `then`/`else` choices, and Boolean
 conditionals/unions, casts, multiple/destructured let bindings, optional reference
 defaults, native Number witnesses and general recursive constraints remain
 outside the executable subset. Existing scalar/text conditionals are retained.
+
+## Practical Integer and Float
+
+Exact non-null Integer and Float values use JVM long and double carriers in
+ordinary scalar positions, source object state, typed callbacks, immutable
+captures, conditional expressions, templates and printing. Float literals accept
+the original checked grouped/exponent/magnitude forms. Literal overflow is a
+located error; nonzero literal underflow to zero is a located warning with
+successful compilation. Arithmetic may produce Infinity or NaN. JVM strings
+preserve `-0.0`, `Infinity`, `-Infinity` and `NaN`.
+
+Unary signs and `+ - * / ^` accept both same and mixed numeric operands; mixed
+results are Float. Integer `%` is signed remainder; `.modulo` normalizes a positive
+modulus. Equality is symmetric across numeric types and checks the original
+strict ±2^53 Integer interval. Ordering accepts II or FF, with genuine original
+Comparison cases for `<=>`; mixed ordering and mixed named arithmetic are checker
+errors. NaN Boolean ordering is false and three-way comparison throws language
+Exception. The [complete matrix](../../specs/030-practical-numbers.md) lists every
+admitted property/method and the pinned JVM boundary outcomes.
+
+Numeric mutable locals support `+= -= *= /=`, Integer `%=` and prefix/postfix
+Integer `++ --`. Old value, RHS, operation and store occur once in that order;
+exceptions skip the store. New compound field/property/index targets are rejected.
+Original `Float.undefined`, `Float.infinite` and `Float.finite` execute their actual
+Ceylon getter bodies. The genuine top-level `infinity` value supports named aliases.
+
+Exact `Summable<N>`, `Invertible<N>`, `Multiplicable<N>` and `Numeric<N>` views
+accept N=Integer or Float. Direct inferred/explicit plus/times, closed retained
+references, required callbacks and same-shaped bounded functions use one original
+body shared with source witnesses. Private per-application boxes implement the
+selected virtual slots, including native subtraction. General generic scalar
+transport (`Box<Integer>`, `identity<Float>`), native Number/Comparable and other
+numerical protocol views, optional/union numerics, Byte, bits, constructors and
+static reducers/parse/format remain unsupported.
+
+The [24-line application](../../specs/030-practical-numbers.md#acceptance-program)
+compiles through the ordinary CLI commands above and runs as classes or a JAR
+with only java.base. Packaged pinned native helpers and bounded genuine language
+Exception, OverflowException and AssertionError counterparts accompany the product;
+there is no compiler, Ceylon installation, sibling checkout or network requirement
+at execution. These counterparts do not add source-level exception construction
+or try/catch. Native source origins are recorded separately in `native-origins.tsv`;
+`source-map.tsv` retains Ceylon call sites and selected original source bodies.

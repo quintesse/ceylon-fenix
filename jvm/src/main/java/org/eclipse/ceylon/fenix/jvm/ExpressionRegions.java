@@ -23,7 +23,8 @@ final class ExpressionRegions {
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(), o.location())).toList(),
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
-                        function(c.body()), c.ownerCapture(), c.location())).toList());
+                        function(c.body()), c.ownerCapture(), c.location())).toList(),
+                app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList());
     }
     private Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
@@ -39,6 +40,8 @@ final class ExpressionRegions {
         var location = e.location();
         return switch (e) {
             case PackExpr x -> sequence(x.elements(), v -> new PackExpr(x.type(), v, location));
+            case FloatLiteral x -> new Region(List.of(), x);
+            case NativeCall x -> sequence(x.arguments(), v -> new NativeCall(type,x.owner(),x.method(),v,location));
             case IntegerLiteral x -> new Region(List.of(), x);
             case BooleanLiteral x -> new Region(List.of(), x);
             case StringLiteral x -> new Region(List.of(), x);
@@ -74,6 +77,7 @@ final class ExpressionRegions {
             case IndirectCall x -> sequence(prepend(x.callable(), x.arguments()),
                     v -> new IndirectCall(type, v.getFirst(), v.subList(1, v.size()), location));
             case ExternalStaticCall x -> sequence(x.arguments(), v -> new ExternalStaticCall(type, x.target(), v, location));
+            case NumericCastExpr x -> sequence(List.of(x.operand()), v -> new NumericCastExpr(type,v.getFirst(),location));
             case CastExpr x -> sequence(List.of(x.operand()), v -> new CastExpr(type, v.getFirst(), location));
             case PrintExpr x -> sequence(List.of(x.operand()), v -> new PrintExpr(v.getFirst(), location));
         };

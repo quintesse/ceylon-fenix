@@ -113,12 +113,20 @@ class CompileCommandTest {
     }
     @Test void isolatedComparableUnitAndRejectedPublication() throws Exception {
         try (var in = getClass().getResourceAsStream("/programs/comparable/run.ceylon")) {
-            fixture(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            String base=new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            try(var numeric=getClass().getResourceAsStream("/programs/practical-numbers/run.ceylon")) {
+                String number=new String(numeric.readAllBytes(),StandardCharsets.UTF_8).replace("import ceylon.language { add=plus, multiply=times }","")
+                    .replace("shared void run() {","void practicalRun() {");
+                fixture(base.replace("shared void run() {","shared void run() { practicalRun();")+number);
+            }
         }
         var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
         String expected;
         try (var in = getClass().getResourceAsStream("/programs/comparable/expected.txt")) {
             expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        try(var numeric=getClass().getResourceAsStream("/programs/practical-numbers/expected.txt")) {
+            expected=new String(numeric.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n")+expected;
         }
         String map=Files.readString(dir.resolve("app/source-map.tsv"));
         for(String file:List.of("byIncreasing","byDecreasing"))for(int line:List.of(27,44)) assertTrue(map.contains("/"+file+".ceylon\t"+line+"\t"),map);
@@ -159,7 +167,7 @@ class CompileCommandTest {
         for(String bad:List.of(
                 "class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} String wrong(Rank x)=>\"x\";shared void run(){byIncreasing<Rank,Rank>(wrong);}",
                 "String key(String x)=>x;shared void run(){byIncreasing<String,String>(key);}",
-                "shared void run(){times<Integer>(6,7);}",
+                "shared void run(){times<Boolean>(true,false);}",
                 "shared void run(){plus<String>(\"a\",\"b\");}",
                 "Boolean wrong(String x,String y)=>true;shared void run(){comparing<String>(wrong);}",
                 "interface Label{}class Row() satisfies Label{}Comparison wide(Label x,Label y)=>equal;shared void run(){comparing<Row>(wide);}",
@@ -183,6 +191,15 @@ class CompileCommandTest {
                     ? compile() : command("--out", "app", "--entry", "run", "test.ceylon");
             assertEquals(1, r.exit, text + r.err); assertEquals("", r.out);
             assertFalse(Files.exists(dir.resolve("app"))); assertTrue(r.err.contains(": error:"));
+        }
+        String floats=String.join(",",java.util.stream.IntStream.range(0,128).mapToObj(i->"Float p"+i).toList());
+        String mixed=String.join(",",java.util.stream.IntStream.range(0,126).mapToObj(i->"Float p"+i).toList())+",Integer whole,Boolean flag";
+        for(var parameters:List.of(floats,mixed)) {
+            fixture("class Wide("+parameters+"){} shared void run(){}");
+            var rejected=command("--out","wide-rejected","--entry","run","test.ceylon");
+            assertEquals(1,rejected.exit,rejected.err);assertEquals("",rejected.out);
+            assertTrue(rejected.err.contains("test.ceylon:1:")&&rejected.err.contains("Constructor exceeds JVM parameter-slot limit"),rejected.err);
+            assertFalse(Files.exists(dir.resolve("wide-rejected")));
         }
     }
     @Test void explicitDirectoryAndJarInputsStayExternalAtRuntime() throws Exception {
@@ -332,6 +349,7 @@ class CompileCommandTest {
     @Test void corruptBootstrapIsInternal() throws Exception {
         fixture("shared void run(){}");
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");
+        byte[] intact=Files.readAllBytes(jar);
         try (var input = new JarFile(jar.toFile()); var output = new JarOutputStream(Files.newOutputStream(corrupt))) {
             for (var entry : Collections.list(input.entries())) {
                 if (entry.getName().endsWith("/bootstrap/ceylon/language/Number.ceylon")) continue;
@@ -348,6 +366,23 @@ class CompileCommandTest {
         assertEquals(1, rejected.exit, rejected.err); assertEquals("", rejected.out);
         assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));
         assertFalse(Files.exists(dir.resolve("app")));
+        Files.write(jar,intact);
+        fixture("shared void run(){print(1.0+2.0);}");
+        Path nativeJar=lib.resolve("jvm-0.1.0.jar");
+        try(var input=new JarFile(nativeJar.toFile());var output=new JarOutputStream(Files.newOutputStream(corrupt))) {
+            for(var entry:Collections.list(input.entries())) {
+                output.putNextEntry(new JarEntry(entry.getName()));
+                try(var data=input.getInputStream(entry)) {
+                    var bytes=data.readAllBytes();
+                    if(entry.getName().endsWith("/numeric/Float.java")) bytes[0]^=1;
+                    output.write(bytes);
+                }
+                output.closeEntry();
+            }
+        }
+        Files.move(corrupt,nativeJar,StandardCopyOption.REPLACE_EXISTING);
+        var nativeFailure=compile();assertEquals(3,nativeFailure.exit,nativeFailure.err);assertEquals("",nativeFailure.out);
+        assertTrue(nativeFailure.err.contains("Pinned native input mismatch"),nativeFailure.err);assertFalse(Files.exists(dir.resolve("app")));
     }
     @Test void unrelatedAnnotationProcessorCannotRun() throws Exception {
         fixture("shared void run(){print(\"safe\");}");

@@ -16,6 +16,8 @@ public final class TypecheckResult {
     private final VerifiedComparisonUnit comparison;
     private final VerifiedComparableUnit comparable;
     private final List<VerifiedNumericUnit> numeric;
+    private final VerifiedNativeNumbers nativeNumbers;
+    public VerifiedNativeNumbers executableNativeNumbers() { return nativeNumbers; }
     public List<VerifiedNumericUnit> executableNumericUnits() { return numeric; }
     public List<CheckedUnit> units() { return units; }
     public List<Diagnostic> diagnostics() { return diagnostics; }
@@ -28,14 +30,14 @@ public final class TypecheckResult {
     public VerifiedComparisonUnit executableComparisonUnit() { return comparison; }
     public VerifiedComparableUnit executableComparableUnit() { return comparable; }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
-        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null, null, List.of());
+        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null, null, List.of(), null);
     }
     TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted,
-            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric) {
+            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers) {
         this.units = List.copyOf(units); this.diagnostics = List.copyOf(diagnostics);
         this.analysisCompleted = analysisCompleted; this.javaBindings = Objects.requireNonNull(javaBindings);
         this.executable = List.copyOf(executable);
-        this.finished = finished; this.comparison = comparison; this.comparable = comparable; this.numeric = List.copyOf(numeric);
+        this.finished = finished; this.comparison = comparison; this.comparable = comparable; this.numeric = List.copyOf(numeric); this.nativeNumbers=nativeNumbers;
     }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted) {
         this(units, diagnostics, analysisCompleted, JavaBindings.empty());

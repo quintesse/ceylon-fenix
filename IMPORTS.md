@@ -381,3 +381,79 @@ No native code or runtime was imported or adapted. This brings executable
 preservation to 26 bodies in 17 complete unchanged files plus three intact
 selected-owner files. All 200 bundled original streams remain unchanged.
 See [approved spec 029](specs/029-number.md).
+
+## M30 practical Integer and Float native boundary
+
+Pinned upstream remains `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+All 200 original `.ceylon` streams remain byte-for-byte unchanged. Whole-stream
+pins for Integer, Float, infinity and the three error declarations are listed in
+`VerifiedNativeNumbers.PINS` and verified before parsing. The three selected
+non-native Float getters (`undefined`, `infinite`, `finite`) lower their actual
+checked trees with a primitive receiver parameter, using ordinary expression
+lowering. No native Ceylon body is substituted for the selected JVM behavior.
+`infinity` alone binds to `Double.POSITIVE_INFINITY` under its whole-file pin;
+its JVM/JS/header branches are retained. This adds three bodies, for 29 bodies in
+17 complete unchanged files and four intact files with selected bodies. Integer,
+Float, infinity and the error API are not complete-file execution claims.
+
+Selected native inputs live under
+`jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/numeric/`, retain package
+`ceylon.language` and original copyright/license headers, and are compiled only
+from packaged, hash-verified resources in the fresh output transaction. The
+language Apache 2.0 license is retained in `licenses/language-LICENSE`, packaged
+alongside the inputs and copied into generated applications. There is no upstream
+language NOTICE file. Existing Apache/LICENSE and ANTLR notice files remain.
+
+| Upstream original path | Full upstream SHA-256 | Reuse |
+| --- | --- | --- |
+| language/runtime/ceylon/language/Integer.java | b18ddd9b572b01753899fd9d2728f787424302e1f3af54461592b8fd72b1d796 | 64-bit primitive methods and long power helpers |
+| language/runtime/ceylon/language/Float.java | 794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e | binary64 primitive methods and mixed overloads |
+| language/runtime/ceylon/language/AssertionError.java | d921a8183797f35582530f68f6db15b4ed58a9443a599d7a48c4f0cacf2a7e79 | bounded Error hierarchy/message/rendering counterpart |
+| language/runtime/ceylon/language/Exception.java | 199bb45a07493f066c1413b910f1a231cac8b0cef03d609fe12fb991f22b50e6 | bounded RuntimeException hierarchy/message/rendering counterpart |
+| language/src/ceylon/language/OverflowException.ceylon | 3bd2a82009ff4634dfda9d9ccda176bd5610cc45a2164428f085527052c58f17 | bounded subclass relationship, no source body credit |
+
+`numeric/retention.json` enumerates all **71 exact original class/method/parameter
+descriptors**, their normalized-text original body SHA-256 and whether the selected
+body is unchanged. **67 bodies are unchanged**. Only four bodies are adapted:
+the two `compare` methods receive the application's genuine Comparison cases as
+extra generic parameters instead of calling legacy holders; Float compare also
+accepts the ordinary Java String message. The two `equals` methods test the
+compiler-owned `NumericValue` tag/payload seam instead of legacy wrapper classes
+and fields. The original arithmetic, strict mixed-equality interval and branch
+ordering remain intact. Static helper class shells omit metadata, wrapper
+instances, generated supertypes, reducers, Byte/Character, mixin machinery and
+unselected members; constants and private long power helpers are retained.
+These helper classes never instantiate or represent a numeric box.
+
+Compiler-owned per-application immutable I/F boxes implement only demanded M28
+protocols and their ancestors, with native `minus` overriding the original default.
+They own the sole boxed numeric identities and invoke the same primitive methods
+as direct calls. Exact logical N controls native unboxing; fixed scalar Integer
+parameters on existing Number source-witness slots keep their prior private Long
+calling convention. `NumericCastExpr` makes the distinction explicit. The
+`org.eclipse.ceylon.fenix.runtime.NumericValue` interface and generated boxes receive no source/body retention
+credit. General native Object/Identifiable/Number views remain outside admission.
+
+The three concrete throwable counterparts adapt boxed strings and metadata class
+names to Java strings and exact qualified JVM class names; preserve messages,
+normal abrupt propagation and Error/Exception/OverflowException hierarchy, and
+provide no general language exception/metamodel API. They receive no unchanged
+file/body credit. Every packaged Java input is pinned in `NativeNumbers`; a missing
+or corrupt required input is an internal failure before publication. Generated
+`source-map.tsv` anchors source calls and original Float/plus/times bodies;
+`native-origins.tsv` separately records native JVM source provenance, never a
+fabricated Ceylon body line. As reusable runtime coverage expands, replace the
+bounded helper shells, tag seam and throwable adapters with the matching runtime
+implementation while preserving source contracts and one box per native type.
+
+The compiler-owned NumericValue seam uses `org.eclipse.ceylon.fenix.runtime`.
+The two imported helper excerpts explicitly import it; their own packages remain
+`ceylon.language`. The only generated/staged classes in that original package
+are the adapted original Integer/Float helpers and the three expressly approved
+original Exception/OverflowException/AssertionError counterparts with their
+required JVM identities. All other new runtime and generated compiler classes
+use `org.eclipse.ceylon.fenix` packages. The invocation-owned verifier follows
+the existing semantic package's package-private trusted bootstrap/result boundary.
+Existing primitive II arithmetic/equality/Boolean ordering retain ordinary scalar
+IR and do not demand native artifacts; power, three-way comparison, selected
+native members and protocol slots select the pinned native boundary.

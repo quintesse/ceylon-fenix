@@ -6,11 +6,11 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
     sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack {
-        Kind INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
+        Kind FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
     }
-    enum Scalar implements Kind { INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    enum Scalar implements Kind { FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
@@ -68,6 +68,12 @@ final class ScalarIr {
     record IntegerLiteral(long value, Location location) implements Expr {
         public Kind type() { return Kind.INTEGER; }
     }
+    record FloatLiteral(double value, Location location) implements Expr {
+        public Kind type() { return Kind.FLOAT; }
+    }
+    record NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location) implements Expr {
+        NativeCall { arguments=List.copyOf(arguments); }
+    }
     record BooleanLiteral(boolean value, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }
@@ -118,6 +124,7 @@ final class ScalarIr {
     record ExternalStaticCall(Kind type, JavaStaticTarget target, List<Expr> arguments, Location location) implements Expr {
         ExternalStaticCall { java.util.Objects.requireNonNull(target); arguments = List.copyOf(arguments); }
     }
+    record NumericCastExpr(Kind type, Expr operand, Location location) implements Expr {}
     record CastExpr(Kind type, Expr operand, Location location) implements Expr {}
     record PrintExpr(Expr operand, Location location) implements Expr {
         public Kind type() { return Kind.VOID; }
@@ -160,13 +167,16 @@ final class ScalarIr {
         }
         Function { parameters = List.copyOf(parameters); body = List.copyOf(body); }
     }
+    record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
+        NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
+    }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
-                       List<Callable> signatures, List<Closure> closures) {
+                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of());
+            this(functions, entry, objects, List.of(), List.of(), List.of());
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
-            signatures = List.copyOf(signatures); closures = List.copyOf(closures); }
+            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); }
     }
 }

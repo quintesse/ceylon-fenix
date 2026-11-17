@@ -1,0 +1,570 @@
+[
+  {
+    "class": "Integer",
+    "method": "plus",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "cd5df02a3034ee1ef17bc0aa4352e505f83bbb0a078e8ee447a38d6bf2c96a35",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "minus",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "aa82e133b8c72e850dcdb83db33d261e5add4d884bf126278f56d510ba0ee1ca",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "times",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "2cc2fa6212fed481cd8fd59e101630c586cebce3e8aee86ebd8db29c211c2cf1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "divided",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "5e1b09793dda88ae2995d76d98c82246d1e34a225a2dfd28b21408b1b3980b53",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "powerBySquaring",
+    "parameters": "long base, long power",
+    "originalBodySHA256": "cb6f68177ef8bec93b88dfdb877ffb0e9295d12deb1f499d5db4cb61ca20fd10",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "powerByMultiplying",
+    "parameters": "long base, long power",
+    "originalBodySHA256": "9bc2a2407203a10171056a122f1e684a603486211f17d94da28b51f9ab13577f",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "power",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "e98eb9d48083bf386605fafd67c761e5936b2931938b4ef37004f722eef53911",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "plus",
+    "parameters": "long value, double otherValue",
+    "originalBodySHA256": "cd5df02a3034ee1ef17bc0aa4352e505f83bbb0a078e8ee447a38d6bf2c96a35",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "minus",
+    "parameters": "long value, double otherValue",
+    "originalBodySHA256": "aa82e133b8c72e850dcdb83db33d261e5add4d884bf126278f56d510ba0ee1ca",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "times",
+    "parameters": "long value, double otherValue",
+    "originalBodySHA256": "2cc2fa6212fed481cd8fd59e101630c586cebce3e8aee86ebd8db29c211c2cf1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "divided",
+    "parameters": "long value, double otherValue",
+    "originalBodySHA256": "5e1b09793dda88ae2995d76d98c82246d1e34a225a2dfd28b21408b1b3980b53",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "power",
+    "parameters": "long value, double otherValue",
+    "originalBodySHA256": "04770102f56c1c6d6564f20d6ceff57fe73e6da683ac6da2919d93737d053f91",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getMagnitude",
+    "parameters": "long value",
+    "originalBodySHA256": "399fd6303853eeda48dd5a02128dcb6d56379e87ca34f50bfdbf0f6290c713dc",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getFractionalPart",
+    "parameters": "long value",
+    "originalBodySHA256": "6f0e51fae88af5d49ca110334f2c79b1d4b778152ba5bb31672e7edf472e73be",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getWholePart",
+    "parameters": "long value",
+    "originalBodySHA256": "d2f451e3e81185d47247a15f5677b079448e30bb8afd9710aacc6caa411a3881",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getPositive",
+    "parameters": "long value",
+    "originalBodySHA256": "965bab0150adbcf49345b921f004f5b8fbee4e56b5cfda28045cf5260a1e1963",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getNegative",
+    "parameters": "long value",
+    "originalBodySHA256": "54cd0cc54934b985644d30ae4eee4537549ad6b0a973fd9768db7450b65909e9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getSign",
+    "parameters": "long value",
+    "originalBodySHA256": "3bb16ac05df8d27f7154ccbce2fc6a6ecc959dc0a64450b91e7a60d4c750927d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "remainder",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "5bd78b3c1b96a30616d1202bf6d167183e2ac8d9fc20a88a71094ccda106c7dc",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "modulo",
+    "parameters": "long value, long modulus",
+    "originalBodySHA256": "320eb2b8a103c5db5e89d1291fc21220ee7424db313c394d3f2325bc40554789",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "divides",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "3a4836b41d3dc47251b33690f7b8e833a3231082f6bfff425a9433164b2c2fd5",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getNegated",
+    "parameters": "long value",
+    "originalBodySHA256": "712603fa40250847685c8de96e98a454cd3d7d86fe5944fbf8d814fd55fda841",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "compare",
+    "parameters": "long value, long otherValue",
+    "originalBodySHA256": "f11c0626fd90686a4da35ba52563786af2c6bd1169d4d6a6a1b09487aeffacc8",
+    "unchangedBody": false,
+    "adaptation": "compare"
+  },
+  {
+    "class": "Integer",
+    "method": "toString",
+    "parameters": "long value",
+    "originalBodySHA256": "489b02c2ab8ac13d46e2218b2b24bbb64e776b475faffcc8f7b63b9dec60be5b",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getFloat",
+    "parameters": "long value",
+    "originalBodySHA256": "42d8af2078a941dc78355b5ada6a2fc55a330bcf0e022583a16ba67af9bb59a1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getNearestFloat",
+    "parameters": "long value",
+    "originalBodySHA256": "bd7be4f2275e3a69aa89f2f70175b4efbbe3fec05bfb9fa10051eb8e399cfabe",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getEven",
+    "parameters": "long value",
+    "originalBodySHA256": "38e503f598ee728321be374819a8527c391d9fb22a9052ed6b34febac6d1cc12",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getUnit",
+    "parameters": "long value",
+    "originalBodySHA256": "0e65a8a7566f6289c63c94d7b7f261448908980a6e8beee80da3c8a123ba6f56",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getZero",
+    "parameters": "long value",
+    "originalBodySHA256": "803b51d508e93b980a4cd931b3e610bd3612c68413bfd539b85a7f5da3e9f005",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getPredecessor",
+    "parameters": "long value",
+    "originalBodySHA256": "2f5332b5e76e0f657e6fdb4ba2cae7ba314b3c289c1065800e6a9209dd17b2e7",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "getSuccessor",
+    "parameters": "long value",
+    "originalBodySHA256": "dde3f9f7deb018af1d36b714fd14e773be6621f7899f362d724f3b8b111fa400",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "equals",
+    "parameters": "long value, java.lang.Object that",
+    "originalBodySHA256": "9b695061d822d1f98eeaacaf8f583b95e02ee20bb168b8f11166e4e747a20442",
+    "unchangedBody": false,
+    "adaptation": "equals"
+  },
+  {
+    "class": "Integer",
+    "method": "hashCode",
+    "parameters": "long value",
+    "originalBodySHA256": "5b6cd35b5f5571abf89d7c3380e3a46436ba76f65d014c82e4d4fa9ed97bd803",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "largerThan",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "77630dbb689e73006e984fc28ce5380fe3c1203d40a3a655855e879549cd3c47",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "notSmallerThan",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "2b881b1748a9c5c50d800c149c24fa874ee798111c113249daa21baa92415eb9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "smallerThan",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "94f61513b3b91e607b8489130ac39142f26a52df344de1592fac5fca843b5ad5",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "notLargerThan",
+    "parameters": "long value, long other",
+    "originalBodySHA256": "e6f596558d0bf68abf36d112d0da224b2e665e25e0ac2987287a2b28719fd51b",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "timesInteger",
+    "parameters": "long value, long integer",
+    "originalBodySHA256": "2be38dffe3a2df3bf9181186e5f9978fc9aaea00aec0b9281a254c87f3f207c9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "plusInteger",
+    "parameters": "long value, long integer",
+    "originalBodySHA256": "316042d1a5a9bfcfb4ec251e5c112ecfcef774d502bd4f8512cae3d304835e12",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Integer",
+    "method": "powerOfInteger",
+    "parameters": "long value, long integer",
+    "originalBodySHA256": "f05a54430e5d24092b4f33e1d652c0ce7bb9de212fc3a0dcb984d4d7a0abde29",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "plus",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "cd5df02a3034ee1ef17bc0aa4352e505f83bbb0a078e8ee447a38d6bf2c96a35",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "minus",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "aa82e133b8c72e850dcdb83db33d261e5add4d884bf126278f56d510ba0ee1ca",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "times",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "2cc2fa6212fed481cd8fd59e101630c586cebce3e8aee86ebd8db29c211c2cf1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "divided",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "5e1b09793dda88ae2995d76d98c82246d1e34a225a2dfd28b21408b1b3980b53",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "power",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "04bfb49e09f5cd244dd2c5b02fb6f82dd91a053bc06a3d263d91c9ec84203aa2",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "plus",
+    "parameters": "double value, long otherValue",
+    "originalBodySHA256": "cd5df02a3034ee1ef17bc0aa4352e505f83bbb0a078e8ee447a38d6bf2c96a35",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "minus",
+    "parameters": "double value, long otherValue",
+    "originalBodySHA256": "aa82e133b8c72e850dcdb83db33d261e5add4d884bf126278f56d510ba0ee1ca",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "times",
+    "parameters": "double value, long otherValue",
+    "originalBodySHA256": "2cc2fa6212fed481cd8fd59e101630c586cebce3e8aee86ebd8db29c211c2cf1",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "divided",
+    "parameters": "double value, long otherValue",
+    "originalBodySHA256": "5e1b09793dda88ae2995d76d98c82246d1e34a225a2dfd28b21408b1b3980b53",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "power",
+    "parameters": "double value, long otherValue",
+    "originalBodySHA256": "78c3a24a258d7f7a74df68c9a25eaa3791d504f830c8377c9fa5d5fe2f0759e0",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getMagnitude",
+    "parameters": "double value",
+    "originalBodySHA256": "399fd6303853eeda48dd5a02128dcb6d56379e87ca34f50bfdbf0f6290c713dc",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getFractionalPart",
+    "parameters": "double value",
+    "originalBodySHA256": "13458e2bcc89da083592ca5669b4540505c8a656d6371d5029fffb92ea0f122d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getWholePart",
+    "parameters": "double value",
+    "originalBodySHA256": "c5916108ee04cc1421e59c32a68258ec5a6f800eaa77ad1d868fb20e5c224118",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getPositive",
+    "parameters": "double value",
+    "originalBodySHA256": "965bab0150adbcf49345b921f004f5b8fbee4e56b5cfda28045cf5260a1e1963",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getNegative",
+    "parameters": "double value",
+    "originalBodySHA256": "54cd0cc54934b985644d30ae4eee4537549ad6b0a973fd9768db7450b65909e9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getStrictlyPositive",
+    "parameters": "double value",
+    "originalBodySHA256": "823862fce422d996e4773da87d99c0103e56bca21ffa71dd479850f8e9752807",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getStrictlyNegative",
+    "parameters": "double value",
+    "originalBodySHA256": "9afc007fcb7a5f185ac8c34a934c3a7a408b1b88c42aff9c364faa1658aafc6f",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getSign",
+    "parameters": "double value",
+    "originalBodySHA256": "3bb16ac05df8d27f7154ccbce2fc6a6ecc959dc0a64450b91e7a60d4c750927d",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getNegated",
+    "parameters": "double value",
+    "originalBodySHA256": "712603fa40250847685c8de96e98a454cd3d7d86fe5944fbf8d814fd55fda841",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "compare",
+    "parameters": "double value, double otherValue",
+    "originalBodySHA256": "875192cb6172564f8b7b60f6ec3e264c8807c5cef9f5d65b471f26c4e15ca9fb",
+    "unchangedBody": false,
+    "adaptation": "compare"
+  },
+  {
+    "class": "Float",
+    "method": "toString",
+    "parameters": "double value",
+    "originalBodySHA256": "9e2e8067df0d553f97fffa3d5fd405852e97e4e63c5f587c24708fe5e0e90231",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "getInteger",
+    "parameters": "double value",
+    "originalBodySHA256": "219820de3793893d39e8501349c76c755f2a0d9cf5f3415266c3e1c780bc5c9a",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "equals",
+    "parameters": "double value, java.lang.Object that",
+    "originalBodySHA256": "d93dcf2c77292e3c2f2017507bd6fb23b35bcaa558d3a3446228b1ffc5b5180d",
+    "unchangedBody": false,
+    "adaptation": "equals"
+  },
+  {
+    "class": "Float",
+    "method": "hashCode",
+    "parameters": "double value",
+    "originalBodySHA256": "8f393cce279050d5e051a787a71658ce12ec360f85d7954fcb0771ec26525c8c",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "largerThan",
+    "parameters": "double value, double other",
+    "originalBodySHA256": "77630dbb689e73006e984fc28ce5380fe3c1203d40a3a655855e879549cd3c47",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "notSmallerThan",
+    "parameters": "double value, double other",
+    "originalBodySHA256": "2b881b1748a9c5c50d800c149c24fa874ee798111c113249daa21baa92415eb9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "smallerThan",
+    "parameters": "double value, double other",
+    "originalBodySHA256": "94f61513b3b91e607b8489130ac39142f26a52df344de1592fac5fca843b5ad5",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "notLargerThan",
+    "parameters": "double value, double other",
+    "originalBodySHA256": "e6f596558d0bf68abf36d112d0da224b2e665e25e0ac2987287a2b28719fd51b",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "timesInteger",
+    "parameters": "double value, long integer",
+    "originalBodySHA256": "2be38dffe3a2df3bf9181186e5f9978fc9aaea00aec0b9281a254c87f3f207c9",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "plusInteger",
+    "parameters": "double value, long integer",
+    "originalBodySHA256": "316042d1a5a9bfcfb4ec251e5c112ecfcef774d502bd4f8512cae3d304835e12",
+    "unchangedBody": true,
+    "adaptation": null
+  },
+  {
+    "class": "Float",
+    "method": "powerOfInteger",
+    "parameters": "double value, long integer",
+    "originalBodySHA256": "801a3d8dc1f560d2c6e87629752b0911dad757c5a39655dece1835c5ad8a7472",
+    "unchangedBody": true,
+    "adaptation": null
+  }
+]

@@ -376,4 +376,34 @@ class JvmCompilerTest {
         for (var diagnostic : parsed.diagnostics())
             assertEquals(1, Collections.frequency(rejected.diagnostics(), diagnostic));
     }
+    @Test void requiredNativeSourcesArePinnedBeforePublication() throws Exception {
+        for(var name:NativeNumbers.inputs()) for(var mode:List.of("missing","changed","unreadable")) {
+            var destination=dir.resolve("native-pin-"+name+mode);
+            assertThrows(IllegalStateException.class,()->NativeNumbers.stage(destination,resource->{
+                var input=NativeNumbers.class.getResourceAsStream("numeric/"+resource);
+                if(!resource.equals(name)) return input;
+                if(!mode.equals("changed")) {
+                    try{input.close();}catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+                    if(mode.equals("missing")) return null;
+                    return new java.io.InputStream(){ @Override public int read() throws java.io.IOException { throw new java.io.IOException("injected native read failure"); } };
+                }
+                try(input){var bytes=input.readAllBytes();bytes[0]^=1;return new java.io.ByteArrayInputStream(bytes);}
+                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+            }));
+        }
+    }
+
+    @Test void floatLiteralDiagnosticsAndScalarIsolation() throws Exception {
+        var result=compile("shared void run(){print(-1.0e-999);print(-1.0e-9999999999999999);print(0.0e-9999999999999999);}");
+        assertEquals("-0.0\n-0.0\n0.0\n",run(result));
+        assertEquals(2,result.diagnostics().stream().filter(d->d.severity()==Diagnostic.Severity.WARNING&&d.line()==1&&d.column()>0&&d.message().contains("underflows")).count());
+        var rejected=compile("shared void run(){print(1.0e9999999999999999);}");
+        assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.line()==1&&d.column()>0&&d.message().contains("binary64")));
+        var isolated=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(1.5+2);}")),options("run"),app->{
+            assertTrue(app.boxes().isEmpty());assertTrue(app.functions().stream().noneMatch(f->f.location().source().contains("bootstrap")));
+            return new JavaEmitter().emit(app);
+        },stage->{});
+        assertEquals("3.5\n",run(isolated));
+    }
+
 }
