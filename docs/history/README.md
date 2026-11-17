@@ -183,3 +183,13 @@ record the four-function implementation and review scope.
 [Independent round 2 approved M25](milestone-25-natural-order-functions.md#2026-11-17-independent-review-round-2)
 after verification of the conditional admission fix. The user authorized closure
 and commit on 2026-11-17; see the [closure record](milestone-25-natural-order-functions.md#2026-11-17-milestone-closure).
+
+[M26 investigation and proposal](milestone-26-projected-comparators.md) compares
+projected comparators with original identity, generic function values, full
+comparator files and Iterator. The scope awaits user approval.
+
+The user subsequently approved the projected comparators, original identity and
+closed generic function values together. See the [expanded approval and
+handoff](milestone-26-projected-comparators.md#2026-11-17-expanded-approval-and-handoff).
+
+[M26 independent review round 2](milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) approved the combined scope after verifying the round-1 P2 fix. The user authorized closure and commit on 2026-11-17; see the [closure record](milestone-26-projected-comparators.md#2026-11-17-milestone-closure).

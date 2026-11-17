@@ -76,7 +76,7 @@ final class LanguageBootstrap {
             if (input == null) throw new FileNotFoundException("Missing bootstrap resource " + ROOT + name);
             byte[] bytes = input.readAllBytes();
             String source = ROOT + name;
-            for (var descriptor : VerifiedLanguageFunction.DESCRIPTORS) if (source.equals(descriptor.source()))
+            for (var descriptor : VerifiedLanguageFunction.RESOURCES) if (source.equals(descriptor.source()))
                 verifyBytes(source, bytes, descriptor.bytes(), descriptor.sha256());
             if (source.equals(VerifiedFinishedUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedFinishedUnit.BYTES, VerifiedFinishedUnit.SHA256);

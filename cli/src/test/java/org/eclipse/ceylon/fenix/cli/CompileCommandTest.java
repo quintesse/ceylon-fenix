@@ -120,6 +120,9 @@ class CompileCommandTest {
         try (var in = getClass().getResourceAsStream("/programs/comparable/expected.txt")) {
             expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
+        String map=Files.readString(dir.resolve("app/source-map.tsv"));
+        for(String file:List.of("byIncreasing","byDecreasing"))for(int line:List.of(27,44)) assertTrue(map.contains("/"+file+".ceylon\t"+line+"\t"),map);
+        assertTrue(map.contains("/functions.ceylon\t13\t"),map);
         var run = process("java", List.of("-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
         var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
@@ -149,6 +152,16 @@ class CompileCommandTest {
                 after.put(dir.resolve("app").relativize(file).toString(), Base64.getEncoder().encodeToString(Files.readAllBytes(file)));
         }
         assertEquals(before, after);
+        for(String bad:List.of(
+                "class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} String wrong(Rank x)=>\"x\";shared void run(){byIncreasing<Rank,Rank>(wrong);}",
+                "String key(String x)=>x;shared void run(){byIncreasing<String,String>(key);}",
+                "interface Named{}class Row() satisfies Named{}class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} Rank wide(Named x)=>Rank();shared void run(){byIncreasing<Row,Rank>(wide);}")) {
+            fixture(bad);
+            var rejected=command("--out","m26-rejected","--entry","run","test.ceylon");
+            assertEquals(1,rejected.exit,rejected.err);assertEquals("",rejected.out);assertFalse(Files.exists(dir.resolve("m26-rejected")));
+            assertTrue(rejected.err.contains("test.ceylon:1:"),rejected.err);
+        }
+
     }
     @Test void sourceFailuresAndEntryFailures() throws Exception {
         for (var text : List.of("shared void run() { absent(); }", "shared void run() { print([1,2]); }",

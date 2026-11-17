@@ -49,3 +49,37 @@ eq odd
 true
 eq odd
 true
+make up
+make down
+ready
+arg L
+arg R
+up L
+up R
+cmp 1 2
+true
+arg L
+arg R
+down R
+down L
+cmp 2 1
+true
+arg A
+arg B
+up A
+up B
+cmp 3 3
+true
+references ready
+true
+true
+text
+echo
+true
+cmp 2 1
+true
+make ref
+ref x
+ref y
+cmp 1 2
+true

@@ -1800,3 +1800,131 @@ links the exact inventory digests and validation/review evidence. Ignored
 `build/m25-validation/round2/closure-verification.json` records the pre-closure
 and staged implementation comparison. Closure leaves the approved scope and
 all original-source/API/native/dependency boundaries unchanged.
+
+## 2026-11-17 M26 clean completion
+
+Approved combined scope: original projected comparators, original identity and
+explicit closed generic top-level function values. Code/build/tests/fixtures
+were frozen before the single completion command, invoked from ceylon-fenix:
+
+~~~powershell
+$timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$completionExit = $LASTEXITCODE
+$timer.Stop()
+$timer.Elapsed.TotalSeconds
+$completionExit
+~~~
+
+The actual invocation piped merged output to the retained completion log; timing
+spans wrapper invocation through exit, including output capture. **Exit 0,
+566.0138197 seconds**, below 600 seconds by 33.9861803 seconds. All 26 actionable
+tasks executed. Clean regenerated grammar/AST and compiler/distribution output;
+cli:test, jvm:test and typechecker:test executed freshly. Environment: ESPERANZA,
+Windows NT 10.0.26200.0, Temurin OpenJDK 25.0.4.1+1-LTS (64-bit), Gradle wrapper
+9.2.1, JAVA_HOME `C:\Users\tako\.jbang\currentjdk`, provisioned offline dependencies.
+
+| Module | Tests | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| cli | 39 | 0 | 0 | 0 |
+| jvm | 189 | 0 | 0 | 0 |
+| typechecker | 107 | 0 | 0 | 0 |
+| Total | 335 | 0 | 0 | 0 |
+
+Four JVM cases were added; no test identifiers were removed. Existing families
+also extend owner/line/origin selection, checked bootstrap identities and
+whole-resource corruption. The integrated Comparable CLI case reuses its real
+classes/JAR launches and java.base inspection for both exact approved traces,
+with semantic/native-key/exact-callback rejection and unchanged publication
+contracts. New cases exercise ordinary and original projected declarations,
+closed generic values and recursive adapters, String/applied/projected element
+transports, exact callback consumers, retained stages, first-projection abrupt
+completion and unused located rejection. No predecessor gates, exclusions,
+shards or disabled tests were added.
+
+Evidence: `build/m26-validation/clean-completion.log`, `completion.json`,
+per-module copied XML, `counts.json`, `test-identifiers.json`,
+`test-identifier-delta.json`, focused XML, `resource-pins.json`, and frozen
+`inputs-before.json`/`inputs-after.json`. Both 628-file implementation inventories
+have SHA-256 `6b842e35d4252c34c25b48e6a6a51df0c888151287d81a072be38ed65a3a249d`;
+all paths and bytes match after completion. The final all-file
+`candidate-files.json` also records documentation additions/deletions and hashes;
+helper `build/m26-manifest.py` reproduces inventories. Reports also remain in
+each module's standard build/test-results/test and build/reports/tests/test.
+
+All 200 bundled resource files match baseline Git blobs and freshly staged JAR
+entries. Zero original Ceylon/API/native/dependency adaptations; 19 executable
+original bodies in nine complete unchanged files and three further intact
+selected-owner files. No sibling checkout or legacy installation was read by
+implementation/build/validation commands. No commit or closure. Ready for
+independent round 1; [milestone evidence](milestone-26-projected-comparators.md#2026-11-17-clean-completion-and-review-candidate).
+
+## 2026-11-17 M26 independent review round 1
+
+The [round-1 review](milestone-26-projected-comparators.md#2026-11-17-independent-review-round-1) returned **CHANGES REQUIRED**. The staged CLI reproduced a P2 rejection bypass for closed generic references with different checked Boolean singleton and Boolean callable leaves, including a retained stage. The exact local control and separate nested adapter/capture program executed. Review reused the matching frozen full run (335 tests, 566.0138197 seconds, exit 0), independently recounted the three modules' XML and compared all 200 resources to Git and the staged JAR. The fix requires updated compiler, regression and completion evidence before round 2.
+
+## 2026-11-17 M26 round-1 P2 fix clean completion
+
+The Boolean singleton callable-identity fix was frozen and validated with one
+fresh timed completion from ceylon-fenix:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+PowerShell stopwatch spans wrapper invocation through exit, including merged
+output capture: **575.3310278 seconds, exit 0**, below 600 by 24.6689722 seconds.
+All 26 actionable tasks executed; cli:test, jvm:test and typechecker:test were
+fresh. Environment remained ESPERANZA, Windows NT 10.0.26200.0, Temurin OpenJDK
+25.0.4.1+1-LTS (64-bit), Gradle wrapper 9.2.1, JAVA_HOME
+`C:\Users\tako\.jbang\currentjdk`, provisioned offline dependencies.
+
+| Module | Tests | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| cli | 39 | 0 | 0 | 0 |
+| jvm | 190 | 0 | 0 | 0 |
+| typechecker | 107 | 0 | 0 | 0 |
+| Total | 336 | 0 | 0 | 0 |
+
+One test ID was added relative to round 1, none removed. The exact singleton
+control executes true/false/Boolean results, local storage, true inputs,
+Boolean/true retained stages and generic forwarding. Seven independently
+attributed frontend-valid variance rejections extend the existing backend
+batch, requiring located UNSUPPORTED diagnostics before emission/publication.
+Affected ordinary/generic callable families and final negatives passed before
+freeze. No coverage was disabled or predecessor gate introduced.
+
+Evidence: `build/m26-validation/round2/clean-completion.log`, `completion.json`,
+per-module XML, `counts.json`, `test-identifiers.json`,
+`test-identifier-delta.json`, focused XML, `resource-pins.json` and
+`fix-input-delta.json`. Both 628-file before/after implementation inventories
+match SHA-256 `99edf30fbcc24abd6ba85a7254d45b10bb14e532911f379eb288e5bc925151a6`.
+The round-2 `candidate-files.json` records the complete reviewable working tree,
+including additions/deletions and hashes. Helpers:
+`build/m26-round2-manifest.py`, `build/m26-round2-report.py` and
+`build/m26-round2-resources.py`. Reports also remain in the standard module
+build/test-results/test and build/reports/tests/test directories.
+
+Exactly three implementation inputs changed from the reviewer's post-verdict
+inventory: ScalarIr.java, ScalarLowering.java and GenericReferenceCompilerTest.java.
+No implementation paths were added/deleted. All 200 original resource byte
+streams again match baseline Git blobs and the freshly staged JAR. No original
+source/API/native/dependency change, new sibling read, commit or closure. Earlier
+round-1 evidence remains intact. [M26 fix and candidate](milestone-26-projected-comparators.md#2026-11-17-round-2-completion-and-review-candidate).
+
+## 2026-11-17 M26 independent review round 2
+
+[Independent review round 2](milestone-26-projected-comparators.md#2026-11-17-independent-review-round-2) approved the candidate. Four unchanged round-1 CLI reproductions and a nested callback-parameter probe rejected before publication. The exact singleton/general Boolean and retained-stage controls ran with the expected output. The reviewer matched candidate hashes and reused the 575.3310278-second clean run with 336 passing tests. M26 awaits user closure.
+
+## 2026-11-17 M26 closure verification
+
+After independent round-2 APPROVED and explicit user "close and commit",
+all 766 approved post-verdict paths/bytes and 628 implementation input hashes
+matched the retained inventories before closure documentation changed. The
+matching clean offline result remains 336 tests in 575.3310278 seconds, exit 0,
+all 26 actionable tasks executed. No code/build/test/fixture input changed;
+no suite rerun was needed. The [closure record](milestone-26-projected-comparators.md#2026-11-17-milestone-closure)
+links reviewed/post-verdict/implementation digests and preserved validation.
+Ignored `build/m26-validation/round2/closure-verification.json` records the
+pre-closure inventory and staged implementation comparison. No original
+source/API/native/dependency policy changed during closure.

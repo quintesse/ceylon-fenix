@@ -290,3 +290,25 @@ private JVM equals(Object) override and inherited identity fallback add no
 original implementation bodies and no runtime/library adaptation. Ordinary AST
 lowering also handles same-shaped user functions; there are no name-based
 algorithm replacements or new dependency inputs.
+
+## M26 projected comparators and identity
+
+The unchanged upstream `060c4faecbcf0f334565832354683b4bb1d31e2c` resources
+remain at their original bundled paths. Both comparator pins in the M25 table
+now authorize the independently selected `byIncreasing`/`increasing` and
+`byDecreasing`/`decreasing` owners, respectively. Key/item declarations remain
+in the complete checked files and unsupported for execution. Resource pins
+are distinct from the invocation-owned declaration handles, so two selected
+owners share one fresh checked unit and lower once in original source order.
+
+| Original path | Bytes | SHA-256 | Executable selection |
+| --- | ---: | --- | --- |
+| language/src/ceylon/language/functions.ceylon | 740 | 539c100994574a4f54809584ee4ac6e3e0b99a6179c7467c9a2432d227e28c7c | identity at line 13 only; noop remains intact and unsupported |
+
+All three additional bodies use ordinary generic/callable lowering. No original
+`.ceylon` file, native implementation, API, license/header or dependency changed.
+The demonstrated total is 19 original bodies: nine fully executable unchanged
+files and three further intact files with selected declarations. Identity alone
+has no ordering dependency; projected owners select genuine Comparable and
+Comparison. Whole-resource pinning includes unused key/item/noop siblings.
+[Spec 026](specs/026-projected-comparators.md) records the bounded domains.

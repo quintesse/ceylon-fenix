@@ -266,8 +266,8 @@ executed even for self-comparison; implicit Basic equality uses identity.
 The [runnable fixture](../../cli/src/test/resources/programs/comparable/run.ceylon)
 appends both [spec 025](../../specs/025-natural-order-functions.md) output blocks
 to the named-call/operator examples. The ordinary compile, class-directory and
-executable-JAR commands above apply. The compiler selects only increasing or
-decreasing from the intact multi-declaration original file, or the sole method
+executable-JAR commands above apply. The compiler selects each requested owner from the intact multi-declaration
+original file, or the sole method
 from either extrema file; a named import alone selects its owner and genuine
 Comparable/Comparison dependencies. Metadata selects no extra functions.
 
@@ -277,12 +277,55 @@ same lowering. Their own T operands admit <=>, <, > and !=; Boolean conditionals
 may return that same T. Expression and block bodies use existing sequencing,
 scalar effects and generic transport. Each declaration has one erased body.
 
-Native String/Integer actuals, open-to-open constrained calls, generic function
-values, other constraint/signature shapes, open inclusive relations, arbitrary
+Native String/Integer ordering keys, open-to-open constrained calls,
+other constraint/signature shapes, open inclusive relations, arbitrary
 Object operations, nested callable ordering and general reference conditionals
 remain unsupported. Equality refinement admits only the exact genuine
 Boolean equals(Object) signature on the bounded source-class domain; its Object
 input cannot be inspected or transported. No hash/native runtime is imported.
+
+## Projected comparators and closed generic function values
+
+`byIncreasing<E,K>(project)` and `byDecreasing<E,K>(project)` capture an exact
+`K(E)` projection once and return a retained `Comparison(E,E)` stage. Direct
+calls may infer E and K. E is an admitted closed source reference/application
+or non-null String; K is the same exact concrete original Comparable self type
+accepted by the natural-order functions. The ascending body projects x then y;
+the descending body projects y then x. Each calls the first key's virtual
+compare once. Both caller arguments evaluate first, left to right; a failing
+first projection prevents the second projection and comparison.
+
+Same-shaped ordinary top-level two-list declarations work with either
+`K project(E element)` or `K(E) project`, two invariant parameters E,K, and only
+the genuine `given K satisfies Comparable<K>` constraint. Their final body
+admits `<=>` on its own K; nested source lambdas gain no open ordering support.
+Each declaration retains one ordinary erased implementation.
+
+The unchanged `identity<T>(T argument)` returns the supplied reference or
+non-null String. Inferred and explicit calls work, including closed containers.
+Its intact functions.ceylon resource is checked and pinned in full; only
+identity is executable. Its noop sibling remains unsupported.
+
+An explicit complete reference such as `identity<Rank>`, `decreasing<Rank>` or
+`byIncreasing<Row,Rank>` may be saved, forwarded, passed to an exact callback
+consumer, and invoked. Admitted non-void generic top-level user functions work
+as well. Type arguments must be transitively closed admitted transport types;
+existing bounds are checked when the reference is created, even if unused.
+Private adapters preserve the exact recursively substituted argument/result
+signature, including nested callables, retained lists and source projections.
+Boolean, `\Itrue` and `\Ifalse` remain distinct in these exact signatures,
+even though their runtime values share the primitive Boolean representation.
+Taking a reference executes no target body or factory. Open/contextually
+inferred generic values, scalar actuals, generic members/constructors,
+defaulted/sequenced/void targets and callable variance remain unsupported.
+
+Named imports, aliases, references and direct uses select each original owner
+independently. Plain and projected owners may coexist in their one checked
+unit; metadata and unselected key/item algorithms add no execution dependencies.
+Identity alone selects no Comparable/Comparison body. The integrated
+[runnable fixture](../../cli/src/test/resources/programs/comparable/run.ceylon)
+appends both exact [spec 026](../../specs/026-projected-comparators.md) traces to
+the earlier comparison examples, using the ordinary class/JAR commands above.
 
 ## Validation
 

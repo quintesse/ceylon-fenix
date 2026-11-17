@@ -18,7 +18,12 @@ final class ScalarIr {
     record Reference(String binding) implements Kind {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
-    record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
+    // Callable equality retains singleton Boolean types despite their shared primitive carrier.
+    enum BooleanDomain { GENERAL, TRUE, FALSE }
+    record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain) {
+        Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
+            this(carrier, arguments, projections, BooleanDomain.GENERAL);
+        }
         Logical(Kind carrier, List<Logical> arguments) { this(carrier, arguments, List.of()); }
         Logical { arguments = List.copyOf(arguments); projections = List.copyOf(projections); }
     }

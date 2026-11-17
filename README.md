@@ -38,7 +38,7 @@ an executable subset to JVM class directories and JARs. Supported features inclu
   String, plus covariant producer interfaces with substituted result dispatch.
 - Required-arity callable values, top-level and bound method references, indirect
   invocation, immutable capture, generic callbacks and required curried top-level
-  functions.
+  functions, including explicit closed generic function references.
 - Source-object reference identity with `===` and checked `Identifiable`
   parameters; top-level singletons and enumerated bases with optional literal
   String state, an exact-base formal property and checked `.string` dispatch.
@@ -49,7 +49,9 @@ an executable subset to JVM class directories and JARs. Supported features inclu
   the whole `Comparable` unit with four Boolean defaults on direct concrete
   self-applications such as `Comparable<Rank>`; original `increasing`,
   `decreasing`, `smallest` and `largest` on these exact source-class types,
-  preserving virtual equality/ordering and the selected input's identity.
+  preserving virtual equality/ordering and the selected input's identity;
+  `byIncreasing`/`byDecreasing` with exact closed projections, and `identity`
+  for non-null source references and String.
 
 The checker understands more Ceylon than the executable subset. Parsing does not
 perform typechecking; typechecking does not generate code. The full original

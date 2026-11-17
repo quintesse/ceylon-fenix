@@ -26,6 +26,16 @@ class Score(shared String label,shared Integer n,shared Boolean reflexive) satis
     }
 }
 Score scoreMark(String tag,Score score) {print(tag);return score;}
+class ProjectedRank(shared Integer n) satisfies Comparable<ProjectedRank> {
+    shared actual Comparison compare(ProjectedRank other) {
+        print("cmp ``n`` ``other.n``");
+        if(n<other.n){return smaller;}if(n>other.n){return larger;}return equal;
+    }
+}
+class Row(shared String label,shared ProjectedRank rank){}
+ProjectedRank(Row) choose(String tag) {print("make "+tag);return (Row row){print(tag+" "+row.label);return row.rank;};}
+Row projectMark(String label,Integer n) {print("arg "+label);return Row(label,ProjectedRank(n));}
+T echo<T>(T x) {print("echo");return x;}
 shared void run() {
     value low = Rank(1);
     value high = Rank(2);
@@ -47,4 +57,16 @@ shared void run() {
     print(smallest(scoreMark("left",hi),scoreMark("right",lo))===lo);
     print(largest(lo,hi)===hi);print(smallest(lo,tie)===lo);print(largest(lo,tie)===lo);
     print(smallest(odd,hi)===hi);print(largest(odd,hi)===hi);
+    value up=byIncreasing(choose("up"));
+    value down=byDecreasing<Row,ProjectedRank>(choose("down"));
+    print("ready");
+    print(up(projectMark("L",1),projectMark("R",2))===smaller);
+    print(down(projectMark("L",1),projectMark("R",2))===larger);
+    print(up(projectMark("A",3),projectMark("B",3))===equal);
+    value x=ProjectedRank(1);value y=ProjectedRank(2);
+    value keep=identity<ProjectedRank>;value back=decreasing<ProjectedRank>;
+    value factory=byIncreasing<Row,ProjectedRank>;value note=echo<ProjectedRank>;
+    print("references ready");print(identity(x)===x);print(keep(y)===y);print(identity<String>("text"));
+    print(note(x)===x);print(back(x,y)===larger);
+    value order=factory(choose("ref"));print(order(Row("x",x),Row("y",y))===smaller);
 }
