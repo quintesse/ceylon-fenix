@@ -3,6 +3,10 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M35: original lazy stream map and length bounds](milestone-35-stream-map.md)
+is closed 2026-11-18 after independent round-2 approval and user authorization.
+It records the approved scope, 576.2206576-second validation and closure.
+
 [M34: original filter and lazy comprehensions](milestone-34-lazy-filter.md) is
 closed 2026-11-18 after independent round-3 approval and explicit user closure.
 It records the proposal, lazy producer implementation, admission fixes,

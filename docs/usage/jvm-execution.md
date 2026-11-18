@@ -516,11 +516,13 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The eight selected original Iterable defaults are `empty`, `size`, `each`, `count`,
-`any`, `every`, `fold` and `filter`. Calls and retained methods dispatch virtually: inherited size
-calls the class's count override. each accepts a required unary void callback;
-predicate methods accept exact unary Boolean callbacks. `empty` performs a single
-next call; size/count include null elements. any/every stop at the decisive item.
+The eleven selected original Iterable defaults are `empty`, `size`, `each`,
+`count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan` and `shorterThan`.
+Calls and retained methods dispatch virtually. Inherited `size` calls the
+class's `count` override. `each` accepts a required unary void callback and
+predicate methods accept exact unary Boolean callbacks. `empty` performs a
+single next call. `size` and `count` include null elements. `any` and `every`
+stop at the decisive item.
 
 Next results retain their checked `E|Finished` shape through parameters, returns,
 locals, instance storage, immutable capture and exact callbacks. A null payload
@@ -579,15 +581,16 @@ callable transport/capture works without stored-callable variance conversions.
 Required callback declarations support functional and explicit Callable-value
 spellings with the same checked signature. Inline callbacks keep exact input
 positions and use the expected member result.
-Other unselected Iterable members, including reduce and longerThan/shorterThan,
-remain unsupported even in unused user bodies. See
+Unselected Iterable members such as `reduce` receive unsupported diagnostics
+even in unused user bodies. See
 [spec 033](../../specs/033-stream-fold.md) for the bounded contract.
 
 
 ### Lazy filter and bounded comprehensions
 
 `stream.filter((Integer n)=>n%2==1)` executes the unchanged original filter
-comprehension. Filter and fold are selected only when demanded. A retained
+comprehension. Filter, fold, map and each length bound are selected independently
+when demanded. A retained
 `value selecting=stream.filter;` saves the receiver once and dispatches to its
 actual override when invoked, including through an exact Iterable view.
 
@@ -609,10 +612,37 @@ Exceptions propagate from their original evaluation region.
 
 Multiple generator or guard clauses, narrowing guards, condition lists,
 general protocol-valued yielded elements, comprehension call arguments, optional numeric
-or Boolean domains, open generic user producers and broader collection/runtime
+or Boolean domains, open source elements in user producers and broader collection/runtime
 support remain outside this boundary. Concrete admitted source references, including nullable references, retain their
 domain even when the class itself satisfies Iterable. A nested producer may be
 consumed to an admitted scalar/reference within a yield expression; yielding the
 producer itself remains outside the logical element domain. String remains an
 admitted scalar despite its language-level Iterable supertype. See [spec 034](../../specs/034-lazy-filter.md)
 and the shared stream fixture for implemented traces and transport examples.
+
+### Lazy map and length bounds
+
+`stream.map((Integer n)=>n.string)` returns an exact `{String*}` here. The
+original `map<Result>` keeps the input's Absent parameter and supports the
+same closed element domain for source and result. Iterator acquisition and
+each mapper invocation follow the lazy producer rules above. A mapped stream
+can be traversed repeatedly or used by `filter`, `fold` and the other selected
+defaults. Null results remain elements. A retained `stream.map<String>` saves
+its receiver once and invokes the same virtual slot as a direct call. Exact
+retained signatures support storage, argument passing, return and capture.
+For a nullable mapped result, a direct or retained call can use an inline
+mapper that always returns null, such as `stream.map<String?>((Integer n)=>null)`.
+
+A shared member on an admitted nongeneric class or interface can also declare
+an exact result `{T*}` and one required callback `T(E)` with closed E. A bounded
+comprehension can yield its own opaque T. Formal, default and actual methods use
+the same exact refinement checks as `fold`. A stored callback must match the
+closed logical signature. Stream arguments, results and `let` bindings preserve
+their exact applications through the private JVM transport.
+
+`stream.longerThan(length)` and `stream.shorterThan(length)` execute the original
+blocks. `longerThan(-1)` and `shorterThan(0)` decide before acquiring an iterator.
+Other bounds pull only until the result is known, including on infinite streams.
+Null elements count toward the length and Finished ends the traversal. Direct
+and retained bound methods dispatch to a source actual when present.
+[Spec 035](../../specs/035-stream-map.md)

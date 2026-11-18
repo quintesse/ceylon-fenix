@@ -83,6 +83,7 @@ shared void run() {
     print(strings("x",(String a,Integer b)=>a+b.string));
     print(retained(0,(Integer a,Integer b)=>a+b));
     lazyBasic();lazyTrace();lazyLifetimes();lazyCarriers();lazyDispatch();lazyReviewedAdmissions();
+    mapTrace();mapComposition();mapDispatch();streamLengthBounds();nullableMapperResults();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -207,4 +208,116 @@ void lazyReviewedAdmissions(){
     if(!is Finished n=cursor.next()){print(n);}
     if(!is Finished n=cursor.next()){print(n);}
     print(cursor.next() is Finished);
+}
+
+String(Integer) mapCallback(){print("mapper factory");return (Integer n){print("mapper");return n.string;};}
+void mapTrace(){
+    value values=lazyTraceSource().map<String>(mapCallback());print("mapped");
+    value cursor=values.iterator();print("mapped iterator acquired");
+    if(!is Finished text=cursor.next()){print(text);}
+    if(!is Finished text=cursor.next()){print(text);}
+    if(!is Finished text=cursor.next()){print(text);}
+    print(cursor.next() is Finished);print(cursor.next() is Finished);
+    print(values.fold<String>("again",(String total,String text)=>total+text));
+    print(Numbers(0).map<String>((Integer n){print("bad empty map");return n.string;}).size);
+    value sharedSource=LazyShared().map((Integer n)=>n.string);
+    value first=sharedSource.iterator();value second=sharedSource.iterator();
+    if(!is Finished text=first.next()){print(text);}
+    if(!is Finished text=second.next()){print(text);}
+    if(!is Finished text=first.next()){print(text);}
+    print(second.next() is Finished);
+}
+void mapComposition(){
+    value source=Numbers(4);
+    for(text in source.filter((Integer n)=>n%2==0).map((Integer n)=>n.string)){print(text);}
+    print(source.map((Integer n)=>n%2==0).filter((Boolean b)=>b).map((Boolean b)=>"hit").size);
+    value texts=Texts().map<String?>((String? text)=>if(exists text) then text+"!" else null);
+    for(text in texts){print(if(exists text) then text else "mapped null text");}
+    value item=Item(4);
+    for(next in Items(item).map<Item?>((Item? next)=>next)){
+        if(exists next){print(next===item);}else{print("mapped null reference");}
+    }
+    for(duplicate in Numbers(2).map<Item>((Integer n)=>item)){print(duplicate===item);}
+    for(b in Numbers(1).map<Byte>((Integer n)=>255.byte)){print(b.unsigned);}
+    for(n in Numbers(1).map<Integer>((Integer n)=>9007199254740993)){print(n);}
+    for(f in LazyFloats().map<Float>((Float f)=>f)){print(f);print(f==f);}
+}
+interface Projector{shared formal {T*} project<T>(T(Integer) convert);}
+class MapProjector({Integer*} source) satisfies Projector{
+    shared actual {R*} project<R>(R(Integer) convert)=>{for(n in source) if(n>1) convert(n)};
+}
+interface DefaultProjector{
+    shared default {T*} project<T>(T convert(Integer n))=>{for(n in Numbers(1)) convert(n)};
+}
+class InheritedProjector() satisfies DefaultProjector{}
+class MapOverride() satisfies {Integer*}{
+    shared actual Iterator<Integer> iterator(){print("bad map override iterator");return NumberCursor(0);}
+    shared actual {T*} map<T>(T collecting(Integer n)){
+        print("actual map");return {for(n in Numbers(1)) collecting(n)};
+    }
+}
+MapOverride mapMarked(){print("map receiver");return MapOverride();}
+{Integer*} mapView(){return mapMarked();}
+{String*}(String(Integer)) passMap({String*}(String(Integer)) project)=>project;
+void mapDispatch(){
+    Projector projector=MapProjector(Numbers(3));
+    print(projector.project<String>((Integer n)=>n.string).size);
+    value bound=projector.project<String>;
+    for(text in bound((Integer n)=>n.string)){print(text);}
+    for(text in InheritedProjector().project((Integer n)=>"default project "+n.string)){print(text);}
+    value concrete=mapMarked();
+    for(text in concrete.map((Integer n)=>n.string)){print(text);}
+    {Integer*} stream=concrete;
+    for(text in stream.map((Integer n)=>n.string)){print(text);}
+    value retained=passMap(mapView().map<String>);
+    value invoke=()=>retained((Integer n)=>n.string);print("map retained");
+    for(text in invoke()){print(text);}
+}
+class LengthCursor() satisfies Iterator<String?>{
+    variable Integer index=0;
+    shared actual String?|Finished next(){
+        index++;print(index);if(index==1){return null;}if(index==2){return "text";}return finished;
+    }
+}
+class LengthValues() satisfies {String?*}{
+    shared actual Iterator<String?> iterator(){print("length iterator");return LengthCursor();}
+}
+class LengthOverride() satisfies {String?*}{
+    shared actual Iterator<String?> iterator(){print("bad length override iterator");return LengthCursor();}
+    shared actual Boolean longerThan(Integer length){print("actual longer");return false;}
+    shared actual Boolean shorterThan(Integer length){print("actual shorter");return true;}
+}
+{String?*} lengthMarked(){print("length receiver");return LengthOverride();}
+void streamLengthBounds(){
+    value stream=LengthValues();print("length fast paths");
+    print(stream.longerThan(-1));print(stream.shorterThan(0));
+    print("length greater than zero");print(stream.longerThan(0));
+    print("length equal");print(stream.longerThan(2));print(stream.shorterThan(2));
+    print("length less than");print(stream.shorterThan(3));
+    print(Numbers(0).longerThan(0));print(Numbers(0).shorterThan(1));
+    print(LengthOverride().longerThan(-1));print(LengthOverride().shorterThan(0));
+    {String?*} actual=LengthOverride();print(actual.longerThan(-1));print(actual.shorterThan(0));
+    value longer=lengthMarked().longerThan;print("longer retained");print(longer(-1));
+    value shorter=lengthMarked().shorterThan;print("shorter retained");print(shorter(0));
+    value retainedLonger=stream.longerThan;value retainedShorter=stream.shorterThan;
+    print(retainedLonger(-1));print(retainedShorter(0));
+}
+
+Boolean mappedNullText(String? text)=>if(exists text) then false else true;
+Boolean mappedNullItem(Item? item)=>if(exists item) then false else true;
+void nullableMapperResults(){
+    value source=Numbers(2);
+    print(let ({String*} exact=source.map<String>((Integer n)=>n.string)) exact.size);
+    value stringProjection=source.map<String?>;
+    value itemProjection=source.map<Item?>;
+    print(source.map<String?>((Integer n)=>null).count(mappedNullText));
+    print(source.map<String?>((Integer n){return null;}).count(mappedNullText));
+    print(stringProjection((Integer n)=>null).count(mappedNullText));
+    print(stringProjection((Integer n){return null;}).count(mappedNullText));
+    print(source.map<Item?>((Integer n)=>null).count(mappedNullItem));
+    print(source.map<Item?>((Integer n){return null;}).count(mappedNullItem));
+    print(itemProjection((Integer n)=>null).count(mappedNullItem));
+    print(itemProjection((Integer n){return null;}).count(mappedNullItem));
+    for(text in stringProjection((Integer n)=>n.string)){if(exists text){print(text);}}
+    for(item in itemProjection((Integer n){return Item(n);})){if(exists item){print(item.id);}}
 }

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-18. **M1–M34 are completed and closed after independent review.
+Updated 2026-11-18. **M1–M35 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -67,22 +67,31 @@ evidence are preserved. Historical pending statements do not override this table
 | M32: original stream algorithms on source iterators | Closed after independent review round 2 — [032](specs/032-source-streams.md); 377 fresh tests in 543.3663655 s | [Review and closure](docs/history/milestone-32-source-streams.md#2026-11-17-milestone-closure) · [Review handoff](specs/032-source-streams-review-handoff.md) |
 | M33: original stream fold and exact generic members | Closed after independent review round 1 — 381 fresh tests in 542.0012243 s — [033](specs/033-stream-fold.md) | [Review and closure](docs/history/milestone-33-stream-fold.md#2026-11-17-milestone-closure) · [Review handoff](specs/033-stream-fold-review-handoff.md) |
 | M34: original filter and lazy comprehensions | Closed after independent round 3 — 384 fresh tests in 477.57949 s — [034](specs/034-lazy-filter.md) | [Review/closure](docs/history/milestone-34-lazy-filter.md#2026-11-18-milestone-closure) · [Review handoff](specs/034-lazy-filter-review-handoff.md) |
+| M35: original lazy map and length bounds | Closed after independent round 2 — 384 fresh tests in 576.2206576 s — [035](specs/035-stream-map.md) | [Review and closure](docs/history/milestone-35-stream-map.md#2026-11-18-milestone-closure) · [Review handoff](specs/035-stream-map-review-handoff.md) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-M34 is closed within [spec 034](specs/034-lazy-filter.md), following independent
-round-3 APPROVED and the user's 2026-11-18 “Close and commit M34.” authorization.
-Closure verified all 835 reviewed paths, reconciled the four review-status
-Markdown amendments and matched all 482 frozen inputs, including added/deleted
-checks. Matching 384-test clean evidence in 477.57949 seconds is reused; no
-implementation change or suite rerun was needed. See [closure](docs/history/milestone-34-lazy-filter.md#2026-11-18-milestone-closure).
-No successor milestone is approved; next choose a bounded continuation against
-the revival roadmap and current implemented capabilities.
+M35 is closed within [spec 035](specs/035-stream-map.md) after independent
+round-2 approval and user authorization. Further milestone work requires its
+own approved scope. [Closure](docs/history/milestone-35-stream-map.md#2026-11-18-milestone-closure)
 
-## Latest completed milestone: M34
+## Latest completed milestone: M35
+
+The original lazy `Iterable.map` returns an exact stream carrying its generic
+member's result type. Source-defined projections use the same private producer
+and virtual dispatch. Direct and retained inline callbacks can return null for
+nullable results. Typed `let` bindings preserve exact stream applications. The
+original `longerThan` and `shorterThan` short-circuit on the existing stream domain.
+
+The reviewed clean offline suite passed 384 tests in 576.2206576 seconds.
+Class-directory and executable JAR runs each matched 272 lines using `java.base`.
+Source credit is 49/27/five, with eleven selected Iterable defaults. All 482
+frozen inputs matched at closure. [Independent review](docs/history/milestone-35-stream-map.md#2026-11-18-independent-review-round-2-approved)
+
+## Previous completed milestone: M34
 
 The unchanged original Iterable.filter executes through one-generator lazy
 comprehensions with an optional Boolean guard, exact independent source/result
@@ -604,7 +613,8 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| M34 lazy filter/comprehension capability | Closed 034 after independent round-3 approval and user-authorized closure. Map/reduce, broader domains and full runtime remain separate |
+| Beyond M35 exact generic projections and length bounds | [Closed 035](specs/035-stream-map.md) admits one unary projection shape on the existing exact stream domain and adds two original length methods. Nonempty streams, other protocol results and reducer unions remain open. |
+| Beyond M34 lazy filter/comprehension capability | [Closed 034](specs/034-lazy-filter.md) admits one generator and an optional Boolean guard. Multiple generators, broader domains and full runtime remain open. |
 | M33 original fold and bounded generic members | [Closed 033](specs/033-stream-fold.md), independent round-1 approval and user-authorized closure: independent closed result types over the M32 domain, opaque generic member accumulation, exact alpha-matched actuals and retained closed methods using private erased adapters. No broader generic methods, reducers or source/API changes implied |
 | Beyond M32 source streams and selected Iterable defaults | [Closed M32](specs/032-source-streams.md) establishes exact source producers, null distinct from Finished, private matched carriers and selective executable slots. Full Iterable/Category, nonempty/widened streams, collections/ranges and reducers remain later work |
 | Remaining numerical protocols, native Byte and writable targets | [Approved M31](specs/031-numerical-protocols.md) is closed after implementation, validation and independent round-1 approval. It carries forward all three approved [M30 JVM choices](specs/030-practical-numbers.md). General Object.string rendering, first-class ranges, collections/reducers and numeric parse/format have separate dependencies |

@@ -154,3 +154,119 @@ inner yield
 inner yield
 5
 true
+factory
+mapper factory
+mapped
+iterator
+mapped iterator acquired
+next
+mapper
+1
+next
+mapper
+2
+next
+mapper
+3
+next
+true
+next
+true
+iterator
+next
+mapper
+next
+mapper
+next
+mapper
+next
+again123
+0
+1
+2
+3
+true
+2
+4
+2
+mapped null text
+tail!
+mapped null reference
+true
+true
+true
+255
+9007199254740993
+-0.0
+true
+NaN
+false
+2
+2
+3
+default project 1
+map receiver
+actual map
+1
+actual map
+1
+map receiver
+map retained
+actual map
+1
+length fast paths
+true
+false
+length greater than zero
+length iterator
+1
+true
+length equal
+length iterator
+1
+2
+3
+false
+length iterator
+1
+2
+false
+length less than
+length iterator
+1
+2
+3
+true
+false
+true
+actual longer
+false
+actual shorter
+true
+actual longer
+false
+actual shorter
+true
+length receiver
+longer retained
+actual longer
+false
+length receiver
+shorter retained
+actual shorter
+true
+true
+false
+2
+2
+2
+2
+2
+2
+2
+2
+2
+1
+2
+1
+2

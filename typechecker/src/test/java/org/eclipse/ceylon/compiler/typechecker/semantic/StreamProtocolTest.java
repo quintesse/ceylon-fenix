@@ -21,7 +21,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(10,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(13,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var fold=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("fold",null,false);
             assertTrue(iterable.owns(fold));assertEquals(1,fold.getTypeParameters().size());
             assertSame(fold.getTypeParameters().getFirst(),fold.getType().getDeclaration());
@@ -47,6 +47,25 @@ class StreamProtocolTest {
             assertSame(selecting,((Tree.BaseMemberExpression)call.getPrimary()).getDeclaration());
             assertSame(binding,((Tree.BaseMemberExpression)((Tree.ListedArgument)call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression().getTerm()).getDeclaration());
             assertSame(binding,((Tree.BaseMemberExpression)((Tree.ExpressionComprehensionClause)guard.getComprehensionClause()).getExpression().getTerm()).getDeclaration());
+            var map=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("map",null,false);
+            assertTrue(iterable.owns(map));assertTrue(map.isDefault());assertEquals(1,map.getTypeParameters().size());
+            assertSame(iterable.declaration(),map.getType().getDeclaration());
+            assertSame(map.getTypeParameters().getFirst(),map.getType().getTypeArgumentList().getFirst().getDeclaration());
+            assertSame(iterable.declaration().getTypeParameters().getLast(),map.getType().getTypeArgumentList().getLast().getDeclaration());
+            var mapper=(org.eclipse.ceylon.model.typechecker.model.Function)map.getFirstParameterList().getParameters().getFirst().getModel();
+            assertSame(map.getTypeParameters().getFirst(),mapper.getType().getDeclaration());
+            assertSame(iterable.declaration().getTypeParameters().getFirst(),mapper.getFirstParameterList().getParameters().getFirst().getType().getDeclaration());
+            var mapSyntax=(Tree.MethodDeclaration)iterable.owners().stream().filter(o->o.getDeclarationModel()==map).findFirst().orElseThrow();
+            assertEquals(379,mapSyntax.getToken().getLine());
+            var mapBody=(Tree.SequenceEnumeration)mapSyntax.getSpecifierExpression().getExpression().getTerm();
+            assertEquals(409,mapBody.getToken().getLine());assertTrue(mapBody.getTypeModel().isExactly(map.getType()));
+            for(var method:List.of("longerThan","shorterThan")) {
+                var length=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember(method,null,false);
+                assertTrue(iterable.owns(length));assertTrue(length.isDefault());assertTrue(length.getType().isExactly(unit.getBooleanType()));
+                assertTrue(length.getFirstParameterList().getParameters().getFirst().getType().isExactly(unit.getIntegerType()));
+                var body=iterable.owners().stream().filter(o->o.getDeclarationModel()==length).findFirst().orElseThrow();
+                assertInstanceOf(Tree.MethodDefinition.class,body);
+            }
             assertNotNull(iterable.declaration().getDirectMember("contains",null,false));
             assertFalse(iterable.owns(iterable.declaration().getDirectMember("contains",null,false)));
             for(var owner:iterable.owners()) assertNotNull(owner.getAnnotationList().getAnonymousAnnotation());

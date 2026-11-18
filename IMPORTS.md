@@ -583,3 +583,18 @@ Ceylon resource, native implementation, library API, dependency or module change
 The preservation boundary remains 200 original streams and 115 native descriptors
 (110 unchanged bodies and five previously documented adaptations). This remains
 partial Iterable execution with a private matched representation.
+
+## M35 original lazy map and length bounds
+
+The pinned `Iterable.ceylon` supplies three more unchanged bodies. `map` uses
+the original one-generator comprehension at line 409 with its method Result
+and owner Absent. `longerThan` at lines 203–214 and `shorterThan` at lines
+220–231 use ordinary checked traversal, comparisons, increments and early
+returns. Selection uses each checked declaration's identity. The generic
+projection uses the existing private deferred producer and callable adapters.
+
+These bodies bring executable source credit to **49 bodies / 27 complete
+unchanged files / five intact selected-body files**, with eleven selected
+Iterable defaults. The library and native inventories remain 200 original
+Ceylon streams and 115 native descriptors, including 110 unchanged native
+bodies and five earlier adaptations. [M35 evidence](docs/history/milestone-35-stream-map.md)

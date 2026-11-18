@@ -22,18 +22,26 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(8,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(11,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
-        for(int line:List.of(445,477))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
-        var filter=ir[0].producers().stream().filter(p->p.location().source().endsWith("/Iterable.ceylon")).toList();
-        assertEquals(1,filter.size());assertEquals(477,filter.getFirst().location().line());
-        assertTrue(filter.getFirst().ownerCapture());assertNotNull(filter.getFirst().guard());
-        assertEquals(477,filter.getFirst().guard().location().line());assertEquals(477,filter.getFirst().yielded().location().line());
-        assertEquals(ScalarIr.Kind.ERASED,filter.getFirst().element().type());
+        for(int line:List.of(199,208,209,216,225,226,379,409,445,477))
+            assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
+        var pinnedProducers=ir[0].producers().stream().filter(p->p.location().source().endsWith("/Iterable.ceylon")).toList();
+        assertEquals(List.of(409,477),pinnedProducers.stream().map(p->p.location().line()).sorted().toList());
+        var filter=pinnedProducers.stream().filter(p->p.location().line()==477).findFirst().orElseThrow();
+        assertTrue(filter.ownerCapture());assertNotNull(filter.guard());
+        assertEquals(477,filter.guard().location().line());assertEquals(477,filter.yielded().location().line());
+        assertEquals(ScalarIr.Kind.ERASED,filter.element().type());
+        var projection=pinnedProducers.stream().filter(p->p.location().line()==409).findFirst().orElseThrow();
+        assertTrue(projection.ownerCapture());assertNull(projection.guard());
+        assertEquals(409,projection.yielded().location().line());
+        assertEquals(ScalarIr.Kind.ERASED,projection.sourceApplication().arguments().getFirst().carrier());
+        assertInstanceOf(ScalarIr.Variable.class,projection.resultApplication().arguments().getFirst().carrier());
+        assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.location().line()==379).count());
         assertTrue(ir[0].producers().stream().anyMatch(p->p.guard()==null));
         assertTrue(ir[0].producers().stream().anyMatch(p->!p.sourceApplication().arguments().equals(p.resultApplication().arguments())));
         assertTrue(ir[0].producers().stream().allMatch(p->p.initialization() instanceof ScalarIr.MemberCall || p.initialization() instanceof ScalarIr.RegionExpr));
@@ -51,6 +59,30 @@ class StreamCompilerTest {
         var isolatedMap=Files.readString(isolatedClasses.getParent().resolve("source-map.tsv"));
         assertFalse(isolatedMap.contains("/Iterable.ceylon\t"),isolatedMap);
         assertTrue(isolatedMap.contains("user:"+VerifiedStreamUnit.RESOURCES.getFirst().source()),isolatedMap);
+
+        var control=CeylonJvmCompiler.compile(List.of(new SourceUnit("control.ceylon","","""
+            class Cursor() satisfies Iterator<Integer>{shared actual Integer|Finished next()=>finished;}
+            class Values() satisfies {Integer*}{shared actual Iterator<Integer> iterator()=>Cursor();}
+            class Lookalike({Integer*} source){
+                shared {String*} map(String(Integer) projection)=>{for(n in source) projection(n)};
+                shared Boolean longerThan(Integer n)=>false;
+                shared Boolean shorterThan(Integer n)=>true;
+            }
+            shared void run(){
+                value v=Values().filter((Integer n)=>n>0);
+                print(v.fold(0,(Integer a,Integer n)=>a+n));
+                value other=Lookalike(v);print(other.map((Integer n)=>n.string).size);
+                print(other.longerThan(0));print(other.shorterThan(0));
+            }
+            """)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("existing-streams")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        var controlClasses=objects.helper.classes(control);
+        var controlRun=objects.helper.tool("java","--limit-modules","java.base","-cp",controlClasses.toString(),control.mainClass());
+        assertEquals(0,controlRun.exit(),controlRun.output());assertEquals("0\n0\nfalse\ntrue\n",controlRun.output());
+        var defaults=ir[0].objects().stream().flatMap(o->o.members().stream())
+            .filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).toList();
+        assertEquals(8,defaults.size());
+        assertTrue(defaults.stream().noneMatch(f->List.of(199,216,379).contains(f.location().line())));
+        assertEquals(List.of(477),ir[0].producers().stream().filter(p->p.location().source().endsWith("/Iterable.ceylon")).map(p->p.location().line()).toList());
     }
 
     @Test void comprehensionAdmissionRejectsUnusedUnsupportedFormsBeforeEmission() throws Exception {
@@ -68,7 +100,7 @@ class StreamCompilerTest {
             "void unused({Integer*} xs){value c={for(x in xs) {for(y in xs) y}};}",
             "void unused({Integer*} xs){value c={for(x in xs) xs};}",
             "void unused({Integer*} xs){value c={for(x in xs) if(x>0) then x else null};}",
-            "void unused({Integer*} xs){value c=xs.map((Integer x)=>x);}",
+            "void unused({Integer*} xs){{String?*} widened=xs.map((Integer x)=>x.string);}",
             "void unused({String*} xs){value c={for(x in xs) x};{String?*} wider=c;}",
             "void unused({String*} xs){value c={for(x in xs) x};value f=()=>c;{String?*} wider=f();}"
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
@@ -379,6 +411,8 @@ shared void run(){
             Boolean guard(Boolean b){StreamFailure.hit("guard");return b;}
             Boolean yielded(Boolean b){StreamFailure.hit("yield");return b;}
             Boolean predicate(Boolean b){StreamFailure.hit("predicate");return b;}
+            Boolean(Boolean) mapper(){StreamFailure.hit("mapper factory");return (Boolean b){StreamFailure.hit("mapper");return b;};}
+            Integer bound(){StreamFailure.hit("bound");return 1;}
             class Infinite() satisfies Iterator<Boolean> & {Boolean*} {
                 variable Integer i=0;
                 shared actual Iterator<Boolean> iterator()=>this;
@@ -394,6 +428,11 @@ shared void run(){
                 if(mode==6){value c=source().filter(predicate);print("filtered");value cursor=c.iterator();print("initialized");cursor.next();print("bad");}
                 if(mode==7){print(Infinite().filter((Boolean b)=>b).any((Boolean b)=>b));print(Infinite().filter((Boolean b)=>!b).every((Boolean b)=>b));}
                 if(mode==8){for(b in {for(b in Infinite()) if(b) b}){print(b);break;}}
+                if(mode==9){value c=source().map<Boolean>(mapper());print("mapped");value cursor=c.iterator();print("initialized");cursor.next();print("bad");}
+                if(mode==10){print(source().longerThan(bound()));print("bad");}
+                if(mode==11){print(source().shorterThan(bound()));print("bad");}
+                if(mode==12){print(Infinite().longerThan(1));print(Infinite().shorterThan(2));print(Infinite().map((Boolean b)=>!b).any((Boolean b)=>b));}
+                if(mode==13){print(source().longerThan(-1));print(source().shorterThan(0));}
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
             """,dependency);
@@ -428,9 +467,30 @@ shared void run(){
             var run=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
             assertEquals(0,run.exit(),run.output());assertEquals(mode==3?"false\n":mode==8?"true\n":"true\nfalse\n",run.output());
         }
+        var mapEffects=List.of("source","mapper factory","mapped","iterator","initialized","next","mapper");
+        assertStageFailures(result,cp,9,mapEffects,List.of("source","mapper factory","iterator","next","mapper"));
+        var boundEffects=List.of("source","bound","iterator","next");
+        assertStageFailures(result,cp,10,boundEffects,boundEffects);
+        assertStageFailures(result,cp,11,boundEffects,boundEffects);
+        var prefix=objects.helper.tool("java","-Dmode=12","-cp",cp,result.mainClass());
+        assertEquals(0,prefix.exit(),prefix.output());assertEquals("true\nfalse\ntrue\n",prefix.output());
+        var fast=objects.helper.tool("java","-Dmode=13","-Dfail=iterator","-cp",cp,result.mainClass());
+        assertEquals(0,fast.exit(),fast.output());assertEquals("source\ntrue\nsource\nfalse\n",fast.output());
         var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
+    }
+    private void assertStageFailures(JvmCompileResult result,String cp,int mode,List<String> effects,List<String> failures) throws Exception {
+        for(var stage:failures) {
+            var run=objects.helper.tool("java","-Dmode="+mode,"-Dfail="+stage,"-cp",cp,result.mainClass());
+            assertNotEquals(0,run.exit(),run.output());
+            var lines=run.output().lines().toList();
+            int count=effects.indexOf(stage)+1;
+            assertEquals(effects.subList(0,count),lines.subList(0,count),run.output());
+            assertTrue(lines.get(count).contains("java.lang.IllegalStateException: "+stage),run.output());
+            assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());
+            assertFalse(lines.contains("bad"),run.output());
+        }
     }
     @Test void malformedProtocolRefinementsAndArgumentsRemainFrontendErrors() throws Exception {
         RejectionBatch.reject(temp.resolve("frontend"),List.of(
@@ -441,7 +501,8 @@ shared void run(){
             "class C() satisfies Iterator<Boolean>{shared actual String next()=>\"bad\";}",
             "class C() satisfies {Boolean*}{shared actual Integer iterator()=>1;}",
             "class C() satisfies Iterator<Boolean>{shared actual Boolean|Finished next()=>1;}",
-            "void unused({Integer*} stream){stream.any((String text)=>true);}"
+            "void unused({Integer*} stream){stream.any((String text)=>true);}",
+            "void unused({Integer*} stream){stream.map<String>((String text)=>text);}"
         ),d->d.origin()==Diagnostic.Origin.SEMANTIC);
     }
     @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
@@ -457,7 +518,20 @@ shared void run(){
             "interface C{shared default T member<T>(T x) given T satisfies Object =>x;}",
             "interface C{shared default T member<T>(T x)=>this.member<T>(x);}",
             "interface C{shared default T member<T>(T x){value f=this.member<T>;return x;}}",
-            "void unused({Integer*} x){x.longerThan(1);}",
+            "void unused({Integer*} x){value open=x.map;}",
+            "void unused({Integer*} x){x.map<Integer?>((Integer n)=>n);}",
+            "void unused({Integer*} x){x.map<Anything>((Integer n)=>n);}",
+            "void unused({Integer*} x){value callback=(Integer n)=>n.string;x.map<String?>(callback);}",
+            "void unused({Integer*} x){value callback=(Integer n)=>n.string;value project=x.map<String?>;project(callback);}",
+            "void unused({String*} x){x.map<String?>((String? text)=>null);}",
+            "void unused({String*} x){value project=x.map<String?>;project((String? text)=>null);}",
+            "void unused(){value standalone=(Integer n)=>null;}",
+            "Integer unused({Integer*} x)=>let ({String?*} widened=x.map<String>((Integer n)=>n.string)) widened.size;",
+            "void accept({String?*}(String(Integer)) project){}void unused({Integer*} x){accept(x.map<String>);}",
+            "interface C{shared formal {T*} project<T>(T(Integer,Integer) convert);}",
+            "interface C{shared formal {T*} project<T>(T convert);}",
+            "interface C{shared formal Iterator<T> project<T>(T(Integer) convert);}",
+            "interface C{shared formal {T*} project<T>(T(T) convert);}",
             "void unused({Integer*} x){x.reduce((Integer a,Integer b)=>a+b);}",
             "void unused(Iterator<Finished> input){}",
             "void unused(Iterator<Integer?> input){}",

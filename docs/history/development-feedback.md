@@ -2955,3 +2955,74 @@ added/deleted paths. No code/build/tests/fixtures/license changes. Reused matchi
 27 executed tasks, exit 0, zero failures/errors/skips; all 382 earlier IDs retained.
 No redundant suite rerun. Final reviewed source/native/body and product evidence
 remain unchanged. See [closure](milestone-34-lazy-filter.md#2026-11-18-milestone-closure).
+
+
+## 2026-11-18 — M35 map and length bounds
+
+One timed completion ran from `ceylon-fenix` on Windows 11 10.0.26200,
+Temurin 25.0.4.1+1-LTS (`JAVA_HOME=C:\Users\tako\.jbang\currentjdk`) and
+Gradle 9.2.1. The worker settings and deadlines were unchanged.
+
+~~~powershell
+$mapSuiteTime = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$mapSuiteExit = $LASTEXITCODE
+$mapSuiteTime.Stop()
+$mapSuiteTime.Elapsed.TotalSeconds
+$mapSuiteExit
+~~~
+
+Wrapper-to-exit elapsed **577.339236 seconds**, exit 0, all 27 actionable
+tasks executed. Headroom to the 600-second limit was 22.660764 seconds.
+This invocation took 99.759746 seconds longer than the M34 completion.
+That comparison measures the two complete runs and includes host variation.
+
+XML reports showed **384 fresh passing tests**, 40 CLI, 233 JVM and 111
+checker, with zero failures/errors/skips. The full test ID sets are identical
+to the M34 completion. Existing families now exercise original map and length
+bodies, generic projection/dispatch, byte retention, package demand selection,
+exact callable results, no-publication failures, effects and exhaustion.
+The separately retained staged class/JAR replay each matched 259 lines and
+required only `java.base`.
+
+Evidence is in `build/m35-validation/`. `clean-completion.log`,
+`completion.json`, `counts.json`, `test-identifiers.json` and
+`test-identifier-delta.json` retain the command and results. Fresh reports were
+copied from `cli`, `jvm` and `typechecker` build/test-results/test directories
+under each module's `test-results/` subdirectory. All 482 frozen inputs matched
+before and after, SHA-256
+`7c12f350c5e88c67528024c56ba960f4d0606de26e6867a654ce95f12df1d610`.
+[Milestone validation](milestone-35-stream-map.md#2026-11-18-frozen-completion-and-review-candidate)
+
+
+## 2026-11-18 — M35 round 1 fixes and round 2 completion
+
+One fresh timed `.\gradlew.bat clean check :cli:prepareCompiler --offline
+--no-build-cache --console=plain` ran from `ceylon-fenix` on the same Windows
+11 and Temurin 25.0.4.1+1-LTS host with Gradle 9.2.1. The wrapper stopwatch
+recorded **576.2206576 seconds** through exit 0. All 27 actionable tasks
+executed, and the run remained 23.7793424 seconds below the limit.
+
+The CLI, JVM and checker reports show 40, 233 and 111 tests respectively,
+**384 fresh passes**, zero failures/errors/skips, and all round-1 test IDs
+retained. This run adds exact versus widened `let`, required inline
+String?/Item? projection callbacks in direct and retained calls, and exact
+stored-callback and input checks to existing test families. Both staged
+class-directory and executable-JAR runs matched 272 stdout lines under
+`java.base`, with empty stderr. `jdeps` reported `java.base`.
+
+The command, wrapper log, before/after input manifests, XML, counts and test
+ID delta are in `build/m35-validation-round2/`, with focused and staged
+replay evidence alongside them. The same 482 paths matched before and after
+the clean command, with input manifest SHA-256
+`5bd7d998fd765bfeea68645e6de0ce967a17afce227080db1d33efdfee5abb0b`.
+[Round 2 milestone validation](milestone-35-stream-map.md#2026-11-18-round-2-candidate-validation)
+
+## 2026-11-18 — M35 authorized closure
+
+After independent round-2 APPROVED and user authorization, closure verified
+the reviewed 839-path inventory, reconciled four review-status Markdown edits
+and matched all 482 frozen inputs. Reused the clean offline completion of
+384 fresh tests in 576.2206576 seconds, exit 0, with 27 tasks executed and zero
+failures, errors or skips. Both 272-line class and JAR results remain valid for
+these inputs. [Milestone closure](milestone-35-stream-map.md#2026-11-18-milestone-closure)
