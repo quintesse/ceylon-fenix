@@ -72,12 +72,15 @@ outputs, use the clean offline command in the development guide. Its `check` run
 the full suite. For other changes use:
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
 ~~~
 
-All participating test tasks must execute freshly, including real CLI and
-packaged-program runs. Time wrapper invocation through exit; completion requires
-less than 600 seconds on the normal JDK 25 development machine. Record command,
+Run one suite invocation at a time. The incremental command allows independent
+project test tasks to overlap within two global Gradle workers. Per-task test
+fork limits stay in effect and JUnit thread concurrency stays disabled. All
+participating test tasks must execute freshly, including real CLI and packaged
+program runs. Time the wrapper through exit. Completion requires less than
+600 seconds on the normal JDK 25 development machine. Record command,
 environment, elapsed time, exit, test totals and coverage changes in
 docs/history/development-feedback.md. If necessary coverage remains over budget,
 report its measured cost and leave the plan open. Historical M1–M19 acceptance,
@@ -85,6 +88,6 @@ the M11 coordinator and standalone infrastructure scripts are archival evidence,
 not additional required commands.
 
 A successful fresh clean check completes suite validation for those inputs. Test-only wiring
-changes use task discovery and affected tests. Run one suite at a time and
-diagnose host stalls before retrying. Independent review may reuse full evidence
+changes use task discovery and affected tests. Diagnose host stalls before
+retrying. Independent review may reuse full evidence
 for identical inputs and probe specific uncovered risks.

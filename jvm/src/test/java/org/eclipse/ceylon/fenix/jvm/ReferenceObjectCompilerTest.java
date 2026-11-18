@@ -393,7 +393,7 @@ class ReferenceObjectCompilerTest {
                 Map.entry("shared void run(){print(finished == finished);}", "operand"),
                 Map.entry("shared void run(){print(finished.hash);}", "Unsupported"),
                 Map.entry("void inspect(Identifiable x){print(x.string);} shared void run(){inspect(finished);}", "admitted source reference"),
-                Map.entry("Integer|String stop()=>1; shared void run(){}", "Unsupported JVM scalar type"),
+                Map.entry("Integer|String|Float stop()=>1; shared void run(){}", "Unsupported JVM scalar type"),
                 Map.entry("Iterator<Anything> keep(Iterator<Anything> x)=>x; shared void run(){}", "Unsupported JVM scalar type"),
                 Map.entry("shared void run(){if(is Finished end=finished){}}", "next-result"),
                 Map.entry("tagged(\"Streams\") class User(){} shared void run(){}", "Unsupported annotation"),

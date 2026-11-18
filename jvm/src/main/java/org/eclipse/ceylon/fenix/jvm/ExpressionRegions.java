@@ -47,6 +47,7 @@ final class ExpressionRegions {
         var type = e.type();
         var location = e.location();
         return switch (e) {
+            case CaseTest x -> sequence(List.of(x.operand()), v -> new CaseTest(v.getFirst(),x.tested(),x.negative(),location));
             case FinishedTest x -> sequence(List.of(x.operand()), v -> new FinishedTest(v.getFirst(),x.singleton(),x.negative(),location));
             case PackExpr x -> sequence(x.elements(), v -> new PackExpr(x.type(), v, location));
             case FloatLiteral x -> new Region(List.of(), x);

@@ -598,3 +598,19 @@ unchanged files / five intact selected-body files**, with eleven selected
 Iterable defaults. The library and native inventories remain 200 original
 Ceylon streams and 115 native descriptors, including 110 unchanged native
 bodies and five earlier adaptations. [M35 evidence](docs/history/milestone-35-stream-map.md)
+
+
+## M38 original stream reduction
+
+The pinned `Iterable.ceylon` contributes one unchanged body, `reduce`, at
+lines 561–580. The checker verifies its iterator acquisition, both Finished
+guards, accumulation callback and Absent assertion. The backend lowers those
+checked statements through its ordinary capture, loop and virtual-call machinery.
+The combined accumulator stays opaque at the open implementation boundary and
+exact at each closed callable boundary.
+
+The M38 implementation reaches **56 original bodies / 27 complete unchanged
+files / five intact selected-body files**, including 18 selected Iterable
+defaults. The original-source and native inventories remain 200 Ceylon streams
+and 115 native descriptors, with 110 unchanged bodies and five previously
+recorded adaptations. [M38 evidence](docs/history/milestone-38-heterogeneous-reduce.md)

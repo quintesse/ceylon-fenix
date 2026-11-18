@@ -10,7 +10,7 @@ The maintained compiler suite runs with one offline command (after dependencies
 are provisioned):
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
 ~~~
 
 This freshly executes behavior, real CLI and packaging tests. A required clean

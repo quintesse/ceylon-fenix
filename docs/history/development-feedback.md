@@ -3123,3 +3123,119 @@ three approval-status edits and reused the matching 384 fresh passes in
 584.5860923 seconds. The public and shared class-directory and executable JAR
 results remain valid for the committed inputs.
 [Milestone closure](milestone-37-stream-coalesced.md#2026-11-18-milestone-closure)
+
+
+## 2026-11-18 M38 heterogeneous unions and original reduction
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+The corrected candidate's wrapper exited 0 in **600.281172 seconds**.
+All 384 tests ran freshly: 40 CLI, 233 JVM and 111 checker, with zero
+failures, errors or skips. Test IDs match M37. The existing stream tests
+now cover checked union admission and narrowing, exact retained and
+virtual reduction, real null payloads, abrupt callback completion, and
+class-directory and JAR launches. This run exceeds the strict 600-second
+budget by 0.281172 seconds. Timing remains open.
+
+The first attempt exited 1 in 530.3141319 seconds on one stale rejection
+batch. Its two declarations now check unsupported three-case unions while
+preserving the previous per-source diagnostic and no-publication assertions.
+The focused test passed before the corrected freeze.
+
+The corrected manifest contains 482 inputs and matches before and after,
+SHA-256 `1aa5e1d574fb75a2538fc563fb6c623ff08b6829a228160363c43a9d6dbd45fe`.
+The wrapper log, fresh XML, class timing comparison, and isolated staged
+class-directory and JAR results are in `build/m38-validation/`.
+[M38 validation](milestone-38-heterogeneous-reduce.md#2026-11-18-frozen-validation-and-independent-review-handoff)
+
+
+## 2026-11-18 M38 round-2 Boolean and nullable callback fixes
+
+The existing stream cases cover the round-1 findings. The shared fixture adds
+positive and negated Boolean and null guards, the mixed Boolean-literal
+conditional and both nullable inline reducer forms. Rejection cases preserve
+exact callback input checking and the declared Boolean singleton restriction.
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+The wrapper exited 0 in **608.7832379 seconds**. All 384 tests ran freshly,
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or skips.
+The test inventory matches round 1. The run exceeded the strict under-600-second requirement by 8.7832379 seconds. Timing remains open.
+
+All 482 input hashes match before and after, SHA-256 of the manifest
+`ac32fc93173aa3e8c60ebcf207c8ff87ccf8a08978c8aa5a3e02c26e6630e816`. The XML, log and class-directory and JAR results are in
+`build/m38-validation-round2/`.
+[M38 round-2 evidence](milestone-38-heterogeneous-reduce.md#2026-11-18-round-2-validation-and-handoff)
+
+
+## 2026-11-18 M38 round-3 nested Boolean conditional fix
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+The wrapper exited 0 in **614.018896 seconds**. All 384 tests ran freshly,
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or skips.
+The integrated stream fixture now exercises a nested singleton Boolean
+branch in a heterogeneous conditional. Test IDs match round 2. The run exceeded the strict under-600-second requirement by 14.018896 seconds. Timing remains open.
+
+All 482 frozen hashes match before and after, manifest SHA-256
+`9a37c1c7300c8a546086d258e41c94b08d33adfefef14a6034ba556e892fc24e`. The wrapper log, module XML, timing comparison and isolated
+staged executable results are under `build/m38-validation-round3/`.
+[M38 round-3 evidence](milestone-38-heterogeneous-reduce.md#2026-11-18-round-3-validation-and-handoff)
+
+
+## 2026-11-18 M38 round-4 conditional composition
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+~~~
+
+The wrapper exited 0 in **608.2303175 seconds**. All 384 tests ran freshly,
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or skips.
+The existing stream tests cover already-lowered unions, a nullable Boolean
+intermediate, nested branches on both paths, and a composed third non-null
+case rejection. Test IDs match round 3. The run exceeded the strict under-600-second requirement by 8.2303175 seconds. Timing remains open.
+
+The 482 frozen hashes match before and after. Manifest SHA-256
+`6cb3c5918f24f51ff351eb882c1c50dc371b1a91c58a0e22ff77f0d9fd4aba51`. The wrapper log, module XML, timing comparison and isolated
+staged executable results are under `build/m38-validation-round4/`.
+[M38 round-4 evidence](milestone-38-heterogeneous-reduce.md#2026-11-18-round-4-validation-and-handoff)
+
+
+## 2026-11-19 M38 canonical parallel validation
+
+The maintained incremental command now allows independent project test
+tasks to overlap within two global Gradle workers. The existing per-task
+fork settings, JUnit threading policy, clean command and strict
+under-600-second limit stay in effect.
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **521.3959648 seconds**. All 384 tests ran freshly,
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or skips.
+The test inventory and coverage are identical to round 4, including the
+real CLI and packaged-program cases. The result meets the strict under-600-second requirement by 78.6040352 seconds.
+
+The 482 reviewed code, build and fixture inputs match before and after,
+manifest SHA-256 `6cb3c5918f24f51ff351eb882c1c50dc371b1a91c58a0e22ff77f0d9fd4aba51`. The staged distribution hashes also
+match round 4. The log, module XML copies, exact inventories and overlap
+analysis are under `build/m38-validation-parallel/`.
+[M38 timing evidence](milestone-38-heterogeneous-reduce.md#2026-11-19-m38-canonical-parallel-validation)

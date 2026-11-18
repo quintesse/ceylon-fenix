@@ -82,6 +82,7 @@ shared void run() {
     value strings=numbers.fold<String>;
     print(strings("x",(String a,Integer b)=>a+b.string));
     print(retained(0,(Integer a,Integer b)=>a+b));
+    heterogeneousReductions();
     lazyBasic();lazyTrace();lazyLifetimes();lazyCarriers();lazyDispatch();lazyReviewedAdmissions();
     mapTrace();mapComposition();mapDispatch();streamLengthBounds();nullableMapperResults();
     streamElementAccess();streamAccessEffects();streamSearch();
@@ -530,4 +531,120 @@ void coalescedPulls(){
     value view=LengthValues().coalesced;
     print("coalesced constructed");for(text in view){print(text);}for(text in view){print(text);}
     for(n in {for(n in OptionalNumbers()) if(exists n) n+5}){print(n);}
+}
+
+String joinReduction(String|Integer partial,Integer next) {
+    print("step");
+    if(is Integer partial){return partial.string+next.string;}
+    else{return partial+next.string;}
+}
+void showReduction(String|Integer|Null result) {
+    if(is Integer result){print(result);}
+    else if(is String result){print(result);}
+    else{print("empty");}
+}
+String joinNullSeed(String|Integer|Null partial,Integer? next) {
+    if(is Null partial){return "null seed";}
+    if(is String partial){return partial;}
+    return partial.string;
+}
+class ReduceActual() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator(){print("unexpected reduce iterator");return NumberCursor(0);}
+    shared actual R|Integer|Null reduce<R>(R accumulating(R|Integer partial,Integer next)) {
+        print("actual reduce");
+        return accumulating(4,5);
+    }
+}
+{Integer*} markReduceReceiver(){print("reduce receiver");return ReduceActual();}
+String(String|Integer,Integer) markReduceArgument(){print("reduce argument");return joinReduction;}
+Item keepReduceItem(Item|Null partial,Item? next) {
+    if(exists next){return next;}
+    if(exists partial){return partial;}
+    return Item(-1);
+}
+Other otherReduceItem(Other|Item|Null partial, Item? next)=>Other(19);
+void distinguishReduceItem(Other|Item|Null result,Item original) {
+    if(!is Item result) {
+        if(is Other result){print(result.id);}
+        else{print("no item");}
+    } else {print(result===original);}
+}
+Float accumulatorFloat(Float|Integer partial,Integer next){
+    if(is Integer partial){print("integer seed");return -0.0;}
+    print("float partial");
+    return partial;
+}
+Float|Integer markUnion(Float|Integer input){print("union operand");return input;}
+void signedUnion(Float|Integer input){
+    if(!is Float number=markUnion(input)){print(number);}
+    else if(is Float input){print(1.0/input);}
+}
+Integer|Float chooseUnion(Boolean takeFloat)=>if(takeFloat) then -0.0 else 3;
+Integer? dropReduceValue(Integer? partial,Integer next)=>null;
+Integer|String|Null unionLocal()=>let (Integer|String|Null part=null) part;
+Boolean|Integer chooseBooleanUnion(Boolean pick)=>if(pick) then false else 5;
+Boolean|Integer chooseNestedBooleanUnion(Boolean pick,Boolean nested)=>
+    if(pick) then (if(nested) then false else false) else 5;
+Boolean|Integer chooseComposedUnion(Boolean pick,Boolean inner)=>
+    if(pick) then (if(inner) then false else 5) else 6;
+Boolean|Integer|Null chooseNullableComposedUnion(Boolean pick,Boolean inner,Boolean nullable)=>
+    if(pick) then 7 else (if(inner) then (if(nullable) then true else null) else 8);
+Boolean|Integer chooseBothUnions(Boolean pick,Boolean inner)=>
+    if(pick) then (if(inner) then true else 9) else (if(inner) then false else 10);
+void booleanUnionComplement(Boolean|Integer|Null input) {
+    if(is Integer input) {print(input);}
+    else if(!is Null input) {print(input);}
+    else {print("boolean complement absent");}
+}
+void nonNullUnionComplement(Boolean|Integer|Null input) {
+    if(is Null input) {print("null case");}
+    else if(!is Boolean input) {print(input);}
+    else {print(input);}
+}
+void heterogeneousReductions() {
+    showReduction(Numbers(0).reduce<String>(joinReduction));
+    showReduction(Numbers(1).reduce<String>(joinReduction));
+    value bound=Numbers(3).reduce<String>;
+    showReduction(bound(joinReduction));
+    showNumber(Numbers(3).reduce((Integer a,Integer b)=>a+b));
+    showReduction(OptionalNumbers().reduce<String>(joinNullSeed));
+    value drops=Numbers(2).reduce<Integer?>;
+    showNumber(drops(dropReduceValue));
+    showNumber(Numbers(2).reduce<Integer?>((Integer? partial,Integer next)=>null));
+    showNumber(drops((Integer? partial,Integer next)=>null));
+    showReduction(markReduceReceiver().reduce<String>(markReduceArgument()));
+    value actual=ReduceActual();
+    showReduction(actual.reduce<String>(joinReduction));
+    value virtual=markReduceReceiver().reduce<String>;
+    print("retained reduce");
+    showReduction(virtual(markReduceArgument()));
+    value item=Item(17);
+    if(is Item same=Items(item).reduce<Item>(keepReduceItem)){print(same===item);}
+    distinguishReduceItem(Items(item).reduce<Other>(otherReduceItem),item);
+    distinguishReduceItem(Items(item).coalesced.reduce<Other>((Other|Item a,Item b)=>Other(27)),item);
+    value number=Numbers(3).reduce<Float>(accumulatorFloat);
+    if(is Float number){print(1.0/number);}
+    value send=signedUnion;send(chooseUnion(false));send(chooseUnion(true));
+    variable Integer|String|Null local="before update";
+    local=7;showReduction(local);
+    local=null;showReduction(local);
+    local="after update";showReduction(local);
+    showReduction(unionLocal());
+    Boolean|Integer flag=false;
+    if(is Boolean flag){print(flag);}
+    value choose=chooseBooleanUnion;
+    booleanUnionComplement(choose(true));booleanUnionComplement(choose(false));booleanUnionComplement(null);
+    nonNullUnionComplement(false);nonNullUnionComplement(9);nonNullUnionComplement(null);
+    booleanUnionComplement(chooseNestedBooleanUnion(true,false));
+    booleanUnionComplement(chooseNestedBooleanUnion(false,true));
+    value composed=chooseComposedUnion;
+    booleanUnionComplement(composed(true,true));
+    booleanUnionComplement(composed(true,false));
+    booleanUnionComplement(composed(false,true));
+    nonNullUnionComplement(chooseNullableComposedUnion(true,false,false));
+    nonNullUnionComplement(chooseNullableComposedUnion(false,true,true));
+    nonNullUnionComplement(chooseNullableComposedUnion(false,true,false));
+    nonNullUnionComplement(chooseNullableComposedUnion(false,false,true));
+    booleanUnionComplement(chooseBothUnions(true,true));
+    booleanUnionComplement(chooseBothUnions(false,true));
 }

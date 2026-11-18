@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M38: heterogeneous unions and original reduction](milestone-38-heterogeneous-reduce.md)
+is closed 2026-11-19 after independent round-4 and timing verification.
+It records 521.3959648-second validation and
+[closure](milestone-38-heterogeneous-reduce.md#2026-11-19-milestone-closure).
+
 [M37: original stream coalescing](milestone-37-stream-coalesced.md)
 is closed 2026-11-18 after independent round-2 approval and user authorization.
 It records 584.5860923-second validation and the [closure](milestone-37-stream-coalesced.md#2026-11-18-milestone-closure).

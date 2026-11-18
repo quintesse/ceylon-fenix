@@ -142,7 +142,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private String type(Kind k) {
-        if (k instanceof NextResult) return reference("java.lang.Object");
+        if (k instanceof NextResult || k instanceof UnionValue || k instanceof ReductionValue) return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
             if (numeric(p.present())) return boxName(p.present());
@@ -270,6 +270,13 @@ final class JavaEmitter {
     private String label(Loop loop) { return "$loop" + loop.id; }
     private String expression(Expr e) {
         return switch (e) {
+            case CaseTest x -> {
+                var operand=expression(x.operand());
+                if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
+                var carrier=numeric(x.tested())?boxName(x.tested())
+                    :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean"):type(x.tested());
+                yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
+            }
             case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+x.singleton().binding()+".$instance())";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";

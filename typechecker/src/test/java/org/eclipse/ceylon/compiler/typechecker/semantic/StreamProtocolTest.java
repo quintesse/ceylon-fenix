@@ -21,7 +21,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(19,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(20,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -54,6 +54,23 @@ class StreamProtocolTest {
             var callback=(org.eclipse.ceylon.model.typechecker.model.Function)fold.getFirstParameterList().getParameters().getLast().getModel();
             assertSame(fold.getTypeParameters().getFirst(),callback.getType().getDeclaration());
             assertSame(iterable.declaration().getTypeParameters().getFirst(),callback.getFirstParameterList().getParameters().getLast().getType().getDeclaration());
+            var reduce=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("reduce",null,false);
+            assertTrue(iterable.owns(reduce));assertTrue(reduce.isDefault());
+            var resultParameter=reduce.getTypeParameters().getFirst();
+            assertEquals(Set.of(resultParameter,element,absent),
+                new HashSet<>(reduce.getType().getCaseTypes().stream().map(t->t.getDeclaration()).toList()));
+            var reduction=(Tree.MethodDefinition)iterable.owners().stream().filter(o->o.getDeclarationModel()==reduce).findFirst().orElseThrow();
+            var accumulating=(org.eclipse.ceylon.model.typechecker.model.Function)reduce.getFirstParameterList().getParameters().getFirst().getModel();
+            assertSame(resultParameter,accumulating.getType().getDeclaration());
+            var reductionArgs=accumulating.getFirstParameterList().getParameters();
+            assertEquals(Set.of(resultParameter,element),
+                new HashSet<>(reductionArgs.getFirst().getType().getCaseTypes().stream().map(t->t.getDeclaration()).toList()));
+            assertSame(element,reductionArgs.getLast().getType().getDeclaration());
+            var reduceBranch=(Tree.IfStatement)reduction.getBlock().getStatements().getLast();
+            assertSame(iterable.reduceAssertion(),reduceBranch.getElseClause().getBlock().getStatements().getFirst());
+            assertTrue(iterable.metadata().contains(iterable.reduceAssertion()));
+            assertSame(absent,((Tree.IsCondition)iterable.reduceAssertion().getConditionList().getConditions().getFirst())
+                .getType().getTypeModel().getDeclaration());
             var filter=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("filter",null,false);
             assertTrue(iterable.owns(filter));assertTrue(filter.isDefault());assertTrue(filter.getTypeParameters().isEmpty());
             assertSame(iterable.declaration(),filter.getType().getDeclaration());

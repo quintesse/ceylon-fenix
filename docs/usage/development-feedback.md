@@ -5,7 +5,7 @@ provisioned dependencies, choose exactly one timed completion command. When
 clean regeneration is required, use the clean command below. Otherwise run:
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
 ~~~
 
 This is the single maintained suite for parser/checker behavior, JVM execution,
@@ -33,12 +33,15 @@ For focused feedback:
 .\gradlew.bat :cli:test --tests '*ParseCommandTest' --offline --console=plain
 ~~~
 
-Run one suite at a time and keep JUnit thread concurrency disabled. The JVM
-module uses two isolated Gradle worker JVMs; other modules keep one. This bounds
-worker heaps at two default 512 MiB heaps and shares no compiler models. Each compiler
-invocation owns fresh models and isolated outputs; immutable fixtures may be
-shared. Diagnose expensive cases/processes and host I/O before retrying a stall.
-Do not increase deadlines as a performance fix.
+Run one suite invocation at a time and keep JUnit thread concurrency disabled.
+The incremental completion command allows independent project test tasks to
+overlap within a global limit of two Gradle workers. The JVM test task can use
+up to two isolated worker JVMs, and the other test tasks each use one. These
+per-task fork limits stay in effect when the tasks overlap. Test workers share
+no compiler models. Each compiler invocation owns fresh models and isolated
+outputs. Immutable fixtures may be shared. Diagnose expensive cases, processes
+and host I/O before retrying a stall. Keep existing test deadlines while
+measuring performance.
 
 Time the entire wrapper invocation with a PowerShell stopwatch, including staging,
 child programs and reports. Record environment, command, seconds, exit, totals and

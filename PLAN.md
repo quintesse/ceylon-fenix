@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-18. **M1–M37 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M38 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -70,16 +70,32 @@ evidence are preserved. Historical pending statements do not override this table
 | M35: original lazy map and length bounds | Closed after independent round 2 — 384 fresh tests in 576.2206576 s — [035](specs/035-stream-map.md) | [Review and closure](docs/history/milestone-35-stream-map.md#2026-11-18-milestone-closure) · [Review handoff](specs/035-stream-map-review-handoff.md) |
 | M36: original stream element access and search | Closed after independent round 2 — 384 fresh tests in 466.5485706 s — [036](specs/036-stream-element-access.md) | [Review](docs/history/milestone-36-stream-element-access.md#2026-11-18-independent-review-round-2) · [Closure](docs/history/milestone-36-stream-element-access.md#2026-11-18-milestone-closure) |
 | M37: original stream coalescing and nullable primitive elements | Closed after independent round 2 — 384 fresh tests in 584.5860923 s — [037](specs/037-stream-coalesced.md) | [Review](docs/history/milestone-37-stream-coalesced.md#2026-11-18-independent-review-round-2) · [Closure](docs/history/milestone-37-stream-coalesced.md#2026-11-18-milestone-closure) |
+| M38: heterogeneous union transport and original reduction | Closed after independent round 4 and timing verification — 384 fresh tests in 521.3959648 s — [038](specs/038-heterogeneous-reduce.md) | [Approval](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-independent-verification-of-canonical-timing) · [Closure](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-milestone-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-Choose the next bounded milestone using the library reuse roadmap and the open
-decisions below. [Library reuse investigation](specs/language-library-reuse-report.md)
+Select the next bounded milestone before implementation.
+[Library reuse investigation](specs/language-library-reuse-report.md)
 
-## Latest completed milestone: M37
+## Latest completed milestone: M38
+
+The unchanged original `Iterable.reduce` executes on exact Null-absent
+streams through direct and retained calls and exact source overrides. The
+JVM backend transports closed unions of up to two admitted non-null cases
+with optional Null and supports checked exact-case guards. A reduction
+distinguishes null payloads from Finished and seeds with the first payload.
+
+The reviewed offline suite passed 384 fresh tests in 521.3959648 seconds.
+The public and shared fixtures matched their class-directory and executable
+JAR outputs under `java.base`. Source credit is 56 original bodies, including
+18 Iterable defaults, across 27 complete files and five intact selected-body
+files. [Independent approval](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-independent-verification-of-canonical-timing) ·
+[Milestone closure](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M37
 
 The unchanged `Iterable.coalesced` getter executes on exact source and projected
 streams. One positive `exists` comprehension guard narrows the yield binding.
@@ -645,8 +661,8 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| Beyond M37 stream coalescing | [Closed 037](specs/037-stream-coalesced.md) admits exact nullable primitive elements and one positive presence guard. Nonempty streams, larger condition lists, heterogeneous reductions, default replacement and nested generators have separate dependencies. |
-| Beyond M35 exact generic projections and length bounds | [Closed 035](specs/035-stream-map.md) admits one unary projection shape on the existing exact stream domain and adds two original length methods. Nonempty streams, other protocol results and reducer unions remain open. |
+| Beyond M38 bounded unions and reduction | [Closed 037](specs/037-stream-coalesced.md) admits exact nullable primitive elements and one positive presence guard. [Closed 038](specs/038-heterogeneous-reduce.md) covers closed two-case unions and reduce on exact streams. Nonempty streams, heterogeneous stream elements, larger condition lists, default replacement and nested generators have separate dependencies. |
+| Beyond M35 exact generic projections and length bounds | [Closed 035](specs/035-stream-map.md) admits one unary projection shape on the existing exact stream domain and adds two original length methods. Nonempty streams and other protocol results remain open. |
 | Beyond M34 lazy filter/comprehension capability | [Closed 034](specs/034-lazy-filter.md) admits one generator and an optional Boolean guard. Multiple generators, broader domains and full runtime remain open. |
 | M33 original fold and bounded generic members | [Closed 033](specs/033-stream-fold.md), independent round-1 approval and user-authorized closure: independent closed result types over the M32 domain, opaque generic member accumulation, exact alpha-matched actuals and retained closed methods using private erased adapters. No broader generic methods, reducers or source/API changes implied |
 | Beyond M32 source streams and selected Iterable defaults | [Closed M32](specs/032-source-streams.md) establishes exact source producers, null distinct from Finished, private matched carriers and selective executable slots. Full Iterable/Category, nonempty/widened streams, collections/ranges and reducers remain later work |

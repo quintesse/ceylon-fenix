@@ -42,6 +42,62 @@ true
 empty null
 x123
 6
+empty
+1
+step
+step
+123
+6
+null seed
+absent
+absent
+absent
+reduce receiver
+reduce argument
+actual reduce
+step
+45
+actual reduce
+step
+45
+reduce receiver
+retained reduce
+reduce argument
+actual reduce
+step
+45
+true
+19
+true
+integer seed
+float partial
+-Infinity
+union operand
+3
+union operand
+-Infinity
+7
+empty
+after update
+empty
+false
+false
+5
+boolean complement absent
+false
+9
+null case
+false
+5
+false
+5
+6
+7
+true
+null case
+8
+true
+false
 created
 9
 3

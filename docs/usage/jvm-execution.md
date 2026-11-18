@@ -452,9 +452,10 @@ accept N=Integer or Float. Direct inferred/explicit plus/times, closed retained
 references, required callbacks and same-shaped bounded functions use one original
 body shared with source witnesses. Private per-application boxes implement the
 selected virtual slots, including native subtraction. General generic scalar
-transport (`Box<Integer>`, `identity<Float>`), heterogeneous numeric unions and
-static reducers/parse/format remain unsupported. Exact `Integer?` and `Float?`
-values support M36's optional scalar transport and positive `exists` narrowing.
+transport (`Box<Integer>`, `identity<Float>`) and static reducers/parse/format
+remain unsupported. A bounded union can carry distinct admitted numeric types.
+Exact `Integer?` and `Float?` values support optional scalar transport and
+positive `exists` narrowing. [Bounded heterogeneous unions](#reducing-exact-streams) ·
 [Optional scalar transport](#element-access-and-search)
 
 The [24-line application](../../specs/030-practical-numbers.md#acceptance-program)
@@ -520,9 +521,9 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The seventeen selected original Iterable defaults are `empty`, `size`, `each`,
+The eighteen selected original Iterable defaults are `empty`, `size`, `each`,
 `count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
-`first`, `last`, `getFromFirst`, `find`, `findLast` and `coalesced`.
+`first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced` and `reduce`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -700,3 +701,24 @@ values to its predicate. Ordinary callbacks such as `filter` and `fold` receive
 the original nullable element. A mapper can produce null and a fold can accept
 or return it with an exact nullable accumulator. The class-directory and JAR
 example is in [spec 037](../../specs/037-stream-coalesced.md).
+
+
+### Reducing exact streams
+
+`stream.reduce<Result>(step)` invokes the unchanged original declaration on an
+exact Null-absent stream. The first payload seeds the accumulator, including a
+null payload. An empty stream returns null. A singleton returns its payload
+without calling `step`. Each remaining element invokes
+`Result step(Result|Element partial, Element next)` in order. A retained method
+value such as `value reduce = stream.reduce<String>;` applies the same exact
+signature and dispatches to an exact source refinement when present. With an
+explicit nullable Result, either call form can take an inline callback that
+always returns null and declares the exact input types.
+
+Functions, callbacks and locals can carry a checked union of up to two
+distinct admitted scalar or concrete source-reference cases, with optional
+null. A single `is` or `!is` guard can test an exact case, evaluate the input
+once and bind the narrowed value. The complement remains available in the other
+branch. Each stream's Element and each reduce Result must be an admitted
+individual type, including its supported nullable form. The combined
+accumulator and final result can be heterogeneous. [Spec 038](../../specs/038-heterogeneous-reduce.md)
