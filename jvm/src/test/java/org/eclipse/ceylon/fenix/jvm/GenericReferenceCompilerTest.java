@@ -1171,7 +1171,8 @@ class GenericReferenceCompilerTest {
         var sources=new ArrayList<SourceUnit>();int index=0;
         for(var source:List.of(
             "Summable<out Integer> bad(Integer x)=>x;",
-            "Float? bad()=>null;", "Byte? bad()=>null;", "Boolean bad(Object x)=>1.equals(x);", "Boolean bad(Object x)=>1.byte.equals(x);",
+            "Float|Integer|Null bad()=>null;", "Byte|String|Null bad()=>null;",
+            "Boolean bad(Object x)=>1.equals(x);", "Boolean bad(Object x)=>1.byte.equals(x);",
             "Integer bad()=>1.character.integer;", "Integral<out Integer> bad(Integer x)=>x;",
             "Integer bad()=>1.hash; Float bad2()=>identity<Float>(1.0);",
             "class Box<T>(shared T item){} Box<Integer> bad()=>Box<Integer>(1);")) {

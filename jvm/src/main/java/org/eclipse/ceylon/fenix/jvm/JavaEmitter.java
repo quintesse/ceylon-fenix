@@ -137,6 +137,10 @@ final class JavaEmitter {
     private String type(Kind k) {
         if (k instanceof NextResult) return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
+        if (k instanceof OptionalValue p) {
+            if (numeric(p.present())) return boxName(p.present());
+            return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
+        }
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
@@ -245,7 +249,8 @@ final class JavaEmitter {
     private void capturedView(Capture capture, Kind kind, Location location) {
         if(capture.test()!=null) {
             Expr value=new LocalRead(capture.value().type(),capture.binding(),location);
-            Expr converted=numeric(kind)?new NumericCastExpr(kind,value,location):new CastExpr(kind,value,location);
+            Expr converted=kind==Kind.NULL?new NullLiteral(location)
+                :numeric(kind)?new NumericCastExpr(kind,value,location):new CastExpr(kind,value,location);
             line("final "+type(kind)+" "+capture.binding()+"$view = "+expression(converted)+";",location);
         }
     }

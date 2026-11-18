@@ -84,6 +84,7 @@ shared void run() {
     print(retained(0,(Integer a,Integer b)=>a+b));
     lazyBasic();lazyTrace();lazyLifetimes();lazyCarriers();lazyDispatch();lazyReviewedAdmissions();
     mapTrace();mapComposition();mapDispatch();streamLengthBounds();nullableMapperResults();
+    streamElementAccess();streamAccessEffects();streamSearch();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -320,4 +321,114 @@ void nullableMapperResults(){
     print(itemProjection((Integer n){return null;}).count(mappedNullItem));
     for(text in stringProjection((Integer n)=>n.string)){if(exists text){print(text);}}
     for(item in itemProjection((Integer n){return Item(n);})){if(exists item){print(item.id);}}
+}
+
+void showNumber(Integer? candidate){
+    if(exists candidate){print(candidate);}else{print("absent");}
+}
+void showText(String? candidate){
+    if(exists candidate){print(candidate);}else{print("absent");}
+}
+Integer? optionalNumber(Integer? candidate)=>candidate;
+Boolean unexpectedPredicate(Integer n){print("unexpected predicate");return true;}
+void streamElementAccess(){
+    print("element access");
+    {Integer*} mapped=Numbers(3).map((Integer n)=>n*10);
+    showNumber(mapped.first);
+    value at=mapped.getFromFirst;
+    variable Integer? indexed=at(1);
+    showNumber(indexed);showNumber(mapped.last);indexed=at(3);showNumber(indexed);
+    showNumber(optionalNumber(0));
+    print(if(exists n=mapped.first) then n+1 else 0);
+    value empty=Numbers(0);
+    showNumber(empty.first);showNumber(empty.last);showNumber(empty.getFromFirst(0));
+    showNumber(empty.find(unexpectedPredicate));showNumber(empty.findLast(unexpectedPredicate));
+    if(exists bit=Bits(2).last){print(bit);}else{print("missing Boolean");}
+    if(exists f=LazyFloats().first){print(f);}else{print("missing Float");}
+    if(exists b=Numbers(1).map((Integer n)=>0.byte).getFromFirst(0)){print(b.unsigned);}else{print("missing Byte");}
+    showText(Numbers(1).map((Integer n)=>"non-null text").first);
+    value item=Item(5);
+    value items=Items(item);
+    if(exists head=items.first){print("unexpected item");}else{print("null reference first");}
+    if(exists tail=items.last){print(tail===item);}else{print("missing reference");}
+    if(exists found=items.findLast((Item next)=>next.id==5)){print(found===item);}else{print("missing match");}
+}
+
+class AccessCursor() satisfies Iterator<String?>{
+    variable Integer index=0;
+    shared actual String?|Finished next(){
+        index++;print("pull "+index.string);
+        if(index==1 || index==3){return null;}
+        if(index==2){return "early";}
+        if(index==4){return "late";}
+        return finished;
+    }
+}
+class AccessValues() satisfies {String?*}{
+    shared actual Iterator<String?> iterator(){print("access iterator");return AccessCursor();}
+}
+class AccessOne(String? item,Boolean present) satisfies Iterator<String?>{
+    variable Boolean pulled=false;
+    shared actual String?|Finished next(){
+        print("changing pull");
+        if(!present || pulled){return finished;}
+        pulled=true;return item;
+    }
+}
+class AccessChanging(Boolean secondItem,String? replacement) satisfies {String?*}{
+    variable Integer opened=0;
+    shared actual Iterator<String?> iterator(){
+        opened++;print("changing iterator "+opened.string);
+        if(opened==1){return AccessOne("first version",true);}
+        return AccessOne(replacement,secondItem);
+    }
+}
+class AccessActual() satisfies {Integer*}{
+    shared actual Iterator<Integer> iterator(){print("actual iterator");return NumberCursor(0);}
+    shared actual Integer? first {print("actual first");return 91;}
+    shared actual Integer? getFromFirst(Integer index){print("actual index");return index+92;}
+}
+{Integer*} accessMarked(){print("access receiver");return AccessActual();}
+void streamAccessEffects(){
+    value values=AccessValues();
+    print("null head");showText(values.first);
+    print("indexed present");showText(values.getFromFirst(1));
+    print("indexed null");showText(values.getFromFirst(0));
+    print("indexed missing");showText(values.getFromFirst(4));
+    print("indexed negative");showText(values.getFromFirst(-1));
+    showText(AccessChanging(false,null).last);
+    showText(AccessChanging(true,"second version").last);
+    showText(AccessChanging(true,null).last);
+    value actual=AccessActual();showNumber(actual.first);showNumber(actual.getFromFirst(0));
+    {Integer*} through=actual;showNumber(through.last);
+    value bound=accessMarked().getFromFirst;print("index retained");showNumber(bound(1));
+}
+
+Boolean accessMatch(String text){print("match "+text);return text=="early" || text=="late";}
+Boolean accessMiss(String text){print("miss "+text);return text=="different";}
+class SearchActual() satisfies {String?*}{
+    shared actual Iterator<String?> iterator(){print("unexpected search iterator");return AccessCursor();}
+    shared actual String? find(Boolean selecting(String text)){
+        print("actual find");if(selecting("early")){return "actual hit";}return null;
+    }
+    shared actual String? findLast(Boolean(String) selecting){
+        print("actual findLast");if(selecting("late")){return "actual last hit";}return null;
+    }
+}
+{String?*} searchMarked(){print("search receiver");return SearchActual();}
+void streamSearch(){
+    value values=AccessValues();
+    print("find first");showText(values.find(accessMatch));
+    print("find last");value findLast=values.findLast;showText(findLast(accessMatch));
+    print("find miss");showText(values.find(accessMiss));
+    print("last miss");showText(findLast(accessMiss));
+    print("source guard");
+    for(text in Texts()){if(exists text, accessMiss(text)){print("unexpected guard");}}
+    value actual=SearchActual();
+    showText(actual.find(accessMatch));showText(actual.findLast(accessMatch));
+    {String?*} through=actual;
+    showText(through.find(accessMatch));showText(through.findLast(accessMatch));
+    value bound=searchMarked().find;print("find retained");showText(bound(accessMatch));
+    value lastBound=searchMarked().findLast;print("findLast retained");showText(lastBound(accessMatch));
+    if(exists even=Numbers(4).findLast((Integer n)=>n%2==0)){print(even);}else{print("missing integer match");}
 }

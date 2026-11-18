@@ -21,7 +21,33 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(13,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(18,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            var element=iterable.declaration().getTypeParameters().getFirst();
+            var absent=iterable.declaration().getTypeParameters().getLast();
+            for(var name:List.of("first","last","getFromFirst","find","findLast")) {
+                var selected=iterable.owners().stream().filter(o->o.getDeclarationModel().getName().equals(name)).findFirst().orElseThrow();
+                var model=(org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)selected.getDeclarationModel();
+                assertSame(iterable.declaration().getDirectMember(name,null,false),model);
+                boolean getter=name.equals("first") || name.equals("last");
+                assertTrue(model.getType().isUnion());
+                assertEquals(Set.of(element,getter?absent:unit.getNullDeclaration()),
+                    new HashSet<>(model.getType().getCaseTypes().stream().map(t->t.getDeclaration()).toList()));
+                if(getter) assertInstanceOf(Tree.AttributeGetterDefinition.class,selected);
+                else assertInstanceOf(Tree.MethodDefinition.class,selected);
+                if(name.startsWith("find")) {
+                    var parameter=((org.eclipse.ceylon.model.typechecker.model.Function)model).getFirstParameterList().getParameters().getFirst();
+                    var predicate=(org.eclipse.ceylon.model.typechecker.model.Function)parameter.getModel();
+                    var input=predicate.getFirstParameterList().getParameters().getFirst().getType();
+                    assertTrue(input.isIntersection());
+                    assertEquals(Set.of(element,unit.getObjectDeclaration()),
+                        new HashSet<>(input.getSatisfiedTypes().stream().map(t->t.getDeclaration()).toList()));
+                }
+            }
+            var assertion=(Tree.IsCondition)iterable.firstAssertion().getConditionList().getConditions().getFirst();
+            assertSame(absent,assertion.getType().getTypeModel().getDeclaration());
+            var bound=(Tree.Variable)assertion.getVariable();
+            var read=(Tree.BaseMemberExpression)bound.getSpecifierExpression().getExpression().getTerm();
+            assertSame(unit.getNullValueDeclaration(),read.getDeclaration());
             var fold=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("fold",null,false);
             assertTrue(iterable.owns(fold));assertEquals(1,fold.getTypeParameters().size());
             assertSame(fold.getTypeParameters().getFirst(),fold.getType().getDeclaration());

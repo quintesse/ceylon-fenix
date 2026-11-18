@@ -270,3 +270,140 @@ false
 2
 1
 2
+element access
+10
+20
+30
+absent
+0
+11
+absent
+absent
+absent
+absent
+absent
+false
+-0.0
+0
+non-null text
+null reference first
+true
+true
+null head
+access iterator
+pull 1
+absent
+indexed present
+access iterator
+pull 1
+pull 2
+early
+indexed null
+access iterator
+pull 1
+absent
+indexed missing
+access iterator
+pull 1
+pull 2
+pull 3
+pull 4
+pull 5
+absent
+indexed negative
+access iterator
+pull 1
+pull 2
+pull 3
+pull 4
+pull 5
+absent
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+first version
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+changing pull
+second version
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+changing pull
+absent
+actual first
+91
+actual index
+92
+actual first
+actual iterator
+91
+access receiver
+index retained
+actual index
+93
+find first
+access iterator
+pull 1
+pull 2
+match early
+early
+find last
+access iterator
+pull 1
+pull 2
+match early
+pull 3
+pull 4
+match late
+pull 5
+late
+find miss
+access iterator
+pull 1
+pull 2
+miss early
+pull 3
+pull 4
+miss late
+pull 5
+absent
+last miss
+access iterator
+pull 1
+pull 2
+miss early
+pull 3
+pull 4
+miss late
+pull 5
+absent
+source guard
+miss tail
+actual find
+match early
+actual hit
+actual findLast
+match late
+actual last hit
+actual find
+match early
+actual hit
+actual findLast
+match late
+actual last hit
+search receiver
+find retained
+actual find
+match early
+actual hit
+search receiver
+findLast retained
+actual findLast
+match late
+actual last hit
+4

@@ -452,9 +452,10 @@ accept N=Integer or Float. Direct inferred/explicit plus/times, closed retained
 references, required callbacks and same-shaped bounded functions use one original
 body shared with source witnesses. Private per-application boxes implement the
 selected virtual slots, including native subtraction. General generic scalar
-transport (`Box<Integer>`, `identity<Float>`), optional/union numerics and static
-reducers/parse/format remain unsupported. The following M31 surface extends the
-original M30 protocol and scalar boundary.
+transport (`Box<Integer>`, `identity<Float>`), heterogeneous numeric unions and
+static reducers/parse/format remain unsupported. Exact `Integer?` and `Float?`
+values support M36's optional scalar transport and positive `exists` narrowing.
+[Optional scalar transport](#element-access-and-search)
 
 The [24-line application](../../specs/030-practical-numbers.md#acceptance-program)
 compiles through the ordinary CLI commands above and runs as classes or a JAR
@@ -501,8 +502,11 @@ Compound arithmetic/bit updates and prefix/postfix ordinal updates work on mutab
 locals and already writable private owner fields. They save the old value before
 RHS evaluation and write once after normal return; a failure preserves successful
 inner effects. Public setters, index stores, mutable lexical capture, projected or
-widened protocol applications, optional Byte, infix `~`/`~=`, general collections,
+widened protocol applications, infix `~`/`~=`, general collections,
 ranges and formatting remain outside this delivery.
+
+Exact `Byte?` values support M36's optional scalar transport and positive
+`exists` narrowing. [Optional scalar transport](#element-access-and-search)
 
 ## Source streams
 
@@ -516,8 +520,9 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The eleven selected original Iterable defaults are `empty`, `size`, `each`,
-`count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan` and `shorterThan`.
+The sixteen selected original Iterable defaults are `empty`, `size`, `each`,
+`count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
+`first`, `last`, `getFromFirst`, `find` and `findLast`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -646,3 +651,33 @@ Other bounds pull only until the result is known, including on infinite streams.
 Null elements count toward the length and Finished ends the traversal. Direct
 and retained bound methods dispatch to a source actual when present.
 [Spec 035](../../specs/035-stream-map.md)
+
+### Element access and search
+
+`stream.first` pulls once. `stream.getFromFirst(index)` counts null elements and
+returns at the matching index or on exhaustion. `stream.last` starts with a
+virtual read of `first`, then traverses a fresh iterator to exhaustion. If that
+traversal is empty, it returns the first result.
+
+`stream.find(predicate)` returns the first matching present element.
+`stream.findLast(predicate)` completes the traversal and returns the last match.
+Both skip null elements and pass the exact non-null element type to the predicate.
+A retained method such as `value find=stream.find;` saves its receiver once and
+searches only when invoked. Methods and read-only getters dispatch through exact
+source actuals.
+
+An absent result is null. Exact `Boolean?`, `Integer?`, `Float?` and `Byte?`
+values support storage, passing, return and positive `exists` narrowing. This
+includes standalone source parameters and results, direct and exact retained
+calls, and stream-access results. For an exact Integer stream, the following
+prints its first element greater than 10 when one is present.
+
+~~~ceylon
+if (exists match=stream.find((Integer n)=>n>10)) {
+    print(match);
+}
+~~~
+
+In an `if` statement without else, `if (exists item=optional, predicate(item))`
+evaluates the optional once and calls the predicate only after a present value
+has been bound. [Spec 036](../../specs/036-stream-element-access.md)

@@ -58,7 +58,7 @@ class CompileCommandTest {
         try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
         var compiled=compile();assertEquals(0,compiled.exit,compiled.err);assertEquals("",compiled.err);
         var sourceMap=Files.readString(dir.resolve("app/source-map.tsv"));
-        for(int line:List.of(199,209,216,226,379,409,445,477))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
+        for(int line:List.of(199,209,216,226,233,249,262,379,409,445,477,651,674))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
         assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("private static final class $producer"));
         var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
@@ -71,14 +71,19 @@ class CompileCommandTest {
         fixture("""
             class Cursor() satisfies Iterator<Integer>{shared actual Integer|Finished next()=>finished;}
             class Values() satisfies {Integer*}{shared actual Iterator<Integer> iterator()=>Cursor();}
-            shared void run(){print(Values().map((Integer n)=>n.string).longerThan(-1));}
+            shared void run(){print(Values().map((Integer n)=>n.string).longerThan(-1));if(exists n=Values().last){print(n);}else{print("absent");}}
             """);
         var selected=launch("--out","selected","--entry","run","test.ceylon");assertEquals(0,selected.exit,selected.err);assertEquals("",selected.err);
         var selectedMap=Files.readString(dir.resolve("selected/source-map.tsv"));
-        for(int line:List.of(199,209,379,409))assertTrue(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
-        for(int line:List.of(216,226,445,477,528,529))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
+        for(int line:List.of(199,209,233,249,379,409))assertTrue(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
+        for(int line:List.of(216,226,262,445,477,528,529,651,674))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
         var selectedRun=process("java",List.of("--limit-modules","java.base","-cp","selected/classes","org.eclipse.ceylon.fenix.generated.Program"));
-        assertEquals(0,selectedRun.exit,selectedRun.err);assertEquals("",selectedRun.err);assertEquals("true\n",selectedRun.out);
+        assertEquals(0,selectedRun.exit,selectedRun.err);assertEquals("",selectedRun.err);assertEquals("true\nabsent\n",selectedRun.out);
+        fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
+        var widenedSearch=launch("--out","widenedSearch","--entry","run","test.ceylon");
+        assertEquals(1,widenedSearch.exit,widenedSearch.err);assertEquals("",widenedSearch.out);
+        assertTrue(widenedSearch.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*value carrier.*"),widenedSearch.err);
+        assertFalse(Files.exists(dir.resolve("widenedSearch")));
         fixture("void unused({Integer*} stream){stream.map<String>((String s)=>s);} shared void run(){}");
         var wrongMapper=launch("--out","wrongMapper","--entry","run","test.ceylon");
         assertEquals(1,wrongMapper.exit,wrongMapper.err);assertEquals("",wrongMapper.out);

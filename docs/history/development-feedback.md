@@ -3026,3 +3026,40 @@ and matched all 482 frozen inputs. Reused the clean offline completion of
 384 fresh tests in 576.2206576 seconds, exit 0, with 27 tasks executed and zero
 failures, errors or skips. Both 272-line class and JAR results remain valid for
 these inputs. [Milestone closure](milestone-35-stream-map.md#2026-11-18-milestone-closure)
+
+## 2026-11-18 — M36 element access and search
+
+The initial frozen run took 417.8461649 seconds and exited 1 with three
+JVM regressions. A shared return conversion reached ordinary expression
+bodies. The corrected conversion applies physical-slot adaptation only
+when the checked and physical result carriers differ. [First run and correction](milestone-36-stream-element-access.md#first-frozen-run-and-return-conversion-correction)
+
+The corrected candidate passed `.\gradlew.bat test --rerun --offline
+--no-build-cache --console=plain` from `ceylon-fenix` on Windows 11
+10.0.26200 and Temurin 25.0.4.1+1-LTS with Gradle 9.2.1. The wrapper
+stopwatch recorded **466.5485706 seconds** through exit 0, with
+133.4514294 seconds of headroom. The CLI, JVM and checker tasks executed
+40, 233 and 111 tests respectively, totaling **384 fresh passes** with
+zero failures, errors or skips. The test ID sets match the closed M35 run.
+
+Existing stream tests add the five original operations, optional scalar
+results, exact direct and retained dispatch, null eligibility in search,
+traversal effects, demand selection and independent rejection cases. Numerical
+rejection coverage now uses two checked heterogeneous unions where optional
+Float and Byte have become executable. Both staged class-directory and JAR
+runs matched the 409-line oracle under `java.base` with empty stderr.
+
+`build/m36-validation-round1/` retains the timed log and XML for each module,
+the staged product reports, 482-path input manifests and test ID delta.
+The before and after manifests match, SHA-256
+`ecc1987808b334320b7c1c646b654f844df29158a9b056bb94cdefe740885243`.
+[Frozen validation](milestone-36-stream-element-access.md#2026-11-18-frozen-completion-and-review-handoff)
+
+## 2026-11-18 — M36 authorized closure
+
+The user authorized closure and commit after independent round-2 approval.
+Closure verified the 841 reviewed paths and all 482 frozen inputs, reconciled
+the two approval-status amendments and reused the matching offline run of
+384 fresh tests in 466.5485706 seconds. The class-directory and executable JAR
+each matched the 409-line oracle under `java.base`.
+[Milestone closure](milestone-36-stream-element-access.md#2026-11-18-milestone-closure)
