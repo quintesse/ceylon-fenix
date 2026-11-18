@@ -6,6 +6,8 @@ The original Milestone 1 set of 88 handwritten runtime files consists of 63 dire
 
 Significant adaptations:
 
+- `SpecificationVisitor` (upstream `typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/SpecificationVisitor.java`, revision `060c4faecbcf0f334565832354683b4bb1d31e2c`): retain all declaration-specific flow checks and original termination rules, but share pure statement-continue and block-termination facts by AST identity for one compilation unit's final flow pass. The existing nested traversal exclusions and exception behavior are preserved; immutable continue summaries replace repeated scans. `SemanticPipeline` creates/closes the fact owner inside each unit loop after hierarchy/control-flow prerequisites. Cross-unit/closed reuse is rejected; no static/model/AST sharing across checks, semantic pass pruning, library/native adaptation or original-source credit increase.
+
 - `AnnotationTarget`: removed the four loader-dependent helpers and their unused imports. Enum constants and output mappings remain real. Future Java annotation extraction belongs in a dedicated interop adapter; no placeholder implementation was added.
 - `PrintVisitor`: added an optional diagnostic-suppression constructor for CLI `--ast` output. Existing constructors retain diagnostic annotations; the CLI suppresses them to keep diagnostics on stderr. Syntax printing works with unpopulated semantic fields.
 - `Generate`: explicit input/output arguments, UTF-8, resource closing, output-directory creation, lexer/parser error detection (including recovered errors), and write-error detection for all five generated helpers. It is build-only.
@@ -561,3 +563,23 @@ All 200 streams and 115 native descriptors (110 unchanged, five adapted) remain
 the preservation boundary, without an M33 source/API/native adaptation.
 See [spec 033](specs/033-stream-fold.md) and
 [validation record](docs/history/milestone-33-stream-fold.md).
+
+
+## M34 original lazy filter
+
+The existing whole-byte pinned Iterable source supplies one additional unchanged
+body, filter's `=> { for (elem in this) if (selecting(elem)) elem };` at line 477.
+Its original AST lowers through the same lazy producer construct as admitted
+user comprehensions. One erased default implementation serves all admitted E
+applications. The compiler-generated producer/iterator classes are private
+compiler artifacts with zero original-library body credit.
+
+Execution evidence in [the M34 record](docs/history/milestone-34-lazy-filter.md)
+adds one original body, zero complete files and zero selected-body files:
+**46 bodies / 27 complete unchanged files / five intact selected-body files**.
+Iterable has eight selected defaults; Iterator and Category add zero body credit,
+and Binary's separate default-expression credit is unchanged. No original
+Ceylon resource, native implementation, library API, dependency or module changed.
+The preservation boundary remains 200 original streams and 115 native descriptors
+(110 unchanged bodies and five previously documented adaptations). This remains
+partial Iterable execution with a private matched representation.

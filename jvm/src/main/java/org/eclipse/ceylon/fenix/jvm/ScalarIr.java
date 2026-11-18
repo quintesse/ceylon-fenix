@@ -44,6 +44,13 @@ final class ScalarIr {
                    boolean ownerCapture, Location location) {
         Closure { captures = List.copyOf(captures); }
     }
+    // Deferred regions retain typed slots and captures, never frontend trees.
+    record Producer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
+                    Reference finished, List<Parameter> captures, boolean ownerCapture, Expr initialization,
+                    Parameter element, Expr recovery, Expr guard, Expr yielded, Location location,
+                    Logical sourceApplication, Logical resultApplication) {
+        Producer { captures=List.copyOf(captures); }
+    }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
                       List<Reference> interfaces, StringLiteral superArgument,
@@ -181,12 +188,12 @@ final class ScalarIr {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
-                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes) {
+                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of());
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of());
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
-            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); }
+            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers); }
     }
 }

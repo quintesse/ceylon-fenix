@@ -62,10 +62,12 @@ final class SemanticPipeline {
             var root = unit.compilationUnit();
             visit(root, new TypeHierarchyVisitor());
             visit(root, new ControlFlowVisitor());
-            for (var declaration : root.getUnit().getDeclarations()) {
-                if (declaration.getName() != null || declaration instanceof Constructor) {
-                    visit(root, new SpecificationVisitor(declaration));
-                    if (declaration instanceof TypeDeclaration type) visit(root, new SelfReferenceVisitor(type));
+            try (var flowFacts = new SpecificationVisitor.FlowFacts(root)) {
+                for (var declaration : root.getUnit().getDeclarations()) {
+                    if (declaration.getName() != null || declaration instanceof Constructor) {
+                        visit(root, new SpecificationVisitor(declaration, flowFacts));
+                        if (declaration instanceof TypeDeclaration type) visit(root, new SelfReferenceVisitor(type));
+                    }
                 }
             }
         }

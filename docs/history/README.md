@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M34: original filter and lazy comprehensions](milestone-34-lazy-filter.md) is
+closed 2026-11-18 after independent round-3 approval and explicit user closure.
+It records the proposal, lazy producer implementation, admission fixes,
+structural-flow performance correction, 477.57949-second validation and closure.
+
 [Development feedback investigation](development-feedback.md) records the
 2026-11-13 M15 turnaround analysis and measured tooling/process recommendations.
 

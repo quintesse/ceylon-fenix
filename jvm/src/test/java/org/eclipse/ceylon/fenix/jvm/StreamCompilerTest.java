@@ -22,12 +22,21 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(7,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(8,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
+        for(int line:List.of(445,477))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
+        var filter=ir[0].producers().stream().filter(p->p.location().source().endsWith("/Iterable.ceylon")).toList();
+        assertEquals(1,filter.size());assertEquals(477,filter.getFirst().location().line());
+        assertTrue(filter.getFirst().ownerCapture());assertNotNull(filter.getFirst().guard());
+        assertEquals(477,filter.getFirst().guard().location().line());assertEquals(477,filter.getFirst().yielded().location().line());
+        assertEquals(ScalarIr.Kind.ERASED,filter.getFirst().element().type());
+        assertTrue(ir[0].producers().stream().anyMatch(p->p.guard()==null));
+        assertTrue(ir[0].producers().stream().anyMatch(p->!p.sourceApplication().arguments().equals(p.resultApplication().arguments())));
+        assertTrue(ir[0].producers().stream().allMatch(p->p.initialization() instanceof ScalarIr.MemberCall || p.initialization() instanceof ScalarIr.RegionExpr));
         assertTrue(ir[0].closures().stream().anyMatch(c->c.location().source().endsWith("/Iterable.ceylon") && c.location().line()==197));
         var isolated=CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedStreamUnit.RESOURCES.getFirst().source(),"","""
             import ceylon.language { Cursor=Iterator }
@@ -38,12 +47,32 @@ class StreamCompilerTest {
         var isolatedClasses=objects.helper.classes(isolated);
         var isolatedRun=objects.helper.tool("java","--limit-modules","java.base","-cp",isolatedClasses.toString(),isolated.mainClass());
         assertEquals(0,isolatedRun.exit(),isolatedRun.output());assertEquals("true\n",isolatedRun.output());
-        assertTrue(ir[0].boxes().isEmpty());
+        assertTrue(ir[0].boxes().isEmpty());assertTrue(ir[0].producers().isEmpty());
         var isolatedMap=Files.readString(isolatedClasses.getParent().resolve("source-map.tsv"));
         assertFalse(isolatedMap.contains("/Iterable.ceylon\t"),isolatedMap);
         assertTrue(isolatedMap.contains("user:"+VerifiedStreamUnit.RESOURCES.getFirst().source()),isolatedMap);
     }
 
+    @Test void comprehensionAdmissionRejectsUnusedUnsupportedFormsBeforeEmission() throws Exception {
+        RejectionBatch.reject(temp.resolve("shape"),List.of(
+            "void unused({Integer*} xs){value c={for(x in xs) for(y in xs) x+y};}",
+            "void unused({Integer*} xs){value c={for(x in xs) if(x>0) if(x<3) x};}",
+            "void unused({String?*} xs){value c={for(x in xs) if(exists x) x};}",
+            "void unused({Integer*} xs){value c={for(x in xs) if(x>0,x<3) x};}",
+            "void unused(){value c={1,2};}"
+        ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("domains"),List.of(
+            "void unused({Integer*} xs){variable Integer offset=1;value c={for(x in xs) x+offset};}",
+            "void unused({Integer*} xs){variable Integer offset=1;value c={for(x in xs) if(x>offset) x};}",
+            "void unused({Integer*} xs){variable {Integer*} source=xs;value c={for(x in source) x};}",
+            "void unused({Integer*} xs){value c={for(x in xs) {for(y in xs) y}};}",
+            "void unused({Integer*} xs){value c={for(x in xs) xs};}",
+            "void unused({Integer*} xs){value c={for(x in xs) if(x>0) then x else null};}",
+            "void unused({Integer*} xs){value c=xs.map((Integer x)=>x);}",
+            "void unused({String*} xs){value c={for(x in xs) x};{String?*} wider=c;}",
+            "void unused({String*} xs){value c={for(x in xs) x};value f=()=>c;{String?*} wider=f();}"
+        ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
+    }
     @Test void ordinaryGenericMembersAndAlphaRenamedOverrides() throws Exception {
         objects.execute("""
             interface Accumulator {
@@ -126,9 +155,10 @@ class StreamCompilerTest {
             """)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("m32-only")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
         objects.helper.classes(result);
         assertEquals(6,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertTrue(ir[0].producers().isEmpty());
     }
     @Test void originalFoldExecutes() throws Exception {
-        objects.execute("""
+        var source="""
 class Cursor(Integer length) satisfies Iterator<Integer> {
  variable Integer index=0;
  shared actual Integer|Finished next(){if(index>=length){return finished;}return ++index;}
@@ -147,7 +177,15 @@ shared void run(){
  if(exists nullable){print(nullable);}
 }
 
-            ""","6\nseed123\n16\n17\n3\n");
+            """;
+        ScalarIr.Application[] ir={null};
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",source)),
+            new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("fold-only")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
+        var classes=objects.helper.classes(result);
+        var run=objects.helper.tool("java","--limit-modules","java.base","-cp",classes.toString(),result.mainClass());
+        assertEquals(0,run.exit(),run.output());assertEquals("6\nseed123\n16\n17\n3\n",run.output());
+        assertTrue(ir[0].producers().isEmpty());
+        assertEquals(7,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
     }
     @Test void nullableReferenceResultsNarrowStoreCaptureAndRetain() throws Exception {
         objects.execute("""
@@ -338,6 +376,9 @@ shared void run(){
             }
             {Boolean*} source(){StreamFailure.hit("source");return Values();}
             void callback(Boolean b){StreamFailure.hit("callback");}
+            Boolean guard(Boolean b){StreamFailure.hit("guard");return b;}
+            Boolean yielded(Boolean b){StreamFailure.hit("yield");return b;}
+            Boolean predicate(Boolean b){StreamFailure.hit("predicate");return b;}
             class Infinite() satisfies Iterator<Boolean> & {Boolean*} {
                 variable Integer i=0;
                 shared actual Iterator<Boolean> iterator()=>this;
@@ -349,6 +390,10 @@ shared void run(){
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
+                if(mode==5){value c={for(b in source()) if(guard(b)) yielded(b)};print("constructed");value cursor=c.iterator();print("initialized");cursor.next();print("bad");}
+                if(mode==6){value c=source().filter(predicate);print("filtered");value cursor=c.iterator();print("initialized");cursor.next();print("bad");}
+                if(mode==7){print(Infinite().filter((Boolean b)=>b).any((Boolean b)=>b));print(Infinite().filter((Boolean b)=>!b).every((Boolean b)=>b));}
+                if(mode==8){for(b in {for(b in Infinite()) if(b) b}){print(b);break;}}
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
             """,dependency);
@@ -361,9 +406,27 @@ shared void run(){
             assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
             assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
         }
-        for(int mode=1;mode<=3;mode++) {
+        for(var stage:List.of("source","iterator","next","guard","yield")) {
+            var run=objects.helper.tool("java","-Dmode=5","-Dfail="+stage,"-cp",cp,result.mainClass());
+            assertNotEquals(0,run.exit(),run.output());
+            var prefix=new StringBuilder("constructed\n");
+            for(var point:List.of("source","iterator","initialized","next","guard","yield")){prefix.append(point).append("\n");if(point.equals(stage))break;}
+            assertTrue(run.output().startsWith(prefix.toString()),run.output());
+            assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
+            assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
+        }
+        for(var stage:List.of("source","iterator","next","predicate")) {
+            var run=objects.helper.tool("java","-Dmode=6","-Dfail="+stage,"-cp",cp,result.mainClass());
+            assertNotEquals(0,run.exit(),run.output());
+            var prefix=new StringBuilder();
+            for(var point:List.of("source","filtered","iterator","initialized","next","predicate")){prefix.append(point).append("\n");if(point.equals(stage))break;}
+            assertTrue(run.output().startsWith(prefix.toString()),run.output());
+            assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
+            assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
+        }
+        for(int mode:List.of(1,2,3,7,8)) {
             var run=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
-            assertEquals(0,run.exit(),run.output());assertEquals(mode==3?"false\n":"true\nfalse\n",run.output());
+            assertEquals(0,run.exit(),run.output());assertEquals(mode==3?"false\n":mode==8?"true\n":"true\nfalse\n",run.output());
         }
         var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);

@@ -82,4 +82,129 @@ shared void run() {
     value strings=numbers.fold<String>;
     print(strings("x",(String a,Integer b)=>a+b.string));
     print(retained(0,(Integer a,Integer b)=>a+b));
+    lazyBasic();lazyTrace();lazyLifetimes();lazyCarriers();lazyDispatch();lazyReviewedAdmissions();
+}
+{Integer*} lazySource() {print("source");return Numbers(4);}
+void lazyBasic() {
+    value selected=Numbers(5).filter((Integer n)=>n%2==1);
+    print("created");print(selected.fold<Integer>(0,(Integer sum,Integer n)=>sum+n));print(selected.size);
+    value retained=Numbers(3).filter;print(retained((Integer n)=>n>1).size);
+    value values={for(n in lazySource()) if(n%2==0) n*10};
+    print("created");for(n in values){print(n);}for(n in values){print(n);}
+    for(text in {for(n in Numbers(2)) n.string}) {print(text);}
+}
+
+class LazyTraceCursor() satisfies Iterator<Integer> {
+    variable Integer i=0;
+    shared actual Integer|Finished next(){print("next");i++;if(i>3){return finished;}return i;}
+}
+class LazyTraceValues() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator(){print("iterator");return LazyTraceCursor();}
+}
+{Integer*} lazyTraceSource(){print("factory");return LazyTraceValues();}
+Boolean lazyGuard(Integer n){print("guard");return n%2==0;}
+Integer lazyYield(Integer n){print("yield");return n*10;}
+void lazyTrace(){
+    value values={for(n in lazyTraceSource()) if(lazyGuard(n)) lazyYield(n)};
+    print("packaged");value cursor=values.iterator();print("acquired");
+    if(!is Finished n=cursor.next()){print(n);}
+    print(cursor.next() is Finished);print(cursor.next() is Finished);
+    print(LazyTraceValues().filter((Integer n)=>false).empty);
+    print(Numbers(0).filter((Integer n){print("bad empty guard");return true;}).size);
+}
+Integer lazyEvaluate(Integer() getter)=>getter();
+Boolean lazyCheck(Boolean() getter)=>getter();
+{Integer*} lazyReturned(Integer amount){value extra=10;return {for(n in Numbers(amount)) if(lazyCheck(()=>n>0)) lazyEvaluate(()=>n+extra)};}
+class LazyOwner(){
+    variable Integer limit=1;variable Integer offset=10;
+    shared void change(){limit=2;offset=20;}
+    shared {Integer*} stream()=>{for(n in Numbers(limit)) n+offset};
+}
+class LazyShared() satisfies {Integer*}{value cursor=NumberCursor(3);shared actual Iterator<Integer> iterator()=>cursor;}
+{Integer*} lazyRelay({Integer*} source)=>source;
+void lazyLifetimes(){
+    value returned=lazyReturned(2);for(n in returned){print(n);}for(n in returned){print(n);}
+    value a=returned.iterator();value b=returned.iterator();
+    if(!is Finished n=a.next()){print(n);}if(!is Finished n=b.next()){print(n);}
+    if(!is Finished n=a.next()){print(n);}if(!is Finished n=b.next()){print(n);}
+    value owner=LazyOwner();value values=owner.stream();owner.change();for(n in values){print(n);}
+    value laterOwner=LazyOwner();value later=laterOwner.stream().iterator();laterOwner.change();
+    if(!is Finished n=later.next()){print(n);}print(later.next() is Finished);
+    value sharedSource=LazyShared();value stage={for(n in sharedSource) n};
+    value first=stage.iterator();value second=stage.iterator();
+    if(!is Finished n=first.next()){print(n);}if(!is Finished n=second.next()){print(n);}
+    if(!is Finished n=first.next()){print(n);}print(second.next() is Finished);
+    value composed={for(n in lazyRelay({for(n in Numbers(5)) if(n>1) n*2}).filter((Integer n)=>n<9)) n.string};
+    for(text in composed){print(text);}
+    value captured=()=>returned;print(captured().size);
+}
+class LazyFloats() satisfies Iterator<Float> & {Float*}{
+    variable Integer i=0;shared actual Iterator<Float> iterator()=>this;
+    shared actual Float|Finished next(){i++;if(i==1){return -0.0;}if(i==2){return 0.0/0.0;}return finished;}
+}
+void lazyCarriers(){
+    for(b in {for(n in Numbers(2)) n%2==0}.filter((Boolean b)=>true)){print(b);}
+    for(b in {for(n in Numbers(1)) 255.byte}.filter((Byte b)=>true)){print(b.unsigned);}
+    for(n in {for(n in Numbers(1)) 9007199254740993}.filter((Integer n)=>true)){print(n);}
+    for(f in {for(f in LazyFloats()) f}.filter((Float f)=>true)){print(f);print(f==f);}
+    for(text in {for(n in Numbers(2)) if(n==1) then null else "tail"}.filter((String? text)=>true)){
+        if(exists text){print(text);}else{print("null yield");}
+    }
+    value item=Item(9);
+    for(next in {for(n in Numbers(2)) item}.filter((Item next)=>true)){print(next===item);}
+    for(next in {for(next in Items(item)) next}.filter((Item? next)=>true)){
+        if(exists next){print(next===item);}else{print("null reference");}
+    }
+    for(n in {for(next in Items(item)) if(exists next) then next.id else 0}){print(n);}
+    for(text in Texts().filter((String? text)=>if(exists text) then false else true)) {print(if(exists text) then true else false);}
+}
+class LazyOverride({Integer*} supplied) satisfies {Integer*}{
+    shared actual Iterator<Integer> iterator(){print("bad override iterator");return NumberCursor(0);}
+    shared actual {Integer*} filter(Boolean selecting(Integer n)){print("actual filter");return supplied;}
+}
+{Integer*} lazyMarked(){print("receiver");return LazyOverride(Numbers(2));}
+Boolean(Integer) lazyPredicate(){print("callback argument");return (Integer n){print("bad override predicate");return false;};}
+void lazyDispatch(){
+    value retained=lazyMarked().filter;print("retained");print(retained(lazyPredicate()).size);
+    print(lazyMarked().filter(lazyPredicate()).size);
+    value withValues=LazyValueOverride(Numbers(1)).filter;print(withValues((Integer n)=>false).size);
+    print(Numbers(5).filter((Integer n)=>n>1).filter((Integer n)=>n<4).size);
+    {Integer*} actual=LazyOverride(Numbers(1));print(actual.filter((Integer n)=>false).size);
+    Boolean(Integer) callback=(Integer n)=>n>1;
+    {Integer*} exact=Numbers(3);value stored=exact.filter;print(stored(callback).size);
+}
+
+class LazyValueOverride({Integer*} supplied) satisfies {Integer*}{
+    shared actual Iterator<Integer> iterator()=>NumberCursor(0);
+    shared actual {Integer*} filter(Boolean(Integer) selecting){print("actual value filter");return supplied;}
+}
+
+void lazyConcreteReferences(Numbers? item,Numbers expected){
+    value selected={for(n in Numbers(1)) item}.filter((Numbers? candidate)=>true);
+    for(candidate in {for(candidate in selected) candidate}){
+        if(exists candidate){print(candidate===expected);}else{print("null concrete stream");}
+    }
+}
+{Integer*} lazyNestedSource(Integer length){print("inner source");return Numbers(length);}
+Integer lazyNestedYield(Integer n){print("inner yield");return n;}
+class LazyNestedOwner(){
+    variable Integer amount=1;
+    shared void change(){amount=2;}
+    shared {Integer*} stream(Integer extra)=>{for(n in Numbers(2))
+        if(n==1) then {for(m in lazyNestedSource(n+amount+extra)) lazyNestedYield(m)}.size
+        else lazyEvaluate(()=>{for(m in lazyNestedSource(n+amount+extra)) lazyNestedYield(m)}.size)};
+}
+void lazyReviewedAdmissions(){
+    value concrete=Numbers(2);
+    for(item in {for(n in Numbers(2)) concrete}.filter((Numbers item)=>true)){print(item===concrete);}
+    lazyConcreteReferences(concrete,concrete);lazyConcreteReferences(null,concrete);
+    value nestedCounts={for(n in Numbers(2)) {for(m in Numbers(n)) m}.size};
+    for(n in nestedCounts){print(n);}
+    value guarded={for(n in Numbers(2)) if({for(m in Numbers(n)) m}.size==n) n};
+    for(n in guarded){print(n);}
+    value owner=LazyNestedOwner();value deferred=owner.stream(1);print("nested packaged");
+    value cursor=deferred.iterator();print("outer acquired");owner.change();
+    if(!is Finished n=cursor.next()){print(n);}
+    if(!is Finished n=cursor.next()){print(n);}
+    print(cursor.next() is Finished);
 }

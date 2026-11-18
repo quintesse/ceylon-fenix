@@ -516,8 +516,8 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The seven selected original Iterable defaults are `empty`, `size`, `each`, `count`,
-`any`, `every` and `fold`. Calls and retained methods dispatch virtually: inherited size
+The eight selected original Iterable defaults are `empty`, `size`, `each`, `count`,
+`any`, `every`, `fold` and `filter`. Calls and retained methods dispatch virtually: inherited size
 calls the class's count override. each accepts a required unary void callback;
 predicate methods accept exact unary Boolean callbacks. `empty` performs a single
 next call; size/count include null elements. any/every stop at the decisive item.
@@ -549,7 +549,7 @@ Iterable members, including contains/sequence, receive located unsupported
 execution diagnostics even in unused user code. Object/Anything or
 Finished-overlapping elements, optional Boolean/numeric elements, nonempty streams,
 projected/widened applications, generic producer classes, sequence literals,
-comprehensions, first-class ranges and complete collection/runtime support remain
+broader comprehensions, first-class ranges and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
 source next implementations own the permanent-exhaustion protocol.
 
@@ -582,3 +582,37 @@ positions and use the expected member result.
 Other unselected Iterable members, including reduce and longerThan/shorterThan,
 remain unsupported even in unused user bodies. See
 [spec 033](../../specs/033-stream-fold.md) for the bounded contract.
+
+
+### Lazy filter and bounded comprehensions
+
+`stream.filter((Integer n)=>n%2==1)` executes the unchanged original filter
+comprehension. Filter and fold are selected only when demanded. A retained
+`value selecting=stream.filter;` saves the receiver once and dispatches to its
+actual override when invoked, including through an exact Iterable view.
+
+Brace comprehensions admit one value generator, an optional single Boolean
+guard and one yield: `{for(n in source()) if(n%2==0) n.string}`. Source and
+result element types are independent exact members of the stream domain above.
+The result supports exact storage, parameters, return, immutable capture and
+composition as a source for another stage. Mutable lexical capture is rejected.
+Capturing an owner retains identity and reads its fields when the relevant
+source, guard or yield expression executes.
+
+Construction captures immutable locals/owner without evaluating the source.
+Each iterator acquisition evaluates the source expression once and acquires
+one underlying iterator. Each next pulls until an accepted element, evaluates
+its yield once and returns it. There is no prefetch or exhaustion cache: an
+explicit next after Finished calls the underlying next once again, with no
+guard/yield. Null remains data and Finished is checked before payload recovery.
+Exceptions propagate from their original evaluation region.
+
+Multiple generator or guard clauses, narrowing guards, condition lists,
+general protocol-valued yielded elements, comprehension call arguments, optional numeric
+or Boolean domains, open generic user producers and broader collection/runtime
+support remain outside this boundary. Concrete admitted source references, including nullable references, retain their
+domain even when the class itself satisfies Iterable. A nested producer may be
+consumed to an admitted scalar/reference within a yield expression; yielding the
+producer itself remains outside the logical element domain. String remains an
+admitted scalar despite its language-level Iterable supertype. See [spec 034](../../specs/034-lazy-filter.md)
+and the shared stream fixture for implemented traces and transport examples.

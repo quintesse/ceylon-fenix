@@ -62,6 +62,7 @@ final class JavaEmitter {
             instance = "this";
             line("}", null);
         }
+        for (var producer : app.producers()) producer(producer);
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -92,6 +93,33 @@ final class JavaEmitter {
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
+    }
+    private void producer(Producer p) {
+        line("private static final class "+p.binding()+" implements "+type(p.iterable())+" {",p.location());
+        for(var capture:p.captures())line("private final "+type(capture.type())+" "+capture.binding()+";",p.location());
+        line("private "+p.binding()+"("+String.join(", ",p.captures().stream().map(c->type(c.type())+" "+c.binding()).toList())+") {",p.location());
+        for(var capture:p.captures())line("this."+capture.binding()+" = "+capture.binding()+";",p.location());
+        line("}",null);
+        instance=p.ownerCapture()?"this.$owner":"this";
+        line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
+        var initialization=expression(p.initialization());
+        line("return new $cursor("+initialization+");",p.initialization().location());
+        line("}",null);
+        line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
+        line("private final "+type(p.iterator())+" $source;",p.location());
+        line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
+        line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
+        line("while (true) {",p.location());
+        line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
+        line("if ($pulled == "+p.finished().binding()+".$instance()) return $pulled;",p.location());
+        instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
+        var recovered=expression(p.recovery());
+        line("final "+type(p.element().type())+" "+p.element().binding()+" = "+recovered+";",p.recovery().location());
+        if(p.guard()!=null) {
+            var guard=expression(p.guard());line("if (!("+guard+")) continue;",p.guard().location());
+        }
+        var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
+        line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
     private void function(Function f, boolean top, boolean formal) {
         String signature = (top ? "private static " : formal && f.bodyKind() != BodyKind.ABSTRACT ? "public default " : "public ") + type(f.result()) + " " + f.binding() + "("

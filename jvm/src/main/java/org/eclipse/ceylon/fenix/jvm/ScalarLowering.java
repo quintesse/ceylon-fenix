@@ -17,6 +17,7 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class ScalarLowering {
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
+        "SequenceEnumeration", "SequencedArgument", "Comprehension", "ForComprehensionClause", "IfComprehensionClause", "ExpressionComprehensionClause",
         "UnionType", "IterableType", "IsCondition", "IsOp", "InitializerParameter", "ObjectDefinition", "CaseTypes", "ExtendedType", "ExtendedTypeExpression",
         "FunctionType", "FunctionArgument", "FunctionModifier", "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
@@ -55,6 +56,31 @@ final class ScalarLowering {
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
             selected.visit(new Visitor() {
                 private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.SequenceEnumeration n) {
+                    var arguments=n.getSequencedArgument();
+                    if(!n.getStatements().isEmpty() || arguments==null || arguments.getPositionalArguments().size()!=1
+                        || !(arguments.getPositionalArguments().getFirst() instanceof Tree.Comprehension)) {
+                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Enumeration requires one lazy comprehension"));return;
+                    }
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.Comprehension n) {
+                    if(!(n.getInitialComprehensionClause() instanceof Tree.ForComprehensionClause f)
+                        || !(f.getForIterator() instanceof Tree.ValueIterator)) {
+                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Comprehension requires one value generator"));return;
+                    }
+                    Tree.ComprehensionClause rest=f.getComprehensionClause();
+                    if(rest instanceof Tree.IfComprehensionClause guard) {
+                        if(guard.getConditionList().getConditions().size()!=1 || !(guard.getConditionList().getConditions().getFirst() instanceof Tree.BooleanCondition)) {
+                            diagnostics.add(diagnostic(sourceName,guard,Diagnostic.Origin.UNSUPPORTED,"Comprehension requires a single Boolean guard"));return;
+                        }
+                        rest=guard.getComprehensionClause();
+                    }
+                    if(!(rest instanceof Tree.ExpressionComprehensionClause)) {
+                        diagnostics.add(diagnostic(sourceName,rest,Diagnostic.Origin.UNSUPPORTED,"Comprehension requires one generator, optional guard and final expression"));return;
+                    }
+                    super.visit(n);
+                }
                 @Override public void visit(Tree.ForStatement n) {
                     var clause = n.getForClause();
                     var iterator = clause == null ? null : clause.getForIterator();
@@ -164,16 +190,18 @@ final class ScalarLowering {
     private void selectStreams(TypecheckResult checked,List<CheckedUnit> units) {
         var candidates=checked.executableStreamUnits();if(candidates.isEmpty())return;
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
-        boolean[] demand={false,false,false};
+        boolean[] demand={false,false,false,false};
         for(var u:List.copyOf(units)) u.compilationUnit().visit(new Visitor(){
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
                 Declaration d=n instanceof Tree.StaticMemberOrTypeExpression m?m.getDeclaration():n instanceof Tree.AnyMethod m?m.getDeclarationModel():null;
                 if(d!=null) { while(d.isActual() && d.getRefinedDeclaration()!=d)d=d.getRefinedDeclaration();
-                    if(d==originalIterable.getDirectMember("fold",null,false))demand[2]=true; }
+                    if(d==originalIterable.getDirectMember("fold",null,false))demand[2]=true;
+                    if(d==originalIterable.getDirectMember("filter",null,false))demand[3]=true; }
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) { if(n.getDeclarationModel()==originalIterator)demand[0]=true;if(n.getDeclarationModel()==originalIterable)demand[1]=true;super.visit(n); }
+            @Override public void visit(Tree.Comprehension n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.IterableType n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.ImportMemberOrType n) {
                 if(n.getDeclarationModel()==originalIterator)demand[0]=true;
@@ -186,7 +214,7 @@ final class ScalarLowering {
         });
         if(demand[1])demand[0]=true;
         for(int i=0;i<2;i++) if(demand[i]) {
-            var candidate=candidates.get(i);streamBodies.put(candidate.declaration(),candidate.owners().subList(1,candidate.owners().size()).stream().filter(d->demand[2] || !d.getDeclarationModel().getName().equals("fold")).toList());
+            var candidate=candidates.get(i);streamBodies.put(candidate.declaration(),candidate.owners().subList(1,candidate.owners().size()).stream().filter(d->(demand[2] || !d.getDeclarationModel().getName().equals("fold")) && (demand[3] || !d.getDeclarationModel().getName().equals("filter"))).toList());
             streamMetadata.addAll(candidate.owners());
             for(var member:candidate.owners()) member.visit(new Visitor(){@Override public void visit(Tree.Declaration d){streamMetadata.add(d);super.visit(d);}});
             libraryUnits.add(candidate.unit());units.add(candidate.unit());
@@ -347,6 +375,8 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
     private final List<Callable> signatures = new ArrayList<>();
     private final List<Closure> closures = new ArrayList<>();
+    private final List<Producer> producers = new ArrayList<>();
+    private int nextProducer;
     private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
     private int nextClosure;
     private static final class Frame {
@@ -560,6 +590,64 @@ final class ScalarLowering {
             }
         }
         return new LocalRead(required(bindingKinds.get(d)), bind(d), loc(n));
+    }
+    private Expr comprehension(Tree.SequenceEnumeration n) {
+        var comprehension=(Tree.Comprehension)n.getSequencedArgument().getPositionalArguments().getFirst();
+        var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
+        var iterator=(Tree.ValueIterator)generator.getForIterator();
+        var input=iterator.getSpecifierExpression().getExpression();
+        var sourceType=input.getTypeModel().resolveAliases();
+        var applied=sourceType.getSupertype(originalIterable);
+        if(applied==null || !references.containsKey(sourceType.getDeclaration()))reject(input,"Comprehension requires an exact admitted Iterable source");
+        streamApplication(applied,input);
+        var inputType=applied.getTypeArgumentList().getFirst();
+        var payload=element(inputType,input);
+        var resultType=n.getTypeModel().getSupertype(originalIterable);
+        if(resultType==null)reject(n,"Comprehension requires an Iterable result");
+        streamApplication(resultType,n);
+        var resultElement=resultType.getTypeArgumentList().getFirst();
+        var outputPayload=element(resultElement,n);
+        if(!(owner==originalIterable && libraryUnits.contains(current))
+            && (inputType.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter
+                || resultElement.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter))
+            reject(n,"User comprehensions require closed element types");
+        var name="$producer"+nextProducer++;
+        var frame=new Frame();frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
+        var savedLoops=new ArrayDeque<>(loops);loops.clear();
+        boolean savedInitializer=initializerContext;initializerContext=false;
+        var savedBindings=new IdentityHashMap<>(bindingKinds);
+        try {
+            var source=expr(input);
+            var initialization=new MemberCall(references.get(originalIterator),source,memberBinding(originalIterable.getDirectMember("iterator",null,false)),List.of(),loc(input));
+            var variable=iterator.getVariable();annotations(variable,false);
+            var declaration=variable.getDeclarationModel();
+            if(declaration.isVariable() || !declaration.getType().isExactly(inputType))reject(variable,"Comprehension binding requires its exact immutable element");
+            bindingKinds.put(declaration,payload);
+            var element=new Parameter(payload,bind(declaration));
+            var recovery=boundary(new LocalRead(nextResult(payload),"$pulled",loc(variable)),payload,variable);
+            Tree.ComprehensionClause rest=generator.getComprehensionClause();
+            Expr guard=null;
+            if(rest instanceof Tree.IfComprehensionClause conditional) {
+                guard=condition(conditional.getConditionList());rest=conditional.getComprehensionClause();
+            }
+            var expression=((Tree.ExpressionComprehensionClause)rest).getExpression();
+            if(!expression.getTypeModel().isExactly(resultElement))reject(expression,"Comprehension result requires its exact logical yield type");
+            // Admit the final logical element, independently of internal producer expressions.
+            var yielded=boundary(expr(expression),nextResult(outputPayload),expression);
+            var fields=new ArrayList<>(frame.captureOrder.stream().map(frame.captured::get).toList());
+            var values=new ArrayList<Expr>();
+            for(var d:frame.captureOrder)values.add(new LocalRead(bindingKinds.get(d),bind(d),loc(n)));
+            if(frame.owner) {
+                fields.add(new Parameter(references.get(owner),"$owner"));values.add(new ThisExpr(references.get(owner),loc(n)));
+            }
+            if(fields.stream().mapToInt(p->numeric(p.type()) && p.type()!=Kind.BYTE?2:1).sum()>254)reject(n,"Producer capture exceeds JVM constructor parameter-slot limit");
+            producers.add(new Producer(name,references.get(originalIterable),references.get(originalIterator),
+                memberBinding(originalIterable.getDirectMember("iterator",null,false)),memberBinding(originalIterator.getDirectMember("next",null,false)),
+                finishedSingleton(n),fields,frame.owner,initialization,element,recovery,guard,yielded,loc(n),closed(applied,input),closed(resultType,n)));
+            return new ConstructExpr(references.get(originalIterable),name,values,loc(n));
+        } finally {
+            frames.pop();bindingKinds.clear();bindingKinds.putAll(savedBindings);loops.clear();loops.addAll(savedLoops);initializerContext=savedInitializer;
+        }
     }
     private Expr lambda(Tree.FunctionArgument n) { return lambda(n,null); }
     private Expr lambda(Tree.FunctionArgument n,Callable context) {
@@ -1190,7 +1278,7 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes()));
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes(), producers));
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
@@ -1829,6 +1917,7 @@ final class ScalarLowering {
             reject(t,"Set operators are outside the admitted Binary surface");
         if(update(t)) return updateExpr(t);
         if (t instanceof Tree.IsOp test) return finishedTest(expr(test.getTerm()),test.getType().getTypeModel(),false,test);
+        if (t instanceof Tree.SequenceEnumeration sequence) return comprehension(sequence);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
         if (t instanceof Tree.DefaultOp d) return defaulting(d);

@@ -42,3 +42,115 @@ true
 empty null
 x123
 6
+created
+9
+3
+2
+created
+source
+20
+40
+source
+20
+40
+1
+2
+packaged
+factory
+iterator
+acquired
+next
+guard
+next
+guard
+yield
+20
+next
+guard
+next
+true
+next
+true
+iterator
+next
+next
+next
+next
+true
+0
+11
+12
+11
+12
+11
+11
+12
+12
+21
+22
+21
+true
+1
+2
+3
+true
+4
+6
+8
+2
+false
+true
+255
+9007199254740993
+-0.0
+true
+NaN
+false
+null yield
+tail
+true
+true
+null reference
+true
+0
+9
+false
+receiver
+retained
+callback argument
+actual filter
+2
+receiver
+callback argument
+actual filter
+2
+actual value filter
+1
+2
+actual filter
+1
+2
+true
+true
+true
+null concrete stream
+1
+2
+1
+2
+nested packaged
+outer acquired
+inner source
+inner yield
+inner yield
+inner yield
+inner yield
+4
+inner source
+inner yield
+inner yield
+inner yield
+inner yield
+inner yield
+5
+true

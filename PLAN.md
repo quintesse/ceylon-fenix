@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-17. **M1–M33 are completed and closed after independent review.
+Updated 2026-11-18. **M1–M34 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -66,24 +66,39 @@ evidence are preserved. Historical pending statements do not override this table
 | M31: numerical protocols and Byte | Closed after independent review round 1 — [031](specs/031-numerical-protocols.md); 365 fresh tests in 509.9736397 s | [Investigation](docs/history/milestone-31-numerical-protocols.md) · [Implementation handoff](specs/031-numerical-protocols-implementation-handoff.md) |
 | M32: original stream algorithms on source iterators | Closed after independent review round 2 — [032](specs/032-source-streams.md); 377 fresh tests in 543.3663655 s | [Review and closure](docs/history/milestone-32-source-streams.md#2026-11-17-milestone-closure) · [Review handoff](specs/032-source-streams-review-handoff.md) |
 | M33: original stream fold and exact generic members | Closed after independent review round 1 — 381 fresh tests in 542.0012243 s — [033](specs/033-stream-fold.md) | [Review and closure](docs/history/milestone-33-stream-fold.md#2026-11-17-milestone-closure) · [Review handoff](specs/033-stream-fold-review-handoff.md) |
+| M34: original filter and lazy comprehensions | Closed after independent round 3 — 384 fresh tests in 477.57949 s — [034](specs/034-lazy-filter.md) | [Review/closure](docs/history/milestone-34-lazy-filter.md#2026-11-18-milestone-closure) · [Review handoff](specs/034-lazy-filter-review-handoff.md) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
 
 ## Next action
 
-M33 is closed within [spec 033](specs/033-stream-fold.md) after independent
-round-1 APPROVED with no findings and the user's explicit 2026-11-17 “close and
-commit” authorization. Closure verified all 830 reviewed paths, accounted for
-the three review/status Markdown amendments, and matched all 482 frozen inputs
-including added/deleted paths. The identical-input **381-test clean result in
-542.0012243 s** is reused; no suite rerun or implementation change was needed.
-See [closure](docs/history/milestone-33-stream-fold.md#2026-11-17-milestone-closure)
-and [review](docs/history/milestone-33-stream-fold.md#2026-11-17-independent-review--round-1-of-3).
-No successor milestone is approved; select the next bounded capability through
-investigation and explicit scope approval.
+M34 is closed within [spec 034](specs/034-lazy-filter.md), following independent
+round-3 APPROVED and the user's 2026-11-18 “Close and commit M34.” authorization.
+Closure verified all 835 reviewed paths, reconciled the four review-status
+Markdown amendments and matched all 482 frozen inputs, including added/deleted
+checks. Matching 384-test clean evidence in 477.57949 seconds is reused; no
+implementation change or suite rerun was needed. See [closure](docs/history/milestone-34-lazy-filter.md#2026-11-18-milestone-closure).
+No successor milestone is approved; next choose a bounded continuation against
+the revival roadmap and current implemented capabilities.
 
-## Latest completed milestone: M33
+## Latest completed milestone: M34
+
+The unchanged original Iterable.filter executes through one-generator lazy
+comprehensions with an optional Boolean guard, exact independent source/result
+domains, immutable/owner capture and virtual retained/actual dispatch. Null and
+genuine Finished remain distinct; source/iterator/guard/yield timing is deferred
+correctly. Structural flow facts are shared only during one unit's final flow
+pass, preserving all semantic checks and diagnostics while reducing repeated
+queries. Final independent round 3 approved both the implementation and measured
+sub-600 completion, with all 384 tests passing and all 382 earlier IDs retained.
+
+Source credit is 46/27/five. All 200 original streams and 115 native descriptors
+retain preservation accounting; no Ceylon-facing API/native adaptation or full
+Iterable/runtime ABI is claimed. Broader comprehensions/domains, map/reduce and
+new library closure remain separate decisions.
+
+## Previous completed milestone: M33
 
 The unchanged original Iterable.fold executes over source-produced streams with
 an independent exact closed result type, ordered callbacks and null-preserving
@@ -589,6 +604,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| M34 lazy filter/comprehension capability | Closed 034 after independent round-3 approval and user-authorized closure. Map/reduce, broader domains and full runtime remain separate |
 | M33 original fold and bounded generic members | [Closed 033](specs/033-stream-fold.md), independent round-1 approval and user-authorized closure: independent closed result types over the M32 domain, opaque generic member accumulation, exact alpha-matched actuals and retained closed methods using private erased adapters. No broader generic methods, reducers or source/API changes implied |
 | Beyond M32 source streams and selected Iterable defaults | [Closed M32](specs/032-source-streams.md) establishes exact source producers, null distinct from Finished, private matched carriers and selective executable slots. Full Iterable/Category, nonempty/widened streams, collections/ranges and reducers remain later work |
 | Remaining numerical protocols, native Byte and writable targets | [Approved M31](specs/031-numerical-protocols.md) is closed after implementation, validation and independent round-1 approval. It carries forward all three approved [M30 JVM choices](specs/030-practical-numbers.md). General Object.string rendering, first-class ranges, collections/reducers and numeric parse/format have separate dependencies |

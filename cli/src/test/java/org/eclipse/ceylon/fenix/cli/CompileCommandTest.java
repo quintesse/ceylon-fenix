@@ -57,6 +57,9 @@ class CompileCommandTest {
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}
         try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
         var compiled=compile();assertEquals(0,compiled.exit,compiled.err);assertEquals("",compiled.err);
+        var sourceMap=Files.readString(dir.resolve("app/source-map.tsv"));
+        for(int line:List.of(445,477))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
+        assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("private static final class $producer"));
         var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
         var deps=process("jdeps",List.of("--print-module-deps","app/classes"));assertEquals(0,deps.exit,deps.err);assertEquals("java.base\n",deps.out);

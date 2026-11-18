@@ -2620,3 +2620,338 @@ implementation manifest SHA-256 remains
 Closure adds only authorized status/evidence Markdown. See
 [closure](milestone-33-stream-fold.md#2026-11-17-milestone-closure) and
 `build/m33-validation/closure/` for reconstruction, manifests and staged checks.
+
+
+## 2026-11-18 — M34 frozen implementation candidate
+
+Approved spec 034 adds original filter and bounded lazy comprehensions through
+normal compiler paths. Final code/build/fixtures were frozen before this one
+completion command from ceylon-fenix:
+
+~~~powershell
+$m34Timer = [Diagnostics.Stopwatch]::StartNew()
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+$m34Exit = $LASTEXITCODE
+$m34Timer.Stop()
+~~~
+
+Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1;
+JAVA_HOME `C:\Users\tako\.jbang\currentjdk`. Same worker bounds/deadlines,
+no parallel suite, raised timeout, coverage exclusion or removed test ID.
+Wrapper-to-exit **550.80038 seconds**, exit **0**, UTC
+2026-11-18T00:54:54.4927279Z–2026-11-18T01:04:05.3187381Z,
+**49.19962 seconds below 600**. All 27 actionable tasks executed; clean regenerated
+and compiled parser/tree/compiler output and freshly ran every participating test
+task, including real CLI and packaged-program executions.
+
+| Module | Tests | Failures/errors/skips |
+| --- | ---: | --- |
+| CLI |40|0/0/0|
+| JVM |233|0/0/0|
+| Typechecker |109|0/0/0|
+| Total |**382**|**0/0/0**|
+
+All 381 closed-M33 IDs retained; one added JVM ID:
+`StreamCompilerTest.comprehensionAdmissionRejectsUnusedUnsupportedFormsBeforeEmission()`.
+Existing shared stream/source-map, dispatch/carrier/capture, exception/infinite,
+checker-trust and isolated CLI classes/JAR/transactional families were extended.
+No previous behavior family or required real execution was removed. Before/after
+inventories and hashes match all 482 production/build/test/fixture/license inputs,
+manifest SHA-256 `950a93519a5c1ee033c7649271d1f7b269b3c2e65c44ba35ff9a23cefc70de9d`.
+
+Final focused editing runs passed StreamCompilerTest 14 (36 s),
+StreamProtocolTest 2 (5 s), isolated CLI stream family 1 (16 s). An earlier broad
+capture/reference/conditional/stream run covered 119 tests with one subsequently
+fixed source-map expectation failure; repeated focused attempts and their
+corrections are recorded in the M34 history, not claimed as completion.
+
+Evidence in `build/m34-validation/`: timed command/log/completion, module XML
+copies/counts, full IDs and delta, before/after input manifests, 200-stream and
+115-native audits, packaged-resource equality, retained isolated classes/JAR
+replay with exact 132-line output and java.base-only linkage, and original-body
+inspection. Supplemental post-completion probes verify malformed/wrongly typed
+comprehensions retain frontend errors and expose two admission interpretation
+questions for independent review. These probes do not change frozen inputs or
+replace the maintained suite. See [M34 history](milestone-34-lazy-filter.md) and
+[review handoff](../../specs/034-lazy-filter-review-handoff.md). Completion suite
+validation passed; milestone review/closure remain open.
+
+
+## 2026-11-18 — M34 independent review round 1
+
+Reused matching 550.80038-second clean completion; independently matched all
+482 frozen inputs including added/deleted inventories and counted copied XML:
+382 tests (40 CLI / 233 JVM / 109 checker), zero failures/errors/skips. No suite
+rerun. Six focused compiler probes exposed two P2 admission defects; three
+successful control programs and both retained classes/JAR products ran under
+java.base, with expected stdout/empty stderr/exit 0. No production/test/fixture
+changes during review. Verdict CHANGES REQUIRED; fixes require updated candidate
+identity and required fresh clean completion. See the
+[M34 round-1 record](milestone-34-lazy-filter.md#2026-11-18-independent-review--round-1-of-3)
+and ignored `build/m34-validation/review-round1/` for commands/results.
+
+
+## 2026-11-18 — M34 round-2 fixes; timing validation OPEN
+
+Required command, frozen inputs, Windows 11/Temurin 25.0.4.1+1-LTS/Gradle 9.2.1 and
+worker/deadline/coverage configuration unchanged:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+| Attempt | Wrapper seconds | Exit | Fresh tests | Executed tasks | Timing acceptance |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Round 2 first |668.4288337|0|382|27|OPEN: exceeds 600|
+| Diagnosed identical-input repeat |680.0568117|0|382|27|OPEN: exceeds 600|
+
+Both have40 CLI/233 JVM/109 checker, zero failures/errors/skips, all 381 baseline IDs
+plus the same one M34 ID. Focused fixes passed streams14/14(33s),
+Callable/GenericCallable/Conditional38/38(78s), isolated CLI1/1(15s). Two erroneous
+concrete-reference negatives were replaced with identity/null/composition positives;
+protocol-valued and nested yielded stream negatives remain. No coverage removed,
+new milestone gates, increased limits or concurrent suites.
+
+The four changed inputs relative to round1 are ScalarLowering, StreamCompilerTest,
+shared success.ceylon and expected.txt. All482 before/after paths/hashes match:
+`31bc2642f72792a1b1dafe0ce196cd22aa4c2b96e63a3aea906bbeb9da5dfd56`.
+No code/build/fixtures changed between attempts. The prior 550.80038-second result
+validates the obsolete round-1 inputs only, not the fixes.
+
+Diagnosis before the repeat found widespread unrelated JVM-family slowdown,
+identical class dispatch/two-worker topology, about 40% concurrent-worker inflation
+and about 8% single-worker tail inflation. Shared stream case cost explained only
+~3s. Retry JVM aggregate 781.521s reproduces first 781.974s (round1 was575.082s).
+64 host samples show CPU mean 13.28%(max50), normal processor boost 124–138%, and
+ >=34GiB free physical memory. Pointed GC totals~1.6s/worker/no full GC and observed
+zero E:disk queue/antivirus activity do not identify a stall. Background activity
+was observed, but **no definite host cause or safe routine fix was established**.
+No third blind retry or compiler-architecture/test-limit change was attempted.
+
+Both measured costs are retained under build/m34-validation/round2/ and
+round2-final/, with logs, completion/counts/XML/IDs, identical input inventories,
+comparison and host evidence. Retained product replay has156 exact stdout lines
+in classes/JAR under java.base, jdeps java.base, and all 200/native115 staged
+resource retention checks pass. All six reviewer probes now execute expected
+results. Functional fixes are ready for independent round2, with the mandatory
+sub-600 completion gap explicit. See [M34 history](milestone-34-lazy-filter.md) and
+[handoff](../../specs/034-lazy-filter-review-handoff.md). Milestone remains open.
+
+
+## 2026-11-18 — M34 independent review round 2
+
+Matched current 834-path candidate and all 482 frozen inputs, including identical
+before/after inventories across both round-2 attempts. Independently counted both
+copied XML sets: 382 tests (40 CLI / 233 JVM / 109 checker), zero failures/errors/
+skips; logs confirm all 27 actionable tasks executed. Measured 668.4288337 and
+680.0568117 seconds exceed the mandatory 600-second budget. No review suite rerun.
+
+Both R1 functional findings independently resolved through source inspection,
+six exact reproducers and classes/JAR replay (156 exact lines, java.base).
+Verdict CHANGES REQUIRED solely for R2-F1 timing validation. Diagnose a concrete
+bottleneck/host factor before any further completion; retain coverage/budget and
+record fresh matching evidence. See [round-2 review](milestone-34-lazy-filter.md#2026-11-18-independent-review--round-2-of-3).
+No production/test/configuration inputs changed during review.
+
+
+### 2026-11-18 bounded timing follow-up
+
+No additional run or production/test/config edit. Read-only retained-cost analysis
+found no safe evidenced routine fix: idealized zero-overhead two-worker scheduling
+would imply 598.0078337s / 609.2433117s for the two observed runs, not a demonstrated
+sub-600 result. Existing independent-case batching/shared fixtures and required
+fresh model/real-process coverage remain. Measured necessary coverage cost stays
+668.4288337s / 680.0568117s; R2-F1 and plan remain OPEN. See the M34 history and
+build/m34-validation/round2-final/bounded-followup-diagnosis.json. No blind retry,
+limit/coverage weakening, approval, closure or commit.
+
+
+## 2026-11-18 explicit user-requested host-recovery rerun
+
+The user requested one further suite run to check whether host performance had
+recovered. No code/build/fixture/config/deadline/coverage changed. On Windows 11
+10.0.26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1, from ceylon-fenix:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+Wrapper-to-exit **681.1850656 seconds**, exit **0**, UTC
+2026-11-18T08:41:06.4855534Z–2026-11-18T08:52:27.7011222Z. New Gradle daemon startup
+was included. All **27 actionable tasks executed** and all **382 tests passed**:
+40 CLI / 233 JVM / 109 checker, zero failures/errors/skips. All 381 closed-M33 IDs plus
+the existing M34 ID remain. Every participating test task ran freshly, including
+real CLI and packaged-program executions.
+
+**Timing validation remains OPEN**, 81.1850656s above 600. This is 12.7562319s slower
+than the prior same-input 668.4288337s run and 1.1282539s slower than the same-input
+680.0568117s repeat. Host recovery to the required timing was not demonstrated.
+The older 550.80038s run used obsolete round-1 inputs: comparison only, not valid
+completion for these fixes. No causal host explanation or approval is inferred.
+
+All **482 frozen input** paths/hashes match before/after, including added/deleted
+checks, SHA-256 31bc2642f72792a1b1dafe0ce196cd22aa4c2b96e63a3aea906bbeb9da5dfd56.
+Production inputs remain unchanged from the independently verified round-2
+candidate. Fresh staged resources match all 200 original streams and retained
+native resource bytes. Evidence is build/m34-validation/host-recovery-rerun/:
+environment/java version, command/log/completion, copied XML/counts/IDs/delta,
+input inventories, packaged-retention and comparison.json. JVM aggregate 782.070s
+is close to prior 781.974/781.521s. One requested run only; no automatic second
+run or independent review, closure or commit. R2-F1 and plan remain OPEN.
+
+## 2026-11-18 M34 Astra High bounded performance investigation
+
+User-requested diagnosis, not completion validation. See the [full report](milestone-34-lazy-filter.md#2026-11-18-astra-high-performance-investigation)
+for isolation, profiling limitations, historical accounting and the bounded next
+experiment. Windows 11, Temurin 25.0.4.1+1, Gradle 9.2.1, Ryzen 5950X; unchanged
+512 MiB heaps and two separate JVM test workers. No full suite rerun.
+
+All focused Gradle invocations selected only `:jvm:test`, with `--offline
+--no-build-cache --console=plain --info`. The production pair selected
+CallableCompilerTest and GenericCallableCompilerTest. The two snapshot runs
+also selected CompilerPhaseTest and used ignored `snapshot.init.gradle` with
+`-PprobeSnapshot=m33` or `current`. Exact commands/logs/copied XML and scripts
+are in `build/m34-validation/performance-investigation/`.
+
+| Focused invocation | Wrapper through exit | Fresh tests | Exit/failures/skips |
+| --- | ---: | ---: | --- |
+| Normal production pair | 60.4981377s | 28 JVM | 0 / 0 / 0 |
+| Reconstructed M33, three families | 88.0395999s | 31 JVM | 0 / 0 / 0 |
+| Current M34, same three families | 85.1436837s | 31 JVM | 0 / 0 / 0 |
+| Production pair, temporary separate-L3 worker placement | 55.3397564s | 28 JVM | 0 / 0 / 0 |
+
+Each test task executed freshly; staging/compilation were incremental. This is
+affected-family diagnostic evidence, with zero maintained coverage change.
+The placement control changed only the two transient workers' OS affinity,
+retaining their JVM ergonomic counts and all tests. It is not a permanent fix.
+Standalone compiler/JUnit JFR probes also passed, after one retained unsupported
+scratch-source setup failure; their instrumentation materially increases runtime
+and their absolute times must not be compared directly with normal Gradle runs.
+
+Current/M33 code comparisons do not reproduce the historical slowdown. Of the
+139.184s increase from M33 to the latest full run, 107.674s is the JVM class span.
+The measured dominant cost is unchanged fresh bootstrap analysis; a precise
+historical host/runtime cause and stable sub-600 remedy remain unproven. Final
+audit matches every frozen 482-path hash and added/deleted inventory. Production,
+fixtures, build configuration, deadlines and required full coverage are unchanged.
+R2-F1 remains OPEN; no full-completion claim, independent review, closure or commit.
+
+## 2026-11-18 M34 exact-change controls and structural-flow prototype
+
+User-authorized continued Astra High investigation. The [follow-up report](milestone-34-lazy-filter.md#2026-11-18-follow-up-exact-round-1-controls-and-flow-summary-proposal)
+records exact first/current stream-test/fixture controls, real CLI execution,
+same-JVM alternating performance controls and a bounded implementor handoff.
+No production input or maintained coverage/configuration/deadline changed.
+
+On the same Windows/JDK 25/Gradle 9.2.1 machine, the ignored structural-summary
+prototype was tested via a classpath overlay:
+
+~~~powershell
+.\gradlew.bat :typechecker:test :jvm:test --tests org.eclipse.ceylon.fenix.jvm.CallableCompilerTest --tests org.eclipse.ceylon.fenix.jvm.GenericCallableCompilerTest --tests org.eclipse.ceylon.fenix.jvm.StreamCompilerTest --offline --no-build-cache --console=plain -I build/m34-validation/performance-investigation/followup/all-test-snapshot.init.gradle -PprobeSnapshot=flow-facts
+~~~
+
+Wrapper through exit **99.6833987s**, exit **0**, **151 fresh tests**: 109 checker,
+42 JVM; zero failures/errors/skips. Both test tasks executed, 14 other tasks
+up-to-date. No CLI test was selected by that command; separate exact old/current
+real CLI stream cases passed in 14.081255/14.101511s, including classes/JAR and
+transactional checks. Four isolated stream-family controls each passed all 14
+tests. Fifteen additional baseline/prototype diagnostic comparisons matched.
+
+Evidence in `build/m34-validation/performance-investigation/followup/` includes
+commands/logs, copied XML/counts, source hashes, exact patch, counters and timed
+controls. AB/BA same-JVM comparison establishes 16.13–19.99% warm wall reduction,
+15.25–19.03% CPU reduction, without JFR or affinity changes. Separate-process
+timing varied materially and was not used to claim the improvement. Summary
+lifetime is one unit's existing flow pass; every declaration is still analyzed
+with fresh invocation-owned models. The [handoff](../../specs/034-flow-analysis-performance-handoff.md)
+requires actual production implementation, affected validation and a new frozen
+clean completion result. Current 482 inputs still match; R2-F1 remains OPEN.
+
+
+### 2026-11-18 optimized frozen completion — ready for final review
+
+The required clean offline command on the final frozen flow-facts candidate:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+**477.57949 seconds**, exit **0**, UTC 2026-11-18T10:04:16.0926664Z–
+2026-11-18T10:12:13.7020143Z; **122.42051 seconds below 600**. All 27 actionable tasks
+executed. Windows 11 10.0.26200, Temurin 25.0.4.1+1-LTS, Gradle 9.2.1; unchanged
+worker/heap/deadline/coverage policy, no scratch overlay in completion.
+
+| Module | Fresh tests | Failures/errors/skips |
+| --- | ---: | --- |
+| CLI |40|0/0/0|
+| JVM |233|0/0/0|
+| Typechecker |111|0/0/0|
+| Total |**384**|**0/0/0**|
+
+All 382 previous IDs and coverage remain, including all 381 closed-M33 IDs. Only
+`TypecheckerTest.nestedFlowFactsPreserveDeclarationDiagnosticsAcrossUnitsAndChecks()`
+and `TypecheckerTest.structuralFlowFactsRejectCrossUnitAndClosedReuse()` are added.
+Real CLI/classes/JAR runs execute freshly. All 482 input paths/hashes match before/
+after, including added/deleted checks; SHA-256
+`099d0867a50409fe886953ef0d1c85f1aaa29bc212f2fb87facdf28dd171048f`.
+No code/build/test/fixture input changed during or after completion.
+
+Current elapsed is 203.6055756s below the prior same-M34 681.1850656s recovery run
+and 64.4217343s below historical closed-M33 542.0012243s, with three more tests than
+M33. Full-run differences include host variation; historical cause remains
+unknown. The controlled investigator same-JVM measurements separately establish
+the structural-query benefit. No claim that all historical slowdown was caused
+by M34 or all observed saving is attributable to this patch.
+
+Evidence in build/m34-validation/flow-facts-validation/: full command/log/completion,
+XML/counts/full IDs/delta, before/after inventory, focused 165-test XML, 15-case
+exact diagnostic comparison, unchanged recursive-body proof, source/native/
+packaged audits and timing comparison. All 200 original streams match HEAD/pinned
+upstream and staged bytes; 115 native descriptors retain 110 unchanged/five earlier
+adaptations. The imported Java adaptation is documented, not source-body credit.
+Source credit remains 46/27/five; no Ceylon/API/native source change.
+
+Supplemental retained product replay has 156 exact stdout lines, empty stderr,
+exit 0 as classes and runnable JAR under java.base, jdeps java.base. Its generated
+Program.java and source-map.tsv are byte-identical to pre-optimization round2
+product. One original filter signature Java line 1948 and producer $producer26 Java line 1638,
+original maps 445/477 and Finished-before-payload-before-guard remain verified.
+No extra original bodies, Category stub, public runtime ABI or new dependency.
+
+This supplies current-input timing evidence for R2-F1, **pending independent
+round 3 verification** of the new optimization and entire accepted M34 scope.
+No independent approval, milestone closure or commit is claimed. All earlier
+failed-budget runs/investigation/review evidence remain preserved. See the
+[final review handoff](../../specs/034-lazy-filter-review-handoff.md).
+
+
+## 2026-11-18 — M34 independent final review round 3 APPROVED
+
+Independently matched 835 candidate paths and all 482 frozen input hashes and
+added/deleted inventories. Reused matching current clean offline completion:
+477.57949 seconds, exit 0, 27 tasks executed, 122.42051 seconds below 600.
+Independently summed copied XML: 384 passing tests (40 CLI / 233 JVM / 111 checker),
+zero failures/errors/skips; all 382 previous IDs retained, two checker tests added.
+No full suite rerun. R2-F1 timing gap is resolved; both R1 functional fixes remain
+resolved. Structural-flow semantics/lifetime inspection and current-JAR targeted
+failure/cache-release probe passed; classes/JAR each replayed 156 exact lines
+under java.base. Generated Java/maps match reviewed round 2 byte-for-byte.
+
+Verdict APPROVED, round 3 of 3, no actionable findings. Phase awaiting user closure;
+no production/test changes, closure or commit during review. See the
+[final review record](milestone-34-lazy-filter.md#2026-11-18-independent-review--round-3-of-3)
+and flow-facts-validation/review-round3/ for independent evidence and documented
+review-status amendments. All earlier timings remain preserved.
+
+
+## 2026-11-18 — M34 authorized closure
+
+User authorization “Close and commit M34.” followed independent round-3 APPROVED.
+Closure reverified the reviewed 835-path inventory, reconciled only four recorded
+review/status Markdown amendments and matched all 482 implementation inputs to
+099d0867a50409fe886953ef0d1c85f1aaa29bc212f2fb87facdf28dd171048f, including
+added/deleted paths. No code/build/tests/fixtures/license changes. Reused matching
+477.57949-second clean offline completion: 384 fresh tests (40 CLI / 233 JVM / 111 checker),
+27 executed tasks, exit 0, zero failures/errors/skips; all 382 earlier IDs retained.
+No redundant suite rerun. Final reviewed source/native/body and product evidence
+remain unchanged. See [closure](milestone-34-lazy-filter.md#2026-11-18-milestone-closure).

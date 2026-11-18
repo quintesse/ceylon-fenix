@@ -14,7 +14,7 @@ public final class VerifiedStreamUnit {
         new Resource("Iterator",1874,"205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422"),
         new Resource("Iterable",71556,"444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd"),
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
-    public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold");
+    public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter");
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -59,6 +59,42 @@ public final class VerifiedStreamUnit {
                     require(args.getFirst().getType().getDeclaration()==r && args.getLast().getType().getDeclaration()==ps.getFirst());
                     for(var arg:args) require(!arg.isDefaulted() && !arg.isSequenced() && arg.getModel() instanceof Value);
                     require(d instanceof Tree.MethodDefinition block && block.getBlock().getStatements().stream().anyMatch(statementNode->statementNode instanceof Tree.ForStatement));
+                } else if(iterable && member.getName().equals("filter")) {
+                    var f=(Function)member;require(f.isDefault() && !f.isActual() && !f.isDeclaredVoid());
+                    var result=f.getType();require(result.getDeclaration()==model && result.getTypeArgumentList().size()==2
+                        && result.getTypeArgumentList().getFirst().getDeclaration()==ps.getFirst()
+                        && result.getTypeArgumentList().getLast().getDeclaration()==pkg.getDirectMember("Null",null,false));
+                    var inputs=f.getFirstParameterList().getParameters();require(inputs.size()==1);
+                    var parameter=inputs.getFirst();require(!parameter.isDefaulted() && !parameter.isSequenced() && parameter.getModel() instanceof Function);
+                    var callback=(Function)parameter.getModel();require(!callback.isDeclaredVoid() && callback.getTypeParameters().isEmpty()
+                        && callback.getType().getDeclaration()==pkg.getDirectMember("Boolean",null,false) && callback.getParameterLists().size()==1);
+                    var args=callback.getFirstParameterList().getParameters();require(args.size()==1 && !args.getFirst().isDefaulted()
+                        && !args.getFirst().isSequenced() && args.getFirst().getModel() instanceof Value && args.getFirst().getType().getDeclaration()==ps.getFirst());
+                    require(d instanceof Tree.MethodDeclaration);
+                    var expression=((Tree.MethodDeclaration)d).getSpecifierExpression().getExpression();
+                    require(expression.getTerm() instanceof Tree.SequenceEnumeration);
+                    var enumeration=(Tree.SequenceEnumeration)expression.getTerm();require(enumeration.getStatements().isEmpty()
+                        && enumeration.getSequencedArgument().getPositionalArguments().size()==1
+                        && enumeration.getSequencedArgument().getPositionalArguments().getFirst() instanceof Tree.Comprehension);
+                    var comprehension=(Tree.Comprehension)enumeration.getSequencedArgument().getPositionalArguments().getFirst();
+                    require(comprehension.getInitialComprehensionClause() instanceof Tree.ForComprehensionClause);
+                    var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
+                    require(generator.getForIterator() instanceof Tree.ValueIterator
+                        && generator.getForIterator().getSpecifierExpression().getExpression().getTerm() instanceof Tree.This
+                        && generator.getComprehensionClause() instanceof Tree.IfComprehensionClause);
+                    var guard=(Tree.IfComprehensionClause)generator.getComprehensionClause();
+                    require(guard.getConditionList().getConditions().size()==1 && guard.getConditionList().getConditions().getFirst() instanceof Tree.BooleanCondition
+                        && guard.getComprehensionClause() instanceof Tree.ExpressionComprehensionClause);
+                    var binding=((Tree.ValueIterator)generator.getForIterator()).getVariable().getDeclarationModel();
+                    var predicate=((Tree.BooleanCondition)guard.getConditionList().getConditions().getFirst()).getExpression().getTerm();
+                    require(predicate instanceof Tree.InvocationExpression);
+                    var call=(Tree.InvocationExpression)predicate;
+                    require(call.getPrimary() instanceof Tree.BaseMemberExpression selecting && selecting.getDeclaration()==callback
+                        && call.getPositionalArgumentList().getPositionalArguments().size()==1
+                        && call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument argument
+                        && argument.getExpression().getTerm() instanceof Tree.BaseMemberExpression read && read.getDeclaration()==binding);
+                    require(((Tree.ExpressionComprehensionClause)guard.getComprehensionClause()).getExpression().getTerm()
+                        instanceof Tree.BaseMemberExpression yielded && yielded.getDeclaration()==binding);
                 } else if(iterable && DEFAULTS.contains(member.getName())) {
                     require(member.isDefault() && !member.isActual());
                     var result=((TypedDeclaration)member).getType();
@@ -76,7 +112,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?9:2));
+        require(owners.size()==(iterable?10:2));
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
         if(iterable) require(formal.getType().getDeclaration()==pkg.getDirectMember("Iterator",null,false)
