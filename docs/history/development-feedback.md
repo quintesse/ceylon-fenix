@@ -3063,3 +3063,63 @@ the two approval-status amendments and reused the matching offline run of
 384 fresh tests in 466.5485706 seconds. The class-directory and executable JAR
 each matched the 409-line oracle under `java.base`.
 [Milestone closure](milestone-36-stream-element-access.md#2026-11-18-milestone-closure)
+
+## 2026-11-18 — M37 stream coalescing
+
+The first frozen `.\gradlew.bat test --rerun --offline --no-build-cache
+--console=plain` run from `ceylon-fenix` on Windows 11 10.0.26200,
+Temurin 25.0.4.1+1-LTS and Gradle 9.2.1 exited 0 in **604.8605217
+seconds**. CLI, JVM and checker reported 40, 233 and 111 passes
+respectively, with zero failures, errors or skips and all 384 M36 test IDs
+retained. This run exceeded the 600-second limit by 4.8605217 seconds.
+The 482 frozen inputs match before and after, manifest SHA-256
+`6764b8a77d3fd81bc6821e1be0ada678a172a5f5eec2677262b0be50c461219c`.
+
+The existing stream tests add original getter selection and dispatch,
+nullable scalar streams, retained exact map/fold/search/access, guard
+and pull effects, and separate frontend and backend rejections. The
+relocated distribution runs both the six-line spec program and the
+498-line shared fixture as classes and executable JARs under `java.base`.
+All outputs matched, all launches exited 0 and stderr was empty.
+
+`build/m37-validation/` retains the wrapper log, XML, provenance, product
+replay, manifest and timing investigation. The largest time increases
+occurred in unchanged JVM classes. A twenty-check A/B probe found no new
+checker overhead and varied by seven seconds between identical baseline
+samples. A repeat began with matching frozen inputs and no other Gradle
+test workers running. [Milestone evidence](milestone-37-stream-coalesced.md#2026-11-18-first-frozen-timing-and-staged-execution)
+
+The repeat of the same command on identical inputs passed in
+**586.0007341 seconds**, exit 0, with 13.9992659 seconds of headroom.
+All three test tasks executed freshly and reported the same 384 passes
+and test ID set. The frozen path and hash comparison matched before and
+after the repeat. Reports and completion evidence are in
+`build/m37-validation-repeat/`. The matching staged distribution's product
+replay and 200-source and 115-native-descriptor provenance proof remain
+in `build/m37-validation/`.
+[Review handoff](milestone-37-stream-coalesced.md#2026-11-18-repeat-validation-and-independent-review-handoff)
+
+## 2026-11-18 — M37 round-1 fix
+
+The same offline wrapper command on the revised frozen candidate exited 0
+in **584.5860923 seconds** on Windows 11 10.0.26200 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1. CLI, JVM and checker reported 40, 233
+and 111 fresh passes, with zero failures, errors or skips. All 384 test IDs
+are retained. Coverage adds an isolated, located `Object.string` rejection
+with exit 1 and absent output in the existing CLI source-failure test.
+Both public and shared programs matched their complete class-directory and
+JAR output under `java.base`.
+
+All 482 frozen inputs match before and after, manifest SHA-256
+`3fe58fe8b3bdc281ae42de2045efb3cb5d89dd221ea68042bcfb22d8f56b6109`.
+`build/m37-validation-round2/` contains the completion log, timing, XML,
+input delta, staging and launcher reports. [Round-2 handoff](milestone-37-stream-coalesced.md#2026-11-18-round-2-candidate-validation)
+
+## 2026-11-18 — M37 authorized closure
+
+After independent round-2 approval and user authorization, closure verified
+the 843-path reviewed inventory and all 482 frozen inputs. It reconciled the
+three approval-status edits and reused the matching 384 fresh passes in
+584.5860923 seconds. The public and shared class-directory and executable JAR
+results remain valid for the committed inputs.
+[Milestone closure](milestone-37-stream-coalesced.md#2026-11-18-milestone-closure)

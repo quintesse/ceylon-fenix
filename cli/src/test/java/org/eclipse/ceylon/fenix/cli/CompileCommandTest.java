@@ -58,7 +58,7 @@ class CompileCommandTest {
         try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
         var compiled=compile();assertEquals(0,compiled.exit,compiled.err);assertEquals("",compiled.err);
         var sourceMap=Files.readString(dir.resolve("app/source-map.tsv"));
-        for(int line:List.of(199,209,216,226,233,249,262,379,409,445,477,651,674))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
+        for(int line:List.of(199,209,216,226,233,249,262,379,409,445,477,651,674,1228,1241))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
         assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("private static final class $producer"));
         var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
@@ -76,7 +76,7 @@ class CompileCommandTest {
         var selected=launch("--out","selected","--entry","run","test.ceylon");assertEquals(0,selected.exit,selected.err);assertEquals("",selected.err);
         var selectedMap=Files.readString(dir.resolve("selected/source-map.tsv"));
         for(int line:List.of(199,209,233,249,379,409))assertTrue(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
-        for(int line:List.of(216,226,262,445,477,528,529,651,674))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
+        for(int line:List.of(216,226,262,445,477,528,529,651,674,1228,1241))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
         var selectedRun=process("java",List.of("--limit-modules","java.base","-cp","selected/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,selectedRun.exit,selectedRun.err);assertEquals("",selectedRun.err);assertEquals("true\nabsent\n",selectedRun.out);
         fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
@@ -89,11 +89,21 @@ class CompileCommandTest {
         assertEquals(1,wrongMapper.exit,wrongMapper.err);assertEquals("",wrongMapper.out);
         assertTrue(wrongMapper.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*not assignable.*"),wrongMapper.err);
         assertFalse(Files.exists(dir.resolve("wrongMapper")));
-        fixture("void unused({Integer*} stream){{String?*} wide=stream.map((Integer n)=>n.string);} shared void run(){}");
+        fixture("void unused({Integer*} stream){{Integer?*} wide=stream.map((Integer n)=>n);} shared void run(){}");
         var wrongResult=launch("--out","wrongResult","--entry","run","test.ceylon");
         assertEquals(1,wrongResult.exit,wrongResult.err);assertEquals("",wrongResult.out);
         assertTrue(wrongResult.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),wrongResult.err);
         assertFalse(Files.exists(dir.resolve("wrongResult")));
+        fixture("void unused({Integer*} stream){value map=stream.map<Integer?>;value callback=(Integer n)=>n;map(callback);} shared void run(){}");
+        var wrongCallable=launch("--out","wrongCallable","--entry","run","test.ceylon");
+        assertEquals(1,wrongCallable.exit,wrongCallable.err);assertEquals("",wrongCallable.out);
+        assertTrue(wrongCallable.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*value carrier.*"),wrongCallable.err);
+        assertFalse(Files.exists(dir.resolve("wrongCallable")));
+        fixture("void unused({Integer?*} stream){value filtered={for(n in stream) if(is Integer n) n};} shared void run(){}");
+        var wrongGuard=launch("--out","wrongGuard","--entry","run","test.ceylon");
+        assertEquals(1,wrongGuard.exit,wrongGuard.err);assertEquals("",wrongGuard.out);
+        assertTrue(wrongGuard.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*single Boolean or positive exists.*"),wrongGuard.err);
+        assertFalse(Files.exists(dir.resolve("wrongGuard")));
         fixture("Integer unused({Integer*} stream)=>let ({String?*} wide=stream.map<String>((Integer n)=>n.string)) wide.size; shared void run(){}");
         var wrongLet=launch("--out","wrongLet","--entry","run","test.ceylon");
         assertEquals(1,wrongLet.exit,wrongLet.err);assertEquals("",wrongLet.out);
@@ -271,6 +281,11 @@ class CompileCommandTest {
             assertEquals(1, r.exit, text + r.err); assertEquals("", r.out);
             assertFalse(Files.exists(dir.resolve("app"))); assertTrue(r.err.contains(": error:"));
         }
+        fixture("class Plain() {} shared void run(){print(Plain().string);}");
+        var plainString=command("--out","plain-rejected","--entry","run","test.ceylon");
+        assertEquals(1,plainString.exit,plainString.err);assertEquals("",plainString.out);
+        assertTrue(plainString.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: Object\\.string requires an executable refinement on the receiver.*"),plainString.err);
+        assertFalse(Files.exists(dir.resolve("plain-rejected")));
         String floats=String.join(",",java.util.stream.IntStream.range(0,128).mapToObj(i->"Float p"+i).toList());
         String mixed=String.join(",",java.util.stream.IntStream.range(0,126).mapToObj(i->"Float p"+i).toList())+",Integer whole,Boolean flag";
         for(var parameters:List.of(floats,mixed)) {

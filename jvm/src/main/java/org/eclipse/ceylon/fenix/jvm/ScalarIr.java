@@ -27,9 +27,10 @@ final class ScalarIr {
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
     enum BooleanDomain { GENERAL, TRUE, FALSE }
-    record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain) {
+    record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain,
+                   boolean presentStreamElement) {
         Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
-            this(carrier, arguments, projections, BooleanDomain.GENERAL);
+            this(carrier, arguments, projections, BooleanDomain.GENERAL, false);
         }
         Logical(Kind carrier, List<Logical> arguments) { this(carrier, arguments, List.of()); }
         Logical { arguments = List.copyOf(arguments); projections = List.copyOf(projections); }
@@ -49,7 +50,7 @@ final class ScalarIr {
     // Deferred regions retain typed slots and captures, never frontend trees.
     record Producer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                     Reference finished, List<Parameter> captures, boolean ownerCapture, Expr initialization,
-                    Parameter element, Expr recovery, Expr guard, Expr yielded, Location location,
+                    Parameter element, Expr recovery, Expr guard, Capture presence, Expr yielded, Location location,
                     Logical sourceApplication, Logical resultApplication) {
         Producer { captures=List.copyOf(captures); }
     }

@@ -407,3 +407,92 @@ actual findLast
 match late
 actual last hit
 4
+coalesced numbers
+3
+absent
+1
+3
+4
+3
+1
+3
+3
+absent
+absent
+search 0
+0
+search 0
+0
+2
+3
+absent
+true
+3
+true
+3
+0
+1
+coalesced carriers
+false
+-Infinity
+255
+tail
+true
+absent
+0
+absent
+true
+coalesced dispatch
+coalesced receiver
+actual coalesced
+concrete read
+1
+coalesced receiver
+actual coalesced
+exact read
+1
+2
+presence constructed
+factory
+iterator
+factory
+iterator
+presence acquired
+next
+presence 1
+presence yield 1
+10
+next
+presence 1
+presence yield 1
+10
+next
+presence 2
+next
+presence 3
+presence yield 3
+30
+next
+true
+next
+true
+next
+presence 2
+next
+presence 3
+presence yield 3
+30
+next
+true
+coalesced constructed
+length iterator
+1
+2
+text
+3
+length iterator
+1
+2
+text
+3
+5

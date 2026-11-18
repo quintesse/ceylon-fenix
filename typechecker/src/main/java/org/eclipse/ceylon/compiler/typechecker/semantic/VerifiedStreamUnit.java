@@ -17,7 +17,7 @@ public final class VerifiedStreamUnit {
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
     public static final Set<String> ELEMENT_ACCESS=Set.of("first","last","getFromFirst","find","findLast");
     public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter","map",
-        "longerThan","shorterThan","first","last","getFromFirst","find","findLast");
+        "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced");
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -84,6 +84,8 @@ public final class VerifiedStreamUnit {
                 } else if(iterable && ELEMENT_ACCESS.contains(member.getName())) {
                     var assertion=verifyElementAccess(d,model,(TypedDeclaration)member,pkg);
                     if(assertion!=null)firstAssertion=assertion;
+                } else if(iterable && member.getName().equals("coalesced")) {
+                    verifyCoalesced(d,model,(Value)member,pkg);
                 } else if(iterable && DEFAULTS.contains(member.getName())) {
                     require(member.isDefault() && !member.isActual());
                     var result=((TypedDeclaration)member).getType();
@@ -101,7 +103,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?18:2) && (firstAssertion!=null)==iterable);
+        require(owners.size()==(iterable?19:2) && (firstAssertion!=null)==iterable);
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
         if(iterable) require(formal.getType().getDeclaration()==pkg.getDirectMember("Iterator",null,false)
@@ -113,12 +115,55 @@ public final class VerifiedStreamUnit {
         for(var d:owners) d.visit(new Visitor(){
             @Override public void visit(Tree.AnnotationList n){n.visitChildren(new Visitor(){@Override public void visitAny(Node child){metadata.add(child);super.visitAny(child);}});metadata.add(n);}
             @Override public void visit(Tree.IntersectionType n){
-                if(Set.of("find","findLast").contains(d.getDeclarationModel().getName()))metadata.add(n);
+                if(Set.of("find","findLast","coalesced").contains(d.getDeclarationModel().getName()))metadata.add(n);
                 super.visit(n);
             }
         });
         if(firstAssertion!=null)metadata.add(firstAssertion);
         return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion);
+    }
+    private static void verifyCoalesced(Tree.Declaration syntax,Interface owner,Value member,Package pkg) {
+        require(member.isDefault() && !member.isActual() && !member.isVariable()
+            && syntax instanceof Tree.AttributeDeclaration);
+        var result=member.getType();
+        var element=owner.getTypeParameters().getFirst();
+        var object=pkg.getDirectMember("Object",null,false);
+        require(result.getDeclaration()==owner && result.getVarianceOverrides().isEmpty()
+            && result.getTypeArgumentList().size()==2
+            && result.getTypeArgumentList().getLast().getDeclaration()==pkg.getDirectMember("Null",null,false));
+        var present=result.getTypeArgumentList().getFirst();
+        require(present.isIntersection() && present.getSatisfiedTypes().size()==2
+            && present.getSatisfiedTypes().stream().anyMatch(t->t.getDeclaration()==element)
+            && present.getSatisfiedTypes().stream().anyMatch(t->t.getDeclaration()==object));
+        var specifier=((Tree.AttributeDeclaration)syntax).getSpecifierOrInitializerExpression();
+        require(specifier instanceof Tree.LazySpecifierExpression
+            && specifier.getExpression().getTypeModel().isExactly(result)
+            && specifier.getExpression().getTerm() instanceof Tree.SequenceEnumeration);
+        var enumeration=(Tree.SequenceEnumeration)specifier.getExpression().getTerm();
+        require(enumeration.getStatements().isEmpty() && enumeration.getSequencedArgument()!=null
+            && enumeration.getSequencedArgument().getPositionalArguments().size()==1
+            && enumeration.getSequencedArgument().getPositionalArguments().getFirst() instanceof Tree.Comprehension);
+        var comprehension=(Tree.Comprehension)enumeration.getSequencedArgument().getPositionalArguments().getFirst();
+        require(comprehension.getInitialComprehensionClause() instanceof Tree.ForComprehensionClause);
+        var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
+        require(generator.getForIterator() instanceof Tree.ValueIterator
+            && generator.getComprehensionClause() instanceof Tree.IfComprehensionClause);
+        var iterator=(Tree.ValueIterator)generator.getForIterator();
+        var source=iterator.getSpecifierExpression().getExpression();
+        require(source.getTerm() instanceof Tree.This && source.getTypeModel().isExactly(owner.getType())
+            && iterator.getVariable().getDeclarationModel().getType().getDeclaration()==element);
+        var guard=(Tree.IfComprehensionClause)generator.getComprehensionClause();
+        var conditions=guard.getConditionList().getConditions();
+        require(conditions.size()==1 && conditions.getFirst() instanceof Tree.ExistsCondition exists
+            && !exists.getNot() && exists.getVariable() instanceof Tree.Variable
+            && guard.getComprehensionClause() instanceof Tree.ExpressionComprehensionClause);
+        var binding=(Tree.Variable)((Tree.ExistsCondition)conditions.getFirst()).getVariable();
+        require(binding.getSpecifierExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression read
+            && read.getDeclaration()==iterator.getVariable().getDeclarationModel()
+            && binding.getDeclarationModel().getType().isExactly(present));
+        var yielded=((Tree.ExpressionComprehensionClause)guard.getComprehensionClause()).getExpression();
+        require(yielded.getTerm() instanceof Tree.BaseMemberExpression read
+            && read.getDeclaration()==binding.getDeclarationModel() && yielded.getTypeModel().isExactly(present));
     }
     private static Tree.Assertion verifyElementAccess(Tree.Declaration syntax,Interface owner,TypedDeclaration member,Package pkg) {
         var element=owner.getTypeParameters().getFirst();

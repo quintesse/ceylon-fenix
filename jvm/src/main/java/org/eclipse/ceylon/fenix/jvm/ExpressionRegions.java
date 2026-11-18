@@ -27,7 +27,8 @@ final class ExpressionRegions {
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
                     p.captures(),p.ownerCapture(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
-                    p.guard()==null?null:wrap(region(p.guard())),wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList());
+                    p.guard()==null?null:wrap(region(p.guard())),capture(p.presence()),
+                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList());
     }
     private Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
@@ -35,8 +36,12 @@ final class ExpressionRegions {
     private List<Statement> statements(List<Statement> input) {
         return input.stream().map(s -> new Statement(s.operation(), s.binding(), s.type(),
                 s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
-                s.location(), s.capture() == null ? null : new Capture(s.capture().binding(), wrap(region(s.capture().value())),s.capture().view(),s.capture().other(),s.capture().test()),
+                s.location(), capture(s.capture()),
                 s.loop(), s.span())).toList();
+    }
+    private Capture capture(Capture capture) {
+        return capture==null ? null : new Capture(capture.binding(),wrap(region(capture.value())),
+            capture.view(),capture.other(),capture.test());
     }
     private Region region(Expr e) {
         var type = e.type();

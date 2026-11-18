@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-18. **M1–M36 are completed and closed after independent review.
+Updated 2026-11-18. **M1–M37 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -69,6 +69,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M34: original filter and lazy comprehensions | Closed after independent round 3 — 384 fresh tests in 477.57949 s — [034](specs/034-lazy-filter.md) | [Review/closure](docs/history/milestone-34-lazy-filter.md#2026-11-18-milestone-closure) · [Review handoff](specs/034-lazy-filter-review-handoff.md) |
 | M35: original lazy map and length bounds | Closed after independent round 2 — 384 fresh tests in 576.2206576 s — [035](specs/035-stream-map.md) | [Review and closure](docs/history/milestone-35-stream-map.md#2026-11-18-milestone-closure) · [Review handoff](specs/035-stream-map-review-handoff.md) |
 | M36: original stream element access and search | Closed after independent round 2 — 384 fresh tests in 466.5485706 s — [036](specs/036-stream-element-access.md) | [Review](docs/history/milestone-36-stream-element-access.md#2026-11-18-independent-review-round-2) · [Closure](docs/history/milestone-36-stream-element-access.md#2026-11-18-milestone-closure) |
+| M37: original stream coalescing and nullable primitive elements | Closed after independent round 2 — 384 fresh tests in 584.5860923 s — [037](specs/037-stream-coalesced.md) | [Review](docs/history/milestone-37-stream-coalesced.md#2026-11-18-independent-review-round-2) · [Closure](docs/history/milestone-37-stream-coalesced.md#2026-11-18-milestone-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5; individual milestones require separate approval.
@@ -78,7 +79,23 @@ provides roadmap R1–R5; individual milestones require separate approval.
 Choose the next bounded milestone using the library reuse roadmap and the open
 decisions below. [Library reuse investigation](specs/language-library-reuse-report.md)
 
-## Latest completed milestone: M36
+## Latest completed milestone: M37
+
+The unchanged `Iterable.coalesced` getter executes on exact source and projected
+streams. One positive `exists` comprehension guard narrows the yield binding.
+Nullable Boolean, Integer, Float and Byte pass through exact streams and their
+existing generic members. The round-1 fix restores the located diagnostic for an
+unsupported `Object.string` read.
+
+M37 is closed after independent round-2 approval and user authorization. The
+reviewed offline suite passed 384 fresh tests in 584.5860923 seconds. The public
+example and shared fixture matched their class-directory and executable JAR
+oracles under `java.base`. Source credit is 55 original bodies in 27 complete
+files and five intact selected-body files, including 17 Iterable defaults.
+[Validation](docs/history/milestone-37-stream-coalesced.md#2026-11-18-round-2-candidate-validation) ·
+[Milestone closure](docs/history/milestone-37-stream-coalesced.md#2026-11-18-milestone-closure)
+
+## Previous completed milestone: M36
 
 The original `Iterable.first`, `last`, `getFromFirst`, `find` and `findLast`
 execute on exact M35 streams and dispatch to exact source actuals. Search skips
@@ -628,7 +645,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
-| Beyond M36 element access and search | [Closed 036](specs/036-stream-element-access.md) fixes Absent to Null and keeps the existing element domain. Broader condition lists, optional primitive stream elements, nonempty streams and heterogeneous reductions have separate dependencies. |
+| Beyond M37 stream coalescing | [Closed 037](specs/037-stream-coalesced.md) admits exact nullable primitive elements and one positive presence guard. Nonempty streams, larger condition lists, heterogeneous reductions, default replacement and nested generators have separate dependencies. |
 | Beyond M35 exact generic projections and length bounds | [Closed 035](specs/035-stream-map.md) admits one unary projection shape on the existing exact stream domain and adds two original length methods. Nonempty streams, other protocol results and reducer unions remain open. |
 | Beyond M34 lazy filter/comprehension capability | [Closed 034](specs/034-lazy-filter.md) admits one generator and an optional Boolean guard. Multiple generators, broader domains and full runtime remain open. |
 | M33 original fold and bounded generic members | [Closed 033](specs/033-stream-fold.md), independent round-1 approval and user-authorized closure: independent closed result types over the M32 domain, opaque generic member accumulation, exact alpha-matched actuals and retained closed methods using private erased adapters. No broader generic methods, reducers or source/API changes implied |

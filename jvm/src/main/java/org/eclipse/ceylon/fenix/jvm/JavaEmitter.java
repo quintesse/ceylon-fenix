@@ -118,6 +118,13 @@ final class JavaEmitter {
         if(p.guard()!=null) {
             var guard=expression(p.guard());line("if (!("+guard+")) continue;",p.guard().location());
         }
+        if(p.presence()!=null) {
+            var capture=p.presence();
+            var location=capture.value().location();
+            captureSnapshot(capture,location);
+            line("if (!("+captureTest(capture)+")) continue;",location);
+            capturedView(capture,capture.view(),location);
+        }
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
@@ -205,8 +212,8 @@ final class JavaEmitter {
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
                     var capture = s.capture();
-                    line(type(capture.value().type()) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
-                    line("if (condition(" + (capture.test()==null?capture.binding()+" != null":expression(capture.test())) + ")) {", s.location());
+                    captureSnapshot(capture,s.location());
+                    line("if (condition(" + captureTest(capture) + ")) {", s.location());
                     capturedView(capture,capture.view(),s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
@@ -245,6 +252,12 @@ final class JavaEmitter {
                 default -> throw new IllegalStateException("Unknown IR statement " + s.operation());
             }
         }
+    }
+    private void captureSnapshot(Capture capture, Location location) {
+        line(type(capture.value().type())+" "+capture.binding()+" = "+expression(capture.value())+";",location);
+    }
+    private String captureTest(Capture capture) {
+        return capture.test()==null ? capture.binding()+" != null" : expression(capture.test());
     }
     private void capturedView(Capture capture, Kind kind, Location location) {
         if(capture.test()!=null) {

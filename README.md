@@ -32,10 +32,10 @@ an executable subset to JVM class directories and JARs. Supported features inclu
 - Practical signed Integer and binary64 Float arithmetic, numeric members and local
   updates, plus original generic plus/times and the four numeric protocol views
   for these native witnesses; see [the numeric contract](specs/030-practical-numbers.md).
-- Source-produced `Iterator<E>` / `{E*}` streams, null-preserving traversal,
-  Finished narrowing, original `any`/`every`/`count`, and sixteen selected
-  Iterable defaults including lazy mapping and filtering, fold, length bounds,
-  element access and search. [Source streams](docs/usage/jvm-execution.md#source-streams)
+- Source-produced `Iterator<E>` / `{E*}` streams with nullable scalar elements,
+  Finished narrowing, original `any`/`every`/`count`, and seventeen selected
+  Iterable defaults including lazy mapping, filtering and coalescing, fold,
+  length bounds, element access and search. [Source streams](docs/usage/jvm-execution.md#source-streams)
 - Integer, Float, Boolean and String operations; functions and recursion; local variables,
   assignment, if/while control flow, bounded integer-literal range loops and
   short-circuit Boolean operators.

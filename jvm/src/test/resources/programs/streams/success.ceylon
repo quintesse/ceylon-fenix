@@ -85,6 +85,7 @@ shared void run() {
     lazyBasic();lazyTrace();lazyLifetimes();lazyCarriers();lazyDispatch();lazyReviewedAdmissions();
     mapTrace();mapComposition();mapDispatch();streamLengthBounds();nullableMapperResults();
     streamElementAccess();streamAccessEffects();streamSearch();
+    coalescedNumbers();coalescedCarriers();coalescedDispatch();coalescedPulls();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -431,4 +432,102 @@ void streamSearch(){
     value bound=searchMarked().find;print("find retained");showText(bound(accessMatch));
     value lastBound=searchMarked().findLast;print("findLast retained");showText(lastBound(accessMatch));
     if(exists even=Numbers(4).findLast((Integer n)=>n%2==0)){print(even);}else{print("missing integer match");}
+}
+
+Integer? optionalOdd(Integer n){if(n==2){return null;}return n;}
+Integer? keepOptional(Integer? previous,Integer? current){if(exists current){return current;}return previous;}
+Boolean nullNumber(Integer? n)=>if(exists n) then false else true;
+Boolean matchOptionalNumber(Integer n){print("search "+n.string);return true;}
+void coalescedNumbers(){
+    print("coalesced numbers");
+    value numbers=Numbers(3);
+    value optional=numbers.map<Integer?>(optionalOdd);
+    print(optional.size);
+    showNumber(optional.getFromFirst(1));
+    value present=optional.coalesced;
+    for(n in present){print(n);}
+    print(present.fold<Integer>(0,(Integer a,Integer b)=>a+b));
+    value fold=optional.fold<Integer?>;
+    showNumber(fold(null,keepOptional));
+    showNumber(optional.first);showNumber(optional.last);
+    value at=optional.getFromFirst;showNumber(at(2));
+    value nullFirst={for(n in optional) if(nullNumber(n)) n};
+    showNumber(nullFirst.first);showNumber(nullFirst.last);
+    // The predicate sees only present elements. The leading null must be skipped.
+    value direct=OptionalNumbers();
+    showNumber(direct.find(matchOptionalNumber));
+    value findLast=direct.findLast;showNumber(findLast(matchOptionalNumber));
+    print(direct.filter(nullNumber).size);
+    showNumber(optional.fold<Integer?>(null,(Integer? a,Integer? n)=>n));
+    showNumber(direct.fold<Integer?>(7,(Integer? a,Integer? n)=>n));
+    print(Numbers(0).coalesced.empty);print(numbers.coalesced.size);
+    value projection=numbers.map<Integer?>;
+    print(projection((Integer n)=>null).coalesced.empty);
+    print(numbers.map<Integer?>((Integer n){return null;}).count(nullNumber));
+    for(n in numbers.map<Integer?>((Integer n)=>0).coalesced){print(n);break;}
+    for(n in projection((Integer n)=>n).coalesced){print(n);break;}
+}
+class OptionalNumberCursor() satisfies Iterator<Integer?>{
+    variable Integer i=0;
+    shared actual Integer?|Finished next(){
+        i++;
+        if(i==1 || i==3){return null;}
+        if(i==2){return 0;}
+        return finished;
+    }
+}
+class OptionalNumbers() satisfies {Integer?*}{
+    shared actual Iterator<Integer?> iterator()=>OptionalNumberCursor();
+}
+void coalescedCarriers(){
+    print("coalesced carriers");
+    value numbers=Numbers(2);
+    value bits=numbers.map<Boolean?>((Integer n){if(n==1){return null;}return false;});
+    value floats=numbers.map<Float?>((Integer n){if(n==1){return null;}return -0.0;});
+    value bytes=numbers.map<Byte?>((Integer n){if(n==1){return null;}return 255.byte;});
+    for(b in bits.coalesced){print(b);}
+    for(f in floats.coalesced){print(1.0/f);}
+    for(b in bytes.coalesced){print(b.unsigned);}
+    for(text in Texts().coalesced){print(text);}
+    value item=Item(37);
+    for(present in Items(item).coalesced){print(present===item);}
+    value cursor=OptionalNumbers().iterator();
+    if(!is Finished n=cursor.next()){showNumber(n);}
+    if(!is Finished n=cursor.next()){showNumber(n);}
+    if(!is Finished n=cursor.next()){showNumber(n);}
+    print(cursor.next() is Finished);
+}
+class CoalescedActual() satisfies {Integer?*}{
+    shared actual Iterator<Integer?> iterator(){print("unexpected override iterator");return OptionalNumberCursor();}
+    shared actual {Integer*} coalesced {print("actual coalesced");return Numbers(1);}
+}
+class CoalescedShortcut() satisfies {Integer*}{
+    shared actual Iterator<Integer> iterator()=>NumberCursor(0);
+    coalesced=>Numbers(2);
+}
+CoalescedActual coalescedMarked(){print("coalesced receiver");return CoalescedActual();}
+void coalescedDispatch(){
+    print("coalesced dispatch");
+    value concrete=coalescedMarked().coalesced;print("concrete read");print(concrete.size);
+    {Integer?*} exact=coalescedMarked();
+    value inheritedSlot=exact.coalesced;print("exact read");print(inheritedSlot.size);
+    print(CoalescedShortcut().coalesced.size);
+}
+Integer? markPresence(Integer n){print("presence "+n.string);return optionalOdd(n);}
+Integer markedTimesTen(Integer n){print("presence yield "+n.string);return n*10;}
+void coalescedPulls(){
+    value values={for(n in lazyTraceSource()) if(exists present=markPresence(n)) markedTimesTen(present)};
+    print("presence constructed");
+    value left=values.iterator();
+    value right=values.iterator();
+    print("presence acquired");
+    if(!is Finished n=left.next()){print(n);}
+    if(!is Finished n=right.next()){print(n);}
+    if(!is Finished n=left.next()){print(n);}
+    print(left.next() is Finished);print(left.next() is Finished);
+    if(!is Finished n=right.next()){print(n);}
+    print(right.next() is Finished);
+    value view=LengthValues().coalesced;
+    print("coalesced constructed");for(text in view){print(text);}for(text in view){print(text);}
+    for(n in {for(n in OptionalNumbers()) if(exists n) n+5}){print(n);}
 }

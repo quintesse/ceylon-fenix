@@ -512,17 +512,17 @@ Exact `Byte?` values support M36's optional scalar transport and positive
 
 Named nongeneric source producers may satisfy exact `Iterator<E>` and
 `Iterable<E,Null>` (`{E*}`) applications. E is Boolean, Integer, Float, Byte,
-String, String?, or a concrete admitted nongeneric source class, optionally
-nullable. The original formal iterator/next slots dispatch to the source actuals.
+String, or a concrete admitted nongeneric source class. Each admits its exact
+nullable form. The original formal iterator/next slots dispatch to source actuals.
 `for` evaluates its source once, acquires one iterator and calls next once per
 attempt, including the terminating call. It preserves null elements, order,
 identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The sixteen selected original Iterable defaults are `empty`, `size`, `each`,
+The seventeen selected original Iterable defaults are `empty`, `size`, `each`,
 `count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
-`first`, `last`, `getFromFirst`, `find` and `findLast`.
+`first`, `last`, `getFromFirst`, `find`, `findLast` and `coalesced`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -541,8 +541,8 @@ while (!is Finished item = cursor.next()) {
 }
 ~~~
 
-This print example assumes a printable non-null scalar E. Nullable text/reference
-payloads support positive exists narrowing before their non-null use. These
+This print example assumes a printable non-null scalar E. Nullable payloads
+support positive exists narrowing before their non-null use. These
 conditions also work in existing scalar/text if expressions, with branch-local
 payload recovery after the test. General reference/union conditional results
 remain outside the executable result domain. The complete
@@ -554,7 +554,7 @@ The full original checked Iterable/Category source remains intact, but the priva
 JVM layout includes only executable stream slots. Category values and other
 Iterable members, including contains/sequence, receive located unsupported
 execution diagnostics even in unused user code. Object/Anything or
-Finished-overlapping elements, optional Boolean/numeric elements, nonempty streams,
+Finished-overlapping elements, nonempty streams,
 projected/widened applications, generic producer classes, sequence literals,
 broader comprehensions, first-class ranges and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
@@ -567,9 +567,8 @@ source next implementations own the permanent-exhaustion protocol.
 the unchanged original ordered left fold. Empty streams return the identical
 initial argument. Null elements/accumulators are data; callback/iterator failures
 propagate before another next. Closed result types are independent of E and use
-the same Boolean/Integer/Float/Byte/String/String?/concrete source-class domain,
-including optional source references. Optional numeric/Boolean, singleton,
-Object/Anything, Finished, protocol and generic-class result arguments remain
+the same stream domain, including the nullable forms. Singleton, Object/Anything,
+Finished, protocol and generic-class result arguments remain
 unsupported.
 
 Shared members on admitted nongeneric source classes/interfaces may declare one
@@ -599,8 +598,11 @@ when demanded. A retained
 `value selecting=stream.filter;` saves the receiver once and dispatches to its
 actual override when invoked, including through an exact Iterable view.
 
-Brace comprehensions admit one value generator, an optional single Boolean
-guard and one yield: `{for(n in source()) if(n%2==0) n.string}`. Source and
+Brace comprehensions admit one value generator, one optional guard and one
+yield. The guard can be Boolean, as in `{for(n in source()) if(n%2==0) n.string}`,
+or a positive `exists` binding, as in
+`{for(n in source()) if(exists present=checked(n)) present*10}`.
+`if(exists n)` also narrows a nullable generator value directly. Source and
 result element types are independent exact members of the stream domain above.
 The result supports exact storage, parameters, return, immutable capture and
 composition as a source for another stage. Mutable lexical capture is rejected.
@@ -613,11 +615,13 @@ one underlying iterator. Each next pulls until an accepted element, evaluates
 its yield once and returns it. There is no prefetch or exhaustion cache: an
 explicit next after Finished calls the underlying next once again, with no
 guard/yield. Null remains data and Finished is checked before payload recovery.
+A presence guard evaluates its expression once per payload, including null,
+and binds the present value for the yield only when the test succeeds.
 Exceptions propagate from their original evaluation region.
 
-Multiple generator or guard clauses, narrowing guards, condition lists,
-general protocol-valued yielded elements, comprehension call arguments, optional numeric
-or Boolean domains, open source elements in user producers and broader collection/runtime
+Multiple generator or guard clauses, negated presence, arbitrary type-test
+guards, condition lists, general protocol-valued yielded elements, comprehension
+call arguments, open source elements in user producers and broader collection/runtime
 support remain outside this boundary. Concrete admitted source references, including nullable references, retain their
 domain even when the class itself satisfies Iterable. A nested producer may be
 consumed to an admitted scalar/reference within a yield expression; yielding the
@@ -681,3 +685,18 @@ if (exists match=stream.find((Integer n)=>n>10)) {
 In an `if` statement without else, `if (exists item=optional, predicate(item))`
 evaluates the optional once and calls the predicate only after a present value
 has been bound. [Spec 036](../../specs/036-stream-element-access.md)
+
+### Coalescing nullable streams
+
+`stream.coalesced` executes the unchanged original getter and yields the present
+elements in order. On an exact `{Integer?*}` stream the result is `{Integer*}`.
+For an already non-null exact stream the element type stays the same. Reading
+the property evaluates its receiver once. A source actual runs at the read and
+dispatches through concrete and exact Iterable receivers. The inherited getter
+creates a lazy view that acquires its source iterator when traversed.
+
+Element access exposes a single nullable element. Search passes only present
+values to its predicate. Ordinary callbacks such as `filter` and `fold` receive
+the original nullable element. A mapper can produce null and a fold can accept
+or return it with an exact nullable accumulator. The class-directory and JAR
+example is in [spec 037](../../specs/037-stream-coalesced.md).

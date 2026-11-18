@@ -3,6 +3,10 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M37: original stream coalescing](milestone-37-stream-coalesced.md)
+is closed 2026-11-18 after independent round-2 approval and user authorization.
+It records 584.5860923-second validation and the [closure](milestone-37-stream-coalesced.md#2026-11-18-milestone-closure).
+
 [M36: original stream element access and search](milestone-36-stream-element-access.md)
 is closed 2026-11-18 after independent round-2 approval and user authorization.
 It records the expanded scope, 466.5485706-second validation and closure.

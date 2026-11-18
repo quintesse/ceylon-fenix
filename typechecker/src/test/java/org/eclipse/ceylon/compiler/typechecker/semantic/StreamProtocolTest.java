@@ -21,7 +21,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(18,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(19,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -85,6 +85,30 @@ class StreamProtocolTest {
             assertEquals(379,mapSyntax.getToken().getLine());
             var mapBody=(Tree.SequenceEnumeration)mapSyntax.getSpecifierExpression().getExpression().getTerm();
             assertEquals(409,mapBody.getToken().getLine());assertTrue(mapBody.getTypeModel().isExactly(map.getType()));
+            var coalesced=iterable.declaration().getDirectMember("coalesced",null,false);
+            assertTrue(iterable.owns(coalesced));assertTrue(coalesced.isDefault());
+            var getter=(Tree.AttributeDeclaration)iterable.owners().stream().filter(o->o.getDeclarationModel()==coalesced).findFirst().orElseThrow();
+            var result=getter.getDeclarationModel().getType();
+            assertSame(iterable.declaration(),result.getDeclaration());
+            assertTrue(result.getTypeArgumentList().getLast().isExactly(unit.getNullType()));
+            var present=result.getTypeArgumentList().getFirst();
+            assertTrue(present.isIntersection());
+            assertEquals(Set.of(element,unit.getObjectDeclaration()),
+                new HashSet<>(present.getSatisfiedTypes().stream().map(t->t.getDeclaration()).toList()));
+            var coalescedBody=(Tree.SequenceEnumeration)getter.getSpecifierOrInitializerExpression().getExpression().getTerm();
+            var producer=(Tree.Comprehension)coalescedBody.getSequencedArgument().getPositionalArguments().getFirst();
+            var loop=(Tree.ForComprehensionClause)producer.getInitialComprehensionClause();
+            var input=(Tree.ValueIterator)loop.getForIterator();
+            assertInstanceOf(Tree.This.class,input.getSpecifierExpression().getExpression().getTerm());
+            var selection=(Tree.IfComprehensionClause)loop.getComprehensionClause();
+            var exists=(Tree.ExistsCondition)selection.getConditionList().getConditions().getFirst();
+            assertFalse(exists.getNot());
+            var narrowed=(Tree.Variable)exists.getVariable();
+            assertSame(input.getVariable().getDeclarationModel(),
+                ((Tree.BaseMemberExpression)narrowed.getSpecifierExpression().getExpression().getTerm()).getDeclaration());
+            var yielded=(Tree.ExpressionComprehensionClause)selection.getComprehensionClause();
+            assertSame(narrowed.getDeclarationModel(),((Tree.BaseMemberExpression)yielded.getExpression().getTerm()).getDeclaration());
+            assertTrue(yielded.getExpression().getTypeModel().isExactly(present));
             for(var method:List.of("longerThan","shorterThan")) {
                 var length=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember(method,null,false);
                 assertTrue(iterable.owns(length));assertTrue(length.isDefault());assertTrue(length.getType().isExactly(unit.getBooleanType()));
