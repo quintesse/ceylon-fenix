@@ -3027,7 +3027,8 @@ final class ScalarLowering {
         var type=site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
             : ((ClassOrInterface)owner).getType();
         var application=required(type.getSupertype(originalIterable));
-        if(nonemptyStream(application) && slot!=originalIterable.getDirectMember("iterator",null,false)
+        if(nonemptyStream(application) && slot!=originalReduce
+                && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
         if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration))

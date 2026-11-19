@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M45 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M46 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -78,6 +78,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M43: link boxed Integer from Ceylon | Closed after independent round 1. Offline suite passed 392 fresh tests in 501.8494347 s | [Approved batch](specs/jvm-language-library-next-batch.md#m43--link-and-use-the-boxed-owner-from-ceylon) · [Review and closure](docs/history/milestone-43-linked-boxed-integer.md#2026-11-19-independent-review-round-1) |
 | M44: nonempty stream producers and transport | Closed after independent round 2. Offline suite passed 394 fresh tests in 535.4886641 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal) · [Review and closure](docs/history/milestone-44-nonempty-stream-transport.md#2026-11-19-independent-review-round-2) |
 | M45: source nonempty producers and original first | Closed after independent round 1. Offline suite passed 395 fresh tests in 508.2673104 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m45--source-producers-and-original-first-on-nonempty-receivers) · [Review and closure](docs/history/milestone-45-nonempty-stream-first.md#2026-11-19-independent-review-round-1) |
+| M46: original reduce on nonempty streams | Closed after independent round 1. Offline suite passed 396 fresh tests in 512.0778033 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m46--original-reduce-on-nonempty-receivers) · [Review and closure](docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -85,11 +86,20 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-Implement M46 in the [approved batch](specs/jvm-nonempty-streams-next-batch.md).
-Extend the original `reduce` to nonempty receiver calls, retained methods
-and exact refinements.
+Investigate the checked result and dependency closure of the original
+[`Iterable.sequence()`](specs/jvm-nonempty-streams-next-batch.md#follow-on-stage--original-iterablesequence)
+for the next batch. The M44–M46 batch is closed.
 
-## Latest completed milestone: M45
+## Latest completed milestone: M46
+
+Direct and retained `reduce` calls on exact nonempty streams use the
+unchanged original body and dispatch to exact source refinements. Execution
+verified accumulation order, singleton and null payloads, and the original
+assertion through exact and widened views. Independent round 1 approved the
+candidate after 396 fresh offline tests.
+[M46 and batch closure](docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-milestone-and-batch-closure)
+
+## Previous completed milestone: M45
 
 Source classes can produce nonempty streams and use the original
 `Iterable.first`. Both pinned assertions use the producer's absence

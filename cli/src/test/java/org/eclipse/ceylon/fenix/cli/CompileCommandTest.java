@@ -54,6 +54,7 @@ class CompileCommandTest {
         return new Run(exit, out.toString(), err.toString());
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
+    private static final String FIRST_ASSERTION = "iterator for nonempty iterable must produce at \nleast one element";
     private static final String BROKEN_TEXT_STREAM = """
         class Cursor() satisfies Iterator<String?> {
             shared actual String?|Finished next() { print("pull"); return finished; }
@@ -65,15 +66,17 @@ class CompileCommandTest {
             {String?*} widened=Broken();
             print(widened.defaultNullElements("fallback").first else "bad");
         }
+        shared void reduce() {
+            value operation=Broken().reduce<String?>;
+            print(operation((String? partial,String? item)=>"unexpected callback") else "bad");
+        }
         """;
-    private void assertStreamAssertionProcess(String classpath) throws Exception {
+    private void assertStreamAssertionProcess(String classpath, String message) throws Exception {
         var failed = process("java", List.of("--limit-modules", "java.base", "-cp", classpath,
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertNotEquals(0, failed.exit, failed.err);
         assertEquals("iterator\npull\n", failed.out);
-        assertTrue(failed.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \""
-                + "iterator for nonempty iterable must produce at"), failed.err);
-        assertTrue(failed.err.contains("least one element\""), failed.err);
+        assertTrue(failed.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \"" + message + "\""), failed.err);
     }
     @Test void buildsPinnedLanguageSliceAndRunsSeparateJavaConsumer() throws Exception {
         var output = dir.resolve("ceylon-language-slice.jar");
@@ -461,6 +464,7 @@ class CompileCommandTest {
                     255
                     null data
                     9
+                    linked null seed
                     true
                     ceylon.language.finished_
                     ceylon.language.null_
@@ -478,13 +482,22 @@ class CompileCommandTest {
         assertEquals(0, broken.exit, broken.err);
         assertFalse(Files.exists(dir.resolve("broken-linked/native-origins.tsv")));
         assertFalse(Files.exists(dir.resolve("broken-linked/classes/ceylon")));
-        assertStreamAssertionProcess("broken-linked/classes" + File.pathSeparator + runtime);
-        try (var library = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
-             var application = new URLClassLoader(new URL[] {dir.resolve("broken-linked/classes").toUri().toURL()}, library)) {
-            var entry = application.loadClass("org.eclipse.ceylon.fenix.generated.Program").getMethod("main", String[].class);
-            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
-                    () -> entry.invoke(null, (Object)new String[0])).getCause();
-            assertSame(library.loadClass("ceylon.language.AssertionError"), failure.getClass());
+        assertStreamAssertionProcess("broken-linked/classes" + File.pathSeparator + runtime,
+                FIRST_ASSERTION);
+        var brokenReduce = command("--out", "broken-reduce", "--entry", "reduce", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, brokenReduce.exit, brokenReduce.err);
+        assertFalse(Files.exists(dir.resolve("broken-reduce/native-origins.tsv")));
+        assertFalse(Files.exists(dir.resolve("broken-reduce/classes/ceylon")));
+        assertStreamAssertionProcess("broken-reduce/classes" + File.pathSeparator + runtime, "iterable must be empty");
+        try (var library = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            for (var classes : List.of("broken-linked/classes", "broken-reduce/classes")) {
+                try (var application = new URLClassLoader(new URL[] {dir.resolve(classes).toUri().toURL()}, library)) {
+                    var entry = application.loadClass("org.eclipse.ceylon.fenix.generated.Program").getMethod("main", String[].class);
+                    var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                            () -> entry.invoke(null, (Object)new String[0])).getCause();
+                    assertSame(library.loadClass("ceylon.language.AssertionError"), failure.getClass());
+                }
+            }
         }
     }
 
@@ -593,7 +606,7 @@ class CompileCommandTest {
         var brokenSource=Files.readString(dir.resolve("broken-embedded/src/org/eclipse/ceylon/fenix/generated/Program.java"));
         assertFalse(brokenSource.contains("ceylon.language.Integer."),brokenSource);
         assertFalse(brokenSource.contains("org.eclipse.ceylon.fenix.runtime.NumericValue"),brokenSource);
-        assertStreamAssertionProcess("broken-embedded/classes");
+        assertStreamAssertionProcess("broken-embedded/classes", FIRST_ASSERTION);
         fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
         var widenedSearch=launch("--out","widenedSearch","--entry","run","test.ceylon");
         assertEquals(1,widenedSearch.exit,widenedSearch.err);assertEquals("",widenedSearch.out);
@@ -629,6 +642,11 @@ class CompileCommandTest {
         assertEquals(1,wrongReductionTest.exit,wrongReductionTest.err);assertEquals("",wrongReductionTest.out);
         assertTrue(wrongReductionTest.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exact admitted union case.*"),wrongReductionTest.err);
         assertFalse(Files.exists(dir.resolve("wrongReductionTest")));
+        fixture("void unused({Integer+} stream){value operation=stream.reduce<String|Float>;} shared void run(){}");
+        var wideReduction=command("--out","wideReduction","--entry","run","test.ceylon");
+        assertEquals(1,wideReduction.exit,wideReduction.err);assertEquals("",wideReduction.out);
+        assertTrue(wideReduction.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Unsupported JVM scalar type.*"),wideReduction.err);
+        assertFalse(Files.exists(dir.resolve("wideReduction")));
         fixture("void unused({Integer|String|Null*} input){input.defaultNullElements<Float>(0.0);}shared void run(){}");
         var wideReplacement=launch("--out","wideReplacement","--entry","run","test.ceylon");
         assertEquals(1,wideReplacement.exit,wideReplacement.err);assertEquals("",wideReplacement.out);

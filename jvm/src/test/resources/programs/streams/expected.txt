@@ -709,3 +709,46 @@ one pull
 filter absent
 virtual nonempty map
 virtual replacement
+pull one
+pull two
+append digit
+pull three
+append digit
+123
+one iterator
+one pull
+one pull
+7
+retained nonempty reduce
+pull one
+pull two
+append digit
+pull three
+append digit
+123
+4
+pull one
+pull two
+step
+pull three
+step
+123
+nonempty reduce receiver
+reduce argument
+actual nonempty reduce
+step
+45
+nonempty reduce receiver
+retained nonempty virtual reduce
+reduce argument
+actual nonempty reduce
+step
+45
+actual nonempty reduce
+step
+45
+null seed
+join nullable
+join nullable
+nulltextnull
+null result

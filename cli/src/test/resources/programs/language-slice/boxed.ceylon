@@ -22,6 +22,10 @@ shared void run() {
             print("null data");
         }
     }
+    value reduce = elements.reduce<String>;
+    String|Integer|Null reduced = reduce((String|Integer|Null partial,Integer? item) =>
+        if (is Null partial) then "linked null seed" else "bad");
+    if (is String reduced) { print(reduced); }
     value cursor = elements.iterator();
     cursor.next();
     cursor.next();

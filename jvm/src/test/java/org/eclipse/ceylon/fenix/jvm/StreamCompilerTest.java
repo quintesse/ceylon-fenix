@@ -566,6 +566,12 @@ shared void run(){
                         print(mapped.first else "bad");
                     }
                     if(mode==21){print(widened.defaultNullElements("fallback").first else "bad");}
+                    if(mode==22){print(Broken().reduce<String?>(reduceBroken) else "bad");}
+                    if(mode==23){
+                        value reduce=Broken().reduce<String?>;
+                        print("retained broken reduce");
+                        print(reduce(reduceBroken) else "bad");
+                    }
                 }
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
@@ -627,11 +633,14 @@ shared void run(){
         assertFalse(reductionLines.contains("bad"),reduction.output());
         var listedEffects=List.of("fallback","constructed","initialized","first","failure");
         assertStageFailures(result,cp,16,listedEffects,List.of("fallback","failure"));
-        for(int mode:List.of(17,18,19,20,21)) {
+        for(int mode:List.of(17,18,19,20,21,22,23)) {
             var assertion=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
             assertNotEquals(0,assertion.exit(),assertion.output());
-            var assertionPrefix=(mode==20?"mapped\n":"")+"broken iterator\nbroken pull\n";
-            var message=mode==19?"iterable must be empty":"iterator for nonempty iterable must produce at";
+            var assertionPrefix=(mode==20?"mapped\n":mode==23?"retained broken reduce\n":"")+"broken iterator\nbroken pull\n";
+            var message=switch(mode) {
+                case 19,22,23 -> "iterable must be empty";
+                default -> "iterator for nonempty iterable must produce at";
+            };
             assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \""+message),assertion.output());
             assertFalse(assertion.output().lines().anyMatch(line->line.startsWith("bad")),assertion.output());
         }
@@ -712,7 +721,9 @@ shared void run(){
             "void unused({Integer*} input){value use=input.reduce<Integer?>;use((Integer|String|Null partial,Integer next)=>null);}",
             "void accept(String(Integer|String) f){} String inexact(Integer|String|Null x)=>\"bad\"; void unused(){accept(inexact);}",
             "void unused(String|Integer|Null input){if(is Object input){print(\"wide\");}}",
-            "void unused({Integer+} input){input.reduce<Integer>((Integer a,Integer b)=>a+b);}",
+            "void unused({Integer+} input){input.reduce<String|Float>((String|Float|Integer a,Integer b)=>b.string);}",
+            "void unused({Integer+} input){value reduce=input.reduce<String|Float>;}",
+            "void unused({Integer+} input){value reduce=input.reduce<Integer?>;reduce((Integer|String|Null a,Integer b)=>null);}",
             "void unused({String?*} input){input.find((String? text)=>true);}",
             "void unused({String?*} input){value search=input.findLast;search((String? text)=>true);}",
             "void unused({String?*} input){String?(Boolean(String?)) widened=input.find;}",

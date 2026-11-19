@@ -719,15 +719,19 @@ example is in [spec 037](../../specs/037-stream-coalesced.md).
 ### Reducing exact streams
 
 `stream.reduce<Result>(step)` invokes the unchanged original declaration
-through an exact `{E*}` view. The first payload seeds the accumulator,
+through an exact `{E*}` or `{E+}` view. The first payload seeds the accumulator,
 including a null payload. A possibly-empty producer that exhausts on the
 first pull returns null. A singleton returns its payload
 without calling `step`. Each remaining element invokes
-`Result step(Result|Element partial, Element next)` in order. A retained method
-value such as `value reduce = stream.reduce<String>;` applies the same exact
-signature and dispatches to an exact source refinement when present. With an
-explicit nullable Result, either call form can take an inline callback that
-always returns null and declares the exact input types.
+`Result step(Result|Element partial, Element next)` in order. The method returns
+`Result|Element|Absent`, which simplifies to `Result|Element` for `{E+}`.
+A retained method value such as `value reduce = stream.reduce<String>;`
+applies the same exact signature and dispatches to an exact source refinement
+when present. With an explicit nullable Result, either call form can take an
+inline callback that always returns null and declares the exact input types.
+If a declared nonempty producer exhausts on the first pull, the inherited
+method raises `ceylon.language.AssertionError` with `iterable must be empty`,
+including through a same-element `{E*}` reference.
 
 Functions, callbacks and locals can carry a checked union of up to two
 distinct admitted scalar or concrete source-reference cases, with optional
@@ -771,13 +775,11 @@ returns `finished` from a declared nonempty producer, the getter raises
 `{E*}` reference. An exact source refinement of `first` dispatches
 virtually.
 
-Use a same-element `{E*}` reference for the other supported Iterable
-defaults. The original `map` and `defaultNullElements` preserve the
-nonempty contract through such a reference. The original `filter` and
-`coalesced` can produce empty streams. The existing `{E*}` call to
-`reduce` raises the original reduction assertion if the underlying
-producer is declared nonempty but exhausts on its first pull.
-[M44 and M45 scope](../../specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal)
+Use a same-element `{E*}` reference for supported Iterable defaults beyond
+`first` and `reduce`. The original `map` and `defaultNullElements` preserve
+the nonempty contract through such a reference. The original `filter` and
+`coalesced` can produce empty streams.
+[Approved nonempty stream scope](../../specs/jvm-nonempty-streams-next-batch.md)
 
 ### Null replacement
 

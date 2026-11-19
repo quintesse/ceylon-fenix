@@ -92,6 +92,7 @@ shared void run() {
     nullableTextStreamRefinements();
     nonemptyTransport();
     nonemptyFirst();
+    nonemptyReductions();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -956,3 +957,53 @@ void nonemptyFirst() {
     print(wideMapped.defaultNullElements("virtual replacement").first else "bad");
 }
 void assertNullFirst(Null item) { print("null-only first"); }
+
+Integer appendDigit(Integer partial,Integer item) {
+    print("append digit");
+    return partial*10+item;
+}
+Integer digits({Integer+} values) => values.reduce<Integer>(appendDigit);
+class NonemptyReduceActual() satisfies ExactNumbers {
+    shared actual Iterator<Integer> iterator() {
+        print("unexpected nonempty reduce iterator");
+        return OneCursor(0);
+    }
+    shared actual R|Integer reduce<R>(R accumulating(R|Integer partial,Integer next)) {
+        print("actual nonempty reduce");
+        return accumulating(4,5);
+    }
+}
+{Integer+} markNonemptyReduceReceiver() {
+    print("nonempty reduce receiver");
+    return NonemptyReduceActual();
+}
+String? joinNullable(String? partial,String? item) {
+    print("join nullable");
+    return (partial else "null")+(item else "null");
+}
+void showNonemptyReduction(String|Integer result) {
+    if (is String result) { print(result); }
+    else { print(result); }
+}
+void nonemptyReductions() {
+    print(digits(nonemptyNumbers()));
+    print(digits(One(7)));
+    value retained=nonemptyNumbers().reduce<Integer>;
+    print("retained nonempty reduce");
+    print(retained(appendDigit));
+    {Integer+} singleton={4};
+    showNonemptyReduction(singleton.reduce<String>(joinReduction));
+    value distinct=nonemptyNumbers().reduce<String>;
+    showNonemptyReduction(distinct(joinReduction));
+    showNonemptyReduction(markNonemptyReduceReceiver().reduce<String>(markReduceArgument()));
+    value virtual=markNonemptyReduceReceiver().reduce<String>;
+    print("retained nonempty virtual reduce");
+    showNonemptyReduction(virtual(markReduceArgument()));
+    {Integer*} widened=NonemptyReduceActual();
+    showReduction(widened.reduce<String>(joinReduction));
+    print(NonemptyTexts().reduce<String?>(joinNullable) else "null seed");
+    {String?+} nullable={null,"text",null};
+    print(nullable.reduce<String?>(joinNullable) else "bad");
+    value nullableRetained=nullable.reduce<String?>;
+    print(nullableRetained((String? partial,String? item)=>null) else "null result");
+}

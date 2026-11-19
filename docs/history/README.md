@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M46: original reduce on nonempty streams](milestone-46-nonempty-stream-reduce.md)
+is closed after independent round 1. It records exact direct and retained
+reduction, virtual dispatch, assertion ownership and the 512.0778033-second
+suite. [M46 and batch closure](milestone-46-nonempty-stream-reduce.md#2026-11-19-milestone-and-batch-closure)
+
 [M45: source nonempty producers and original first](milestone-45-nonempty-stream-first.md)
 is closed after independent round 1. It records the original absence
 assertions, runtime ownership and the 508.2673104-second completion suite.

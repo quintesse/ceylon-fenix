@@ -3545,3 +3545,30 @@ The wrapper log, timing, before and after manifests, copied XML, counts
 and test identifiers are under `build/m45/`. Gradle's module reports are
 under each module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M45 candidate](milestone-45-nonempty-stream-first.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M46 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **512.0778033 seconds**, 87.9221967 seconds below
+the limit. All three test tasks executed freshly with 45 CLI, 236 JVM and
+115 checker passes, for **396 tests** with zero failures, errors or skips.
+The new 1.655-second checker test verifies the substituted result and
+callback on nonempty, widened and nullable receivers. No test identifiers
+were removed. Existing JVM and CLI fixtures now exercise exact direct and
+retained `reduce`, virtual dispatch, reduction order, singleton and null
+payloads, malformed producer assertions and linked runtime ownership.
+The original reduction body already counted as reused.
+
+All 498 build, code and fixture inputs matched before and after. Manifest
+SHA-256 `12e7d562d016f226e3cc1170ecbb40825a6c1b9019be93d20954c97d52a11e88`.
+The wrapper log, timing, manifests, copied XML, counts and test identifiers
+are under `build/m46/`. Module reports are under each module's
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M46 candidate](milestone-46-nonempty-stream-reduce.md#2026-11-19-frozen-candidate-and-completion)

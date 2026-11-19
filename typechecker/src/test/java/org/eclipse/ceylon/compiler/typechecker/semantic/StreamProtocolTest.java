@@ -3,6 +3,8 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 import java.io.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -59,6 +61,46 @@ class StreamProtocolTest {
             var read=(Tree.QualifiedMemberExpression)functions.get(index).getSpecifierExpression().getExpression().getTerm();
             assertSame(original,read.getDeclaration());
             assertTrue(read.getTypeModel().isExactly(index<2?unit.getIntegerType():unit.getOptionalType(unit.getIntegerType())));
+        }
+    }
+    @Test void reduceSubstitutesReceiverAbsenceAndCallbackSeparately() {
+        var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
+            Integer exact({Integer+} input) => input.reduce<Integer>((Integer a,Integer b)=>a+b);
+            Integer|String retained({Integer+} input) {
+                value reduce=input.reduce<String>;
+                return reduce((Integer|String a,Integer b)=>b.string);
+            }
+            Integer|String|Null widened({Integer*} input) => input.reduce<String>((Integer|String a,Integer b)=>b.string);
+            String? nullable({String?+} input) => input.reduce<String?>((String? a,String? b)=>b);
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var tree=checked.units().getFirst().compilationUnit();
+        var unit=tree.getUnit();
+        var original=checked.executableStreamUnits().getLast().declaration().getDirectMember("reduce",null,false);
+        var members=new ArrayList<Tree.QualifiedMemberExpression>();
+        tree.visit(new Visitor() {
+            @Override public void visit(Tree.QualifiedMemberExpression member) {
+                if(member.getDeclaration()==original)members.add(member);
+                super.visit(member);
+            }
+        });
+        assertEquals(4,members.size());
+        var integer=unit.getIntegerType();
+        var string=unit.getStringType();
+        var distinct=ModelUtil.unionType(integer,string,unit);
+        var nullable=unit.getOptionalType(string);
+        var results=List.of(integer,distinct,unit.getOptionalType(distinct),nullable);
+        var partials=List.of(integer,distinct,distinct,nullable);
+        var elements=List.of(integer,integer,integer,nullable);
+        var callbackResults=List.of(integer,string,string,nullable);
+        for(int index=0;index<members.size();index++) {
+            var method=members.get(index).getTypeModel();
+            assertTrue(unit.getCallableReturnType(method).isExactly(results.get(index)));
+            var callback=unit.getCallableArgumentTypes(method).getFirst();
+            assertTrue(unit.getCallableReturnType(callback).isExactly(callbackResults.get(index)));
+            var parameters=unit.getCallableArgumentTypes(callback);
+            assertTrue(parameters.getFirst().isExactly(partials.get(index)));
+            assertTrue(parameters.getLast().isExactly(elements.get(index)));
         }
     }
     @Test void checkedProtocolOwnersAreFreshIntactAndDetachedResultsCannotGrantTrust() {

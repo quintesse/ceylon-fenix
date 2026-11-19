@@ -9,6 +9,10 @@ through ordinary JVM application code and execute the unchanged
 library APIs, use private JVM representations, and keep runtime dependencies
 explicit and local.
 
+Closed 2026-11-19 after M46 independent review. The original
+`Iterable.sequence()` is deferred to the next batch.
+[Batch closure](../docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-milestone-and-batch-closure)
+
 ## M44 — producers, transport and traversal
 
 Closed 2026-11-19 after independent review round 2.
@@ -80,6 +84,9 @@ assertion through a widened derived producer, and keep the possibly-empty
 contract of `filter` and `coalesced`.
 
 ## M46 — original reduce on nonempty receivers
+
+Closed 2026-11-19 after independent review round 1.
+[Implementation and closure](../docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-milestone-and-batch-closure)
 
 ~~~ceylon
 Integer appendDigit(Integer partial, Integer item) => partial * 10 + item;
