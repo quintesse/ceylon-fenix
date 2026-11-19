@@ -3333,3 +3333,56 @@ SHA-256 `0d36a427460ad9cc2f7651a7c3015fc7c69a768ec9f77b3562540975ec416f5d`.
 The wrapper log, XML, test inventory, manifests and isolated class-directory
 and JAR results are under `build/m39-round4/`.
 [M39 fourth-candidate evidence](milestone-39-listed-stream-defaults.md#2026-11-19-fourth-candidate-and-nullable-text-fixes)
+
+## 2026-11-19 M40 first clean offline run
+
+From the project root on Windows 11 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+wrapper invocation through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+The wrapper exited 0 in **600.8929938 seconds**, 0.8929938 seconds over the
+limit. All 27 actionable tasks executed. Fresh XML reported **387 passing
+tests**, with 41 CLI, 234 JVM, 112 checker and zero failures, errors or
+skips. The three added tests cover relocated mixed-source JAR construction
+and isolated Java execution, rejection of missing or mismatched Java inputs,
+and verification of the library-only Ceylon source pins. All previous test
+identifiers remain.
+
+Timing diagnosis found 3.652 seconds for the new CLI test, 0.006 for the
+Java-input rejection and 0.319 for the checker pin rejection. Existing tests
+made up the bulk of elapsed time. The JVM case-time sum was 718.94 seconds
+across two workers, compared with 641.34 in M35's prior clean run and 617.25
+in M39's overlapping test command. CLI and checker sums were 152.46 and
+62.78 seconds, below their M39 totals of 158.17 and 78.05 seconds. No tests
+timed out, and the project drive reported healthy. A retry uses the same
+command and candidate with the existing worker and deadline settings.
+
+The 494 build, code and fixture inputs matched before and after, manifest
+SHA-256 `349d12ea463479838586387ef0f314b4a21ae0b3fbc60d9fcf6f24f5e1a54c3f`.
+The command, wrapper log, reports, test delta, timing comparisons and
+isolated product evidence are under `build/m40/`.
+[Milestone evidence](milestone-40-mixed-language-library.md)
+
+## 2026-11-19 M40 clean offline retry
+
+From the project root on Windows 11 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed the same
+command through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+~~~
+
+The wrapper exited 0 in **599.411425 seconds**. All 27 actionable tasks
+executed. The run was 0.588575 seconds below the limit. CLI, JVM and checker
+reports contain 41, 234 and 112 passing tests respectively, **387 fresh
+passes** with zero failures, errors or skips. The test inventory and coverage
+match the first attempt. Both runs' before and after manifests match, with
+494 inputs and SHA-256
+`349d12ea463479838586387ef0f314b4a21ae0b3fbc60d9fcf6f24f5e1a54c3f`.
+The retry command, duration, wrapper log, test IDs and XML reports are in
+`build/m40/retry/`. [M40 candidate](milestone-40-mixed-language-library.md#2026-11-19-in-budget-clean-retry)

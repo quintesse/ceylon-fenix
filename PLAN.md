@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M39 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M40 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -72,16 +72,29 @@ evidence are preserved. Historical pending statements do not override this table
 | M37: original stream coalescing and nullable primitive elements | Closed after independent round 2 — 384 fresh tests in 584.5860923 s — [037](specs/037-stream-coalesced.md) | [Review](docs/history/milestone-37-stream-coalesced.md#2026-11-18-independent-review-round-2) · [Closure](docs/history/milestone-37-stream-coalesced.md#2026-11-18-milestone-closure) |
 | M38: heterogeneous union transport and original reduction | Closed after independent round 4 and timing verification — 384 fresh tests in 521.3959648 s — [038](specs/038-heterogeneous-reduce.md) | [Approval](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-independent-verification-of-canonical-timing) · [Closure](docs/history/milestone-38-heterogeneous-reduce.md#2026-11-19-milestone-closure) |
 | M39: listed stream literals and original null replacement | Closed after independent round 4 — 384 fresh tests in 520.8596117 s — [039](specs/039-listed-stream-defaults.md) | [Approval](docs/history/milestone-39-listed-stream-defaults.md#2026-11-19-independent-review-round-4) · [Closure](docs/history/milestone-39-listed-stream-defaults.md#2026-11-19-milestone-closure) |
+| M40: standalone mixed-source language-library slice | Closed after independent round 1. Clean offline check passed 387 fresh tests in 599.411425 s | [Approved batch](specs/jvm-language-library-first-batch.md#m40--build-and-run-the-mixed-source-library-slice) · [Review and closure](docs/history/milestone-40-mixed-language-library.md#2026-11-19-independent-review-round-1) |
+| M41: explicit application consumption of the slice | Approved, next | [Approved batch](specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
-provides roadmap R1–R5; individual milestones require separate approval.
+provides roadmap R1–R5. The user approved M40 and M41 together within the
+[first JVM language-library batch](specs/jvm-language-library-first-batch.md).
 
 ## Next action
 
-Select the next bounded milestone before implementation.
-[Library reuse investigation](specs/language-library-reuse-report.md)
+Implement explicit local binding to the M40 library slice in M41. Exercise
+the linked `className` call and the shared Finished sentinel through stream
+exhaustion in a separately compiled Ceylon consumer.
+[Approved M41 scope](specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler)
 
-## Latest completed milestone: M39
+## Latest completed milestone: M40
+
+The standalone JDK 25 library JAR combines the checked original Finished getter
+with the unchanged JVM implementation of `className`. Separate Java consumers
+observed one sentinel in their shared defining loader and received the expected
+native names for the sentinel and null. The clean offline run passed 387 fresh
+tests in 599.411425 seconds. [M40 closure](docs/history/milestone-40-mixed-language-library.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M39
 
 Positional brace literals run lazily in exact `{E*}` contexts. Each cursor
 evaluates the original expressions in order. Exact streams carry up to two
@@ -696,7 +709,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 | General reference/optional-numeric conditional results and generalized condition lists | Beyond M29's bounded self and original Comparison choices; scalar/text conditionals remain supported |
 | Broader Java loading and compiled Ceylon metadata | Before extending the bounded explicit utility boundary; no implicit runtime imports |
 | Named Ceylon modules, version mediation and classpath/JPMS mapping | Before named-module support; do not assume one JPMS module per Ceylon module |
-| Library-mode backend layout, metadata and matched compiler/runtime calling convention | Before reusable library/native-source execution; legacy helper ABI reuse is an option, not a compatibility goal |
+| General library-mode backend layout, metadata and calling convention | M40 establishes the bounded Finished and className owners and two annotation projections. M41 addresses explicit consumer binding. Broader metadata, native dispatch and standalone library compilation remain open |
 | Generic scope beyond M13, boxed scalars, reification, collections and full runtime closure | Spec 013 accepts reference-only generics with private erasure; broader capabilities need separate decisions and no full runtime is established |
 | Broader interface hierarchies, bridges, property kinds and initialization | Single-parent chains work under spec 011; spec 013 accepts bounded reference properties/result bridges. Diamonds, re-abstraction, parameter bridges, broader properties and initialization remain later decisions |
 | Dynamic Integer loop endpoints | Before admitting them; preserve M7's symmetric distance bound or explicitly decide guard/failure semantics |

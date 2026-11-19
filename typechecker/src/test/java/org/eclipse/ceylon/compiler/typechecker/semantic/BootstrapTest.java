@@ -44,4 +44,16 @@ class BootstrapTest {
             if (failure == 1) assertFalse(error.diagnostics().isEmpty());
         }
     }
+
+    @Test void libraryOnlyPinsRejectModifiedHeaderAndMissingAnnotationDeclarations() {
+        var loader = getClass().getClassLoader();
+        for (var filename : new String[] {"className.ceylon", "annotations.ceylon"}) {
+            var error = assertThrows(BootstrapException.class, () -> VerifiedLanguageSlice.check(name -> {
+                if (name.endsWith("/" + filename))
+                    return filename.equals("className.ceylon") ? new ByteArrayInputStream(new byte[] {0}) : null;
+                return loader.getResourceAsStream(name);
+            }));
+            assertTrue(error.getCause().getCause().getMessage().contains(filename), error::toString);
+        }
+    }
 }

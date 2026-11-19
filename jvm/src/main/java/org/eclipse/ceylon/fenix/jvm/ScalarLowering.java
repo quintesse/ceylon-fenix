@@ -2135,6 +2135,12 @@ final class ScalarLowering {
         return new StringLiteral(value, loc(s));
     }
 
+    Expr lowerFinishedGetter(VerifiedFinishedUnit finished) {
+        current = finished.unit();
+        libraryUnits.add(current);
+        return string(finished.getterLiteral());
+    }
+
     private Expr floating(Tree.FloatLiteral n) {
         double value=Double.parseDouble(n.getText());
         if(Double.isInfinite(value)) reject(n,"Float literal exceeds JVM binary64 range");

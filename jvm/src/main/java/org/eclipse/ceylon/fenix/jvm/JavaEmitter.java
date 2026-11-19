@@ -25,6 +25,23 @@ final class JavaEmitter {
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
         text.append(value).append("\n"); line++;
     }
+    static Map<String, String> emitFinished(Expr getter) {
+        return Map.of("ceylon/language/Finished.java", """
+                package ceylon.language;
+                public abstract sealed class Finished permits finished_ {
+                    Finished() {}
+                    public abstract java.lang.String getString();
+                }
+                """, "ceylon/language/finished_.java", """
+                package ceylon.language;
+                public final class finished_ extends Finished {
+                    private static final finished_ INSTANCE = new finished_();
+                    private finished_() {}
+                    public static Finished get_() { return INSTANCE; }
+                    @Override public java.lang.String getString() { return %s; }
+                }
+                """.formatted(new JavaEmitter().expression(getter)));
+    }
     Output emit(Application app) {
         line("package org.eclipse.ceylon.fenix.generated;", null);
         line("public final class Program {", null);

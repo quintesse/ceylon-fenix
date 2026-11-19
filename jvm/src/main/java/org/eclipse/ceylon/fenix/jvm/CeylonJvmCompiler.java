@@ -82,8 +82,6 @@ public final class CeylonJvmCompiler {
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         dependencies.recheck();
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
         boolean retained = false;
@@ -112,18 +110,10 @@ public final class CeylonJvmCompiler {
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             boolean success;
-            try (var phase = CompilerPhase.start("javac");
-                 var manager = compiler.getStandardFileManager(listener, Locale.ROOT, StandardCharsets.UTF_8)) {
-                manager.setLocationFromPaths(StandardLocation.CLASS_PATH, dependencies.classPath());
-                manager.setLocationFromPaths(StandardLocation.MODULE_PATH, List.of());
-                manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
-                manager.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
-                manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
-                var generatedManager = new GeneratedJavaFileManager(manager,
-                        MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes());
-                success = compiler.getTask(writer, generatedManager, listener,
-                        List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8"),
-                        null, manager.getJavaFileObjectsFromPaths(javaSources)).call();
+            try {
+                success = IsolatedJavac.compile(javaSources, classes, dependencies.classPath(), listener, writer,
+                        manager -> new GeneratedJavaFileManager(manager,
+                                MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes()));
             } catch (RuntimeException e) {
                 retained = true;
                 throw internal(stage, listener, writer, e);

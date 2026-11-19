@@ -1,0 +1,145 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.io.*;
+import java.lang.annotation.ElementType;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.context.TypeCache;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
+
+/** Checked declaration identities for the pinned JVM language-library build. */
+public final class VerifiedLanguageSlice {
+    private static final String PACKAGE = "ceylon/language/";
+    private static final String CLASS_NAME = LanguageBootstrap.ROOT + PACKAGE + "className.ceylon";
+    private static final String ANNOTATIONS = LanguageBootstrap.ROOT + PACKAGE + "annotations.ceylon";
+    private static final Map<String, String> PINS = Map.of(
+            VerifiedFinishedUnit.SOURCE, VerifiedFinishedUnit.SHA256,
+            CLASS_NAME, "5ac64b9a67915aa223872241448e383a3c581d257992b9498cae0e3dab29a118",
+            ANNOTATIONS, "9fe762ebf1535f7bb983b7ab44b94e0a5f7aa929c21c0d93d66370477f41ebe3");
+
+    public record AnnotationProjection(String owner, Set<ElementType> targets, Optional<String> stringSequence) {
+        public AnnotationProjection { targets = Set.copyOf(targets); }
+    }
+
+    private final VerifiedFinishedUnit finished;
+    private final List<AnnotationProjection> annotations;
+    private final String nativeName;
+
+    private VerifiedLanguageSlice(VerifiedFinishedUnit finished, List<AnnotationProjection> annotations, String nativeName) {
+        this.finished = finished;
+        this.annotations = List.copyOf(annotations);
+        this.nativeName = nativeName;
+    }
+
+    // Other bootstrap callers retain their existing source selection and admission rules.
+    public static VerifiedLanguageSlice check() {
+        return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
+    }
+
+    static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
+        try {
+            return TypeCache.doWithoutCaching(() -> verify(resources));
+        } finally {
+            Type.resetDepth(0);
+        }
+    }
+
+    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources) {
+        var language = LanguageBootstrap.load(name -> {
+            if (!PINS.containsKey(name)) return resources.open(name);
+            try (var input = resources.open(name)) {
+                if (input == null) throw new FileNotFoundException("Missing library source " + name);
+                var bytes = input.readAllBytes();
+                if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(PINS.get(name)))
+                    throw new IOException("Pinned library source mismatch: " + name);
+                return new ByteArrayInputStream(bytes);
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        var headers = declarations(language.units(), CLASS_NAME);
+        require(headers.size() == 1 && headers.getFirst() instanceof Tree.MethodDeclaration, "className native header");
+        var method = (Tree.MethodDeclaration) headers.getFirst();
+        var function = method.getDeclarationModel();
+        var unit = method.getUnit();
+        require(function == unit.getLanguageModuleDeclaration("className") && function.isShared()
+                && function.isNativeHeader() && method.getSpecifierExpression() == null
+                && function.getTypeParameters().isEmpty() && function.getType().isExactly(unit.getStringType())
+                && function.getParameterLists().size() == 1, "className native header");
+        var parameters = function.getFirstParameterList().getParameters();
+        require(parameters.size() == 1 && parameters.getFirst().getName().equals("obj")
+                && parameters.getFirst().getType().isExactly(unit.getAnythingType())
+                && !parameters.getFirst().isSequenced() && !parameters.getFirst().isDefaulted(), "className parameter");
+        var annotations = declarations(language.units(), ANNOTATIONS);
+        var shared = project(annotations, "SharedAnnotation", false);
+        var nativeAnnotation = project(annotations, "NativeAnnotation", true);
+        var applied = method.getAnnotationList().getAnnotations();
+        for (var name : List.of("shared", "native")) {
+            var constructor = unit.getLanguageModuleDeclaration(name);
+            require(applied.stream().anyMatch(a -> a.getPrimary() instanceof Tree.BaseMemberExpression member
+                    && member.getDeclaration() == constructor), "className " + name + " annotation");
+        }
+        return new VerifiedLanguageSlice(language.finished(), List.of(shared, nativeAnnotation), function.getName());
+    }
+
+    private static List<Tree.Declaration> declarations(List<CheckedUnit> units, String source) {
+        return units.stream().filter(unit -> unit.sourceName().equals(source)).findFirst().orElseThrow()
+                .compilationUnit().getDeclarations();
+    }
+
+    private static AnnotationProjection project(List<Tree.Declaration> declarations, String name, boolean hasSequence) {
+        var syntax = declarations.stream().filter(Tree.ClassDefinition.class::isInstance)
+                .map(Tree.ClassDefinition.class::cast).filter(c -> name.equals(c.getDeclarationModel().getName()))
+                .findFirst().orElseThrow();
+        var model = syntax.getDeclarationModel();
+        var unit = model.getUnit();
+        require(model == unit.getLanguageModuleDeclaration(name) && model.isAnnotation() && model.isShared()
+                && model.getType().getSupertype((TypeDeclaration) unit.getLanguageModuleDeclaration("OptionalAnnotation")) != null,
+                name + " optional annotation");
+        var parameters = model.getParameterList().getParameters();
+        require(parameters.size() == (hasSequence ? 1 : 0), name + " parameters");
+        Optional<String> sequence = Optional.empty();
+        if (hasSequence) {
+            var parameter = parameters.getFirst();
+            require(parameter.getName().equals("backends") && parameter.isSequenced() && !parameter.isAtLeastOne()
+                    && unit.getIteratedType(parameter.getType()).isExactly(unit.getStringType()), name + " String* parameter");
+            sequence = Optional.of(parameter.getName());
+        }
+        var constrained = model.getType().getSupertype((TypeDeclaration) unit.getLanguageModuleDeclaration("ConstrainedAnnotation"));
+        var programElement = constrained.getTypeArgumentList().get(2);
+        var targets = EnumSet.noneOf(ElementType.class);
+        // Derived from the legacy Apache-2.0 ClassTransformer.transformAnnotationConstraints.
+        if (covers(programElement, unit, "InterfaceDeclaration", "ClassDeclaration", "ClassWithInitializerDeclaration",
+                "ClassWithConstructorsDeclaration", "Package", "Module", "AliasDeclaration")) targets.add(ElementType.TYPE);
+        if (covers(programElement, unit, "ValueDeclaration", "FunctionDeclaration")) {
+            targets.add(ElementType.METHOD);
+            targets.add(ElementType.PARAMETER);
+        }
+        if (covers(programElement, unit, "CallableConstructorDeclaration")) targets.add(ElementType.CONSTRUCTOR);
+        if (covers(programElement, unit, "ValueConstructorDeclaration", "SetterDeclaration")) targets.add(ElementType.METHOD);
+        if (covers(programElement, unit, "Import")) targets.add(ElementType.FIELD);
+        return new AnnotationProjection(model.getName() + "$annotation$", targets, sequence);
+    }
+
+    private static boolean covers(Type constraint, Unit unit, String... names) {
+        return Arrays.stream(names).map(unit::getLanguageModuleDeclarationDeclaration)
+                .map(TypeDeclaration.class::cast).anyMatch(declaration -> constraint.covers(declaration.getType()));
+    }
+
+    private static void require(boolean condition, String description) {
+        if (!condition) throw new IllegalStateException("Pinned language slice declaration mismatch: " + description);
+    }
+
+    public VerifiedFinishedUnit finished() { return finished; }
+    public List<AnnotationProjection> annotations() { return annotations; }
+    public String nativeName() { return nativeName; }
+    public static Map<String, String> sourceDigests() {
+        var digests = new TreeMap<String, String>();
+        PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));
+        return Collections.unmodifiableMap(digests);
+    }
+}

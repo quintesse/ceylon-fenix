@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M40: standalone mixed-source language-library slice](milestone-40-mixed-language-library.md)
+is closed 2026-11-19 after independent round-1 approval. It records the JDK 25
+build, provenance, isolated Java execution and the 599.411425-second clean check.
+[Closure](milestone-40-mixed-language-library.md#2026-11-19-milestone-closure)
+
 [M39: listed stream literals and original null replacement](milestone-39-listed-stream-defaults.md)
 is closed 2026-11-19 after independent round-4 approval and user authorization.
 It records 520.8596117-second validation and

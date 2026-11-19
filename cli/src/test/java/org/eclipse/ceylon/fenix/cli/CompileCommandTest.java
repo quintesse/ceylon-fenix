@@ -52,6 +52,97 @@ class CompileCommandTest {
         return new Run(exit, out.toString(), err.toString());
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
+    @Test void buildsPinnedLanguageSliceAndRunsSeparateJavaConsumer() throws Exception {
+        var output = dir.resolve("ceylon-language-slice.jar");
+        var build = List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", output.toString());
+        var built = process("java", build);
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.err);
+        assertEquals("", built.out);
+        try (var jar = new JarFile(output.toFile())) {
+            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
+            assertEquals(Set.of("ceylon/language/Finished.class", "ceylon/language/finished_.class",
+                    "ceylon/language/className_.class", "ceylon/language/NativeAnnotation$annotation$.class",
+                    "ceylon/language/SharedAnnotation$annotation$.class", metadata + "Ceylon.class",
+                    metadata + "Method.class", metadata + "Name.class", metadata + "TypeInfo.class",
+                    metadata + "Ignore.class", "META-INF/licenses/language-LICENSE", "META-INF/licenses/model-LICENSE",
+                    "META-INF/ceylon-fenix/library-sources.tsv"),
+                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
+            try (var input = jar.getInputStream(jar.getJarEntry("META-INF/ceylon-fenix/library-sources.tsv"))) {
+                var provenance = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                assertEquals(12, provenance.lines().count());
+                assertTrue(provenance.startsWith("upstream-revision\t060c4faecbcf0f334565832354683b4bb1d31e2c\n"));
+                assertTrue(provenance.contains("01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"
+                        + "\tlanguage/runtime/ceylon/language/className_.java\n"));
+                assertTrue(provenance.contains("23aeb048eb7e58296ef9a49cd8f81966a363ef0d7aa0946ea6824440e1acc68e"
+                        + "\tlanguage/src/ceylon/language/Finished.ceylon\n"));
+            }
+        }
+        var before = Files.readAllBytes(output);
+        var exists = process("java", build);
+        assertEquals(1, exists.exit, exists.err);
+        assertArrayEquals(before, Files.readAllBytes(output));
+
+        Files.writeString(dir.resolve("Other.java"), """
+                import ceylon.language.Finished;
+                import ceylon.language.finished_;
+                class Other {
+                    static Finished end() { return finished_.get_(); }
+                }
+                """);
+        Files.writeString(dir.resolve("Consumer.java"), """
+                import ceylon.language.*;
+                import java.lang.annotation.*;
+                import java.lang.reflect.Modifier;
+                import java.util.Set;
+                import org.eclipse.ceylon.compiler.java.metadata.*;
+                public class Consumer {
+                    public static void main(String[] args) throws Exception {
+                        var end = finished_.get_();
+                        if (end != finished_.get_() || end != Other.end()) throw new AssertionError("sentinel identity");
+                        if (end.getClass() != finished_.class || !Finished.class.isSealed()
+                                || Finished.class.getPermittedSubclasses()[0] != finished_.class)
+                            throw new AssertionError("sentinel ownership");
+                        var nativeMethod = className_.class.getMethod("className", Object.class);
+                        var parameter = nativeMethod.getParameters()[0];
+                        if (nativeMethod.getReturnType() != String.class || !Modifier.isStatic(nativeMethod.getModifiers())
+                                || !parameter.getAnnotation(Name.class).value().equals("obj")
+                                || !parameter.getAnnotation(TypeInfo.class).value().equals("ceylon.language::Anything")
+                                || className_.class.getAnnotation(Ceylon.class).major() != 8
+                                || !className_.class.isAnnotationPresent(Method.class)
+                                || !className_.class.isAnnotationPresent(SharedAnnotation$annotation$.class)
+                                || className_.class.getAnnotation(NativeAnnotation$annotation$.class).backends().length != 0)
+                            throw new AssertionError("native metadata");
+                        var targets = Set.of(ElementType.TYPE, ElementType.FIELD, ElementType.METHOD,
+                                ElementType.PARAMETER, ElementType.CONSTRUCTOR);
+                        for (var annotation : Set.of(SharedAnnotation$annotation$.class, NativeAnnotation$annotation$.class))
+                            if (annotation.getAnnotation(Retention.class).value() != RetentionPolicy.RUNTIME
+                                    || !Set.of(annotation.getAnnotation(Target.class).value()).equals(targets)
+                                    || annotation.getAnnotation(Ignore.class).handWritten())
+                                throw new AssertionError("annotation projection");
+                        var backends = NativeAnnotation$annotation$.class.getMethod("backends");
+                        if (SharedAnnotation$annotation$.class.getDeclaredMethods().length != 0
+                                || NativeAnnotation$annotation$.class.getDeclaredMethods().length != 1
+                                || backends.getReturnType() != String[].class || ((String[]) backends.getDefaultValue()).length != 0)
+                            throw new AssertionError("annotation members");
+                        System.out.println(end.getString());
+                        System.out.println(className_.className(end));
+                        System.out.println(className_.className(null));
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
+                output.toString(), "--source-path", "empty", "--module-path", "empty",
+                "-d", "consumer", "Consumer.java", "Other.java"));
+        assertEquals(0, compiled.exit, compiled.err);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "consumer" + File.pathSeparator + output, "Consumer"));
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals("finished\nceylon.language.finished_\nceylon.language.null_\n", run.out);
+    }
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

@@ -93,6 +93,10 @@ public final class VerifiedFinishedUnit {
     public CheckedUnit unit() { return unit; }
     public Tree.ClassDefinition base() { return base; }
     public Tree.ObjectDefinition singleton() { return singleton; }
+    public Tree.StringLiteral getterLiteral() {
+        var getter = (Tree.SpecifierStatement) singleton.getClassBody().getStatements().getFirst();
+        return (Tree.StringLiteral) getter.getSpecifierExpression().getExpression().getTerm();
+    }
     public Class baseDeclaration() { return base.getDeclarationModel(); }
     public Value valueDeclaration() { return singleton.getDeclarationModel(); }
     public List<Tree.InterfaceLiteral> iteratorTargets() { return iteratorTargets; }

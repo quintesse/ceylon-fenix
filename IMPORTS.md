@@ -630,3 +630,32 @@ defaults. The library and native inventories remain 200 original Ceylon streams
 and 115 native descriptors, with 110 unchanged native bodies and five
 previously recorded adaptations.
 [M39 evidence](docs/history/milestone-39-listed-stream-defaults.md)
+
+## M40 mixed-source language-library slice
+
+Pinned upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c` supplies
+these complete, byte-identical Java inputs under
+`jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/`.
+
+| Original path | Use |
+| --- | --- |
+| `language/runtime/ceylon/language/className_.java` | Complete native implementation of `className` |
+| `model/src/org/eclipse/ceylon/compiler/java/metadata/{Ceylon,Method,Name,TypeInfo}.java` | Runtime annotations used by the original native file |
+| `model/src/org/eclipse/ceylon/compiler/java/metadata/Ignore.java` | Metadata emitted on the two projected annotation interfaces |
+| `language/LICENSE`, `model/LICENSE` | Source licenses included in the output JAR under `META-INF/licenses/` |
+
+The existing bootstrap already contains byte-identical
+`language/src/ceylon/language/{Finished,className,annotations}.ceylon` from
+the same revision. The separate build verifies their digests and checks
+their declarations before emitting the Finished owners and the Java
+annotation interfaces. The projection follows the target and sequenced
+member rules in `ClassTransformer.transformAnnotationConstraints` and
+`ClassTransformer.makeAnnotationMethod` at the same revision, under
+`compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/`.
+
+The Ceylon source inventory and previous Ceylon implementation totals stay
+at 200 streams and 57 bodies across 27 complete and five selected-body files.
+The separate artifact runs one additional complete original native body,
+`className`. The application compiler's existing 115 native descriptors
+remain the prior inventory. The new Java sources have zero adaptations.
+[M40 build and execution evidence](docs/history/milestone-40-mixed-language-library.md)
