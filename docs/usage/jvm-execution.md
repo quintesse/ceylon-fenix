@@ -837,6 +837,22 @@ own implementations at the same call sites. The reachable operations
 and their owners are listed in the approved scope.
 [Sequence refinement scope](../../specs/jvm-sequence-next-batch.md#m48-refinement-closure-approved-after-the-dispatch-probe)
 
+Call `source.sequence()` to materialize an admitted Iterable directly.
+The original inherited method opens one iterator and consumes the
+stream through its first `finished`. Later traversals replay the
+snapshot. A `{E+}` application returns `[E+]`, while a `{E*}`
+application may return the canonical empty sequence. A null payload
+still counts as one element. A source exception propagates at the
+call, and a source declared nonempty that immediately returns
+`finished` raises `ceylon.language.AssertionError` with
+`nonempty stream has no elements`, including through a widened view.
+
+A retained call such as `value freeze = source.sequence;` captures
+its receiver once. Each invocation dispatches virtually. Calling
+`sequence()` on an existing sequence returns that sequence through its
+original refinement, including through a same-element Iterable alias.
+[Inherited materialization scope](../../specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body)
+
 ### Null replacement
 
 ~~~ceylon

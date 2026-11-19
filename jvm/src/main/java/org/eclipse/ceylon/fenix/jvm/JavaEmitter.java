@@ -168,7 +168,7 @@ final class JavaEmitter {
         line("}", null);
         if (sequence != null) {
             var at = sequence.location();
-            line("public " + type(sequence.sequential()) + " " + sequence.sequenceSlot() + "() {", at);
+            line("public " + type(sequence.sequential()) + " " + sequence.sequenceSlot() + "(boolean elementAdmitsNull) {", at);
             line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
             line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
             line("}", null);

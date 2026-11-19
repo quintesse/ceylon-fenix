@@ -64,6 +64,25 @@ slot when sequence owners are emitted. They support the original
 ArraySequence membership assertions and leave the existing producer
 absence operation intact. There is no new external runtime input.
 
+## M49 original Iterable.sequence
+
+`language/src/ceylon/language/Iterable.ceylon` remains byte-identical to
+the pinned upstream revision. The compiler now selects the checked
+`sequence()` body at lines 294–304, including `Array(this)`,
+the branch on `array.empty`, the empty-intersection assertion bound to
+`[]`, and `ArraySequence(array)`. This adds one original executable
+member. The existing private Sequence, Empty and native Array methods
+share its virtual slot. The original inherited body wraps the newly
+materialized Array directly. The native Array override continues to
+make its shallow copy.
+
+The virtual slot carries whether its applied Element type admits the
+null value. The original constructor uses this for its backing Array,
+while the checked assertion reads the separate producer absence
+operation. The assertion message comes from its original source
+annotation. No Ceylon source or native runtime implementation was
+changed for M49.
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

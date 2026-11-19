@@ -163,7 +163,9 @@ final class ScalarLowering {
     private static final Reference EMPTY_SEQUENCE = new Reference("$emptySequence");
     private static final Reference EMPTY_ITERATOR = new Reference("$emptyIterator");
     private static final String REDUCE_NULLABILITY = "$resultAdmitsNull";
+    private static final String SEQUENCE_NULLABILITY = "$elementAdmitsNull";
     private VerifiedSequences sequences;
+    private VerifiedStreamUnit.SequenceBody inheritedSequence;
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
     private final List<ArrayMethod> sequenceArrayMethods = new ArrayList<>();
@@ -202,6 +204,8 @@ final class ScalarLowering {
                 if (candidate.getDeclaration() == sequences.empty().declaration()) empty = true;
             }
             if (empty) return nonempty;
+            if (nonempty != null && inheritedSequence != null && t.isExactly(inheritedSequence.method().getDeclarationModel().getType()))
+                return nonempty;
         }
         return null;
     }
@@ -228,6 +232,9 @@ final class ScalarLowering {
     }
     private boolean reduction(Declaration declaration) {
         return originalReduce!=null && members.contains(declaration) && root(declaration)==originalReduce;
+    }
+    private boolean sequenceMethod(Declaration declaration) {
+        return sequenceSlot != null && members.contains(declaration) && root(declaration) == sequenceSlot;
     }
     private boolean replacement(Declaration declaration) {
         return originalReplacement!=null && members.contains(declaration) && root(declaration)==originalReplacement;
@@ -356,7 +363,7 @@ final class ScalarLowering {
         var sequenceFrom = sequenceShape(actual);
         var sequenceTo = sequenceShape(expected);
         if (sequenceFrom != null && sequenceTo != null) {
-            if (sequenceFrom.element().isExactly(sequenceTo.element())
+            if (sameSequenceElement(sequenceFrom.element(), sequenceTo.element())
                     || sequenceFrom.element().isNothing() && sequenceTo.absence() == StreamAbsence.MAY_BE_EMPTY)
                 return;
             reject(n, "Sequence transport requires exactly matching element types");
@@ -372,6 +379,12 @@ final class ScalarLowering {
                     if (protocol == originalIterator || sequenceFrom != null
                             && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())) continue;
                 }
+                if (protocol == originalIterable && sequenceFrom != null && from != null
+                        && expected.getDeclaration() == originalIterable && from.getVarianceOverrides().isEmpty()
+                        && to.getVarianceOverrides().isEmpty()
+                        && (to.getTypeArgumentList().getLast().isExactly(unit.getNullType())
+                            || nonemptyStream(to) && sequenceFrom.absence() == StreamAbsence.NONEMPTY)
+                        && sameSequenceElement(sequenceFrom.element(), to.getTypeArgumentList().getFirst())) continue;
                 if(protocol==originalIterable && from!=null && from.getVarianceOverrides().isEmpty()
                         && to.getVarianceOverrides().isEmpty() && nonemptyStream(from)) {
                     var sourceElement=from.getTypeArgumentList().getFirst();
@@ -380,7 +393,7 @@ final class ScalarLowering {
                     if(wider && sourceElement.isExactly(targetElement)) continue;
                     if((wider || nonemptyStream(to)) && term instanceof Tree.SequenceEnumeration literal
                             && isListed(literal) && expected.getDeclaration()==originalIterable
-                            && normalizedListedElement(sourceElement).isExactly(normalizedListedElement(targetElement))) continue;
+                            && normalizedStreamElement(sourceElement).isExactly(normalizedStreamElement(targetElement))) continue;
                 }
                 reject(n,"Stream transport requires exactly matching element and producer applications");
             }
@@ -427,6 +440,7 @@ final class ScalarLowering {
         boolean[] demand={false,false};
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
+        inheritedSequence = candidates.getLast().sequence();
         if (sequenceCandidate != null) indexSequenceSlots(sequenceCandidate);
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Declaration> selected=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -434,6 +448,7 @@ final class ScalarLowering {
         var count=originalIterable.getDirectMember("count",null,false);
         optional.add(size);
         optional.add(count);
+        optional.add(sequenceSlot);
         for(var name:List.of("fold","filter","map","longerThan","shorterThan"))
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
@@ -463,9 +478,11 @@ final class ScalarLowering {
                         super.visitAny(n);
                         return;
                     }
+                    boolean exactSequenceSlot = sequenceSlot != null && d != sequenceSlot && sequenceSlots.get(d) == sequenceSlot;
                     d = sequenceSlots.getOrDefault(d, d);
                     while(d.isActual() && d.getRefinedDeclaration()!=d && !sequenceSlots.containsValue(d))d=d.getRefinedDeclaration();
-                    if(optional.contains(d)) { selected.add(d);demand[1]=true; } }
+                    if (d == sequenceSlot) sequences = sequenceCandidate;
+                    if(optional.contains(d) && !exactSequenceSlot) { selected.add(d);demand[1]=true; } }
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
@@ -536,14 +553,20 @@ final class ScalarLowering {
                 candidate.arraySequence(), candidate.emptyObject(), candidate.emptyIterator());
     }
     private void indexSequenceSlots(VerifiedSequences candidate) {
-        sequenceSlot = (org.eclipse.ceylon.model.typechecker.model.Function) candidate.sequential().declaration().getDirectMember("sequence", null, false);
+        sequenceSlot = inheritedSequence.method().getDeclarationModel();
         var names = new ArrayList<>(VerifiedStreamUnit.DEFAULTS);
         names.add("iterator");
-        names.add("sequence");
+        sequenceSlots.put(sequenceSlot, sequenceSlot);
         for (var sequenceOwner : sequenceOwners(candidate)) for (var name : names) {
             var member = sequenceOwner.declaration().getDirectMember(name, null, false);
             if (member != null)
                 sequenceSlots.put(member, name.equals("sequence") ? sequenceSlot : originalIterable.getDirectMember(name, null, false));
+        }
+        // Some Sequential member views name an intermediate refinement (for example Collection.empty).
+        for (var name : names) {
+            var member = candidate.sequential().declaration().getMember(name, null, false);
+            var slot = originalIterable.getDirectMember(name, null, false);
+            if (member != null && member != slot && member.getRefinedDeclaration() == slot) sequenceSlots.put(member, slot);
         }
         sequenceSlots.put(candidate.arraySequenceMethod(), sequenceSlot);
         var next = candidate.emptyIterator().declaration().getDirectMember("next", null, false);
@@ -1131,11 +1154,14 @@ final class ScalarLowering {
         return n.getSequencedArgument()!=null && !n.getSequencedArgument().getPositionalArguments().isEmpty()
             && n.getSequencedArgument().getPositionalArguments().getFirst() instanceof Tree.ListedArgument;
     }
-    private Type normalizedListedElement(Type type) {
+    private Type normalizedStreamElement(Type type) {
         var resolved=type.resolveAliases();
         if(resolved.isUnion())return ModelUtil.union(unionCases(resolved),unit);
         return resolved.getDeclaration()==unit.getNullValueDeclaration().getType().getDeclaration()
             ? unit.getNullType() : resolved;
+    }
+    private boolean sameSequenceElement(Type source, Type destination) {
+        return normalizedStreamElement(source).isExactly(normalizedStreamElement(destination));
     }
     private Expr enumeration(Tree.SequenceEnumeration n) {
         if(isListed(n)) return producerFrame(frame -> listed(n,frame));
@@ -1174,7 +1200,7 @@ final class ScalarLowering {
         var result=n.getTypeModel().getSupertype(originalIterable);
         if(result==null || !result.getTypeArgumentList().getLast().isNothing())
             reject(n,"Listed literals require the checked nonempty Iterable type");
-        var payload=yieldedElement(normalizedListedElement(result.getTypeArgumentList().getFirst()),n);
+        var payload=yieldedElement(normalizedStreamElement(result.getTypeArgumentList().getFirst()),n);
         var yielded=new ArrayList<Expr>();
         for(var item:n.getSequencedArgument().getPositionalArguments()) {
             var expression=((Tree.ListedArgument)item).getExpression();
@@ -1339,6 +1365,7 @@ final class ScalarLowering {
             args.add(boundary(input,receiver==null ? parameterKind(f.getFirstParameterList().getParameters().get(i),n) : parameterKind(((org.eclipse.ceylon.model.typechecker.model.Function)root(f)).getFirstParameterList().getParameters().get(i),n),n));
         }
         if (sequences != null && reduction(f)) args.add(reductionNullability((Tree.StaticMemberOrTypeExpression)n));
+        if (sequenceMethod(f)) args.add(sequenceNullability((Tree.StaticMemberOrTypeExpression)n));
         Kind rawKind = receiver == null ? functionResult(f, 1, n) : memberResult(f,n);
         Expr value = receiver == null ? new DirectCall(rawKind, bind(f), args, loc(n))
                 : new MemberCall(rawKind, args.getFirst(), memberBinding(f), args.subList(1, args.size()), loc(n));
@@ -1950,7 +1977,7 @@ final class ScalarLowering {
             current = declaration.unit();
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
-            listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
+            listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
             objects.add(new ObjectType(SEQUENTIAL,true,false,null,List.of(references.get(originalIterable)),null,List.of(),List.of(),
                     List.of(),listDefaults,StreamAbsence.NONE,at));
 
@@ -2058,6 +2085,7 @@ final class ScalarLowering {
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
         var slot=(org.eclipse.ceylon.model.typechecker.model.Function)root(method);
         if(method.isDeclaredVoid())return Kind.VOID;
+        if (slot == sequenceSlot) return SEQUENTIAL;
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
         return projectionResult(slot) || replacement(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
@@ -2126,6 +2154,7 @@ final class ScalarLowering {
             } else parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
         if (sequences != null && reduction(model)) parameters.add(new Parameter(Kind.BOOLEAN, REDUCE_NULLABILITY));
+        if (sequenceMethod(model)) parameters.add(sequenceParameter());
         if (parameters.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
             reject(m, "Function/stage exceeds JVM parameter-slot limit");
         List<Statement> body;
@@ -2230,18 +2259,27 @@ final class ScalarLowering {
                 return check;
             }
         }
-        if((s==originalFirstAssertion || s==originalReduceAssertion) && owner==originalIterable) {
-            // The verified assertion tests genuine null against the producer's Absent,
-            // which cannot be recovered from the caller's possibly widened type.
+        boolean emptySequenceAssertion = inheritedSequence != null && s == inheritedSequence.empty();
+        if((s==originalFirstAssertion || s==originalReduceAssertion || emptySequenceAssertion) && owner==originalIterable) {
+            // The verified test uses the producer's Absent, which can differ from the call site's widened type.
             var assertion=(Tree.Assertion)s;
             var test=(Tree.IsCondition)assertion.getConditionList().getConditions().getFirst();
-            var binding=((Tree.Variable)test.getVariable()).getDeclarationModel();
+            var variable=(Tree.Variable)test.getVariable();
+            var binding=variable.getDeclarationModel();
             var permitsEmpty=new MemberCall(Kind.BOOLEAN,self(s),STREAM_PERMITS_EMPTY,List.of(),loc(s));
             var failure=new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,permitsEmpty,loc(s));
             var message=string(assertion.getAnnotationList().getAnonymousAnnotation().getStringLiteral());
             var error=new ConstructExpr(Kind.ERASED,"ceylon.language.AssertionError",List.of(message),loc(s));
             var raise=stmt("throw",null,null,error,List.of(),List.of(),s);
             var check=stmt("if",null,null,failure,List.of(raise),List.of(),s);
+            if (emptySequenceAssertion) {
+                var value = expr(variable.getSpecifierExpression().getExpression());
+                var snapshot = "$s" + nextSnapshot++;
+                var saved = stmt("local",snapshot,SEQUENTIAL,value,List.of(),List.of(),s);
+                var read = new LocalRead(SEQUENTIAL,snapshot,loc(s));
+                bindingKinds.put(binding,SEQUENTIAL);
+                return stmt("local",bind(binding),SEQUENTIAL,region(List.of(saved,check),read,s),List.of(),List.of(),s);
+            }
             bindingKinds.put(binding,Kind.NULL);
             return stmt("local",bind(binding),Kind.NULL,region(List.of(check),new NullLiteral(loc(s)),s),List.of(),List.of(),s);
         }
@@ -2296,7 +2334,9 @@ final class ScalarLowering {
         }
         if (s instanceof Tree.Return r) {
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
-            if(r.getExpression()!=null && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
+            boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
+            if (!originalSequenceReturn && r.getExpression() != null
+                    && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
                 exactStreams(r.getExpression(),typed.getType(),r);
             var value = r.getExpression() == null ? null : expr(r.getExpression());
             if (value != null) {
@@ -3257,6 +3297,11 @@ final class ScalarLowering {
         if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == array.declaration())
             return arrayConstructor(c, type);
+        if (inheritedSequence != null && c == inheritedSequence.arraySequence() && owner == originalIterable) {
+            var arguments = arguments(c);
+            consume(arguments.getFirst(),ARRAY,c);
+            return new ConstructExpr(ARRAY_SEQUENCE,ARRAY_SEQUENCE.binding(),arguments,loc(c));
+        }
         if (array != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
                 && member.getDeclaration() == array.iterator().getDeclarationModel()) {
             if (!arguments(c).isEmpty()) reject(c, "Array.iterator requires no arguments");
@@ -3352,6 +3397,7 @@ final class ScalarLowering {
                 }
             } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);
             if (sequences != null && reduction(method)) args.add(reductionNullability(primary));
+            if (sequenceMethod(method)) args.add(sequenceNullability(primary));
             Kind result = memberResult(method,c);
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
             var operands = new ArrayList<Expr>(); operands.add(recv); operands.addAll(args);
@@ -3475,18 +3521,31 @@ final class ScalarLowering {
         var input = argument.getExpression();
         var parameter = array.constructor().getConstructor().getParameterList().getParameters().getFirst();
         var expected = required(constructor.getTarget()).getTypedParameter(parameter).getFullType();
-        exactStreams(input, expected, argument);
+        boolean originalSnapshot = inheritedSequence != null && call == inheritedSequence.array() && owner == originalIterable;
+        if (!originalSnapshot) exactStreams(input, expected, argument);
         var value = expr(input);
         consume(value, references.get(originalIterable), argument);
         var arguments = new ArrayList<Expr>();
         arguments.add(value);
-        if (sequences != null) arguments.add(new BooleanLiteral(admitsNull(call.getTypeModel().getTypeArgumentList().getFirst()),loc(call)));
+        if (sequences != null) arguments.add(originalSnapshot
+                ? new LocalRead(Kind.BOOLEAN,SEQUENCE_NULLABILITY,loc(call))
+                : new BooleanLiteral(admitsNull(call.getTypeModel().getTypeArgumentList().getFirst()),loc(call)));
         return new ConstructExpr(scalar(call.getTypeModel(), call), ARRAY.binding(), arguments, loc(call));
     }
-    private boolean admitsNull(Type type) { return unit.getNullType().isSubtypeOf(type); }
+    private boolean admitsNull(Type type) { return unit.getNullValueDeclaration().getType().isSubtypeOf(type); }
     private Expr reductionNullability(Tree.StaticMemberOrTypeExpression member) {
         var type = member.getTarget().getTypeArgumentList().getFirst();
         return new BooleanLiteral(admitsNull(type),loc(member));
+    }
+    private Parameter sequenceParameter() { return new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY); }
+    private Expr sequenceNullability(Tree.StaticMemberOrTypeExpression member) {
+        var receiver = memberReceiverType(member).getSupertype(originalIterable);
+        var element = required(receiver).getTypeArgumentList().getFirst();
+        return new BooleanLiteral(admitsNull(element),loc(member));
+    }
+    private Type memberReceiverType(Node site) {
+        return site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
+                : ((ClassOrInterface)owner).getType();
     }
     private Expr emptySequence(Node node) {
         return new CastExpr(SEQUENTIAL,new SingletonRead(EMPTY_SEQUENCE,loc(node)),loc(node));
@@ -3561,19 +3620,18 @@ final class ScalarLowering {
         if(originalIterable==null || !members.contains(declaration)) return;
         var slot=root(declaration);
         if(slot.getContainer()!=originalIterable) return;
-        var type=site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
-            : ((ClassOrInterface)owner).getType();
+        var type=memberReceiverType(site);
         if (sequenceShape(type) != null) {
             scalar(type,site);
             return;
         }
         if (selectedSequenceBody()) return;
         var application=required(type.getSupertype(originalIterable));
-        if(nonemptyStream(application) && slot!=originalReduce
+        if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot
                 && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
-        if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration))
+        if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration) || sequenceMethod(declaration))
             streamApplication(application,site);
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
@@ -3794,6 +3852,12 @@ final class ScalarLowering {
                     && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function b) {
                 same = a.isDeclaredVoid() == b.isDeclaredVoid()
                         && (a.isDeclaredVoid() || implementationReference.getType().isExactly(inheritedReference.getType()));
+                if (!same && sequenceMethod(a) && sequenceMethod(b)) {
+                    var from = sequenceShape(implementationReference.getType());
+                    var to = sequenceShape(inheritedReference.getType());
+                    same = from != null && to != null && from.absence() == to.absence()
+                            && sameSequenceElement(from.element(),to.element());
+                }
                 if (a.getParameterLists().size() != 1 || b.getParameterLists().size() != 1) reject(n, "Refinement requires one parameter list");
                 var ap = a.getFirstParameterList().getParameters(); var bp = b.getFirstParameterList().getParameters();
                 same &= ap.size() == bp.size();

@@ -117,7 +117,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(21,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(22,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -321,5 +321,31 @@ class StreamProtocolTest {
         assertSame(sequences.sequence().declaration(), sequences.arraySequence().declaration().getMember("shorterThan",null,false).getContainer());
         assertSame(sequences.arraySequence().declaration(), sequences.arraySequence().declaration().getMember("first",null,false).getContainer());
         assertNull(new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings()).executableSequences());
+    }
+
+    @Test void inheritedSequenceSubstitutesTheClosedReceiver() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("inherited.ceylon", "", """
+            [Integer+] freeze({Integer+} source) => source.sequence();
+            Integer[] freezeMaybe({Integer*} source) => source.sequence();
+            [String?+] freezeNull({String?+} source) => source.sequence();
+            shared void run() {}
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var trusted = checked.executableStreamUnits().getLast().sequence();
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        assertSame(unit.getIterableDeclaration().getDirectMember("sequence",null,false),trusted.method().getDeclarationModel());
+        assertSame(trusted.empty(),((Tree.IfStatement) trusted.method().getBlock().getStatements().getLast())
+                .getIfClause().getBlock().getStatements().getFirst());
+        for (int index = 0; index < 3; index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var invocation = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            var target = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            assertSame(trusted.method().getDeclarationModel(),target.getDeclaration());
+            var result = invocation.getTypeModel();
+            var element = index == 2 ? unit.getOptionalType(unit.getStringType()) : unit.getIntegerType();
+            assertTrue(unit.getSequentialElementType(result).isExactly(element));
+            assertEquals(index != 1,result.isSubtypeOf(unit.getSequenceType(element)),result.asString());
+        }
     }
 }

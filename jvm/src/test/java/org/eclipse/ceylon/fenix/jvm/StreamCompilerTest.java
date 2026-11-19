@@ -28,10 +28,12 @@ class StreamCompilerTest {
         try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
             var program = loader.loadClass(mainClass);
             var empty = sourceMethod(program, app, fixture, " literalEmpty48(").invoke(null);
-            for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48("))
+            for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48(", " inheritedEmpty49("))
                 assertSame(empty, sourceMethod(program, app, fixture, marker).invoke(null), marker);
             var refine = sourceMethod(program, app, fixture, " copiedEmpty48(");
             assertSame(empty, refine.invoke(null, empty));
+            var virtual = sourceMethod(program, app, fixture, " freezeMaybe49(");
+            assertSame(empty, virtual.invoke(null, empty));
             var emptyCursor = sourceMethod(program, app, fixture, " cursorEmpty48(").invoke(null);
             assertSame(emptyCursor, sourceMethod(program, app, fixture, " viewedCursorEmpty48(").invoke(null, empty));
 
@@ -39,6 +41,7 @@ class StreamCompilerTest {
             var array = sourceMethod(program, app, fixture, " arrayForSnapshot48(").invoke(null, item);
             var snapshot = sourceMethod(program, app, fixture, " copiedSnapshot48(").invoke(null, array);
             assertSame(snapshot, refine.invoke(null, snapshot));
+            assertSame(snapshot, virtual.invoke(null, snapshot));
             var cursor = sourceMethod(program, app, fixture, " viewedCursorEmpty48(");
             assertNotSame(cursor.invoke(null, snapshot), cursor.invoke(null, snapshot));
 
@@ -104,7 +107,7 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(19,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(20,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -114,7 +117,7 @@ class StreamCompilerTest {
             assertTrue(map.contains("/" + source + ".ceylon\t"), source);
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
-        for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
+        for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,295,296,298,299,302,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
             assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         var pinnedProducers=ir[0].producers().stream().filter(p->p.location().source().endsWith("/Iterable.ceylon")).toList();
         assertTrue(ir[0].listedProducers().stream().anyMatch(p->p.ownerCapture() && p.values().size()==3));
@@ -621,6 +624,7 @@ shared void run(){
                     saved.findLast(sequencePredicate);
                     print("bad");
                 }
+                if(mode==28){value snapshot=arraySource().sequence();print("bad");print(snapshot.size);}
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
@@ -661,6 +665,8 @@ shared void run(){
                         print("retained broken reduce");
                         print(reduce(reduceBroken) else "bad");
                     }
+                    if(mode==26){print(Broken().sequence().size);print("bad");}
+                    if(mode==27){print(widened.sequence().size);print("bad");}
                 }
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
@@ -722,12 +728,13 @@ shared void run(){
         assertFalse(reductionLines.contains("bad"),reduction.output());
         var listedEffects=List.of("fallback","constructed","initialized","first","failure");
         assertStageFailures(result,cp,16,listedEffects,List.of("fallback","failure"));
-        for(int mode:List.of(17,18,19,20,21,22,23)) {
+        for(int mode:List.of(17,18,19,20,21,22,23,26,27)) {
             var assertion=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
             assertNotEquals(0,assertion.exit(),assertion.output());
             var assertionPrefix=(mode==20?"mapped\n":mode==23?"retained broken reduce\n":"")+"broken iterator\nbroken pull\n";
             var message=switch(mode) {
                 case 19,22,23 -> "iterable must be empty";
+                case 26,27 -> "nonempty stream has no elements";
                 default -> "iterator for nonempty iterable must produce at";
             };
             assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \""+message),assertion.output());
@@ -737,6 +744,8 @@ shared void run(){
         assertStageFailures(result,cp,24,List.of("array source","array iterator","first array pull","second array pull"),
                 List.of("second array pull"));
         assertStageFailures(result,cp,25,List.of("2","1","sequence predicate"),List.of("sequence predicate"));
+        assertStageFailures(result,cp,28,List.of("array source","array iterator","first array pull","second array pull"),
+                List.of("second array pull"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -776,6 +785,7 @@ shared void run(){
     @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
         RejectionBatch.reject(temp.resolve("unsupported"),List.of(
             "void unused(Iterator<Anything> input){}",
+            "void unused({Integer*} stream){sequence(stream);}",
             "Array<Integer?> unused({Integer*} input)=>Array<Integer?>(input);",
             "void unused(Array<out Integer> input){}",
             "Array<Integer> unused()=>Array<Integer>.ofSize(2,0);",
@@ -839,9 +849,9 @@ shared void run(){
             "void unused({Integer+} input){input.map((Integer n)=>n.string);}",
             "void accept({Integer*}() produce){} {Integer+} exact()=>{1}; void unused(){accept(exact);}",
             "void accept({Integer*}({Integer+}) transport){} {Integer*} wide({Integer*} input)=>input; void unused(){accept(wide);}",
-            "void unused({Integer*} input){input.sequence();}",
+            "Integer?[] unused({Integer*} input)=>input.sequence();",
             "void unused({Integer*} input){input.contains(1);}",
-            "void unused({Integer*} input){value f=input.sequence;}",
+            "Integer?[]() unused({Integer*} input)=>input.sequence;",
             "class C<T>() satisfies Iterator<T>{shared actual T|Finished next()=>finished;}",
             "Iterator<String?> widened(Iterator<String> x)=>x;",
             "{String?*} widened({String*} x)=>x;",

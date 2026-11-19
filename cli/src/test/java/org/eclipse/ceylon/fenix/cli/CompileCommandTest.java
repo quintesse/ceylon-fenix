@@ -55,13 +55,16 @@ class CompileCommandTest {
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
     private static final String FIRST_ASSERTION = "iterator for nonempty iterable must produce at \nleast one element";
-    private static final String BROKEN_TEXT_STREAM = """
+    private static final String SEQUENCE_ASSERTION = "nonempty stream has no elements";
+    private static final String BROKEN_TEXT_PRODUCER = """
         class Cursor() satisfies Iterator<String?> {
             shared actual String?|Finished next() { print("pull"); return finished; }
         }
         class Broken() satisfies {String?+} {
             shared actual Iterator<String?> iterator() { print("iterator"); return Cursor(); }
         }
+        """;
+    private static final String BROKEN_TEXT_STREAM = BROKEN_TEXT_PRODUCER + """
         shared void run() {
             {String?*} widened=Broken();
             print(widened.defaultNullElements("fallback").first else "bad");
@@ -69,6 +72,14 @@ class CompileCommandTest {
         shared void reduce() {
             value operation=Broken().reduce<String?>;
             print(operation((String? partial,String? item)=>"unexpected callback") else "bad");
+        }
+        """;
+    private static final String BROKEN_SEQUENCE_STREAM = BROKEN_TEXT_PRODUCER + """
+        shared void snapshot() {
+            {String?*} widened = Broken();
+            value operation = widened.sequence;
+            operation();
+            print("bad");
         }
         """;
     private void assertStreamAssertionProcess(String classpath, String message) throws Exception {
@@ -476,6 +487,8 @@ class CompileCommandTest {
                     true
                     2
                     true
+                    2
+                    linked sequence null
                     """, run.out, application);
         }
 
@@ -497,8 +510,13 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("broken-reduce/native-origins.tsv")));
         assertFalse(Files.exists(dir.resolve("broken-reduce/classes/ceylon")));
         assertStreamAssertionProcess("broken-reduce/classes" + File.pathSeparator + runtime, "iterable must be empty");
+        fixture(BROKEN_SEQUENCE_STREAM);
+        var brokenSequence = command("--out", "broken-sequence", "--entry", "snapshot", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, brokenSequence.exit, brokenSequence.err);
+        assertFalse(Files.exists(dir.resolve("broken-sequence/classes/ceylon")));
+        assertStreamAssertionProcess("broken-sequence/classes" + File.pathSeparator + runtime, SEQUENCE_ASSERTION);
         try (var library = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            for (var classes : List.of("broken-linked/classes", "broken-reduce/classes")) {
+            for (var classes : List.of("broken-linked/classes", "broken-reduce/classes", "broken-sequence/classes")) {
                 try (var application = new URLClassLoader(new URL[] {dir.resolve(classes).toUri().toURL()}, library)) {
                     var entry = application.loadClass("org.eclipse.ceylon.fenix.generated.Program").getMethod("main", String[].class);
                     var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
@@ -586,7 +604,7 @@ class CompileCommandTest {
         try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
         var compiled=compile();assertEquals(0,compiled.exit,compiled.err);assertEquals("",compiled.err);
         var sourceMap=Files.readString(dir.resolve("app/source-map.tsv"));
-        for(int line:List.of(199,209,216,226,233,249,262,379,409,445,477,534,567,571,578,651,674,1226,1228,1241))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
+        for(int line:List.of(199,209,216,226,233,249,262,295,298,302,379,409,445,477,534,567,571,578,651,674,1226,1228,1241))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
         assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("private static final class $producer"));
         var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
@@ -615,6 +633,11 @@ class CompileCommandTest {
         assertFalse(brokenSource.contains("ceylon.language.Integer."),brokenSource);
         assertFalse(brokenSource.contains("org.eclipse.ceylon.fenix.runtime.NumericValue"),brokenSource);
         assertStreamAssertionProcess("broken-embedded/classes", FIRST_ASSERTION);
+        fixture(BROKEN_SEQUENCE_STREAM);
+        var brokenSnapshot=command("--out","broken-embedded-sequence","--entry","snapshot","test.ceylon");
+        assertEquals(0,brokenSnapshot.exit,brokenSnapshot.err);
+        assertTrue(Files.isRegularFile(dir.resolve("broken-embedded-sequence/classes/ceylon/language/AssertionError.class")));
+        assertStreamAssertionProcess("broken-embedded-sequence/classes", SEQUENCE_ASSERTION);
         fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
         var widenedSearch=launch("--out","widenedSearch","--entry","run","test.ceylon");
         assertEquals(1,widenedSearch.exit,widenedSearch.err);assertEquals("",widenedSearch.out);
@@ -660,7 +683,7 @@ class CompileCommandTest {
         assertEquals(1,wideReplacement.exit,wideReplacement.err);assertEquals("",wideReplacement.out);
         assertTrue(wideReplacement.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Unsupported JVM scalar type.*"),wideReplacement.err);
         assertFalse(Files.exists(dir.resolve("wideReplacement")));
-        fixture("void unused({Integer*} stream){stream.sequence();} shared void run(){}");
+        fixture("void unused({Integer*} stream){[Integer+] exact=stream.sequence();} shared void run(){}");
         var rejected=launch("--out","rejected","--entry","run","test.ceylon");assertEquals(1,rejected.exit,rejected.err);assertEquals("",rejected.out);assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),rejected.err);assertFalse(Files.exists(dir.resolve("rejected")));
         fixture("void accept(Iterator<String?> cursor){}void unused(Iterator<String> cursor){value call=accept;call(cursor);}shared void run(){}");
         var widened=launch("--out","widened","--entry","run","test.ceylon");

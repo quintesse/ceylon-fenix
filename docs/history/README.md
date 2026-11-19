@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M49: inherited Iterable sequence](milestone-49-iterable-sequence.md)
+is closed after independent round 1. It records eager replay, the original absence assertion,
+virtual dispatch and the 430.2030595-second completion suite.
+[M49 and batch closure](milestone-49-iterable-sequence.md#2026-11-19-milestone-and-batch-closure)
+
 [M48: immutable sequence owners](milestone-48-sequence-owners.md)
 is closed after independent round 1. It records widened dispatch,
 native copy adaptation and the 441.2529978-second completion suite.

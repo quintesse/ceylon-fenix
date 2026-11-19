@@ -17,16 +17,20 @@ public final class VerifiedStreamUnit {
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
     public static final Set<String> ELEMENT_ACCESS=Set.of("first","last","getFromFirst","find","findLast");
     public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter","map",
-        "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced","reduce","defaultNullElements");
+        "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced","reduce","defaultNullElements","sequence");
+    public record SequenceBody(Tree.MethodDefinition method, Tree.InvocationExpression array,
+                               Tree.Assertion empty, Tree.InvocationExpression arraySequence) {}
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
     private final Set<Node> metadata;
     private final Tree.Assertion firstAssertion;
     private final Tree.Assertion reduceAssertion;
-    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion) {
+    private final SequenceBody sequence;
+    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion,SequenceBody sequence) {
         this.unit=unit;this.syntax=syntax;this.owners=List.copyOf(owners);this.metadata=Set.copyOf(metadata);
         this.firstAssertion=firstAssertion;this.reduceAssertion=reduceAssertion;
+        this.sequence=sequence;
     }
     static VerifiedStreamUnit verified(Resource resource,List<CheckedUnit> units,Module module) {
         var matches=units.stream().filter(u->u.sourceName().equals(resource.source())).toList();require(matches.size()==1);
@@ -47,6 +51,7 @@ public final class VerifiedStreamUnit {
         } else require(model.getSatisfiedTypes().isEmpty());
         var owners=new ArrayList<Tree.Declaration>();owners.add(syntax);
         Tree.Assertion firstAssertion=null, reduceAssertion=null;
+        SequenceBody sequence=null;
         for(var statement:syntax.getInterfaceBody().getStatements()) if(statement instanceof Tree.Declaration d) {
             var member=d.getDeclarationModel();
             if(!iterable || member.getName().equals("iterator") || DEFAULTS.contains(member.getName())) {
@@ -71,6 +76,8 @@ public final class VerifiedStreamUnit {
                     require(d instanceof Tree.MethodDefinition block && block.getBlock().getStatements().stream().anyMatch(statementNode->statementNode instanceof Tree.ForStatement));
                 } else if(iterable && member.getName().equals("reduce")) {
                     reduceAssertion=verifyReduce(d,model,(Function)member,pkg);
+                } else if(iterable && member.getName().equals("sequence")) {
+                    sequence=verifySequence(d,model,(Function)member,pkg);
                 } else if(iterable && Set.of("filter","map").contains(member.getName())) {
                     verifyProjection(d,model,(Function)member,pkg);
                 } else if(iterable && Set.of("longerThan","shorterThan").contains(member.getName())) {
@@ -108,10 +115,12 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?21:2) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable);
+        require(owners.size()==(iterable?22:2) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable
+            && (sequence!=null)==iterable);
         if (iterable) {
             verifyAssertionMessage(firstAssertion);
             verifyAssertionMessage(reduceAssertion);
+            verifyAssertionMessage(sequence.empty());
         }
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
@@ -124,13 +133,65 @@ public final class VerifiedStreamUnit {
         for(var d:owners) d.visit(new Visitor(){
             @Override public void visit(Tree.AnnotationList n){n.visitChildren(new Visitor(){@Override public void visitAny(Node child){metadata.add(child);super.visitAny(child);}});metadata.add(n);}
             @Override public void visit(Tree.IntersectionType n){
-                if(Set.of("find","findLast","coalesced","defaultNullElements").contains(d.getDeclarationModel().getName()))metadata.add(n);
+                if(Set.of("find","findLast","coalesced","defaultNullElements","sequence").contains(d.getDeclarationModel().getName()))metadata.add(n);
                 super.visit(n);
             }
         });
         if(firstAssertion!=null)metadata.add(firstAssertion);
         if(reduceAssertion!=null)metadata.add(reduceAssertion);
-        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion);
+        if(sequence!=null)metadata.add(sequence.empty());
+        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion,sequence);
+    }
+    private static SequenceBody verifySequence(Tree.Declaration syntax, Interface owner, Function method, Package pkg) {
+        var unit = method.getUnit();
+        var element = owner.getTypeParameters().getFirst().getType();
+        var absent = owner.getTypeParameters().getLast().getType();
+        var emptyType = ModelUtil.intersectionType(unit.getEmptyType(), owner.getType(), unit);
+        var result = ModelUtil.union(List.of(unit.getSequenceType(element),emptyType),unit);
+        require(method.isDefault() && !method.isActual() && !method.isDeclaredVoid()
+            && method.getFirstParameterList().getParameters().isEmpty() && method.getType().isExactly(result));
+        var definition = (Tree.MethodDefinition) syntax;
+        var body = definition.getBlock().getStatements();
+        require(body.size() == 2 && body.getFirst() instanceof Tree.AttributeDeclaration
+            && body.getLast() instanceof Tree.IfStatement);
+        var stored = (Tree.AttributeDeclaration) body.getFirst();
+        var array = (Tree.InvocationExpression) stored.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        var arrayDeclaration = (ClassOrInterface) pkg.getDirectMember("Array",null,false);
+        require(array.getPrimary() instanceof Tree.BaseTypeExpression constructor
+            && constructor.getDeclaration() == arrayDeclaration
+            && array.getTypeModel().isExactly(arrayDeclaration.appliedType(null,List.of(element)))
+            && onlyArgument(array) instanceof Tree.This self && self.getTypeModel().isExactly(owner.getType()));
+        var branch = (Tree.IfStatement) body.getLast();
+        var condition = branch.getIfClause().getConditionList().getConditions();
+        require(condition.size() == 1 && condition.getFirst() instanceof Tree.BooleanCondition test
+            && test.getExpression().getTerm() instanceof Tree.QualifiedMemberExpression read
+            && read.getDeclaration() == arrayDeclaration.getDirectMember("empty",null,false)
+            && reads(read.getPrimary(),stored.getDeclarationModel()));
+        var whenEmpty = branch.getIfClause().getBlock().getStatements();
+        require(whenEmpty.size() == 2 && whenEmpty.getFirst() instanceof Tree.Assertion && whenEmpty.getLast() instanceof Tree.Return);
+        var assertion = (Tree.Assertion) whenEmpty.getFirst();
+        var tests = assertion.getConditionList().getConditions();
+        require(tests.size() == 1 && tests.getFirst() instanceof Tree.IsCondition check && !check.getNot()
+            && check.getType().getTypeModel().isExactly(owner.appliedType(null,List.of(element,absent)))
+            && check.getVariable() instanceof Tree.Variable binding
+            && binding.getSpecifierExpression().getExpression().getTerm() instanceof Tree.Tuple empty
+            && empty.getTypeModel().isExactly(unit.getEmptyType())
+            && (empty.getSequencedArgument() == null || empty.getSequencedArgument().getPositionalArguments().isEmpty())
+            && reads(((Tree.Return) whenEmpty.getLast()).getExpression().getTerm(),binding.getDeclarationModel()));
+        var whenNonempty = branch.getElseClause().getBlock().getStatements();
+        require(whenNonempty.size() == 1 && whenNonempty.getFirst() instanceof Tree.Return);
+        var arraySequence = (Tree.InvocationExpression) ((Tree.Return) whenNonempty.getFirst()).getExpression().getTerm();
+        var sequenceDeclaration = (ClassOrInterface) pkg.getDirectMember("ArraySequence",null,false);
+        require(arraySequence.getPrimary() instanceof Tree.BaseTypeExpression constructor
+            && constructor.getDeclaration() == sequenceDeclaration
+            && arraySequence.getTypeModel().isExactly(sequenceDeclaration.appliedType(null,List.of(element)))
+            && reads(onlyArgument(arraySequence),stored.getDeclarationModel()));
+        return new SequenceBody(definition,array,assertion,arraySequence);
+    }
+    private static Tree.Term onlyArgument(Tree.InvocationExpression call) {
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument);
+        return ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
     }
     private static void verifyAssertionMessage(Tree.Assertion assertion) {
         var annotations=assertion.getAnnotationList();
@@ -441,6 +502,7 @@ public final class VerifiedStreamUnit {
     public Set<Node> metadata(){return metadata;}
     public Tree.Assertion firstAssertion(){return firstAssertion;}
     public Tree.Assertion reduceAssertion(){return reduceAssertion;}
+    public SequenceBody sequence(){return sequence;}
     public boolean owns(Declaration declaration){return owners.stream().anyMatch(o->o.getDeclarationModel()==declaration);}
 }
 

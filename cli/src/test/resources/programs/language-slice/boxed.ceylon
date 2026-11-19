@@ -52,4 +52,7 @@ shared void run() {
     if (is Finished end = snapshotCursor.next()) {
         print(end === finished);
     }
+    Integer?[] inherited = values.sequence();
+    print(inherited.size);
+    if (exists first = inherited.first) { print(first); } else { print("linked sequence null"); }
 }

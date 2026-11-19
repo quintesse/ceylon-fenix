@@ -856,3 +856,35 @@ sequence null
 sequence null seed
 true
 sequence loop else
+inherited snapshot
+snapshot iterator
+snapshot pull
+snapshot pull
+snapshot pull
+first replay
+3
+4
+second replay
+3
+4
+3
+0
+2
+2
+2
+2
+2
+true
+false
+1
+null element
+inferred null element
+snapshot receiver
+bound snapshot
+virtual snapshot
+55
+56
+virtual snapshot
+55
+56
+49

@@ -97,6 +97,7 @@ shared void run() {
     nonemptyReductions();
     arrayMaterialization();
     sequenceMaterialization();
+    inheritedSequenceMaterialization();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1153,4 +1154,79 @@ void sequenceMaterialization() {
         if (is Finished repeated = cursor.next()) { print(end === finished && repeated === end); }
     }
     for (item in blank) { print("unexpected item"); } else { print("sequence loop else"); }
+}
+
+[Integer+] freezeNonempty49({Integer+} source) => source.sequence();
+Integer[] freezeMaybe49({Integer*} source) => source.sequence();
+Integer[] inheritedEmpty49() => freezeMaybe49(Numbers(0));
+[Integer+] passFrozen49([Integer+] source) => source;
+Integer firstFromFrozen49({Integer+} source) => source.first;
+Integer[] forwardFreeze49({Integer*} source) => freezeMaybe49(source);
+void replayFrozen49({Integer*} source) { for (item in source) { print(item); } }
+
+class FreezingCursor49() satisfies Iterator<Integer> {
+    variable Integer index = 0;
+    shared actual Integer|Finished next() {
+        print("snapshot pull");
+        index++;
+        if (index == 1) { return 3; }
+        if (index == 2) { return 4; }
+        return finished;
+    }
+}
+class FreezingSource49() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() {
+        print("snapshot iterator");
+        return FreezingCursor49();
+    }
+}
+class RefinedFreeze49() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() {
+        print("unexpected refined iterator");
+        return FreezingCursor49();
+    }
+    shared actual [Integer+] sequence() {
+        print("virtual snapshot");
+        return {55,56}.sequence();
+    }
+}
+class SequenceLookalike49() {
+    shared Integer sequence() => 49;
+}
+{Integer*} markedFreezeReceiver49() {
+    print("snapshot receiver");
+    return RefinedFreeze49();
+}
+class FrozenHolder49(shared {Integer*} source) {}
+{Integer*}() retainFrozen49({Integer*} source) => () => source;
+
+void inheritedSequenceMaterialization() {
+    print("inherited snapshot");
+    [Integer+] saved = passFrozen49(freezeNonempty49(FreezingSource49()));
+    print("first replay");
+    replayFrozen49(saved);
+    print("second replay");
+    replayFrozen49(saved);
+    print(firstFromFrozen49(saved));
+    print(inheritedEmpty49().size);
+    print(freezeMaybe49(Numbers(2)).size);
+
+    print(forwardFreeze49({8,9}).size);
+    print(forwardFreeze49(saved).size);
+    print(forwardFreeze49(FrozenHolder49(saved).source).size);
+    value held = retainFrozen49(saved);
+    print(forwardFreeze49(held()).size);
+    print(forwardFreeze49([]).empty);
+
+    String?[] singleton = NonemptyTexts().sequence();
+    print(singleton.empty);
+    print(singleton.size);
+    print(singleton.first else "null element");
+    print({"text",null}.sequence().last else "inferred null element");
+
+    value retained = markedFreezeReceiver49().sequence;
+    print("bound snapshot");
+    replayFrozen49(retained());
+    replayFrozen49(forwardFreeze49(RefinedFreeze49()));
+    print(SequenceLookalike49().sequence());
 }
