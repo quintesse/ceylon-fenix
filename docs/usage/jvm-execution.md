@@ -923,6 +923,15 @@ perform the search at invocation. A retained Empty query can be returned
 with its checked `Null(Boolean(Nothing))` signature.
 [Matching index scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index)
 
+`values.indexesWhere(predicate)` yields matching indexes in ascending
+order as a lazy Integer stream. Creating the stream evaluates the
+receiver and predicate expression. Pulling the iterator reads the next
+present elements and invokes the predicate until a match or Finished.
+Each new iterator starts at index zero. Materialize with `sequence()`
+to replay the saved indexes without running the predicate again.
+Exact Empty evaluates the predicate expression and returns itself.
+[Lazy matching indexes scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes)
+
 ### Eager selection
 
 ~~~ceylon

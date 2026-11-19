@@ -28,6 +28,7 @@ class StreamCompilerTest {
         try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
             var program = loader.loadClass(mainClass);
             var empty = sourceMethod(program, app, fixture, " literalEmpty48(").invoke(null);
+            assertSame(empty, sourceMethod(program, app, fixture, " emptyIndexes62(").invoke(null, empty));
             for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48(", " inheritedEmpty49(",
                     " noSelection51(", " emptySelection51(", " retainedEmptySelection51("))
                 assertSame(empty, sourceMethod(program, app, fixture, marker).invoke(null), marker);
@@ -308,6 +309,16 @@ class StreamCompilerTest {
             assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
         for (int line : List.of(246, 250))
             assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"), map);
+        for (int line : List.of(403, 404, 405, 406))
+            assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
+        assertTrue(map.contains("/Empty.ceylon\t242\t"), map);
+        var indexProducer = ir[0].producers().stream()
+                .filter(p -> p.location().source().endsWith("/List.ceylon") && p.location().line() == 403).findFirst().orElseThrow();
+        assertEquals(ScalarIr.ProducerSource.OWNED_INDEXES, indexProducer.source());
+        assertInstanceOf(ScalarIr.MemberCall.class, indexProducer.initialization());
+        assertEquals(ScalarIr.Kind.INTEGER, indexProducer.element().type());
+        assertNotNull(indexProducer.presence());
+        assertNotNull(indexProducer.guard());
         var span = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
                 && f.location().line() == 120).findFirst().orElseThrow();
         assertEquals(2, span.parameters().size());
@@ -880,6 +891,15 @@ shared void run(){
                     }
                     print("bad");
                 }
+                if(mode==40){
+                    [Integer?+] saved={null,4,7,9,null}.sequence();
+                    value indexes=saved.indexesWhere(failingIndexPredicate);
+                    print("indexes created");
+                    value cursor=indexes.iterator();
+                    print("indexes opened");
+                    cursor.next();
+                    print("bad");
+                }
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
@@ -1024,6 +1044,7 @@ shared void run(){
         assertStageFailures(result,cp,37,List.of("collect stream receiver","bound stream collect","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertStageFailures(result,cp,38,List.of("4","7","index predicate"),List.of("index predicate"));
         assertStageFailures(result,cp,39,List.of("9","7","index predicate"),List.of("index predicate"));
+        assertStageFailures(result,cp,40,List.of("indexes created","indexes opened","4","7","index predicate"),List.of("index predicate"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1328,8 +1349,12 @@ shared void run(){
                 "List<Integer> unused(List<Integer> xs) => xs.initial(1);",
                 "List<Integer>(Integer) unused(List<Integer> xs) => xs.terminal;",
                 "Integer? unused(List<Integer> xs) => xs.firstIndexWhere((Integer n)=>true);",
-                "Integer?(Boolean(Integer)) unused(List<Integer> xs) => xs.lastIndexWhere;"
+                "Integer?(Boolean(Integer)) unused(List<Integer> xs) => xs.lastIndexWhere;",
+                "{Integer*} unused(List<Integer> xs) => xs.indexesWhere((Integer n)=>true);"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
+                "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("SegmentOp"));
         RejectionBatch.reject(temp.resolve("chained-domains"), List.of(
                 "Boolean unused(Float middle) => 0.0 <= middle < 1.0;",
                 "Boolean unused(String middle) => \"a\" <= middle < \"z\";"
@@ -1342,7 +1367,8 @@ shared void run(){
                 "Integer[] unused(Integer[] xs) => xs.initial(false);",
                 "Integer[] unused(Integer[] xs) { value terminal = xs.terminal; return terminal(false); }",
                 "Integer? unused(Integer?[] xs) => xs.firstIndexWhere((String text)=>true);",
-                "Integer? unused(Integer?[] xs) { value last=xs.lastIndexWhere; return last((String text)=>true); }"
+                "Integer? unused(Integer?[] xs) { value last=xs.lastIndexWhere; return last((String text)=>true); }",
+                "{Integer*} unused(Integer?[] xs) => xs.indexesWhere((String text)=>true);"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"

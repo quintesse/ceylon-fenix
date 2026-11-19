@@ -295,24 +295,36 @@ final class JavaEmitter {
         line("return new $cursor("+initialization+");",p.initialization().location());
         line("}",null);
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
-        line("private final "+type(p.iterator())+" $source;",p.location());
-        line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
+        boolean ownedIndexes = p.source() == ProducerSource.OWNED_INDEXES;
+        if (ownedIndexes) {
+            line("private final long $limit;",p.location());
+            line("private long $position;",p.location());
+            line("private $cursor(long size) { $limit=size; }",p.location());
+        } else {
+            line("private final "+type(p.iterator())+" $source;",p.location());
+            line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
+        }
         line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
         line("while (true) {",p.location());
-        line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
-        line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
+        if (ownedIndexes) {
+            line("if ($position >= $limit) return "+singleton(p.finished())+";",p.location());
+            line("final long $pulled = $position++;",p.location());
+        } else {
+            line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
+            line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
+        }
         instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
         var recovered=expression(p.recovery());
         line("final "+type(p.element().type())+" "+p.element().binding()+" = "+recovered+";",p.recovery().location());
-        if(p.guard()!=null) {
-            var guard=expression(p.guard());line("if (!("+guard+")) continue;",p.guard().location());
-        }
         if(p.presence()!=null) {
             var capture=p.presence();
             var location=capture.value().location();
             captureSnapshot(capture,location);
             line("if (!("+captureTest(capture)+")) continue;",location);
             capturedView(capture,capture.view(),location);
+        }
+        if(p.guard()!=null) {
+            var guard=expression(p.guard());line("if (!("+guard+")) continue;",p.guard().location());
         }
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";

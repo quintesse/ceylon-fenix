@@ -111,6 +111,7 @@ shared void run() {
     streamProjection59();
     sequenceBoundaries60();
     matchingIndices61();
+    lazyMatchingIndices62();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2015,4 +2016,44 @@ void matchingIndices61() {
     print(own.firstIndexWhere("direct"));
     value ownLast = own.lastIndexWhere;
     print(ownLast("retained"));
+}
+
+Boolean(Integer) indexFactory62() {
+    print("index factory");
+    return traceFour61;
+}
+
+[] emptyIndexes62([] xs) => xs.indexesWhere((Nothing item) => false);
+[](Boolean(Nothing)) retainEmptyIndexes62([] xs) => xs.indexesWhere;
+
+void lazyMatchingIndices62() {
+    print("lazy matching indexes");
+    [Integer?+] xs = {null,4,7,4,null}.sequence();
+    {Integer*} indexes = markedWindowReceiver60(xs).indexesWhere(indexFactory62());
+    print("indexes created");
+    value cursor = indexes.iterator();
+    print("indexes opened");
+    if (!is Finished first=cursor.next()) { print(first); }
+    print("prefix done");
+    Integer[] saved = indexes.sequence();
+    print("indexes saved");
+    for (index in saved) { print(index); }
+    for (index in saved) { print(index); }
+    print("indexes replay");
+    for (index in indexes) { print(index); }
+
+    value retained = markedWindowReceiver60(xs).indexesWhere;
+    print("bound indexes");
+    value second = (retained)(indexFactory62());
+    print("retained created");
+    for (index in second) { print(index); }
+
+    Integer?[] widened = [];
+    print(widened.indexesWhere(emptyPredicateFactory61()).empty);
+    print(markedEmpty50().indexesWhere(emptyPredicateFactory61()).empty);
+    print(emptyIndexes62([]).empty);
+    value emptyIndexes = retainEmptyIndexes62(markedEmpty50());
+    print("returned empty indexes");
+    [] exact = (emptyIndexes)(emptyPredicateFactory61());
+    print(exact.empty);
 }

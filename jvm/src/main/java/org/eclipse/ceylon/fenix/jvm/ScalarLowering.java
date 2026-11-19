@@ -256,8 +256,14 @@ final class ScalarLowering {
     private boolean sequenceIndexSearchSlot(Declaration slot) {
         return sequences != null && (slot == sequences.firstIndexWhere().root() || slot == sequences.lastIndexWhere().root());
     }
-    private boolean emptyIndexSearch(Declaration method) {
-        return sequenceIndexSearchSlot(sequenceSlots.get(method)) && method.getContainer() == sequences.empty().declaration();
+    private boolean sequenceIndexesWhereSlot(Declaration slot) {
+        return sequences != null && slot == sequences.indexesWhere().root();
+    }
+    private boolean sequenceIndexPredicateSlot(Declaration slot) {
+        return sequenceIndexSearchSlot(slot) || sequenceIndexesWhereSlot(slot);
+    }
+    private boolean emptyIndexPredicate(Declaration method) {
+        return sequenceIndexPredicateSlot(sequenceSlots.get(method)) && method.getContainer() == sequences.empty().declaration();
     }
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
@@ -299,6 +305,7 @@ final class ScalarLowering {
             return scalar(originalReduce.getType(),site);
         var slot = sequenceSlots.get(declaration);
         if (sequenceLastIndexSlot(slot) || sequenceIndexSearchSlot(slot)) return optionalPrimitive(Kind.INTEGER);
+        if (sequenceIndexesWhereSlot(slot)) return references.get(originalIterable);
         return elementAccess(declaration) ? OPEN_STREAM_OPTIONAL : semantic;
     }
     /** The bounded opaque method capability, independent of its source name. */
@@ -522,6 +529,7 @@ final class ScalarLowering {
             sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
             sequenceCandidate.windows().forEach(window -> optional.add(window.root()));
             sequenceCandidate.indexSearches().forEach(search -> optional.add(search.root()));
+            optional.add(sequenceCandidate.indexesWhere().root());
             optional.add(sequenceCandidate.lastIndex().root());
             optional.add(sequenceCandidate.defines().root());
             elementAccessRoots.add(sequenceCandidate.getFromLast().root());
@@ -626,7 +634,8 @@ final class ScalarLowering {
             if (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
                     || selected.contains(sequences.measure().root())) selected.add(sequences.lastIndex().root());
             boolean reverseLookup = selected.contains(sequences.getFromLast().root());
-            boolean indexSearch = sequences.indexSearches().stream().anyMatch(search -> selected.contains(search.root()));
+            boolean indexSearch = selected.contains(sequences.indexesWhere().root())
+                    || sequences.indexSearches().stream().anyMatch(search -> selected.contains(search.root()));
             if (reverseLookup || indexSearch || selected.contains(sequences.defines().root())
                     || selected.contains(sequences.lastIndex().root())
                     || sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root()))) selected.add(size);
@@ -688,6 +697,9 @@ final class ScalarLowering {
             sequenceSlots.put(search.root(), search.root());
             sequenceSlots.put(search.empty().getDeclarationModel(), search.root());
         }
+        var indexesWhere = candidate.indexesWhere();
+        sequenceSlots.put(indexesWhere.root(), indexesWhere.root());
+        sequenceSlots.put(indexesWhere.empty().getDeclarationModel(), indexesWhere.root());
         for (var slice : candidate.slices()) {
             sequenceSlots.put(slice.root(), slice.root());
             sequenceSlots.put(slice.list(), slice.root());
@@ -1391,13 +1403,24 @@ final class ScalarLowering {
         var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
         var iterator=(Tree.ValueIterator)generator.getForIterator();
         var input=iterator.getSpecifierExpression().getExpression();
+        boolean ownedIndexes = selectedSequenceBody() && owner == sequences.list().declaration()
+                && n == sequences.indexesWhere().comprehension();
         var sourceType=input.getTypeModel().resolveAliases();
-        if (array != null && sourceType.getDeclaration() == array.declaration())
-            reject(input, "Array supports direct traversal");
         var applied=sourceType.getSupertype(originalIterable);
-        var source = expr(input);
-        if(applied==null || !admittedTraversalSource(sourceType, source))
+        if (applied == null)
             reject(input,"Comprehension requires an exact admitted Iterable source");
+        Expr initialization;
+        if (ownedIndexes) {
+            initialization = expr(sequences.indexesWhere().size());
+        } else {
+            if (array != null && sourceType.getDeclaration() == array.declaration())
+                reject(input, "Array supports direct traversal");
+            var source = expr(input);
+            if (!admittedTraversalSource(sourceType, source))
+                reject(input,"Comprehension requires an exact admitted Iterable source");
+            initialization = new MemberCall(references.get(originalIterator), source,
+                    memberBinding(originalIterable.getDirectMember("iterator",null,false)), List.of(), loc(input));
+        }
         streamApplication(applied,input);
         var inputType=applied.getTypeArgumentList().getFirst();
         var payload=element(inputType,input);
@@ -1411,13 +1434,12 @@ final class ScalarLowering {
         if(!(owner==originalIterable && libraryUnits.contains(current)) && inputType.getDeclaration() instanceof TypeParameter)
             reject(n,"User comprehensions require closed source elements");
         var name="$producer"+nextProducer++;
-        var initialization=new MemberCall(references.get(originalIterator),source,memberBinding(originalIterable.getDirectMember("iterator",null,false)),List.of(),loc(input));
         var variable=iterator.getVariable();annotations(variable,false);
         var declaration=variable.getDeclarationModel();
         if(declaration.isVariable() || !declaration.getType().isExactly(inputType))reject(variable,"Comprehension binding requires its exact immutable element");
         bindingKinds.put(declaration,payload);
         var element=new Parameter(payload,bind(declaration));
-        var recovery=boundary(new LocalRead(nextResult(payload),"$pulled",loc(variable)),payload,variable);
+        var recovery=boundary(new LocalRead(ownedIndexes ? Kind.INTEGER : nextResult(payload),"$pulled",loc(variable)),payload,variable);
         Tree.ComprehensionClause rest=generator.getComprehensionClause();
         Expr guard=null;
         Capture presence=null;
@@ -1426,6 +1448,7 @@ final class ScalarLowering {
             if(conditions.getConditions().getFirst() instanceof Tree.ExistsCondition exists)
                 presence=existsCapture(exists);
             else guard=condition(conditions);
+            if (ownedIndexes) guard = expr(((Tree.BooleanCondition) conditions.getConditions().getLast()).getExpression());
             rest=conditional.getComprehensionClause();
         }
         var expression=((Tree.ExpressionComprehensionClause)rest).getExpression();
@@ -1435,7 +1458,8 @@ final class ScalarLowering {
         var captures=producerCaptures(frame,n);
         producers.add(new Producer(name,references.get(originalIterable),references.get(originalIterator),
             memberBinding(originalIterable.getDirectMember("iterator",null,false)),memberBinding(originalIterator.getDirectMember("next",null,false)),
-            finishedSingleton(n),captures.fields(),frame.owner,initialization,element,recovery,guard,presence,yielded,loc(n),closed(applied,input),closed(resultType,n)));
+            finishedSingleton(n),captures.fields(),frame.owner,ownedIndexes ? ProducerSource.OWNED_INDEXES : ProducerSource.ITERATOR,
+            initialization,element,recovery,guard,presence,yielded,loc(n),closed(applied,input),closed(resultType,n)));
         return new ConstructExpr(references.get(originalIterable),name,captures.values(),loc(n));
     }
     private Expr lambda(Tree.FunctionArgument n) { return lambda(n,null,false); }
@@ -2522,7 +2546,7 @@ final class ScalarLowering {
         for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
-                        || sequenceIndexSearchSlot(sequenceSlots.get(model)))))
+                        || sequenceIndexPredicateSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             var pm = required(p.getParameterModel());
             if (pm.isDefaulted() && !binarySet(model) || pm.isSequenced() && !(list==0 && comparing(model))) reject(p, "Defaulted and sequenced parameters are unsupported");
@@ -2542,7 +2566,7 @@ final class ScalarLowering {
             if (td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
                 reject(p, "Parameter modifiers are unsupported");
             var physicalSequenceParameter = selectedSequenceBody()
-                    && (streamDispatch(model) || sequenceIndexSearchSlot(sequenceSlots.get(model))) && root(model) != model
+                    && (streamDispatch(model) || sequenceIndexPredicateSlot(sequenceSlots.get(model))) && root(model) != model
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
             var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
             bindingKinds.put(pm.getModel(), kind);
@@ -3822,9 +3846,10 @@ final class ScalarLowering {
             var checkedParameters = unit.getCallableArgumentTypes(checkedTarget);
             if (checkedResult == null || checkedParameters.size() != signature.parameters().size())
                 reject(c, "Indirect invocation requires a checked callable signature matching its argument slots");
-            // The exact Empty index-search signature can cross a function
-            // boundary. Nothing supplies no argument that could reach the predicate.
-            if (checkedResult.isExactly(unit.getNullType()) && checkedParameters.size() == 1
+            // Exact Empty query signatures can cross a function boundary.
+            // Nothing supplies no argument that could reach the predicate.
+            if ((checkedResult.isExactly(unit.getNullType()) || checkedResult.isExactly(unit.getEmptyType()))
+                    && checkedParameters.size() == 1
                     && emptyPredicateType(checkedParameters.getFirst())) {
                 var expected = (Callable) signature.parameters().getFirst().carrier();
                 return new IndirectCall(signature.result().carrier(), callee, List.of(discardedCallbackArgument(c, expected)), loc(c));
@@ -3869,13 +3894,13 @@ final class ScalarLowering {
             var slot = root(method);
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
-            if (emptyIndexSearch(method)) {
+            if (emptyIndexPredicate(method)) {
                 var parameter = method.getFirstParameterList().getParameters().getFirst();
                 var expected = primary.getTarget().getTypedParameter(parameter).getFullType();
                 args = new ArrayList<>();
                 args.add(discardedCallbackArgument(c, nothingInputSignature(expected, c)));
             } else args = genericMember(method)?memberArguments(c,primary,method):arguments(c);
-            if(streamMember(slot) || genericMember(method) || indexSearch) {
+            if(streamMember(slot) || genericMember(method) || sequenceIndexPredicateSlot(slot)) {
                 var applied=required(primary.getTarget());var ps=method.getFirstParameterList().getParameters();
                 if(args.size()!=ps.size()) reject(c,"Stream calls require exact required arity");
                 var rootFunction=(org.eclipse.ceylon.model.typechecker.model.Function)slot;
@@ -4189,7 +4214,8 @@ final class ScalarLowering {
         // The checker permits the callback here because its required input
         // is Nothing, so an argument can never reach it during evaluation.
         if (!(value.type() instanceof Callable actual) || actual.parameters().size() != 1
-                || !actual.result().equals(expected.result()))
+                || !actual.result().equals(expected.result())
+                    && (actual.result().carrier() != Kind.BOOLEAN || expected.result().carrier() != Kind.BOOLEAN))
             consume(value, expected, call);
         return boundary(value, expected, call);
     }
@@ -4330,7 +4356,7 @@ final class ScalarLowering {
         if(originalIterable==null || !members.contains(declaration)) return;
         var slot=root(declaration);
         if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceListResultSlot(slot)
-                || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot) || sequenceIndexSearchSlot(slot))) {
+                || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot) || sequenceIndexPredicateSlot(slot))) {
             var type = memberReceiverType(site);
             if (sequenceShape(type, receiver) == null) reject(site, slot.getName() + " requires a Sequential, Sequence or Empty receiver");
             return;

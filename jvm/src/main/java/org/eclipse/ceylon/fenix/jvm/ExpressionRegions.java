@@ -27,7 +27,7 @@ final class ExpressionRegions {
                         function(c.body()), c.ownerCapture(), c.location())).toList(),
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
-                    p.captures(),p.ownerCapture(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
+                    p.captures(),p.ownerCapture(),p.source(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
                     p.guard()==null?null:wrap(region(p.guard())),capture(p.presence()),
                     wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList(),
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),

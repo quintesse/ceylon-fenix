@@ -12,12 +12,17 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
-        IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, VerifiedListCollect collect, CollectRefinements collectRefinements) {
+        IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
+        VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
                                       Tree.MethodDeclaration empty) {}
     public record PositionQuery(Function root, Function list, Function empty) {}
     public record IndexSearch(Tree.MethodDefinition list, Tree.MethodDeclaration empty) {
+        public Function root() { return list.getDeclarationModel(); }
+    }
+    public record IndexesWhere(Tree.MethodDeclaration list, Tree.MethodDeclaration empty,
+                               Tree.SequenceEnumeration comprehension, Tree.Term size) {
         public Function root() { return list.getDeclarationModel(); }
     }
     public record LastIndex(Value root, Tree.AttributeDeclaration sequence, Tree.AttributeDeclaration empty) {}
@@ -62,7 +67,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
-                "firstIndexWhere","lastIndexWhere","select");
+                "firstIndexWhere","lastIndexWhere","indexesWhere","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -73,7 +78,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && emptySelect.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
         VerifiedStreamUnit.verifyPredicate(selection, selectionUnit.getNothingType());
         var list = owner(units, pkg, "List", "List",
-                "longerThan","shorterThan","findLast","defines","getFromLast","firstIndexWhere","lastIndexWhere","get");
+                "longerThan","shorterThan","findLast","defines","getFromLast","firstIndexWhere","lastIndexWhere","indexesWhere","get");
         var get = (Tree.MethodDeclaration) list.bodies().getLast();
         var lookup = get.getDeclarationModel();
         var index = lookup.getFirstParameterList().getParameters().getFirst().getModel();
@@ -122,12 +127,14 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var getFromLast = positionQuery("getFromLast", list.declaration(), list, empty, lookup.getType(), unit.getNullType());
         var firstIndexWhere = verifyIndexSearch("firstIndexWhere", list, empty, false);
         var lastIndexWhere = verifyIndexSearch("lastIndexWhere", list, empty, true);
+        var indexesWhere = verifyIndexesWhere(list, empty);
         require(defines.root().isFormal() && defines.list().isActual() && !getFromLast.list().isActual());
         for (var owner : List.of(arraySequence, sequence, sequential)) {
             require(owner.declaration().getDirectMember("defines", null, false) == null
                     && owner.declaration().getDirectMember("getFromLast", null, false) == null
                     && owner.declaration().getDirectMember("firstIndexWhere", null, false) == null
-                    && owner.declaration().getDirectMember("lastIndexWhere", null, false) == null);
+                    && owner.declaration().getDirectMember("lastIndexWhere", null, false) == null
+                    && owner.declaration().getDirectMember("indexesWhere", null, false) == null);
         }
         for (var owner : List.of(arraySequence, sequence))
             require(owner.declaration().getDirectMember("initial", null, false) == null
@@ -137,7 +144,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
-                lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, collect,
+                lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere, collect,
                 collectRefinements(collect, sequence, arraySequence, empty, array, backing));
     }
 
@@ -260,8 +267,58 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(reverse ? update instanceof Tree.PostfixDecrementOp decrement && reads(decrement.getTerm(), index)
                 : update instanceof Tree.PostfixIncrementOp increment && reads(increment.getTerm(), index));
         var branch = (Tree.IfStatement) work.get(reverse ? 1 : 0);
-        var guards = branch.getIfClause().getConditionList().getConditions();
-        require(branch.getElseClause() == null && guards.size() == 2
+        require(branch.getElseClause() == null);
+        verifyIndexGuard(branch.getIfClause().getConditionList(), list, index, predicate, present);
+        var match = branch.getIfClause().getBlock().getStatements();
+        require(match.size() == 1 && match.getFirst() instanceof Tree.Return matched
+                && reads(matched.getExpression().getTerm(), index)
+                && reads(((Tree.Return) statements.getLast()).getExpression().getTerm(), unit.getNullValueDeclaration()));
+        return new IndexSearch(syntax, refinement);
+    }
+
+    private static IndexesWhere verifyIndexesWhere(Owner list, Owner empty) {
+        var syntax = (Tree.MethodDeclaration) body(list, "indexesWhere");
+        var refinement = (Tree.MethodDeclaration) body(empty, "indexesWhere");
+        var method = syntax.getDeclarationModel();
+        var onEmpty = refinement.getDeclarationModel();
+        var unit = method.getUnit();
+        var integer = unit.getIntegerType();
+        var stream = unit.getIterableType(integer);
+        var element = list.declaration().getTypeParameters().getFirst().getType();
+        var present = ModelUtil.intersectionType(element, unit.getObjectType(), unit);
+        for (var member : List.of(method, onEmpty))
+            require(member.isShared() && !member.isFormal() && member.getRefinedDeclaration() == method
+                    && member.getTypeParameters().isEmpty() && member.getParameterLists().size() == 1);
+        require(method.isDefault() && !method.isActual() && method.getType().isExactly(stream)
+                && onEmpty.isActual() && !onEmpty.isDefault() && onEmpty.getType().isExactly(unit.getEmptyType())
+                && refinement.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
+                && refinement.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This
+                && syntax.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        var predicate = VerifiedStreamUnit.verifyPredicate(method, present);
+        VerifiedStreamUnit.verifyPredicate(onEmpty, unit.getNothingType());
+        var comprehension = (Tree.SequenceEnumeration) syntax.getSpecifierExpression().getExpression().getTerm();
+        var arguments = comprehension.getSequencedArgument().getPositionalArguments();
+        require(comprehension.getTypeModel().isExactly(stream) && arguments.size() == 1
+                && arguments.getFirst() instanceof Tree.Comprehension);
+        var generator = (Tree.ForComprehensionClause) ((Tree.Comprehension) arguments.getFirst()).getInitialComprehensionClause();
+        var iterator = (Tree.ValueIterator) generator.getForIterator();
+        var index = iterator.getVariable().getDeclarationModel();
+        var input = (Tree.SegmentOp) iterator.getSpecifierExpression().getExpression().getTerm();
+        require(!index.isVariable() && index.getType().isExactly(integer)
+                && input.getTypeModel().getSupertype(unit.getIterableDeclaration()).isExactly(stream)
+                && isZero(input.getLeftTerm()) && readsSize(input.getRightTerm(), unit));
+        var guard = (Tree.IfComprehensionClause) generator.getComprehensionClause();
+        verifyIndexGuard(guard.getConditionList(), list, index, predicate, present);
+        require(guard.getComprehensionClause() instanceof Tree.ExpressionComprehensionClause yield
+                && reads(yield.getExpression().getTerm(), index)
+                && yield.getExpression().getTypeModel().isExactly(integer));
+        return new IndexesWhere(syntax, refinement, comprehension, input.getRightTerm());
+    }
+
+    private static void verifyIndexGuard(Tree.ConditionList conditions, Owner list, Declaration index,
+                                         Function predicate, Type present) {
+        var guards = conditions.getConditions();
+        require(guards.size() == 2
                 && guards.getFirst() instanceof Tree.ExistsCondition && guards.getLast() instanceof Tree.BooleanCondition);
         var exists = (Tree.ExistsCondition) guards.getFirst();
         require(!exists.getNot() && exists.getVariable() instanceof Tree.Variable);
@@ -270,11 +327,6 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(value.getDeclarationModel().getType().isExactly(present)
                 && calls(lookup, list.declaration().getDirectMember("getFromFirst", null, false), index)
                 && calls(((Tree.BooleanCondition) guards.getLast()).getExpression().getTerm(), predicate, value.getDeclarationModel()));
-        var match = branch.getIfClause().getBlock().getStatements();
-        require(match.size() == 1 && match.getFirst() instanceof Tree.Return matched
-                && reads(matched.getExpression().getTerm(), index)
-                && reads(((Tree.Return) statements.getLast()).getExpression().getTerm(), unit.getNullValueDeclaration()));
-        return new IndexSearch(syntax, refinement);
     }
 
     private static boolean calls(Tree.Term term, Declaration target, Declaration parameter) {

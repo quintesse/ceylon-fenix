@@ -288,6 +288,18 @@ Ceylon inputs match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 M61 adds zero native adaptations.
 [M61 execution evidence](docs/history/milestone-61-matching-indexes.md)
 
+## M62 original lazy matching indexes
+
+The checked comprehension in `language/src/ceylon/language/List.ceylon:399–406`
+and the Empty refinement at `Empty.ceylon:241–242` add two executed
+bodies. The checked `0:size` source uses a compiler-owned bounded
+cursor over the same immutable sequence owners. The original
+virtual indexed read, presence test, predicate call and yielded
+index execute through the existing producer. The Ceylon sources
+match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+M62 adds zero native adaptations.
+[M62 execution evidence](docs/history/milestone-62-lazy-indexes.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

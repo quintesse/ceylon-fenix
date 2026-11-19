@@ -61,8 +61,9 @@ final class ScalarIr {
         Closure { captures = List.copyOf(captures); }
     }
     // Deferred regions retain typed slots and captures, never frontend trees.
+    enum ProducerSource { ITERATOR, OWNED_INDEXES }
     record Producer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
-                    Reference finished, List<Parameter> captures, boolean ownerCapture, Expr initialization,
+                    Reference finished, List<Parameter> captures, boolean ownerCapture, ProducerSource source, Expr initialization,
                     Parameter element, Expr recovery, Expr guard, Capture presence, Expr yielded, Location location,
                     Logical sourceApplication, Logical resultApplication) {
         Producer { captures=List.copyOf(captures); }

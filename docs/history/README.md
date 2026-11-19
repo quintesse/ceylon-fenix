@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M62: lazy matching indexes](milestone-62-lazy-indexes.md)
+is closed after independent round 1. It records the original
+comprehension, owned finite range, prefix demand, replay and the
+477.2456680-second suite.
+[M62 closure](milestone-62-lazy-indexes.md#2026-11-20-milestone-closure)
+
 [M61: first and last matching index](milestone-61-matching-indexes.md)
 is closed after independent round 2. It records the original
 directional loops, retained Empty transport and the 485.3738583-second

@@ -4104,3 +4104,32 @@ Both 501-input manifests match SHA-256
 The wrapper log, stopwatch record, both manifests, three-path
 revision delta and copied XML are under `build/m61/`.
 [Revised M61 candidate](milestone-61-matching-indexes.md#2026-11-20-revised-frozen-candidate-and-completion)
+
+## 2026-11-20 M62 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **477.2456680 seconds**, 122.7543320 seconds
+below the limit. All three tasks ran freshly and passed **421 tests**
+with 45 CLI, 245 JVM and 131 checker passes and zero failures, errors
+or skips. The new checker test verifies the original indexesWhere
+range, result and Empty refinement. The shared JVM and CLI classes/JAR
+oracle covers lazy prefix demand, ascending order, null skipping,
+predicate effects on replay, saved materialization and exact Empty
+transport. The JVM checks the finite producer and original source map,
+failure during demand and separate rejections for unowned receivers,
+incompatible predicates and unowned ranges. All M61 test identifiers
+remain present.
+
+Both 501-input manifests match SHA-256
+`eb0224253ff3c789d2c7ec2e5a4bae80526ec81bfd5e172cc249ae7d69caa013`.
+The wrapper log, stopwatch record, both manifests, nine-path input
+delta, copied XML and test identifier comparison are under
+`build/m62/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M62 candidate](milestone-62-lazy-indexes.md#2026-11-20-frozen-candidate-and-completion)
