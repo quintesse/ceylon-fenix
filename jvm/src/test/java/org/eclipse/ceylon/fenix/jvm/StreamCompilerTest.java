@@ -304,6 +304,10 @@ class StreamCompilerTest {
         assertTrue(map.contains("/Empty.ceylon\t67\t"), map);
         for (int line : List.of(81, 89)) assertTrue(map.contains("/Sequential.ceylon\t" + line + "\t"), map);
         for (int line : List.of(235, 238)) assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"), map);
+        for (int line : List.of(420, 422, 424, 441, 442, 444))
+            assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
+        for (int line : List.of(246, 250))
+            assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"), map);
         var span = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
                 && f.location().line() == 120).findFirst().orElseThrow();
         assertEquals(2, span.parameters().size());
@@ -799,6 +803,11 @@ shared void run(){
                 if(n==1) { StreamFailure.hit("sequence predicate"); }
                 return false;
             }
+            Boolean failingIndexPredicate(Integer n) {
+                print(n);
+                if(n==7) { StreamFailure.hit("index predicate"); }
+                return false;
+            }
             {Integer?*} optionalSource(){StreamFailure.hit("source");return OptionalValues();}
             Array<Integer> collectSource() { StreamFailure.hit("collect receiver"); return Array({2,1,0}); }
             {Integer+} collectStreamSource() { StreamFailure.hit("collect stream receiver"); return {2,1,0}; }
@@ -860,6 +869,15 @@ shared void run(){
                     value project=collectStreamSource().collect<String>;
                     print("bound stream collect");
                     (project)(collectCallback());
+                    print("bad");
+                }
+                if(mode==38 || mode==39){
+                    [Integer?+] saved={null,4,7,9,null}.sequence();
+                    if(mode==38){saved.firstIndexWhere(failingIndexPredicate);}
+                    else {
+                        value last=saved.lastIndexWhere;
+                        (last)(failingIndexPredicate);
+                    }
                     print("bad");
                 }
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
@@ -1004,6 +1022,8 @@ shared void run(){
         assertStageFailures(result,cp,33,List.of("collect factory"),List.of("collect factory"));
         assertStageFailures(result,cp,36,List.of("collect stream receiver","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertStageFailures(result,cp,37,List.of("collect stream receiver","bound stream collect","collect factory","2","1","collect callback"),List.of("collect callback"));
+        assertStageFailures(result,cp,38,List.of("4","7","index predicate"),List.of("index predicate"));
+        assertStageFailures(result,cp,39,List.of("9","7","index predicate"),List.of("index predicate"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1306,7 +1326,9 @@ shared void run(){
                 "void unused(Correspondence<Integer,Integer> xs) { value defined = xs.defines; print(defined(0)); }",
                 "Integer? unused(List<Integer> xs) => xs.lastIndex;",
                 "List<Integer> unused(List<Integer> xs) => xs.initial(1);",
-                "List<Integer>(Integer) unused(List<Integer> xs) => xs.terminal;"
+                "List<Integer>(Integer) unused(List<Integer> xs) => xs.terminal;",
+                "Integer? unused(List<Integer> xs) => xs.firstIndexWhere((Integer n)=>true);",
+                "Integer?(Boolean(Integer)) unused(List<Integer> xs) => xs.lastIndexWhere;"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("chained-domains"), List.of(
                 "Boolean unused(Float middle) => 0.0 <= middle < 1.0;",
@@ -1318,7 +1340,9 @@ shared void run(){
                 "Integer? unused(Integer[] xs) { value back = xs.getFromLast; return back(false); }",
                 "Integer unused(Integer[] xs) => xs.lastIndex;",
                 "Integer[] unused(Integer[] xs) => xs.initial(false);",
-                "Integer[] unused(Integer[] xs) { value terminal = xs.terminal; return terminal(false); }"
+                "Integer[] unused(Integer[] xs) { value terminal = xs.terminal; return terminal(false); }",
+                "Integer? unused(Integer?[] xs) => xs.firstIndexWhere((String text)=>true);",
+                "Integer? unused(Integer?[] xs) { value last=xs.lastIndexWhere; return last((String text)=>true); }"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"

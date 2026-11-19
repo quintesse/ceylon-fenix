@@ -276,6 +276,18 @@ implementation, with zero new native adaptations. The Ceylon inputs
 match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 [M60 execution evidence](docs/history/milestone-60-sequence-boundaries.md)
 
+## M61 original first and last matching indexes
+
+The pinned loops in `language/src/ceylon/language/List.ceylon:414–447`
+and the exact Empty refinements at `Empty.ceylon:245–250` add four
+executed bodies. The backend lowers the original directional bounds,
+ordered exists and predicate conditions, updates and returns. The
+checked reads dispatch through the existing size and indexed getter
+slots. Empty preserves its Nothing-input callback contract. The
+Ceylon inputs match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+M61 adds zero native adaptations.
+[M61 execution evidence](docs/history/milestone-61-matching-indexes.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

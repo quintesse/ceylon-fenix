@@ -110,6 +110,7 @@ shared void run() {
     nonemptyProjection58();
     streamProjection59();
     sequenceBoundaries60();
+    matchingIndices61();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1946,4 +1947,72 @@ void sequenceBoundaries60() {
     print("bound empty initial");
     print(initialEmpty(markedEndpoint53("empty length",2)).empty);
     print(markedEmpty50().terminal(markedEndpoint53("direct empty length",2)).empty);
+}
+
+Boolean traceFour61(Integer item) {
+    print(item);
+    return item == 4;
+}
+
+class SecondMatch61() {
+    variable Integer seen = 0;
+    shared Boolean matching(Integer item) {
+        print(item);
+        seen++;
+        return seen == 2;
+    }
+}
+
+class OwnIndexSearch61() {
+    shared Integer firstIndexWhere(String text) => 71;
+    shared Integer lastIndexWhere(String text) => 72;
+}
+
+Boolean(Integer) emptyPredicateFactory61() {
+    print("empty predicate factory");
+    return (Integer n) { print("unexpected predicate"); return true; };
+}
+
+String emptyIndexMarker61(Null index) => "empty index";
+Null(Boolean(Nothing)) retainLastIndex61([] xs) => xs.lastIndexWhere;
+
+void listMatchingIndices61([Integer?+]|[] xs) {
+    value view = xs.measure(0,5);
+    print(view.firstIndexWhere(traceFour61) else -1);
+    value last = view.lastIndexWhere;
+    print(last(traceFour61) else -1);
+}
+
+void matchingIndices61() {
+    print("matching indices");
+    [Integer?+] xs = {null,4,7,4,null}.sequence();
+    print(xs.firstIndexWhere(traceFour61) else -1);
+    print(xs.lastIndexWhere(traceFour61) else -1);
+    Integer?[] wide = xs;
+    value first = wide.firstIndexWhere;
+    value last = wide.lastIndexWhere;
+    print((first)(traceFour61) else -1);
+    print(last((Integer n) => n == 8) else -1);
+    listMatchingIndices61(xs);
+    listMatchingIndices61([]);
+
+    [Integer?+] progress = {null,4,null,7,9,null}.sequence();
+    print(progress.firstIndexWhere(SecondMatch61().matching) else -1);
+    value reverse = progress.lastIndexWhere;
+    print(reverse(SecondMatch61().matching) else -1);
+    print(progress.firstIndexWhere((Integer n) => false) else -1);
+
+    showEmptyIndex60(markedEmpty50().firstIndexWhere(emptyPredicateFactory61()));
+    showEmptyIndex60(empty.lastIndexWhere((Nothing item) => false));
+    Null(Boolean(Nothing)) emptyLast = markedEmpty50().lastIndexWhere;
+    print("bound empty predicate");
+    value useEmpty = () => emptyIndexMarker61((emptyLast)(emptyPredicateFactory61()));
+    print(useEmpty());
+    value transported = retainLastIndex61(markedEmpty50());
+    print("returned empty predicate");
+    showEmptyIndex60((transported)(emptyPredicateFactory61()));
+    value own = OwnIndexSearch61();
+    print(own.firstIndexWhere("direct"));
+    value ownLast = own.lastIndexWhere;
+    print(ownLast("retained"));
 }

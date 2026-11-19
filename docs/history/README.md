@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M61: first and last matching index](milestone-61-matching-indexes.md)
+is closed after independent round 2. It records the original
+directional loops, retained Empty transport and the 485.3738583-second
+suite.
+[M61 closure](milestone-61-matching-indexes.md#2026-11-20-milestone-closure)
+
 [M60: immutable sequence boundaries and windows](milestone-60-sequence-boundaries.md)
 is closed after independent round 1. It records the checked lastIndex
 getter, original one-ended windows, signed extreme behavior and the

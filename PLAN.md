@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M60 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M61 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -93,6 +93,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M58: nonempty stream projection | Closed after independent round 1. Offline suite passed 417 fresh tests in 499.4839868 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m58--preserve-nonempty-stream-projection) · [Review and closure](docs/history/milestone-58-nonempty-stream-map.md#2026-11-19-independent-review-round-1) |
 | M59: original eager projection on Iterable | Closed after independent round 1. Offline suite passed 418 fresh tests in 490.2515023 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect) · [Review and closure](docs/history/milestone-59-iterable-collect.md#2026-11-19-independent-review-round-1) |
 | M60: immutable sequence boundaries and windows | Closed after independent round 1. Offline suite passed 419 fresh tests in 492.6127724 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows) · [Review and closure](docs/history/milestone-60-sequence-boundaries.md#2026-11-20-independent-review-round-1) |
+| M61: first and last matching index | Closed after independent round 2. Offline suite passed 420 fresh tests in 485.3738583 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index) · [Review and closure](docs/history/milestone-61-matching-indexes.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -100,13 +101,22 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M61 executes the original first and last matching index queries on the
-existing materialized sequence carriers. The checked predicate receives
-present elements, and each directional search stops at its first match.
+M62 executes the original lazy indexesWhere comprehension across the
+existing materialized sequence carriers. It preserves prefix demand,
+ascending index order, null skipping and fresh callback effects on replay.
 [Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M61 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index)
+[M62 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes)
 
-## Latest completed milestone: M60
+## Latest completed milestone: M61
+
+The original first and last matching index loops skip null elements
+and stop at the first match in their respective directions. Exact
+Empty evaluates the predicate expression and returns Null. Retained
+Empty queries preserve the checked callable type across typed returns
+and indirect calls.
+[M61 closure](docs/history/milestone-61-matching-indexes.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M60
 
 Public lastIndex preserves the checked Integer, Integer? and Null
 results on materialized sequence carriers. The original initial and

@@ -4048,3 +4048,59 @@ delta, copied XML and test identifier comparison are under
 `build/m60/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M60 candidate](milestone-60-sequence-boundaries.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M61 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **493.5325592 seconds**, 106.4674408 seconds
+below the limit. All three tasks ran freshly and passed **420 tests**
+with 45 CLI, 245 JVM and 130 checker passes and zero failures, errors
+or skips. The new checker test verifies the applied present-value
+and Nothing predicate contracts. The shared JVM and CLI classes/JAR
+oracle covers directional progress, first-match stopping, misses,
+Empty effects and retained methods. The JVM covers original source
+locations, throwing predicates and rejection before publication.
+All M60 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`b22c9a3c1afcb8b74e3804f52062c6f178726488fe1ce5f61201f57ab2e6b1dc`.
+The wrapper log, stopwatch record, both manifests, six-path input
+delta, copied XML and test identifier comparison are under
+`build/m61/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M61 candidate](milestone-61-matching-indexes.md#2026-11-20-frozen-candidate-and-completion)
+
+Independent round 1 found a mismatch between the retained Empty
+index search and the canonical checked callable signature. The first
+candidate's evidence now resides under `build/m61/round-1/`.
+[Round 1 finding](milestone-61-matching-indexes.md#2026-11-20-independent-review-round-1)
+
+## 2026-11-20 M61 revised offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **485.3738583 seconds**, 114.6261417 seconds
+below the limit. All three tasks ran freshly and passed **420 tests**
+with 45 CLI, 245 JVM and 130 checker passes and zero failures, errors
+or skips. The shared JVM and CLI classes/JAR fixture now exercises a
+returned Empty index query and its grouped invocation with a compatible
+predicate factory. Both standalone reviewer probes passed, and both
+explicitly linked launches matched the revised 1,495-line output.
+All round 1 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`b1994b03a4c13aa0fb76cf65ce7cbca072b491f0ee30e785bfe9cceb4226eb56`.
+The wrapper log, stopwatch record, both manifests, three-path
+revision delta and copied XML are under `build/m61/`.
+[Revised M61 candidate](milestone-61-matching-indexes.md#2026-11-20-revised-frozen-candidate-and-completion)

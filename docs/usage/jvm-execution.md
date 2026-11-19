@@ -913,6 +913,16 @@ itself. A retained window method evaluates the receiver at capture
 and the length expression at invocation.
 [Sequence boundary and window scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows)
 
+Use `values.firstIndexWhere(predicate)` or `values.lastIndexWhere(predicate)`
+to find the matching index in the chosen direction. The original List loops
+read each candidate through the virtual indexed getter, skip nulls, and stop
+on the first successful predicate call. A miss returns null. Exact Empty
+returns Null after evaluating the predicate expression and has a
+Nothing-input callback. Retained queries capture the receiver once and
+perform the search at invocation. A retained Empty query can be returned
+with its checked `Null(Boolean(Nothing))` signature.
+[Matching index scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index)
+
 ### Eager selection
 
 ~~~ceylon

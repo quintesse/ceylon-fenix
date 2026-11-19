@@ -1458,3 +1458,38 @@ true
 empty index receiver
 direct empty length
 true
+matching indices
+4
+1
+4
+3
+4
+1
+-1
+4
+1
+4
+3
+-1
+-1
+4
+7
+3
+9
+7
+3
+-1
+empty index receiver
+empty predicate factory
+empty index
+empty index
+empty index receiver
+bound empty predicate
+empty predicate factory
+empty index
+empty index receiver
+returned empty predicate
+empty predicate factory
+empty index
+71
+72

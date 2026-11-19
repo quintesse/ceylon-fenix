@@ -483,6 +483,35 @@ class StreamProtocolTest {
         assertSame(verified.list().declaration(), verified.lastIndex().root().getContainer());
     }
 
+    @Test void matchingIndexQueriesKeepPresentAndNothingPredicateInputs() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("index-search.ceylon", "", """
+            Integer? first([Integer?+] xs, Boolean(Integer) test) => xs.firstIndexWhere(test);
+            Integer?(Boolean(Integer)) retainLast(Integer?[] xs) => xs.lastIndexWhere;
+            Null emptyFirst([] xs, Boolean(Integer) test) => xs.firstIndexWhere(test);
+            Null(Boolean(Nothing)) retainEmpty([] xs) => xs.lastIndexWhere;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var verified = checked.executableSequences();
+        var first = verified.firstIndexWhere();
+        var last = verified.lastIndexWhere();
+        var members = List.of(first.root(), last.root(), first.empty().getDeclarationModel(), last.empty().getDeclarationModel());
+        for (int i = 0; i < members.size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = declaration.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(declaration.getDeclarationModel().getType()));
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            var expected = members.get(i);
+            assertSame(expected, member.getDeclaration());
+            var parameter = expected.getFirstParameterList().getParameters().getFirst();
+            var predicate = member.getTarget().getTypedParameter(parameter).getFullType();
+            assertTrue(unit.getCallableReturnType(predicate).isExactly(unit.getBooleanType()));
+            var input = unit.getCallableArgumentTypes(predicate).getFirst();
+            assertTrue(i<2 ? input.isExactly(unit.getIntegerType()) : input.isNothing());
+        }
+    }
+
     @Test void sequenceBoundariesAndWindowsPreserveCheckedRefinements() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("windows.ceylon", "", """
             Integer exact([Integer?+] xs) => xs.lastIndex;
