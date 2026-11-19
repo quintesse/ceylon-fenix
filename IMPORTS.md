@@ -114,6 +114,31 @@ original bodies use existing runtime owners. There are no Ceylon source
 or native implementation changes.
 [M51 execution evidence](docs/history/milestone-51-eager-selection.md)
 
+## M52 original one-ended sequence slices
+
+The byte-pinned source at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` supplies five additional
+executable members from `language/src/ceylon/language/`.
+
+- `ArraySequence.ceylon` lines 136–158 provide `spanFrom` and `spanTo`.
+- `Empty.ceylon` lines 113–118 provide the canonical empty refinements.
+- `Sequence.ceylon` line 68 provides the `lastIndex` getter rooted in
+  `List.ceylon`.
+
+`Ranged.ceylon`, already bundled, now has a whole-file pin for its
+`spanFrom` and `spanTo` declarations. The pinned `List` refinements
+also identify method calls on an explicit `Sequence|Empty` view.
+The compiler implements the native backing calls identified by
+`Array.ceylon` lines 173–176. These
+private operations clamp the signed Integer bound before narrowing and
+preserve the backing array's nullability flag on a shallow copy. All
+six library files retain their pinned upstream bytes.
+
+The imported `ExpressionVisitor` reuses the full-width index literal
+reader for suffix type refinement. It narrows only within the known
+tuple size, preserving fixed tuple inference for valid suffixes.
+[M52 execution evidence](docs/history/milestone-52-one-ended-slices.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

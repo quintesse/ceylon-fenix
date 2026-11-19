@@ -100,6 +100,8 @@ shared void run() {
     inheritedSequenceMaterialization();
     indexedSequences50();
     eagerSelection51();
+    oneEndedSlices52();
+    unionSliceMethods52();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1383,4 +1385,86 @@ void eagerSelection51() {
     value refinedRetained = refined.select;
     print(refinedRetained(markedPredicate51()).empty);
     print(SelectLookalike51().select(51));
+}
+
+[Item?+] sliceItems52(Item first, Item last) => {first, null, last}.sequence();
+Item?[] itemSuffix52(Item?[] xs, Integer from) => xs[from...];
+Item?[] itemPrefix52([Item?+] xs, Integer to) => xs.spanTo(to);
+[] emptySuffix52([] xs, Integer from) => xs.spanFrom(from);
+[] emptyPrefix52([] xs, Integer to) => xs[...to];
+Integer?[] unionSuffix52([Integer?+]|[] xs, Integer from) => xs[from...];
+Integer?[] unionPrefix52([Integer?+]|[] xs, Integer to) => xs[...to];
+Integer?[] markedWideSlice52(Integer?[] xs) {
+    print("wide slice receiver");
+    return xs;
+}
+
+void oneEndedSlices52() {
+    print("one-ended slices");
+    Integer[] selected = {4,7,9}.select((Integer n) => n > 0);
+    for (n in selected[#1...]) { print(n); }
+    for (n in selected[...$1]) { print(n); }
+    print(selected[-9223372036854775808...].size);
+    print(selected[...9223372036854775807].size);
+    print(selected[4294967296...].empty);
+    print(selected.spanFrom(#1_0000_0000).empty);
+    print(selected[...-9223372036854775808].empty);
+    print(selected.spanTo(#FFFF_FFFF_FFFF_FFFF).empty);
+
+    [Integer?+] saved = {4, null, 7}.sequence();
+    print(markedSequence50(saved)[markedKey50(1)...].size);
+    print(markedSequence50(saved).spanTo(markedKey50(0)).size);
+    value suffix = markedWideSlice52(saved).spanFrom;
+    print("bound suffix");
+    for (n in suffix(markedKey50(1))) { showSequenceItem(n); }
+    print(suffix(markedKey50(-1)).size);
+    value prefix = markedWideSlice52(saved).spanTo;
+    print("bound prefix");
+    for (n in prefix(markedKey50(1))) { showSequenceItem(n); }
+    print(prefix(markedKey50(0))[0] else -1);
+    print(unionSuffix52(saved, 2)[0] else -1);
+    print(unionSuffix52([], 2).empty);
+    print(unionPrefix52(saved, 1).size);
+    print(unionPrefix52([], 1).empty);
+    print(emptySuffix52(markedEmpty50(), markedKey50(0)).empty);
+    print(emptyPrefix52(markedEmpty50(), markedKey50(0)).empty);
+    value emptyPrefix = markedEmpty50().spanTo;
+    print("bound empty prefix");
+    print(emptyPrefix(markedKey50(0)).empty);
+
+    Item head = Item(1);
+    Item tail = Item(2);
+    value items = sliceItems52(head, tail);
+    value firstTwo = itemPrefix52(items, 1);
+    value lastTwo = itemSuffix52(items, 1);
+    if (exists item = firstTwo[0]) { print(item === head); }
+    if (exists item = firstTwo[1]) { print(item === head); } else { print("prefix null"); }
+    if (exists item = lastTwo[1]) { print(item === tail); }
+    if (exists item = lastTwo[0]) { print(item === tail); } else { print("suffix null"); }
+}
+
+void replayUnionSlices52([Integer?+]|[] xs) {
+    for (n in xs.spanTo(1)) { showSequenceItem(n); }
+    value directSuffix = xs.spanFrom(1);
+    for (n in directSuffix) { showSequenceItem(n); }
+    print(directSuffix[0] else -1);
+    value retainedSuffix = xs.spanFrom;
+    value retainedPrefix = xs.spanTo;
+    value tail = retainedSuffix(1);
+    value head = retainedPrefix(1);
+    for (n in head) { showSequenceItem(n); }
+    for (n in tail) { showSequenceItem(n); }
+    print(head[0] else -1);
+    print(tail[1] else -1);
+    print(retainedSuffix(4294967296).empty);
+    print(retainedPrefix(9223372036854775807).size);
+    print(head.spanTo(0)[0] else -1);
+    value replay = () => (retainedPrefix(0)[0] else -1) + (head[0] else -1);
+    print(replay());
+}
+
+void unionSliceMethods52() {
+    print("union slice methods");
+    replayUnionSlices52({4, null, 7}.sequence());
+    replayUnionSlices52([]);
 }

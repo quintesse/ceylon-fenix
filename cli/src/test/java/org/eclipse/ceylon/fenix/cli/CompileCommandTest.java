@@ -489,6 +489,9 @@ class CompileCommandTest {
                     true
                     2
                     linked sequence null
+                    8
+                    1
+                    -1
                     """, run.out, application);
         }
 

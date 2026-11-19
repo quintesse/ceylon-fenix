@@ -406,4 +406,46 @@ class StreamProtocolTest {
             assertTrue(call.getTypeModel().isExactly(method.getDeclarationModel().getType()));
         }
     }
+
+    @Test void oneEndedSlicesKeepFullWidthTupleInferenceAndCheckedSlots() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("slices.ceylon", "", """
+            [String] fixedRadix([Integer,String] pair) => pair[#1...];
+            [] fixedWide([Integer,String] pair) => pair[4294967296...];
+            [Integer,String] fixedMinimum([Integer,String] pair) => pair[-9223372036854775808...];
+            [Integer,String] fixedBits([Integer,String] pair) => pair[#FFFF_FFFF_FFFF_FFFF...];
+            Integer?[] suffix(Integer?[] xs, Integer from) => xs.spanFrom(from);
+            Integer?[] prefix([Integer?+] xs, Integer to) => xs.spanTo(to);
+            [] emptyPrefix([] xs, Integer to) => xs.spanTo(to);
+            Integer?[](Integer) retained(Integer?[] xs) => xs.spanTo;
+            Integer?[] union([Integer?+]|[] xs, Integer to) => xs[...to];
+            List<Integer?> unionMethod([Integer?+]|[] xs, Integer to) => xs.spanTo(to);
+            List<Integer?>(Integer) unionRetained([Integer?+]|[] xs) => xs.spanFrom;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var verified = checked.executableSequences();
+        var declarations = tree.getDeclarations();
+        for (var node : declarations) {
+            var method = (Tree.MethodDeclaration) node;
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(method.getDeclarationModel().getType()), method.getIdentifier().getText());
+        }
+        var targets = List.of(verified.spanFrom().root(), verified.spanTo().sequence(), verified.spanTo().empty());
+        for (int i = 0; i < targets.size(); i++) {
+            var method = (Tree.MethodDeclaration) declarations.get(4 + i);
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertSame(targets.get(i), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+        }
+        var retained = (Tree.MethodDeclaration) declarations.get(7);
+        var reference = (Tree.QualifiedMemberExpression) retained.getSpecifierExpression().getExpression().getTerm();
+        assertSame(verified.spanTo().root(), reference.getDeclaration());
+        var unionMethod = (Tree.MethodDeclaration) declarations.get(9);
+        var unionCall = (Tree.InvocationExpression) unionMethod.getSpecifierExpression().getExpression().getTerm();
+        assertSame(verified.spanTo().list(), ((Tree.QualifiedMemberExpression) unionCall.getPrimary()).getDeclaration());
+        var unionRetained = (Tree.MethodDeclaration) declarations.getLast();
+        var unionReference = (Tree.QualifiedMemberExpression) unionRetained.getSpecifierExpression().getExpression().getTerm();
+        assertSame(verified.spanFrom().list(), unionReference.getDeclaration());
+        assertSame(tree.getUnit().getRangedDeclaration(), verified.spanFrom().root().getContainer());
+        assertSame(verified.list().declaration(), verified.sequenceLastIndex().getDeclarationModel().getRefinedDeclaration().getContainer());
+    }
 }

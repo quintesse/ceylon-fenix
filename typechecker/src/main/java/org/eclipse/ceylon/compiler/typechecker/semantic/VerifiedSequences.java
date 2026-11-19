@@ -10,7 +10,11 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
-        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect) {
+        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo,
+        Tree.AttributeDeclaration sequenceLastIndex) {
+    public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
+                        Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
+
     public record Pin(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
     }
@@ -19,7 +23,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("Sequence",15465,"fa24314b136af27f6f336f295f95636acef606d32acacb998438b8a6d780e348"),
         new Pin("Sequential",8147,"34c1a9f4aaddd0d12a99b65933bd3962033742b35e9baed436604f8789c443b6"),
         new Pin("Empty",7676,"56e17c397e31331695cac8347a8b844ec56c5194699a1531ce27ea7e7ec420ff"),
-        new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"));
+        new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"),
+        new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"));
 
     public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
                         List<Tree.Statement> bodies) {
@@ -28,11 +33,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     static VerifiedSequences verified(List<CheckedUnit> units, Module module, VerifiedArray array) {
         var pkg = module.getPackage("ceylon.language");
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
-                "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce");
-        var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan");
+                "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
+                "spanFrom","spanTo");
+        var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
-                "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence","select");
+                "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
+                "spanFrom","spanTo","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -78,8 +85,51 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             @Override public void visit(Tree.Assertion node) { nullAssertions.add(node); }
         });
         require(nullAssertions.size() == 3);
+        var lastIndex = (Tree.AttributeDeclaration) sequence.bodies().getLast();
+        var lastIndexModel = lastIndex.getDeclarationModel();
+        require(lastIndexModel.getRefinedDeclaration() == list.declaration().getDirectMember("lastIndex", null, false)
+                && lastIndexModel.getType().isExactly(unit.getIntegerType()));
+        var spanFrom = slice("spanFrom", true, list, arraySequence, sequence, empty, array, backing);
+        var spanTo = slice("spanTo", false, list, arraySequence, sequence, empty, array, backing);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect);
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, lastIndex);
+    }
+    private static Slice slice(String name, boolean suffix, Owner list, Owner arraySequence, Owner sequence, Owner empty,
+                               VerifiedArray array, Tree.AttributeDeclaration backing) {
+        var unit = arraySequence.declaration().getUnit();
+        var root = (Function) unit.getRangedDeclaration().getDirectMember(name, null, false);
+        var onList = (Function) list.declaration().getDirectMember(name, null, false);
+        var onSequence = (Function) sequence.declaration().getDirectMember(name, null, false);
+        var onArraySequence = (Function) arraySequence.declaration().getDirectMember(name, null, false);
+        var onEmpty = (Function) empty.declaration().getDirectMember(name, null, false);
+        var onArray = (Function) array.declaration().getDirectMember(name, null, false);
+        require(root.isFormal() && root.isShared() && onArray.isNative() && onArray.isShared());
+        for (var member : List.of(onList, onSequence, onArraySequence, onEmpty, onArray))
+            require(member.isActual() && member.getRefinedDeclaration() == root && member.getTypeParameters().isEmpty()
+                    && member.getParameterLists().size() == 1 && member.getFirstParameterList().getParameters().size() == 1
+                    && member.getFirstParameterList().getParameters().getFirst().getType().isExactly(unit.getIntegerType()));
+        require(onArray.getType().isExactly(array.declaration().getType()) && onEmpty.getType().isExactly(unit.getEmptyType()));
+        var uses = new ArrayList<Tree.InvocationExpression>();
+        arraySequence.bodies().stream().filter(body -> declaration(body) == onArraySequence).findFirst().orElseThrow()
+                .visit(new org.eclipse.ceylon.compiler.typechecker.tree.Visitor() {
+                    @Override public void visit(Tree.InvocationExpression node) {
+                        if (node.getPrimary() instanceof Tree.BaseTypeExpression type
+                                && type.getDeclaration() == arraySequence.declaration()) uses.add(node);
+                        super.visit(node);
+                    }
+                });
+        require(uses.size() == 1);
+        var construction = uses.getFirst();
+        var arguments = construction.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == 1);
+        var range = (Tree.IndexExpression) ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
+        var endpoints = (Tree.ElementRange) range.getElementOrRange();
+        var bound = suffix ? endpoints.getLowerBound() : endpoints.getUpperBound();
+        require(endpoints.getLength() == null && (suffix ? endpoints.getUpperBound() : endpoints.getLowerBound()) == null
+                && ((Tree.BaseMemberExpression) range.getPrimary()).getDeclaration() == backing.getDeclarationModel()
+                && ((Tree.BaseMemberExpression) bound.getTerm()).getDeclaration()
+                        == onArraySequence.getFirstParameterList().getParameters().getFirst().getModel());
+        return new Slice(root, onList, onSequence, onArraySequence, onEmpty, onArray, range, construction);
     }
     private static Owner owner(List<CheckedUnit> units, org.eclipse.ceylon.model.typechecker.model.Package pkg,
                                String resource, String name, String... names) {

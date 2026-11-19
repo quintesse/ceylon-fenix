@@ -3740,3 +3740,57 @@ input delta, test XML and coverage comparison are in `build/m51/round-2/`.
 Module results are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [Round 2 candidate](milestone-51-eager-selection.md#2026-11-19-round-2-completion)
+
+## 2026-11-19 M52 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64, with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **462.6483766 seconds**, 137.3516234 seconds
+below the limit. The three test tasks ran freshly and passed **405
+tests** with 45 CLI, 239 JVM and 121 checker passes and zero failures,
+errors or skips. The new checker case covers tuple suffix refinement
+and checked slot identities. The new JVM case covers located
+checker and lowering diagnostics and publication boundaries. Existing
+tests now cover original slice and getter source locations, receiver
+identity, canonical Empty, backing storage, nullability, evaluation
+order, retained calls and class-directory and JAR launches with embedded
+and separately linked ownership. No test identifiers were removed.
+
+Both 500-input manifests match SHA-256
+`243046a9a7e3290b05150f5b10b8c6084caf9900d99af3f825a25c7caa3b9626`.
+The wrapper log, stopwatch record, before and after manifests, copied
+XML and test identifier delta are under `build/m52/`. Module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`
+in each module.
+[M52 candidate](milestone-52-one-ended-slices.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M52 round 2 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64, with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **464.2203472 seconds**, 135.7796528 seconds
+below the limit. All three test tasks executed freshly and passed **405
+tests** with 45 CLI, 239 JVM and 121 checker passes and zero failures,
+errors or skips. Existing tests now cover direct and retained method
+calls on an explicit `Sequence|Empty` receiver, transport of inferred
+slice results through replay, indexing and immutable capture, and
+diagnostics for unrelated List arguments. Test identifiers are unchanged
+from round 1.
+
+Both 500-input manifests match SHA-256
+`0f8602d14f1bb44afcc4aaa9c8362725a43908c722df4cd2d748412ca685ad2f`.
+The wrapper log, stopwatch record, before and after manifests, six-path
+input delta from round 1, copied XML and test identifier comparison are
+under `build/m52/round-2/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M52 round 2 candidate](milestone-52-one-ended-slices.md#2026-11-19-round-2-completion)

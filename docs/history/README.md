@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M52: one-ended immutable sequence slices](milestone-52-one-ended-slices.md)
+is closed after independent round 2. It records original sequence
+dispatch, checked List result transport, linked runs and the
+464.2203472-second completion suite.
+[M52 closure](milestone-52-one-ended-slices.md#2026-11-19-milestone-closure)
+
 [M51: original eager selection](milestone-51-eager-selection.md)
 is closed after independent round 2. It records original Iterable and
 Empty execution, virtual dispatch, linked runs and the 536.2408126-second

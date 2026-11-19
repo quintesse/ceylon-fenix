@@ -55,4 +55,9 @@ shared void run() {
     Integer?[] inherited = values.sequence();
     print(inherited.size);
     if (exists first = inherited.first) { print(first); } else { print("linked sequence null"); }
+    value suffix = inherited.spanFrom;
+    print(suffix(1)[0] else -1);
+    value prefix = inherited[...0];
+    print(prefix.size);
+    print(prefix.first else -1);
 }

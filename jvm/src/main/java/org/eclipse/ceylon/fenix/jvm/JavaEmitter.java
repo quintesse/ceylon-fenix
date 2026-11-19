@@ -172,11 +172,11 @@ final class JavaEmitter {
             line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
             line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
             line("}", null);
-            for (var method : sequence.methods()) arrayMethod(method);
+            for (var method : sequence.methods()) arrayMethod(name, method);
         }
         line("}", null);
     }
-    private void arrayMethod(ArrayMethod method) {
+    private void arrayMethod(String owner, ArrayMethod method) {
         var at = method.location();
         var binding = method.binding();
         var callback = method.callback() == null ? "" : type(method.callback()) + " callback";
@@ -187,6 +187,19 @@ final class JavaEmitter {
             case GET_FROM_FIRST -> {
                 line("public java.lang.Object " + binding + "(long index) {", at);
                 line("return index < 0 || index >= elements.length ? null : elements[(int) index];", at);
+                line("}", null);
+            }
+            case SPAN_FROM, SPAN_TO -> {
+                boolean suffix = operation == ArrayOperation.SPAN_FROM;
+                line("private " + owner + " " + binding + "(long bound) {", at);
+                if (suffix) {
+                    line("int from = (int) java.lang.Math.clamp(bound, 0L, elements.length);", at);
+                    line("int to = elements.length;", at);
+                } else {
+                    line("int from = 0;", at);
+                    line("int to = (int) (java.lang.Math.clamp(bound, -1L, elements.length - 1L) + 1L);", at);
+                }
+                line("return new " + owner + "(java.util.Arrays.copyOfRange(elements, from, to), admitsNull);", at);
                 line("}", null);
             }
             case EACH -> {

@@ -984,3 +984,75 @@ actual select
 true
 true
 51
+one-ended slices
+7
+9
+4
+7
+3
+3
+true
+true
+true
+true
+index receiver
+index key
+2
+index receiver
+index key
+1
+wide slice receiver
+bound suffix
+index key
+sequence null
+7
+index key
+3
+wide slice receiver
+bound prefix
+index key
+4
+sequence null
+index key
+4
+7
+true
+2
+true
+empty index receiver
+index key
+true
+empty index receiver
+index key
+true
+empty index receiver
+bound empty prefix
+index key
+true
+true
+prefix null
+true
+suffix null
+union slice methods
+4
+sequence null
+sequence null
+7
+-1
+4
+sequence null
+sequence null
+7
+4
+7
+true
+3
+4
+8
+-1
+-1
+-1
+true
+0
+-1
+-2
