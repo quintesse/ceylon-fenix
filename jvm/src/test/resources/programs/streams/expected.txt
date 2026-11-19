@@ -935,3 +935,52 @@ index fallback
 -1
 true
 true
+eager selection
+selection receiver
+bound selection
+selection argument
+snapshot iterator
+snapshot pull
+3
+snapshot pull
+4
+snapshot pull
+saved selection
+4
+4
+4
+selection argument
+snapshot iterator
+snapshot pull
+3
+snapshot pull
+4
+snapshot pull
+1
+1
+selected null
+indexed null
+true
+true
+true
+empty index receiver
+selection argument
+true
+empty index receiver
+selection argument
+true
+true
+true
+true
+actual filter from select
+actual sequence after filter
+true
+actual select
+true
+true
+selection argument
+actual select
+51
+true
+true
+51

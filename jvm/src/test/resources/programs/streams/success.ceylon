@@ -99,6 +99,7 @@ shared void run() {
     sequenceMaterialization();
     inheritedSequenceMaterialization();
     indexedSequences50();
+    eagerSelection51();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1290,4 +1291,96 @@ void indexedSequences50() {
     if (exists found = items[0]) { print(found === original); }
     value findItem = items.get;
     if (exists found = findItem(0)) { print(found === original); }
+}
+
+Boolean keepSelection51(Integer item) { print(item); return item > 3; }
+Boolean(Integer) markedPredicate51() { print("selection argument"); return keepSelection51; }
+{Integer+} markedSelection51() {
+    print("selection receiver");
+    return FreezingSource49();
+}
+Integer[] noSelection51() => {1,2}.select((Integer item) => false);
+[] emptySelection51() => empty.select((Integer item) => true);
+Integer[] selectView51({Integer*} source) => source.select((Integer item) => true);
+[] retainedEmptySelection51() {
+    value retained = markedEmpty50().select;
+    return retained(markedPredicate51());
+}
+class SelectedStream51() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator() {
+        print("unexpected returned stream iterator");
+        return FreezingCursor49();
+    }
+    shared actual [Integer+]|[] sequence() {
+        print("actual sequence after filter");
+        return [];
+    }
+}
+class FilterRefinement51() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() {
+        print("unexpected filter receiver iterator");
+        return FreezingCursor49();
+    }
+    shared actual {Integer*} filter(Boolean selecting(Integer item)) {
+        print("actual filter from select");
+        return SelectedStream51();
+    }
+}
+class SelectRefinement51() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() {
+        print("unexpected select receiver iterator");
+        return FreezingCursor49();
+    }
+    shared actual Integer[] select(Boolean selecting(Integer item)) {
+        print("actual select");
+        print(selecting(51));
+        return [];
+    }
+}
+class SelectLookalike51() {
+    shared Integer select(Integer item) => item;
+}
+Integer[] selectNonemptyView51({Integer+} source) => source.select(keepSelection51);
+void eagerSelection51() {
+    print("eager selection");
+    value retained = markedSelection51().select;
+    print("bound selection");
+    Integer[] saved = retained(markedPredicate51());
+    print("saved selection");
+    for (item in saved) { print(item); }
+    for (item in saved) { print(item); }
+    print(saved[0] else -1);
+    print(retained(markedPredicate51()).size);
+
+    {String?+} nullable = NonemptyTexts();
+    value selectNullable = nullable.select;
+    String?[] selectedNull = selectNullable((String? item) => true);
+    print(selectedNull.size);
+    print(selectedNull.first else "selected null");
+    print(selectedNull[0] else "indexed null");
+    Item item = Item(51);
+    Item[] result = {for (n in Numbers(2)) item}.select((Item candidate) => true);
+    if (exists first = result[0]) { print(first === item); }
+    Item[] reselected = result.select((Item candidate) => true);
+    if (exists first = reselected[0]) { print(first === item); }
+
+    print(noSelection51().empty);
+    print(markedEmpty50().select(markedPredicate51()).empty);
+    print(retainedEmptySelection51().empty);
+    print(empty.select((Nothing item) {
+        print("unexpected direct Empty predicate");
+        return true;
+    }).empty);
+    value exactEmpty = empty.select;
+    print(exactEmpty((Nothing item) {
+        print("unexpected retained Empty predicate");
+        return true;
+    }).empty);
+    print(selectView51([]).empty);
+    print(selectNonemptyView51(FilterRefinement51()).empty);
+    print(selectView51(SelectRefinement51()).empty);
+    {Integer+} refined = SelectRefinement51();
+    value refinedRetained = refined.select;
+    print(refinedRetained(markedPredicate51()).empty);
+    print(SelectLookalike51().select(51));
 }

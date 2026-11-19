@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M51: original eager selection](milestone-51-eager-selection.md)
+is closed after independent round 2. It records original Iterable and
+Empty execution, virtual dispatch, linked runs and the 536.2408126-second
+completion suite.
+[M51 and batch closure](milestone-51-eager-selection.md#2026-11-19-milestone-and-batch-closure)
+
 [M49: inherited Iterable sequence](milestone-49-iterable-sequence.md)
 is closed after independent round 1. It records eager replay, the original absence assertion,
 virtual dispatch and the 430.2030595-second completion suite.

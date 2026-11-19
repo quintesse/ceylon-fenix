@@ -3686,3 +3686,57 @@ The wrapper log, duration, input manifests, saved XML and coverage comparison
 are under `build/m50/`. Module reports are under `build/test-results/test/`
 and `build/reports/tests/test/` in each module.
 [M50 candidate](milestone-50-indexed-sequences.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M51 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper
+through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **560.8523097 seconds**, 39.1476903 seconds below
+the limit. All three test tasks ran freshly and passed **403 tests**,
+with 45 CLI, 238 JVM and 120 checker passes. No tests failed, errored or
+were skipped. The added checker case verifies applied nullable and exact
+Empty results. The added JVM case verifies the approved select-only
+example, transitive virtual calls, nullability forwarding and original
+source locations. Existing cases now cover eager effects, replay,
+nullable and reference results, canonical Empty ownership, source
+refinements, exception propagation and rejection boundaries. No test
+identifiers were removed.
+
+All 500 frozen code, build and fixture inputs matched before and after.
+Manifest SHA-256 `4be289a22d6cf66b6fc1f100945f321f11197a01178547f0f979840d50b5e78b`.
+The wrapper log, timing, input manifests, copied XML and test identifier
+delta are under `build/m51/`. Module results are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M51 candidate](milestone-51-eager-selection.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M51 round 2 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64, with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through
+exit after the round 1 correction.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **536.2408126 seconds**, 63.7591874 seconds below
+the limit. The three test tasks ran freshly and passed **403 tests**,
+with 45 CLI, 238 JVM and 120 checker passes and zero failures, errors or
+skips. Existing test identifiers now cover exact Empty calls with
+explicit Nothing predicates in direct and retained form and two
+unsupported Nothing parameter cases. No identifiers changed from
+round 1.
+
+Both 500-input manifests match SHA-256
+`847d324d1541d5f5014c056d6af7c24d8d9088cef7c5fcd4abb3293145565eda`.
+The wrapper log, stopwatch record, before and after manifests, four-path
+input delta, test XML and coverage comparison are in `build/m51/round-2/`.
+Module results are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[Round 2 candidate](milestone-51-eager-selection.md#2026-11-19-round-2-completion)

@@ -98,6 +98,22 @@ binary Integer forms. It narrows a position only after matching a
 known tuple element. Malformed and overflowing literals keep their
 existing diagnostic paths.
 
+## M51 original eager selection
+
+The pinned `language/src/ceylon/language/Iterable.ceylon` and
+`Empty.ceylon` at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`
+supply two additional executable bodies. `Iterable.select` at lines
+949–952 calls the existing `filter` and `sequence` slots. `Empty.select`
+at lines 184–185 returns `this`. Both files retain their whole-file pins.
+ArraySequence inherits the original Iterable body.
+
+The JVM compiler passes the applied Element nullability through the
+private select slot to the existing sequence slot. Exact Empty keeps
+its checked `[]` result and the predicate's uninhabited input. The two
+original bodies use existing runtime owners. There are no Ceylon source
+or native implementation changes.
+[M51 execution evidence](docs/history/milestone-51-eager-selection.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

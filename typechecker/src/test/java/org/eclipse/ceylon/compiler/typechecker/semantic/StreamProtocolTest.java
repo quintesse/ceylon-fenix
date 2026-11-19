@@ -117,7 +117,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(22,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(23,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -382,5 +382,28 @@ class StreamProtocolTest {
         var ref = (Tree.QualifiedMemberExpression) retained.getSpecifierExpression().getExpression().getTerm();
         assertSame(declaration, ref.getDeclaration());
         assertTrue(ref.getTypeModel().isExactly(retained.getDeclarationModel().getType()));
+    }
+
+    @Test void selectSubstitutesTheElementAndKeepsTheEmptyRefinement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("eager.ceylon", "", """
+            Integer?[] selectMaybe({Integer?+} source, Boolean(Integer?) keep) => source.select(keep);
+            [] selectEmpty([] source, Boolean(Integer?) keep) => source.select(keep);
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var syntax = checked.units().getFirst().compilationUnit();
+        var unit = syntax.getUnit();
+        var pinned = checked.executableStreamUnits().getLast();
+        var select = pinned.select();
+        var filter = (Tree.InvocationExpression) select.sequence().getPrimary();
+        var calls = List.of(select.method(),checked.executableSequences().emptySelect());
+        assertSame(pinned.sequence().method().getDeclarationModel(),select.sequence().getDeclaration());
+        assertSame(pinned.declaration().getDirectMember("filter",null,false),select.filter().getDeclaration());
+        assertTrue(filter.getTypeModel().getTypeArgumentList().getLast().isExactly(unit.getNullType()));
+        for (int index = 0; index < calls.size(); index++) {
+            var method = (Tree.MethodDeclaration) syntax.getDeclarations().get(index);
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertSame(calls.get(index).getDeclarationModel(),((Tree.QualifiedMemberExpression)call.getPrimary()).getDeclaration());
+            assertTrue(call.getTypeModel().isExactly(method.getDeclarationModel().getType()));
+        }
     }
 }

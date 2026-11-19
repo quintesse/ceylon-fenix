@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M50 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M51 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -83,6 +83,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M48: immutable sequence owners | Closed after independent round 1. Offline suite passed 398 fresh tests in 441.2529978 s | [Scope](specs/jvm-sequence-next-batch.md#m48-refinement-closure-approved-after-the-dispatch-probe) · [Review and closure](docs/history/milestone-48-sequence-owners.md#2026-11-19-independent-review-round-1) |
 | M49: original Iterable sequence | Closed after independent round 1. Offline suite passed 399 fresh tests in 430.2030595 s | [Scope](specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body) · [Review and closure](docs/history/milestone-49-iterable-sequence.md#2026-11-19-independent-review-round-1) |
 | M50: immutable sequence indexing | Closed after independent round 1. Offline suite passed 401 fresh tests in 525.8789254 s | [Scope](specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index) · [Review and closure](docs/history/milestone-50-indexed-sequences.md#2026-11-19-independent-review-round-1) |
+| M51: original eager Iterable.select | Closed after independent round 2. Offline suite passed 403 fresh tests in 536.2408126 s | [Scope](specs/jvm-indexed-selection-batch.md#m51--execute-the-original-eager-iterableselect) · [Review and closure](docs/history/milestone-51-eager-selection.md#2026-11-19-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -90,15 +91,23 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M50 closed after independent review. Start approved M51 from the M50
-commit and confirm the unchanged `Iterable.select` body can use the existing
-filter and sequence dispatch. The batch exit example reads the eagerly
-filtered snapshot by index and by iteration. Slicing and generic eager
-projection are later candidates.
-[Batch scope and handoff](specs/jvm-indexed-selection-batch.md) ·
-[M49 baseline probes](docs/history/jvm-indexed-selection-investigation.md)
+The M50–M51 batch is closed. The next scope decision is whether to
+investigate one-ended sequence slicing. It can exercise original
+refinements and receiver identity while isolating the native Array
+bounds. Eager projection remains a candidate pending a trace of
+ArraySequence dispatch and applied Result nullability.
+[Batch closure and reassessment](docs/history/milestone-51-eager-selection.md#2026-11-19-milestone-and-batch-closure)
 
-## Latest completed milestone: M50
+## Latest completed milestone: M51
+
+The original `Iterable.select` eagerly visits a finite stream and
+produces a sequence that can be indexed and traversed repeatedly.
+Direct and retained calls dispatch to checked refinements, including
+the canonical Empty result. Independent review verified exact Empty
+predicates, callback argument evaluation and the linked result oracles.
+[M51 closure](docs/history/milestone-51-eager-selection.md#2026-11-19-milestone-and-batch-closure)
+
+## Previous completed milestone: M50
 
 Bracket reads and direct or retained `get` use the unchanged List delegate
 for materialized sequences, including the canonical empty sequence.

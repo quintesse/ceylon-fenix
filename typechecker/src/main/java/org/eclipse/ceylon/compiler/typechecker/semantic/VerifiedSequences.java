@@ -10,7 +10,7 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
-        Tree.MethodDeclaration listGet) {
+        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect) {
     public record Pin(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
     }
@@ -32,7 +32,16 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan");
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
-                "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence");
+                "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence","select");
+        var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
+        var selection = emptySelect.getDeclarationModel();
+        var selectionUnit = selection.getUnit();
+        require(selection.isShared() && selection.isActual() && !selection.isFormal() && !selection.isDefault()
+                && selection.getTypeParameters().isEmpty() && selection.getParameterLists().size() == 1
+                && selection.getRefinedDeclaration() == selectionUnit.getIterableDeclaration().getDirectMember("select",null,false)
+                && selection.getType().isExactly(selectionUnit.getEmptyType())
+                && emptySelect.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
+        VerifiedStreamUnit.verifyPredicate(selection, selectionUnit.getNothingType());
         var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast","get");
         var get = (Tree.MethodDeclaration) list.bodies().getLast();
         var lookup = get.getDeclarationModel();
@@ -70,7 +79,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         });
         require(nullAssertions.size() == 3);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get);
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect);
     }
     private static Owner owner(List<CheckedUnit> units, org.eclipse.ceylon.model.typechecker.model.Package pkg,
                                String resource, String name, String... names) {

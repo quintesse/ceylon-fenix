@@ -529,10 +529,10 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The nineteen selected original Iterable defaults are `empty`, `size`, `each`,
+The selected original Iterable defaults are `empty`, `size`, `each`,
 `count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
-`first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced`, `reduce` and
-`defaultNullElements`.
+`first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced`, `reduce`,
+`defaultNullElements`, `sequence` and `select`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -605,8 +605,9 @@ even in unused user bodies. See
 ### Lazy filter and bounded comprehensions
 
 `stream.filter((Integer n)=>n%2==1)` executes the unchanged original filter
-comprehension. Filter, fold, map and each length bound are selected independently
-when demanded. A retained
+comprehension. The compiler selects filter, fold, map and each length bound
+when a call demands its body. The original select body also demands filter.
+A retained
 `value selecting=stream.filter;` saves the receiver once and dispatches to its
 actual override when invoked, including through an exact Iterable view.
 
@@ -872,6 +873,28 @@ key, with no traversal. Retaining `get` captures the receiver once.
 Use `values.get(i) else -1` to supply an Integer fallback. The fallback
 evaluates only when the lookup yields null.
 [Indexed sequence scope](../../specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index)
+
+### Eager selection
+
+~~~ceylon
+{Integer+} input = {1, 3, 2};
+Integer[] saved = input.select((Integer item) => item > 1);
+print(saved[1] else -1);
+~~~
+
+The original `Iterable.select` calls `filter` and then `sequence` on the
+returned stream. With the inherited implementations, this evaluates the
+predicate once per item in source order and completes traversal before
+returning. The saved sequence can then be indexed and traversed again.
+A selected null still occupies one position. A nonempty input can yield
+an empty result.
+
+A retained method captures its receiver once and performs selection on
+each invocation. Dispatch honors source refinements of `select`,
+`filter` and `sequence`. The exact Empty refinement evaluates the
+callback argument and returns the canonical empty sequence without
+invoking the predicate.
+[Eager selection scope](../../specs/jvm-indexed-selection-batch.md#m51--execute-the-original-eager-iterableselect)
 
 ### Null replacement
 
