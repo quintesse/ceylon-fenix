@@ -773,3 +773,86 @@ array null
 true
 true
 42
+sequences
+false
+sequence null
+7
+sequence null
+sequence null
+sequence null
+sequence null
+false
+5
+sequence null
+sequence null
+sequence null
+3
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+2
+sequence null
+3
+true
+sequence null
+false
+3
+3
+4
+3
+3
+true
+false
+false
+true
+5
+sequence null
+3
+sequence null
+4
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+3
+4
+99
+3
+99
+4
+99
+true
+0
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+0
+false
+true
+sequence null
+sequence null
+false
+false
+true
+true
+0
+sequence null
+true
+false
+sequence null
+sequence null
+sequence null seed
+true
+sequence loop else

@@ -44,4 +44,12 @@ shared void run() {
     if (is Finished end = savedCursor.next()) {
         print(end === finished);
     }
+    Integer?[] snapshot = saved.sequence();
+    print(snapshot.size);
+    Iterator<Integer?> snapshotCursor = snapshot.iterator();
+    snapshotCursor.next();
+    snapshotCursor.next();
+    if (is Finished end = snapshotCursor.next()) {
+        print(end === finished);
+    }
 }

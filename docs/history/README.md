@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M48: immutable sequence owners](milestone-48-sequence-owners.md)
+is closed after independent round 1. It records widened dispatch,
+native copy adaptation and the 441.2529978-second completion suite.
+[Closure](milestone-48-sequence-owners.md#2026-11-19-milestone-closure)
+
 [M47: eager Array materialization](milestone-47-array-materialization.md)
 is closed after independent round 1. It records the native Array
 extraction, pinned header, embedded and linked application runs, and the

@@ -3,8 +3,9 @@
 The proposal starts from M46, closed at
 `2c4ce5dac67adc475f09bcfa9b62ade4f68c5f8d` on 2026-11-19.
 The user approved M47–M49 on 2026-11-19 with independent review and a
-commit after each milestone. Pause at M48 if widened refinement dispatch
-requires a scope decision. The end condition is a
+commit after each milestone. After the M48 feasibility probe the user
+selected original refinement dispatch for all previously executable Iterable
+slots on both sequence results. The end condition is a
 Ceylon application that executes the unchanged inherited `Iterable.sequence()`,
 consumes its statically nonempty or possibly empty result, and can replay it
 without pulling the source again. This advances the goal of running original
@@ -133,6 +134,74 @@ use its existing singleton. A shared, published collection ABI would require
 a separate ownership decision. If selected concrete code needs a new
 external runtime input, reassess before implementation.
 
+### M48 refinement closure approved after the dispatch probe
+
+The production checker resolved the following targets at M47. The first
+20 slots comprise `Iterable.iterator` and all 19 members in
+`VerifiedStreamUnit.DEFAULTS`. The final row adds the M48 result operation.
+Each table cell names the checked declaring owner of every member on that row.
+
+| Slot | ArraySequence receiver | Empty receiver |
+| --- | --- | --- |
+| iterator, size, each, count, any, every, getFromFirst, first, last, find, reduce | ArraySequence | Empty |
+| findLast | ArraySequence | List |
+| empty | Sequence | Empty |
+| shorterThan, longerThan | Sequence | List |
+| fold, filter, map, coalesced, defaultNullElements | Iterable | Empty |
+| sequence | Sequence | Empty |
+
+Select exact AST owners from the pinned ArraySequence, Empty, Sequence,
+List and Iterable units. The specifier refinements in ArraySequence and
+emptyIterator have checked member identities despite their abbreviated syntax.
+Attach implementations to the existing virtual slots, including bound method
+calls. Demand a target and its internal callees together. Keep existing
+restrictions on direct calls to nonempty Iterable views. Every previously
+admitted consumer on a possibly empty view must accept either result owner.
+
+- ArraySequence delegates `iterator`, `size`, `getFromFirst`, `each`,
+  `count`, `any`, `every`, `find` and `findLast` to the stored Array.
+  Select the corresponding native Array declarations and adapt the
+  matching upstream Java bodies to the existing private reference storage
+  and callback ABI. Preserve long index bounds before narrowing,
+  callback order, short circuit and exception timing. `find` and
+  `findLast` skip nulls. The latter starts at the last position and stops
+  at the first match in reverse order. Ordinary `each` and predicates
+  for count/any/every receive null payloads.
+- ArraySequence.first and last call the native Array getters. On a null
+  payload their original assertions test whether the actual Element admits
+  null. ArraySequence.reduce delegates to native Array.reduce (start at the
+  first stored value, then accumulate left to right). If its result is null,
+  the original assertion tests membership in the applied Result|Element.
+  Retain the producer's Element nullability across widening and the method
+  application's Result nullability across direct and retained calls. Existing
+  producer absence information answers a different question. Keep these
+  tests tied to the verified assertion nodes.
+- Both Sequence length refinements call the statically qualified List
+  implementation via `(super of List<Element>)`. Its size read is virtual
+  on the same object. Empty inherits both List implementations directly.
+  Empty.findLast inherits the List body with a reverse index, virtual size
+  and getFromFirst, a post-decrement and a two-condition exists/predicate
+  guard. Select that body even though the empty receiver skips its loop.
+- The remaining Empty refinements are the pinned trivial bodies. In
+  particular, map/filter/coalesced/defaultNullElements return the same
+  empty singleton, fold returns its initial argument, and reduce returns
+  null. Call arguments are evaluated normally. No callback body is invoked
+  for an empty input. For ArraySequence the five inherited Iterable
+  implementations continue to use its real iterator, including lazy
+  comprehensions and the defaultNullElements call to map.
+
+Exercise the reachable slots through a common `{E*}` consumer alongside an
+older producer, both directly and after a forwarding call. Repeat selected
+dispatch probes through a returned value, a field/getter and an indirectly
+invoked captured callable. Observe reverse short-circuit predicate order
+on a nonempty array with nulls, exact empty identity after projection,
+callback effects and exceptions, long out-of-bounds indexing, and null
+reduction results for nullable Element or nullable Result. Probe both length
+comparisons around size. Combine cases in the existing stream/packaging
+families. Record which original bodies actually ran and which native
+statements were adapted. Full List, Sequence, Array and Empty surfaces
+remain partial. The table is the reachable closure for this batch.
+
 ## M49 — run the unchanged Iterable.sequence() body
 
 ~~~ceylon
@@ -180,26 +249,12 @@ types and the empty literal. In `ScalarLowering`, extend stream demand and
 selected-body dependencies, constructor admission, tuple-type syntax,
 `exactStreams`, closed callable results and source assertion lowering.
 Propagate the private storage, owner references and locations through
-`ScalarIr`, `ExpressionRegions` and `JavaEmitter`. The new object needs
-original refinement dispatch on every admitted view. In particular
-`ArraySequence.first` and `last` each have a nullable branch with
-`assert (is Element null)`, and `ArraySequence.reduce` delegates to the
-native Array. Defer those methods. Before admitting a receiver/slot
-combination (including a widened receiver passed to another function),
-either implement its selected original refinement or give a located
-diagnostic before publishing output. Check a widened call to an unsupported
-refinement alongside a supported traversal. Make this an early M48
-feasibility probe. A function taking `{E*}` can receive both an ArraySequence
-and an existing M44–M46 producer. Verify that the function still runs for
-the existing producer in a program that independently traverses a sequence.
-Then pass a sequence through a forwarding parameter to that function.
-Repeat the check when M49 adds another producer of sequences. If the backend cannot diagnose the
-unsupported sequence call while preserving that behavior, bring the
-required refinement closure or a narrower transport boundary back for a
-scope decision.
+`ScalarIr`, `ExpressionRegions` and `JavaEmitter`. Use the approved
+M48 closure above for widened dispatch. Repeat the mixed-producer and
+forwarded receiver checks when M49 adds the inherited producer.
 
 Limit native Array work to the constructor and operations needed here.
-Keep mutable operations, `ofSize`, indexing/slicing, collection equality,
+Keep mutable operations, `ofSize`, general indexing/slicing, collection equality,
 new comprehension/map forms, general type tests, arbitrary tuple/spread
 literals and the distinct top-level `sequence(elements)` for later stages.
 Record the fully reusable Ceylon members and the partial ArraySequence,

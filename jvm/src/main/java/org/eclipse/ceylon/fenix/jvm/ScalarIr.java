@@ -6,10 +6,10 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
-                ERASED = Erased.INSTANCE;
+                ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
     }
     record OptionalReference(Reference element) implements Kind {}
     // The open Iterable slot uses Object. Closed scalar results use the existing private boxes.
@@ -30,6 +30,7 @@ final class ScalarIr {
     enum Scalar implements Kind { BYTE, FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
+    enum Bottom implements Kind { INSTANCE }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
@@ -75,7 +76,13 @@ final class ScalarIr {
     record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
                       List<Reference> interfaces, StringLiteral superArgument,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
-                      StreamAbsence streamAbsence, Location location) {
+                      StreamAbsence streamAbsence, Location location, boolean singleton) {
+        ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
+                   List<Reference> interfaces, StringLiteral superArgument, List<State> state, List<Parameter> parameters,
+                   List<Statement> initializer, List<Function> members, StreamAbsence streamAbsence, Location location) {
+            this(type, formal, enumerated, superclass, interfaces, superArgument, state, parameters, initializer,
+                    members, streamAbsence, location, superclass != null);
+        }
         String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }
@@ -155,6 +162,9 @@ final class ScalarIr {
     record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {
         MemberCall { java.util.Objects.requireNonNull(receiver); arguments = List.copyOf(arguments); }
     }
+    record SuperCall(Kind type, Reference owner, String binding, List<Expr> arguments, Location location) implements Expr {
+        SuperCall { arguments = List.copyOf(arguments); }
+    }
     record IndirectCall(Kind type, Expr callable, List<Expr> arguments, Location location) implements Expr {
         IndirectCall { java.util.Objects.requireNonNull(callable); arguments = List.copyOf(arguments); }
     }
@@ -211,11 +221,19 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
+    enum ArrayOperation { FIRST, LAST, GET_FROM_FIRST, EACH, COUNT, ANY, EVERY, FIND, FIND_LAST, REDUCE }
+    record ArrayMethod(ArrayOperation operation, String binding, Callable callback, Location location) {}
+    record ArraySequenceBridge(Reference sequential, Reference arraySequence, Reference empty, String sequenceSlot,
+                               List<ArrayMethod> methods, Location location) {
+        ArraySequenceBridge { methods = List.copyOf(methods); }
+    }
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
-                      Reference finished, Location constructor, Location empty, Location size, Location cursor) {
+                      Reference finished, Location constructor, Location empty, Location size, Location cursor,
+                      ArraySequenceBridge sequence) {
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";
+        static final String ADMITS_NULL = "$admitsNull";
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,

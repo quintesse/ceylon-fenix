@@ -263,6 +263,7 @@ class StreamProtocolTest {
         var loader=getClass().getClassLoader();
         var sources = new ArrayList<>(VerifiedStreamUnit.RESOURCES.stream().map(VerifiedStreamUnit.Resource::source).toList());
         sources.add(VerifiedArray.SOURCE);
+        sources.addAll(VerifiedSequences.PINS.stream().map(VerifiedSequences.Pin::source).toList());
         for(var source:sources) for(var mode:List.of("missing","changed","swapped")) {
             var error=assertThrows(BootstrapException.class,()->LanguageBootstrap.load(name->{
                 if(!name.equals(source))return loader.getResourceAsStream(name);
@@ -294,5 +295,31 @@ class StreamProtocolTest {
         assertTrue(applied.getTypeArgumentList().getLast().isExactly(tree.getUnit().getNullType()));
         assertTrue(call.getTypeModel().isExactly(freeze.getDeclarationModel().getType()));
         assertNull(new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings()).executableArray());
+    }
+
+    @Test void checkedSequenceShapesAndRefinementsRetainTheirOwners() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("sequences.ceylon", "", """
+            Integer[] snapshot({Integer*} input) => Array(input).sequence();
+            [] emptyCase() => [];
+            Iterator<Nothing> emptyCursor() => empty.iterator();
+            shared void run() {}
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var snapshot = (Tree.MethodDeclaration) tree.getDeclarations().getFirst();
+        var call = (Tree.InvocationExpression) snapshot.getSpecifierExpression().getExpression().getTerm();
+        assertSame(sequences.arraySequenceMethod(), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+        assertTrue(call.getTypeModel().isSubtypeOf(unit.getSequentialType(unit.getIntegerType())));
+        assertTrue(unit.getSequentialElementType(call.getTypeModel()).isExactly(unit.getIntegerType()));
+        assertSame(unit.getSequenceDeclaration(), sequences.sequence().declaration());
+        assertSame(unit.getEmptyDeclaration(), sequences.empty().declaration());
+        var empty = (Tree.MethodDeclaration) tree.getDeclarations().get(1);
+        assertSame(sequences.empty().declaration(), empty.getSpecifierExpression().getExpression().getTypeModel().getDeclaration());
+        assertSame(sequences.list().declaration(), sequences.empty().declaration().getMember("findLast",null,false).getContainer());
+        assertSame(sequences.sequence().declaration(), sequences.arraySequence().declaration().getMember("shorterThan",null,false).getContainer());
+        assertSame(sequences.arraySequence().declaration(), sequences.arraySequence().declaration().getMember("first",null,false).getContainer());
+        assertNull(new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings()).executableSequences());
     }
 }

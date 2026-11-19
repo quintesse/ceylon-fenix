@@ -96,6 +96,7 @@ shared void run() {
     nonemptyFirst();
     nonemptyReductions();
     arrayMaterialization();
+    sequenceMaterialization();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1049,4 +1050,107 @@ void arrayMaterialization() {
     value objects = NativeArray<Item>({token, token});
     for (item in objects) { print(item === token); }
     print(Array(42).size);
+}
+
+[] literalEmpty48() => [];
+[] objectEmpty48() => empty;
+[] refinedEmpty48() => empty.sequence();
+Integer[] nativeEmpty48() => NativeArray<Integer>(Numbers(0)).sequence();
+Integer[] copiedEmpty48(Integer[] values) => values.sequence();
+{Integer*} projectedEmpty48() {
+    {Integer*} values = [];
+    return values.map<Integer>((Integer item) => item);
+}
+Iterator<Nothing> cursorEmpty48() => [].iterator();
+Iterator<Integer> viewedCursorEmpty48(Integer[] values) => values.iterator();
+Item snapshotItem48() => Item(48);
+NativeArray<Item> arrayForSnapshot48(Item item) => NativeArray<Item>({item});
+Item[] copiedSnapshot48(NativeArray<Item> values) => values.sequence();
+Integer? firstSnapshot48(Integer[] values) => values.first;
+Integer reduceSnapshot48([Integer+] values) => values.reduce<Integer>((Integer partial, Integer item) => partial);
+
+void showSequenceItem(Integer? item) {
+    if (exists item) { print(item); } else { print("sequence null"); }
+}
+Boolean chooseSequenceItem(Integer? item) {
+    showSequenceItem(item);
+    if (exists item) { return true; }
+    return false;
+}
+Boolean reverseMatch48(Integer item) {
+    print(item);
+    return item == 3;
+}
+
+void observeSequence48({Integer?*} stream) { showSequenceItem(stream.first); }
+void forwardSequence48({Integer?*} stream) { observeSequence48(stream); }
+{Integer?*} relaySequence48({Integer?*} stream) => stream;
+class SequenceHolder48(shared {Integer?*} stream) {}
+{Integer?*}() captureSequence48({Integer?*} stream) => () => stream;
+
+void consumeSequence48({Integer?*} stream) {
+    print(stream.empty);
+    print(stream.size);
+    showSequenceItem(stream.first);
+    showSequenceItem(stream.last);
+    showSequenceItem(stream.getFromFirst(-1));
+    showSequenceItem(stream.getFromFirst(1));
+    showSequenceItem(stream.getFromFirst(9223372036854775807));
+    stream.each(showSequenceItem);
+    print(stream.count(chooseSequenceItem));
+    print(stream.any(chooseSequenceItem));
+    print(stream.every(chooseSequenceItem));
+    showSequenceItem(stream.find(reverseMatch48));
+    value findLast = stream.findLast;
+    showSequenceItem(findLast(reverseMatch48));
+    print(stream.longerThan(4));
+    print(stream.longerThan(5));
+    print(stream.shorterThan(5));
+    print(stream.shorterThan(6));
+    print(stream.fold<Integer>(0, (Integer count, Integer? item) => count+1));
+    for (item in stream.filter((Integer? item) => true)) { showSequenceItem(item); }
+    for (item in stream.map<Integer?>((Integer? item) => item)) { showSequenceItem(item); }
+    for (item in stream.coalesced) { print(item); }
+    for (item in stream.defaultNullElements(99)) { showSequenceItem(item); }
+}
+
+void sequenceMaterialization() {
+    print("sequences");
+    {Integer?+} listed = {7, 8, null};
+    {Integer?*} input = {null, 3, null, 4, null};
+    value snapshot = NativeArray(input).sequence;
+    Integer?[] saved = snapshot();
+    Integer?[] blank = [];
+    if (nonempty saved) {
+        value sequence = saved.sequence;
+        [Integer?+] refined = sequence();
+        print(refined.empty);
+        showSequenceItem(refined.first);
+    }
+    forwardSequence48(listed);
+    forwardSequence48(saved);
+    forwardSequence48(relaySequence48(saved));
+    forwardSequence48(SequenceHolder48(saved).stream);
+    value captured = captureSequence48(saved);
+    forwardSequence48(captured());
+    consumeSequence48(saved);
+    consumeSequence48(blank);
+    showSequenceItem(blank.reduce<Integer?>((Integer? partial, Integer? item) {
+        print("unexpected empty accumulator");
+        return null;
+    }));
+    print(blank.longerThan(-1));
+    print(blank.shorterThan(0));
+
+    Integer[] numbers = NativeArray<Integer>({1, 2}).sequence();
+    showSequenceItem(numbers.reduce<Integer?>((Integer? partial, Integer item) => null));
+    value reduce = numbers.reduce<Integer?>;
+    showSequenceItem(reduce((Integer? partial, Integer item) => null));
+    String?[] singletonNull = NativeArray<String?>(NonemptyTexts()).sequence();
+    print(singletonNull.reduce<String>((String? partial, String? item) => "unexpected") else "sequence null seed");
+    Iterator<Integer> cursor = viewedCursorEmpty48(literalEmpty48());
+    if (is Finished end = cursor.next()) {
+        if (is Finished repeated = cursor.next()) { print(end === finished && repeated === end); }
+    }
+    for (item in blank) { print("unexpected item"); } else { print("sequence loop else"); }
 }

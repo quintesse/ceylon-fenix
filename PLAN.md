@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M47 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M48 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -80,6 +80,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M45: source nonempty producers and original first | Closed after independent round 1. Offline suite passed 395 fresh tests in 508.2673104 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m45--source-producers-and-original-first-on-nonempty-receivers) · [Review and closure](docs/history/milestone-45-nonempty-stream-first.md#2026-11-19-independent-review-round-1) |
 | M46: original reduce on nonempty streams | Closed after independent round 1. Offline suite passed 396 fresh tests in 512.0778033 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m46--original-reduce-on-nonempty-receivers) · [Review and closure](docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-independent-review-round-1) |
 | M47: stream-to-Array materialization | Closed after independent round 1. Offline suite passed 397 fresh tests in 552.7051654 s | [Scope](specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream) · [Review and closure](docs/history/milestone-47-array-materialization.md#2026-11-19-independent-review-round-1) |
+| M48: immutable sequence owners | Closed after independent round 1. Offline suite passed 398 fresh tests in 441.2529978 s | [Scope](specs/jvm-sequence-next-batch.md#m48-refinement-closure-approved-after-the-dispatch-probe) · [Review and closure](docs/history/milestone-48-sequence-owners.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -87,15 +88,21 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-Run the [M48 feasibility probe](specs/jvm-sequence-next-batch.md#handoff-and-scope)
-for unsupported refinement dispatch through an Iterable parameter and a
-forwarder. The probe must preserve that function's behavior for an existing
-stream producer in the same program. Bring any required widening of dispatch
-scope back for a decision before implementation. The
-[M46 baseline CLI probes](docs/history/jvm-sequence-investigation.md)
-record the checked sequence result types and baseline JVM rejection.
+Implement the [original inherited Iterable.sequence body](specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body)
+in M49. Verify eager materialization, replay, the original assertion on
+malformed nonempty inputs and mixed-producer dispatch with both sequence
+result owners. Obtain independent review and commit before reassessing
+the sequence batch.
 
-## Latest completed milestone: M47
+## Latest completed milestone: M48
+
+The native Array override makes a shallow snapshot or returns the canonical
+empty sequence. Both private result owners execute their selected original
+refinements through the existing virtual Iterable slots. Independent round 1
+verified mixed-producer dispatch and the 398-test offline suite.
+[M48 closure](docs/history/milestone-48-sequence-owners.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M47
 
 The checked positional Array constructor takes one finite stream and eagerly
 materializes a private snapshot. Exact Array values support `empty`, `size`,

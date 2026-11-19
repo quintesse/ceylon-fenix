@@ -103,10 +103,10 @@ final class JavaEmitter {
             if (object.streamAbsence() == StreamAbsence.NONEMPTY)
                 line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
             for (var f : object.members()) function(f, false, object.formal());
-            if (object.superclass() != null)
+            if (object.singleton())
                 line("private static " + name + " $instance() { return " + object.singletonHolder() + ".$value; }", object.location());
             line("}", null);
-            if (object.superclass() != null) {
+            if (object.singleton()) {
                 line("private static final class " + object.singletonHolder() + " {", null);
                 line("private static final " + name + " $value = new " + name + "();", object.location());
                 line("}", null);
@@ -131,9 +131,20 @@ final class JavaEmitter {
         var name = type(array.type());
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
+        var sequence = array.sequence();
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        line("private " + name + "(" + type(array.iterable()) + " source) {", array.constructor());
+        if (sequence != null) {
+            line("private final boolean admitsNull;", array.constructor());
+            line("private " + name + "(java.lang.Object[] elements, boolean admitsNull) {", sequence.location());
+            line("this.elements = elements;", sequence.location());
+            line("this.admitsNull = admitsNull;", sequence.location());
+            line("}", null);
+            line("private boolean " + ArrayOwner.ADMITS_NULL + "() { return admitsNull; }", sequence.location());
+        }
+        line("private " + name + "(" + type(array.iterable()) + " source"
+                + (sequence == null ? "" : ", boolean admitsNull") + ") {", array.constructor());
+        if (sequence != null) line("this.admitsNull = admitsNull;", array.constructor());
         line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
         line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
         line("java.lang.Object elem;", array.constructor());
@@ -155,7 +166,68 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
         line("}", null);
+        if (sequence != null) {
+            var at = sequence.location();
+            line("public " + type(sequence.sequential()) + " " + sequence.sequenceSlot() + "() {", at);
+            line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
+            line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
+            line("}", null);
+            for (var method : sequence.methods()) arrayMethod(method);
+        }
         line("}", null);
+    }
+    private void arrayMethod(ArrayMethod method) {
+        var at = method.location();
+        var binding = method.binding();
+        var callback = method.callback() == null ? "" : type(method.callback()) + " callback";
+        var operation = method.operation();
+        switch (operation) {
+            case FIRST -> line("public java.lang.Object " + binding + "() { return elements.length > 0 ? elements[0] : null; }", at);
+            case LAST -> line("public java.lang.Object " + binding + "() { return elements.length > 0 ? elements[elements.length - 1] : null; }", at);
+            case GET_FROM_FIRST -> {
+                line("public java.lang.Object " + binding + "(long index) {", at);
+                line("return index < 0 || index >= elements.length ? null : elements[(int) index];", at);
+                line("}", null);
+            }
+            case EACH -> {
+                line("public void " + binding + "(" + callback + ") {", at);
+                line("for (java.lang.Object elem : elements) callback.$invoke(elem);", at);
+                line("}", null);
+            }
+            case COUNT -> {
+                line("public long " + binding + "(" + callback + ") {", at);
+                line("int count = 0;", at);
+                line("for (java.lang.Object elem : elements) if (callback.$invoke(elem)) count++;", at);
+                line("return count;", at);
+                line("}", null);
+            }
+            case ANY, EVERY -> {
+                boolean every = operation == ArrayOperation.EVERY;
+                line("public boolean " + binding + "(" + callback + ") {", at);
+                line("for (java.lang.Object elem : elements) if (" + (every ? "!" : "") + "callback.$invoke(elem)) return " + !every + ";", at);
+                line("return " + every + ";", at);
+                line("}", null);
+            }
+            case FIND, FIND_LAST -> {
+                line("public java.lang.Object " + binding + "(" + callback + ") {", at);
+                line(operation == ArrayOperation.FIND
+                        ? "for (int i = 0; i < elements.length; i++) {"
+                        : "for (int i = elements.length - 1; i >= 0; i--) {", at);
+                line("java.lang.Object elem = elements[i];", at);
+                line("if (elem != null && callback.$invoke(elem)) return elem;", at);
+                line("}", null);
+                line("return null;", at);
+                line("}", null);
+            }
+            case REDUCE -> {
+                line("public java.lang.Object " + binding + "(" + callback + ") {", at);
+                line("if (elements.length == 0) return null;", at);
+                line("java.lang.Object partial = elements[0];", at);
+                line("for (int i = 1; i < elements.length; i++) partial = callback.$invoke(partial, elements[i]);", at);
+                line("return partial;", at);
+                line("}", null);
+            }
+        }
     }
     private void producer(Producer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
@@ -247,7 +319,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
-        if (k == Kind.ERASED || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
+        if (k == Kind.ERASED || k == Kind.BOTTOM || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case BYTE -> "byte"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
@@ -418,6 +490,7 @@ final class JavaEmitter {
             case ConstructExpr x -> mapped(x, "new " + (x.binding().contains(".")?reference(x.binding()):x.binding()) + "(" + arguments(x.arguments()) + ")");
             case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
+            case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case IndirectCall x -> mapped(x, "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");
             case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
                     + "(" + arguments(x.arguments()) + ")";

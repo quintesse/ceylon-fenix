@@ -3599,3 +3599,35 @@ The wrapper log, duration, input manifests, saved XML and coverage
 comparison are under `build/m47/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M47 candidate](milestone-47-array-materialization.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M48 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit for both attempts.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first wrapper exited 1 in 527.3218735 seconds. It ran 45 CLI, 236 JVM
+and 117 checker tests. One JVM test exposed a missing source location in
+the unsupported comparator syntax batch. The manifest, wrapper output
+and XML are under `build/m48/pre-diagnostic-fix/`.
+[Diagnostic and fix](milestone-48-sequence-owners.md#2026-11-19-diagnostic-regression)
+
+The corrected wrapper exited 0 in **441.2529978 seconds**, 158.7470022
+seconds below the limit. All three test tasks ran freshly with 45 CLI,
+236 JVM and 117 checker passes for **398 tests**. No test failed, errored
+or was skipped. Coverage adds one checker test for the verified concrete
+owners and checked sequence result. Existing tests cover eager native copy,
+empty and nonempty identity, nullable and reverse iteration behavior,
+original widened dispatch through existing transports, linked Finished
+identity and pinned-resource rejection. No test identifiers were removed.
+
+All 500 frozen code, build and fixture inputs matched before and after.
+Manifest SHA-256 `cd5f9b24f62a6261b953e8f397cc3f8e7e03a2ee8188abbd799cc2e08ce28847`.
+The wrapper log, duration, input manifests, saved XML and coverage comparison
+are under `build/m48/`. Module reports are under `build/test-results/test/`
+and `build/reports/tests/test/` in each module.
+[M48 candidate](milestone-48-sequence-owners.md#2026-11-19-frozen-candidate-and-completion)

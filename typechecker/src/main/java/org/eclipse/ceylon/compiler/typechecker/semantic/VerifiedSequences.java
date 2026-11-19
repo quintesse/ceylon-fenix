@@ -1,0 +1,89 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.tree.Node;
+import org.eclipse.ceylon.model.typechecker.model.*;
+import org.eclipse.ceylon.model.typechecker.model.Module;
+
+/** Identities and bodies of the byte-pinned bounded sequence implementation. */
+public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
+        Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
+        Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod) {
+    public record Pin(String name, int bytes, String sha256) {
+        public String source() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
+    }
+    public static final List<Pin> PINS = List.of(
+        new Pin("ArraySequence",4337,"bd86995868f7a4b0697dee08a5ef9a142a4209b470299a2094a053ea6a474e93"),
+        new Pin("Sequence",15465,"fa24314b136af27f6f336f295f95636acef606d32acacb998438b8a6d780e348"),
+        new Pin("Sequential",8147,"34c1a9f4aaddd0d12a99b65933bd3962033742b35e9baed436604f8789c443b6"),
+        new Pin("Empty",7676,"56e17c397e31331695cac8347a8b844ec56c5194699a1531ce27ea7e7ec420ff"),
+        new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"));
+
+    public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
+                        List<Tree.Statement> bodies) {
+        public Owner { bodies = List.copyOf(bodies); }
+    }
+    static VerifiedSequences verified(List<CheckedUnit> units, Module module, VerifiedArray array) {
+        var pkg = module.getPackage("ceylon.language");
+        var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
+                "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce");
+        var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan");
+        var sequential = owner(units, pkg, "Sequential", "Sequential");
+        var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
+                "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence");
+        var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast");
+        var emptyObject = owner(units, pkg, "Empty", "empty");
+        var emptyIterator = owner(units, pkg, "Empty", "emptyIterator", "next");
+        var constructor = (Tree.ClassDefinition) arraySequence.syntax();
+        var backing = (Tree.AttributeDeclaration) constructor.getClassBody().getStatements().getFirst();
+        var assertion = (Tree.Assertion) constructor.getClassBody().getStatements().get(1);
+        var arraySequenceMethod = (Function) array.declaration().getDirectMember("sequence", null, false);
+        require(backing.getDeclarationModel().getType().getDeclaration() == array.declaration()
+                && arraySequence.declaration().getType().getSupertype(sequence.declaration()) != null
+                && emptyObject.declaration().getType().getSupertype(empty.declaration()) != null
+                && empty.declaration().getType().getSupertype(sequential.declaration()) != null
+                && arraySequenceMethod.getContainer() == array.declaration() && arraySequenceMethod.isNative()
+                && arraySequenceMethod.isShared() && arraySequenceMethod.isActual()
+                && arraySequenceMethod.getTypeParameters().isEmpty() && arraySequenceMethod.getParameterLists().size() == 1
+                && arraySequenceMethod.getFirstParameterList().getParameters().isEmpty()
+                && arraySequenceMethod.getType().getSupertype(sequential.declaration()) != null);
+        var nullAssertions = new HashSet<Tree.Assertion>();
+        for (var body : arraySequence.bodies()) body.visit(new org.eclipse.ceylon.compiler.typechecker.tree.Visitor() {
+            @Override public void visit(Tree.Assertion node) { nullAssertions.add(node); }
+        });
+        require(nullAssertions.size() == 3);
+        return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod);
+    }
+    private static Owner owner(List<CheckedUnit> units, org.eclipse.ceylon.model.typechecker.model.Package pkg,
+                               String resource, String name, String... names) {
+        var source = LanguageBootstrap.ROOT + "ceylon/language/" + resource + ".ceylon";
+        var unit = units.stream().filter(u -> source.equals(u.sourceName())).findFirst().orElseThrow();
+        var declaration = pkg.getDirectMember(name, null, false);
+        var syntax = unit.compilationUnit().getDeclarations().stream().filter(d -> d.getDeclarationModel() == declaration)
+                .findFirst().orElseThrow();
+        ClassOrInterface model;
+        List<Tree.Statement> body;
+        switch (syntax) {
+            case Tree.ClassDefinition klass -> { model = klass.getDeclarationModel(); body = klass.getClassBody().getStatements(); }
+            case Tree.InterfaceDefinition iface -> { model = iface.getDeclarationModel(); body = iface.getInterfaceBody().getStatements(); }
+            case Tree.ObjectDefinition object -> { model = object.getAnonymousClass(); body = object.getClassBody().getStatements(); }
+            default -> throw new IllegalStateException("Unexpected pinned sequence owner");
+        }
+        var selected = new ArrayList<Tree.Statement>();
+        for (var member : names) {
+            var target = model.getDirectMember(member, null, false);
+            require(target != null && target.getContainer() == model);
+            selected.add(body.stream().filter(statement -> declaration(statement) == target).findFirst().orElseThrow());
+        }
+        return new Owner(unit, syntax, model, selected);
+    }
+    public static Declaration declaration(Node node) {
+        return node instanceof Tree.Declaration d ? d.getDeclarationModel()
+                : node instanceof Tree.SpecifierStatement spec ? spec.getDeclaration() : null;
+    }
+    private static void require(boolean condition) {
+        if (!condition) throw new IllegalStateException("Pinned sequence declaration mismatch");
+    }
+}

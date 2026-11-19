@@ -810,6 +810,33 @@ Finished singleton if a language-runtime JAR was supplied and the
 application's singleton otherwise.
 [Approved materialization scope](../../specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream)
 
+### Immutable sequences
+
+~~~ceylon
+shared void run() {
+    {Integer*} source = {3, 4};
+    Integer[] values = Array(source).sequence();
+    for (item in values) { print(item); }
+    for (item in values) { print(item); }
+    if (nonempty values) { print(values.first); }
+}
+~~~
+
+`Array<E>.sequence()` returns the canonical `empty` when the Array is
+empty. For a nonempty Array it makes a shallow copy of the backing
+storage. The resulting sequence holds the same element references.
+`[]` and `empty` denote the same object. The existing Finished singleton
+terminates its iterator, including when the sequence was compiled against
+an explicit language-runtime JAR.
+
+An `E[]` result can be narrowed to `[E+]` with a `nonempty` guard. Both
+sequence shapes pass to exact same-element `{E*}` consumers by reference.
+The supported Iterable slots dispatch to the original sequence or empty
+refinement on the actual receiver. Other existing producers keep their
+own implementations at the same call sites. The reachable operations
+and their owners are listed in the approved scope.
+[Sequence refinement scope](../../specs/jvm-sequence-next-batch.md#m48-refinement-closure-approved-after-the-dispatch-probe)
+
 ### Null replacement
 
 ~~~ceylon

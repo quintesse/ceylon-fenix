@@ -22,7 +22,7 @@ final class ExpressionRegions {
                 app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.enumerated(), o.superclass(), o.interfaces(), o.superArgument(),
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(),
-                        o.streamAbsence(), o.location())).toList(),
+                        o.streamAbsence(), o.location(), o.singleton())).toList(),
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
                         function(c.body()), c.ownerCapture(), c.location())).toList(),
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
@@ -89,6 +89,7 @@ final class ExpressionRegions {
             case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));
+            case SuperCall x -> sequence(x.arguments(), v -> new SuperCall(type, x.owner(), x.binding(), v, location));
             case IndirectCall x -> sequence(prepend(x.callable(), x.arguments()),
                     v -> new IndirectCall(type, v.getFirst(), v.subList(1, v.size()), location));
             case ExternalStaticCall x -> sequence(x.arguments(), v -> new ExternalStaticCall(type, x.target(), v, location));

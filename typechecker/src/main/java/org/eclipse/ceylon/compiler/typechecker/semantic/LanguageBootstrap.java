@@ -19,7 +19,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, Function classNameHeader) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, Function classNameHeader) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -65,10 +65,11 @@ final class LanguageBootstrap {
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
             var functions = VerifiedLanguageFunction.DESCRIPTORS.stream()
                     .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
+            var array = VerifiedArray.verified(units, module);
             return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
                     VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module), VerifiedComparableUnit.verified(units, module),
                     VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), VerifiedNativeNumbers.verified(units,module), VerifiedStreamUnit.RESOURCES.stream().limit(2).map(r->VerifiedStreamUnit.verified(r,units,module)).toList(),
-                    VerifiedArray.verified(units, module), VerifiedLanguageSlice.verifyClassNameHeader(units));
+                    array, VerifiedSequences.verified(units, module, array), VerifiedLanguageSlice.verifyClassNameHeader(units));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -93,6 +94,8 @@ final class LanguageBootstrap {
                 verifyBytes(source,bytes,resource.bytes(),resource.sha256());
             if (source.equals(VerifiedArray.SOURCE))
                 verifyBytes(source, bytes, VerifiedArray.BYTES, VerifiedArray.SHA256);
+            for (var pin : VerifiedSequences.PINS) if (source.equals(pin.source()))
+                verifyBytes(source, bytes, pin.bytes(), pin.sha256());
             for(var pin:VerifiedNativeNumbers.PINS) if(source.equals(pin.source()))
                 verifyBytes(source,bytes,pin.bytes(),pin.sha256());
             if (source.equals(VerifiedComparableUnit.SOURCE))

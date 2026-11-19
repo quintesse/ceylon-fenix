@@ -433,6 +433,8 @@ class CompileCommandTest {
         assertFalse(Files.exists(linked.resolve("language-runtime.jar")));
         assertFalse(Files.exists(linked.resolve("classes/ceylon/language/Array.class")));
         assertTrue(Files.isRegularFile(linked.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$array.class")));
+        assertTrue(Files.isRegularFile(linked.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$arraySequence.class")));
+        assertTrue(Files.isRegularFile(linked.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$emptySequence.class")));
         assertEquals("""
                 ceylon.language.Float	language/runtime/ceylon/language/Float.java
                 ceylon.language.Byte	language/runtime/ceylon/language/Byte.java
@@ -470,6 +472,8 @@ class CompileCommandTest {
                     true
                     ceylon.language.finished_
                     ceylon.language.null_
+                    2
+                    true
                     2
                     true
                     """, run.out, application);
@@ -672,7 +676,7 @@ class CompileCommandTest {
         assertTrue(arrayRefinement.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Array supports empty, size and iterator.*"),arrayRefinement.err);
         assertFalse(Files.exists(dir.resolve("arrayRefinement")));
         Path inputJar=lib.resolve("typechecker-0.1.0.jar");byte[] intact=Files.readAllBytes(inputJar);
-        for(var pin:List.of("Iterator","Iterable","Array")) {
+        for(var pin:List.of("Iterator","Iterable","Array","ArraySequence")) {
             Files.write(inputJar,intact);Path changed=lib.resolve("changed.tmp");
             try(var input=new JarFile(inputJar.toFile());var output=new JarOutputStream(Files.newOutputStream(changed))) {
                 for(var entry:Collections.list(input.entries())) {

@@ -27,6 +27,43 @@ path, reified storage specialization and remaining native Array surface
 are outside this extraction. No original Ceylon body gets new execution
 credit in M47.
 
+## M48 sequence owners and Array delegates
+
+The whole bundled `ArraySequence.ceylon`, `Sequence.ceylon`,
+`Sequential.ceylon`, `Empty.ceylon` and `List.ceylon` are byte-identical
+to `language/src/ceylon/language/` at the pinned revision. The compiler
+now verifies each resource's size and SHA-256.
+
+| File | Bytes | Upstream Git blob |
+| --- | ---: | --- |
+| ArraySequence.ceylon | 4337 | `18ea38cc3f6a033f1386a101d73c01330804d4d1` |
+| Sequence.ceylon | 15465 | `c27800e28dc85aa48ddaf9f21565d1646067fe37` |
+| Sequential.ceylon | 8147 | `a0fbb3117fa054a4e622144beb8a4d16525a6240` |
+| Empty.ceylon | 7676 | `98cfe862ecc3d7dd084c5abc61e033c28dd821e0` |
+| List.ceylon | 29399 | `4aca2da73ac902f20afcd843cdde9e33f9686015` |
+
+Execution selects 38 unchanged member bodies and the ArraySequence
+initializer. This covers twelve ArraySequence refinements, four Sequence
+refinements, eighteen Empty refinements, the three List fallbacks, and
+`emptyIterator.next()`. The sealed checker shape and virtual sequence slot
+use Sequential declarations. ArraySequence retains its backing field and
+nonempty and nullable assertion nodes. The five inherited Iterable bodies
+on ArraySequence were already counted as reused. These owners retain their
+original headers. Only the selected closure is executable.
+
+The native `Array.java` revision and blob are the ones recorded above.
+The adapted emitter retains empty-singleton selection and the shallow
+backing copy from lines 1629–1670 and 2000–2008. It keeps the long index
+bounds before conversion at 1228–1236, first and last checks at
+1910–1924, and callback order, null skipping and short-circuit behavior
+from 1744–1817, 1892–1904 and 2118–2126. Reference arrays replace the
+upstream storage branches. The generated private callback interfaces
+replace the legacy Callable ABI. One element-nullability bit travels
+with the backing Array and one result-nullability bit through the reduce
+slot when sequence owners are emitted. They support the original
+ArraySequence membership assertions and leave the existing producer
+absence operation intact. There is no new external runtime input.
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:
