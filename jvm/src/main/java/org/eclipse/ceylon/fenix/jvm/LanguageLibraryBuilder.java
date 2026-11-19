@@ -7,8 +7,6 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.function.Function;
 import java.util.jar.*;
@@ -22,6 +20,8 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.An
 public final class LanguageLibraryBuilder {
     private static final String REVISION = "060c4faecbcf0f334565832354683b4bb1d31e2c";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
+    private static final String NUMERIC = "numeric/";
+    private static final String RESOURCE_ROOT = "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/";
     private static final String LICENSE_HASH = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
@@ -38,12 +38,14 @@ public final class LanguageLibraryBuilder {
     private LanguageLibraryBuilder() {}
 
     public static void main(String[] args) {
-        if (args.length != 1) {
-            System.err.println("Usage: LanguageLibraryBuilder <new-output.jar>");
+        var boxedInteger = args.length > 0 && args[0].equals("--boxed-integer");
+        if (args.length != (boxedInteger ? 2 : 1)) {
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer] <new-output.jar>");
             System.exit(2);
         }
         try {
-            build(Path.of(args[0]));
+            if (boxedInteger) buildWithBoxedInteger(Path.of(args[1]));
+            else build(Path.of(args[0]));
         } catch (IOException | IllegalArgumentException | IllegalStateException failure) {
             System.err.println(failure.getMessage());
             System.exit(1);
@@ -54,17 +56,33 @@ public final class LanguageLibraryBuilder {
         build(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Builds the slice with the additional primitive helpers and boxed Integer binding. */
+    public static void buildWithBoxedInteger(Path outputJar) throws IOException {
+        buildWithBoxedInteger(outputJar, LanguageLibraryBuilder::resource);
+    }
+
     static InputStream resource(String name) {
-        return LanguageLibraryBuilder.class.getResourceAsStream("library/" + name);
+        return LanguageLibraryBuilder.class.getResourceAsStream(name.startsWith(NUMERIC) ? name : "library/" + name);
     }
 
     static void build(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, false);
+    }
+
+    static void buildWithBoxedInteger(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, true);
+    }
+
+    private static void build(Path outputJar, Function<String, InputStream> resources, boolean boxedInteger)
+            throws IOException {
         var output = outputJar.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
 
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
+        var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name))
+                : Map.<String, byte[]>of();
         var checked = VerifiedLanguageSlice.check();
         var diagnostics = new ArrayList<Diagnostic>();
         var getter = new ScalarLowering(diagnostics).lowerFinishedGetter(checked.finished());
@@ -87,11 +105,16 @@ public final class LanguageLibraryBuilder {
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), entry.getValue()));
                 else write(classes.resolve(pin.resource()), entry.getValue());
             }
+            if (boxedInteger) {
+                javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
+                numericInputs.forEach((name, bytes) ->
+                        provenance.put(RESOURCE_ROOT + NUMERIC + name, NativeNumbers.digest(bytes)));
+            }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
-            verifyNativeBinding(classes, checked.nativeName());
+            verifyNativeBindings(classes, checked.nativeName(), boxedInteger);
             var record = new StringBuilder("upstream-revision\t").append(REVISION).append('\n');
             provenance.forEach((path, digest) -> record.append(digest).append('\t').append(path).append('\n'));
             write(classes.resolve("META-INF/ceylon-fenix/library-sources.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
@@ -114,11 +137,9 @@ public final class LanguageLibraryBuilder {
         try (var input = resources.apply(pin.resource())) {
             if (input == null) throw new IOException("Missing pinned library input: " + pin.upstream());
             var bytes = input.readAllBytes();
-            if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(pin.digest()))
+            if (!NativeNumbers.digest(bytes).equals(pin.digest()))
                 throw new IOException("Pinned library input mismatch: " + pin.upstream());
             return bytes;
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
         }
     }
 
@@ -143,13 +164,19 @@ public final class LanguageLibraryBuilder {
         return Files.write(file, content);
     }
 
-    private static void verifyNativeBinding(Path classes, String name) throws IOException {
+    private static void verifyNativeBindings(Path classes, String name, boolean boxedInteger) throws IOException {
         var urls = new URL[] {classes.toUri().toURL()};
         try (var loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            var lookup = MethodHandles.publicLookup();
             var owner = Class.forName("ceylon.language." + name + "_", false, loader);
-            MethodHandles.publicLookup().findStatic(owner, name, MethodType.methodType(String.class, Object.class));
+            lookup.findStatic(owner, name, MethodType.methodType(String.class, Object.class));
+            if (boxedInteger) {
+                var integer = Class.forName("ceylon.language.Integer", false, loader);
+                lookup.findStatic(integer, "instance", MethodType.methodType(integer, long.class));
+                lookup.findVirtual(integer, "longValue", MethodType.methodType(long.class));
+            }
         } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Native language binding mismatch: " + name, failure);
+            throw new IllegalStateException("Native language binding mismatch: " + failure, failure);
         }
     }
 

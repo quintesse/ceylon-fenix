@@ -49,6 +49,31 @@ java --limit-modules java.base -cp 'build/library-consumer;build/ceylon-language
 The three lines are `finished`, `ceylon.language.finished_`, and
 `ceylon.language.null_`. The Java process needs only `java.base`.
 
+## Build the boxed Integer slice for Java
+
+The expanded slice adds `ceylon.language.Integer.instance(long)` and
+`longValue()` to the owner of the selected static Integer operations. Pass
+`--boxed-integer` to the staged builder or call
+`LanguageLibraryBuilder.buildWithBoxedInteger(Path)` from Java.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-integer build/ceylon-language-boxed.jar
+~~~
+
+With `build/ceylon-language-boxed.jar` as your Java dependency, the following
+call returns `ceylon.language.Integer` through the upstream native method.
+
+~~~java
+var boxed = ceylon.language.Integer.instance(java.lang.Long.MIN_VALUE);
+System.out.println(boxed.longValue());
+System.out.println(ceylon.language.className_.className(boxed));
+~~~
+
+The slice also carries the three throwable classes and the compiler-owned
+`NumericValue` interface used by the static Integer methods. Its source
+record lists the pinned Fenix numeric resources by project-relative path.
+Use the original slice in the Ceylon linkage commands below.
+
 ## Link the slice to a Ceylon application
 
 Build the slice as above and pass its local path to `compile.java` once

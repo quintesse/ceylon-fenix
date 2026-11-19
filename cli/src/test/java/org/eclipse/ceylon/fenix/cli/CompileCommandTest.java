@@ -146,6 +146,92 @@ class CompileCommandTest {
         assertEquals("finished\nceylon.language.finished_\nceylon.language.null_\n", run.out);
     }
 
+    @Test void buildsBoxedIntegerSliceAndRunsSeparateJavaConsumer() throws Exception {
+        var output = dir.resolve("ceylon-language-boxed.jar");
+        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-integer", output.toString()));
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.err);
+        assertEquals("", built.out);
+
+        try (var jar = new JarFile(output.toFile())) {
+            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
+            var record = "META-INF/ceylon-fenix/library-sources.tsv";
+            assertEquals(Set.of("ceylon/language/Finished.class", "ceylon/language/finished_.class",
+                    "ceylon/language/className_.class", "ceylon/language/NativeAnnotation$annotation$.class",
+                    "ceylon/language/SharedAnnotation$annotation$.class", metadata + "Ceylon.class",
+                    metadata + "Method.class", metadata + "Name.class", metadata + "TypeInfo.class",
+                    metadata + "Ignore.class", "META-INF/licenses/language-LICENSE", "META-INF/licenses/model-LICENSE",
+                    record, "ceylon/language/Integer.class", "ceylon/language/Exception.class",
+                    "ceylon/language/AssertionError.class", "ceylon/language/OverflowException.class",
+                    "org/eclipse/ceylon/fenix/runtime/NumericValue.class"),
+                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
+            try (var input = jar.getInputStream(jar.getJarEntry(record))) {
+                var provenance = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                assertEquals(18, provenance.lines().count());
+                assertTrue(provenance.contains("01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"
+                        + "\tlanguage/runtime/ceylon/language/className_.java\n"));
+                for (var name : List.of("Integer.java", "Integer.box", "NumericValue.java", "AssertionError.java",
+                        "OverflowException.java", "Exception.java"))
+                    assertTrue(provenance.contains("/numeric/" + name + "\n"), provenance);
+            }
+        }
+
+        Files.writeString(dir.resolve("Consumer.java"), """
+                import ceylon.language.Integer;
+                import ceylon.language.className_;
+                import ceylon.language.finished_;
+                public class Consumer {
+                    public static void main(String[] args) {
+                        for (long value : new long[] {0, -7, Long.MIN_VALUE, Long.MAX_VALUE}) {
+                            var boxed = Integer.instance(value);
+                            if (boxed.longValue() != value)
+                                throw new AssertionError("lost Integer payload: " + value);
+                            System.out.println(className_.className(boxed));
+                        }
+                        if (Integer.plus(-7L, 10L) != 3 || Integer.power(2, 10) != 1024)
+                            throw new AssertionError("primitive Integer operation");
+                        try {
+                            Integer.getFloat(Long.MAX_VALUE);
+                            throw new AssertionError("expected overflow");
+                        } catch (ceylon.language.OverflowException expected) {
+                            if (!(expected instanceof ceylon.language.Exception)) throw new AssertionError(expected);
+                        }
+                        try {
+                            Integer.power(2, -1);
+                            throw new AssertionError("expected negative power failure");
+                        } catch (ceylon.language.AssertionError expected) {
+                            if (!expected.getMessage().equals("2^-1 cannot be represented as an Integer"))
+                                throw new AssertionError(expected);
+                        }
+                        var end = finished_.get_();
+                        if (end != finished_.get_()) throw new AssertionError("sentinel identity");
+                        System.out.println(end.getString());
+                        System.out.println(className_.className(end));
+                        System.out.println(className_.className(null));
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
+                output.toString(), "--source-path", "empty", "--module-path", "empty",
+                "-d", "consumer", "Consumer.java"));
+        assertEquals(0, compiled.exit, compiled.err);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "consumer" + File.pathSeparator + output, "Consumer"));
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals("""
+                ceylon.language.Integer
+                ceylon.language.Integer
+                ceylon.language.Integer
+                ceylon.language.Integer
+                finished
+                ceylon.language.finished_
+                ceylon.language.null_
+                """, run.out);
+    }
+
     @Test void linksStandaloneLanguageSliceAcrossProcessesAndApplicationLoaders() throws Exception {
         var runtime = dir.resolve("language.jar");
         var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",

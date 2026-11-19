@@ -659,3 +659,27 @@ The separate artifact runs one additional complete original native body,
 `className`. The application compiler's existing 115 native descriptors
 remain the prior inventory. The new Java sources have zero adaptations.
 [M40 build and execution evidence](docs/history/milestone-40-mixed-language-library.md)
+
+## M42 standalone boxed Integer
+
+The same upstream revision supplies four members from
+`language/runtime/ceylon/language/Integer.java`: the `long value` field,
+`Integer(long)`, `instance(long)` and `longValue()`. The upstream file has
+SHA-256 `b18ddd9b572b01753899fd9d2728f787424302e1f3af54461592b8fd72b1d796`.
+The checked-in `numeric/Integer.box` excerpt keeps the copyright and license
+header and all four member implementations. It qualifies the `Ignore` and
+`Name` metadata annotations for insertion into the previously adapted
+Integer helper. The expanded build combines both verified inputs before
+javac, keeping one `ceylon.language.Integer` owner for the static primitive
+operations and the instance payload. Embedded applications still use the
+existing static helper and their existing compiler-generated private boxes.
+
+The expanded artifact also compiles the existing adapted `AssertionError`,
+`OverflowException` and `Exception` classes and the project-owned
+`NumericValue` seam. The field and three executable members add three
+unchanged bodies to the standalone native slice. Full Integer protocols and
+mixins, reification, reducers, parsing and formatting, additional boxed
+owners and broader metadata are outside this slice. No original Ceylon
+inputs or application native sources changed. The original `className_.java`
+and M40 metadata sources and licenses remain byte-identical.
+[M42 evidence](docs/history/milestone-42-boxed-integer.md)

@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M42: standalone boxed Integer](milestone-42-boxed-integer.md)
+is closed 2026-11-19 after independent round-1 approval. It records the
+expanded library slice, isolated Java consumer and 501.6692615-second suite.
+[Closure](milestone-42-boxed-integer.md#2026-11-19-milestone-closure)
+
 [M41: explicit consumption of the JVM language slice](milestone-41-linked-language-library.md)
 is closed 2026-11-19 after independent round-1 approval. It records runtime
 validation, the Ceylon consumer's linked execution and the 496.6562928-second

@@ -3411,3 +3411,27 @@ SHA-256 `f129f3bd5438f054f2738ad6323a87ca8d7b2d78030c0cc4ba79578057f35597`.
 The wrapper log, timing, test XML, test identifiers, before/after manifests
 and relocated replay are under `build/m41/`.
 [M41 candidate](milestone-41-linked-language-library.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M42 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this command
+through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **501.6692615 seconds**, 98.3307385 seconds below
+the limit. All three test tasks executed freshly with 43 CLI, 235 JVM and
+112 checker passes, for **390 tests** with zero failures, errors or skips.
+The 3.723-second CLI test adds coverage for expanded slice construction and
+isolated Java execution. The 0.018-second JVM test adds rejection of missing
+or changed boxed-owner sources and verifies that the builder preserves an
+existing destination. No M41 test IDs were removed.
+
+All 497 build, code and fixture inputs matched before and after, manifest
+SHA-256 `421e29da0d273452eddc3abcce7ad31f121ff486882ea9c86cc3aa994dc83512`.
+The wrapper log, timing, before and after manifests, copied XML, test IDs and
+relocated build and execution are under `build/m42/`.
+[M42 candidate](milestone-42-boxed-integer.md#2026-11-19-frozen-candidate-and-completion)

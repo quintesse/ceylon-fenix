@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M41 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M42 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -74,6 +74,8 @@ evidence are preserved. Historical pending statements do not override this table
 | M39: listed stream literals and original null replacement | Closed after independent round 4 — 384 fresh tests in 520.8596117 s — [039](specs/039-listed-stream-defaults.md) | [Approval](docs/history/milestone-39-listed-stream-defaults.md#2026-11-19-independent-review-round-4) · [Closure](docs/history/milestone-39-listed-stream-defaults.md#2026-11-19-milestone-closure) |
 | M40: standalone mixed-source language-library slice | Closed after independent round 1. Clean offline check passed 387 fresh tests in 599.411425 s | [Approved batch](specs/jvm-language-library-first-batch.md#m40--build-and-run-the-mixed-source-library-slice) · [Review and closure](docs/history/milestone-40-mixed-language-library.md#2026-11-19-independent-review-round-1) |
 | M41: explicit application consumption of the slice | Closed after independent round 1. Offline suite passed 388 fresh tests in 496.6562928 s | [Approved batch](specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler) · [Review and closure](docs/history/milestone-41-linked-language-library.md#2026-11-19-independent-review-round-1) |
+| M42: boxed Integer in the standalone slice | Closed after independent round 1. Offline suite passed 390 fresh tests in 501.6692615 s | [Approved batch](specs/jvm-language-library-next-batch.md#m42--build-the-boxed-integer-owner) · [Review and closure](docs/history/milestone-42-boxed-integer.md#2026-11-19-independent-review-round-1) |
+| M43: link boxed Integer from Ceylon | Approved, ready for implementation | [Approved batch](specs/jvm-language-library-next-batch.md#m43--link-and-use-the-boxed-owner-from-ceylon) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -81,13 +83,22 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-Choose the next bounded scope at the completed batch checkpoint. The proposed
-investigation starts with the dependency and carrier costs of passing an actual
-Ceylon Integer to original `className`. Compare that closure with nonempty
-stream and sequence prerequisites before approving a new milestone.
-[Batch checkpoint](specs/jvm-language-library-first-batch.md#closure-and-reflection-checkpoint)
+Implement M43 against the reviewed M42 artifact. The user approved both
+milestones and their individual local commits on 2026-11-19. Nonempty streams
+are the next candidate for expanding the collection prerequisites.
+[Approved M42–M43 batch](specs/jvm-language-library-next-batch.md)
 
-## Latest completed milestone: M41
+## Latest completed milestone: M42
+
+The standalone builder's `--boxed-integer` option combines the existing
+primitive Integer methods with the pinned boxed constructor, factory and
+accessor under one JVM owner. A separately compiled Java consumer verified
+signed 64-bit payloads and the unchanged native `className` implementation.
+The one-argument builder still produces the original runtime slice. The
+offline suite passed 390 fresh tests in 501.6692615 seconds.
+[M42 closure](docs/history/milestone-42-boxed-integer.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M41
 
 Separately compiled Ceylon applications link the authorized library slice via
 `--language-runtime`. Class-directory and packaged execution use the same

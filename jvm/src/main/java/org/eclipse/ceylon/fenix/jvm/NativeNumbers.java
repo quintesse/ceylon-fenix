@@ -1,9 +1,11 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.security.*;
+import java.util.function.Function;
 
 /** Pinned, packaged JDK-only native excerpts, staged in the same output transaction. */
 final class NativeNumbers {
@@ -17,30 +19,73 @@ final class NativeNumbers {
         Map.entry("Integer.java","e843c3c4b10254d7b110b591d33f1ff69ac6624869465b1aab4f0607aaf5d567"),
         Map.entry("NumericValue.java","ec274e981b41a7208c5d495d1764e22fcb1e60f96c48b159b7d03f6e4cfe26b7"),
         Map.entry("OverflowException.java","19df244c9f9456eb1fe3f4515367203a152e3bd98f76ed3c26bdd3746c2b8b0e"));
+    private static final String BOX = "Integer.box";
+    private static final String BOX_PIN = "9f89ff72c122aa515907e10f9f4a575f91de0a2348372d0494946497640ea334";
+    private static final List<String> INTEGER_SOURCES =
+            List.of("Integer.java", "NumericValue.java", "AssertionError.java", "Exception.java", "OverflowException.java");
+
     static Set<String> inputs() { return PINS.keySet(); }
     static List<Path> stage(Path directory) throws IOException {
         return stage(directory,name->NativeNumbers.class.getResourceAsStream("numeric/"+name));
     }
-    static List<Path> stage(Path directory, java.util.function.Function<String,InputStream> resources) throws IOException {
+    static List<Path> stage(Path directory, Function<String, InputStream> resources) throws IOException {
         var files=new ArrayList<Path>();
         for(var pin:PINS.entrySet()) {
-            byte[] bytes;
-            try(var input=resources.apply(pin.getKey())) {
-                if(input==null) throw new IllegalStateException("Missing pinned native input: "+pin.getKey());
-                bytes=input.readAllBytes();
-            } catch(IOException e) { throw new IllegalStateException("Cannot read pinned native input: "+pin.getKey(),e); }
-            try {
-                if(!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(pin.getValue()))
-                    throw new IllegalStateException("Pinned native input mismatch: "+pin.getKey());
-            } catch(NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+            var bytes = readPinned(pin.getKey(), pin.getValue(), resources);
             if(pin.getKey().equals("LICENSE")) {
                 var notices=Files.createDirectories(directory.getParent().resolve("classes/META-INF"));
                 Files.write(notices.resolve("ceylon-language-LICENSE"),bytes);
             } else {
-                var file=directory.resolve((Set.of("NumericValue.java","ByteValue.java").contains(pin.getKey())?"org/eclipse/ceylon/fenix/runtime/":"ceylon/language/")+pin.getKey());
-                Files.createDirectories(file.getParent()); Files.write(file,bytes); files.add(file);
+                files.add(writeSource(directory, pin.getKey(), bytes));
             }
         }
         return files;
+    }
+
+    static Map<String, byte[]> readBoxedIntegerInputs(Function<String, InputStream> resources) {
+        var inputs = new LinkedHashMap<String, byte[]>();
+        for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
+        inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
+        return inputs;
+    }
+
+    static List<Path> stageBoxedInteger(Path directory, Map<String, byte[]> inputs) throws IOException {
+        var sources = new ArrayList<Path>();
+        var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
+        var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
+        // The verified static helper ends with the class closing brace.
+        var combined = integer.substring(0, integer.lastIndexOf('}')) + "\n" + box + "}\n";
+        for (var name : INTEGER_SOURCES) {
+            var bytes = name.equals("Integer.java") ? combined.getBytes(StandardCharsets.UTF_8) : inputs.get(name);
+            sources.add(writeSource(directory, name, bytes));
+        }
+        return sources;
+    }
+
+    private static Path writeSource(Path directory, String name, byte[] bytes) throws IOException {
+        var prefix = Set.of("NumericValue.java", "ByteValue.java").contains(name)
+                ? "org/eclipse/ceylon/fenix/runtime/" : "ceylon/language/";
+        var file = directory.resolve(prefix + name);
+        Files.createDirectories(file.getParent());
+        return Files.write(file, bytes);
+    }
+
+    private static byte[] readPinned(String name, String expected, Function<String, InputStream> resources) {
+        try (var input = resources.apply(name)) {
+            if (input == null) throw new IllegalStateException("Missing pinned native input: " + name);
+            var bytes = input.readAllBytes();
+            if (!digest(bytes).equals(expected)) throw new IllegalStateException("Pinned native input mismatch: " + name);
+            return bytes;
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read pinned native input: " + name, e);
+        }
+    }
+
+    static String digest(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
