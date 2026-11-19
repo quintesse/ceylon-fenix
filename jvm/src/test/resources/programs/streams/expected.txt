@@ -1122,3 +1122,67 @@ sequence null
 2
 -1
 0
+measured slices
+2
+4
+sequence null
+2
+sequence null
+9
+2
+4
+sequence null
+3
+4
+sequence null
+9
+true
+true
+true
+true
+true
+true
+true
+1
+9
+true
+span receiver
+bracket start
+bracket length
+1
+4
+span receiver
+direct start
+direct length
+1
+9
+span receiver
+bound measure
+retained start
+retained length
+1
+sequence null
+second start
+second length
+2
+sequence null
+9
+empty index receiver
+bound empty measure
+empty start
+empty length
+true
+2
+4
+sequence null
+sequence null
+9
+sequence null
+9
+9
+1
+9
+0
+-1
+0
+-1

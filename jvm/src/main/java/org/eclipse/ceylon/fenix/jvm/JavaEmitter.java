@@ -220,6 +220,15 @@ final class JavaEmitter {
                 line("return new " + owner + "(copy, admitsNull);", at);
                 line("}", null);
             }
+            case MEASURE -> {
+                // The original ArraySequence.measure guard establishes positive overlap.
+                line("private " + owner + " " + binding + "(long from, long length) {", at);
+                line("long end = from + length;", at);
+                line("int startOffset = (int) java.lang.Math.max(from, 0L);", at);
+                line("int endOffset = (int) java.lang.Math.min(end, elements.length);", at);
+                line("return new " + owner + "(java.util.Arrays.copyOfRange(elements, startOffset, endOffset), admitsNull);", at);
+                line("}", null);
+            }
             case EACH -> {
                 line("public void " + binding + "(" + callback + ") {", at);
                 line("for (java.lang.Object elem : elements) callback.$invoke(elem);", at);

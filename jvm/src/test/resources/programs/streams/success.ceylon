@@ -103,6 +103,7 @@ shared void run() {
     oneEndedSlices52();
     unionSliceMethods52();
     inclusiveSpans53();
+    measuredSlices54();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1526,4 +1527,54 @@ void inclusiveSpans53() {
     print(emptySpan(markedEndpoint53("empty from",514), markedEndpoint53("empty to",-514)).empty);
     unionSpans53(saved);
     unionSpans53([]);
+}
+
+Item?[] measureItems54([Item?+] items, Integer from, Integer length) => items[from:length];
+[] measureEmpty54([] xs, Integer from, Integer length) => xs.measure(from, length);
+
+void unionMeasures54([Integer?+]|[] xs) {
+    showSpan53(xs[-1:3]);
+    value direct = xs.measure(1,2);
+    for (n in direct) { showSequenceItem(n); }
+    value retained = xs.measure;
+    value window = retained(1,2);
+    for (n in window) { showSequenceItem(n); }
+    print(window.measure(1,1)[0] else -1);
+    value takeAgain = window.measure;
+    print(takeAgain(0,1).size);
+    value replay = () => window[1:1][0] else -1;
+    print(replay());
+}
+
+void measuredSlices54() {
+    print("measured slices");
+    [Integer?+] saved = {4, null, 9}.sequence();
+    Integer?[] wide = saved;
+    showSpan53(wide[-1:3]);
+    showSpan53(wide.measure(1,8));
+    showSpan53(wide[-4294967296:4294967298]);
+    showSpan53(wide.measure(0,9223372036854775807));
+    print(wide.measure(1,9223372036854775807).empty);
+    print(wide[-9223372036854775808:9223372036854775807].empty);
+    print(wide[4294967296:1].empty);
+    print(wide[-3:3].empty);
+    print(wide[3:1].empty);
+    print(wide.measure(1,0).empty);
+    print(wide.measure(0,-9223372036854775808).empty);
+    value singleton = {9}.sequence().measure(-1,2);
+    print(singleton.size);
+    print(singleton[0] else -1);
+    print({9}.sequence()[0:0].empty);
+
+    showSpan53(markedSpan53(saved)[markedEndpoint53("bracket start",-1):markedEndpoint53("bracket length",2)]);
+    showSpan53(markedSpan53(saved).measure(markedEndpoint53("direct start",2), markedEndpoint53("direct length",2)));
+    value retained = markedSpan53(saved).measure;
+    print("bound measure");
+    showSpan53(retained(markedEndpoint53("retained start",1), markedEndpoint53("retained length",1)));
+    showSpan53(retained(markedEndpoint53("second start",1), markedEndpoint53("second length",2)));
+    value emptyMeasure = markedEmpty50().measure;
+    print("bound empty measure");
+    print(emptyMeasure(markedEndpoint53("empty start",-1), markedEndpoint53("empty length",3)).empty);
+    unionMeasures54(saved);
+    unionMeasures54([]);
 }

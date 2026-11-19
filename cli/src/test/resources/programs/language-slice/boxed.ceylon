@@ -63,4 +63,7 @@ shared void run() {
     value span = inherited.span;
     value descending = span(9223372036854775807, -9223372036854775808);
     for (n in descending) { print(n else -1); }
+    value measure = inherited.measure;
+    for (n in measure(-1,3)) { print(n else -1); }
+    print(inherited[1:9223372036854775807].size);
 }

@@ -155,6 +155,25 @@ copies the selected references. The descending path reverses the
 copy. Both paths retain the backing Element nullability flag.
 [M53 execution evidence](docs/history/milestone-53-inclusive-spans.md)
 
+## M54 original length-based sequence slices
+
+The byte-pinned sources at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` supply
+`ArraySequence.measure` at lines 108–118, `Empty.measure` at lines
+105–106 and the reused `Sequence.lastIndex` at line 68. The verifier
+binds the checked `Ranged`, `List`, `Sequence`, `ArraySequence`, `Empty`
+and `Array` declarations and identifies the original backing range at
+`ArraySequence.ceylon` line 116 by receiver and parameter identities.
+
+The private native adaptation maps to `Array.ceylon` lines 177–178
+and follows `language/runtime/ceylon/language/Array.java`'s `measure`
+endpoint arithmetic. It computes the signed exclusive end before
+clipping the original start at zero and the end at the backing size.
+The original Ceylon guard establishes positive overlap before the
+adaptation copies the selected references and their Element nullability
+flag. The Ceylon sources remain byte-identical to the pinned sources.
+[M54 execution evidence](docs/history/milestone-54-measured-slices.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

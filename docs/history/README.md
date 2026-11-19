@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M54: length-based immutable sequence slices](milestone-54-measured-slices.md)
+is closed after independent round 1. It records original measure
+dispatch, signed clipping, linked runs and the 471.1292904-second
+completion suite.
+[M54 closure](milestone-54-measured-slices.md#2026-11-19-milestone-closure)
+
 [M53: inclusive two-ended spans](milestone-53-inclusive-spans.md)
 is closed after independent round 1. It records original dispatch,
 full-width clipping, copy identity, linked runs and the

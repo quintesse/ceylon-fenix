@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M53 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M54 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -86,6 +86,8 @@ evidence are preserved. Historical pending statements do not override this table
 | M51: original eager Iterable.select | Closed after independent round 2. Offline suite passed 403 fresh tests in 536.2408126 s | [Scope](specs/jvm-indexed-selection-batch.md#m51--execute-the-original-eager-iterableselect) · [Review and closure](docs/history/milestone-51-eager-selection.md#2026-11-19-independent-review-round-2) |
 | M52: one-ended immutable sequence slices | Closed after independent round 2. Offline suite passed 405 fresh tests in 464.2203472 s | [Scope](specs/jvm-sequence-slicing-batch.md#m52--one-ended-slices) · [Review and closure](docs/history/milestone-52-one-ended-slices.md#2026-11-19-independent-review-round-2) |
 | M53: inclusive two-ended spans | Closed after independent round 1. Offline suite passed 406 fresh tests in 458.4409774 s | [Scope](specs/jvm-sequence-slicing-batch.md#m53--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-53-inclusive-spans.md#2026-11-19-independent-review-round-1) |
+| M54: length-based immutable sequence slices | Closed after independent round 1. Offline suite passed 408 fresh tests in 471.1292904 s | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m54--length-based-sequence-slices) · [Review and closure](docs/history/milestone-54-measured-slices.md#2026-11-19-independent-review-round-1) |
+| M55: immutable sequence position queries | Approved and next | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -93,14 +95,26 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-The M52–M53 batch is closed. Length-based `measure` is a candidate
-pending a probe of overflow in the original guards and native endpoint
-arithmetic. Eager `collect` is a separate candidate pending a trace of
-ArraySequence dispatch, native Array projection, the anonymous List
-owner and applied Result nullability.
-[Batch closure and reassessment](docs/history/milestone-53-inclusive-spans.md#2026-11-19-milestone-and-batch-closure)
+[Approved M55](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences)
+starts from closed M54. It adds `defines` and `getFromLast` so callers can
+inspect positions in a slice and distinguish a stored null from a missing
+index. The original `List.defines` requires chained Integer comparisons.
 
-## Latest completed milestone: M53
+Eager `collect` remains a candidate for a separate batch. Materialized
+ArraySequence dispatch reaches the original List projection through native
+Array, with a capturing anonymous owner and applied Result nullability.
+
+## Latest completed milestone: M54
+
+Length-based brackets, direct and retained `measure` execute the original
+ArraySequence and Empty refinements. The original signed Integer guard
+preserves overflow behavior, and each overlapping measure copies the
+selected references with the backing nullability flag. Independent review
+verified the frozen inputs, original source locations, effect order,
+linked launches and the 408-test suite.
+[M54 closure](docs/history/milestone-54-measured-slices.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M53
 
 Two-ended brackets, direct `span` and retained `span` execute the
 original ArraySequence and Empty refinements. Both endpoint orders

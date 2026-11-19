@@ -10,7 +10,7 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
-        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span,
+        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         Tree.AttributeDeclaration sequenceLastIndex) {
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
@@ -18,7 +18,11 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         public Slice { copies = List.copyOf(copies); }
     }
 
-    public List<Slice> slices() { return List.of(spanFrom, spanTo, span); }
+    public List<Slice> slices() { return List.of(spanFrom, spanTo, span, measure); }
+
+    private enum SliceShape {
+        SUFFIX, PREFIX, SPAN, MEASURE
+    }
 
     public record Pin(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
@@ -39,12 +43,12 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var pkg = module.getPackage("ceylon.language");
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
-                "spanFrom","spanTo","span");
+                "spanFrom","spanTo","span","measure");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
-                "spanFrom","spanTo","span","select");
+                "spanFrom","spanTo","span","measure","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -94,13 +98,14 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var lastIndexModel = lastIndex.getDeclarationModel();
         require(lastIndexModel.getRefinedDeclaration() == list.declaration().getDirectMember("lastIndex", null, false)
                 && lastIndexModel.getType().isExactly(unit.getIntegerType()));
-        var spanFrom = slice("spanFrom", true, false, list, arraySequence, sequence, empty, array, backing);
-        var spanTo = slice("spanTo", false, true, list, arraySequence, sequence, empty, array, backing);
-        var span = slice("span", true, true, list, arraySequence, sequence, empty, array, backing);
+        var spanFrom = slice("spanFrom", SliceShape.SUFFIX, list, arraySequence, sequence, empty, array, backing);
+        var spanTo = slice("spanTo", SliceShape.PREFIX, list, arraySequence, sequence, empty, array, backing);
+        var span = slice("span", SliceShape.SPAN, list, arraySequence, sequence, empty, array, backing);
+        var measure = slice("measure", SliceShape.MEASURE, list, arraySequence, sequence, empty, array, backing);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, lastIndex);
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure, lastIndex);
     }
-    private static Slice slice(String name, boolean hasFrom, boolean hasTo, Owner list, Owner arraySequence, Owner sequence, Owner empty,
+    private static Slice slice(String name, SliceShape shape, Owner list, Owner arraySequence, Owner sequence, Owner empty,
                                VerifiedArray array, Tree.AttributeDeclaration backing) {
         var unit = arraySequence.declaration().getUnit();
         var root = (Function) unit.getRangedDeclaration().getDirectMember(name, null, false);
@@ -109,7 +114,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var onArraySequence = (Function) arraySequence.declaration().getDirectMember(name, null, false);
         var onEmpty = (Function) empty.declaration().getDirectMember(name, null, false);
         var onArray = (Function) array.declaration().getDirectMember(name, null, false);
-        int arity = hasFrom && hasTo ? 2 : 1;
+        int arity = shape == SliceShape.SPAN || shape == SliceShape.MEASURE ? 2 : 1;
         require(root.isFormal() && root.isShared() && onArray.isNative() && onArray.isShared());
         for (var member : List.of(onList, onSequence, onArraySequence, onEmpty, onArray))
             require(member.isActual() && member.getRefinedDeclaration() == root && member.getTypeParameters().isEmpty()
@@ -125,18 +130,22 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                         super.visit(node);
                     }
                 });
-        require(uses.size() == arity);
+        require(uses.size() == (shape == SliceShape.SPAN ? 2 : 1));
         var parameters = onArraySequence.getFirstParameterList().getParameters();
+        var lower = shape == SliceShape.PREFIX ? null : parameters.getFirst().getModel();
+        var upper = shape == SliceShape.PREFIX || shape == SliceShape.SPAN ? parameters.getLast().getModel() : null;
+        var length = shape == SliceShape.MEASURE ? parameters.getLast().getModel() : null;
         var copies = new ArrayList<SliceCopy>();
         for (var construction : uses) {
             var arguments = construction.getPositionalArgumentList().getPositionalArguments();
             require(arguments.size() == 1);
             var range = (Tree.IndexExpression) ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
             var endpoints = (Tree.ElementRange) range.getElementOrRange();
-            require(endpoints.getLength() == null
+            require(!range.getAssigned()
                     && ((Tree.BaseMemberExpression) range.getPrimary()).getDeclaration() == backing.getDeclarationModel()
-                    && matchesEndpoint(endpoints.getLowerBound(), hasFrom ? parameters.getFirst().getModel() : null)
-                    && matchesEndpoint(endpoints.getUpperBound(), hasTo ? parameters.getLast().getModel() : null));
+                    && matchesEndpoint(endpoints.getLowerBound(), lower)
+                    && matchesEndpoint(endpoints.getUpperBound(), upper)
+                    && matchesEndpoint(endpoints.getLength(), length));
             copies.add(new SliceCopy(range, construction));
         }
         return new Slice(root, onList, onSequence, onArraySequence, onEmpty, onArray, copies);

@@ -3822,3 +3822,30 @@ input delta, copied XML and test identifier comparison are under
 `build/m53/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M53 candidate](milestone-53-inclusive-spans.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M54 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64, with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **471.1292904 seconds**, 128.8707096 seconds
+below the limit. The three tasks ran freshly and passed **408 tests**
+with 45 CLI, 240 JVM and 123 checker passes and zero failures, errors
+or skips. The two added tests cover checked result and refinement
+identities, fixed-tuple type inference, and bracket-only transitive
+body selection. Existing JVM and CLI cases now cover signed clipping,
+overflow, canonical Empty, backing copy and element identity, nullable
+payloads, proven List reuse, evaluation order, and independently
+located rejections before publication. No test identifiers were removed.
+
+Both 500-input manifests match SHA-256
+`f92fb58b98c16170b5b472619e349ad87ea707e9da07216eefde996892d5c588`.
+The wrapper log, stopwatch record, before and after manifests, ten-path
+input delta, copied XML and test identifier comparison are under
+`build/m54/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M54 candidate](milestone-54-measured-slices.md#2026-11-19-frozen-candidate-and-completion)

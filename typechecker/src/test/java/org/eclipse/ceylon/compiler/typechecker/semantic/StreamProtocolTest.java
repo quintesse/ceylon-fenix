@@ -475,4 +475,31 @@ class StreamProtocolTest {
         assertNotSame(span.copies().getFirst().backingRange(), span.copies().getLast().backingRange());
         assertSame(tree.getUnit().getRangedDeclaration(), span.root().getContainer());
     }
+
+    @Test void measuredSlicesKeepTheirCheckedResultAndRefinement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("measure.ceylon", "", """
+            Integer?[] bracket([Integer?+]|[] xs, Integer from, Integer length) => xs[from:length];
+            Integer?[] widened(Integer?[] xs, Integer from, Integer length) => xs.measure(from,length);
+            Integer?[] exact([Integer?+] xs, Integer from, Integer length) => xs.measure(from,length);
+            [] emptyResult([] xs, Integer from, Integer length) => xs.measure(from,length);
+            List<Integer?> unionResult([Integer?+]|[] xs, Integer from, Integer length) => xs.measure(from,length);
+            List<Integer?>(Integer,Integer) unionRetained([Integer?+]|[] xs) => xs.measure;
+            Sequential<Integer|String> fixed([Integer,String] pair) => pair[0:2];
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var measure = checked.executableSequences().measure();
+        var targets = List.of(measure.root(), measure.sequence(), measure.empty(), measure.list());
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(method.getDeclarationModel().getType()), method.getIdentifier().getText());
+            if (term instanceof Tree.InvocationExpression invocation)
+                assertSame(targets.get(i - 1), ((Tree.QualifiedMemberExpression) invocation.getPrimary()).getDeclaration());
+            if (term instanceof Tree.QualifiedMemberExpression reference)
+                assertSame(measure.list(), reference.getDeclaration());
+        }
+        assertEquals(1, measure.copies().size());
+        assertSame(tree.getUnit().getRangedDeclaration(), measure.root().getContainer());
+    }
 }
