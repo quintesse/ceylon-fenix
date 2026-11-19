@@ -102,6 +102,7 @@ shared void run() {
     eagerSelection51();
     oneEndedSlices52();
     unionSliceMethods52();
+    inclusiveSpans53();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1467,4 +1468,62 @@ void unionSliceMethods52() {
     print("union slice methods");
     replayUnionSlices52({4, null, 7}.sequence());
     replayUnionSlices52([]);
+}
+
+Item?[] spanItems53([Item?+] items, Integer from, Integer to) => items[from..to];
+[] spanEmpty53([] xs, Integer from, Integer to) => xs.span(from, to);
+[] spanEmptyBrackets53([] xs, Integer from, Integer to) => xs[from..to];
+
+[Integer?+] markedSpan53([Integer?+] xs) {
+    print("span receiver");
+    return xs;
+}
+
+Integer markedEndpoint53(String marker, Integer index) {
+    print(marker);
+    return index;
+}
+
+void showSpan53(Integer?[] xs) {
+    print(xs.size);
+    for (n in xs) { showSequenceItem(n); }
+}
+
+void unionSpans53([Integer?+]|[] xs) {
+    for (n in xs[1..2]) { showSequenceItem(n); }
+    for (n in xs.span(2,1)) { showSequenceItem(n); }
+    value retained = xs.span;
+    value result = retained(1,2);
+    value get = () => result[1] else -1;
+    print(get());
+    print(result.span(1,0).size);
+}
+
+void inclusiveSpans53() {
+    print("inclusive spans");
+    [Integer?+] saved = {4, null, 7}.sequence();
+    Integer?[] wide = saved;
+    showSpan53(wide[0..1]);
+    showSpan53(wide[$10..#1]);
+    showSpan53(wide.span(-8, 1));
+    showSpan53(wide.span(20, 1));
+    showSpan53(wide[1..1]);
+    print(wide[4294967296..4294967297].empty);
+    print(wide.span(4294967297, 4294967296).empty);
+    print(wide[-10..-2].empty);
+    print(wide[-2..-10].empty);
+    showSpan53(wide[-9223372036854775808 .. 9223372036854775807]);
+    showSpan53(wide[9223372036854775807 .. -9223372036854775808]);
+
+    showSpan53(markedSpan53(saved)[markedEndpoint53("bracket from",2)..markedEndpoint53("bracket to",0)]);
+    showSpan53(markedSpan53(saved).span(markedEndpoint53("direct from",0), markedEndpoint53("direct to",2)));
+    value retained = markedSpan53(saved).span;
+    print("bound span");
+    showSpan53(retained(markedEndpoint53("retained from",1), markedEndpoint53("retained to",0)));
+    showSpan53(retained(markedEndpoint53("second from",1), markedEndpoint53("second to",2)));
+    value emptySpan = markedEmpty50().span;
+    print("bound empty span");
+    print(emptySpan(markedEndpoint53("empty from",514), markedEndpoint53("empty to",-514)).empty);
+    unionSpans53(saved);
+    unionSpans53([]);
 }

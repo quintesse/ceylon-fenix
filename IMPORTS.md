@@ -139,6 +139,22 @@ reader for suffix type refinement. It narrows only within the known
 tuple size, preserving fixed tuple inference for valid suffixes.
 [M52 execution evidence](docs/history/milestone-52-one-ended-slices.md)
 
+## M53 original inclusive sequence spans
+
+The existing byte pins at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` now supply
+`ArraySequence.span` at lines 120–134 and `Empty.span` at lines
+109–110. The nonempty body reuses the original `Sequence.lastIndex`
+getter and identifies each backing range and construction by checked
+node identity. The associated `Ranged`, `List` and `Sequence`
+declarations supply the virtual member identities.
+
+The private native operation mapped to `Array.ceylon` lines 171–172
+compares the signed endpoints, clips them before narrowing, then
+copies the selected references. The descending path reverses the
+copy. Both paths retain the backing Element nullability flag.
+[M53 execution evidence](docs/history/milestone-53-inclusive-spans.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

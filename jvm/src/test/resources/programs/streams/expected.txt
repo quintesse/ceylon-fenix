@@ -1056,3 +1056,69 @@ true
 0
 -1
 -2
+inclusive spans
+2
+4
+sequence null
+2
+7
+sequence null
+2
+4
+sequence null
+2
+7
+sequence null
+1
+sequence null
+true
+true
+true
+true
+3
+4
+sequence null
+7
+3
+7
+sequence null
+4
+span receiver
+bracket from
+bracket to
+3
+7
+sequence null
+4
+span receiver
+direct from
+direct to
+3
+4
+sequence null
+7
+span receiver
+bound span
+retained from
+retained to
+2
+sequence null
+4
+second from
+second to
+2
+sequence null
+7
+empty index receiver
+bound empty span
+empty from
+empty to
+true
+sequence null
+7
+7
+sequence null
+7
+2
+-1
+0

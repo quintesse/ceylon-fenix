@@ -448,4 +448,31 @@ class StreamProtocolTest {
         assertSame(tree.getUnit().getRangedDeclaration(), verified.spanFrom().root().getContainer());
         assertSame(verified.list().declaration(), verified.sequenceLastIndex().getDeclarationModel().getRefinedDeclaration().getContainer());
     }
+
+    @Test void twoEndedSpansKeepTheirCheckedResultAndRefinement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("spans.ceylon", "", """
+            Integer?[] bracket([Integer?+]|[] xs) => xs[-9223372036854775808 .. #7FFF_FFFF_FFFF_FFFF];
+            Integer?[] widened(Integer?[] xs, Integer from, Integer to) => xs.span(from,to);
+            Integer?[] exact([Integer?+] xs, Integer from, Integer to) => xs.span(from,to);
+            [] emptyResult([] xs, Integer from, Integer to) => xs.span(from,to);
+            List<Integer?> unionResult([Integer?+]|[] xs, Integer from, Integer to) => xs.span(from,to);
+            List<Integer?>(Integer,Integer) unionRetained([Integer?+]|[] xs) => xs.span;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var span = checked.executableSequences().span();
+        var targets = List.of(span.root(), span.sequence(), span.empty(), span.list());
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(method.getDeclarationModel().getType()), method.getIdentifier().getText());
+            if (term instanceof Tree.InvocationExpression invocation)
+                assertSame(targets.get(i - 1), ((Tree.QualifiedMemberExpression) invocation.getPrimary()).getDeclaration());
+            if (term instanceof Tree.QualifiedMemberExpression reference)
+                assertSame(span.list(), reference.getDeclaration());
+        }
+        assertEquals(2, span.copies().size());
+        assertNotSame(span.copies().getFirst().backingRange(), span.copies().getLast().backingRange());
+        assertSame(tree.getUnit().getRangedDeclaration(), span.root().getContainer());
+    }
 }

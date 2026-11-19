@@ -98,6 +98,37 @@ class StreamCompilerTest {
             assertSame(item, tailStorage[1]);
             assertSame(item, headStorage[0]);
 
+            var other = sourceMethod(program, app, fixture, " snapshotItem48(").invoke(null);
+            var spanSource = sourceMethod(program, app, fixture, " sliceItems52(").invoke(null, item, other);
+            var span = sourceMethod(program, app, fixture, " spanItems53(");
+            var full = span.invoke(null, spanSource, Long.MIN_VALUE, Long.MAX_VALUE);
+            var reversed = span.invoke(null, spanSource, Long.MAX_VALUE, Long.MIN_VALUE);
+            assertNotSame(spanSource, full);
+            assertNotSame(spanSource, reversed);
+            var originalSpanStorage = (Object[]) storage.get(backing.get(spanSource));
+            var fullBacking = backing.get(full);
+            var reversedBacking = backing.get(reversed);
+            var fullStorage = (Object[]) storage.get(fullBacking);
+            var reversedStorage = (Object[]) storage.get(reversedBacking);
+            assertNotSame(originalSpanStorage, fullStorage);
+            assertNotSame(originalSpanStorage, reversedStorage);
+            assertTrue(permitsNull.getBoolean(fullBacking));
+            assertTrue(permitsNull.getBoolean(reversedBacking));
+            assertEquals(3, fullStorage.length);
+            assertEquals(3, reversedStorage.length);
+            assertSame(item, fullStorage[0]);
+            assertNull(fullStorage[1]);
+            assertSame(other, fullStorage[2]);
+            assertSame(other, reversedStorage[0]);
+            assertNull(reversedStorage[1]);
+            assertSame(item, reversedStorage[2]);
+            assertSame(item, originalSpanStorage[0]);
+            assertSame(other, originalSpanStorage[2]);
+            assertSame(empty, span.invoke(null, spanSource, 3L, Long.MAX_VALUE));
+            assertSame(empty, span.invoke(null, spanSource, -1L, Long.MIN_VALUE));
+            assertSame(empty, sourceMethod(program, app, fixture, " spanEmpty53(").invoke(null, empty, Long.MAX_VALUE, Long.MIN_VALUE));
+            assertSame(empty, sourceMethod(program, app, fixture, " spanEmptyBrackets53(").invoke(null, empty, Long.MIN_VALUE, Long.MAX_VALUE));
+
             var constructArray = array.getClass().getDeclaredConstructor(Object[].class, boolean.class);
             var constructSequence = snapshot.getClass().getDeclaredConstructor(array.getClass());
             constructArray.setAccessible(true);
@@ -176,6 +207,14 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Array.ceylon\t" + slice.nativeArray() + "\t"), map);
         }
         assertTrue(map.contains("/Sequence.ceylon\t68\t"), map);
+        var span = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
+                && f.location().line() == 120).findFirst().orElseThrow();
+        assertEquals(2, span.parameters().size());
+        assertTrue(original.stream().anyMatch(f -> f.location().source().endsWith("/Empty.ceylon")
+                && f.binding().equals(span.binding()) && f.bodyKind() == ScalarIr.BodyKind.IMPLEMENTED));
+        assertTrue(map.contains("/Empty.ceylon\t110\t"), map);
+        assertTrue(map.contains("/Array.ceylon\t171\t"), map);
+        for (int line : List.of(124, 126, 130, 132)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
         for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,295,296,298,299,302,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
@@ -1010,25 +1049,37 @@ shared void run(){
     }
 
     @Test void sliceRejectionsAreLocatedAndPublishNoApplication() throws Exception {
+        RejectionBatch.reject(temp.resolve("fixed-tuple-spans"), List.of(
+                "Integer[] unused([Integer,Integer] xs) => xs[0..1];"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Fixed-length tuples"));
         RejectionBatch.reject(temp.resolve("unsupported-slices"), List.of(
-                "Integer[] unused(Integer[] xs) => xs[0..1];",
                 "Integer[] unused(Integer[] xs) => xs[1:2];",
-                "Integer[] unused(Integer[] xs) => xs.span(0,1);",
+                "Integer[] unused(Integer[] xs) => xs.measure(0,1);",
                 "Array<Integer> unused(Array<Integer> xs) => xs[1...];",
+                "Array<Integer> unused(Array<Integer> xs) => xs[0..1];",
                 "Array<Integer> unused(Array<Integer> xs) => xs.spanTo(1);",
+                "Array<Integer> unused(Array<Integer> xs) => xs.span(0,1);",
                 "void unused(Array<Integer> xs) { value slice = xs.spanFrom; }",
+                "void unused(Array<Integer> xs) { value slice = xs.span; }",
                 "void unused(List<Integer> xs) { for (n in xs.spanTo(1)) { print(n); } }",
                 "void unused(List<Integer> xs) { value slice = xs.spanFrom; for (n in slice(1)) { print(n); } }",
+                "void unused(List<Integer> xs) { for (n in xs.span(0,1)) { print(n); } }",
+                "void unused(List<Integer> xs) { value slice = xs.span; for (n in slice(0,1)) { print(n); } }",
+                "String unused(String xs) => xs[0..1];",
                 "String unused(String xs) => xs[...1];"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("wrong-slice-bounds"), List.of(
                 "Integer[] unused(Integer[] xs) => xs[false...];",
                 "Integer[] unused(Integer[] xs) => xs[...\"end\"];",
+                "Integer[] unused(Integer[] xs) => xs[false..1];",
+                "Integer[] unused(Integer[] xs) => xs[0..\"end\"];",
                 "Integer[] unused(Integer[] xs) => xs.spanFrom(false);",
+                "Integer[] unused(Integer[] xs) => xs.span(0,\"end\");",
                 "Integer[] unused(Integer[] xs) { value slice = xs.spanTo; return slice(false); }"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("overflowing-slice-bounds"), List.of(
                 "Integer[] unused(Integer[] xs) => xs[9223372036854775808...];",
+                "Integer[] unused(Integer[] xs) => xs[0..9223372036854775808];",
                 "Integer[] unused(Integer[] xs) => xs[...#1_0000_0000_0000_0000];"
         ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
     }

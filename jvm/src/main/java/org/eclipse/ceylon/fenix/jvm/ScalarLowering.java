@@ -234,7 +234,8 @@ final class ScalarLowering {
                 || declaration == candidate.arraySequence().declaration() && selectedSequenceBody();
     }
     private boolean sequenceSliceSlot(Declaration slot) {
-        return sequences != null && (slot == sequences.spanFrom().root() || slot == sequences.spanTo().root());
+        return sequences != null && (slot == sequences.spanFrom().root() || slot == sequences.spanTo().root()
+                || slot == sequences.span().root());
     }
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
@@ -485,10 +486,7 @@ final class ScalarLowering {
         optional.add(sequenceSlot);
         optional.add(listGet);
         optional.add(select);
-        if (sequenceCandidate != null) {
-            optional.add(sequenceCandidate.spanFrom().root());
-            optional.add(sequenceCandidate.spanTo().root());
-        }
+        if (sequenceCandidate != null) sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
         for(var name:List.of("fold","filter","map","longerThan","shorterThan"))
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
@@ -541,10 +539,10 @@ final class ScalarLowering {
                 var type = n.getPrimary().getTypeModel();
                 if (sequenceShape(type, sequenceCandidate) != null || listType(type, sequenceCandidate)) {
                     var index = n.getElementOrRange();
-                    if (index instanceof Tree.Element || index instanceof Tree.ElementRange range && oneEnded(range)) {
+                    var slice = index instanceof Tree.ElementRange range ? rangeSlice(range, sequenceCandidate) : null;
+                    if (index instanceof Tree.Element || slice != null) {
                         sequences = sequenceCandidate;
-                        selected.add(index instanceof Tree.Element ? listGet
-                                : (((Tree.ElementRange) index).getLowerBound() == null ? sequences.spanTo() : sequences.spanFrom()).root());
+                        selected.add(slice == null ? listGet : slice.root());
                         demand[1] = true;
                     }
                 }
@@ -569,7 +567,7 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
-            if (selected.contains(sequences.spanFrom().root()) || selected.contains(sequences.spanTo().root())) selected.add(size);
+            if (sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root()))) selected.add(size);
             boolean reverseSearch = selected.contains(originalIterable.getDirectMember("findLast", null, false));
             if (reverseSearch || selected.contains(listGet))
                 selected.add(originalIterable.getDirectMember("getFromFirst", null, false));
@@ -615,7 +613,7 @@ final class ScalarLowering {
         sequenceSlot = inheritedSequence.method().getDeclarationModel();
         var listGet = candidate.listGet().getDeclarationModel();
         sequenceSlots.put(listGet, listGet);
-        for (var slice : List.of(candidate.spanFrom(),candidate.spanTo())) {
+        for (var slice : candidate.slices()) {
             sequenceSlots.put(slice.root(), slice.root());
             sequenceSlots.put(slice.list(), slice.root());
             sequenceSlots.put(slice.sequence(), slice.root());
@@ -658,7 +656,8 @@ final class ScalarLowering {
         for (var candidate : sequenceOwners) for (var body : candidate.bodies()) {
             var declaration = VerifiedSequences.declaration(body);
             var root = sequenceSlots.get(declaration);
-            if (selected.contains(root) || body == sequences.sequenceLastIndex() && selected.contains(sequences.spanTo().root())
+            if (selected.contains(root) || body == sequences.sequenceLastIndex()
+                    && (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root()))
                     || root == sequenceSlot || streamBodies.values().stream().flatMap(Collection::stream)
                     .anyMatch(node -> node.getDeclarationModel() == root)) {
                 selectedSequenceBodies.add(body);
@@ -686,7 +685,7 @@ final class ScalarLowering {
                 case FIRST -> "first";
                 case LAST -> "last";
                 case GET_FROM_FIRST -> "getFromFirst";
-                case SPAN_FROM, SPAN_TO -> null;
+                case SPAN_FROM, SPAN_TO, SPAN -> null;
                 case EACH -> "each";
                 case COUNT -> "count";
                 case ANY -> "any";
@@ -1448,7 +1447,7 @@ final class ScalarLowering {
         var resultType = unit.getCallableReturnType(callableType);
         var signature = receiver != null && sequenceSliceSlot(root(f)) && listType(resultType, sequences)
                 ? signature(closedSequence(new SequenceShape(resultType.getTypeArgumentList().getFirst(), StreamAbsence.MAY_BE_EMPTY), n),
-                        List.of(new Logical(Kind.INTEGER, List.of())), n)
+                        unit.getCallableArgumentTypes(callableType).stream().map(type -> closed(type, n)).toList(), n)
                 : (Callable) scalar(callableType, n);
         if(elementAccess(f) && (!(n instanceof Tree.StaticMemberOrTypeExpression m)
                 || !m.getTarget().getFullType().isExactly(n.getTypeModel())))
@@ -2076,9 +2075,12 @@ final class ScalarLowering {
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
             listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
-            for (var slice : List.of(sequences.spanFrom(), sequences.spanTo())) {
-                if (members.contains(slice.root())) listDefaults.add(new Function(memberBinding(slice.root()), SEQUENTIAL,
-                        List.of(new Parameter(Kind.INTEGER, "$bound")), List.of(), at, BodyKind.ABSTRACT, bind(slice.root())));
+            for (var slice : sequences.slices()) {
+                if (!members.contains(slice.root())) continue;
+                var parameters = slice.root().getFirstParameterList().getParameters().stream()
+                        .map(parameter -> new Parameter(Kind.INTEGER, "$" + parameter.getName())).toList();
+                listDefaults.add(new Function(memberBinding(slice.root()), SEQUENTIAL, parameters, List.of(), at,
+                        BodyKind.ABSTRACT, bind(slice.root())));
             }
             objects.add(new ObjectType(SEQUENTIAL,true,false,null,List.of(references.get(originalIterable)),null,List.of(),List.of(),
                     List.of(),listDefaults,StreamAbsence.NONE,at));
@@ -3309,6 +3311,9 @@ final class ScalarLowering {
         }
         var transientCarrier=n instanceof Tree.IfExpression conditional?conditionalBooleanCarrier(conditional,semanticType,yes,no):null;
         var semantic = transientCarrier!=null?transientCarrier:scalar(semanticType, n);
+        if (insideArraySequenceBody() && semantic.equals(SEQUENTIAL)
+                && yes.type().equals(SEQUENTIAL) && no.type().equals(SEQUENTIAL))
+            return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         Kind kind;
         if(transientCarrier!=null || n instanceof Tree.IfExpression && semantic instanceof UnionValue) {
             consume(yes,semantic,n);consume(no,semantic,n);
@@ -3426,8 +3431,8 @@ final class ScalarLowering {
             consume(arguments.getFirst(),ARRAY,c);
             return new ConstructExpr(ARRAY_SEQUENCE,ARRAY_SEQUENCE.binding(),arguments,loc(c));
         }
-        if (sequences != null && owner == sequences.arraySequence().declaration() && selectedSequenceBody()
-                && (c == sequences.spanFrom().construction() || c == sequences.spanTo().construction())) {
+        if (insideArraySequenceBody() && sequences.slices().stream().flatMap(slice -> slice.copies().stream())
+                .anyMatch(copy -> c == copy.construction())) {
             var arguments = arguments(c);
             consume(arguments.getFirst(), ARRAY, c);
             return new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(), arguments, loc(c));
@@ -3698,29 +3703,37 @@ final class ScalarLowering {
         var raw = new MemberCall(memberResult(lookup,index), receiver, memberBinding(lookup), List.of(argument), loc(index));
         return adapt(raw, index.getTypeModel(), index);
     }
-    private static boolean oneEnded(Tree.ElementRange range) {
-        return range.getLength() == null && (range.getLowerBound() == null) != (range.getUpperBound() == null);
+    private boolean insideArraySequenceBody() {
+        return sequences != null && owner == sequences.arraySequence().declaration() && selectedSequenceBody();
+    }
+    private static VerifiedSequences.Slice rangeSlice(Tree.ElementRange range, VerifiedSequences candidate) {
+        if (candidate == null || range.getLength() != null) return null;
+        if (range.getLowerBound() == null) return range.getUpperBound() == null ? null : candidate.spanTo();
+        return range.getUpperBound() == null ? candidate.spanFrom() : candidate.span();
     }
     private Expr sequenceRange(Tree.IndexExpression index, Tree.ElementRange range) {
-        if (index.getAssigned() || !oneEnded(range)) reject(index, "Only one-ended sequence ranges are executable");
+        if (index.getAssigned() || range.getLength() != null) reject(index, "Sequence ranges require an unassigned suffix, prefix or span");
+        var slice = rangeSlice(range, sequences);
         var type = index.getPrimary().getTypeModel();
-        boolean suffix = range.getLowerBound() != null;
-        var slice = sequences == null ? null : suffix ? sequences.spanFrom() : sequences.spanTo();
-        boolean backing = slice != null && owner == sequences.arraySequence().declaration()
-                && selectedSequenceBody() && index == slice.backingRange();
+        boolean backing = slice != null && insideArraySequenceBody() && slice.copies().stream().anyMatch(copy -> index == copy.backingRange());
         var receiver = expr(index.getPrimary());
-        if (!backing && sequenceShape(type, receiver) == null)
+        if (slice == null || !backing && sequenceShape(type, receiver) == null)
             reject(index, "Slicing requires a Sequential, Sequence or Empty receiver");
-        var bound = suffix ? range.getLowerBound() : range.getUpperBound();
-        if (!bound.getTypeModel().isExactly(unit.getIntegerType())) reject(bound, "Slicing requires an Integer bound");
-        var argument = expr(bound);
-        consume(argument, Kind.INTEGER, bound);
-        if (backing) {
-            var operation = suffix ? ArrayOperation.SPAN_FROM : ArrayOperation.SPAN_TO;
-            var method = arrayMethod(slice.array(), operation, index);
-            return new MemberCall(ARRAY, receiver, method.binding(), List.of(argument), loc(index));
+        var arguments = new ArrayList<Expr>();
+        for (var bound : Arrays.asList(range.getLowerBound(), range.getUpperBound())) {
+            if (bound == null) continue;
+            if (!bound.getTypeModel().isExactly(unit.getIntegerType())) reject(bound, "Slicing requires an Integer bound");
+            var argument = expr(bound);
+            consume(argument, Kind.INTEGER, bound);
+            arguments.add(argument);
         }
-        var raw = new MemberCall(SEQUENTIAL, receiver, memberBinding(slice.root()), List.of(argument), loc(index));
+        if (backing) {
+            var operation = slice == sequences.spanFrom() ? ArrayOperation.SPAN_FROM
+                    : slice == sequences.spanTo() ? ArrayOperation.SPAN_TO : ArrayOperation.SPAN;
+            var method = arrayMethod(slice.array(), operation, index);
+            return new MemberCall(ARRAY, receiver, method.binding(), arguments, loc(index));
+        }
+        var raw = new MemberCall(SEQUENTIAL, receiver, memberBinding(slice.root()), arguments, loc(index));
         return listType(index.getTypeModel(), sequences) ? raw : adapt(raw, index.getTypeModel(), index);
     }
     private Expr emptySequence(Node node) {
@@ -3733,7 +3746,7 @@ final class ScalarLowering {
         for (var method : sequenceArrayMethods) if (method.operation() == operation) return method;
         Callable callback = null;
         if (switch (operation) {
-            case FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO -> false;
+            case FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN -> false;
             default -> true;
         }) {
             var slot = (org.eclipse.ceylon.model.typechecker.model.Function) originalIterable.getDirectMember(member.getName(),null,false);

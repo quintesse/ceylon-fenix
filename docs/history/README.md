@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M53: inclusive two-ended spans](milestone-53-inclusive-spans.md)
+is closed after independent round 1. It records original dispatch,
+full-width clipping, copy identity, linked runs and the
+458.4409774-second completion suite.
+[M53 and batch closure](milestone-53-inclusive-spans.md#2026-11-19-milestone-and-batch-closure)
+
 [M52: one-ended immutable sequence slices](milestone-52-one-ended-slices.md)
 is closed after independent round 2. It records original sequence
 dispatch, checked List result transport, linked runs and the

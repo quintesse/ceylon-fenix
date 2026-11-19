@@ -202,6 +202,24 @@ final class JavaEmitter {
                 line("return new " + owner + "(java.util.Arrays.copyOfRange(elements, from, to), admitsNull);", at);
                 line("}", null);
             }
+            case SPAN -> {
+                line("private " + owner + " " + binding + "(long from, long to) {", at);
+                line("boolean descending = from > to;", at);
+                line("long lower = descending ? to : from;", at);
+                line("long upper = descending ? from : to;", at);
+                line("int start = (int) java.lang.Math.clamp(lower, 0L, elements.length);", at);
+                line("int end = (int) (java.lang.Math.clamp(upper, -1L, elements.length - 1L) + 1L);", at);
+                line("java.lang.Object[] copy = java.util.Arrays.copyOfRange(elements, start, end);", at);
+                line("if (descending) {", at);
+                line("for (int left = 0, right = copy.length - 1; left < right; left++, right--) {", at);
+                line("java.lang.Object item = copy[left];", at);
+                line("copy[left] = copy[right];", at);
+                line("copy[right] = item;", at);
+                line("}", null);
+                line("}", null);
+                line("return new " + owner + "(copy, admitsNull);", at);
+                line("}", null);
+            }
             case EACH -> {
                 line("public void " + binding + "(" + callback + ") {", at);
                 line("for (java.lang.Object elem : elements) callback.$invoke(elem);", at);

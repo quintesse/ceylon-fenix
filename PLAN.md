@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M52 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M53 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -85,6 +85,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M50: immutable sequence indexing | Closed after independent round 1. Offline suite passed 401 fresh tests in 525.8789254 s | [Scope](specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index) · [Review and closure](docs/history/milestone-50-indexed-sequences.md#2026-11-19-independent-review-round-1) |
 | M51: original eager Iterable.select | Closed after independent round 2. Offline suite passed 403 fresh tests in 536.2408126 s | [Scope](specs/jvm-indexed-selection-batch.md#m51--execute-the-original-eager-iterableselect) · [Review and closure](docs/history/milestone-51-eager-selection.md#2026-11-19-independent-review-round-2) |
 | M52: one-ended immutable sequence slices | Closed after independent round 2. Offline suite passed 405 fresh tests in 464.2203472 s | [Scope](specs/jvm-sequence-slicing-batch.md#m52--one-ended-slices) · [Review and closure](docs/history/milestone-52-one-ended-slices.md#2026-11-19-independent-review-round-2) |
+| M53: inclusive two-ended spans | Closed after independent round 1. Offline suite passed 406 fresh tests in 458.4409774 s | [Scope](specs/jvm-sequence-slicing-batch.md#m53--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-53-inclusive-spans.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -92,14 +93,24 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M53 adds inclusive forward and descending spans through the original
-sequence refinements. It extends the private Array backing operation
-to clip both endpoints at full width, then copies the selected
-references in span order. Eager projection remains a candidate pending
-a trace of ArraySequence dispatch and applied Result nullability.
-[Approved M53 scope](specs/jvm-sequence-slicing-batch.md#m53--inclusive-two-ended-spans)
+The M52–M53 batch is closed. Length-based `measure` is a candidate
+pending a probe of overflow in the original guards and native endpoint
+arithmetic. Eager `collect` is a separate candidate pending a trace of
+ArraySequence dispatch, native Array projection, the anonymous List
+owner and applied Result nullability.
+[Batch closure and reassessment](docs/history/milestone-53-inclusive-spans.md#2026-11-19-milestone-and-batch-closure)
 
-## Latest completed milestone: M52
+## Latest completed milestone: M53
+
+Two-ended brackets, direct `span` and retained `span` execute the
+original ArraySequence and Empty refinements. Both endpoint orders
+clip at full Integer width. A full nonempty span copies its backing
+references into a fresh owner. Independent review verified the
+300-case matrix, evaluation order, nullable elements, the linked
+oracles and the 406-test suite.
+[M53 closure](docs/history/milestone-53-inclusive-spans.md#2026-11-19-milestone-and-batch-closure)
+
+## Previous completed milestone: M52
 
 One-ended brackets, direct calls and retained methods execute the
 original ArraySequence and Empty refinements and the Sequence getter.

@@ -60,4 +60,7 @@ shared void run() {
     value prefix = inherited[...0];
     print(prefix.size);
     print(prefix.first else -1);
+    value span = inherited.span;
+    value descending = span(9223372036854775807, -9223372036854775808);
+    for (n in descending) { print(n else -1); }
 }
