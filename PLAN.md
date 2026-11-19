@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M56 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M57 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -89,6 +89,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M54: length-based immutable sequence slices | Closed after independent round 1. Offline suite passed 408 fresh tests in 471.1292904 s | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m54--length-based-sequence-slices) · [Review and closure](docs/history/milestone-54-measured-slices.md#2026-11-19-independent-review-round-1) |
 | M55: immutable sequence position queries | Closed after independent round 1. Offline suite passed 411 fresh tests in 471.0904777 s | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences) · [Review and closure](docs/history/milestone-55-sequence-positions.md#2026-11-19-independent-review-round-1) |
 | M56: original eager projection on Array | Closed after independent round 1. Offline suite passed 414 fresh tests in 476.5774336 s | [Scope](specs/jvm-eager-collect-batch.md#m56--original-listcollect-on-an-exact-array) · [Review and closure](docs/history/milestone-56-array-collect.md#2026-11-19-independent-review-round-1) |
+| M57: original eager projection on immutable sequences | Closed after independent round 2. Offline suite passed 416 fresh tests in 477.1485078 s | [Scope](specs/jvm-eager-collect-batch.md#m57--original-arraysequencecollect-and-emptycollect) · [Review and closure](docs/history/milestone-57-sequence-collect.md#2026-11-19-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -96,12 +97,23 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-Implement M57 from closed M56 under the approved eager projection batch.
-Reuse the indexed List path through the original ArraySequence and
-Empty refinements, including the retained projection on a measured window.
-[Approved M57 scope and validation](specs/jvm-eager-collect-batch.md#m57--original-arraysequencecollect-and-emptycollect)
+The M56–M57 batch is closed. The next investigation can compare the
+original Iterable.collect body and dispatch from a widened materialized
+sequence with immutable sequence views and public lastIndex. The next
+implementation scope is open.
+[Batch closure and reassessment](docs/history/milestone-57-sequence-collect.md#2026-11-19-milestone-and-batch-closure)
 
-## Latest completed milestone: M56
+## Latest completed milestone: M57
+
+Direct and retained projections on materialized immutable sequences
+execute the original ArraySequence and Empty refinements. ArraySequence
+delegates through M56 and checks the nonempty result. The measured-window
+program replays the saved nullable projection without invoking the
+callback again. Independent review verified grouped calls, linked
+launches and the revised 416-test suite.
+[M57 closure](docs/history/milestone-57-sequence-collect.md#2026-11-19-milestone-and-batch-closure)
+
+## Previous completed milestone: M56
 
 Direct and retained projections on exact Array execute the original
 List.collect body and cursor. The new sequence retains the checked

@@ -3905,3 +3905,62 @@ delta, copied XML and test identifier comparison are under
 `build/m56/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M56 candidate](milestone-56-array-collect.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M57 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **474.9384505 seconds**, 125.0615495 seconds
+below the limit. All three tasks ran freshly and passed **416 tests**
+with 45 CLI, 245 JVM and 126 checker passes and zero failures, errors
+or skips. Two added tests cover the checked refined signatures, the
+ArraySequence and Empty dispatch, the original List delegate and its
+nonempty assertion. The shared and linked launches exercise the measured
+window and replay, exact Empty and maybe-empty views, callback effects
+and all-null nonempty results. The private-owner, failure and rejection
+cases extend coverage of result storage, exceptions and receiver bounds.
+All M56 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`3e5a28b2ed88dd035c6f9c4941430c64c3b5378a3f0d8218c5c7be8aa4ffb4d8`.
+The wrapper log, stopwatch record, both manifests, eight-path input
+delta, copied XML and test identifier comparison are under
+`build/m57/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M57 candidate](milestone-57-sequence-collect.md#2026-11-19-frozen-candidate-and-completion)
+
+Independent round 1 found a crash when a retained callable was
+parenthesized. The first candidate's evidence is archived under
+`build/m57/round-1/`.
+[Round 1 finding](milestone-57-sequence-collect.md#2026-11-19-independent-review-round-1)
+
+## 2026-11-19 M57 revised offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **477.1485078 seconds**, 122.8514922 seconds
+below the limit. All three tasks ran freshly and passed **416 tests**
+with 45 CLI, 245 JVM and 126 checker passes and zero failures, errors
+or skips. The shared stream case now covers grouped Array, sequence
+and Empty invocations, including a grouped method reference with an
+inline null-only callback. All round 1 test identifiers remain present.
+The four staged grouped regression programs and four fresh linked
+class-directory and JAR launches passed their output checks.
+
+Both 501-input manifests match SHA-256
+`b56ed950bc5b636e87db48c799fca5469d2a331bc8f09214c140402aec9ee3cd`.
+The wrapper log, stopwatch record, both manifests, two-path revision
+delta, copied XML and test identifier comparison are under `build/m57/`.
+Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[Revised M57 candidate](milestone-57-sequence-collect.md#2026-11-19-revised-frozen-candidate-and-completion)

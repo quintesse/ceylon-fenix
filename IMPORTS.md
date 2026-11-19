@@ -219,6 +219,22 @@ the copy. Native Array indexed reads, stored size, emptiness and the
 existing stream constructor retain their previous representations.
 [M56 execution evidence](docs/history/milestone-56-array-collect.md)
 
+## M57 original eager projection on immutable sequences
+
+The checked Sequence, List and Empty declarations resolve to one private
+dispatch slot on materialized sequence receivers. The executed nonempty
+body is `language/src/ceylon/language/ArraySequence.ceylon:92–98`. It calls
+the inherited List.collect on its backing Array with the same applied
+Result nullability and evaluates the original nonempty assertion before
+return. The Empty body at `language/src/ceylon/language/Empty.ceylon:179–181`
+returns its receiver.
+
+The in-tree Ceylon bodies match upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The projection uses M56's native
+List forwarding and copying adaptations. Both the ArraySequence
+override and the existing List body receive source-map entries.
+[M57 execution evidence](docs/history/milestone-57-sequence-collect.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

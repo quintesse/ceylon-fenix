@@ -562,4 +562,33 @@ class StreamProtocolTest {
             assertTrue(unit.getCallableArgumentTypes(callback).getFirst().isExactly(input));
         }
     }
+
+    @Test void sequenceCollectKeepsTheStaticRefinementAndItsAppliedResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
+            [String?+] exact([Integer+] xs, String?(Integer) f) => xs.collect<String?>(f);
+            [String?+]|[] maybe(Integer[] xs, String?(Integer) f) => xs.collect(f);
+            [String?+]|[] combined([Integer+]|[] xs, String?(Integer) f) => xs.collect(f);
+            Callable<[String?+]|[],[String?(Integer)]> measured([Integer+]|[] xs) => xs[1:2].collect<String?>;
+            [] emptyResult([] xs, String?(Integer) f) => xs.collect(f);
+            Callable<[],[String?(Nothing)]> retainedEmpty([] xs) => xs.collect<String?>;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var verified = checked.executableSequences();
+        var refinements = verified.collectRefinements();
+        var emptyModel = refinements.empty().getDeclarationModel();
+        var listModel = verified.collect().method().getDeclarationModel();
+        var targets = List.of(refinements.sequence(), listModel, listModel, listModel, emptyModel, emptyModel);
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = declaration.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(declaration.getDeclarationModel().getType()), declaration.getIdentifier().getText());
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            assertSame(targets.get(i), member.getDeclaration());
+            var applied = member.getTarget();
+            var callback = applied.getTypedParameter(targets.get(i).getFirstParameterList().getParameters().getFirst()).getFullType();
+            assertTrue(tree.getUnit().getCallableReturnType(callback).isExactly(applied.getTypeArgumentList().getFirst()));
+            if (i >= 4) assertTrue(tree.getUnit().getCallableArgumentTypes(callback).getFirst().isNothing());
+        }
+    }
 }

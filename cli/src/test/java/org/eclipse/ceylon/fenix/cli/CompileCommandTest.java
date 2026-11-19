@@ -506,6 +506,11 @@ class CompileCommandTest {
                     linked collect saved
                     linked collect output null
                     8
+                    8
+                    linked sequence collect saved
+                    linked sequence collect null
+                    8
+                    true
                     """, run.out, application);
         }
 

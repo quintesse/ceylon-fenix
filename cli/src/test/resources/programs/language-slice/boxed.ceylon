@@ -78,4 +78,13 @@ shared void run() {
     });
     print("linked collect saved");
     for (item in collected) { print(item else "linked collect output null"); }
+    value projectedSequence = inherited[0:2].collect<String?>;
+    value projected = projectedSequence((Integer? n) {
+        if (exists n) { print(n); return n.string; }
+        return null;
+    });
+    print("linked sequence collect saved");
+    for (item in projected) { print(item else "linked sequence collect null"); }
+    value projectEmpty = empty.collect<String?>;
+    print(projectEmpty((Integer? n)=>"bad").empty);
 }

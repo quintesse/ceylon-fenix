@@ -11,7 +11,11 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
-        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast, VerifiedListCollect collect) {
+        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast,
+        VerifiedListCollect collect, CollectRefinements collectRefinements) {
+    public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
+                                      Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
+                                      Tree.MethodDeclaration empty) {}
     public record PositionQuery(Function root, Function list, Function empty) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
@@ -45,12 +49,12 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var pkg = module.getPackage("ceylon.language");
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
-                "spanFrom","spanTo","span","measure");
+                "spanFrom","spanTo","span","measure","collect");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
-                "spanFrom","spanTo","span","measure","defines","getFromLast","select");
+                "spanFrom","spanTo","span","measure","defines","getFromLast","collect","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -93,7 +97,9 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && arraySequenceMethod.getType().getSupertype(sequential.declaration()) != null);
         var nullAssertions = new HashSet<Tree.Assertion>();
         for (var body : arraySequence.bodies()) body.visit(new org.eclipse.ceylon.compiler.typechecker.tree.Visitor() {
-            @Override public void visit(Tree.Assertion node) { nullAssertions.add(node); }
+            @Override public void visit(Tree.Assertion node) {
+                if (node.getConditionList().getConditions().getFirst() instanceof Tree.IsCondition) nullAssertions.add(node);
+            }
         });
         require(nullAssertions.size() == 3);
         var lastIndex = (Tree.AttributeDeclaration) sequence.bodies().getLast();
@@ -111,9 +117,55 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             require(owner.declaration().getDirectMember("defines", null, false) == null
                     && owner.declaration().getDirectMember("getFromLast", null, false) == null);
         }
+        var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
-                lastIndex, defines, getFromLast, VerifiedListCollect.verify(list, arraySequence, emptyIterator, array));
+                lastIndex, defines, getFromLast, collect, collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+    }
+
+    private static CollectRefinements collectRefinements(VerifiedListCollect collect, Owner sequence, Owner arraySequence, Owner empty,
+                                                         VerifiedArray array, Tree.AttributeDeclaration backing) {
+        var contract = (Function) sequence.declaration().getDirectMember("collect", null, false);
+        var implementation = (Tree.MethodDefinition) arraySequence.bodies().stream()
+                .filter(body -> declaration(body).getRefinedDeclaration() == collect.root()).findFirst().orElseThrow();
+        var emptyBody = (Tree.MethodDeclaration) empty.bodies().stream()
+                .filter(body -> declaration(body).getRefinedDeclaration() == collect.root()).findFirst().orElseThrow();
+        var concrete = implementation.getDeclarationModel();
+        var onEmpty = emptyBody.getDeclarationModel();
+        for (var member : List.of(contract, concrete, onEmpty)) {
+            var unit = member.getUnit();
+            var result = member.getTypeParameters().getFirst();
+            var element = member == onEmpty ? unit.getNothingType()
+                    : ((ClassOrInterface) member.getContainer()).getTypeParameters().getFirst().getType();
+            var callback = collectCallback(member);
+            require(member.isShared() && member.isActual() && !member.isFormal() && member.getRefinedDeclaration() == collect.root()
+                    && member.getTypeParameters().size() == 1 && callback.getType().isExactly(result.getType())
+                    && callback.getFirstParameterList().getParameters().size() == 1
+                    && callback.getFirstParameterList().getParameters().getFirst().getType().isExactly(element)
+                    && member.getType().isExactly(member == onEmpty ? unit.getEmptyType() : unit.getSequenceType(result.getType())));
+        }
+        var statements = implementation.getBlock().getStatements();
+        var assertion = (Tree.Assertion) statements.getFirst();
+        var condition = (Tree.NonemptyCondition) assertion.getConditionList().getConditions().getFirst();
+        var result = (Tree.Variable) condition.getVariable();
+        var delegate = (Tree.InvocationExpression) result.getSpecifierExpression().getExpression().getTerm();
+        var receiver = (Tree.QualifiedMemberExpression) delegate.getPrimary();
+        var arguments = delegate.getPositionalArgumentList().getPositionalArguments();
+        var returned = (Tree.Return) statements.getLast();
+        require(statements.size() == 2 && assertion.getConditionList().getConditions().size() == 1 && !condition.getNot()
+                && receiver.getDeclaration() == array.collect() && receiver.getPrimary() instanceof Tree.BaseMemberExpression read
+                && read.getDeclaration() == backing.getDeclarationModel()
+                && receiver.getTarget().getTypeArgumentList().getFirst().getDeclaration() == concrete.getTypeParameters().getFirst()
+                && arguments.size() == 1 && ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm() instanceof Tree.BaseMemberExpression callback
+                && callback.getDeclaration() == collectCallback(concrete)
+                && result.getDeclarationModel().getType().isExactly(concrete.getType())
+                && ((Tree.BaseMemberExpression) returned.getExpression().getTerm()).getDeclaration() == result.getDeclarationModel()
+                && emptyBody.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
+        return new CollectRefinements(contract, implementation, assertion, result, delegate, emptyBody);
+    }
+    private static Function collectCallback(Function method) {
+        require(method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().size() == 1);
+        return (Function) method.getFirstParameterList().getParameters().getFirst().getModel();
     }
 
     private static PositionQuery positionQuery(String name, ClassOrInterface rootOwner, Owner list, Owner empty,

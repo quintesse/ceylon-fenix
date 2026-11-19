@@ -106,6 +106,7 @@ shared void run() {
     measuredSlices54();
     sequencePositions55();
     arrayProjection56();
+    sequenceProjection57();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1724,7 +1725,7 @@ void arrayProjection56() {
     print(allNull.first else "first null");
     if (nonempty allNull) { print(allNull.last else "last null"); }
     print(allNull.size);
-    print(bound(collectFactory56()).size);
+    print((bound)(collectFactory56()).size);
     for (label in collectRequired56(collectNullableArray56())) { print(label); }
     value first = Item(1);
     value second = Item(2);
@@ -1732,4 +1733,71 @@ void arrayProjection56() {
     if (exists found = refs.first) { print(found === first); }
     print(refs.defines(1));
     if (exists found = refs.getFromLast(0)) { print(found === second); }
+}
+
+Integer[] collectInput57() => {4,7}.sequence();
+Integer[] collectSequenceReceiver57(Boolean present) {
+    print("sequence collect receiver");
+    if (present) { return collectInput57(); }
+    return [];
+}
+[] collectEmptyReceiver57() {
+    print("empty collect receiver");
+    return [];
+}
+[] collectEmptyDirect57([] xs) => xs.collect<String?>((Nothing item)=>null);
+[] collectEmptyRetained57([] xs) {
+    value saved = xs.collect<String?>;
+    return saved((Integer item)=>null);
+}
+String?[] collectMaybe57(Integer[] xs) => xs.collect<String?>((Integer n)=>n.string);
+void collectListWindow57([Integer+]|[] xs) {
+    value slice = xs[1:2];
+    value retain = slice.collect<String?>;
+    for (item in retain(project56)) { print(item else "null"); }
+    print(slice.collect((Integer n)=>n+1).size);
+}
+class OwnCollect57() {
+    shared String collect(String text) => text + " member";
+}
+void sequenceProjection57() {
+    print("sequence collect window");
+    [Integer+] source = {0,4,7}.sequence();
+    value window = source[1:2];
+    value saved = window.collect<String?>;
+    value result = (saved)(project56);
+    print("saved");
+    print(result.defines(0));
+    print(result[0] else "null");
+    for (item in result) { print(item else "null"); }
+    for (item in result) { print(item else "null"); }
+
+    print(collectSequenceReceiver57(true).collect<String?>(collectFactory56()).size);
+    print(collectSequenceReceiver57(false).collect<String?>(collectFactory56()).empty);
+    value bound = collectSequenceReceiver57(true).collect<String?>;
+    print("bound sequence collect");
+    print(bound(collectFactory56()).size);
+    print(bound((Integer item)=>"again").size);
+    value none = collectSequenceReceiver57(false).collect<String?>;
+    print(none(collectFactory56()).empty);
+
+    [String?+] allNull = (source.collect<String?>)((Integer item)=>null);
+    print(allNull.first else "first null");
+    print(allNull.last else "last null");
+    print(allNull.size);
+    print(collectEmptyReceiver57().collect<String?>(collectFactory56()).empty);
+    value boundEmpty = collectEmptyReceiver57().collect<String?>;
+    print("bound empty collect");
+    value reuse = () => (boundEmpty)(collectFactory56()).empty;
+    print(reuse());
+    print(collectEmptyDirect57([]).empty);
+    print(collectEmptyRetained57([]).empty);
+    value boolCollect = empty.collect<Boolean>;
+    print(boolCollect((Integer n)=>n>0).empty);
+    value oldSelect = empty.select;
+    print(oldSelect((Integer n)=>n>0).empty);
+    collectListWindow57(source);
+    collectListWindow57([]);
+    value owned = OwnCollect57().collect;
+    print(owned("source"));
 }
