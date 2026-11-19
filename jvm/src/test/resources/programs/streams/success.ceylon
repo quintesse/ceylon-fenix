@@ -105,6 +105,7 @@ shared void run() {
     inclusiveSpans53();
     measuredSlices54();
     sequencePositions55();
+    arrayProjection56();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1669,4 +1670,66 @@ void sequencePositions55() {
           < (let (Integer end=markedEndpoint53("unreached upper",3)) end));
     print(markedEndpoint53("lower reaches region",0) <= markedEndpoint53("middle reaches region",1)
           < (let (Integer end=markedEndpoint53("upper region",1)) end));
+}
+
+String? project56(Integer n) {
+    print(n);
+    if (n == 4) { return null; }
+    return n.string;
+}
+String label56(Integer? n) {
+    if (exists n) { return n.string; }
+    return "input null";
+}
+NativeArray<Integer> collectArray56() => NativeArray({4,7});
+NativeArray<Integer?> collectNullableArray56() {
+    {Integer?*} numbers = {null,7};
+    return NativeArray(numbers);
+}
+NativeArray<Integer> collectReceiver56(Integer n) {
+    print("collect receiver");
+    if (n==0) { return NativeArray(Numbers(0)); }
+    return collectArray56();
+}
+String?(Integer) collectFactory56() {
+    print("collect factory");
+    return project56;
+}
+Item?[] collectReferences56(Item first, Item second)
+    => NativeArray({first,second}).collect<Item?>((Item item) => item);
+Item?[] collectReferencesWithNull56(Item first, Item second) {
+    {Item?*} refs = {first,null,second};
+    return NativeArray(refs).collect<Item?>((Item? item) => item);
+}
+String[] collectRequired56(NativeArray<Integer?> input) => input.collect(label56);
+String[] collectAssert56(NativeArray<Integer> input, String(Integer) callback) => input.collect(callback);
+String?[] emptyCollect56() {
+    return NativeArray(Numbers(0)).collect<String?>(project56);
+}
+
+void arrayProjection56() {
+    print("array collect");
+    value result = collectReceiver56(2).collect<String?>(collectFactory56());
+    print("saved");
+    print(result.first else "null");
+    print(result.getFromLast(0) else "missing");
+    print(result.defines(0));
+    print(result.defines(2));
+    for (item in result) { print(item else "null"); }
+    for (item in result) { print(item else "null"); }
+    print(collectReceiver56(0).collect<String?>(collectFactory56()).empty);
+    value bound = collectReceiver56(2).collect<String?>;
+    print("bound collect");
+    value allNull = bound((Integer n) => null);
+    print(allNull.first else "first null");
+    if (nonempty allNull) { print(allNull.last else "last null"); }
+    print(allNull.size);
+    print(bound(collectFactory56()).size);
+    for (label in collectRequired56(collectNullableArray56())) { print(label); }
+    value first = Item(1);
+    value second = Item(2);
+    value refs = collectReferencesWithNull56(first, second);
+    if (exists found = refs.first) { print(found === first); }
+    print(refs.defines(1));
+    if (exists found = refs.getFromLast(0)) { print(found === second); }
 }

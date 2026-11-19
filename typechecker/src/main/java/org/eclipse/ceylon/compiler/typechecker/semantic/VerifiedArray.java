@@ -6,12 +6,14 @@ import org.eclipse.ceylon.model.typechecker.model.Class;
 import org.eclipse.ceylon.model.typechecker.model.Constructor;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Interface;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Invocation-owned identities for the admitted native Array surface. */
 public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructor constructor,
-        Tree.AttributeDeclaration empty, Tree.AttributeDeclaration size, Tree.MethodDeclaration iterator) {
+        Tree.AttributeDeclaration empty, Tree.AttributeDeclaration size, Tree.MethodDeclaration iterator,
+        Function collect, Function indexedRead) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Array.ceylon";
     static final int BYTES = 12074;
     static final String SHA256 = "42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6";
@@ -42,6 +44,14 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
         var empty = (Value) model.getDirectMember("empty", null, false);
         var size = (Value) model.getDirectMember("size", null, false);
         var iterator = (Function) model.getDirectMember("iterator", null, false);
+        var list = (Interface) pkg.getDirectMember("List", null, false);
+        var collect = (Function) model.getMember("collect", null, false);
+        var indexedRead = (Function) model.getDirectMember("getFromFirst", null, false);
+        require(collect == list.getDirectMember("collect", null, false) && collect.getContainer() == list
+                && indexedRead.isNative() && indexedRead.getRefinedDeclaration()
+                        == list.getDirectMember("getFromFirst", null, false).getRefinedDeclaration()
+                && indexedRead.getFirstParameterList().getParameters().getFirst().getType().isExactly(language.getIntegerType())
+                && indexedRead.getType().isExactly(language.getOptionalType(element.getType())));
         require(empty.isNative() && size.isNative() && iterator.isNative()
                 && empty.isActual() && size.isActual() && iterator.isActual()
                 && !empty.isVariable() && !size.isVariable()
@@ -58,7 +68,8 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
                         .filter(d -> d.getConstructor() == initializer).findFirst().orElseThrow(),
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == empty).findFirst().orElseThrow(),
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == size).findFirst().orElseThrow(),
-                (Tree.MethodDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == iterator).findFirst().orElseThrow());
+                (Tree.MethodDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == iterator).findFirst().orElseThrow(),
+                collect, indexedRead);
     }
 
     private static void require(boolean condition) {

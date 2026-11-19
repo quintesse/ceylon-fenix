@@ -227,9 +227,10 @@ final class ScalarIr {
                                List<ArrayMethod> methods, Location location) {
         ArraySequenceBridge { methods = List.copyOf(methods); }
     }
+    record ArrayListCopy(Reference projectedList, Reference indexedList, String sizeSlot, Location location) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence) {
+                      ArraySequenceBridge sequence, ArrayListCopy listCopy) {
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";

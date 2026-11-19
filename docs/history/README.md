@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M56: original eager projection on Array](milestone-56-array-collect.md)
+is closed after independent round 1. It records the exact Array call,
+original List bodies, bounded native copy and the 476.5774336-second suite.
+[M56 closure](milestone-56-array-collect.md#2026-11-19-milestone-closure)
+
 [M55: immutable sequence position queries](milestone-55-sequence-positions.md)
 is closed after independent round 1. It records the original List and Empty
 dispatch, chained Integer comparison order and the 471.0904777-second suite.

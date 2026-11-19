@@ -1266,3 +1266,34 @@ middle reaches region
 lower reaches region
 upper region
 false
+array collect
+collect receiver
+collect factory
+4
+7
+saved
+null
+7
+true
+false
+null
+7
+null
+7
+collect receiver
+collect factory
+true
+collect receiver
+bound collect
+first null
+last null
+2
+collect factory
+4
+7
+2
+input null
+7
+true
+true
+true

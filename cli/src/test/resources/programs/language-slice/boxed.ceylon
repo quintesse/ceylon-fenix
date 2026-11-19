@@ -70,4 +70,12 @@ shared void run() {
     print(inherited.getFromLast(1) else -1);
     print(inherited.getFromLast(0) else -1);
     print(0 <= 1 < 1);
+    value project = saved.collect<String?>;
+    value collected = project((Integer? n) {
+        if (exists n) { print(n); return n.string; }
+        print("linked collect input null");
+        return null;
+    });
+    print("linked collect saved");
+    for (item in collected) { print(item else "linked collect output null"); }
 }

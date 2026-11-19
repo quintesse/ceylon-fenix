@@ -11,7 +11,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
-        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast) {
+        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast, VerifiedListCollect collect) {
     public record PositionQuery(Function root, Function list, Function empty) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
@@ -113,7 +113,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         }
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
-                lastIndex, defines, getFromLast);
+                lastIndex, defines, getFromLast, VerifiedListCollect.verify(list, arraySequence, emptyIterator, array));
     }
 
     private static PositionQuery positionQuery(String name, ClassOrInterface rootOwner, Owner list, Owner empty,

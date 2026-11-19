@@ -90,6 +90,44 @@ class StreamCompilerTest {
             assertSame(item, tailStorage[1]);
             assertNull(tailStorage[0]);
             assertSame(item, headStorage[0]);
+
+            var collect = sourceMethod(program, app, fixture, " collectReferences56(");
+            var collected = collect.invoke(null, item, item);
+            var anotherCollect = collect.invoke(null, item, item);
+            var collectArray = backing.get(collected);
+            var collectStorage = (Object[]) storage.get(collectArray);
+            assertNotSame(collected, anotherCollect);
+            assertNotSame(collectStorage, storage.get(backing.get(anotherCollect)));
+            assertSame(item, collectStorage[0]);
+            assertSame(item, collectStorage[1]);
+            assertTrue(permitsNull.getBoolean(collectArray), "nullable Result with entirely present values");
+            assertSame(empty, sourceMethod(program, app, fixture, " emptyCollect56(").invoke(null));
+            var nullableArray = sourceMethod(program, app, fixture, " collectNullableArray56(").invoke(null);
+            var required = sourceMethod(program, app, fixture, " collectRequired56(").invoke(null, nullableArray);
+            assertTrue(permitsNull.getBoolean(nullableArray));
+            assertFalse(permitsNull.getBoolean(backing.get(required)));
+            assertArrayEquals(new Object[] {"input null", "7"}, (Object[]) storage.get(backing.get(required)));
+
+            // Bypass the checked caller only here to exercise both assertion paths.
+            var assertCollect = sourceMethod(program, app, fixture, " collectAssert56(");
+            var ints = sourceMethod(program, app, fixture, " collectArray56(").invoke(null);
+            var callbackCount = new java.util.concurrent.atomic.AtomicInteger();
+            var invalidCallback = java.lang.reflect.Proxy.newProxyInstance(loader,
+                    new Class<?>[] {assertCollect.getParameterTypes()[1]}, (proxy, method, args) -> {
+                        callbackCount.incrementAndGet();
+                        return null;
+                    });
+            var outputFailure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> assertCollect.invoke(null, ints, invalidCallback)).getCause();
+            assertEquals("ceylon.language.AssertionError", outputFailure.getClass().getName());
+            assertTrue(outputFailure.getMessage().contains("is Element null"), outputFailure.toString());
+            assertEquals(1, callbackCount.get());
+            ((Object[]) storage.get(ints))[0] = null;
+            var inputFailure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> assertCollect.invoke(null, ints, invalidCallback)).getCause();
+            assertSame(outputFailure.getClass(), inputFailure.getClass());
+            assertTrue(inputFailure.getMessage().contains("is Element null"), inputFailure.toString());
+            assertEquals(1, callbackCount.get(), "the input assertion precedes the callback");
             assertNull(headStorage[1]);
             assertTrue(permitsNull.getBoolean(tailArray));
             assertTrue(permitsNull.getBoolean(headArray));
@@ -721,6 +759,15 @@ shared void run(){
                 return false;
             }
             {Integer?*} optionalSource(){StreamFailure.hit("source");return OptionalValues();}
+            Array<Integer> collectSource() { StreamFailure.hit("collect receiver"); return Array({2,1,0}); }
+            String(Integer) collectCallback() {
+                StreamFailure.hit("collect factory");
+                return (Integer n) {
+                    print(n);
+                    if (n==1) { StreamFailure.hit("collect callback"); }
+                    return n.string;
+                };
+            }
             Integer? presence(Integer? n){StreamFailure.hit("presence");return n;}
             Integer optionalYield(Integer n){StreamFailure.hit("yield");return n*10;}
             Integer bound(){StreamFailure.hit("bound");return 1;}
@@ -757,6 +804,7 @@ shared void run(){
                 if(mode==28){value snapshot=arraySource().sequence();print("bad");print(snapshot.size);}
                 if(mode==29){value snapshot=arraySource().select(sequencePredicate);print("bad");print(snapshot.size);}
                 if(mode==30){value snapshot={2,1,0}.select(sequencePredicate);print("bad");print(snapshot.size);}
+                if(mode==31){value snapshot=collectSource().collect(collectCallback());print("bad");print(snapshot.size);}
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
@@ -881,6 +929,7 @@ shared void run(){
         assertStageFailures(result,cp,29,List.of("array source","array iterator","first array pull","23","second array pull"),
                 List.of("second array pull"));
         assertStageFailures(result,cp,30,List.of("2","1","sequence predicate"),List.of("sequence predicate"));
+        assertStageFailures(result,cp,31,List.of("collect receiver","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1193,5 +1242,48 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("must be comparable"));
+    }
+
+    @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {
+        var source = new SourceUnit("collect.ceylon", "", """
+            Boolean project(Integer n) { print(n); return n==7; }
+            shared void run() {
+                value projected = Array({4,7}).collect(project);
+                print("returned");
+            }
+            """);
+        var ir = new ScalarIr.Application[1];
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("collect")),
+                app -> { ir[0]=app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("4\n7\nreturned\n", run.output());
+        assertNotNull(ir[0].array().listCopy());
+        var indexed = ir[0].objects().stream().filter(o -> o.type().equals(ir[0].array().listCopy().indexedList())).findFirst().orElseThrow();
+        assertTrue(indexed.members().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==102
+                && f.bodyKind()==ScalarIr.BodyKind.IMPLEMENTED));
+        assertTrue(ir[0].functions().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==623));
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(103,104,107,108,158,159,160,162,163,164,165,166,629,630,633,637,638,639,640,641,643))
+            assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
+        assertTrue(map.contains("/ArraySequence.ceylon\t25\t"), map);
+        assertTrue(map.contains("/Array.ceylon\t95\t"), map);
+        assertFalse(map.contains("/List.ceylon\t167\t"), map);
+    }
+
+    @Test void arrayCollectRejectsWrongCallbacksAndUnverifiedReceiversBeforePublication() throws Exception {
+        RejectionBatch.reject(temp.resolve("collect-frontend"), List.of(
+                "void unused(Array<Integer> xs) { xs.collect<String>((String text) => text); }",
+                "[String+] unused(Array<Integer> xs) => xs.collect((Integer n) => n.string);"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
+        RejectionBatch.reject(temp.resolve("collect-receivers"), List.of(
+                "String[] unused(List<Integer> xs) => xs.collect((Integer n) => n.string);",
+                "String[] unused({Integer*} xs) => xs.collect((Integer n) => n.string);",
+                "void unused({Integer*} xs) { value collect = xs.collect<String>; collect((Integer n) => n.string); }",
+                "String[] unused(Array<out Integer> xs) => xs.collect((Integer n) => n.string);",
+                "String[] unused(Integer[] xs) => xs.collect((Integer n) => n.string);"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 }

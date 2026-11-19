@@ -191,6 +191,34 @@ upstream revision. This increment adds no native adaptation or library
 source edit.
 [M55 execution evidence](docs/history/milestone-55-sequence-positions.md)
 
+## M56 original eager projection on Array
+
+The existing bundled Array, ArraySequence, List, Sequence, Sequential, Empty,
+Iterable and Iterator sources match upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The exact Array member resolves
+to List.collect, matching the forwarding method in
+`language/runtime/ceylon/language/Array.java:2754–2756`.
+
+The JVM lowers the checked `language/src/ceylon/language/List.ceylon:623–645`
+body and its local indexed getter at lines 638–641, the private getElement
+at lines 102–110, and the iterator and cursor next at lines 158–173. The local
+List captures the Array and callback, initializes its size from the Array,
+and gives each cursor its own size and index. Both indexed receivers
+call the same original getElement body. Its assertion reads the nullability
+of the receiver's applied Element. The checked local lastIndex getter
+delegates to the outer List and has no callers in this constructor path.
+The cursor's string member lies outside that path.
+
+The bounded native List copy adapts the size and iterator path in
+`Array.java:createArrayFromList` at lines 280–405. It allocates private
+reference storage at the projected List's size, obtains one cursor and
+advances it exactly that many times. The copy preserves the callback's
+references and uses a separate applied Result nullability bit. The
+original ArraySequence constructor and its backing-Array assertion consume
+the copy. Native Array indexed reads, stored size, emptiness and the
+existing stream constructor retain their previous representations.
+[M56 execution evidence](docs/history/milestone-56-array-collect.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

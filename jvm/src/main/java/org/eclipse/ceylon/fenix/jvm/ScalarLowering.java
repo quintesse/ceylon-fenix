@@ -163,8 +163,13 @@ final class ScalarLowering {
     private static final Reference ARRAY_SEQUENCE = new Reference("$arraySequence");
     private static final Reference EMPTY_SEQUENCE = new Reference("$emptySequence");
     private static final Reference EMPTY_ITERATOR = new Reference("$emptyIterator");
+    private static final Reference PROJECTED_LIST = new Reference("$projectedList");
+    private static final Reference PROJECTED_CURSOR = new Reference("$projectedCursor");
+    private static final Reference INDEXED_LIST = new Reference("$indexedList");
     private static final String REDUCE_NULLABILITY = "$resultAdmitsNull";
     private static final String SEQUENCE_NULLABILITY = "$elementAdmitsNull";
+    private Callable collectCallback;
+    private Declaration collectRoot;
     private VerifiedSequences sequences;
     private VerifiedStreamUnit.SequenceBody inheritedSequence;
     private VerifiedStreamUnit.SelectBody inheritedSelect;
@@ -475,6 +480,7 @@ final class ScalarLowering {
         boolean[] demand={false,false};
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
+        if (sequenceCandidate != null) collectRoot = sequenceCandidate.collect().root();
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
         inheritedSequence = candidates.getLast().sequence();
         inheritedSelect = candidates.getLast().select();
@@ -514,6 +520,12 @@ final class ScalarLowering {
                     :n instanceof Tree.AnyMethod || n instanceof Tree.AnyAttribute ? ((Tree.Declaration)n).getDeclarationModel()
                     :n instanceof Tree.SpecifierStatement spec && spec.getRefinement() ? spec.getDeclaration():null;
                 if(d!=null) {
+                    if (arrayCandidate != null && sequenceCandidate != null && d == arrayCandidate.collect()
+                            && n instanceof Tree.QualifiedMemberExpression member
+                            && exactArrayReceiver(member, arrayCandidate)) {
+                        sequences = sequenceCandidate;
+                        array = arrayCandidate;
+                    }
                     if (sequenceCandidate != null && (d == sequenceCandidate.arraySequenceMethod()
                             || d == sequenceCandidate.emptyObject().syntax().getDeclarationModel()
                             || d == sequenceCandidate.emptyIterator().syntax().getDeclarationModel()
@@ -2055,7 +2067,10 @@ final class ScalarLowering {
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
         if (sequences != null) {
-            try { addSequenceObjects(objects); }
+            try {
+                addSequenceObjects(objects);
+                if (collectCallback != null) addCollectOwners(lowered, objects);
+            }
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
         return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
@@ -2069,7 +2084,9 @@ final class ScalarLowering {
                 finishedSingleton(array.constructor()), arrayLocation(array.constructor()), arrayLocation(array.empty()),
                 arrayLocation(array.size()), arrayLocation(array.iterator()), sequences == null ? null
                         : new ArraySequenceBridge(SEQUENTIAL, ARRAY_SEQUENCE, EMPTY_SEQUENCE, memberBinding(sequenceSlot),
-                                sequenceArrayMethods, arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))));
+                                sequenceArrayMethods, arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
+                collectCallback == null ? null : new ArrayListCopy(PROJECTED_LIST, INDEXED_LIST, ArrayOwner.SIZE,
+                        arrayLocation(array.constructor())));
     }
     private Location arrayLocation(Node node) {
         var token = node.getToken();
@@ -2079,6 +2096,167 @@ final class ScalarLowering {
         var syntax = (Tree.ClassDefinition) array.unit().compilationUnit().getDeclarations().getFirst();
         return syntax.getClassBody().getStatements().stream()
                 .filter(node -> VerifiedSequences.declaration(node) == member).findFirst().orElseThrow();
+    }
+    private void addCollectOwners(List<Function> functions, List<ObjectType> objects) {
+        var saved = current;
+        var savedUnit = unit;
+        try {
+            current = sequences.list().unit();
+            unit = current.compilationUnit().getUnit();
+            var collect = sequences.collect();
+            var getElement = bind(collect.read().method().getDeclarationModel());
+            var indexedRead = arrayMethod(array.indexedRead(), ArrayOperation.GET_FROM_FIRST, collect.read().lookup()).binding();
+            objects.add(collectIndexedList(collect.read(), getElement, indexedRead));
+            var collecting = new Parameter(collectCallback, bind(collect.method().getDeclarationModel()
+                    .getFirstParameterList().getParameters().getFirst().getModel()));
+            var outer = new Parameter(ARRAY, "$outer");
+            var resultNull = sequenceParameter();
+            var list = new Parameter(PROJECTED_LIST, bind(collect.projection().object().getDeclarationModel()));
+            objects.add(projectedList(collect.projection(), collect.cursor(), getElement, indexedRead, outer, collecting, resultNull));
+            objects.add(projectedCursor(collect.cursor(), getElement, list));
+            functions.add(listCollect(collect, outer, collecting, resultNull, list));
+        } finally {
+            current = saved;
+            unit = savedUnit;
+        }
+    }
+    private ObjectType collectIndexedList(VerifiedListCollect.ElementRead element, String getElement, String indexedRead) {
+        var nullable = ArrayOwner.ADMITS_NULL;
+        // Both receivers inherit the same verified List.getElement body.
+        var index = new Parameter(Kind.INTEGER, bind(element.method().getDeclarationModel()
+                .getFirstParameterList().getParameters().getFirst().getModel()));
+        var elementBinding = bind(element.element().getDeclarationModel());
+        var found = new LocalRead(Kind.ERASED, elementBinding, loc(element.element()));
+        var self = new ThisExpr(INDEXED_LIST, loc(element.lookup()));
+        var lookup = new MemberCall(Kind.ERASED, self, indexedRead,
+                List.of(new LocalRead(Kind.INTEGER, index.binding(), loc(element.lookup()))), loc(element.lookup()));
+        var permitsNull = new MemberCall(Kind.BOOLEAN, self, nullable, List.of(), loc(element.assertion()));
+        var failed = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, permitsNull, loc(element.assertion()));
+        var returnPresent = element.branch().getIfClause().getBlock().getStatements().getLast();
+        var returnNull = element.branch().getElseClause().getBlock().getStatements().getLast();
+        var checkedRead = new Function(getElement, Kind.ERASED, List.of(index), List.of(
+                stmt("local", elementBinding, Kind.ERASED, lookup, List.of(), List.of(), element.element()),
+                stmt("if", null, null, new PresentExpr(found, loc(element.branch())),
+                        List.of(collectReturn(found, returnPresent)),
+                        List.of(sequenceAssertion(failed, "is Element null", element.assertion()),
+                                collectReturn(new NullLiteral(loc(returnNull)), returnNull)), element.branch())),
+                loc(element.method()));
+        return new ObjectType(INDEXED_LIST, true, false, null, List.of(), null, List.of(), List.of(), List.of(),
+                List.of(abstractCollectMember(indexedRead, Kind.ERASED, List.of(index), element.lookup()),
+                        abstractCollectMember(nullable, Kind.BOOLEAN, List.of(), element.assertion()), checkedRead),
+                StreamAbsence.NONE, loc(sequences.list().syntax()));
+    }
+    private ObjectType projectedList(VerifiedListCollect.Projection projection, VerifiedListCollect.Cursor cursor,
+                                     String getElement, String indexedRead, Parameter outer, Parameter collecting, Parameter resultNull) {
+        var listSize = bind(projection.size().getDeclaration());
+        var size = ArrayOwner.SIZE;
+        var nullable = ArrayOwner.ADMITS_NULL;
+        var iterator = references.get(originalIterator);
+        var iter = memberBinding(originalIterable.getDirectMember("iterator", null, false));
+        var indexModel = ((org.eclipse.ceylon.model.typechecker.model.Function) projection.get().getDeclaration())
+                .getFirstParameterList().getParameters().getFirst().getModel();
+        var projectionIndex = new Parameter(Kind.INTEGER, bind(indexModel));
+        var at = loc(projection.object());
+        var bound = within(projection.bounds(), operand -> {
+            if (operand instanceof Tree.NaturalLiteral zero) return integer(zero, false);
+            var member = (Tree.BaseMemberExpression) operand;
+            return member.getDeclaration() == indexModel ? new LocalRead(Kind.INTEGER, projectionIndex.binding(), loc(operand))
+                    : new FieldRead(Kind.INTEGER, bind(member.getDeclaration()), loc(operand));
+        });
+        var input = new MemberCall(Kind.ERASED, new FieldRead(ARRAY, outer.binding(), loc(projection.outerRead())),
+                getElement, List.of(new LocalRead(Kind.INTEGER, projectionIndex.binding(), loc(projection.outerRead()))),
+                loc(projection.outerRead()));
+        var projected = new IndirectCall(collectCallback.result().carrier(),
+                new FieldRead(collectCallback, collecting.binding(), loc(projection.callback())), List.of(input), loc(projection.callback()));
+        var choice = new SelectExpr(Kind.ERASED, bound, projected,
+                new NullLiteral(loc(projection.choice().getElseClause())), loc(projection.choice()));
+        var projectionRead = new Function(indexedRead, Kind.ERASED, List.of(projectionIndex),
+                List.of(collectReturn(choice, projection.choice())), loc(projection.get()), BodyKind.IMPLEMENTED, bind(projection.get().getDeclaration()));
+        var snapshotSize = new MemberCall(Kind.INTEGER, new LocalRead(ARRAY, outer.binding(), loc(projection.size())),
+                size, List.of(), loc(projection.size()));
+        var fields = List.of(collectField(outer, at), collectField(collecting, at), collectField(resultNull, at),
+                new State(listSize, Kind.INTEGER, false, loc(projection.size()), null));
+        var savedSize = collectStore(listSize, snapshotSize, projection.size());
+        var listLength = new FieldRead(Kind.INTEGER, listSize, loc(projection.size()));
+        var listSelf = new ThisExpr(PROJECTED_LIST, loc(cursor.object()));
+        var available = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.GREATER,
+                new MemberCall(Kind.INTEGER, listSelf, size, List.of(), loc(cursor.nonempty())),
+                integer((Tree.NaturalLiteral) cursor.nonempty().getRightTerm(), false), loc(cursor.nonempty()));
+        var openCursor = new ConstructExpr(iterator, PROJECTED_CURSOR.binding(), List.of(listSelf), loc(cursor.object()));
+        var listIterator = new Function(iter, iterator, List.of(),
+                List.of(stmt("if", null, null, available, List.of(collectReturn(openCursor, cursor.object())),
+                        List.of(collectReturn(new SingletonRead(EMPTY_ITERATOR, loc(cursor.empty())), cursor.empty())), cursor.branch())),
+                loc(cursor.method()), BodyKind.IMPLEMENTED, bind(cursor.method().getDeclarationModel()));
+        return new ObjectType(PROJECTED_LIST, false, false, null, List.of(INDEXED_LIST), null, fields,
+                List.of(outer, collecting, resultNull), List.of(collectCapture(outer, projection.object()),
+                        collectCapture(collecting, projection.object()), collectCapture(resultNull, projection.object()), savedSize), List.of(
+                        new Function(size, Kind.INTEGER, List.of(), List.of(collectReturn(listLength, projection.size())), loc(projection.size())),
+                        new Function(nullable, Kind.BOOLEAN, List.of(), List.of(collectReturn(
+                                new FieldRead(Kind.BOOLEAN, resultNull.binding(), at), projection.object())), at),
+                        projectionRead, listIterator), StreamAbsence.NONE, at);
+    }
+    private Function listCollect(VerifiedListCollect collect, Parameter outer, Parameter collecting,
+                                 Parameter resultNull, Parameter list) {
+        var method = collect.method().getDeclarationModel();
+        var projection = collect.projection();
+        var at = loc(projection.object());
+        var receiver = new LocalRead(ARRAY, outer.binding(), loc(collect.branch()));
+        var empty = new MemberCall(Kind.BOOLEAN, receiver, ArrayOwner.EMPTY, List.of(), loc(collect.branch()));
+        var nullBit = new LocalRead(Kind.BOOLEAN, resultNull.binding(), loc(collect.array()));
+        var created = new ConstructExpr(PROJECTED_LIST, PROJECTED_LIST.binding(),
+                List.of(receiver, new LocalRead(collectCallback, collecting.binding(), at), nullBit), at);
+        var array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(new LocalRead(PROJECTED_LIST, list.binding(),
+                loc(collect.array())), nullBit), loc(collect.array()));
+        var sequence = new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(), List.of(array), loc(collect.result().getExpression().getTerm()));
+        return new Function(bind(method), SEQUENTIAL, List.of(outer, collecting, resultNull),
+                List.of(stmt("if", null, null, empty, List.of(collectReturn(emptySequence(collect.empty()), collect.empty())),
+                        List.of(stmt("local", list.binding(), PROJECTED_LIST, created, List.of(), List.of(), projection.object()),
+                                collectReturn(sequence, collect.result())), collect.branch())), loc(collect.method()));
+    }
+    private ObjectType projectedCursor(VerifiedListCollect.Cursor cursor, String getElement, Parameter list) {
+        var iterator = references.get(originalIterator);
+        var next = memberBinding(originalIterator.getDirectMember("next", null, false));
+        var index = bind(cursor.index().getDeclarationModel());
+        var size = bind(cursor.size().getDeclarationModel());
+        var at = loc(cursor.object());
+        var oldIndex = new FieldRead(Kind.INTEGER, index, loc(cursor.increment()));
+        var length = new FieldRead(Kind.INTEGER, size, loc(cursor.exhausted()));
+        var exhausted = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.GREATER_EQUAL, oldIndex, length, loc(cursor.exhausted()));
+        var savedIndex = "$index";
+        var read = new LocalRead(Kind.INTEGER, savedIndex, loc(cursor.increment()));
+        var incremented = new BinaryExpr(Kind.INTEGER, BinaryOperator.ADD, read, new IntegerLiteral(1, loc(cursor.increment())), loc(cursor.increment()));
+        var element = new MemberCall(Kind.ERASED, new FieldRead(PROJECTED_LIST, list.binding(), loc(cursor.read())),
+                getElement, List.of(read), loc(cursor.read()));
+        var finished = new SingletonRead(finishedSingleton(cursor.finished()), loc(cursor.finished()));
+        var pull = new Function(next, Kind.ERASED, List.of(), List.of(
+                stmt("if", null, null, exhausted, List.of(collectReturn(finished, cursor.finished())), List.of(
+                        stmt("local", savedIndex, Kind.INTEGER, oldIndex, List.of(), List.of(), cursor.increment()),
+                        collectStore(index, incremented, cursor.increment()),
+                        collectReturn(element, cursor.read())), cursor.exhausted())),
+                loc(cursor.next()), BodyKind.IMPLEMENTED, bind(cursor.next().getDeclaration()));
+        var start = integer((Tree.NaturalLiteral) cursor.index().getSpecifierOrInitializerExpression().getExpression().getTerm(), false);
+        var snapshot = new MemberCall(Kind.INTEGER, new LocalRead(PROJECTED_LIST, list.binding(), loc(cursor.size())), ArrayOwner.SIZE, List.of(), loc(cursor.size()));
+        return new ObjectType(PROJECTED_CURSOR, false, false, null, List.of(iterator), null, List.of(
+                collectField(list, at), new State(index, Kind.INTEGER, true, loc(cursor.index()), null),
+                new State(size, Kind.INTEGER, false, loc(cursor.size()), null)), List.of(list),
+                List.of(collectCapture(list, cursor.object()), collectStore(index, start, cursor.index()),
+                        collectStore(size, snapshot, cursor.size())),
+                List.of(pull), StreamAbsence.NONE, at);
+    }
+    private State collectField(Parameter capture, Location at) {
+        return new State(capture.binding(), capture.type(), false, at, null);
+    }
+    private Statement collectCapture(Parameter capture, Node site) {
+        return collectStore(capture.binding(), new LocalRead(capture.type(), capture.binding(), loc(site)), site);
+    }
+    private Function abstractCollectMember(String name, Kind result, List<Parameter> params, Node site) {
+        return new Function(name, result, params, List.of(), loc(site), BodyKind.ABSTRACT, name);
+    }
+    private Statement collectReturn(Expr value, Node site) {
+        return stmt("return", null, null, value, List.of(), List.of(), site);
+    }
+    private Statement collectStore(String binding, Expr value, Node site) {
+        return stmt("store", binding, null, value, List.of(), List.of(), site);
     }
     private void addSequenceObjects(List<ObjectType> objects) {
         var saved = current;
@@ -3016,6 +3194,8 @@ final class ScalarLowering {
             return select(test, yes, new NullLiteral(loc(then)), then, then.getTypeModel());
         }
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
+        if (t instanceof Tree.QualifiedMemberExpression member && collectMember(member))
+            return collectReference(member);
         if (selectedSequenceBody() && t instanceof Tree.QualifiedMemberExpression member
                 && arrayOperations.containsKey(member.getDeclaration())) {
             var method = arrayMethod(member.getDeclaration(), member);
@@ -3160,6 +3340,9 @@ final class ScalarLowering {
         throw new AssertionError();
     }
     private Expr within(Tree.WithinOp within) {
+        return within(within, this::expr);
+    }
+    private Expr within(Tree.WithinOp within, java.util.function.Function<Tree.Term, Expr> operandExpression) {
         var middle = within.getTerm();
         var lowerBound = within.getLowerBound();
         var upperBound = within.getUpperBound();
@@ -3170,11 +3353,11 @@ final class ScalarLowering {
                 reject(operand, "Chained comparisons require three exact Integer operands");
         // The original JVM saves the middle operand before evaluating either bound.
         var name = "$s" + nextSnapshot++;
-        var captured = expr(middle);
+        var captured = operandExpression.apply(middle);
         consume(captured, Kind.INTEGER, middle);
         var read = new LocalRead(Kind.INTEGER, name, loc(middle));
-        var start = expr(lower);
-        var end = expr(upper);
+        var start = operandExpression.apply(lower);
+        var end = operandExpression.apply(upper);
         consume(start, Kind.INTEGER, lower);
         consume(end, Kind.INTEGER, upper);
         var lowerOperator = lowerBound instanceof Tree.OpenBound ? BinaryOperator.LESS : BinaryOperator.LESS_EQUAL;
@@ -3464,6 +3647,8 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && collectMember(member))
+            return collectCall(c, member);
         if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == array.declaration())
             return arrayConstructor(c, type);
@@ -3787,6 +3972,71 @@ final class ScalarLowering {
     private ArrayMethod arrayMethod(Declaration member, Node site) {
         return arrayMethod(member, arrayOperations.get(member), site);
     }
+    private static boolean exactArrayReceiver(Tree.QualifiedMemberExpression member, VerifiedArray array) {
+        var type = member.getPrimary().getTypeModel();
+        if (type == null) return false;
+        var resolved = type.resolveAliases();
+        return resolved.getDeclaration() == array.declaration() && resolved.getVarianceOverrides().isEmpty();
+    }
+    private boolean collectMember(Tree.QualifiedMemberExpression member) {
+        var declaration = member.getDeclaration();
+        return collectRoot != null && declaration != null && declaration.getRefinedDeclaration() == collectRoot
+                && declaration.getUnit().getPackage().getModule() == collectRoot.getUnit().getPackage().getModule();
+    }
+    private Expr collectReceiver(Tree.QualifiedMemberExpression member) {
+        if (sequences == null || array == null || member.getDeclaration() != array.collect() || !exactArrayReceiver(member, array))
+            reject(member, "collect requires an exact unprojected Array receiver");
+        var result = receiver(member);
+        var application = member.getPrimary().getTypeModel().resolveAliases();
+        element(application.getTypeArgumentList().getFirst(), member);
+        if (open(closed(application, member))) reject(member, "Array.collect requires a closed element type");
+        return result;
+    }
+    private Type collectResult(Tree.QualifiedMemberExpression member) {
+        var arguments = required(member.getTarget()).getTypeArgumentList();
+        if (arguments.size() != 1) reject(member, "Array.collect requires one result type");
+        var result = arguments.getFirst();
+        element(result, member);
+        if (open(closed(result, member))) reject(member, "Array.collect requires a closed result type");
+        return result;
+    }
+    private Expr collectCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var recv = collectReceiver(member);
+        var result = collectResult(member);
+        var method = array.collect();
+        var callback = memberArguments(call, member, method).getFirst();
+        var expected = scalar(member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getFullType(), call);
+        consume(callback, expected, call);
+        return adapt(lowerCollectCall(recv, callback, result, call), call.getTypeModel(), call);
+    }
+    private Expr collectReference(Tree.QualifiedMemberExpression member) {
+        var recv = collectReceiver(member);
+        var result = collectResult(member);
+        if (!(member.getTypeArguments() instanceof Tree.TypeArgumentList)
+                || !member.getTarget().getFullType().isExactly(member.getTypeModel()))
+            reject(member, "Array.collect method values require an explicit closed result type and exact substituted signature");
+        var at = loc(member);
+        var signature = (Callable) scalar(member.getTypeModel(), member);
+        var parameter = new Parameter(signature.parameters().getFirst().carrier(), "$callback");
+        var capture = new Parameter(ARRAY, "$receiver");
+        var call = lowerCollectCall(new LocalRead(ARRAY, capture.binding(), at),
+                new LocalRead(parameter.type(), parameter.binding(), at), result, member);
+        var name = "$closure" + nextClosure++;
+        closures.add(new Closure(name, signature, List.of(capture),
+                new Function("$invoke", signature.result().carrier(), List.of(parameter),
+                        List.of(collectReturn(call, member)), at), false, at));
+        return new ConstructExpr(signature, name, List.of(recv), at);
+    }
+    private Expr lowerCollectCall(Expr receiver, Expr callback, Type result, Node site) {
+        var method = array.collect();
+        if (collectCallback == null) {
+            var value = new Logical(new Variable(bind(method), 0), List.of());
+            collectCallback = signature(value, List.of(new Logical(Kind.ERASED, List.of())), site);
+        }
+        return new DirectCall(SEQUENTIAL, bind(method),
+                List.of(receiver, boundary(callback, collectCallback, site, true), new BooleanLiteral(admitsNull(result), loc(site))),
+                loc(site));
+    }
     private ArrayMethod arrayMethod(Declaration member, ArrayOperation operation, Node site) {
         for (var method : sequenceArrayMethods) if (method.operation() == operation) return method;
         Callable callback = null;
@@ -3828,6 +4078,7 @@ final class ScalarLowering {
                 || m.getTypeArguments() instanceof Tree.TypeArgumentList && !(m.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f))) reject(m, "Only direct instance navigation is executable");
         var value = expr(m.getPrimary());
         if (value.type().equals(ARRAY) && !array.ownsMember(m.getDeclaration())
+                && !(m.getDeclaration() == array.collect() && exactArrayReceiver(m, array))
                 && (sequences == null || m.getDeclaration() != sequences.arraySequenceMethod()))
             reject(m, "Array supports empty, size and iterator");
         if (!(value.type() instanceof Reference)) {
@@ -3993,7 +4244,7 @@ final class ScalarLowering {
             if(ungroup(expression) instanceof Tree.FunctionArgument lambda && expected instanceof Callable context) {
                 // Construct inline lambdas at their checked result; stored callable
                 // values still pass exact logical consumption without variance.
-                result.add(lambda(lambda,context,projectionResult(method) || reduction(method)));
+                result.add(lambda(lambda,context,projectionResult(method) || reduction(method) || array != null && method == array.collect()));
             } else result.add(expr(expression));
         }
         return result;
@@ -4006,7 +4257,7 @@ final class ScalarLowering {
         if(method.parameters().size()!=1 || !(method.parameters().getFirst().carrier() instanceof Callable callback)
                 || !nullableStreamResult(callback.result().carrier())) return null;
         var result=method.result();
-        if(result.carrier().equals(references.get(originalIterable)) && result.arguments().size()==1
+        if((result.carrier().equals(references.get(originalIterable)) || result.carrier().equals(SEQUENTIAL)) && result.arguments().size()==1
                 && callback.parameters().size()==1 && callback.result().equals(result.arguments().getFirst())) return callback;
         if(callback.parameters().size()!=2 || !callback.parameters().getFirst().equals(result))return null;
         // The retained value exposes only its checked closed signature. A

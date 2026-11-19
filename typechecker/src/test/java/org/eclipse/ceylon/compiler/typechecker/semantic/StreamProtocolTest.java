@@ -535,4 +535,31 @@ class StreamProtocolTest {
         assertSame(tree.getUnit().getCorrespondenceDeclaration(), defines.root().getContainer());
         assertSame(reverse.list(), reverse.root());
     }
+
+    @Test void inheritedArrayCollectKeepsTheAppliedCallbackAndMaybeEmptyResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
+            [String?+]|[] direct(Array<Integer> xs, String?(Integer) project) => xs.collect<String?>(project);
+            [String+]|[] inferred(Array<Integer?> xs, String(Integer?) project) => xs.collect(project);
+            Callable<[String?+]|[],[String?(Integer)]> retain(Array<Integer> xs) => xs.collect<String?>;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var verified = checked.executableSequences().collect();
+        var onArray = checked.executableArray().collect();
+        assertSame(onArray, verified.method().getDeclarationModel());
+        assertSame(verified.root(), onArray.getRefinedDeclaration());
+        for (var declaration : tree.getDeclarations()) {
+            var method = (Tree.MethodDeclaration) declaration;
+            var result = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(method.getDeclarationModel().getType()));
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            assertSame(onArray, member.getDeclaration());
+            var callback = member.getTarget().getTypedParameter(onArray.getFirstParameterList().getParameters().getFirst()).getFullType();
+            var unit = tree.getUnit();
+            var resultType = member.getTarget().getTypeArgumentList().getFirst();
+            var input = member.getPrimary().getTypeModel().getTypeArgumentList().getFirst();
+            assertTrue(unit.getCallableReturnType(callback).isExactly(resultType));
+            assertTrue(unit.getCallableArgumentTypes(callback).getFirst().isExactly(input));
+        }
+    }
 }

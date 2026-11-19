@@ -132,7 +132,9 @@ final class JavaEmitter {
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
         var sequence = array.sequence();
-        line("private static final class " + name + " {", array.constructor());
+        var listCopy = array.listCopy();
+        line("private static final class " + name
+                + (listCopy == null ? "" : " implements " + type(listCopy.indexedList())) + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
         if (sequence != null) {
             line("private final boolean admitsNull;", array.constructor());
@@ -140,7 +142,8 @@ final class JavaEmitter {
             line("this.elements = elements;", sequence.location());
             line("this.admitsNull = admitsNull;", sequence.location());
             line("}", null);
-            line("private boolean " + ArrayOwner.ADMITS_NULL + "() { return admitsNull; }", sequence.location());
+            line((listCopy == null ? "private" : "public") + " boolean " + ArrayOwner.ADMITS_NULL
+                    + "() { return admitsNull; }", sequence.location());
         }
         line("private " + name + "(" + type(array.iterable()) + " source"
                 + (sequence == null ? "" : ", boolean admitsNull") + ") {", array.constructor());
@@ -153,6 +156,7 @@ final class JavaEmitter {
         line("}", null);
         line("elements = list.toArray();", array.constructor());
         line("}", null);
+        if (listCopy != null) arrayListCopy(array, listCopy);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
@@ -174,6 +178,16 @@ final class JavaEmitter {
             line("}", null);
             for (var method : sequence.methods()) arrayMethod(name, method);
         }
+        line("}", null);
+    }
+    // The pinned native createArrayFromList allocates from size and takes one iterator.
+    private void arrayListCopy(ArrayOwner array, ArrayListCopy copy) {
+        var at = copy.location();
+        line("private " + type(array.type()) + "(" + type(copy.projectedList()) + " source, boolean admitsNull) {", at);
+        line("this.admitsNull = admitsNull;", at);
+        line("elements = new java.lang.Object[(int) source." + copy.sizeSlot() + "()];", at);
+        line(type(array.iterator()) + " iterator = source." + array.iteratorSlot() + "();", at);
+        line("for (int i = 0; i < elements.length; i++) elements[i] = iterator." + array.nextSlot() + "();", at);
         line("}", null);
     }
     private void arrayMethod(String owner, ArrayMethod method) {
