@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -12,13 +13,32 @@ class StreamCompilerTest {
     @TempDir(factory=JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
+    private void assertProducerIdentity(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
+        long producerLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer+} nonemptyNumbers(")).count()+1;
+        long widenLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer*} widenNonempty(")).count()+1;
+        var producer=app.functions().stream().filter(f->f.location().source().equals("test.ceylon")
+            && f.location().line()==producerLine).findFirst().orElseThrow();
+        var widen=app.functions().stream().filter(f->f.location().source().equals("test.ceylon")
+            && f.location().line()==widenLine).findFirst().orElseThrow();
+        try(var loader=new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()},null)) {
+            var program=loader.loadClass(mainClass);
+            var factory=program.getDeclaredMethod(producer.binding());
+            var transport=program.getDeclaredMethod(widen.binding(),factory.getReturnType());
+            factory.setAccessible(true);
+            transport.setAccessible(true);
+            var exact=factory.invoke(null);
+            assertSame(exact,transport.invoke(null,exact));
+        }
+    }
     @Test void originalAlgorithmsAndDefaultsExecuteWithOriginalMaps() throws Exception {
         ScalarIr.Application[] ir={null};
-        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",Files.readString(Path.of("src/test/resources/programs/streams/success.ceylon")))),
+        var fixture=Files.readString(Path.of("src/test/resources/programs/streams/success.ceylon"));
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",fixture)),
             new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("acceptance")),app->{ir[0]=app;return new JavaEmitter().emit(app);},stage->{});
         var classes=objects.helper.classes(result);
         var run=objects.helper.tool("java","--limit-modules","java.base","-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals(Files.readString(Path.of("src/test/resources/programs/streams/expected.txt")).replace("\r\n","\n"),run.output());
+        assertProducerIdentity(fixture,ir[0],classes,result.mainClass());
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
@@ -120,7 +140,6 @@ class StreamCompilerTest {
             "void unused(){value tuple=[1,2];}"
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("domains"),List.of(
-            "void unused(){value c={1,2};}",
             "void unused(){{Integer?*} widened={1,2};}",
             "void unused(){print({1,2}.size);}",
             "void unused({Integer*} xs){variable Integer offset=1;value c={for(x in xs) x+offset};}",
@@ -131,8 +150,43 @@ class StreamCompilerTest {
             "void unused({Integer*} xs){value c={for(x in xs) if(x>0) then x else null};}",
             "void unused({Integer*} xs){{String?*} widened=xs.map((Integer x)=>x.string);}",
             "void unused({String*} xs){value c={for(x in xs) x};{String?*} wider=c;}",
-            "void unused({String*} xs){value c={for(x in xs) x};value f=()=>c;{String?*} wider=f();}"
+            "void unused({String*} xs){value c={for(x in xs) x};value f=()=>c;{String?*} wider=f();}",
+            "void unused({Integer+} xs){value c={for(x in xs) x};}"
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
+    }
+
+    @Test void nestedStreamCovarianceFailsBeforeEmission() throws Exception {
+        RejectionBatch.reject(temp.resolve("nested-variance"),List.of(
+            """
+            class Box<T>(shared T item) {}
+            void unused(Box<{Integer+}> input) { Box<out {Integer?+}> wider=input; }
+            """,
+            """
+            interface Source<out T> { shared formal T item; }
+            class Values(shared actual {Integer+} item) satisfies Source<{Integer+}> {}
+            Source<{Integer?+}> wider(Values source) => source;
+            """,
+            """
+            class Box<T>(shared T item) {}
+            void unused(Box<Box<{Integer+}>> input) { Box<out Box<out {Integer?+}>> wider=input; }
+            """,
+            """
+            class Sink<T>() { shared void put(T item) {} }
+            interface Source<out T> { shared formal T item; }
+            class Values(shared actual {Integer+} item) satisfies Source<{Integer+}> {}
+            void unused(Sink<Source<{Integer?+}>> input) { Sink<in Values> narrower=input; }
+            """
+        ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("Nested stream transport"));
+        RejectionBatch.reject(temp.resolve("substituted-inputs"),List.of(
+            """
+            class Box<T>(shared T item) {}
+            void unused({Integer+} input) { Box<{Integer?+}>(input); }
+            """,
+            """
+            class Sink<T>() { shared void put(T item) {} }
+            void unused(Sink<{Integer?+}> sink,{Integer+} input) { sink.put(input); }
+            """
+        ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("exactly matching"));
     }
     @Test void ordinaryGenericMembersAndAlphaRenamedOverrides() throws Exception {
         objects.execute("""
@@ -485,8 +539,9 @@ shared void run(){
                     print("constructed");value cursor=c.iterator();print("initialized");if(!is Finished n=cursor.next()){print(n);}print("after pull");}
                 if(mode==15){source().reduce<String>(reducer());print("bad");}
                 if(mode==16){
-                    {Integer?*} input={item("first"),null,item("failure"),item("later")};
-                    value filled=input.defaultNullElements(fallback());print("constructed");
+                    {Integer?+} input={item("first"),null,item("failure"),item("later")};
+                    {Integer?*} widened=input;
+                    value filled=widened.defaultNullElements(fallback());print("constructed");
                     value cursor=filled.iterator();print("initialized");
                     cursor.next();cursor.next();cursor.next();cursor.next();print("bad");
                 }
@@ -583,7 +638,8 @@ shared void run(){
             "Integer unused({Integer*} stream)=>stream.first;",
             "void unused({String?*} stream){stream.find((Integer n)=>n>0);}",
             "Boolean unused({Boolean?*} stream)=>any(stream);",
-            "{Integer*} unused({Integer?*} stream)=>stream;"
+            "{Integer*} unused({Integer?*} stream)=>stream;",
+            "{Integer+} unused({Integer*} stream)=>stream;"
         ),d->d.origin()==Diagnostic.Origin.SEMANTIC);
     }
     @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
@@ -641,7 +697,12 @@ shared void run(){
             "void unused(String? text){while(exists text, text==\"hit\"){return;}}",
             "void unused(Iterator<Finished> input){}",
             "Iterator<Integer?> widened(Iterator<Integer> input)=>input;",
-            "void unused({Integer+} input){}",
+            "class Cursor() satisfies Iterator<Integer>{shared actual Integer|Finished next()=>finished;} class C() satisfies {Integer+}{shared actual Iterator<Integer> iterator()=>Cursor();}",
+            "{Integer?*} widened({Integer+} input)=>input;",
+            "void unused({Integer+} input){Integer first=input.first;}",
+            "void unused({Integer+} input){input.map((Integer n)=>n.string);}",
+            "void accept({Integer*}() produce){} {Integer+} exact()=>{1}; void unused(){accept(exact);}",
+            "void accept({Integer*}({Integer+}) transport){} {Integer*} wide({Integer*} input)=>input; void unused(){accept(wide);}",
             "void unused({Integer*} input){input.sequence();}",
             "void unused({Integer*} input){input.contains(1);}",
             "void unused({Integer*} input){value f=input.sequence;}",

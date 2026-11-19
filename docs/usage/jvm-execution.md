@@ -564,11 +564,13 @@ The full original checked Iterable/Category source remains intact, but the priva
 JVM layout includes only executable stream slots. Category values and other
 Iterable members, including contains/sequence, receive located unsupported
 execution diagnostics even in unused user code. Object/Anything or
-Finished-overlapping elements, nonempty streams,
-projected/widened applications, generic producer classes, sequence literals,
+Finished-overlapping elements, projected applications, element covariance,
+generic producer classes, sequence literals,
 broader comprehensions, first-class ranges and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
 source next implementations own the permanent-exhaustion protocol.
+[Nonempty listed streams](#nonempty-listed-streams) also support same-element
+widening.
 
 
 ### Exact generic member fold
@@ -734,21 +736,42 @@ branch. Element, Result and their combined accumulator and final result must
 each fit the same two-case bound. [Spec 038](../../specs/038-heterogeneous-reduce.md) ·
 [Spec 039](../../specs/039-listed-stream-defaults.md)
 
-### Listed streams and null replacement
+### Nonempty listed streams
+
+~~~ceylon
+{Integer?+} numbers() => {1, null, 3};
+{Integer?+} pass({Integer?+} input) => input;
+{Integer?*} widen({Integer?+} input) => input;
+
+shared void run() {
+    {Integer?+} exact = pass(numbers());
+    {Integer?*} wide = widen(exact);
+    for (item in wide) {
+        if (exists item) { print(item); } else { print("null data"); }
+    }
+}
+~~~
+
+A positional brace literal has checked type `Iterable<E,Nothing>` (`{E+}`).
+Exact parameters, results, locals, callable signatures and `for` traversal
+carry that type. An exact same-element `{E*}` context accepts the producer by
+reference, without opening an iterator. Element expressions run in list order
+as each iterator is pulled. Creation and iterator acquisition evaluate no
+element expressions. Each new iterator starts at the first position. Elements
+can capture immutable locals and owning instances. Mutable local captures
+receive a located backend diagnostic.
+
+Direct `{E+}` receivers support `iterator()` and traversal. Use a same-element
+`{E*}` reference for the supported Iterable defaults. Source producers
+declared nonempty, new comprehension forms, spread and tuple literals are
+outside this increment. [M44 scope](../../specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal)
+
+### Null replacement
 
 ~~~ceylon
 {Integer?*} input = {1, null, 3};
 {Integer|String*} output = input.defaultNullElements("missing");
 ~~~
-
-A nonempty listed literal works in an exact `{E*}` context when its checked
-element type matches E. The literal has its original nonempty checked type.
-Its element expressions run in order as each iterator is pulled. Creation and
-iterator acquisition evaluate no element expressions. Each new iterator begins
-at the first position. Elements can capture immutable locals and owning
-instances. A mutable local capture receives a located backend diagnostic.
-Spread, tuple literals and general nonempty stream operations are outside the
-executable subset.
 
 The unchanged original `defaultNullElements` calls `map` virtually. The call
 evaluates its receiver and then its non-null fallback once. The inherited map

@@ -3461,3 +3461,60 @@ SHA-256 `316f2ff020f6e1f6d43a6eb3a689adcb3443a28f9eb5146ecba91df20524ace5`.
 The wrapper log, timing, before and after manifests, copied XML, test IDs
 and relocated product evidence are under `build/m43/`.
 [M43 candidate](milestone-43-linked-boxed-integer.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M44 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The corrected candidate exited 0 in **411.9697503 seconds**, 188.0302497
+seconds below the limit. All three test tasks executed freshly with 45
+CLI, 235 JVM and 113 checker passes, for **393 tests** with zero failures,
+errors or skips. The new checker test took 0.955 seconds and inspects
+`Absent` in listed producer results and exact callable signatures. No
+M43 test IDs were removed.
+
+Existing JVM and CLI cases now exercise nonempty producer identity,
+lazy traversal and failure order, null payloads, callable transport,
+same-element widening, independent unsupported uses and linked
+Finished identity from class directories and JARs. The original
+`Iterable.first` and `Iterable.reduce` cases remain active. The
+nonempty receiver execution cases for those bodies follow in M45 and M46.
+
+All 498 build, code and fixture inputs matched before and after, manifest
+SHA-256 `3240aa2578a87e8ab02ff8bed1eb79003c56655b26b8988ab369ed39f30e7186`.
+The wrapper log, timing, before and after manifests, copied XML, counts
+and test IDs are under `build/m44/`. Reports are also in each module's
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M44 candidate](milestone-44-nonempty-stream-transport.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M44 round-1 fix offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **535.4886641 seconds**, 64.5113359 seconds below
+the limit. All three test tasks executed freshly with 45 CLI, 236 JVM
+and 113 checker passes, for **394 tests** with zero failures, errors or
+skips. The new 2.973-second JVM test exercises nonempty stream variance
+through nested and substituted argument views. Existing JVM and CLI
+execution tests now also cover exact nested transport. No test identifiers
+were removed. The first two worker slots went to the JVM suite, and the
+CLI worker started about 339 seconds after the wrapper.
+
+All 498 build, code and fixture inputs matched before and after, manifest
+SHA-256 `fdcff85310c5d3385fe85abb5a30ef81c8a3459bf519e7c33b229a745821d224`.
+The wrapper log, timing, before and after manifests, copied XML, counts
+and test IDs are under `build/m44/round1-fix/`. Module reports are in
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M44 fix](milestone-44-nonempty-stream-transport.md#2026-11-19-independent-review-round-1-and-fix)

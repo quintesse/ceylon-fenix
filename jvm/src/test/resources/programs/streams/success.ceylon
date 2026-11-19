@@ -90,6 +90,7 @@ shared void run() {
     listedStreamDefaults();
     nullOnlyStreamOperations();virtualNullStreamOperations();heterogeneousElementRefinements();
     nullableTextStreamRefinements();
+    nonemptyTransport();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -845,4 +846,44 @@ void nullableTextStreamRefinements(){
     for(item in overridden.defaultNullElements("direct text fallback")){print(item);}
     value actualReplacement=overridden.defaultNullElements<Integer>;
     for(item in actualReplacement(32)){showReduction(item);}
+}
+
+Integer nonemptyItem(String marker, Integer item) {
+    print(marker);
+    return item;
+}
+{Integer+} nonemptyNumbers() => {nonemptyItem("pull one", 1), nonemptyItem("pull two", 2), nonemptyItem("pull three", 3)};
+{Integer+} passNonempty({Integer+} input) {
+    return input;
+}
+{Integer*} widenNonempty({Integer+} input) => input;
+{Integer+} routeNonempty({Integer+}({Integer+}) relay, {Integer+} input) => relay(input);
+
+class StreamBox<T>(shared T stream) {}
+interface StreamSource<out T> { shared formal T stream; }
+class ListedSource(shared actual {Integer+} stream) satisfies StreamSource<{Integer+}> {}
+
+void nonemptyTransport() {
+    {Integer+} exact = routeNonempty(passNonempty, nonemptyNumbers());
+    value widen = widenNonempty;
+    {Integer*} wide = widen(exact);
+    value replay = () => exact;
+    print("before pulls");
+    for (item in replay()) { print(item); }
+    for (item in wide) { print(item); }
+    value inferred = {4, 5};
+    for (item in inferred) { print(item); }
+    for (item in {6, 7}) { print(item); }
+    {Integer?+} nullable = {null, 8};
+    {Integer?*} widenedNullable = nullable;
+    for (item in widenedNullable) {
+        if (exists item) { print(item); } else { print("nonempty null"); }
+    }
+    {Null+} nullOnly = {null};
+    for (item in nullOnly) { print("null-only payload"); }
+    StreamBox<out {Integer+}> boxed = StreamBox<{Integer+}>({9});
+    StreamSource<{Integer+}> source = ListedSource({10});
+    for (item in boxed.stream) { print(item); }
+    for (item in source.stream) { print(item); }
+    for (item in StreamBox<{Integer*}>(source.stream).stream) { print(item); }
 }

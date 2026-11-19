@@ -7,6 +7,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void listedStreamsRetainCheckedAbsenceThroughCallableTransport() {
+        var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
+            {Integer?+} produce()=>{null,2};
+            {Integer?+} pass({Integer?+} stream)=>stream;
+            {Integer?+} transport({Integer?+}({Integer?+}) relay)=>relay(produce());
+            {Integer?*} widen({Integer?+} stream)=>stream;
+            shared void run() {
+                {Integer?+} exact=transport(pass);
+                for(element in widen(exact)) {}
+            }
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var tree=checked.units().getFirst().compilationUnit();
+        var unit=tree.getUnit();
+        var iterable=unit.getIterableDeclaration();
+        var functions=tree.getDeclarations().stream().limit(4).map(Tree.MethodDeclaration.class::cast).toList();
+        for(var method:functions) {
+            var result=method.getDeclarationModel().getType().getSupertype(iterable);
+            assertTrue(result.getTypeArgumentList().getFirst().isExactly(unit.getOptionalType(unit.getIntegerType())));
+            var absent=result.getTypeArgumentList().getLast();
+            assertTrue(method.getIdentifier().getText().equals("widen") ? absent.isExactly(unit.getNullType()) : absent.isNothing());
+        }
+        var listed=functions.getFirst().getSpecifierExpression().getExpression().getTypeModel();
+        assertTrue(listed.getSupertype(iterable).getTypeArgumentList().getLast().isNothing());
+        var relay=functions.get(2).getDeclarationModel().getFirstParameterList().getParameters().getFirst().getType();
+        for(var stream:List.of(unit.getCallableArgumentTypes(relay).getFirst(),unit.getCallableReturnType(relay))) {
+            assertTrue(stream.getSupertype(iterable).getTypeArgumentList().getLast().isNothing());
+        }
+    }
     @Test void checkedProtocolOwnersAreFreshIntactAndDetachedResultsCannotGrantTrust() {
         VerifiedStreamUnit previous=null;
         for(int invocation=0;invocation<2;invocation++) {

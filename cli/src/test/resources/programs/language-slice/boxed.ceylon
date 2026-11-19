@@ -3,6 +3,8 @@ Integer computed(Integer input) {
     return input ^ 3 + 1;
 }
 
+{Integer?*} widen({Integer?+} input) => input;
+
 shared void run() {
     print(className(0));
     print(className(computed(3)));
@@ -11,7 +13,8 @@ shared void run() {
     print(3 == 3.0 && 3.0 == 3 && 3.hash == 3.0.hash);
     print(Byte(255).string);
 
-    {Integer?*} values = {null, 8};
+    {Integer?+} elements = {null, 8};
+    {Integer?*} values = widen(elements);
     for (value element in values) {
         if (exists element) {
             print(element + 1);
@@ -19,7 +22,7 @@ shared void run() {
             print("null data");
         }
     }
-    value cursor = values.iterator();
+    value cursor = elements.iterator();
     cursor.next();
     cursor.next();
     if (is Finished end=cursor.next()) {

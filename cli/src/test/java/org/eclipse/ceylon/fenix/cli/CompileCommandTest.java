@@ -595,6 +595,11 @@ class CompileCommandTest {
         fixture("void accept(Iterator<String?> cursor){}void unused(Iterator<String> cursor){value call=accept;call(cursor);}shared void run(){}");
         var widened=launch("--out","widened","--entry","run","test.ceylon");
         assertEquals(1,widened.exit,widened.err);assertEquals("",widened.out);assertTrue(widened.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),widened.err);assertFalse(Files.exists(dir.resolve("widened")));
+        fixture("{Integer?*} widened({Integer+} source)=>source;shared void run(){}");
+        var nonemptyCovariance=launch("--out","nonemptyCovariance","--entry","run","test.ceylon");
+        assertEquals(1,nonemptyCovariance.exit,nonemptyCovariance.err);assertEquals("",nonemptyCovariance.out);
+        assertTrue(nonemptyCovariance.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),nonemptyCovariance.err);
+        assertFalse(Files.exists(dir.resolve("nonemptyCovariance")));
         Path inputJar=lib.resolve("typechecker-0.1.0.jar");byte[] intact=Files.readAllBytes(inputJar);
         for(var pin:List.of("Iterator","Iterable")) {
             Files.write(inputJar,intact);Path changed=lib.resolve("changed.tmp");

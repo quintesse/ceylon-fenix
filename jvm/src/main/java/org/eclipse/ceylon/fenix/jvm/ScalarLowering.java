@@ -263,32 +263,67 @@ final class ScalarLowering {
         reject(n,"Stream elements require an exact admitted scalar or concrete source reference");throw new AssertionError();
     }
     private void exactStreams(Tree.Term expression,Type expected,Node n) {
+        exactStreams(expression,expected,n,false);
+    }
+    private void exactStreams(Tree.Term expression,Type expected,Node n,boolean nonemptyOnly) {
         if(originalIterator==null || expression.getTypeModel()==null || expected==null)return;
-        var actual=expression.getTypeModel();
+        var actual=expression.getTypeModel().resolveAliases();
+        expected=expected.resolveAliases();
+        if(actual.isExactly(expected)) return;
         var term=ungroup(expression);
         for(var protocol:List.of(originalIterator,originalIterable)) {
-            var to=expected.resolveAliases().getSupertype(protocol);
+            var to=expected.getSupertype(protocol);
             if(to!=null) {
-                var from=actual.resolveAliases().getSupertype(protocol);
-                if(protocol==originalIterable && term instanceof Tree.SequenceEnumeration literal && isListed(literal)
-                        && from!=null && from.getTypeArgumentList().getLast().isNothing()
-                        && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())
-                        && expected.resolveAliases().getDeclaration()==originalIterable
-                        && normalizedListedElement(from.getTypeArgumentList().getFirst())
-                            .isExactly(normalizedListedElement(to.getTypeArgumentList().getFirst()))) {
-                    contextualLiterals.add(literal);
-                    continue;
+                var from=actual.getSupertype(protocol);
+                if(nonemptyOnly && (protocol!=originalIterable || !nonemptyStream(from) && !nonemptyStream(to))) continue;
+                if(from!=null && from.isExactly(to)) continue;
+                if(protocol==originalIterable && from!=null && from.getVarianceOverrides().isEmpty()
+                        && to.getVarianceOverrides().isEmpty() && nonemptyStream(from)) {
+                    var sourceElement=from.getTypeArgumentList().getFirst();
+                    var targetElement=to.getTypeArgumentList().getFirst();
+                    boolean wider=to.getTypeArgumentList().getLast().isExactly(unit.getNullType());
+                    if(wider && sourceElement.isExactly(targetElement)) continue;
+                    if((wider || nonemptyStream(to)) && term instanceof Tree.SequenceEnumeration literal
+                            && isListed(literal) && expected.getDeclaration()==originalIterable
+                            && normalizedListedElement(sourceElement).isExactly(normalizedListedElement(targetElement))) continue;
                 }
-                if(from==null || !from.isExactly(to)) reject(n,"Stream transport requires exactly matching element and producer applications");
+                reject(n,"Stream transport requires exactly matching element and producer applications");
             }
         }
+        exactNestedStreamArguments(actual,expected,n);
+    }
+    private void exactNestedStreamArguments(Type left,Type right,Node n) {
+        var declaration=right.getDeclaration();
+        if(!references.containsKey(declaration) || streamProtocol(declaration) || declaration.getTypeParameters().isEmpty()) return;
+        var applied=left.getSupertype(declaration);
+        if(applied==null) return;
+        for(var parameter:declaration.getTypeParameters()) {
+            var from=applied.getTypeArguments().get(parameter);
+            var to=right.getTypeArguments().get(parameter);
+            if(from!=null && to!=null) exactNestedStreams(from.resolveAliases(),to.resolveAliases(),n);
+        }
+    }
+    private void exactNestedStreams(Type left,Type right,Node n) {
+        if(left.isExactly(right)) return;
+        var from=left.getSupertype(originalIterable);
+        var to=right.getSupertype(originalIterable);
+        if(from!=null && to!=null && (nonemptyStream(from) || nonemptyStream(to)) && !from.isExactly(to))
+            reject(n,"Nested stream transport requires exactly matching producer applications");
+        exactNestedStreamArguments(left,right,n);
+        // Contravariant positions can view the expected argument as a supertype of the actual argument.
+        if(left.getDeclaration()!=right.getDeclaration()) exactNestedStreamArguments(right,left,n);
+    }
+    private boolean nonemptyStream(Type application) {
+        return application!=null && application.getTypeArgumentList().getLast().isNothing();
     }
     private void streamApplication(Type type,Node n) {
         var t=type.resolveAliases();var args=t.getTypeArgumentList();
         if(!t.getVarianceOverrides().isEmpty() || args.size()!=(t.getDeclaration()==originalIterable?2:1)) reject(n,"Stream applications require exact unprojected arguments");
         if(t.getDeclaration()!=originalIterable || projectionVariable==null || args.getFirst().resolveAliases().getDeclaration()!=projectionVariable)
             element(args.getFirst(),n);
-        if(t.getDeclaration()==originalIterable && !args.getLast().isExactly(unit.getNullType()) && !(owner==originalIterable && args.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast())) reject(n,"Executable Iterable requires Absent=Null");
+        if(t.getDeclaration()==originalIterable && !nonemptyStream(t) && !args.getLast().isExactly(unit.getNullType())
+                && !(owner==originalIterable && args.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast()))
+            reject(n,"Executable Iterable requires Absent=Null or Nothing");
     }
     private void selectStreams(TypecheckResult checked,List<CheckedUnit> units) {
         var candidates=checked.executableStreamUnits();if(candidates.isEmpty())return;
@@ -502,8 +537,6 @@ final class ScalarLowering {
     private final List<Closure> closures = new ArrayList<>();
     private final List<Producer> producers = new ArrayList<>();
     private final List<ListedProducer> listedProducers=new ArrayList<>();
-    private final Map<Tree.SequenceEnumeration,Location> listedLiterals=new LinkedHashMap<>();
-    private final Set<Tree.SequenceEnumeration> contextualLiterals=Collections.newSetFromMap(new IdentityHashMap<>());
     private int nextProducer;
     private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
     private int nextClosure;
@@ -747,7 +780,9 @@ final class ScalarLowering {
         var arguments = new ArrayList<Logical>();
         var projections = new ArrayList<Projection>();
         if (k instanceof Reference) {
-            for (var argument : t.getTypeArgumentList()) if(!streamProtocol(t.getDeclaration()) || argument==t.getTypeArgumentList().getFirst()) arguments.add(closed(argument, n));
+            var typeArguments=t.getTypeArgumentList();
+            int count=t.getDeclaration()==originalIterable ? 1 : typeArguments.size();
+            for (int i=0;i<count;i++) arguments.add(closed(typeArguments.get(i),n));
             // Keep use-site projections in the logical identity, independently of
             // the erased reference carrier. This also applies recursively inside
             // callable inputs/results and generic-to-generic substitutions.
@@ -761,7 +796,13 @@ final class ScalarLowering {
                 : t.isExactly(unit.getTrueValueDeclaration().getType()) ? BooleanDomain.TRUE
                 : t.isExactly(unit.getFalseValueDeclaration().getType()) ? BooleanDomain.FALSE : BooleanDomain.GENERAL;
         // Open Element and Element&Object share an Object carrier but remain distinct.
-        return new Logical(k, arguments, projections, booleanDomain,openStreamPresent(t));
+        var absence=StreamAbsence.NONE;
+        if(t.getDeclaration()==originalIterable) {
+            var absent=t.getTypeArgumentList().getLast();
+            absence=nonemptyStream(t) ? StreamAbsence.NONEMPTY
+                : absent.isExactly(unit.getNullType()) ? StreamAbsence.MAY_BE_EMPTY : StreamAbsence.OPEN;
+        }
+        return new Logical(k, arguments, projections, booleanDomain,openStreamPresent(t),absence);
     }
     private boolean binaryCallableSite(Node n) {
         if(n instanceof Tree.AttributeDeclaration attribute && attribute.getSpecifierOrInitializerExpression()!=null)
@@ -888,7 +929,6 @@ final class ScalarLowering {
         }
         var captures=producerCaptures(frame,n);
         var name="$producer"+nextProducer++;
-        listedLiterals.put(n,loc(n));
         listedProducers.add(new ListedProducer(name,references.get(originalIterable),references.get(originalIterator),
             memberBinding(originalIterable.getDirectMember("iterator",null,false)),
             memberBinding(originalIterator.getDirectMember("next",null,false)),finishedSingleton(n),
@@ -909,6 +949,8 @@ final class ScalarLowering {
         var resultType=n.getTypeModel().getSupertype(originalIterable);
         if(resultType==null)reject(n,"Comprehension requires an Iterable result");
         streamApplication(resultType,n);
+        if(nonemptyStream(applied) || nonemptyStream(resultType))
+            reject(n,"Nonempty stream comprehensions are unsupported");
         var resultElement=resultType.getTypeArgumentList().getFirst();
         var outputPayload=yieldedElement(resultElement,n);
         if(!(owner==originalIterable && libraryUnits.contains(current)) && inputType.getDeclaration() instanceof TypeParameter)
@@ -1597,11 +1639,6 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
-        listedLiterals.forEach((literal,location)->{
-            if(!contextualLiterals.contains(literal))
-                diagnostics.add(diagnostic(location.source(),literal,Diagnostic.Origin.UNSUPPORTED,
-                    "Listed stream literals require an exact {Element*} context"));
-        });
         return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes(), producers, listedProducers));
     }
     private Function function(Tree.AnyMethod m) {
@@ -2970,10 +3007,16 @@ final class ScalarLowering {
         return adapt(raw, semanticType, n);
     }
     private void checkStreamSlotReceiver(Declaration declaration,Node site) {
-        if(!elementAccess(declaration) && !coalesced(declaration) && !reduction(declaration) && !replacement(declaration))return;
+        if(originalIterable==null || !members.contains(declaration)) return;
+        var slot=root(declaration);
+        if(slot.getContainer()!=originalIterable) return;
         var type=site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
             : ((ClassOrInterface)owner).getType();
-        streamApplication(required(type.getSupertype(originalIterable)),site);
+        var application=required(type.getSupertype(originalIterable));
+        if(nonemptyStream(application) && slot!=originalIterable.getDirectMember("iterator",null,false))
+            reject(site,"Iterable defaults on nonempty receivers are unsupported");
+        if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration))
+            streamApplication(application,site);
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
         var target = scalar(semanticType, n);
@@ -3110,18 +3153,26 @@ final class ScalarLowering {
         }
         return args;
     }
-    private void consumeArguments(List<Expr> args, List<org.eclipse.ceylon.model.typechecker.model.Parameter> parameters, Node n) {
+    private void consumeArguments(List<Expr> args, List<org.eclipse.ceylon.model.typechecker.model.Parameter> parameters, Tree.InvocationExpression call) {
         // Checked calls may omit defaults or supply a variable number of sequenced
         // arguments. Reject these target shapes even if their declaration has not
         // been visited yet; only required parameters have an exact arity invariant.
         for (var parameter : parameters)
             if (parameter.isDefaulted() || parameter.isSequenced())
-                reject(n, "Defaulted and sequenced parameters are unsupported");
+                reject(call, "Defaulted and sequenced parameters are unsupported");
         if (args.size() != parameters.size()) throw new IllegalStateException("Invalid checked source arity");
+        var target=required(((Tree.StaticMemberOrTypeExpression)call.getPrimary()).getTarget());
         for (int i = 0; i < args.size(); i++) {
-            if(n instanceof Tree.InvocationExpression call && call.getPositionalArgumentList().getPositionalArguments().get(i) instanceof Tree.ListedArgument argument)
-                exactStreams(argument.getExpression(),parameterType(parameters.get(i)),argument);
-            var k=parameterKind(parameters.get(i), n); consume(args.get(i), k, n); args.set(i,boundary(args.get(i),k,n)); }
+            var parameter=parameters.get(i);
+            var argument=(Tree.ListedArgument)call.getPositionalArgumentList().getPositionalArguments().get(i);
+            var declared=parameterType(parameter);
+            var applied=target.getTypedParameter(parameter).getFullType();
+            exactStreams(argument.getExpression(),declared,argument);
+            if(!declared.isExactly(applied)) exactStreams(argument.getExpression(),applied,argument,true);
+            var k=parameterKind(parameter,call);
+            consume(args.get(i),k,call);
+            args.set(i,boundary(args.get(i),k,call));
+        }
     }
     private Kind stateScalar(Type type, Node n) {
         var kind = scalar(type, n);
@@ -3285,6 +3336,11 @@ final class ScalarLowering {
             var superclass = singleton == null ? null : singletonSuperclass(singleton);
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             validateTypeParameters(model, !formalOwner, syntax);
+            if(originalIterable!=null && model!=originalIterable) {
+                var stream=model.getType().getSupertype(originalIterable);
+                if(stream!=null && nonemptyStream(stream))
+                    reject(syntax,"Source producers of nonempty streams are unsupported");
+            }
             if(!formalOwner && originalIterator!=null) {
                 var cursor=model.getType().getSupertype(originalIterator);var stream=model.getType().getSupertype(originalIterable);
                 if(cursor!=null && stream!=null && !cursor.getTypeArgumentList().getFirst().isExactly(stream.getTypeArgumentList().getFirst()))

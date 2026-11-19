@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M43 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M44 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -76,6 +76,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M41: explicit application consumption of the slice | Closed after independent round 1. Offline suite passed 388 fresh tests in 496.6562928 s | [Approved batch](specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler) · [Review and closure](docs/history/milestone-41-linked-language-library.md#2026-11-19-independent-review-round-1) |
 | M42: boxed Integer in the standalone slice | Closed after independent round 1. Offline suite passed 390 fresh tests in 501.6692615 s | [Approved batch](specs/jvm-language-library-next-batch.md#m42--build-the-boxed-integer-owner) · [Review and closure](docs/history/milestone-42-boxed-integer.md#2026-11-19-independent-review-round-1) |
 | M43: link boxed Integer from Ceylon | Closed after independent round 1. Offline suite passed 392 fresh tests in 501.8494347 s | [Approved batch](specs/jvm-language-library-next-batch.md#m43--link-and-use-the-boxed-owner-from-ceylon) · [Review and closure](docs/history/milestone-43-linked-boxed-integer.md#2026-11-19-independent-review-round-1) |
+| M44: nonempty stream producers and transport | Closed after independent round 2. Offline suite passed 394 fresh tests in 535.4886641 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal) · [Review and closure](docs/history/milestone-44-nonempty-stream-transport.md#2026-11-19-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -83,13 +84,21 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-The provisional next investigation is nonempty streams. Trace how the checker
-proves nonemptiness for listed producers and where `Absent=Nothing` must
-survive iteration, exact parameter and result transport, and safe widening to
-possibly-empty streams. Use that evidence to propose a bounded milestone.
-[Completed M42–M43 batch and next investigation](specs/jvm-language-library-next-batch.md#closure-and-next-investigation)
+Implement M45 in the [approved batch](specs/jvm-nonempty-streams-next-batch.md).
+Admit source-defined nonempty producers and make the original
+`Iterable.first` and both pinned absence assertions honor the producer's
+absence mode. M46 extends direct `reduce` to nonempty receivers.
 
-## Latest completed milestone: M43
+## Latest completed milestone: M44
+
+Listed brace producers support checked `{E+}` transport, callable signatures
+and traversal. Same-element widening to `{E*}` carries the original producer
+reference. The compiler checks nested generic views involving nonempty
+streams, including substituted constructor and member inputs. Independent
+round 2 approved the candidate after 394 fresh offline tests.
+[M44 closure](docs/history/milestone-44-nonempty-stream-transport.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M43
 
 The compiler verifies either reviewed language slice and uses its binary
 owners to stage the remaining numeric helpers. The boxed slice links exact

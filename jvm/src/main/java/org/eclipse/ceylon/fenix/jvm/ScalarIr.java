@@ -37,10 +37,11 @@ final class ScalarIr {
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
     enum BooleanDomain { GENERAL, TRUE, FALSE }
+    enum StreamAbsence { NONE, MAY_BE_EMPTY, NONEMPTY, OPEN }
     record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain,
-                   boolean presentStreamElement) {
+                   boolean presentStreamElement, StreamAbsence streamAbsence) {
         Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
-            this(carrier, arguments, projections, BooleanDomain.GENERAL, false);
+            this(carrier, arguments, projections, BooleanDomain.GENERAL, false, StreamAbsence.NONE);
         }
         Logical(Kind carrier, List<Logical> arguments) { this(carrier, arguments, List.of()); }
         Logical { arguments = List.copyOf(arguments); projections = List.copyOf(projections); }

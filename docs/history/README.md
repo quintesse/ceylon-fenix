@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M44: nonempty listed streams](milestone-44-nonempty-stream-transport.md)
+is closed after independent round 2. It records exact transport,
+same-element widening and the 535.4886641-second completion suite.
+[Closure](milestone-44-nonempty-stream-transport.md#2026-11-19-milestone-closure)
+
 [M43: Ceylon linkage to the boxed Integer owner](milestone-43-linked-boxed-integer.md)
 is closed 2026-11-19 after independent round-1 approval. It records the
 linked app runs, archive verification and 501.8494347-second suite.
