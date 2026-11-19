@@ -247,6 +247,18 @@ inputs remain byte-identical to revision
 `060c4faecbcf0f334565832354683b4bb1d31e2c`, with zero new native adaptations.
 [M58 execution evidence](docs/history/milestone-58-nonempty-stream-map.md)
 
+## M59 original eager projection on Iterable
+
+The unchanged `language/src/ceylon/language/Iterable.ceylon:932–936`
+adds one executed body. The checker verifies the applied generic
+callback and the original virtual `map` and `sequence()` calls. The
+generated Iterable owner implements their composition in the private
+collect slot shared with the M57 ArraySequence and Empty refinements.
+Exact Array uses the M56 List path. The Ceylon inputs match upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, and this scope adds zero
+native adaptations.
+[M59 execution evidence](docs/history/milestone-59-iterable-collect.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

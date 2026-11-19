@@ -246,7 +246,7 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(21,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(22,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -773,6 +773,7 @@ shared void run(){
             }
             {Integer?*} optionalSource(){StreamFailure.hit("source");return OptionalValues();}
             Array<Integer> collectSource() { StreamFailure.hit("collect receiver"); return Array({2,1,0}); }
+            {Integer+} collectStreamSource() { StreamFailure.hit("collect stream receiver"); return {2,1,0}; }
             String(Integer) collectCallback() {
                 StreamFailure.hit("collect factory");
                 return (Integer n) {
@@ -826,6 +827,13 @@ shared void run(){
                 if(mode==31){value snapshot=collectSource().collect(collectCallback());print("bad");print(snapshot.size);}
                 if(mode==32){value project=collectSource().sequence().collect<String>;project(collectCallback());print("bad");}
                 if(mode==33){value project=empty.collect<String>;project(collectCallback());print("bad");}
+                if(mode==36){collectStreamSource().collect(collectCallback());print("bad");}
+                if(mode==37){
+                    value project=collectStreamSource().collect<String>;
+                    print("bound stream collect");
+                    (project)(collectCallback());
+                    print("bad");
+                }
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
@@ -966,6 +974,8 @@ shared void run(){
         assertStageFailures(result,cp,31,List.of("collect receiver","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertStageFailures(result,cp,32,List.of("collect receiver","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertStageFailures(result,cp,33,List.of("collect factory"),List.of("collect factory"));
+        assertStageFailures(result,cp,36,List.of("collect stream receiver","collect factory","2","1","collect callback"),List.of("collect callback"));
+        assertStageFailures(result,cp,37,List.of("collect stream receiver","bound stream collect","collect factory","2","1","collect callback"),List.of("collect callback"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1311,6 +1321,7 @@ shared void run(){
         assertFalse(map.contains("/List.ceylon\t167\t"), map);
         assertFalse(map.contains("/ArraySequence.ceylon\t95\t"), map);
         assertFalse(map.contains("/Empty.ceylon\t181\t"), map);
+        assertFalse(map.contains("/Iterable.ceylon\t936\t"), map);
     }
 
     @Test void arrayCollectRejectsWrongCallbacksAndUnverifiedReceiversBeforePublication() throws Exception {
@@ -1318,24 +1329,37 @@ shared void run(){
                 "void unused(Array<Integer> xs) { xs.collect<String>((String text) => text); }",
                 "[String+] unused(Array<Integer> xs) => xs.collect((Integer n) => n.string);",
                 "void unused(Integer[] xs) { xs.collect<String>((String text) => text); }",
-                "[String+] unused(Integer[] xs) => xs.collect((Integer n) => n.string);"
+                "[String+] unused(Integer[] xs) => xs.collect((Integer n) => n.string);",
+                "void unused({Integer+} xs) { xs.collect<String>((String text) => text); }",
+                "[String+] unused({Integer*} xs) => xs.collect((Integer n) => n.string);"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("collect-receivers"), List.of(
                 "String[] unused(List<Integer> xs) => xs.collect((Integer n) => n.string);",
-                "String[] unused({Integer*} xs) => xs.collect((Integer n) => n.string);",
-                "void unused({Integer*} xs) { value collect = xs.collect<String>; collect((Integer n) => n.string); }",
                 "String[] unused(Array<out Integer> xs) => xs.collect((Integer n) => n.string);",
                 "void unused(String(Nothing) callback) {}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("collect-refinements"), List.of("""
+                class Producer() satisfies {Integer+} {
+                    shared actual Iterator<Integer> iterator() => {1}.iterator();
+                    shared actual [Result+] collect<Result>(Result collecting(Integer item))
+                            => {collecting(1)}.sequence();
+                }
+                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && d.message().contains("Source-defined Iterable.collect refinements"));
     }
 
     @Test void sequenceCollectDemandsItsOriginalOverrideAndAssertedDelegate() throws Exception {
         var source = new SourceUnit("collect.ceylon", "", """
             String? project(Integer n) { print(n); return null; }
+            String?[] widened({Integer*} xs) => xs.collect(project);
             shared void run() {
                 [Integer+] nums = {4,7}.sequence();
                 [String?+] projected = nums.collect<String?>(project);
                 [] absent = empty.collect<String?>(project);
+                [String?+] literal = {2,5}.collect(project);
+                print(literal.size);
+                print(widened(nums).size);
+                print(widened([]).size);
                 print("returned");
             }
             """);
@@ -1346,7 +1370,7 @@ shared void run(){
         var classes = objects.helper.classes(result);
         var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
-        assertEquals("4\n7\nreturned\n", run.output());
+        assertEquals("4\n7\n2\n5\n2\n4\n7\n2\n0\nreturned\n", run.output());
         var listBody = ir[0].functions().stream().filter(f -> f.location().source().endsWith("/List.ceylon")
                 && f.location().line()==623).findFirst().orElseThrow();
         var members = ir[0].objects().stream().flatMap(object -> object.members().stream()).toList();
@@ -1360,7 +1384,22 @@ shared void run(){
                 && f.binding().equals(implementation.binding())).findFirst().orElseThrow();
         assertInstanceOf(ScalarIr.ThisExpr.class, empty.body().getFirst().expression());
         assertNotEquals(empty.implementation(), implementation.implementation());
+        var inherited = members.stream().filter(f -> f.location().source().endsWith("/Iterable.ceylon")
+                && f.binding().equals(implementation.binding())).findFirst().orElseThrow();
+        assertEquals(ScalarIr.BodyKind.OVERRIDABLE, inherited.bodyKind());
+        for (var override : List.of(implementation, empty)) {
+            assertEquals(inherited.result(), override.result());
+            assertEquals(inherited.parameters().stream().map(ScalarIr.Parameter::type).toList(),
+                    override.parameters().stream().map(ScalarIr.Parameter::type).toList());
+        }
+        var materialized = assertInstanceOf(ScalarIr.MemberCall.class, inherited.body().getFirst().expression());
+        var projected = assertInstanceOf(ScalarIr.MemberCall.class, materialized.receiver());
+        assertInstanceOf(ScalarIr.ThisExpr.class, projected.receiver());
+        assertEquals(inherited.parameters().getLast().binding(),
+                assertInstanceOf(ScalarIr.LocalRead.class, materialized.arguments().getFirst()).binding());
+        assertNotEquals(materialized.binding(), projected.binding());
         String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Iterable.ceylon\t936\t"), map);
         for (int line : List.of(95,96,97)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
         assertTrue(map.contains("/Empty.ceylon\t181\t"), map);
         assertTrue(map.contains("/List.ceylon\t640\t"), map);

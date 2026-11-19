@@ -858,6 +858,25 @@ its receiver once. Each invocation dispatches virtually. Calling
 original refinement, including through a same-element Iterable alias.
 [Inherited materialization scope](../../specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body)
 
+### Eager stream projection
+
+`source.collect(mapper)` projects and materializes an admitted stream
+before returning. The original Iterable implementation calls `map`
+and `sequence()` virtually. A `{E+}` receiver yields `[Result+]` and a
+`{E*}` receiver can yield the canonical empty sequence. Null results
+occupy positions and replay reads the saved elements. A throwing mapper
+fails the collect call at that element.
+
+`value project = source.collect<String?>;` captures the receiver once.
+`project(mapperFactory())` evaluates the factory at invocation. An empty
+receiver still evaluates the factory and returns without invoking its
+callback. Materialized ArraySequence and Empty use their original
+collect refinements, including when passed to a `{E*}` parameter. Exact
+Array uses its original List.collect path.
+[Iterable.collect scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect)
+
+### Materialized sequence access
+
 Read a materialized sequence with an Integer key, using brackets, a direct
 `get` call, or a retained method.
 

@@ -151,7 +151,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(23,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(24,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -623,6 +623,43 @@ class StreamProtocolTest {
             var callback = applied.getTypedParameter(targets.get(i).getFirstParameterList().getParameters().getFirst()).getFullType();
             assertTrue(tree.getUnit().getCallableReturnType(callback).isExactly(applied.getTypeArgumentList().getFirst()));
             if (i >= 4) assertTrue(tree.getUnit().getCallableArgumentTypes(callback).getFirst().isNothing());
+        }
+    }
+
+    @Test void iterableCollectAppliesTheVerifiedMapAndSequenceContract() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
+            [String?+] exact({Integer+} xs, String?(Integer) f) => xs.collect(f);
+            String?[] maybe({Integer*} xs, String?(Integer) f) => xs.collect(f);
+            Callable<[String?+],[String?(Integer)]> retainExact({Integer+} xs) => xs.collect<String?>;
+            Callable<String?[],[String?(Integer)]> retainMaybe({Integer*} xs) => xs.collect<String?>;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var iterable = checked.executableStreamUnits().getLast();
+        var collect = iterable.collect();
+        var model = collect.method().getDeclarationModel();
+        assertSame(checked.executableSequences().collect().root(), model);
+        assertSame(iterable.declaration().getDirectMember("map", null, false),
+                ((Tree.BaseMemberExpression) collect.map().getPrimary()).getDeclaration());
+        assertSame(iterable.sequence().method().getDeclarationModel(),
+                ((Tree.QualifiedMemberExpression) collect.sequence().getPrimary()).getDeclaration());
+        assertEquals(936, collect.sequence().getToken().getLine());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var element = unit.getOptionalType(unit.getStringType());
+        var nonempty = unit.getSequenceType(element);
+        var maybe = unit.getSequentialType(element);
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = declaration.getSpecifierExpression().getExpression().getTerm();
+            var type = i < 2 ? result.getTypeModel() : unit.getCallableReturnType(result.getTypeModel());
+            if (i % 2 == 0) {
+                assertTrue(type.isExactly(nonempty));
+            } else {
+                assertTrue(type.isSubtypeOf(maybe));
+                assertFalse(type.isSubtypeOf(nonempty));
+            }
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            assertSame(model, member.getDeclaration());
         }
     }
 }

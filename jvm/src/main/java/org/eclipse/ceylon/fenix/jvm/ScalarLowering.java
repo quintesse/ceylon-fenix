@@ -174,6 +174,7 @@ final class ScalarLowering {
     private VerifiedSequences sequences;
     private VerifiedStreamUnit.SequenceBody inheritedSequence;
     private VerifiedStreamUnit.SelectBody inheritedSelect;
+    private VerifiedStreamUnit.CollectBody inheritedCollect;
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
     private final List<ArrayMethod> sequenceArrayMethods = new ArrayList<>();
@@ -482,10 +483,15 @@ final class ScalarLowering {
         boolean[] demand={false,false};
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
-        if (sequenceCandidate != null) collectRoot = sequenceCandidate.collect().root();
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
         inheritedSequence = candidates.getLast().sequence();
         inheritedSelect = candidates.getLast().select();
+        inheritedCollect = candidates.getLast().collect();
+        if (sequenceCandidate != null) {
+            collectRoot = inheritedCollect.method().getDeclarationModel();
+            if (collectRoot != sequenceCandidate.collect().root())
+                throw new IllegalStateException("Verified collect bodies use different checked roots");
+        }
         var select = inheritedSelect.method().getDeclarationModel();
         if (sequenceCandidate != null) indexSequenceSlots(sequenceCandidate);
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -590,6 +596,11 @@ final class ScalarLowering {
             sequences = sequenceCandidate;
             selected.add(inheritedSelect.filter().getDeclaration());
             selected.add(inheritedSelect.sequence().getDeclaration());
+        }
+        if (sequenceCandidate != null && selected.contains(collectRoot)) {
+            sequences = sequenceCandidate;
+            selected.add(originalMap);
+            selected.add(sequenceSlot);
         }
         if (sequences != null) {
             array = arrayCandidate;
@@ -2276,6 +2287,21 @@ final class ScalarLowering {
     private Statement collectReturn(Expr value, Node site) {
         return stmt("return", null, null, value, List.of(), List.of(), site);
     }
+    private Function iterableCollect(VerifiedStreamUnit.CollectBody body) {
+        var method = body.method().getDeclarationModel();
+        var callback = new Parameter(collectCallback(body.method()),
+                bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
+        var map = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
+        var mapArgument = parameterKind(map.getFirstParameterList().getParameters().getFirst(), body.map());
+        var mapLocation = loc(body.map());
+        var forwarded = boundary(new LocalRead(callback.type(), callback.binding(), mapLocation), mapArgument, body.map());
+        var projected = new MemberCall(references.get(originalIterable), self(body.map()), memberBinding(map), List.of(forwarded), mapLocation);
+        var sequenceLocation = loc(body.sequence());
+        var materialized = new MemberCall(SEQUENTIAL, projected, memberBinding(sequenceSlot),
+                List.of(new LocalRead(Kind.BOOLEAN, SEQUENCE_NULLABILITY, sequenceLocation)), sequenceLocation);
+        return new Function(bind(method), SEQUENTIAL, List.of(callback, sequenceParameter()),
+                List.of(collectReturn(materialized, body.sequence())), loc(body.method()), BodyKind.OVERRIDABLE, bind(method));
+    }
     private Statement collectStore(String binding, Expr value, Node site) {
         return stmt("store", binding, null, value, List.of(), List.of(), site);
     }
@@ -2289,10 +2315,6 @@ final class ScalarLowering {
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
             listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
-            if (selectedSequenceBodies.contains(sequences.collectRefinements().arraySequence()))
-                listDefaults.add(new Function(bind(collectRoot), SEQUENTIAL,
-                        List.of(new Parameter(collectCallback(declaration.syntax()), "$collecting"), sequenceParameter()),
-                        List.of(), at, BodyKind.ABSTRACT, bind(collectRoot)));
             for (var slice : sequences.slices()) {
                 if (!members.contains(slice.root())) continue;
                 var parameters = slice.root().getFirstParameterList().getParameters().stream()
@@ -3248,7 +3270,7 @@ final class ScalarLowering {
             return select(test, yes, new NullLiteral(loc(then)), then, then.getTypeModel());
         }
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
-        if (t instanceof Tree.QualifiedMemberExpression member && collectMember(member))
+        if (t instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
             return collectReference(member);
         if (selectedSequenceBody() && t instanceof Tree.QualifiedMemberExpression member
                 && arrayOperations.containsKey(member.getDeclaration())) {
@@ -3702,7 +3724,7 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && collectMember(member))
+        if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
             return collectCall(c, member);
         if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == array.declaration())
@@ -4042,30 +4064,38 @@ final class ScalarLowering {
         var resolved = type.resolveAliases();
         return resolved.getDeclaration() == array.declaration() && resolved.getVarianceOverrides().isEmpty();
     }
-    private boolean collectMember(Tree.QualifiedMemberExpression member) {
+    private boolean collectMember(Tree.StaticMemberOrTypeExpression member) {
         var declaration = member.getDeclaration();
         return collectRoot != null && declaration != null && declaration.getRefinedDeclaration() == collectRoot
                 && declaration.getUnit().getPackage().getModule() == collectRoot.getUnit().getPackage().getModule();
     }
-    private Expr collectReceiver(Tree.QualifiedMemberExpression member) {
-        var type = required(member.getPrimary().getTypeModel()).resolveAliases();
+    private Expr collectReceiver(Tree.StaticMemberOrTypeExpression member) {
+        if (member.getStaticMethodReference())
+            reject(member, "collect requires a bound instance receiver");
+        var type = required(memberReceiverType(member)).resolveAliases();
         if (sequences == null || !type.getVarianceOverrides().isEmpty())
-            reject(member, "collect requires an exact Array or materialized sequence receiver");
-        var result = receiver(member);
+            reject(member, "collect requires an exact Array, Iterable, or materialized sequence receiver");
+        var result = member instanceof Tree.QualifiedMemberExpression qualified ? receiver(qualified) : self(member);
+        var shape = sequenceShape(type, result);
+        var declaration = member.getDeclaration();
         Logical logical;
-        if (result.type().equals(ARRAY) && member.getDeclaration() == array.collect() && exactArrayReceiver(member, array)) {
+        if (result.type().equals(ARRAY) && declaration == array.collect()
+                && member instanceof Tree.QualifiedMemberExpression qualified && exactArrayReceiver(qualified, array)) {
             logical = closed(type, member);
-        } else {
-            var shape = sequenceShape(type, result);
-            if (!result.type().equals(SEQUENTIAL) || shape == null || sequenceSlots.get(member.getDeclaration()) != collectRoot)
-                reject(member, "collect requires an exact Array or materialized sequence receiver");
+        } else if (shape != null && result.type().equals(SEQUENTIAL) && sequenceSlots.get(declaration) == collectRoot) {
             if (!shape.element().isNothing()) element(shape.element(), member);
             logical = closedSequence(shape, member);
+        } else {
+            var application = type.getSupertype(originalIterable);
+            if (declaration != collectRoot || application == null || !admittedTraversalSource(type, result))
+                reject(member, "collect requires an exact Array, Iterable, or materialized sequence receiver");
+            streamApplication(application, member);
+            logical = closed(application, member);
         }
         if (open(logical)) reject(member, "collect requires a closed element type");
         return result;
     }
-    private Type collectResult(Tree.QualifiedMemberExpression member) {
+    private Type collectResult(Tree.StaticMemberOrTypeExpression member) {
         var arguments = required(member.getTarget()).getTypeArgumentList();
         if (arguments.size() != 1) reject(member, "collect requires one result type");
         var result = arguments.getFirst();
@@ -4073,11 +4103,11 @@ final class ScalarLowering {
         if (open(closed(result, member))) reject(member, "collect requires a closed result type");
         return result;
     }
-    private Type appliedCollectCallback(Tree.QualifiedMemberExpression member) {
+    private Type appliedCollectCallback(Tree.StaticMemberOrTypeExpression member) {
         var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
         return member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getFullType();
     }
-    private boolean exactEmptyCollect(Tree.QualifiedMemberExpression member) {
+    private boolean exactEmptyCollect(Tree.StaticMemberOrTypeExpression member) {
         return member.getDeclaration() == sequences.collectRefinements().empty().getDeclarationModel();
     }
     private Callable nothingInputSignature(Type type, Node site) {
@@ -4117,7 +4147,7 @@ final class ScalarLowering {
         var logical = input.isNothing() ? new Logical(Kind.BOTTOM, List.of()) : closed(input, lambda);
         return lambda(lambda, signature(expected.result(), List.of(logical), lambda), true);
     }
-    private Expr collectCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+    private Expr collectCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
         var recv = collectReceiver(member);
         var result = collectResult(member);
         var applied = appliedCollectCallback(member);
@@ -4131,7 +4161,7 @@ final class ScalarLowering {
         }
         return adapt(collectDispatch(recv, callback, result, call), call.getTypeModel(), call);
     }
-    private Expr collectReference(Tree.QualifiedMemberExpression member) {
+    private Expr collectReference(Tree.StaticMemberOrTypeExpression member) {
         var recv = collectReceiver(member);
         var result = collectResult(member);
         if (!(member.getTypeArguments() instanceof Tree.TypeArgumentList)
@@ -4485,6 +4515,8 @@ final class ScalarLowering {
     private void signatureCompatible(Declaration implementation, Node n) {
         var container = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)implementation.getContainer();
         if (!implementation.isActual()) return;
+        if (collectRoot != null && implementation.getRefinedDeclaration() == collectRoot)
+            reject(n, "Source-defined Iterable.collect refinements are unsupported");
         if (equalityRefinement(implementation)) return;
         for (var inherited : container.getInheritedMembers(implementation.getName())) {
             if (inherited == objectString && stringRefinement(implementation, unit)
@@ -4712,7 +4744,9 @@ final class ScalarLowering {
                         reject(declaration, "Interface re-abstraction is unsupported");
                     if (formalOwner && !member.isShared()) reject(declaration, "Interface members must be shared declarations");
                     if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
-                    if (declaration instanceof Tree.AnyMethod method) {
+                    if (inheritedCollect != null && declaration == inheritedCollect.method()) {
+                        lowered.add(iterableCollect(inheritedCollect));
+                    } else if (declaration instanceof Tree.AnyMethod method) {
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {
                         lowered.add(blockGetter(getter));

@@ -1369,3 +1369,47 @@ map iterator
 null first
 2
 true
+stream collect
+exact collect receiver
+stream collect factory
+map iterator
+1
+2
+exact saved
+null
+2
+null
+2
+exact collect receiver
+bound stream collect
+stream collect factory
+map iterator
+1
+2
+null first
+maybe collect receiver
+1
+2
+2
+maybe collect receiver
+stream collect factory
+true
+widened ArraySequence
+stream collect factory
+1
+2
+2
+stream collect factory
+1
+2
+2
+widened Empty
+stream collect factory
+0
+stream collect factory
+0
+true
+reference null
+true
+virtual nonempty map
+virtual null

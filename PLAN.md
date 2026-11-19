@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M58 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M59 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -91,6 +91,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M56: original eager projection on Array | Closed after independent round 1. Offline suite passed 414 fresh tests in 476.5774336 s | [Scope](specs/jvm-eager-collect-batch.md#m56--original-listcollect-on-an-exact-array) · [Review and closure](docs/history/milestone-56-array-collect.md#2026-11-19-independent-review-round-1) |
 | M57: original eager projection on immutable sequences | Closed after independent round 2. Offline suite passed 416 fresh tests in 477.1485078 s | [Scope](specs/jvm-eager-collect-batch.md#m57--original-arraysequencecollect-and-emptycollect) · [Review and closure](docs/history/milestone-57-sequence-collect.md#2026-11-19-independent-review-round-2) |
 | M58: nonempty stream projection | Closed after independent round 1. Offline suite passed 417 fresh tests in 499.4839868 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m58--preserve-nonempty-stream-projection) · [Review and closure](docs/history/milestone-58-nonempty-stream-map.md#2026-11-19-independent-review-round-1) |
+| M59: original eager projection on Iterable | Closed after independent round 1. Offline suite passed 418 fresh tests in 490.2515023 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect) · [Review and closure](docs/history/milestone-59-iterable-collect.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -98,14 +99,21 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M59 executes the original Iterable.collect body over the existing
-stream carriers and preserves concrete dispatch for materialized
-sequences widened to Iterable. The M58 reassessment identifies the
-shared slot and the verified map and sequence calls it can reuse.
+M60 exposes the original `lastIndex` boundary and executes the
+original `initial` and `terminal` wrappers through the existing
+virtual slice slots.
 [Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M59 dispatch reassessment](docs/history/milestone-58-nonempty-stream-map.md#2026-11-19-m59-dispatch-reassessment)
+[M60 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows)
 
-## Latest completed milestone: M58
+## Latest completed milestone: M59
+
+The original Iterable.collect eagerly calls virtual map and sequence.
+The result preserves checked absence, nullable elements and references.
+ArraySequence and Empty keep their concrete dispatch through widened
+Iterable parameters. Exact Array still takes the List.collect path.
+[M59 closure](docs/history/milestone-59-iterable-collect.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M58
 
 The original Iterable.map runs on exact nonempty receivers through direct
 and retained calls. Nullable projections materialize as nonempty sequences

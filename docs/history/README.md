@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M59: original eager projection on Iterable](milestone-59-iterable-collect.md)
+is closed after independent round 1. It records checked virtual map and
+sequence composition, concrete dispatch through widened parameters, and
+the 490.2515023-second suite.
+[M59 closure](milestone-59-iterable-collect.md#2026-11-19-milestone-closure)
+
 [M58: nonempty stream projection](milestone-58-nonempty-stream-map.md)
 is closed after independent round 1. It records checked absence
 preservation, lazy replay, nullable materialization and the

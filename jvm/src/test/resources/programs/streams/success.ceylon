@@ -108,6 +108,7 @@ shared void run() {
     arrayProjection56();
     sequenceProjection57();
     nonemptyProjection58();
+    streamProjection59();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1838,4 +1839,61 @@ void nonemptyProjection58() {
     {Integer*} emptySource = Numbers(0);
     String?[] none = emptySource.map(project58).sequence();
     print(none.empty);
+}
+
+{Integer+} exactCollectSource59() {
+    print("exact collect receiver");
+    return NonemptyPair58();
+}
+
+{Integer*} maybeCollectSource59(Boolean present) {
+    print("maybe collect receiver");
+    if (present) { return Numbers(2); }
+    return Numbers(0);
+}
+
+String?(Integer) collectFactory59() {
+    print("stream collect factory");
+    return project58;
+}
+
+void widenedCollect59({Integer*} input) {
+    String?[] direct = input.collect(collectFactory59());
+    print(direct.size);
+    value project = input.collect<String?>;
+    String?[] retained = (project)(collectFactory59());
+    print(retained.size);
+}
+
+void streamProjection59() {
+    print("stream collect");
+    [String?+] direct = exactCollectSource59().collect(collectFactory59());
+    print("exact saved");
+    for (item in direct) { print(item else "null"); }
+    for (item in direct) { print(item else "null"); }
+    value project = exactCollectSource59().collect<String?>;
+    print("bound stream collect");
+    [String?+] retained = (project)(collectFactory59());
+    print(retained.first else "null first");
+
+    String?[] maybe = maybeCollectSource59(true).collect(project58);
+    print(maybe.size);
+    value none = maybeCollectSource59(false).collect<String?>;
+    print((none)(collectFactory59()).empty);
+
+    print("widened ArraySequence");
+    widenedCollect59({1,2}.sequence());
+    print("widened Empty");
+    widenedCollect59([]);
+
+    Item first = Item(1);
+    Item last = Item(2);
+    {Item?+} items = {first,null,last};
+    [Item?+] identity = items.collect((Item? item) => item);
+    if (exists item = identity.first) { print(item === first); }
+    if (exists item = identity[1]) { print("wrong item"); } else { print("reference null"); }
+    if (exists item = identity.last) { print(item === last); }
+
+    [String?+] overridden = NonemptyTextMap().collect<String?>((String? item) => item);
+    print(overridden.first else "virtual null");
 }
