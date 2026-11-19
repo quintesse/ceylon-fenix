@@ -259,6 +259,23 @@ Exact Array uses the M56 List path. The Ceylon inputs match upstream
 native adaptations.
 [M59 execution evidence](docs/history/milestone-59-iterable-collect.md)
 
+## M60 original sequence boundaries and windows
+
+The pinned formal `List.lastIndex` at
+`language/src/ceylon/language/List.ceylon:115` identifies the shared
+virtual getter. The existing original Sequence body at
+`Sequence.ceylon:68` supplies the nonempty result.
+`Empty.ceylon:67` supplies the exact null result.
+
+The original `Sequential.initial` and `Sequential.terminal` bodies
+at `Sequential.ceylon:80–89` execute through the existing virtual
+`spanTo` and `spanFrom` slots. `Empty.ceylon:235` and
+`Empty.ceylon:238` return the original Empty receiver. M60 adds five
+executed bodies and reuses the existing Sequence.lastIndex and slice
+implementation, with zero new native adaptations. The Ceylon inputs
+match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+[M60 execution evidence](docs/history/milestone-60-sequence-boundaries.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

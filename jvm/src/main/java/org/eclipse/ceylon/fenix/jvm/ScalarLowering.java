@@ -244,6 +244,12 @@ final class ScalarLowering {
         return sequences != null && (slot == sequences.spanFrom().root() || slot == sequences.spanTo().root()
                 || slot == sequences.span().root() || slot == sequences.measure().root());
     }
+    private boolean sequenceWindowSlot(Declaration slot) {
+        return sequences != null && (slot == sequences.initial().root() || slot == sequences.terminal().root());
+    }
+    private boolean sequenceListResultSlot(Declaration slot) {
+        return sequenceSliceSlot(slot) || sequenceWindowSlot(slot);
+    }
     private boolean sequenceQuerySlot(Declaration slot) {
         return sequences != null && (slot == sequences.defines().root() || slot == sequences.getFromLast().root());
     }
@@ -285,6 +291,7 @@ final class ScalarLowering {
     private Kind resultCarrier(Declaration declaration,Kind semantic,Node site) {
         if(reduction(declaration) && declaration!=originalReduce)
             return scalar(originalReduce.getType(),site);
+        if (sequenceLastIndexSlot(sequenceSlots.get(declaration))) return optionalPrimitive(Kind.INTEGER);
         return elementAccess(declaration) ? OPEN_STREAM_OPTIONAL : semantic;
     }
     /** The bounded opaque method capability, independent of its source name. */
@@ -506,6 +513,8 @@ final class ScalarLowering {
         if (sequenceCandidate != null) {
             optional.add(collectRoot);
             sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
+            sequenceCandidate.windows().forEach(window -> optional.add(window.root()));
+            optional.add(sequenceCandidate.lastIndex().root());
             optional.add(sequenceCandidate.defines().root());
             elementAccessRoots.add(sequenceCandidate.getFromLast().root());
         }
@@ -604,8 +613,13 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
+            for (var window : sequences.windows())
+                if (selected.contains(window.root())) selected.add(window.delegate().root());
+            if (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
+                    || selected.contains(sequences.measure().root())) selected.add(sequences.lastIndex().root());
             boolean reverseLookup = selected.contains(sequences.getFromLast().root());
             if (reverseLookup || selected.contains(sequences.defines().root())
+                    || selected.contains(sequences.lastIndex().root())
                     || sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root()))) selected.add(size);
             boolean reverseSearch = selected.contains(originalIterable.getDirectMember("findLast", null, false));
             if (reverseLookup || reverseSearch || selected.contains(listGet))
@@ -668,9 +682,12 @@ final class ScalarLowering {
             sequenceSlots.put(slice.arraySequence(), slice.root());
             sequenceSlots.put(slice.empty(), slice.root());
         }
-        var lastIndex = candidate.sequenceLastIndex().getDeclarationModel();
-        sequenceSlots.put(lastIndex, lastIndex.getRefinedDeclaration());
-        sequenceSlots.put(lastIndex.getRefinedDeclaration(), lastIndex.getRefinedDeclaration());
+        var lastIndex = candidate.lastIndex();
+        for (var member : List.of(lastIndex.root(), lastIndex.sequence().getDeclarationModel(),
+                lastIndex.empty().getDeclarationModel())) sequenceSlots.put(member, lastIndex.root());
+        for (var window : candidate.windows())
+            for (var member : List.of(window.root(), window.sequential().getDeclarationModel(),
+                    window.empty().getDeclarationModel())) sequenceSlots.put(member, window.root());
         var names = new ArrayList<>(VerifiedStreamUnit.DEFAULTS);
         names.add("iterator");
         sequenceSlots.put(sequenceSlot, sequenceSlot);
@@ -704,10 +721,7 @@ final class ScalarLowering {
         for (var candidate : sequenceOwners) for (var body : candidate.bodies()) {
             var declaration = VerifiedSequences.declaration(body);
             var root = sequenceSlots.get(declaration);
-            if (selected.contains(root) || body == sequences.sequenceLastIndex()
-                    && (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
-                        || selected.contains(sequences.measure().root()))
-                    || root == sequenceSlot || streamBodies.values().stream().flatMap(Collection::stream)
+            if (selected.contains(root) || root == sequenceSlot || streamBodies.values().stream().flatMap(Collection::stream)
                     .anyMatch(node -> node.getDeclarationModel() == root)) {
                 selectedSequenceBodies.add(body);
                 body.visit(new Visitor() {
@@ -1504,7 +1518,7 @@ final class ScalarLowering {
         }
         var callableType = n.getTypeModel();
         var resultType = unit.getCallableReturnType(callableType);
-        var signature = receiver != null && sequenceSliceSlot(root(f)) && listType(resultType, sequences)
+        var signature = receiver != null && sequenceListResultSlot(root(f)) && listType(resultType, sequences)
                 ? signature(closedSequence(new SequenceShape(resultType.getTypeArgumentList().getFirst(), StreamAbsence.MAY_BE_EMPTY), n),
                         unit.getCallableArgumentTypes(callableType).stream().map(type -> closed(type, n)).toList(), n)
                 : (Callable) scalar(callableType, n);
@@ -2311,10 +2325,15 @@ final class ScalarLowering {
         try {
             var listDefaults = sequenceMembers(sequences.list());
             var declaration = sequences.sequential();
+            listDefaults.addAll(sequenceMembers(declaration));
             current = declaration.unit();
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
             listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
+            var lastIndex = sequences.lastIndex().root();
+            if (members.contains(lastIndex))
+                listDefaults.add(new Function(memberBinding(lastIndex), optionalPrimitive(Kind.INTEGER), List.of(), List.of(),
+                        at, BodyKind.ABSTRACT, bind(lastIndex)));
             for (var slice : sequences.slices()) {
                 if (!members.contains(slice.root())) continue;
                 var parameters = slice.root().getFirstParameterList().getParameters().stream()
@@ -2358,7 +2377,7 @@ final class ScalarLowering {
         current = candidate.unit();
         unit = current.compilationUnit().getUnit();
         owner = candidate.declaration();
-        formalOwner = candidate == sequences.list();
+        formalOwner = candidate == sequences.list() || candidate == sequences.sequential();
         var functions = new ArrayList<Function>();
         for (var body : candidate.bodies()) {
             if (!selectedSequenceBodies.contains(body)) continue;
@@ -2458,7 +2477,7 @@ final class ScalarLowering {
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
         var slot=(org.eclipse.ceylon.model.typechecker.model.Function)root(method);
         if(method.isDeclaredVoid())return Kind.VOID;
-        if (slot == sequenceSlot || sequenceSliceSlot(slot)) return SEQUENTIAL;
+        if (slot == sequenceSlot || sequenceListResultSlot(slot)) return SEQUENTIAL;
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
         return projectionResult(slot) || replacement(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
@@ -3851,7 +3870,7 @@ final class ScalarLowering {
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
             var operands = new ArrayList<Expr>(); operands.add(recv); operands.addAll(args);
             var raw = new MemberCall(result, operands.getFirst(), memberBinding(method), operands.subList(1, operands.size()), loc(c));
-            if (sequenceSliceSlot(root(method)) && listType(c.getTypeModel(), sequences)) return raw;
+            if (sequenceListResultSlot(root(method)) && listType(c.getTypeModel(), sequences)) return raw;
             if(statement && !method.isDeclaredVoid() && streamDispatch(method)) scalar(c.getTypeModel(),c);
             return method.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
         }
@@ -4261,23 +4280,22 @@ final class ScalarLowering {
         if (slot == objectString && (!(receiver.type() instanceof Reference ref)
                 || !stringReceivers.contains(referenceModels.get(ref))))
             reject(n, "Object.string requires an executable refinement on the receiver");
-        var physical = sequenceLastIndexSlot(slot) ? Kind.INTEGER
-                : coalesced(slot) ? references.get(originalIterable) : scalar(slot.getType(), n);
+        var physical = coalesced(slot) ? references.get(originalIterable) : scalar(slot.getType(), n);
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && (ref.binding().equals(LanguageRuntime.FINISHED) || ref.binding().equals(LanguageRuntime.SINGLETON))
                 ? "getString" : bind(slot);
         var raw = new MemberCall(physical, receiver, binding, List.of(), loc(n));
+        if (sequenceLastIndexSlot(slot)) {
+            var target = scalar(semanticType, n);
+            return boundary(target == Kind.NULL ? new CastExpr(Kind.ERASED, raw, loc(n)) : raw, target, n);
+        }
         return adapt(raw, semanticType, n);
     }
     private void checkStreamSlotReceiver(Declaration declaration, Expr receiver, Node site) {
         if(originalIterable==null || !members.contains(declaration)) return;
         var slot=root(declaration);
-        if (sequenceLastIndexSlot(slot)) {
-            if (!selectedSequenceBody() || owner != sequences.arraySequence().declaration())
-                reject(site, "Sequence.lastIndex is executable inside the original slicing body");
-            return;
-        }
-        if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceSliceSlot(slot) || sequenceQuerySlot(slot))) {
+        if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceListResultSlot(slot)
+                || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot))) {
             var type = memberReceiverType(site);
             if (sequenceShape(type, receiver) == null) reject(site, slot.getName() + " requires a Sequential, Sequence or Empty receiver");
             return;
@@ -4296,7 +4314,7 @@ final class ScalarLowering {
             streamApplication(application,site);
     }
     private boolean sequenceLastIndexSlot(Declaration slot) {
-        return sequences != null && slot == sequences.sequenceLastIndex().getDeclarationModel().getRefinedDeclaration();
+        return sequences != null && slot == sequences.lastIndex().root();
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
         var target = scalar(semanticType, n);

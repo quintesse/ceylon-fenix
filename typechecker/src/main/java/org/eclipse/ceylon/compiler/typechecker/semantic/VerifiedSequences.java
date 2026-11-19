@@ -11,12 +11,14 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
-        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast,
+        LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
                                       Tree.MethodDeclaration empty) {}
     public record PositionQuery(Function root, Function list, Function empty) {}
+    public record LastIndex(Value root, Tree.AttributeDeclaration sequence, Tree.AttributeDeclaration empty) {}
+    public record Window(Function root, Tree.MethodDeclaration sequential, Tree.MethodDeclaration empty, Slice delegate) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
                         List<SliceCopy> copies) {
@@ -24,6 +26,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     }
 
     public List<Slice> slices() { return List.of(spanFrom, spanTo, span, measure); }
+    public List<Window> windows() { return List.of(initial, terminal); }
 
     private enum SliceShape {
         SUFFIX, PREFIX, SPAN, MEASURE
@@ -51,10 +54,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
-        var sequential = owner(units, pkg, "Sequential", "Sequential");
+        var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
-                "spanFrom","spanTo","span","measure","defines","getFromLast","collect","select");
+                "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -102,14 +105,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             }
         });
         require(nullAssertions.size() == 3);
-        var lastIndex = (Tree.AttributeDeclaration) sequence.bodies().getLast();
-        var lastIndexModel = lastIndex.getDeclarationModel();
-        require(lastIndexModel.getRefinedDeclaration() == list.declaration().getDirectMember("lastIndex", null, false)
-                && lastIndexModel.getType().isExactly(unit.getIntegerType()));
+        var lastIndex = verifyLastIndex(list, sequence, empty);
         var spanFrom = slice("spanFrom", SliceShape.SUFFIX, list, arraySequence, sequence, empty, array, backing);
         var spanTo = slice("spanTo", SliceShape.PREFIX, list, arraySequence, sequence, empty, array, backing);
         var span = slice("span", SliceShape.SPAN, list, arraySequence, sequence, empty, array, backing);
         var measure = slice("measure", SliceShape.MEASURE, list, arraySequence, sequence, empty, array, backing);
+        var initial = verifyWindow("initial", list, sequential, empty, spanTo, true);
+        var terminal = verifyWindow("terminal", list, sequential, empty, spanFrom, false);
         var defines = positionQuery("defines", unit.getCorrespondenceDeclaration(), list, empty, unit.getBooleanType(), unit.getBooleanType());
         var getFromLast = positionQuery("getFromLast", list.declaration(), list, empty, lookup.getType(), unit.getNullType());
         require(defines.root().isFormal() && defines.list().isActual() && !getFromLast.list().isActual());
@@ -117,10 +119,95 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             require(owner.declaration().getDirectMember("defines", null, false) == null
                     && owner.declaration().getDirectMember("getFromLast", null, false) == null);
         }
+        for (var owner : List.of(arraySequence, sequence))
+            require(owner.declaration().getDirectMember("initial", null, false) == null
+                    && owner.declaration().getDirectMember("terminal", null, false) == null);
+        require(arraySequence.declaration().getDirectMember("lastIndex", null, false) == null
+                && sequential.declaration().getDirectMember("lastIndex", null, false) == null);
         var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
-                lastIndex, defines, getFromLast, collect, collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+                lastIndex, initial, terminal, defines, getFromLast, collect,
+                collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+    }
+
+    private static LastIndex verifyLastIndex(Owner list, Owner sequence, Owner empty) {
+        var root = (Value) list.declaration().getDirectMember("lastIndex", null, false);
+        var onSequence = (Tree.AttributeDeclaration) body(sequence, "lastIndex");
+        var onEmpty = (Tree.AttributeDeclaration) body(empty, "lastIndex");
+        var unit = root.getUnit();
+        require(root.isShared() && root.isFormal() && !root.isVariable()
+                && root.getType().isExactly(unit.getOptionalType(unit.getIntegerType())));
+        for (var attribute : List.of(onSequence, onEmpty)) {
+            var model = attribute.getDeclarationModel();
+            require(model.isShared() && model.isActual() && !model.isFormal() && !model.isVariable()
+                    && model.getRefinedDeclaration() == root
+                    && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression);
+        }
+        require(onSequence.getDeclarationModel().isDefault()
+                && onSequence.getDeclarationModel().getType().isExactly(unit.getIntegerType())
+                && onSequence.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.DifferenceOp subtract
+                && readsSize(subtract.getLeftTerm(), unit) && isOne(subtract.getRightTerm())
+                && !onEmpty.getDeclarationModel().isDefault()
+                && onEmpty.getDeclarationModel().getType().isExactly(unit.getNullType())
+                && reads(onEmpty.getSpecifierOrInitializerExpression().getExpression().getTerm(), unit.getNullValueDeclaration()));
+        return new LastIndex(root, onSequence, onEmpty);
+    }
+
+    private static Window verifyWindow(String name, Owner list, Owner sequential, Owner empty, Slice delegate, boolean prefix) {
+        var root = (Function) list.declaration().getDirectMember(name, null, false);
+        var onSequence = (Tree.MethodDeclaration) body(sequential, name);
+        var onEmpty = (Tree.MethodDeclaration) body(empty, name);
+        var sequentialModel = onSequence.getDeclarationModel();
+        var emptyModel = onEmpty.getDeclarationModel();
+        var unit = root.getUnit();
+        for (var method : List.of(root, sequentialModel, emptyModel)) {
+            require(method.isShared() && !method.isFormal() && !method.isDeclaredVoid()
+                    && method.getRefinedDeclaration() == root && method.getTypeParameters().isEmpty()
+                    && method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().size() == 1);
+            var length = method.getFirstParameterList().getParameters().getFirst();
+            require(!length.isDefaulted() && !length.isSequenced() && length.getType().isExactly(unit.getIntegerType()));
+        }
+        require(root.isDefault() && root.getType().isExactly(list.declaration().getType())
+                && sequentialModel.isActual() && sequentialModel.isDefault()
+                && sequentialModel.getType().isExactly(sequential.declaration().getType())
+                && emptyModel.isActual() && !emptyModel.isDefault()
+                && emptyModel.getType().isExactly(unit.getEmptyType())
+                && onEmpty.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
+                && onEmpty.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This
+                && onSequence.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        var index = (Tree.IndexExpression) onSequence.getSpecifierExpression().getExpression().getTerm();
+        var range = (Tree.ElementRange) index.getElementOrRange();
+        var ranged = index.getPrimary().getTypeModel().getSupertype(unit.getRangedDeclaration());
+        require(index.getPrimary() instanceof Tree.This && !index.getAssigned() && range.getLength() == null
+                && ranged != null && ranged.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType())
+                && ranged.getTypeArgumentList().getLast().isExactly(sequentialModel.getType())
+                && index.getTypeModel().isExactly(sequentialModel.getType())
+                && (prefix ? range.getLowerBound() == null : range.getUpperBound() == null));
+        var endpoint = prefix ? range.getUpperBound() : range.getLowerBound();
+        var length = sequentialModel.getFirstParameterList().getParameters().getFirst().getModel();
+        require(endpoint != null && endpoint.getTerm() instanceof Tree.DifferenceOp subtract
+                && (prefix ? reads(subtract.getLeftTerm(), length) && isOne(subtract.getRightTerm())
+                           : readsSize(subtract.getLeftTerm(), unit) && reads(subtract.getRightTerm(), length)));
+        return new Window(root, onSequence, onEmpty, delegate);
+    }
+
+    private static Tree.Statement body(Owner owner, String name) {
+        var member = owner.declaration().getDirectMember(name, null, false);
+        return owner.bodies().stream().filter(candidate -> declaration(candidate) == member).findFirst().orElseThrow();
+    }
+
+    private static boolean reads(Tree.Term term, Declaration expected) {
+        return term instanceof Tree.BaseMemberExpression read && read.getDeclaration() == expected;
+    }
+
+    private static boolean readsSize(Tree.Term term, Unit unit) {
+        return term instanceof Tree.BaseMemberExpression read && read.getDeclaration().getRefinedDeclaration()
+                == unit.getIterableDeclaration().getDirectMember("size", null, false);
+    }
+
+    private static boolean isOne(Tree.Term term) {
+        return term instanceof Tree.NaturalLiteral literal && literal.getText().equals("1");
     }
 
     private static CollectRefinements collectRefinements(VerifiedListCollect collect, Owner sequence, Owner arraySequence, Owner empty,

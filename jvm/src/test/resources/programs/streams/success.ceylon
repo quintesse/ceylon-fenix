@@ -109,6 +109,7 @@ shared void run() {
     sequenceProjection57();
     nonemptyProjection58();
     streamProjection59();
+    sequenceBoundaries60();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1896,4 +1897,53 @@ void streamProjection59() {
 
     [String?+] overridden = NonemptyTextMap().collect<String?>((String? item) => item);
     print(overridden.first else "virtual null");
+}
+
+Integer? maybeLastIndex60(Integer?[] xs) => xs.lastIndex;
+Null emptyLastIndex60([] xs) => xs.lastIndex;
+void showEmptyIndex60(Null index) { print("empty index"); }
+Item?[] initialItems60(Item?[] xs, Integer length) => xs.initial(length);
+Item?[] terminalItems60(Item?[] xs, Integer length) => xs.terminal(length);
+[] initialEmpty60([] xs, Integer length) => xs.initial(length);
+[] terminalEmpty60([] xs, Integer length) => xs.terminal(length);
+
+[Integer?+] markedWindowReceiver60([Integer?+] xs) {
+    print("window receiver");
+    return xs;
+}
+
+void listWindows60([Integer?+]|[] xs) {
+    value slice = xs.measure(0,3);
+    print(slice.lastIndex else -1);
+    print(slice.terminal(1).size);
+    value initial = slice.initial;
+    value terminal = slice.terminal;
+    print((initial)(2).size);
+    print(terminal(2).size);
+}
+
+void sequenceBoundaries60() {
+    print("sequence boundaries");
+    [Integer?+] xs = {null,4,7}.sequence();
+    Integer index = markedWindowReceiver60(xs).lastIndex;
+    print(index);
+    print(maybeLastIndex60(xs) else -1);
+    print(maybeLastIndex60([]) else -1);
+    showEmptyIndex60(emptyLastIndex60([]));
+    print({7}.sequence().lastIndex);
+    listWindows60(xs);
+    listWindows60([]);
+
+    showSpan53(markedWindowReceiver60(xs).initial(markedEndpoint53("initial length",2)));
+    value terminal = markedWindowReceiver60(xs).terminal;
+    print("bound terminal");
+    showSpan53((terminal)(markedEndpoint53("terminal length",2)));
+    for (length in {0,-1,3,8,-9223372036854775808,9223372036854775807}) {
+        print(xs.initial(length).size);
+        print(xs.terminal(length).size);
+    }
+    value initialEmpty = markedEmpty50().initial;
+    print("bound empty initial");
+    print(initialEmpty(markedEndpoint53("empty length",2)).empty);
+    print(markedEmpty50().terminal(markedEndpoint53("direct empty length",2)).empty);
 }

@@ -4020,3 +4020,31 @@ delta, copied XML and test identifier comparison are under
 `build/m59/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M59 candidate](milestone-59-iterable-collect.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-20 M60 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **492.6127724 seconds**, 107.3872276 seconds
+below the limit. All three tasks ran freshly and passed **419 tests**
+with 45 CLI, 245 JVM and 129 checker passes and zero failures, errors
+or skips. The new checker test verifies original getter refinements,
+direct and retained windows and their applied results. The shared JVM,
+CLI class-directory and CLI JAR oracle covers public lastIndex and the
+window effects and results, including both signed Integer extremes.
+The JVM verifies receiver identity, storage, nullable elements and
+original source locations. Rejection cases retain the static null and
+carrier bounds. All M59 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`6fa7da9b027e8da69bfea1aa19b0cdcecc9eab8d243d5ce67c00376e7b473c5c`.
+The wrapper log, stopwatch record, both manifests, six-path input
+delta, copied XML and test identifier comparison are under
+`build/m60/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M60 candidate](milestone-60-sequence-boundaries.md#2026-11-20-frozen-candidate-and-completion)

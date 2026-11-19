@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M59 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M60 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -92,6 +92,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M57: original eager projection on immutable sequences | Closed after independent round 2. Offline suite passed 416 fresh tests in 477.1485078 s | [Scope](specs/jvm-eager-collect-batch.md#m57--original-arraysequencecollect-and-emptycollect) · [Review and closure](docs/history/milestone-57-sequence-collect.md#2026-11-19-independent-review-round-2) |
 | M58: nonempty stream projection | Closed after independent round 1. Offline suite passed 417 fresh tests in 499.4839868 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m58--preserve-nonempty-stream-projection) · [Review and closure](docs/history/milestone-58-nonempty-stream-map.md#2026-11-19-independent-review-round-1) |
 | M59: original eager projection on Iterable | Closed after independent round 1. Offline suite passed 418 fresh tests in 490.2515023 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect) · [Review and closure](docs/history/milestone-59-iterable-collect.md#2026-11-19-independent-review-round-1) |
+| M60: immutable sequence boundaries and windows | Closed after independent round 1. Offline suite passed 419 fresh tests in 492.6127724 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows) · [Review and closure](docs/history/milestone-60-sequence-boundaries.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -99,13 +100,21 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M60 exposes the original `lastIndex` boundary and executes the
-original `initial` and `terminal` wrappers through the existing
-virtual slice slots.
+M61 executes the original first and last matching index queries on the
+existing materialized sequence carriers. The checked predicate receives
+present elements, and each directional search stops at its first match.
 [Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M60 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows)
+[M61 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index)
 
-## Latest completed milestone: M59
+## Latest completed milestone: M60
+
+Public lastIndex preserves the checked Integer, Integer? and Null
+results on materialized sequence carriers. The original initial and
+terminal bodies call the virtual slice slots and preserve the original
+signed arithmetic, partial copies and full-range identity.
+[M60 closure](docs/history/milestone-60-sequence-boundaries.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M59
 
 The original Iterable.collect eagerly calls virtual map and sequence.
 The result preserves checked absence, nullable elements and references.

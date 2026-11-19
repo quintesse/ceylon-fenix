@@ -897,6 +897,22 @@ Use `values.get(i) else -1` to supply an Integer fallback. The fallback
 evaluates only when the lookup yields null.
 [Indexed sequence scope](../../specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index)
 
+Read `values.lastIndex` as Integer on a definitely nonempty sequence
+or as Integer? on a maybe-empty sequence. Exact Empty yields Null.
+The same getter is available on inferred List results with a verified
+materialized slice carrier.
+
+`values.initial(length)` and `values.terminal(length)` return the
+leading or trailing window. The original defaults evaluate
+`length-1` and `size-length` using signed 64-bit Integer arithmetic,
+then invoke the corresponding virtual slice. An ordinary nonpositive
+length yields the canonical empty sequence. A window covering the
+whole input returns that sequence. Both signed extremes cover the
+whole input for a nonempty materialized sequence. Exact Empty returns
+itself. A retained window method evaluates the receiver at capture
+and the length expression at invocation.
+[Sequence boundary and window scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows)
+
 ### Eager selection
 
 ~~~ceylon

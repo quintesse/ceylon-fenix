@@ -77,6 +77,31 @@ class StreamCompilerTest {
             var permitsNull = array.getClass().getDeclaredField("admitsNull");
             permitsNull.setAccessible(true);
             var itemsStorage = (Object[]) storage.get(backing.get(items));
+            assertNull(sourceMethod(program, app, fixture, " emptyLastIndex60(").invoke(null, empty));
+            var initial = sourceMethod(program, app, fixture, " initialItems60(");
+            var terminal = sourceMethod(program, app, fixture, " terminalItems60(");
+            for (var window : List.of(initial, terminal)) {
+                for (long length : new long[] {3, 8, Long.MIN_VALUE, Long.MAX_VALUE})
+                    assertSame(items, window.invoke(null, items, length));
+                for (long length : new long[] {0, -1})
+                    assertSame(empty, window.invoke(null, items, length));
+                assertSame(empty, window.invoke(null, empty, Long.MIN_VALUE));
+            }
+            for (var marker : List.of(" initialEmpty60(", " terminalEmpty60(")) {
+                var window = sourceMethod(program, app, fixture, marker);
+                for (long length : new long[] {0, -1, 2, Long.MIN_VALUE, Long.MAX_VALUE})
+                    assertSame(empty, window.invoke(null, empty, length));
+            }
+            var leadingArray = backing.get(initial.invoke(null, items, 2L));
+            var trailingArray = backing.get(terminal.invoke(null, items, 2L));
+            var leading = (Object[]) storage.get(leadingArray);
+            var trailing = (Object[]) storage.get(trailingArray);
+            assertNotSame(itemsStorage, leading);
+            assertNotSame(itemsStorage, trailing);
+            assertArrayEquals(new Object[] {item, null}, leading);
+            assertArrayEquals(new Object[] {null, item}, trailing);
+            assertTrue(permitsNull.getBoolean(leadingArray));
+            assertTrue(permitsNull.getBoolean(trailingArray));
             var tail = suffix.invoke(null, items, 1L);
             var head = prefix.invoke(null, items, 1L);
             assertNotSame(items, tail);
@@ -276,6 +301,9 @@ class StreamCompilerTest {
         }
         for (int line : List.of(110, 113)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
         assertTrue(map.contains("/Sequence.ceylon\t68\t"), map);
+        assertTrue(map.contains("/Empty.ceylon\t67\t"), map);
+        for (int line : List.of(81, 89)) assertTrue(map.contains("/Sequential.ceylon\t" + line + "\t"), map);
+        for (int line : List.of(235, 238)) assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"), map);
         var span = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
                 && f.location().line() == 120).findFirst().orElseThrow();
         assertEquals(2, span.parameters().size());
@@ -1276,7 +1304,9 @@ shared void run(){
                 "void unused(List<Integer> xs) { value back = xs.getFromLast; print(back(0) else -1); }",
                 "Boolean unused(Correspondence<Integer,Integer> xs) => xs.defines(0);",
                 "void unused(Correspondence<Integer,Integer> xs) { value defined = xs.defines; print(defined(0)); }",
-                "Integer? unused(Integer[] xs) { value window = xs[0:1]; return window.lastIndex; }"
+                "Integer? unused(List<Integer> xs) => xs.lastIndex;",
+                "List<Integer> unused(List<Integer> xs) => xs.initial(1);",
+                "List<Integer>(Integer) unused(List<Integer> xs) => xs.terminal;"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("chained-domains"), List.of(
                 "Boolean unused(Float middle) => 0.0 <= middle < 1.0;",
@@ -1285,7 +1315,10 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("position-operand-types"), List.of(
                 "Boolean unused(Integer[] xs) => xs.defines(false);",
                 "Integer? unused(Integer[] xs) => xs.getFromLast(\"key\");",
-                "Integer? unused(Integer[] xs) { value back = xs.getFromLast; return back(false); }"
+                "Integer? unused(Integer[] xs) { value back = xs.getFromLast; return back(false); }",
+                "Integer unused(Integer[] xs) => xs.lastIndex;",
+                "Integer[] unused(Integer[] xs) => xs.initial(false);",
+                "Integer[] unused(Integer[] xs) { value terminal = xs.terminal; return terminal(false); }"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"

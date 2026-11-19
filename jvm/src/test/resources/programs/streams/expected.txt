@@ -1413,3 +1413,48 @@ reference null
 true
 virtual nonempty map
 virtual null
+sequence boundaries
+window receiver
+2
+2
+-1
+empty index
+0
+2
+1
+2
+2
+-1
+0
+0
+0
+window receiver
+initial length
+2
+sequence null
+4
+window receiver
+bound terminal
+terminal length
+2
+4
+7
+0
+0
+0
+0
+3
+3
+3
+3
+3
+3
+3
+3
+empty index receiver
+bound empty initial
+empty length
+true
+empty index receiver
+direct empty length
+true

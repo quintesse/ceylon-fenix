@@ -480,7 +480,37 @@ class StreamProtocolTest {
         var unionReference = (Tree.QualifiedMemberExpression) unionRetained.getSpecifierExpression().getExpression().getTerm();
         assertSame(verified.spanFrom().list(), unionReference.getDeclaration());
         assertSame(tree.getUnit().getRangedDeclaration(), verified.spanFrom().root().getContainer());
-        assertSame(verified.list().declaration(), verified.sequenceLastIndex().getDeclarationModel().getRefinedDeclaration().getContainer());
+        assertSame(verified.list().declaration(), verified.lastIndex().root().getContainer());
+    }
+
+    @Test void sequenceBoundariesAndWindowsPreserveCheckedRefinements() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("windows.ceylon", "", """
+            Integer exact([Integer?+] xs) => xs.lastIndex;
+            Integer? maybe(Integer?[] xs) => xs.lastIndex;
+            Null absent([] xs) => xs.lastIndex;
+            Integer?[] initial([Integer?+] xs, Integer length) => xs.initial(length);
+            Integer?[](Integer) boundTerminal(Integer?[] xs) => xs.terminal;
+            [] exactEmpty([] xs, Integer length) => xs.terminal(length);
+            [](Integer) boundEmpty([] xs) => xs.initial;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var verified = checked.executableSequences();
+        var index = verified.lastIndex();
+        var initial = verified.initial();
+        var terminal = verified.terminal();
+        assertSame(verified.spanTo(), initial.delegate());
+        assertSame(verified.spanFrom(), terminal.delegate());
+        var members = List.of(index.sequence().getDeclarationModel(), index.root(), index.empty().getDeclarationModel(),
+                initial.sequential().getDeclarationModel(), terminal.sequential().getDeclarationModel(),
+                terminal.empty().getDeclarationModel(), initial.empty().getDeclarationModel());
+        for (int i = 0; i < members.size(); i++) {
+            var syntax = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = syntax.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(syntax.getDeclarationModel().getType()), syntax.getIdentifier().getText());
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            assertSame(members.get(i), member.getDeclaration(), syntax.getIdentifier().getText());
+        }
     }
 
     @Test void twoEndedSpansKeepTheirCheckedResultAndRefinement() {

@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M60: immutable sequence boundaries and windows](milestone-60-sequence-boundaries.md)
+is closed after independent round 1. It records the checked lastIndex
+getter, original one-ended windows, signed extreme behavior and the
+492.6127724-second suite.
+[M60 closure](milestone-60-sequence-boundaries.md#2026-11-20-milestone-closure)
+
 [M59: original eager projection on Iterable](milestone-59-iterable-collect.md)
 is closed after independent round 1. It records checked virtual map and
 sequence composition, concrete dispatch through widened parameters, and
