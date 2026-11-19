@@ -208,3 +208,18 @@ Reversed requires a Reverse retaining its outer receiver. Compare
 their original-source coverage and implementation dependencies
 before choosing the next scope.
 [Planning probes and alternatives](../../specs/jvm-eager-collect-batch.md#planning-probes-and-validation)
+
+## 2026-11-19 post-M57 planning
+
+The proposed eight-milestone batch uses the existing materialized owners
+for boundary reads, matching indexes and trim results. The view alternative
+introduces separate Subsequence and Reverse owners with different iteration
+and slice behavior. Focused CLI and checked-model probes established the
+current rejection boundaries and the checked List super calls used by trim.
+See the [proposal and probe evidence](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#planning-evidence).
+
+The user requested a combined boundary milestone and a substantial
+replacement. The revised eight-item proposal adds stable immutable
+sequence sorting. The staged sort probe passed the checker and reached
+the current JVM member rejection. The pinned Array implementation
+provided the clone and stable sort path for the proposed adaptation.

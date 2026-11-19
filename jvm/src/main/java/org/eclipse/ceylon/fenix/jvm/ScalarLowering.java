@@ -249,6 +249,7 @@ final class ScalarLowering {
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReplacement;
+    private Declaration originalMap;
     private Declaration originalCoalesced;
     private final Set<Declaration> elementAccessRoots=Collections.newSetFromMap(new IdentityHashMap<>());
     private static final OptionalValue OPEN_STREAM_OPTIONAL=new OptionalValue(Kind.ERASED);
@@ -304,7 +305,7 @@ final class ScalarLowering {
         if(f.getContainer()==originalIterable)
             return arguments.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast();
         return arguments.getLast().isExactly(unit.getNullType())
-            || nonemptyStream(result) && members.contains(f) && root(f)==originalIterable.getDirectMember("map",null,false);
+            || nonemptyStream(result) && members.contains(f) && root(f)==originalMap;
     }
     private void memberContract(org.eclipse.ceylon.model.typechecker.model.Function f,Node site) {
         if(!genericMember(f))reject(site,"Generic members require one opaque parameter on an admitted owner");
@@ -358,7 +359,7 @@ final class ScalarLowering {
         // The unchanged replacement body instantiates its own Iterable.map
         // with the verified symbolic output of the replacement callback.
         if(owner==originalIterable && libraryUnits.contains(current)
-                && f==originalIterable.getDirectMember("map",null,false)
+                && f==originalMap
                 && actual.isUnion() && replacementElement(actual,site)!=null) return;
         element(actual,site);
         if(open(closed(actual,site)) || actual.getDeclaration() instanceof TypeParameter)
@@ -502,7 +503,9 @@ final class ScalarLowering {
             optional.add(sequenceCandidate.defines().root());
             elementAccessRoots.add(sequenceCandidate.getFromLast().root());
         }
-        for(var name:List.of("fold","filter","map","longerThan","shorterThan"))
+        originalMap=originalIterable.getDirectMember("map",null,false);
+        optional.add(originalMap);
+        for(var name:List.of("fold","filter","longerThan","shorterThan"))
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
         optional.add(originalReduce);
@@ -613,7 +616,7 @@ final class ScalarLowering {
         if(selected.contains(size))
             selected.add(count);
         if(selected.contains(originalReplacement))
-            selected.add(originalIterable.getDirectMember("map",null,false));
+            selected.add(originalMap);
         if(demand[1])demand[0]=true;
         for(int i=0;i<2;i++) if(demand[i]) {
             var candidate=candidates.get(i);
@@ -4254,11 +4257,11 @@ final class ScalarLowering {
         if (sequenceShape(type, receiver) != null) return;
         if (selectedSequenceBody()) return;
         var application=required(type.getSupertype(originalIterable));
-        if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot && !selectionMethod(declaration)
+        if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot && slot!=originalMap && !selectionMethod(declaration)
                 && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
-        if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration)
+        if(slot==originalMap || elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration)
                 || sequenceMethod(declaration) || selectionMethod(declaration))
             streamApplication(application,site);
     }

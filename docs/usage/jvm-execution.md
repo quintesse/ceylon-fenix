@@ -644,7 +644,8 @@ and the shared stream fixture for implemented traces and transport examples.
 
 ### Lazy map and length bounds
 
-`stream.map((Integer n)=>n.string)` returns an exact `{String*}` here. The
+`stream.map((Integer n)=>n.string)` returns `{String*}` from an
+`{Integer*}` receiver and `{String+}` from an `{Integer+}` receiver. The
 original `map<Result>` keeps the input's Absent parameter and supports the
 same closed element domain for source and result. Iterator acquisition and
 each mapper invocation follow the lazy producer rules above. A mapped stream
@@ -776,11 +777,14 @@ returns `finished` from a declared nonempty producer, the getter raises
 `{E*}` reference. An exact source refinement of `first` dispatches
 virtually.
 
-Use a same-element `{E*}` reference for supported Iterable defaults beyond
-`first` and `reduce`. The original `map` and `defaultNullElements` preserve
-the nonempty contract through such a reference. The original `filter` and
-`coalesced` can produce empty streams.
-[Approved nonempty stream scope](../../specs/jvm-nonempty-streams-next-batch.md)
+The original `map` supports direct and explicitly closed retained calls on
+exact nonempty streams. A mapper returning `String?` produces `{String?+}`,
+and `sequence()` materializes it as `[String?+]`. When a nonempty source is
+passed through a same-element `{E*}` reference, `map` and
+`defaultNullElements` preserve its runtime nonempty guarantee. The original
+`filter` and `coalesced` can produce empty streams.
+[Approved nonempty stream scope](../../specs/jvm-nonempty-streams-next-batch.md) ·
+[Nonempty map scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m58--preserve-nonempty-stream-projection)
 
 ### Materializing an Array
 

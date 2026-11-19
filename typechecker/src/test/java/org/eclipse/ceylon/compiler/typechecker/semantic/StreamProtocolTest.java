@@ -103,6 +103,40 @@ class StreamProtocolTest {
             assertTrue(parameters.getLast().isExactly(elements.get(index)));
         }
     }
+    @Test void mapPreservesReceiverAbsenceIndependentlyOfNullableResult() {
+        var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
+            String? project(Integer n) => if (n==1) then null else n.string;
+            [String?+] direct({Integer+} input) => input.map(project).sequence();
+            [String?+] retained({Integer+} input) {
+                value map=input.map<String?>;
+                return map(project).sequence();
+            }
+            String?[] maybe({Integer*} input) => input.map(project).sequence();
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var tree=checked.units().getFirst().compilationUnit();
+        var unit=tree.getUnit();
+        var iterable=checked.executableStreamUnits().getLast().declaration();
+        var original=iterable.getDirectMember("map",null,false);
+        var projections=new ArrayList<Tree.QualifiedMemberExpression>();
+        tree.visit(new Visitor() {
+            @Override public void visit(Tree.QualifiedMemberExpression member) {
+                if(member.getDeclaration()==original)projections.add(member);
+                super.visit(member);
+            }
+        });
+        assertEquals(3,projections.size());
+        for(int i=0;i<projections.size();i++) {
+            var method=projections.get(i).getTypeModel();
+            var result=unit.getCallableReturnType(method).getSupertype(iterable).getTypeArgumentList();
+            var nullable=unit.getOptionalType(unit.getStringType());
+            assertTrue(result.getFirst().isExactly(nullable));
+            assertTrue(i==2 ? result.getLast().isExactly(unit.getNullType()) : result.getLast().isNothing());
+            var callback=unit.getCallableArgumentTypes(method).getFirst();
+            assertTrue(unit.getCallableReturnType(callback).isExactly(nullable));
+            assertTrue(unit.getCallableArgumentTypes(callback).getFirst().isExactly(unit.getIntegerType()));
+        }
+    }
     @Test void checkedProtocolOwnersAreFreshIntactAndDetachedResultsCannotGrantTrust() {
         VerifiedStreamUnit previous=null;
         for(int invocation=0;invocation<2;invocation++) {

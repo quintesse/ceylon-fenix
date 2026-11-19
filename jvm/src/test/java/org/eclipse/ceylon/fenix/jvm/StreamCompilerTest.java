@@ -310,6 +310,8 @@ class StreamCompilerTest {
         assertEquals(409,projection.yielded().location().line());
         assertEquals(ScalarIr.Kind.ERASED,projection.sourceApplication().arguments().getFirst().carrier());
         assertInstanceOf(ScalarIr.Variable.class,projection.resultApplication().arguments().getFirst().carrier());
+        assertEquals(ScalarIr.StreamAbsence.OPEN,projection.sourceApplication().streamAbsence());
+        assertEquals(ScalarIr.StreamAbsence.OPEN,projection.resultApplication().streamAbsence());
         var coalesced=pinnedProducers.stream().filter(p->p.location().line()==1241).findFirst().orElseThrow();
         assertTrue(coalesced.ownerCapture());assertNull(coalesced.guard());assertNotNull(coalesced.presence());
         assertEquals(1241,coalesced.initialization().location().line());
@@ -801,6 +803,12 @@ shared void run(){
                 shared actual Iterator<String?> iterator(){print("broken iterator");return BrokenCursor();}
             }
             String? mapBroken(String? item){print("bad mapper");return item;}
+            String?[] widenedProjection({String?*} stream) {
+                value project=stream.map<String?>;
+                value mapped=project(mapBroken);
+                print("broken projection");
+                return mapped.sequence();
+            }
             String? reduceBroken(String? partial,String? item){print("bad reducer");return item;}
             shared void run(){
                 value mode=StreamFailure.mode();
@@ -860,6 +868,13 @@ shared void run(){
                     }
                     if(mode==26){print(Broken().sequence().size);print("bad");}
                     if(mode==27){print(widened.sequence().size);print("bad");}
+                    if(mode==34){
+                        value mapped=Broken().map(mapBroken);
+                        print("broken projection");
+                        [String?+] snapshot=mapped.sequence();
+                        print(snapshot.size);
+                    }
+                    if(mode==35){print(widenedProjection(Broken()).size);}
                 }
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
@@ -921,13 +936,19 @@ shared void run(){
         assertFalse(reductionLines.contains("bad"),reduction.output());
         var listedEffects=List.of("fallback","constructed","initialized","first","failure");
         assertStageFailures(result,cp,16,listedEffects,List.of("fallback","failure"));
-        for(int mode:List.of(17,18,19,20,21,22,23,26,27)) {
+        for(int mode:List.of(17,18,19,20,21,22,23,26,27,34,35)) {
             var assertion=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
             assertNotEquals(0,assertion.exit(),assertion.output());
-            var assertionPrefix=(mode==20?"mapped\n":mode==23?"retained broken reduce\n":"")+"broken iterator\nbroken pull\n";
+            var marker=switch(mode) {
+                case 20 -> "mapped\n";
+                case 23 -> "retained broken reduce\n";
+                case 34,35 -> "broken projection\n";
+                default -> "";
+            };
+            var assertionPrefix=marker+"broken iterator\nbroken pull\n";
             var message=switch(mode) {
                 case 19,22,23 -> "iterable must be empty";
-                case 26,27 -> "nonempty stream has no elements";
+                case 26,27,34,35 -> "nonempty stream has no elements";
                 default -> "iterator for nonempty iterable must produce at";
             };
             assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \""+message),assertion.output());
@@ -971,6 +992,8 @@ shared void run(){
             "class C() satisfies Iterator<Boolean>{shared actual Boolean|Finished next()=>1;}",
             "void unused({Integer*} stream){stream.any((String text)=>true);}",
             "void unused({Integer*} stream){stream.map<String>((String text)=>text);}",
+            "void unused({Integer+} stream){stream.map<String>((String text)=>text);}",
+            "[String+] unused({Integer*} stream)=>stream.map((Integer n)=>n.string).sequence();",
             "void unused({Integer*} stream){stream.reduce<String>((String partial,Integer n)=>partial+n.string);}",
             "void unused({Integer?*} stream){stream.defaultNullElements(null);}",
             "Integer? unused({Integer*} stream)=>stream.getFromFirst(\"index\");",
@@ -1097,7 +1120,7 @@ shared void run(){
             "void unused(Iterator<Finished> input){}",
             "Iterator<Integer?> widened(Iterator<Integer> input)=>input;",
             "{Integer?*} widened({Integer+} input)=>input;",
-            "void unused({Integer+} input){input.map((Integer n)=>n.string);}",
+            "void unused({Integer+} input){value callback=(Integer n)=>n.string;value project=input.map<String?>;project(callback);}",
             "void unused({Integer+} input){input.filter((Integer n)=>true);}",
             "void unused({Integer*} input){input.select((Integer? n)=>true);}",
             "void unused(Nothing item){value selected=empty.select;}",

@@ -3964,3 +3964,30 @@ delta, copied XML and test identifier comparison are under `build/m57/`.
 Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [Revised M57 candidate](milestone-57-sequence-collect.md#2026-11-19-revised-frozen-candidate-and-completion)
+
+## 2026-11-19 M58 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **499.4839868 seconds**, 100.5160132 seconds
+below the limit. All three tasks ran freshly and passed **417 tests**
+with 45 CLI, 245 JVM and 127 checker passes and zero failures, errors
+or skips. The new checker test verifies the checked map identity and
+the separate absence and nullable callback arguments. The shared JVM,
+CLI class-directory and CLI JAR oracle exercises lazy replay and
+nonempty materialization. The extended JVM failure harness verifies
+the original materialization assertion on exact and widened mapped
+receivers. All M57 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`791e921a468a87951dff8ef064205dd435bbfb6cc8b3fc9a8e15eb4239a29e61`.
+The wrapper log, stopwatch record, both manifests, five-path input
+delta, copied XML and test identifier comparison are under
+`build/m58/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M58 candidate](milestone-58-nonempty-stream-map.md#2026-11-19-frozen-candidate-and-completion)

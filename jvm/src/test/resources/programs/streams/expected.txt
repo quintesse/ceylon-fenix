@@ -1346,3 +1346,26 @@ null
 2
 0
 source member
+nonempty map
+listed mapped
+1
+2
+null first
+2
+1
+null
+2
+2
+bound map
+source mapped
+map iterator
+1
+null
+2
+2
+map iterator
+1
+2
+null first
+2
+true

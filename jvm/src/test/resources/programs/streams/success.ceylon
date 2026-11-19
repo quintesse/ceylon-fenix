@@ -107,6 +107,7 @@ shared void run() {
     sequencePositions55();
     arrayProjection56();
     sequenceProjection57();
+    nonemptyProjection58();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1800,4 +1801,41 @@ void sequenceProjection57() {
     collectListWindow57([]);
     value owned = OwnCollect57().collect;
     print(owned("source"));
+}
+
+class NonemptyPair58() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() {
+        print("map iterator");
+        return NumberCursor(2);
+    }
+}
+
+String? project58(Integer n) {
+    print(n);
+    if (n == 1) { return null; }
+    return n.string;
+}
+
+void nonemptyProjection58() {
+    print("nonempty map");
+    {Integer+} listed = {1,2};
+    value mapped = listed.map(project58);
+    print("listed mapped");
+    [String?+] direct = mapped.sequence();
+    print(direct.first else "null first");
+    print(direct.last else "missing");
+    for (item in mapped) { print(item else "null"); }
+
+    value map = NonemptyPair58().map<String?>;
+    print("bound map");
+    value retained = (map)(project58);
+    print("source mapped");
+    for (item in retained) { print(item else "null"); }
+    [String?+] saved = retained.sequence();
+    print(saved.first else "null first");
+    print(saved.last else "missing");
+
+    {Integer*} emptySource = Numbers(0);
+    String?[] none = emptySource.map(project58).sequence();
+    print(none.empty);
 }

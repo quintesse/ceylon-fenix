@@ -235,6 +235,18 @@ List forwarding and copying adaptations. Both the ArraySequence
 override and the existing List body receive source-map entries.
 [M57 execution evidence](docs/history/milestone-57-sequence-collect.md)
 
+## M58 original map on nonempty streams
+
+The checked `map<Result>` declaration and comprehension at
+`language/src/ceylon/language/Iterable.ceylon:406–409` now execute on exact
+nonempty streams. The projected producer retains the original owner's
+absence guarantee. Materialization uses the existing original
+`Iterable.sequence` body at lines 294–304 and its linked native Array path.
+Both executed bodies already count toward the original body total. The Ceylon
+inputs remain byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, with zero new native adaptations.
+[M58 execution evidence](docs/history/milestone-58-nonempty-stream-map.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:
