@@ -1186,3 +1186,83 @@ sequence null
 -1
 0
 -1
+sequence positions
+true
+-1
+false
+-1
+9
+true
+true
+false
+false
+false
+false
+4
+-1
+-1
+-1
+-1
+4
+9
+true
+5
+-1
+true
+true
+position receiver
+direct defines key
+true
+position receiver
+direct reverse key
+9
+position receiver
+bound defines
+retained defines key
+true
+second defines key
+false
+position receiver
+bound reverse
+retained reverse key
+-1
+second reverse key
+4
+empty index receiver
+empty defines key
+false
+empty index receiver
+empty reverse key
+sequence null
+empty index receiver
+bound empty reverse
+retained empty key
+sequence null
+true
+9
+true
+4
+false
+-1
+false
+-1
+true
+42
+chained Integer comparisons
+false
+true
+false
+true
+true
+true
+middle
+lower
+upper
+true
+middle skipped
+lower skipped
+false
+middle reaches region
+lower reaches region
+upper region
+false

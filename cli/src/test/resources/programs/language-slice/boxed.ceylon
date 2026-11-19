@@ -66,4 +66,8 @@ shared void run() {
     value measure = inherited.measure;
     for (n in measure(-1,3)) { print(n else -1); }
     print(inherited[1:9223372036854775807].size);
+    print(inherited.defines(0));
+    print(inherited.getFromLast(1) else -1);
+    print(inherited.getFromLast(0) else -1);
+    print(0 <= 1 < 1);
 }

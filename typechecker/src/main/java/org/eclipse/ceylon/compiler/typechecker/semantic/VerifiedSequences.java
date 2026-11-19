@@ -11,7 +11,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
-        Tree.AttributeDeclaration sequenceLastIndex) {
+        Tree.AttributeDeclaration sequenceLastIndex, PositionQuery defines, PositionQuery getFromLast) {
+    public record PositionQuery(Function root, Function list, Function empty) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
                         List<SliceCopy> copies) {
@@ -33,7 +34,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("Sequential",8147,"34c1a9f4aaddd0d12a99b65933bd3962033742b35e9baed436604f8789c443b6"),
         new Pin("Empty",7676,"56e17c397e31331695cac8347a8b844ec56c5194699a1531ce27ea7e7ec420ff"),
         new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"),
-        new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"));
+        new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"),
+        new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"));
 
     public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
                         List<Tree.Statement> bodies) {
@@ -48,7 +50,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
-                "spanFrom","spanTo","span","measure","select");
+                "spanFrom","spanTo","span","measure","defines","getFromLast","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -58,7 +60,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && selection.getType().isExactly(selectionUnit.getEmptyType())
                 && emptySelect.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
         VerifiedStreamUnit.verifyPredicate(selection, selectionUnit.getNothingType());
-        var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast","get");
+        var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast","defines","getFromLast","get");
         var get = (Tree.MethodDeclaration) list.bodies().getLast();
         var lookup = get.getDeclarationModel();
         var index = lookup.getFirstParameterList().getParameters().getFirst().getModel();
@@ -102,8 +104,32 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var spanTo = slice("spanTo", SliceShape.PREFIX, list, arraySequence, sequence, empty, array, backing);
         var span = slice("span", SliceShape.SPAN, list, arraySequence, sequence, empty, array, backing);
         var measure = slice("measure", SliceShape.MEASURE, list, arraySequence, sequence, empty, array, backing);
+        var defines = positionQuery("defines", unit.getCorrespondenceDeclaration(), list, empty, unit.getBooleanType(), unit.getBooleanType());
+        var getFromLast = positionQuery("getFromLast", list.declaration(), list, empty, lookup.getType(), unit.getNullType());
+        require(defines.root().isFormal() && defines.list().isActual() && !getFromLast.list().isActual());
+        for (var owner : List.of(arraySequence, sequence, sequential)) {
+            require(owner.declaration().getDirectMember("defines", null, false) == null
+                    && owner.declaration().getDirectMember("getFromLast", null, false) == null);
+        }
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure, lastIndex);
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
+                lastIndex, defines, getFromLast);
+    }
+
+    private static PositionQuery positionQuery(String name, ClassOrInterface rootOwner, Owner list, Owner empty,
+                                               Type listType, Type emptyType) {
+        var root = (Function) rootOwner.getDirectMember(name, null, false);
+        var listMethod = (Function) list.declaration().getDirectMember(name, null, false);
+        var emptyMethod = (Function) empty.declaration().getDirectMember(name, null, false);
+        require(root.isShared() && listMethod.isDefault() && !listMethod.isFormal()
+                && emptyMethod.isActual() && !emptyMethod.isDefault() && !emptyMethod.isFormal());
+        for (var method : List.of(listMethod, emptyMethod)) {
+            require(method.isShared() && method.getRefinedDeclaration() == root && method.getTypeParameters().isEmpty()
+                    && method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().size() == 1
+                    && method.getFirstParameterList().getParameters().getFirst().getType().isExactly(method.getUnit().getIntegerType()));
+        }
+        require(listMethod.getType().isExactly(listType) && emptyMethod.getType().isExactly(emptyType));
+        return new PositionQuery(root, listMethod, emptyMethod);
     }
     private static Slice slice(String name, SliceShape shape, Owner list, Owner arraySequence, Owner sequence, Owner empty,
                                VerifiedArray array, Tree.AttributeDeclaration backing) {

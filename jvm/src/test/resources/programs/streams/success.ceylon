@@ -104,6 +104,7 @@ shared void run() {
     unionSliceMethods52();
     inclusiveSpans53();
     measuredSlices54();
+    sequencePositions55();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1577,4 +1578,95 @@ void measuredSlices54() {
     print(emptyMeasure(markedEndpoint53("empty start",-1), markedEndpoint53("empty length",3)).empty);
     unionMeasures54(saved);
     unionMeasures54([]);
+}
+
+[Integer?+] markedPositionReceiver55([Integer?+] xs) {
+    print("position receiver");
+    return xs;
+}
+
+class OtherPositions55() {
+    shared Boolean defines(Integer index) => index == 17;
+    shared Integer getFromLast(Integer index) => index + 40;
+}
+
+void positionsInListView55([Integer?+]|[] xs) {
+    value window = xs.measure(0,3);
+    print(window.defines(1));
+    print(window.getFromLast(0) else -1);
+    value defined = window.defines;
+    value back = window.getFromLast;
+    print(defined(0));
+    print(back(2) else -1);
+}
+
+void sequencePositions55() {
+    print("sequence positions");
+    [Integer?+] saved = {4,null,9}.sequence();
+    Integer?[] window = saved[0:3];
+    value defined = window.defines;
+    value back = window.getFromLast;
+    print(defined(1));
+    print(back(1) else -1);
+    print(defined(3));
+    print(back(3) else -1);
+    print(back(0) else -1);
+    print(window.defines(0));
+    print(window.defines(2));
+    print(window.defines(-1));
+    print(window.defines(4294967296));
+    print(window.defines(-9223372036854775808));
+    print(window.defines(9223372036854775807));
+    print(window.getFromLast(2) else -1);
+    print(window.getFromLast(-1) else -1);
+    print(window.getFromLast(4294967296) else -1);
+    print(window.getFromLast(-9223372036854775808) else -1);
+    print(window.getFromLast(9223372036854775807) else -1);
+    print(window.getFromFirst(0) else -1);
+    print(window[2] else -1);
+    value singleton = {5}.sequence();
+    print(singleton.defines(0));
+    print(singleton.getFromLast(0) else -1);
+    print(singleton.getFromLast(1) else -1);
+
+    value first = Item(1);
+    value last = Item(2);
+    value items = sliceItems52(first, last);
+    if (exists found = items.getFromLast(0)) { print(found === last); }
+    if (exists found = items.getFromLast(2)) { print(found === first); }
+
+    print(markedPositionReceiver55(saved).defines(markedEndpoint53("direct defines key",1)));
+    print(markedPositionReceiver55(saved).getFromLast(markedEndpoint53("direct reverse key",0)) else -1);
+    value retainedDefines = markedPositionReceiver55(saved).defines;
+    print("bound defines");
+    print(retainedDefines(markedEndpoint53("retained defines key",1)));
+    print(retainedDefines(markedEndpoint53("second defines key",3)));
+    value retained = markedPositionReceiver55(saved).getFromLast;
+    print("bound reverse");
+    print(retained(markedEndpoint53("retained reverse key",1)) else -1);
+    print(retained(markedEndpoint53("second reverse key",2)) else -1);
+    print(markedEmpty50().defines(markedEndpoint53("empty defines key",0)));
+    showSequenceItem(markedEmpty50().getFromLast(markedEndpoint53("empty reverse key",0)));
+    value emptyBack = markedEmpty50().getFromLast;
+    print("bound empty reverse");
+    showSequenceItem(emptyBack(markedEndpoint53("retained empty key",0)));
+    positionsInListView55(saved);
+    positionsInListView55([]);
+    value other = OtherPositions55();
+    print(other.defines(17));
+    value otherBack = other.getFromLast;
+    print(otherBack(2));
+
+    print("chained Integer comparisons");
+    print(0 < 0 < 1);
+    print(0 <= 0 < 1);
+    print(0 < 1 < 1);
+    print(0 < 1 <= 1);
+    print(1 <= 1 <= 1);
+    print(-9223372036854775808 <= -9223372036854775808 < 9223372036854775807);
+    print(markedEndpoint53("lower",0) < markedEndpoint53("middle",1) <= markedEndpoint53("upper",1));
+    print(markedEndpoint53("lower skipped",2) <= markedEndpoint53("middle skipped",1)
+          < (let (Integer end=markedEndpoint53("unreached upper",3)) end));
+    print(markedEndpoint53("lower reaches region",0) <= markedEndpoint53("middle reaches region",1)
+          < (let (Integer end=markedEndpoint53("upper region",1)) end));
 }

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M54 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M55 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -87,7 +87,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M52: one-ended immutable sequence slices | Closed after independent round 2. Offline suite passed 405 fresh tests in 464.2203472 s | [Scope](specs/jvm-sequence-slicing-batch.md#m52--one-ended-slices) · [Review and closure](docs/history/milestone-52-one-ended-slices.md#2026-11-19-independent-review-round-2) |
 | M53: inclusive two-ended spans | Closed after independent round 1. Offline suite passed 406 fresh tests in 458.4409774 s | [Scope](specs/jvm-sequence-slicing-batch.md#m53--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-53-inclusive-spans.md#2026-11-19-independent-review-round-1) |
 | M54: length-based immutable sequence slices | Closed after independent round 1. Offline suite passed 408 fresh tests in 471.1292904 s | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m54--length-based-sequence-slices) · [Review and closure](docs/history/milestone-54-measured-slices.md#2026-11-19-independent-review-round-1) |
-| M55: immutable sequence position queries | Approved and next | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences) |
+| M55: immutable sequence position queries | Closed after independent round 1. Offline suite passed 411 fresh tests in 471.0904777 s | [Scope](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences) · [Review and closure](docs/history/milestone-55-sequence-positions.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -95,16 +95,25 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-[Approved M55](specs/jvm-sequence-measure-lookup-batch.md#m55--query-positions-in-immutable-sequences)
-starts from closed M54. It adds `defines` and `getFromLast` so callers can
-inspect positions in a slice and distinguish a stored null from a missing
-index. The original `List.defines` requires chained Integer comparisons.
+The M54–M55 batch is closed. The recommended next investigation is the
+eager `collect` path from `ArraySequence` through native `Array` to the
+original `List.collect`. Probe the local List object's captured indexed
+access and how the applied Result type carries nullability through eager
+materialization. Sequence views and public `lastIndex` remain separate
+candidates. The next implementation scope is open.
+[Batch closure and reassessment](docs/history/milestone-55-sequence-positions.md#2026-11-19-milestone-and-batch-closure)
 
-Eager `collect` remains a candidate for a separate batch. Materialized
-ArraySequence dispatch reaches the original List projection through native
-Array, with a capturing anonymous owner and applied Result nullability.
+## Latest completed milestone: M55
 
-## Latest completed milestone: M54
+Direct and retained `defines` and `getFromLast` execute the original List
+and Empty bodies on materialized immutable sequences. The JVM preserves
+the checked optional and exact Null results. Chained Integer comparisons
+evaluate the middle before the lower bound and short-circuit the upper
+bound. Independent review verified the frozen inputs, nested comparisons,
+nullable elements, linked launches and the 411-test suite.
+[M55 closure](docs/history/milestone-55-sequence-positions.md#2026-11-19-milestone-and-batch-closure)
+
+## Previous completed milestone: M54
 
 Length-based brackets, direct and retained `measure` execute the original
 ArraySequence and Empty refinements. The original signed Integer guard

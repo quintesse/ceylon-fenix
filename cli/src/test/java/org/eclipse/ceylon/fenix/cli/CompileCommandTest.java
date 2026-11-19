@@ -497,6 +497,10 @@ class CompileCommandTest {
                     -1
                     8
                     0
+                    true
+                    -1
+                    8
+                    false
                     """, run.out, application);
         }
 

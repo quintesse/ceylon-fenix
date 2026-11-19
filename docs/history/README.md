@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M55: immutable sequence position queries](milestone-55-sequence-positions.md)
+is closed after independent round 1. It records the original List and Empty
+dispatch, chained Integer comparison order and the 471.0904777-second suite.
+[M55 and batch closure](milestone-55-sequence-positions.md#2026-11-19-milestone-and-batch-closure)
+
 [M54: length-based immutable sequence slices](milestone-54-measured-slices.md)
 is closed after independent round 1. It records original measure
 dispatch, signed clipping, linked runs and the 471.1292904-second

@@ -174,6 +174,23 @@ adaptation copies the selected references and their Element nullability
 flag. The Ceylon sources remain byte-identical to the pinned sources.
 [M54 execution evidence](docs/history/milestone-54-measured-slices.md)
 
+## M55 original immutable sequence position queries
+
+The byte-pinned sources at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` supply `List.getFromLast`
+at lines 99–100 and `List.defines` at lines 125–126. The exact Empty
+refinements at lines 29 and 38 return `null` and `false`. The existing
+bundled `Correspondence.ceylon` is now pinned for its formal `defines`
+declaration at line 53. All three sources match upstream byte for byte.
+
+The original bodies use the existing virtual size and forward lookup
+slots. The generated JVM comparison follows the middle snapshot and
+short-circuit order of `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/ExpressionTransformer.java`
+at lines 2545–2557 and its `WithinTransformation` helper in the same
+upstream revision. This increment adds no native adaptation or library
+source edit.
+[M55 execution evidence](docs/history/milestone-55-sequence-positions.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

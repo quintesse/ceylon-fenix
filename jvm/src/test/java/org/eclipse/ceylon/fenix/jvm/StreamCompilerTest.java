@@ -235,6 +235,16 @@ class StreamCompilerTest {
         assertTrue(map.contains("/Empty.ceylon\t110\t"), map);
         assertTrue(map.contains("/Array.ceylon\t171\t"), map);
         for (int line : List.of(124, 126, 130, 132)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
+        record PositionLines(int list, int expression, int empty) {}
+        for (var position : List.of(new PositionLines(123, 126, 38), new PositionLines(92, 100, 29))) {
+            var implementation = original.stream().filter(f -> f.location().source().endsWith("/List.ceylon")
+                    && f.location().line() == position.list()).findFirst().orElseThrow();
+            assertEquals(ScalarIr.BodyKind.OVERRIDABLE, implementation.bodyKind());
+            assertTrue(original.stream().anyMatch(f -> f.location().source().endsWith("/Empty.ceylon")
+                    && f.binding().equals(implementation.binding()) && f.bodyKind() == ScalarIr.BodyKind.IMPLEMENTED));
+            assertTrue(map.contains("/List.ceylon\t" + position.expression() + "\t"), map);
+            assertTrue(map.contains("/Empty.ceylon\t" + position.empty() + "\t"), map);
+        }
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
         for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,295,296,298,299,302,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
@@ -1137,5 +1147,51 @@ shared void run(){
         assertEquals("4\n7\n", run.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
         assertTrue(map.contains("/Sequence.ceylon\t68\t"), map);
+    }
+
+    @Test void positionQueriesDemandTheirOriginalDelegates() throws Exception {
+        record Query(String expression, String output, int listExpression) {}
+        for (var query : List.of(new Query("xs.defines(1)", "true\n", 126),
+                new Query("xs.getFromLast(0) else -1", "9\n", 100))) {
+            var source = new SourceUnit("position.ceylon", "", """
+                shared void run() {
+                    Integer?[] xs = {4,null,9}.sequence();
+                    print(%s);
+                }
+                """.formatted(query.expression()));
+            var result = CeylonJvmCompiler.compile(List.of(source),
+                    new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("position-" + query.listExpression())));
+            var classes = objects.helper.classes(result);
+            var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals(query.output(), run.output());
+            var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+            assertTrue(map.contains("/List.ceylon\t" + query.listExpression() + "\t"), map);
+            assertTrue(map.contains("/ArraySequence.ceylon\t35\t"), map);
+            assertEquals(query.listExpression() == 100, map.contains("/Array.ceylon\t95\t"), map);
+        }
+    }
+
+    @Test void unsupportedPositionQueriesAndChainedComparisonsPublishNoApplication() throws Exception {
+        RejectionBatch.reject(temp.resolve("position-receivers"), List.of(
+                "Boolean unused(List<Integer> xs) => xs.defines(0);",
+                "Integer? unused(List<Integer> xs) => xs.getFromLast(0);",
+                "void unused(List<Integer> xs) { value back = xs.getFromLast; print(back(0) else -1); }",
+                "Boolean unused(Correspondence<Integer,Integer> xs) => xs.defines(0);",
+                "void unused(Correspondence<Integer,Integer> xs) { value defined = xs.defines; print(defined(0)); }",
+                "Integer? unused(Integer[] xs) { value window = xs[0:1]; return window.lastIndex; }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("chained-domains"), List.of(
+                "Boolean unused(Float middle) => 0.0 <= middle < 1.0;",
+                "Boolean unused(String middle) => \"a\" <= middle < \"z\";"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("three exact Integer operands"));
+        RejectionBatch.reject(temp.resolve("position-operand-types"), List.of(
+                "Boolean unused(Integer[] xs) => xs.defines(false);",
+                "Integer? unused(Integer[] xs) => xs.getFromLast(\"key\");",
+                "Integer? unused(Integer[] xs) { value back = xs.getFromLast; return back(false); }"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
+        RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
+                "Boolean unused(Boolean condition) => 0 <= condition < 1;"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("must be comparable"));
     }
 }

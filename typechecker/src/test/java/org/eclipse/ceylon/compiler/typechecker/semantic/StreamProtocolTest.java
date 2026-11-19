@@ -502,4 +502,37 @@ class StreamProtocolTest {
         assertEquals(1, measure.copies().size());
         assertSame(tree.getUnit().getRangedDeclaration(), measure.root().getContainer());
     }
+
+    @Test void sequencePositionQueriesKeepTheirCheckedResultAndRefinement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("positions.ceylon", "", """
+            Boolean defined(Integer?[] xs, Integer index) => xs.defines(index);
+            Integer?(Integer) retainBack([Integer?+] xs) => xs.getFromLast;
+            Boolean emptyDefined([] xs, Integer index) => xs.defines(index);
+            Null emptyBack([] xs, Integer index) => xs.getFromLast(index);
+            Null(Integer) emptyRetained([] xs) => xs.getFromLast;
+            Integer? unionBack([Integer?+]|[] xs, Integer index) => xs.getFromLast(index);
+            Boolean bounded(Integer index, Integer length) => 0 <= index < length;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var verified = checked.executableSequences();
+        var defines = verified.defines();
+        var reverse = verified.getFromLast();
+        var targets = List.of(defines.list(), reverse.list(), defines.empty(), reverse.empty(), reverse.empty(), reverse.list());
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(method.getDeclarationModel().getType()), method.getIdentifier().getText());
+            if (term instanceof Tree.InvocationExpression invocation)
+                assertSame(targets.get(i), ((Tree.QualifiedMemberExpression) invocation.getPrimary()).getDeclaration());
+            if (term instanceof Tree.QualifiedMemberExpression reference)
+                assertSame(targets.get(i), reference.getDeclaration());
+            if (term instanceof Tree.WithinOp within) {
+                assertInstanceOf(Tree.ClosedBound.class, within.getLowerBound());
+                assertInstanceOf(Tree.OpenBound.class, within.getUpperBound());
+            }
+        }
+        assertSame(tree.getUnit().getCorrespondenceDeclaration(), defines.root().getContainer());
+        assertSame(reverse.list(), reverse.root());
+    }
 }

@@ -39,7 +39,7 @@ final class ScalarLowering {
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
         "RemainderOp", "CompareOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp", "IdenticalOp",
-        "AndOp", "OrOp", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp",
+        "AndOp", "OrOp", "WithinOp", "OpenBound", "ClosedBound", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp",
         "IndexExpression", "Element", "ElementRange"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
@@ -236,6 +236,9 @@ final class ScalarLowering {
     private boolean sequenceSliceSlot(Declaration slot) {
         return sequences != null && (slot == sequences.spanFrom().root() || slot == sequences.spanTo().root()
                 || slot == sequences.span().root() || slot == sequences.measure().root());
+    }
+    private boolean sequenceQuerySlot(Declaration slot) {
+        return sequences != null && (slot == sequences.defines().root() || slot == sequences.getFromLast().root());
     }
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
@@ -486,7 +489,11 @@ final class ScalarLowering {
         optional.add(sequenceSlot);
         optional.add(listGet);
         optional.add(select);
-        if (sequenceCandidate != null) sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
+        if (sequenceCandidate != null) {
+            sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
+            optional.add(sequenceCandidate.defines().root());
+            elementAccessRoots.add(sequenceCandidate.getFromLast().root());
+        }
         for(var name:List.of("fold","filter","map","longerThan","shorterThan"))
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
@@ -567,9 +574,11 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
-            if (sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root()))) selected.add(size);
+            boolean reverseLookup = selected.contains(sequences.getFromLast().root());
+            if (reverseLookup || selected.contains(sequences.defines().root())
+                    || sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root()))) selected.add(size);
             boolean reverseSearch = selected.contains(originalIterable.getDirectMember("findLast", null, false));
-            if (reverseSearch || selected.contains(listGet))
+            if (reverseLookup || reverseSearch || selected.contains(listGet))
                 selected.add(originalIterable.getDirectMember("getFromFirst", null, false));
             if (reverseSearch || List.of("shorterThan","longerThan").stream()
                     .map(name -> originalIterable.getDirectMember(name,null,false)).anyMatch(selected::contains))
@@ -613,6 +622,11 @@ final class ScalarLowering {
         sequenceSlot = inheritedSequence.method().getDeclarationModel();
         var listGet = candidate.listGet().getDeclarationModel();
         sequenceSlots.put(listGet, listGet);
+        for (var query : List.of(candidate.defines(), candidate.getFromLast())) {
+            sequenceSlots.put(query.root(), query.root());
+            sequenceSlots.put(query.list(), query.root());
+            sequenceSlots.put(query.empty(), query.root());
+        }
         for (var slice : candidate.slices()) {
             sequenceSlots.put(slice.root(), slice.root());
             sequenceSlots.put(slice.list(), slice.root());
@@ -1091,7 +1105,7 @@ final class ScalarLowering {
     }
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
-        if (sequenceSliceSlot(p.getDeclaration())) return Kind.INTEGER;
+        if (sequenceSliceSlot(p.getDeclaration()) || sequenceQuerySlot(p.getDeclaration())) return Kind.INTEGER;
         if (p.isSequenced() && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f && comparing(f)) return callbackPack(f,n);
         if (p.getType().resolveAliases().isExactly(unit.getIdentifiableType())) {
             if (!(p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f)
@@ -2990,6 +3004,7 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.IndexExpression index)
             return index.getElementOrRange() instanceof Tree.ElementRange range ? sequenceRange(index, range) : sequenceIndex(index);
+        if (t instanceof Tree.WithinOp within) return within(within);
         if (t instanceof Tree.SequenceEnumeration sequence) return enumeration(sequence);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
@@ -3143,6 +3158,31 @@ final class ScalarLowering {
         }
         reject(t, "Unsupported JVM scalar expression: " + t.getNodeType());
         throw new AssertionError();
+    }
+    private Expr within(Tree.WithinOp within) {
+        var middle = within.getTerm();
+        var lowerBound = within.getLowerBound();
+        var upperBound = within.getUpperBound();
+        var lower = lowerBound.getTerm();
+        var upper = upperBound.getTerm();
+        for (var operand : List.of(middle, lower, upper))
+            if (!operand.getTypeModel().resolveAliases().isExactly(unit.getIntegerType()))
+                reject(operand, "Chained comparisons require three exact Integer operands");
+        // The original JVM saves the middle operand before evaluating either bound.
+        var name = "$s" + nextSnapshot++;
+        var captured = expr(middle);
+        consume(captured, Kind.INTEGER, middle);
+        var read = new LocalRead(Kind.INTEGER, name, loc(middle));
+        var start = expr(lower);
+        var end = expr(upper);
+        consume(start, Kind.INTEGER, lower);
+        consume(end, Kind.INTEGER, upper);
+        var lowerOperator = lowerBound instanceof Tree.OpenBound ? BinaryOperator.LESS : BinaryOperator.LESS_EQUAL;
+        var upperOperator = upperBound instanceof Tree.OpenBound ? BinaryOperator.LESS : BinaryOperator.LESS_EQUAL;
+        var afterStart = new BinaryExpr(Kind.BOOLEAN, lowerOperator, start, read, loc(lower));
+        var beforeEnd = new BinaryExpr(Kind.BOOLEAN, upperOperator, read, end, loc(upper));
+        var result = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, afterStart, beforeEnd, loc(within));
+        return region(List.of(stmt("local", name, Kind.INTEGER, captured, List.of(), List.of(), middle)), result, within);
     }
     private Expr let(Tree.LetExpression expression) {
         var clause=expression.getLetClause();
@@ -3824,7 +3864,7 @@ final class ScalarLowering {
                 reject(site, "Sequence.lastIndex is executable inside the original slicing body");
             return;
         }
-        if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceSliceSlot(slot))) {
+        if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceSliceSlot(slot) || sequenceQuerySlot(slot))) {
             var type = memberReceiverType(site);
             if (sequenceShape(type, receiver) == null) reject(site, slot.getName() + " requires a Sequential, Sequence or Empty receiver");
             return;
