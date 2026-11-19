@@ -17,7 +17,7 @@ public final class VerifiedStreamUnit {
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
     public static final Set<String> ELEMENT_ACCESS=Set.of("first","last","getFromFirst","find","findLast");
     public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter","map",
-        "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced","reduce");
+        "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced","reduce","defaultNullElements");
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;
@@ -53,7 +53,7 @@ public final class VerifiedStreamUnit {
                 require(member==model.getDirectMember(member.getName(),null,false) && member.isShared() && member.getContainer()==model);
                 require(member.isFormal()==(!iterable || member.getName().equals("iterator")));
                 if(member instanceof Function f) {
-                    int typeParameters=Set.of("fold","map","reduce").contains(member.getName())?1:0;
+                    int typeParameters=Set.of("fold","map","reduce","defaultNullElements").contains(member.getName())?1:0;
                     require(f.getTypeParameters().size()==typeParameters && f.getParameterLists().size()==1);
                 }
                 if(iterable && member.getName().equals("fold")) {
@@ -89,6 +89,8 @@ public final class VerifiedStreamUnit {
                     if(assertion!=null)firstAssertion=assertion;
                 } else if(iterable && member.getName().equals("coalesced")) {
                     verifyCoalesced(d,model,(Value)member,pkg);
+                } else if(iterable && member.getName().equals("defaultNullElements")) {
+                    verifyDefaultNullElements(d,model,(Function)member);
                 } else if(iterable && DEFAULTS.contains(member.getName())) {
                     require(member.isDefault() && !member.isActual());
                     var result=((TypedDeclaration)member).getType();
@@ -106,7 +108,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?20:2) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable);
+        require(owners.size()==(iterable?21:2) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable);
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
         if(iterable) require(formal.getType().getDeclaration()==pkg.getDirectMember("Iterator",null,false)
@@ -118,13 +120,51 @@ public final class VerifiedStreamUnit {
         for(var d:owners) d.visit(new Visitor(){
             @Override public void visit(Tree.AnnotationList n){n.visitChildren(new Visitor(){@Override public void visitAny(Node child){metadata.add(child);super.visitAny(child);}});metadata.add(n);}
             @Override public void visit(Tree.IntersectionType n){
-                if(Set.of("find","findLast","coalesced").contains(d.getDeclarationModel().getName()))metadata.add(n);
+                if(Set.of("find","findLast","coalesced","defaultNullElements").contains(d.getDeclarationModel().getName()))metadata.add(n);
                 super.visit(n);
             }
         });
         if(firstAssertion!=null)metadata.add(firstAssertion);
         if(reduceAssertion!=null)metadata.add(reduceAssertion);
         return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion);
+    }
+    private static void verifyDefaultNullElements(Tree.Declaration syntax, Interface owner, Function method) {
+        var unit=method.getUnit();
+        var element=owner.getTypeParameters().getFirst().getType();
+        var absent=owner.getTypeParameters().getLast().getType();
+        var fallback=method.getTypeParameters().getFirst();
+        var result=ModelUtil.union(List.of(unit.getDefiniteType(element),fallback.getType()),unit);
+        require(method.isDefault() && !method.isActual() && !method.isDeclaredVoid()
+            && fallback.getContainer()==method && !fallback.isCovariant() && !fallback.isContravariant()
+            && !fallback.isDefaulted() && !fallback.isTypeConstructor() && fallback.getSatisfiedTypes().size()==1
+            && fallback.getSatisfiedTypes().getFirst().isExactly(unit.getObjectType()));
+        var parameters=method.getFirstParameterList().getParameters();
+        require(parameters.size()==1 && requiredParameter(parameters.getFirst())
+            && parameters.getFirst().getModel() instanceof Value
+            && parameters.getFirst().getType().isExactly(fallback.getType()));
+        var stream=method.getType();
+        require(stream.isExactly(owner.appliedType(null,List.of(result,absent))));
+        require(syntax instanceof Tree.MethodDeclaration declaration
+            && declaration.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        var expression=((Tree.MethodDeclaration)syntax).getSpecifierExpression().getExpression();
+        var map=owner.getDirectMember("map",null,false);
+        require(expression.getTypeModel().isExactly(stream) && expression.getTerm() instanceof Tree.InvocationExpression);
+        var call=(Tree.InvocationExpression)expression.getTerm();
+        require(call.getPrimary() instanceof Tree.BaseMemberExpression read && read.getDeclaration()==map
+            && read.getTarget().getTypeArgumentList().size()==1 && read.getTarget().getTypeArgumentList().getFirst().isExactly(result)
+            && call.getNamedArgumentList()==null && call.getPositionalArgumentList()!=null);
+        var args=call.getPositionalArgumentList().getPositionalArguments();
+        require(args.size()==1 && args.getFirst() instanceof Tree.ListedArgument arg
+            && arg.getExpression().getTerm() instanceof Tree.FunctionArgument);
+        var lambda=(Tree.FunctionArgument)((Tree.ListedArgument)args.getFirst()).getExpression().getTerm();
+        require(lambda.getTypeParameterList()==null && lambda.getParameterLists().size()==1 && lambda.getBlock()==null);
+        var inputs=lambda.getParameterLists().getFirst().getModel().getParameters();
+        require(inputs.size()==1 && requiredParameter(inputs.getFirst()) && inputs.getFirst().getModel() instanceof Value
+            && inputs.getFirst().getType().isExactly(element) && lambda.getExpression()!=null
+            && lambda.getExpression().getTerm() instanceof Tree.DefaultOp);
+        var body=(Tree.DefaultOp)lambda.getExpression().getTerm();
+        require(body.getTypeModel().isExactly(result) && reads(body.getLeftTerm(),inputs.getFirst().getModel())
+            && reads(body.getRightTerm(),parameters.getFirst().getModel()));
     }
     private static Tree.Assertion verifyReduce(Tree.Declaration syntax, Interface owner, Function method, Package pkg) {
         var element=owner.getTypeParameters().getFirst();

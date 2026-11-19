@@ -63,6 +63,7 @@ final class JavaEmitter {
             line("}", null);
         }
         for (var producer : app.producers()) producer(producer);
+        for (var producer : app.listedProducers()) listedProducer(producer);
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -95,11 +96,7 @@ final class JavaEmitter {
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
     private void producer(Producer p) {
-        line("private static final class "+p.binding()+" implements "+type(p.iterable())+" {",p.location());
-        for(var capture:p.captures())line("private final "+type(capture.type())+" "+capture.binding()+";",p.location());
-        line("private "+p.binding()+"("+String.join(", ",p.captures().stream().map(c->type(c.type())+" "+c.binding()).toList())+") {",p.location());
-        for(var capture:p.captures())line("this."+capture.binding()+" = "+capture.binding()+";",p.location());
-        line("}",null);
+        producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
         var initialization=expression(p.initialization());
@@ -128,6 +125,32 @@ final class JavaEmitter {
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
+    private void listedProducer(ListedProducer p) {
+        producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
+        line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
+        line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
+        line("private int $position;",p.location());
+        line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
+        line("switch ($position) {",p.location());
+        instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
+        for(int i=0;i<p.values().size();i++) {
+            var value=p.values().get(i);
+            line("case "+i+": {",value.location());
+            line("$position++;",value.location());
+            var evaluated=expression(value);
+            line("return "+evaluated+";",value.location());
+            line("}",null);
+        }
+        line("default: return "+p.finished().binding()+".$instance();",p.location());
+        line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
+    }
+    private void producerConstructor(String binding,Reference iterable,List<Parameter> captures,Location location) {
+        line("private static final class "+binding+" implements "+type(iterable)+" {",location);
+        for(var capture:captures)line("private final "+type(capture.type())+" "+capture.binding()+";",location);
+        line("private "+binding+"("+String.join(", ",captures.stream().map(c->type(c.type())+" "+c.binding()).toList())+") {",location);
+        for(var capture:captures)line("this."+capture.binding()+" = "+capture.binding()+";",location);
+        line("}",null);
+    }
     private void function(Function f, boolean top, boolean formal) {
         String signature = (top ? "private static " : formal && f.bodyKind() != BodyKind.ABSTRACT ? "public default " : "public ") + type(f.result()) + " " + f.binding() + "("
                 + String.join(", ", f.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList()) + ")";
@@ -142,7 +165,8 @@ final class JavaEmitter {
         line("}", null);
     }
     private String type(Kind k) {
-        if (k instanceof NextResult || k instanceof UnionValue || k instanceof ReductionValue) return reference("java.lang.Object");
+        if (k instanceof NextResult || k instanceof UnionValue || k instanceof ReductionValue || k instanceof DefaultedElement)
+            return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
             if (numeric(p.present())) return boxName(p.present());

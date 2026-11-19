@@ -87,6 +87,9 @@ shared void run() {
     mapTrace();mapComposition();mapDispatch();streamLengthBounds();nullableMapperResults();
     streamElementAccess();streamAccessEffects();streamSearch();
     coalescedNumbers();coalescedCarriers();coalescedDispatch();coalescedPulls();
+    listedStreamDefaults();
+    nullOnlyStreamOperations();virtualNullStreamOperations();heterogeneousElementRefinements();
+    nullableTextStreamRefinements();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -647,4 +650,199 @@ void heterogeneousReductions() {
     nonNullUnionComplement(chooseNullableComposedUnion(false,false,true));
     booleanUnionComplement(chooseBothUnions(true,true));
     booleanUnionComplement(chooseBothUnions(false,true));
+}
+
+Integer? listedOdd(Integer x){if(x==2){return null;}return x;}
+String listedFallback(){print("replacement");return "missing";}
+{Integer?*} listedReceiver(){print("receiver");return Numbers(3).map<Integer?>(listedOdd);}
+class ListedMapActual(Boolean listed) satisfies {Integer?*} {
+    shared actual Iterator<Integer?> iterator(){print("map cursor");return OptionalNumberCursor();}
+    shared actual {T*} map<T>(T collecting(Integer? element)){
+        print("map override");
+        if(listed){return {collecting(null),collecting(7)};}
+        return {for(element in this) collecting(element)};
+    }
+}
+class ListedReplacementActual() satisfies {Integer?*} {
+    shared actual Iterator<Integer?> iterator()=>OptionalNumberCursor();
+    shared actual {D|Integer*} defaultNullElements<D>(D fallback)
+            given D satisfies Object {
+        print("replacement override");
+        return {for(element in this) element else fallback};
+    }
+}
+Integer listedMark(Integer valueToPrint){print("listed "+valueToPrint.string);return valueToPrint;}
+class ListedOwner(Integer seed){
+    variable Integer index=seed;
+    Integer increment(){index++;return index;}
+    shared {Integer?*} items(Integer local)=>{listedMark(local),null,listedMark(increment())};
+}
+{Integer?*} keepListed({Integer?*} input)=>input;
+void listedStreamDefaults(){
+    value replace=listedReceiver().defaultNullElements<String>;
+    value retained=replace(listedFallback());
+    print("made");
+    for(item in retained){showReduction(item);}
+    for(item in retained){showReduction(item);}
+    {Integer?*} virtual=ListedMapActual(false);
+    value mapped=virtual.defaultNullElements(listedFallback());
+    print("mapped");
+    for(item in mapped){showReduction(item);}
+    value listed=ListedMapActual(true).defaultNullElements<String>;
+    value listedMapped=listed("listed map fallback");
+    print("listed map constructed");
+    for(item in listedMapped){showReduction(item);}
+    {Integer?*} custom=ListedReplacementActual();
+    value direct=custom.defaultNullElements("direct");
+    value overriding=ListedReplacementActual().defaultNullElements<String>;
+    value bound=overriding("bound");
+    for(item in direct){showReduction(item);}
+    for(item in bound){showReduction(item);}
+    value input=ListedOwner(40).items(9);
+    print("listed constructed");
+    value a=input.iterator();
+    value b=input.iterator();
+    print("listed initialized");
+    if(!is Finished first=a.next()){showNumber(first);}
+    if(!is Finished other=b.next()){showNumber(other);}
+    if(!is Finished nil=a.next()){showNumber(nil);}
+    if(!is Finished third=a.next()){showNumber(third);}
+    print(a.next() is Finished);print(a.next() is Finished);
+    while(!is Finished item=b.next()){showNumber(item);}
+    {Integer?*} contextual=keepListed({1,null,3});
+    {Integer|String*} output=contextual.defaultNullElements("missing");
+    for(item in output){showReduction(item);}
+    print(contextual.defaultNullElements(2).fold(0,(Integer a,Integer b)=>a+b));
+    {Null*} nulls={null,null};for(item in nulls.defaultNullElements("nil")){print(item);}
+    {Integer|Boolean|Null*} mixed={7,true,false,null};
+    for(item in mixed.defaultNullElements(12)){nonNullUnionComplement(item);}
+    value original=Item(23);value fallback=Other(24);
+    {Item|Other|Null*} objects={original,null,fallback};
+    for(item in objects.defaultNullElements(fallback)){
+        if(is Item item){print(item===original);}else{print(item===fallback);}
+    }
+}
+
+Null observedNull(){print("nil coercion");return null;}
+Integer? optionalizedNull()=>observedNull();
+Item? optionalizedItem()=>observedNull();
+void nullOnlyStreamOperations(){
+    {Null*} values={null,null};
+    values.each(void (Null n){print("direct nil");});
+    value each=values.each;
+    each(void (Null n){print("retained nil");});
+    print(values.any((Null n)=>false));
+    print(values.every((Null n)=>true));
+    value count=values.count;
+    print(count((Null n)=>true));
+    print(values.filter((Null n)=>true).size);
+    value map=values.map<Null>;
+    value cursor=map((Null n)=>n).iterator();
+    while(!is Finished nil=cursor.next()){print("mapped nil");}
+    print(cursor.next() is Finished);
+    print(values.fold(0,(Integer total,Null n)=>total+1));
+    value reduce=values.reduce<Integer>;
+    showNumber(reduce((Integer? partial,Null n)=>7));
+    showNumber(optionalizedNull());
+    if(exists absent=optionalizedItem()){print(absent.id);}else{print("absent item");}
+}
+class EmptyNullCursor() satisfies Iterator<Null>{
+    shared actual Null|Finished next()=>finished;
+}
+class VirtualNullStream() satisfies {Null*}{
+    shared actual Iterator<Null> iterator()=>EmptyNullCursor();
+    shared actual {R*} map<R>(R collecting(Null n)){
+        print("virtual null map");
+        return {collecting(null),collecting(null)};
+    }
+    shared actual Boolean any(Boolean selecting(Null n)){
+        print("virtual null any");
+        return selecting(null);
+    }
+    shared actual R fold<R>(R initial,R accumulating(R partial,Null n)){
+        print("virtual null fold");
+        return accumulating(initial,null);
+    }
+}
+void virtualNullStreamOperations(){
+    {Null*} input=VirtualNullStream();
+    for(item in input.defaultNullElements("direct replacement")){print(item);}
+    value replace=input.defaultNullElements<Integer>;
+    for(item in replace(9)){print(item);}
+    print(input.any((Null n)=>true));
+    value any=input.any;
+    print(any((Null n)=>false));
+    print(input.fold(3,(Integer partial,Null n)=>partial+1));
+    value fold=input.fold<Integer>;
+    print(fold(5,(Integer partial,Null n)=>partial+1));
+}
+class EmptyMixedCursor() satisfies Iterator<Integer|String>{
+    shared actual Integer|String|Finished next()=>finished;
+}
+class MixedFirstActual() satisfies {Integer|String*}{
+    shared actual Iterator<Integer|String> iterator(){
+        print("empty mixed iterator");
+        return EmptyMixedCursor();
+    }
+    shared actual Integer|String|Null first=>"declared first";
+}
+class MixedFirstShortcut() satisfies {Integer|String*}{
+    shared actual Iterator<Integer|String> iterator(){
+        print("empty mixed shortcut iterator");
+        return EmptyMixedCursor();
+    }
+    first=>42;
+}
+Integer|String|Null markMixedFirst(String marker,Integer n){print(marker);return n;}
+class MixedFirstStored() satisfies {Integer|String*}{
+    shared actual Iterator<Integer|String> iterator()=>EmptyMixedCursor();
+    shared actual Integer|String|Null first=markMixedFirst("stored first initialized",88);
+}
+class MixedFirstConstructor(shared actual Integer|String|Null first) satisfies {Integer|String*}{
+    shared actual Iterator<Integer|String> iterator()=>EmptyMixedCursor();
+}
+void heterogeneousElementRefinements(){
+    {Integer|String*} actual=MixedFirstActual();
+    showReduction(actual.first);showReduction(actual.last);
+    {Integer|String*} shortcut=MixedFirstShortcut();
+    showReduction(shortcut.first);showReduction(shortcut.last);
+    {Integer|String*} stored=MixedFirstStored();
+    showReduction(stored.first);showReduction(stored.last);
+    {Integer|String*} constructed=MixedFirstConstructor(markMixedFirst("constructor first initialized",99));
+    showReduction(constructed.first);showReduction(constructed.last);
+}
+
+class NullableTextCursor() satisfies Iterator<String?>{
+    variable Integer position=0;
+    shared actual String?|Finished next(){
+        position++;
+        if(position==1){return null;}
+        if(position==2){return "present";}
+        return finished;
+    }
+}
+class NullableTextMapActual() satisfies {String?*}{
+    shared actual Iterator<String?> iterator()=>NullableTextCursor();
+    shared actual {R*} map<R>(R collecting(String? item)){
+        print("virtual text map");
+        return {collecting(null),collecting("present")};
+    }
+}
+class NullableTextReplacementActual() satisfies {String?*}{
+    shared actual Iterator<String?> iterator()=>NullableTextCursor();
+    shared actual {R|String*} defaultNullElements<R>(R replacement)
+            given R satisfies Object {
+        print("virtual text replacement");
+        return {for(item in this) item else replacement};
+    }
+}
+void nullableTextStreamRefinements(){
+    {String?*} projected=NullableTextMapActual();
+    for(item in projected.defaultNullElements("direct map fallback")){print(item);}
+    value mapReplacement=projected.defaultNullElements<Integer>;
+    for(item in mapReplacement(31)){showReduction(item);}
+    {String?*} overridden=NullableTextReplacementActual();
+    for(item in overridden.defaultNullElements("direct text fallback")){print(item);}
+    value actualReplacement=overridden.defaultNullElements<Integer>;
+    for(item in actualReplacement(32)){showReduction(item);}
 }

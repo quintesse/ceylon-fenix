@@ -3239,3 +3239,97 @@ manifest SHA-256 `6cb3c5918f24f51ff351eb882c1c50dc371b1a91c58a0e22ff77f0d9fd4aba
 match round 4. The log, module XML copies, exact inventories and overlap
 analysis are under `build/m38-validation-parallel/`.
 [M38 timing evidence](milestone-38-heterogeneous-reduce.md#2026-11-19-m38-canonical-parallel-validation)
+
+## 2026-11-19 M39 listed stream defaults
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The initial candidate passed 384 fresh tests in 521.6829445 seconds. The
+follow-up probes exposed an omission for positional literals returning an
+exact map or replacement actual's opaque result. The final candidate includes
+that case in the shared fixture and passed the same command in
+**507.2171305 seconds** with exit 0. All 384 tests ran freshly, with 40 CLI,
+233 JVM and 111 checker passes and zero failures, errors or skips. The test
+IDs match M38. Existing cases now cover listed evaluation and cursor
+independence, replacement and projection dispatch, normalized two-case
+transport, null and Finished, abrupt completion and unsupported wide results.
+The final run was 92.7828695 seconds under the 600-second limit.
+
+All 482 frozen code, build and fixture inputs matched before and after.
+Manifest SHA-256
+`5688a46d8694a15ba01b412bc16b4382299896447bbca0bc46b9ea9a6b664088`.
+The wrapper log, module XML, exact test inventory and isolated class-directory
+and JAR results are under `build/m39-validation/`.
+[M39 validation evidence](milestone-39-listed-stream-defaults.md#2026-11-19-frozen-validation-and-review-handoff)
+
+## 2026-11-19 M39 independent review fixes
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **507.8885135 seconds**. All 384 tests ran freshly
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or
+skips. The test IDs match the previous candidate. The existing stream
+tests now cover exact Null callbacks, effectful Null widening, expression
+and shortcut union getter refinements, and inherited `last` dispatch.
+The final run was 92.1114865 seconds under the 600-second limit.
+
+All 482 code, build and fixture inputs matched before and after. Manifest
+SHA-256 `6051c325989ecbdcbcae6ec6af8e785439180be1bbe946ecf4cb167577ba5d51`.
+The wrapper log, XML, test IDs, manifests and isolated class-directory and
+JAR results are under `build/m39-review-fixes/`.
+[M39 review-fix evidence](milestone-39-listed-stream-defaults.md#2026-11-19-fixes-after-independent-review)
+
+## 2026-11-19 M39 second review fixes
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **508.1377682 seconds**. All 384 tests ran freshly,
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or
+skips. The test IDs match the previous candidate. Stream coverage now
+includes virtual Null-only map, any and fold through direct and retained
+calls and one-time eager and constructor-backed initialization of an
+exact heterogeneous `first` property. The final run was 91.8622318 seconds
+under the 600-second limit.
+
+All 482 code, build and fixture inputs matched before and after. Manifest
+SHA-256 `89c06513f8f7b528e3de8764d8a1bb9c54baebdaff3233c716540114a94ac11f`.
+The wrapper log, XML, test IDs, manifests and isolated packaging results
+are under `build/m39-round3/`.
+[M39 second review-fix evidence](milestone-39-listed-stream-defaults.md#2026-11-19-second-review-fixes)
+
+## 2026-11-19 M39 fourth candidate
+
+From the project root on Windows 11 10.0.26200 amd64, Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **520.8596117 seconds**. All 384 tests ran freshly
+with 40 CLI, 233 JVM and 111 checker passes and zero failures, errors or
+skips. The test IDs match the previous candidate. Stream coverage now
+includes direct and retained calls through exact nullable-text map and
+replacement actuals, covering null and present payloads and heterogeneous
+fallback transport. The run was 79.1403883 seconds under the 600-second limit.
+
+All 482 code, build and fixture inputs matched before and after. Manifest
+SHA-256 `0d36a427460ad9cc2f7651a7c3015fc7c69a768ec9f77b3562540975ec416f5d`.
+The wrapper log, XML, test inventory, manifests and isolated class-directory
+and JAR results are under `build/m39-round4/`.
+[M39 fourth-candidate evidence](milestone-39-listed-stream-defaults.md#2026-11-19-fourth-candidate-and-nullable-text-fixes)

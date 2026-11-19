@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE;
@@ -20,6 +20,7 @@ final class ScalarIr {
     }
     // Checked Result|Element with optional owner Absent in the verified reduce family.
     record ReductionValue(Variable result, Kind element, boolean absent) implements Kind {}
+    record DefaultedElement(Variable fallback, Kind present) implements Kind {}
     record CaseTest(Expr operand, Kind tested, boolean negative, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }
@@ -62,6 +63,11 @@ final class ScalarIr {
                     Parameter element, Expr recovery, Expr guard, Capture presence, Expr yielded, Location location,
                     Logical sourceApplication, Logical resultApplication) {
         Producer { captures=List.copyOf(captures); }
+    }
+    record ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
+                          Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values,
+                          Location location) {
+        ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
@@ -200,12 +206,14 @@ final class ScalarIr {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
-                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers) {
+                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
+                       List<ListedProducer> listedProducers) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of());
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of());
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
-            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers); }
+            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers);
+            listedProducers=List.copyOf(listedProducers); }
     }
 }

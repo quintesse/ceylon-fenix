@@ -60,9 +60,11 @@ final class ScalarLowering {
                 private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
                 @Override public void visit(Tree.SequenceEnumeration n) {
                     var arguments=n.getSequencedArgument();
-                    if(!n.getStatements().isEmpty() || arguments==null || arguments.getPositionalArguments().size()!=1
-                        || !(arguments.getPositionalArguments().getFirst() instanceof Tree.Comprehension)) {
-                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Enumeration requires one lazy comprehension"));return;
+                    var items=arguments==null?List.<Tree.PositionalArgument>of():arguments.getPositionalArguments();
+                    if(!n.getStatements().isEmpty() || items.isEmpty()
+                        || !(items.size()==1 && items.getFirst() instanceof Tree.Comprehension)
+                            && !items.stream().allMatch(Tree.ListedArgument.class::isInstance)) {
+                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Enumeration requires listed expressions or one lazy comprehension"));return;
                     }
                     super.visit(n);
                 }
@@ -125,6 +127,7 @@ final class ScalarLowering {
     private ClassOrInterface originalIterator, originalIterable;
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
+    private org.eclipse.ceylon.model.typechecker.model.Function originalReplacement;
     private Declaration originalCoalesced;
     private final Set<Declaration> elementAccessRoots=Collections.newSetFromMap(new IdentityHashMap<>());
     private static final OptionalValue OPEN_STREAM_OPTIONAL=new OptionalValue(Kind.ERASED);
@@ -133,6 +136,7 @@ final class ScalarLowering {
     private final Map<Kind,NextResult> nextResults=new HashMap<>();
     private final Map<Reference,OptionalReference> optionalReferences=new HashMap<>();
     private TypeParameter projectionVariable;
+    private boolean replacingNullElements;
     private boolean streamProtocol(Declaration declaration) { return declaration==originalIterator || declaration==originalIterable; }
     private boolean streamMember(Declaration declaration) { return declaration.getContainer() instanceof ClassOrInterface c && streamProtocol(c); }
     private boolean streamDispatch(Declaration declaration) { return members.contains(declaration) && streamMember(root(declaration)); }
@@ -144,6 +148,9 @@ final class ScalarLowering {
     }
     private boolean reduction(Declaration declaration) {
         return originalReduce!=null && members.contains(declaration) && root(declaration)==originalReduce;
+    }
+    private boolean replacement(Declaration declaration) {
+        return originalReplacement!=null && members.contains(declaration) && root(declaration)==originalReplacement;
     }
     private Kind resultCarrier(Declaration declaration,Kind semantic,Node site) {
         if(reduction(declaration) && declaration!=originalReduce)
@@ -174,8 +181,14 @@ final class ScalarLowering {
         if(!genericMember(f))reject(site,"Generic members require one opaque parameter on an admitted owner");
         var t=f.getTypeParameters().getFirst();
         var projection=projectionResult(f);
-        if(t.isConstrained() || t.isDefaulted() || t.isCovariant() || t.isContravariant() || t.isTypeConstructor())
+        if(t.isDefaulted() || t.isCovariant() || t.isContravariant() || t.isTypeConstructor())
             reject(site,"Generic members require one invariant implicit-bound parameter");
+        if(replacement(f)) {
+            if(t.getSatisfiedTypes().size()!=1 || !t.getSatisfiedTypes().getFirst().isExactly(unit.getObjectType()))
+                reject(site,"Stream replacement requires the exact Object bound");
+            return;
+        }
+        if(t.isConstrained())reject(site,"Generic members require one invariant implicit-bound parameter");
         // The pinned root is verified before selection. Source actuals must
         // pass the ordinary exact refinement check after owner substitution.
         if(reduction(f))return;
@@ -211,14 +224,23 @@ final class ScalarLowering {
     private void memberActuals(org.eclipse.ceylon.model.typechecker.model.Function f,List<Type> actuals,Node site) {
         memberContract(f,site);
         if(actuals.size()!=1)reject(site,"Generic member application requires one closed argument");
-        for(var actual:actuals) { element(actual,site);if(open(closed(actual,site)) || actual.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)reject(site,"Generic member applications must be fully closed"); }
+        var actual=actuals.getFirst();
+        // The unchanged replacement body instantiates its own Iterable.map
+        // with the verified symbolic output of the replacement callback.
+        if(owner==originalIterable && libraryUnits.contains(current)
+                && f==originalIterable.getDirectMember("map",null,false)
+                && actual.isUnion() && replacementElement(actual,site)!=null) return;
+        element(actual,site);
+        if(open(closed(actual,site)) || actual.getDeclaration() instanceof TypeParameter)
+            reject(site,"Generic member applications must be fully closed");
     }
     private boolean voidParameter(Tree.Parameter parameter, org.eclipse.ceylon.model.typechecker.model.Function owner) {
         return parameter.getParameterModel().getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid()
             && owner.getTypeParameters().isEmpty() && owner.getParameterLists().size()==1;
     }
     private Expr convertResult(Expr value,Kind target,Node site) {
-        return target instanceof NextResult || target instanceof OptionalValue || target instanceof UnionValue || target instanceof ReductionValue
+        return target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
+                || target instanceof ReductionValue || target instanceof DefaultedElement
             ? boundary(value,target,site):value;
     }
     private Expr convertMemberResult(Expr value,Kind target,Declaration member,Node site) {
@@ -232,19 +254,31 @@ final class ScalarLowering {
         if(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p
             && streamProtocol((Declaration)p.getContainer())) return Kind.ERASED;
         var kind=scalar(t,n);
-        if(kind instanceof OptionalValue optional && optional.present()!=Kind.ERASED) return kind;
+        if(kind instanceof OptionalValue optional && optional.present()!=Kind.ERASED
+                || kind instanceof UnionValue || kind instanceof DefaultedElement || kind==Kind.NULL) return kind;
         if(owner==originalIterable && libraryUnits.contains(current) && openStreamPresent(t)) return kind;
         if(kind==Kind.STRING || kind==Kind.NULLABLE_STRING || kind==Kind.BOOLEAN && t.isExactly(unit.getBooleanType()) || numeric(kind) || kind instanceof OptionalReference) return kind;
         if(kind instanceof Reference r && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
             && !c.isAbstract() && !c.isAnonymous() && c.getTypeParameters().isEmpty() && !t.isSubtypeOf(((ClassOrInterface)unit.getLanguageModuleDeclaration("Finished")).getType())) return kind;
         reject(n,"Stream elements require an exact admitted scalar or concrete source reference");throw new AssertionError();
     }
-    private void exactStreams(Type actual,Type expected,Node n) {
-        if(originalIterator==null || actual==null || expected==null)return;
+    private void exactStreams(Tree.Term expression,Type expected,Node n) {
+        if(originalIterator==null || expression.getTypeModel()==null || expected==null)return;
+        var actual=expression.getTypeModel();
+        var term=ungroup(expression);
         for(var protocol:List.of(originalIterator,originalIterable)) {
             var to=expected.resolveAliases().getSupertype(protocol);
             if(to!=null) {
                 var from=actual.resolveAliases().getSupertype(protocol);
+                if(protocol==originalIterable && term instanceof Tree.SequenceEnumeration literal && isListed(literal)
+                        && from!=null && from.getTypeArgumentList().getLast().isNothing()
+                        && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())
+                        && expected.resolveAliases().getDeclaration()==originalIterable
+                        && normalizedListedElement(from.getTypeArgumentList().getFirst())
+                            .isExactly(normalizedListedElement(to.getTypeArgumentList().getFirst()))) {
+                    contextualLiterals.add(literal);
+                    continue;
+                }
                 if(from==null || !from.isExactly(to)) reject(n,"Stream transport requires exactly matching element and producer applications");
             }
         }
@@ -266,6 +300,8 @@ final class ScalarLowering {
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
         optional.add(originalReduce);
+        originalReplacement=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("defaultNullElements",null,false);
+        optional.add(originalReplacement);
         originalCoalesced=originalIterable.getDirectMember("coalesced",null,false);
         optional.add(originalCoalesced);
         for(var name:VerifiedStreamUnit.ELEMENT_ACCESS)
@@ -284,7 +320,7 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) { if(n.getDeclarationModel()==originalIterator)demand[0]=true;if(n.getDeclarationModel()==originalIterable)demand[1]=true;super.visit(n); }
-            @Override public void visit(Tree.Comprehension n) { demand[1]=true;super.visit(n); }
+            @Override public void visit(Tree.SequenceEnumeration n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.IterableType n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.ImportMemberOrType n) {
                 if(n.getDeclarationModel()==originalIterator)demand[0]=true;
@@ -297,6 +333,8 @@ final class ScalarLowering {
         });
         if(selected.contains(originalIterable.getDirectMember("last",null,false)))
             selected.add(originalIterable.getDirectMember("first",null,false));
+        if(selected.contains(originalReplacement))
+            selected.add(originalIterable.getDirectMember("map",null,false));
         if(demand[1])demand[0]=true;
         for(int i=0;i<2;i++) if(demand[i]) {
             var candidate=candidates.get(i);
@@ -463,6 +501,9 @@ final class ScalarLowering {
     private final List<Callable> signatures = new ArrayList<>();
     private final List<Closure> closures = new ArrayList<>();
     private final List<Producer> producers = new ArrayList<>();
+    private final List<ListedProducer> listedProducers=new ArrayList<>();
+    private final Map<Tree.SequenceEnumeration,Location> listedLiterals=new LinkedHashMap<>();
+    private final Set<Tree.SequenceEnumeration> contextualLiterals=Collections.newSetFromMap(new IdentityHashMap<>());
     private int nextProducer;
     private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
     private int nextClosure;
@@ -566,6 +607,18 @@ final class ScalarLowering {
         }
         return null;
     }
+    private DefaultedElement replacementElement(Type union,Node site) {
+        for(var part:union.getCaseTypes()) {
+            if(!(part.getDeclaration() instanceof TypeParameter fallback)
+                    || !(fallback.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+                    || !replacement(method) || !variables.containsKey(fallback)) continue;
+            var stream=((ClassOrInterface)method.getContainer()).getType().getSupertype(originalIterable);
+            var present=unit.getDefiniteType(stream.getTypeArgumentList().getFirst());
+            if(union.isExactly(ModelUtil.union(List.of(fallback.getType(),present),unit)))
+                return new DefaultedElement(variables.get(fallback),element(present,site));
+        }
+        return null;
+    }
     private List<Type> unionCases(Type union) {
         var cases=union.getCaseTypes();
         var yes=unit.getTrueValueDeclaration().getType().getDeclaration();
@@ -615,6 +668,8 @@ final class ScalarLowering {
                 return OPEN_STREAM_OPTIONAL;
             var reduction=reductionValue(t,n);
             if(reduction!=null)return reduction;
+            var replacement=replacementElement(t,n);
+            if(replacement!=null)return replacement;
             if(t.isExactly(unit.getOptionalType(unit.getBooleanType())))return optionalPrimitive(Kind.BOOLEAN);
             if(cases.size()==2 && cases.stream().anyMatch(c->c.isSubtypeOf(unit.getNullType()))) {
                 var present=cases.stream().filter(c->!c.isSubtypeOf(unit.getNullType())).findFirst().orElseThrow();
@@ -635,6 +690,7 @@ final class ScalarLowering {
             return references.get(d);
         }
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
+        if (d == unit.getNullDeclaration() || d == unit.getNullValueDeclaration().getType().getDeclaration()) return Kind.NULL;
         if (language(d,"Byte")) return Kind.BYTE;
         if (nativeNumbers!=null && d==nativeNumbers.floating()) return Kind.FLOAT;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
@@ -683,7 +739,7 @@ final class ScalarLowering {
         var t = required(type).resolveAliases();
         var k = scalar(t, n);
         if ((k == Kind.ERASED && !openStreamPresent(t)
-                && !(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p && streamProtocol((Declaration)p.getContainer()))) || k == Kind.NULL)
+                && !(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p && streamProtocol((Declaration)p.getContainer()))))
             reject(n, "Callable signatures/captures require admitted types");
         var arguments = new ArrayList<Logical>();
         var projections = new ArrayList<Projection>();
@@ -764,14 +820,79 @@ final class ScalarLowering {
                     : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType();
             if (!(bindingKinds.get(d) instanceof CallbackPack)) closed(capturedType, n);
             var k = required(bindingKinds.get(d));
-            if (k == Kind.NULL || d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType()) reject(n, "Unchecked nullable capture is unsupported");
+            if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType())
+                reject(n, "Unchecked nullable capture is unsupported");
             if (!frame.captured.containsKey(d)) {
                 frame.captured.put(d, new Parameter(k, bind(d))); frame.captureOrder.add(d);
             }
         }
         return new LocalRead(required(bindingKinds.get(d)), bind(d), loc(n));
     }
-    private Expr comprehension(Tree.SequenceEnumeration n) {
+    private static boolean isListed(Tree.SequenceEnumeration n) {
+        return n.getSequencedArgument()!=null && !n.getSequencedArgument().getPositionalArguments().isEmpty()
+            && n.getSequencedArgument().getPositionalArguments().getFirst() instanceof Tree.ListedArgument;
+    }
+    private Type normalizedListedElement(Type type) {
+        var resolved=type.resolveAliases();
+        if(resolved.isUnion())return ModelUtil.union(unionCases(resolved),unit);
+        return resolved.getDeclaration()==unit.getNullValueDeclaration().getType().getDeclaration()
+            ? unit.getNullType() : resolved;
+    }
+    private Expr enumeration(Tree.SequenceEnumeration n) {
+        if(isListed(n)) return producerFrame(frame -> listed(n,frame));
+        return producerFrame(frame -> comprehension(n,frame));
+    }
+    private Expr producerFrame(java.util.function.Function<Frame,Expr> operation) {
+        var frame=new Frame();frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
+        var savedLoops=new ArrayDeque<>(loops);loops.clear();
+        boolean savedInitializer=initializerContext;initializerContext=false;
+        var savedBindings=new IdentityHashMap<>(bindingKinds);
+        viewScopes.push(new ArrayList<>());
+        try {
+            return operation.apply(frame);
+        } finally {
+            viewScopes.pop().forEach(Runnable::run);
+            frames.pop();bindingKinds.clear();bindingKinds.putAll(savedBindings);loops.clear();loops.addAll(savedLoops);initializerContext=savedInitializer;
+        }
+    }
+    private record ProducerCaptures(List<Parameter> fields,List<Expr> values) {}
+    private ProducerCaptures producerCaptures(Frame frame,Node n) {
+        var fields=new ArrayList<>(frame.captureOrder.stream().map(frame.captured::get).toList());
+        var values=new ArrayList<Expr>();
+        for(var d:frame.captureOrder)values.add(new LocalRead(bindingKinds.get(d),bind(d),loc(n)));
+        if(frame.owner) {
+            fields.add(new Parameter(references.get(owner),"$owner"));values.add(new ThisExpr(references.get(owner),loc(n)));
+        }
+        if(fields.stream().mapToInt(p->numeric(p.type()) && p.type()!=Kind.BYTE?2:1).sum()>254)
+            reject(n,"Producer capture exceeds JVM constructor parameter-slot limit");
+        return new ProducerCaptures(fields,values);
+    }
+    private Kind yieldedElement(Type type,Node site) {
+        return projectionVariable!=null && type.resolveAliases().getDeclaration()==projectionVariable
+            ? required(variables.get(projectionVariable)) : element(type,site);
+    }
+    private Expr listed(Tree.SequenceEnumeration n,Frame frame) {
+        var result=n.getTypeModel().getSupertype(originalIterable);
+        if(result==null || !result.getTypeArgumentList().getLast().isNothing())
+            reject(n,"Listed literals require the checked nonempty Iterable type");
+        var payload=yieldedElement(normalizedListedElement(result.getTypeArgumentList().getFirst()),n);
+        var yielded=new ArrayList<Expr>();
+        for(var item:n.getSequencedArgument().getPositionalArguments()) {
+            var expression=((Tree.ListedArgument)item).getExpression();
+            var value=expr(expression);
+            consume(value,payload,expression);
+            yielded.add(boundary(value,nextResult(payload),expression));
+        }
+        var captures=producerCaptures(frame,n);
+        var name="$producer"+nextProducer++;
+        listedLiterals.put(n,loc(n));
+        listedProducers.add(new ListedProducer(name,references.get(originalIterable),references.get(originalIterator),
+            memberBinding(originalIterable.getDirectMember("iterator",null,false)),
+            memberBinding(originalIterator.getDirectMember("next",null,false)),finishedSingleton(n),
+            captures.fields(),frame.owner,yielded,loc(n)));
+        return new ConstructExpr(references.get(originalIterable),name,captures.values(),loc(n));
+    }
+    private Expr comprehension(Tree.SequenceEnumeration n,Frame frame) {
         var comprehension=(Tree.Comprehension)n.getSequencedArgument().getPositionalArguments().getFirst();
         var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
         var iterator=(Tree.ValueIterator)generator.getForIterator();
@@ -786,59 +907,44 @@ final class ScalarLowering {
         if(resultType==null)reject(n,"Comprehension requires an Iterable result");
         streamApplication(resultType,n);
         var resultElement=resultType.getTypeArgumentList().getFirst();
-        var outputPayload=projectionVariable!=null && resultElement.getDeclaration()==projectionVariable
-            ? required(variables.get(projectionVariable)) : element(resultElement,n);
+        var outputPayload=yieldedElement(resultElement,n);
         if(!(owner==originalIterable && libraryUnits.contains(current)) && inputType.getDeclaration() instanceof TypeParameter)
             reject(n,"User comprehensions require closed source elements");
         var name="$producer"+nextProducer++;
-        var frame=new Frame();frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
-        var savedLoops=new ArrayDeque<>(loops);loops.clear();
-        boolean savedInitializer=initializerContext;initializerContext=false;
-        var savedBindings=new IdentityHashMap<>(bindingKinds);
-        viewScopes.push(new ArrayList<>());
-        try {
-            var source=expr(input);
-            var initialization=new MemberCall(references.get(originalIterator),source,memberBinding(originalIterable.getDirectMember("iterator",null,false)),List.of(),loc(input));
-            var variable=iterator.getVariable();annotations(variable,false);
-            var declaration=variable.getDeclarationModel();
-            if(declaration.isVariable() || !declaration.getType().isExactly(inputType))reject(variable,"Comprehension binding requires its exact immutable element");
-            bindingKinds.put(declaration,payload);
-            var element=new Parameter(payload,bind(declaration));
-            var recovery=boundary(new LocalRead(nextResult(payload),"$pulled",loc(variable)),payload,variable);
-            Tree.ComprehensionClause rest=generator.getComprehensionClause();
-            Expr guard=null;
-            Capture presence=null;
-            if(rest instanceof Tree.IfComprehensionClause conditional) {
-                var conditions=conditional.getConditionList();
-                if(conditions.getConditions().getFirst() instanceof Tree.ExistsCondition exists)
-                    presence=existsCapture(exists);
-                else guard=condition(conditions);
-                rest=conditional.getComprehensionClause();
-            }
-            var expression=((Tree.ExpressionComprehensionClause)rest).getExpression();
-            if(!expression.getTypeModel().isExactly(resultElement))reject(expression,"Comprehension result requires its exact logical yield type");
-            // Admit the final logical element, independently of internal producer expressions.
-            var yielded=boundary(expr(expression),nextResult(outputPayload),expression);
-            var fields=new ArrayList<>(frame.captureOrder.stream().map(frame.captured::get).toList());
-            var values=new ArrayList<Expr>();
-            for(var d:frame.captureOrder)values.add(new LocalRead(bindingKinds.get(d),bind(d),loc(n)));
-            if(frame.owner) {
-                fields.add(new Parameter(references.get(owner),"$owner"));values.add(new ThisExpr(references.get(owner),loc(n)));
-            }
-            if(fields.stream().mapToInt(p->numeric(p.type()) && p.type()!=Kind.BYTE?2:1).sum()>254)reject(n,"Producer capture exceeds JVM constructor parameter-slot limit");
-            producers.add(new Producer(name,references.get(originalIterable),references.get(originalIterator),
-                memberBinding(originalIterable.getDirectMember("iterator",null,false)),memberBinding(originalIterator.getDirectMember("next",null,false)),
-                finishedSingleton(n),fields,frame.owner,initialization,element,recovery,guard,presence,yielded,loc(n),closed(applied,input),closed(resultType,n)));
-            return new ConstructExpr(references.get(originalIterable),name,values,loc(n));
-        } finally {
-            viewScopes.pop().forEach(Runnable::run);
-            frames.pop();bindingKinds.clear();bindingKinds.putAll(savedBindings);loops.clear();loops.addAll(savedLoops);initializerContext=savedInitializer;
+        var source=expr(input);
+        var initialization=new MemberCall(references.get(originalIterator),source,memberBinding(originalIterable.getDirectMember("iterator",null,false)),List.of(),loc(input));
+        var variable=iterator.getVariable();annotations(variable,false);
+        var declaration=variable.getDeclarationModel();
+        if(declaration.isVariable() || !declaration.getType().isExactly(inputType))reject(variable,"Comprehension binding requires its exact immutable element");
+        bindingKinds.put(declaration,payload);
+        var element=new Parameter(payload,bind(declaration));
+        var recovery=boundary(new LocalRead(nextResult(payload),"$pulled",loc(variable)),payload,variable);
+        Tree.ComprehensionClause rest=generator.getComprehensionClause();
+        Expr guard=null;
+        Capture presence=null;
+        if(rest instanceof Tree.IfComprehensionClause conditional) {
+            var conditions=conditional.getConditionList();
+            if(conditions.getConditions().getFirst() instanceof Tree.ExistsCondition exists)
+                presence=existsCapture(exists);
+            else guard=condition(conditions);
+            rest=conditional.getComprehensionClause();
         }
+        var expression=((Tree.ExpressionComprehensionClause)rest).getExpression();
+        if(!expression.getTypeModel().isExactly(resultElement))reject(expression,"Comprehension result requires its exact logical yield type");
+        // Admit the final logical element, independently of internal producer expressions.
+        var yielded=boundary(expr(expression),nextResult(outputPayload),expression);
+        var captures=producerCaptures(frame,n);
+        producers.add(new Producer(name,references.get(originalIterable),references.get(originalIterator),
+            memberBinding(originalIterable.getDirectMember("iterator",null,false)),memberBinding(originalIterator.getDirectMember("next",null,false)),
+            finishedSingleton(n),captures.fields(),frame.owner,initialization,element,recovery,guard,presence,yielded,loc(n),closed(applied,input),closed(resultType,n)));
+        return new ConstructExpr(references.get(originalIterable),name,captures.values(),loc(n));
     }
     private Expr lambda(Tree.FunctionArgument n) { return lambda(n,null,false); }
     private Expr lambda(Tree.FunctionArgument n,Callable context,boolean nullableStreamContext) {
         if (n.getParameterLists().size() != 1 || n.getTypeParameterList() != null) reject(n, "Lambda requires one required non-generic list");
         var checked=n.getTypeModel();
+        if(context==null && unit.getCallableReturnType(checked).isSubtypeOf(unit.getNullType()))
+            reject(n,"An all-null lambda requires a stream callback context");
         // Inline nullable stream callbacks can return only null. They still
         // need the exact checked inputs and the contextual result carrier.
         var inferredSignature=nullableStreamContext && nullableStreamResult(context.result().carrier())
@@ -1111,6 +1217,7 @@ final class ScalarLowering {
             boolean sourceClass, Node n) {
         if (declaration instanceof ClassOrInterface c && (selfProtocols.contains(c) || streamProtocol(c))) return;
         if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function f && (ordering(f) || projected(f) || numericFunction(f))) return;
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function f && replacement(f)) return;
         for (var parameter : declaration.getTypeParameters()) {
             if (parameter.isDefaulted() || parameter.isConstrained() || parameter.isTypeConstructor())
                 reject(n, "Generic defaults, constraints and higher-kinded parameters are unsupported");
@@ -1475,11 +1582,17 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes(), producers));
+        listedLiterals.forEach((literal,location)->{
+            if(!contextualLiterals.contains(literal))
+                diagnostics.add(diagnostic(location.source(),literal,Diagnostic.Origin.UNSUPPORTED,
+                    "Listed stream literals require an exact {Element*} context"));
+        });
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes(), producers, listedProducers));
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
-        if (m.getTypeConstraintList() != null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel()) && !numericFunction(m.getDeclarationModel()) || m.getParameterLists().isEmpty()
+        if (m.getTypeConstraintList() != null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel())
+                && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) || m.getParameterLists().isEmpty()
                 || owner != null && m.getParameterLists().size() != 1
                 || m.getType() instanceof Tree.FunctionModifier || owner != null && m.getTypeParameterList() != null && !genericMember(m.getDeclarationModel()))
             reject(m, "Function requires an explicit admitted result, required lists, no constraints, and no generic/curried members");
@@ -1490,12 +1603,15 @@ final class ScalarLowering {
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
+        boolean savedReplacement=replacingNullElements;
+        replacingNullElements=replacement(model);
         projectionVariable=projectionResult(model)?model.getTypeParameters().getFirst():null;
         arithmeticVariable=numericFunction(model) ? model.getTypeParameters().getFirst() : null;
         projectedOrdering=projected(model);
         orderingVariable=projectedOrdering ? model.getTypeParameters().getLast() : ordering(model) ? model.getTypeParameters().getFirst() : null;
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
+            replacingNullElements=savedReplacement;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -1503,7 +1619,7 @@ final class ScalarLowering {
         if(method.isDeclaredVoid())return Kind.VOID;
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
-        return projectionResult(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
+        return projectionResult(slot) || replacement(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), n);
@@ -1518,7 +1634,7 @@ final class ScalarLowering {
         return result;
     }
     private boolean open(Logical type) {
-        return type.carrier() instanceof Variable || type.arguments().stream().anyMatch(this::open)
+        return type.carrier() instanceof Variable || type.carrier() instanceof DefaultedElement || type.arguments().stream().anyMatch(this::open)
                 || type.carrier() instanceof Callable c && (open(c.result()) || c.parameters().stream().anyMatch(this::open));
     }
     private Function functionStage(Tree.AnyMethod m, int list) {
@@ -1553,7 +1669,7 @@ final class ScalarLowering {
                 var physical=parameterKind(rootParameter,p);
                 if(!physical.equals(kind)) {
                     var input=bind(pm.getModel())+"$input";parameters.add(new Parameter(physical,input));
-                    recovery.add(stmt("local",bind(pm.getModel()),kind,boundary(new LocalRead(physical,input,loc(p)),kind,p),List.of(),List.of(),p));
+                    recovery.add(stmt("local",bind(pm.getModel()),kind,boundary(new LocalRead(physical,input,loc(p)),kind,p,true),List.of(),List.of(),p));
                 } else parameters.add(new Parameter(kind,bind(pm.getModel())));
             } else if (owner != null && protocolMember(root(model)) && kind != Kind.ERASED) {
                 String erased = bind(pm.getModel()) + "$input";
@@ -1594,7 +1710,7 @@ final class ScalarLowering {
                     if (formalOwner && model.isFormal()) return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
                     reject(m, "Function must have a body"); throw new AssertionError();
                 }
-                exactStreams(spec.getExpression().getTypeModel(),model.getType(),spec);
+                exactStreams(spec.getExpression(),model.getType(),spec);
                 var term = spec.getExpression().getTerm();
                 var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c ? call(c, true) : expr(spec.getExpression());
                 if (result != Kind.VOID) consume(e, result, spec);
@@ -1623,7 +1739,7 @@ final class ScalarLowering {
             reject(n, "Assignment requires a mutable local or private owning-instance field");
         if (!field) localRead(d, n);
         else self(n);
-        exactStreams(rhs.getTypeModel(),((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType(),n);
+        exactStreams(rhs,((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType(),n);
         var value = expr(rhs);
         consume(value, required(bindingKinds.get(d)), n);
         value=boundary(value,bindingKinds.get(d),n);
@@ -1694,7 +1810,7 @@ final class ScalarLowering {
             Kind k = scalar(d.getType(), a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
-            exactStreams(a.getSpecifierOrInitializerExpression().getExpression().getTypeModel(),d.getType(),a);
+            exactStreams(a.getSpecifierOrInitializerExpression().getExpression(),d.getType(),a);
             var init = expr(a.getSpecifierOrInitializerExpression().getExpression());
             if (a.getType() instanceof Tree.ValueModifier && k == Kind.STRING && possiblyNull(init))
                 k = Kind.NULLABLE_STRING;
@@ -1705,7 +1821,7 @@ final class ScalarLowering {
         if (s instanceof Tree.Return r) {
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             if(r.getExpression()!=null && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
-                exactStreams(r.getExpression().getTypeModel(),typed.getType(),r);
+                exactStreams(r.getExpression(),typed.getType(),r);
             var value = r.getExpression() == null ? null : expr(r.getExpression());
             if (value != null) {
                 consume(value, functionResult, r);
@@ -1929,7 +2045,14 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if(value.type()==Kind.NULL && expected==Kind.NULL)return;
         if(expected instanceof UnionValue union && unionContains(union,value.type()))return;
+        if(expected instanceof DefaultedElement replacement) {
+            if(value.type().equals(expected) || value.type().equals(replacement.fallback())
+                    || value.type().equals(replacement.present())) return;
+            consume(value,replacement.present(),n);
+            return;
+        }
         if(expected instanceof ReductionValue reduction) {
             if(value.type().equals(reduction.result()) || value.type().equals(reduction.element())
                     || value.type()==Kind.NULL && (reduction.absent() || nullableStreamResult(reduction.element()))
@@ -2199,7 +2322,7 @@ final class ScalarLowering {
         if(update(t)) return updateExpr(t);
         if (t instanceof Tree.IsOp test)
             return exactCaseTest(expr(test.getTerm()),test.getTerm().getTypeModel(),test.getType().getTypeModel(),false,test);
-        if (t instanceof Tree.SequenceEnumeration sequence) return comprehension(sequence);
+        if (t instanceof Tree.SequenceEnumeration sequence) return enumeration(sequence);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
         if (t instanceof Tree.DefaultOp d) return defaulting(d);
@@ -2346,7 +2469,7 @@ final class ScalarLowering {
             reject(variable,"Let bindings require a scalar, admitted union, reference or proven self value");
         if((kind instanceof Variable || kind==Kind.ERASED) && !openArithmetic(model.getType())) reject(variable,"Let self values require a proven self owner");
         var initializer=variable.getSpecifierExpression().getExpression();
-        exactStreams(initializer.getTypeModel(),model.getType(),variable);
+        exactStreams(initializer,model.getType(),variable);
         var value=expr(initializer);
         if(!(kind instanceof UnionValue))nonNull(value,variable);
         consume(value,kind,variable);
@@ -2526,8 +2649,23 @@ final class ScalarLowering {
         }
         var left = expr(d.getLeftTerm());
         var right = expr(d.getRightTerm());
-        if (!text(left) || !text(right)) reject(d, "Defaulting requires text operands");
         String snapshot = "$s" + nextSnapshot++;
+        if (replacingNullElements && (possiblyNull(left) && !(text(left) && text(right))
+                || left.type()==Kind.ERASED && openStreamPresent(unit.getDefiniteType(d.getLeftTerm().getTypeModel())))) {
+            var result=scalar(d.getTypeModel(),d);
+            consume(right,result,d);
+            var saved=stmt("local",snapshot,left.type(),left,List.of(),List.of(),d);
+            if(left.type()==Kind.NULL)return region(List.of(saved),boundary(right,result,d),d);
+            var read=new LocalRead(left.type(),snapshot,loc(d.getLeftTerm()));
+            var presentKind=scalar(unit.getDefiniteType(d.getLeftTerm().getTypeModel()),d);
+            // This read is confined to the present branch of the saved text value.
+            var present=read.type()==Kind.NULLABLE_STRING && presentKind==Kind.STRING
+                ? new LocalRead(Kind.STRING,snapshot,read.location()) : boundary(read,presentKind,d);
+            consume(present,result,d);
+            var choice=new SelectExpr(result,new PresentExpr(read,loc(d)),boundary(present,result,d),boundary(right,result,d),loc(d));
+            return region(List.of(saved),choice,d);
+        }
+        if (!text(left) || !text(right)) reject(d, "Defaulting requires text operands");
         var test = new PresentExpr(new LocalRead(Kind.NULLABLE_STRING, snapshot, loc(d)), loc(d));
         var present = new LocalRead(Kind.STRING, snapshot, loc(d.getLeftTerm()));
         var result = select(test, present, right, d, d.getTypeModel());
@@ -2601,7 +2739,7 @@ final class ScalarLowering {
                 var parameter=signature.parameters().get(i).carrier();
                 if(i<c.getPositionalArgumentList().getPositionalArguments().size()) {
                     var argument=(Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i);
-                    exactStreams(argument.getExpression().getTypeModel(),checkedParameters.get(i),argument);
+                    exactStreams(argument.getExpression(),checkedParameters.get(i),argument);
                 }
                 consume(args.get(i),parameter,c);
                 args.set(i,boundary(args.get(i),parameter,c));
@@ -2636,6 +2774,8 @@ final class ScalarLowering {
                 var rootFunction=(org.eclipse.ceylon.model.typechecker.model.Function)root(method);
                 for(int i=0;i<args.size();i++) {
                     var argumentType=applied.getTypedParameter(ps.get(i)).getFullType();
+                    var argument=(Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i);
+                    exactStreams(argument.getExpression(),argumentType,argument);
                     var expected=ps.get(i).getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid()
                         ? signature(new Logical(Kind.VOID,List.of()),unit.getCallableArgumentTypes(argumentType).stream().map(t->closed(t,c)).toList(),c):scalar(argumentType,c);
                     consume(args.get(i),expected,c);
@@ -2655,6 +2795,7 @@ final class ScalarLowering {
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
             var operands = new ArrayList<Expr>(); operands.add(recv); operands.addAll(args);
             var raw = new MemberCall(result, operands.getFirst(), memberBinding(method), operands.subList(1, operands.size()), loc(c));
+            if(statement && !method.isDeclaredVoid() && streamDispatch(method)) scalar(c.getTypeModel(),c);
             return method.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
         }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
@@ -2735,7 +2876,7 @@ final class ScalarLowering {
                 if (!argument.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
                     reject(argument, "Identity argument lacks checked Identifiable subtype proof");
             }
-            exactStreams(((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression().getTypeModel(),applied.getTypedParameter(p).getFullType(),c);
+            exactStreams(((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression(),applied.getTypedParameter(p).getFullType(),c);
             consume(args.get(i), parameter == Identity.IDENTIFIABLE ? parameter : appliedParameter(p,applied.getTypedParameter(p).getFullType(),c), c);
             args.set(i, boundary(args.get(i), parameter, c));
         }
@@ -2783,7 +2924,7 @@ final class ScalarLowering {
         return adapt(raw, semanticType, n);
     }
     private void checkStreamSlotReceiver(Declaration declaration,Node site) {
-        if(!elementAccess(declaration) && !coalesced(declaration) && !reduction(declaration))return;
+        if(!elementAccess(declaration) && !coalesced(declaration) && !reduction(declaration) && !replacement(declaration))return;
         var type=site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
             : ((ClassOrInterface)owner).getType();
         streamApplication(required(type.getSupertype(originalIterable)),site);
@@ -2797,9 +2938,13 @@ final class ScalarLowering {
     // Only called after semantic substitution/ordinary exact consumption proves the
     // boundary. Recursive callable conversion reverses inputs and forwards results.
     private Expr boundary(Expr raw, Kind target, Node n) {
+        return boundary(raw,target,n,false);
+    }
+    private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
         if(target instanceof UnionValue || raw.type() instanceof UnionValue
-                || target instanceof ReductionValue || raw.type() instanceof ReductionValue) {
+                || target instanceof ReductionValue || raw.type() instanceof ReductionValue
+                || target instanceof DefaultedElement || raw.type() instanceof DefaultedElement) {
             if(numeric(target) || numeric(raw.type())) {
                 nativeViews.computeIfAbsent(numeric(target)?target:raw.type(),k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 return new NumericCastExpr(target,raw,loc(n));
@@ -2807,7 +2952,7 @@ final class ScalarLowering {
             return new CastExpr(target,raw,loc(n));
         }
         if(raw.type()==Kind.NULL && (target instanceof OptionalValue || target instanceof OptionalReference))
-            return new CastExpr(target,new NullLiteral(raw.location()),loc(n));
+            return new CastExpr(target,new CastExpr(Kind.ERASED,raw,loc(n)),loc(n));
         if(target instanceof NextResult) {
             if(numeric(raw.type())) { nativeViews.computeIfAbsent(raw.type(),k->Collections.newSetFromMap(new IdentityHashMap<>()));return new NumericCastExpr(target,raw,loc(n)); }
             return new CastExpr(target,raw,loc(n));
@@ -2833,7 +2978,12 @@ final class ScalarLowering {
             for (int i = 0; i < to.parameters().size(); i++) {
                 var k = to.parameters().get(i).carrier();
                 parameters.add(new Parameter(k, "$arg" + i));
-                operands.add(boundary(new LocalRead(k, "$arg" + i, loc(n)), from.parameters().get(i).carrier(), n));
+                var input=new LocalRead(k,"$arg"+i,loc(n));
+                var destination=from.parameters().get(i).carrier();
+                // Exact stream refinement has already proved that the open
+                // callback input denotes this same nullable element type.
+                operands.add(streamRefinement && (k==Kind.NULL || k==Kind.NULLABLE_STRING) && destination==Kind.ERASED
+                    ? new CastExpr(destination,input,loc(n)) : boundary(input,destination,n));
             }
             var call = new IndirectCall(from.result().carrier(), operands.getFirst(), operands.subList(1, operands.size()), loc(n));
             var result = boundary(call, to.result().carrier(), n);
@@ -2852,7 +3002,8 @@ final class ScalarLowering {
         }
         if ((raw.type() == Kind.ERASED || raw.type() instanceof Variable) && (target instanceof Reference || target == Kind.STRING))
             return new CastExpr(target,raw,loc(n));
-        if((raw.type()==Kind.ERASED || raw.type() instanceof Variable) && target==Kind.NULLABLE_STRING) return new CastExpr(target,raw,loc(n));
+        if ((raw.type()==Kind.ERASED || raw.type() instanceof Variable)
+                && (target==Kind.NULLABLE_STRING || target==Kind.NULL)) return new CastExpr(target,raw,loc(n));
         if (target instanceof Variable || target == Kind.ERASED) {
             // Opaque method variables may carry null; ordinary erasure retains its presence fence.
             if(!(target instanceof Variable))nonNull(raw, n);
@@ -2881,7 +3032,8 @@ final class ScalarLowering {
         return result;
     }
     private boolean nullableStreamResult(Kind kind) {
-        return kind==Kind.NULLABLE_STRING || kind instanceof OptionalReference || kind instanceof OptionalValue;
+        return kind==Kind.NULL || kind==Kind.NULLABLE_STRING || kind instanceof OptionalReference || kind instanceof OptionalValue
+            || kind instanceof UnionValue union && union.nullable();
     }
     private Callable nullableStreamCallback(Callable method, Type checkedTarget, List<Type> checkedParameters) {
         if(method.parameters().size()!=1 || !(method.parameters().getFirst().carrier() instanceof Callable callback)
@@ -2922,7 +3074,7 @@ final class ScalarLowering {
         if (args.size() != parameters.size()) throw new IllegalStateException("Invalid checked source arity");
         for (int i = 0; i < args.size(); i++) {
             if(n instanceof Tree.InvocationExpression call && call.getPositionalArgumentList().getPositionalArguments().get(i) instanceof Tree.ListedArgument argument)
-                exactStreams(argument.getExpression().getTypeModel(),parameterType(parameters.get(i)),argument);
+                exactStreams(argument.getExpression(),parameterType(parameters.get(i)),argument);
             var k=parameterKind(parameters.get(i), n); consume(args.get(i), k, n); args.set(i,boundary(args.get(i),k,n)); }
     }
     private Kind stateScalar(Type type, Node n) {
@@ -2932,6 +3084,9 @@ final class ScalarLowering {
                 && !(kind instanceof OptionalReference) && !(kind instanceof OptionalValue) && kind!=Kind.NULLABLE_STRING)
             reject(n, "Properties require admitted non-null scalar, source-reference or type-parameter state/results");
         return kind;
+    }
+    private Kind propertyScalar(Value value,Node site) {
+        return elementAccess(value) ? scalar(value.getType(),site) : stateScalar(value.getType(),site);
     }
     private boolean stringRefinement(Declaration declaration, Unit declarationUnit) {
         return declaration instanceof Value value && value.isActual() && value.isShared() && !value.isVariable()
@@ -2950,7 +3105,7 @@ final class ScalarLowering {
         stringReceivers.add(model);
     }
     private Function computedGetter(Value value, Tree.SpecifierOrInitializerExpression specifier, Node n, Kind kind) {
-        exactStreams(specifier.getExpression().getTypeModel(),value.getType(),n);
+        exactStreams(specifier.getExpression(),value.getType(),n);
         var expression = expr(specifier.getExpression());
         consume(expression, kind, n);
         var result=resultCarrier(value,kind,n);
@@ -3130,8 +3285,8 @@ final class ScalarLowering {
                     if (!(pm.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Value v)
                             || v.isVariable() || pm.isDefaulted() || pm.isSequenced())
                         reject(p, "State requires immutable required constructor parameters");
-                    var kind = stateScalar(pm.getType(), p);
                     signatureCompatible(pm.getModel(), p);
+                    var kind = propertyScalar((Value)pm.getModel(),p);
                     var stored = stored(pm.getModel(), kind, false, p);
                     state.add(stored);
                     var parameter = new Parameter(kind, bind(pm.getModel())); parameters.add(parameter);
@@ -3154,7 +3309,7 @@ final class ScalarLowering {
                         && !(a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)) {
                     var d = a.getDeclarationModel();
                     storage.put(d, "$field" + bind(d));
-                    bindingKinds.put(d, stateScalar(d.getType(), a));
+                    bindingKinds.put(d, propertyScalar(d,a));
                 }
             }
             var lowered = new ArrayList<Function>();
@@ -3166,7 +3321,7 @@ final class ScalarLowering {
                                 && spec.getSpecifierExpression() instanceof Tree.LazySpecifierExpression)) {
                         var value = (Value)spec.getDeclaration();
                         signatureCompatible(value, spec);
-                        lowered.add(computedGetter(value, spec.getSpecifierExpression(), spec, stateScalar(value.getType(), spec)));
+                        lowered.add(computedGetter(value, spec.getSpecifierExpression(), spec, propertyScalar(value, spec)));
                         continue;
                     }
                     if (singleton != null && !(statement instanceof Tree.AnyMethod)
@@ -3196,8 +3351,8 @@ final class ScalarLowering {
                         annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual", "variable"));
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
-                        var kind = stateScalar(value.getType(), attribute);
                         var specifier = attribute.getSpecifierOrInitializerExpression();
+                        var kind = propertyScalar(value,attribute);
                         if (singleton != null && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                                 && !enumerationRefinement(value))
                             reject(attribute, "Singleton computed properties require non-null scalar results");
@@ -3206,7 +3361,7 @@ final class ScalarLowering {
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
                         } else if (!formalOwner && specifier != null && !(specifier instanceof Tree.LazySpecifierExpression)) {
                             var stored = stored(value, kind, value.isVariable(), attribute); state.add(stored);
-                            exactStreams(specifier.getExpression().getTypeModel(),value.getType(),attribute);
+                            exactStreams(specifier.getExpression(),value.getType(),attribute);
                             var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
                             initializer.add(stmt("store", stored.field(), null, boundary(expression,kind,attribute), List.of(), List.of(), attribute));
                         } else {

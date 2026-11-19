@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M39: listed stream literals and original null replacement](milestone-39-listed-stream-defaults.md)
+is closed 2026-11-19 after independent round-4 approval and user authorization.
+It records 520.8596117-second validation and
+[closure](milestone-39-listed-stream-defaults.md#2026-11-19-milestone-closure).
+
 [M38: heterogeneous unions and original reduction](milestone-38-heterogeneous-reduce.md)
 is closed 2026-11-19 after independent round-4 and timing verification.
 It records 521.3959648-second validation and

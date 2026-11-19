@@ -513,17 +513,22 @@ Exact `Byte?` values support M36's optional scalar transport and positive
 
 Named nongeneric source producers may satisfy exact `Iterator<E>` and
 `Iterable<E,Null>` (`{E*}`) applications. E is Boolean, Integer, Float, Byte,
-String, or a concrete admitted nongeneric source class. Each admits its exact
-nullable form. The original formal iterator/next slots dispatch to source actuals.
+String, or a concrete admitted nongeneric source class. E can also be a normalized
+union of up to two runtime-distinguishable admitted cases with optional Null.
+An exact Null-only stream carries null payloads. The original formal
+iterator/next slots dispatch to source actuals.
+Null-only `coalesced`, `find` and `findLast` require a `Nothing` element
+or callback input, which is outside the executable subset.
 `for` evaluates its source once, acquires one iterator and calls next once per
 attempt, including the terminating call. It preserves null elements, order,
 identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The eighteen selected original Iterable defaults are `empty`, `size`, `each`,
+The nineteen selected original Iterable defaults are `empty`, `size`, `each`,
 `count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
-`first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced` and `reduce`.
+`first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced`, `reduce` and
+`defaultNullElements`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -586,7 +591,7 @@ callable transport/capture works without stored-callable variance conversions.
 Required callback declarations support functional and explicit Callable-value
 spellings with the same checked signature. Inline callbacks keep exact input
 positions and use the expected member result.
-Unselected Iterable members such as `reduce` receive unsupported diagnostics
+Unselected Iterable members such as `flatMap` receive unsupported diagnostics
 even in unused user bodies. See
 [spec 033](../../specs/033-stream-fold.md) for the bounded contract.
 
@@ -697,7 +702,9 @@ dispatches through concrete and exact Iterable receivers. The inherited getter
 creates a lazy view that acquires its source iterator when traversed.
 
 Element access exposes a single nullable element. Search passes only present
-values to its predicate. Ordinary callbacks such as `filter` and `fold` receive
+values to its predicate. Exact read-only `first` and `last` refinements can
+use computed getters, eager fields or shared constructor parameters. Ordinary
+callbacks such as `filter` and `fold` receive
 the original nullable element. A mapper can produce null and a fold can accept
 or return it with an exact nullable accumulator. The class-directory and JAR
 example is in [spec 037](../../specs/037-stream-coalesced.md).
@@ -719,6 +726,29 @@ Functions, callbacks and locals can carry a checked union of up to two
 distinct admitted scalar or concrete source-reference cases, with optional
 null. A single `is` or `!is` guard can test an exact case, evaluate the input
 once and bind the narrowed value. The complement remains available in the other
-branch. Each stream's Element and each reduce Result must be an admitted
-individual type, including its supported nullable form. The combined
-accumulator and final result can be heterogeneous. [Spec 038](../../specs/038-heterogeneous-reduce.md)
+branch. Element, Result and their combined accumulator and final result must
+each fit the same two-case bound. [Spec 038](../../specs/038-heterogeneous-reduce.md) ·
+[Spec 039](../../specs/039-listed-stream-defaults.md)
+
+### Listed streams and null replacement
+
+~~~ceylon
+{Integer?*} input = {1, null, 3};
+{Integer|String*} output = input.defaultNullElements("missing");
+~~~
+
+A nonempty listed literal works in an exact `{E*}` context when its checked
+element type matches E. The literal has its original nonempty checked type.
+Its element expressions run in order as each iterator is pulled. Creation and
+iterator acquisition evaluate no element expressions. Each new iterator begins
+at the first position. Elements can capture immutable locals and owning
+instances. A mutable local capture receives a located backend diagnostic.
+Spread, tuple literals and general nonempty stream operations are outside the
+executable subset.
+
+The unchanged original `defaultNullElements` calls `map` virtually. The call
+evaluates its receiver and then its non-null fallback once. The inherited map
+uses that fallback on null payloads during traversal. For a retained method
+write `value replace = input.defaultNullElements<String>;`. Exact source
+refinements dispatch through the bound or direct call. The resulting element
+type must fit the two-case bound. [Spec 039](../../specs/039-listed-stream-defaults.md)

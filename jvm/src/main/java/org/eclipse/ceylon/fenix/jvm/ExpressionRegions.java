@@ -28,7 +28,10 @@ final class ExpressionRegions {
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
                     p.captures(),p.ownerCapture(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
                     p.guard()==null?null:wrap(region(p.guard())),capture(p.presence()),
-                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList());
+                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList(),
+                app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
+                    p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
+                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location())).toList());
     }
     private Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());

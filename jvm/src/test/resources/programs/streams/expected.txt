@@ -552,3 +552,113 @@ length iterator
 text
 3
 5
+receiver
+replacement
+made
+1
+missing
+3
+1
+missing
+3
+replacement
+map override
+mapped
+map cursor
+missing
+0
+missing
+map override
+listed map constructed
+listed map fallback
+7
+replacement override
+replacement override
+direct
+0
+direct
+bound
+0
+bound
+listed constructed
+listed initialized
+listed 9
+9
+listed 9
+9
+absent
+listed 41
+41
+true
+true
+absent
+listed 42
+42
+1
+missing
+3
+6
+nil
+nil
+7
+true
+false
+12
+true
+true
+true
+direct nil
+direct nil
+retained nil
+retained nil
+false
+true
+2
+2
+mapped nil
+mapped nil
+true
+2
+7
+nil coercion
+absent
+nil coercion
+absent item
+virtual null map
+direct replacement
+direct replacement
+virtual null map
+9
+9
+virtual null any
+true
+virtual null any
+false
+virtual null fold
+4
+virtual null fold
+6
+declared first
+empty mixed iterator
+declared first
+42
+empty mixed shortcut iterator
+42
+stored first initialized
+88
+88
+constructor first initialized
+99
+99
+virtual text map
+direct map fallback
+present
+virtual text map
+31
+present
+virtual text replacement
+direct text fallback
+present
+virtual text replacement
+32
+present

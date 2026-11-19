@@ -21,7 +21,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(20,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(21,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -102,6 +102,22 @@ class StreamProtocolTest {
             assertEquals(379,mapSyntax.getToken().getLine());
             var mapBody=(Tree.SequenceEnumeration)mapSyntax.getSpecifierExpression().getExpression().getTerm();
             assertEquals(409,mapBody.getToken().getLine());assertTrue(mapBody.getTypeModel().isExactly(map.getType()));
+            var replacement=iterable.declaration().getDirectMember("defaultNullElements",null,false);
+            assertTrue(iterable.owns(replacement));assertTrue(replacement.isDefault());
+            var replacementSyntax=(Tree.MethodDeclaration)iterable.owners().stream()
+                .filter(o->o.getDeclarationModel()==replacement).findFirst().orElseThrow();
+            var replacementModel=replacementSyntax.getDeclarationModel();
+            var fallback=replacementModel.getTypeParameters().getFirst();
+            assertTrue(fallback.getSatisfiedTypes().getFirst().isExactly(unit.getObjectType()));
+            var projected=(Tree.InvocationExpression)replacementSyntax.getSpecifierExpression().getExpression().getTerm();
+            assertSame(map,((Tree.BaseMemberExpression)projected.getPrimary()).getDeclaration());
+            var replacementArg=(Tree.ListedArgument)projected.getPositionalArgumentList().getPositionalArguments().getFirst();
+            var replacementLambda=(Tree.FunctionArgument)replacementArg.getExpression().getTerm();
+            var replacementBody=(Tree.DefaultOp)replacementLambda.getExpression().getTerm();
+            assertSame(replacementLambda.getParameterLists().getFirst().getModel().getParameters().getFirst().getModel(),
+                ((Tree.BaseMemberExpression)replacementBody.getLeftTerm()).getDeclaration());
+            assertSame(replacementModel.getFirstParameterList().getParameters().getFirst().getModel(),
+                ((Tree.BaseMemberExpression)replacementBody.getRightTerm()).getDeclaration());
             var coalesced=iterable.declaration().getDirectMember("coalesced",null,false);
             assertTrue(iterable.owns(coalesced));assertTrue(coalesced.isDefault());
             var getter=(Tree.AttributeDeclaration)iterable.owners().stream().filter(o->o.getDeclarationModel()==coalesced).findFirst().orElseThrow();

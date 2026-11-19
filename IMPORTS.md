@@ -614,3 +614,19 @@ files / five intact selected-body files**, including 18 selected Iterable
 defaults. The original-source and native inventories remain 200 Ceylon streams
 and 115 native descriptors, with 110 unchanged bodies and five previously
 recorded adaptations. [M38 evidence](docs/history/milestone-38-heterogeneous-reduce.md)
+
+## M39 original stream replacement
+
+The existing whole-byte-pinned `Iterable.ceylon` supplies
+`defaultNullElements`, whose expression body is at line 1226. The checker
+verifies the Object bound, the resolved call to the original generic `map` slot,
+and the lambda's element and fallback bindings. The backend lowers the
+unchanged call and lambda with virtual dispatch. Listed producers and their
+cursor state are compiler-owned.
+
+This brings executable source credit to **57 original bodies / 27 complete
+unchanged files / five intact selected-body files**, including 19 Iterable
+defaults. The library and native inventories remain 200 original Ceylon streams
+and 115 native descriptors, with 110 unchanged native bodies and five
+previously recorded adaptations.
+[M39 evidence](docs/history/milestone-39-listed-stream-defaults.md)
