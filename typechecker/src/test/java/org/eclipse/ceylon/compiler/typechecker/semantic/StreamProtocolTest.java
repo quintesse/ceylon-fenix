@@ -261,14 +261,38 @@ class StreamProtocolTest {
     }
     @Test void everyWholeStreamPinRejectsMissingChangedAndSwappedResources() {
         var loader=getClass().getClassLoader();
-        for(var pin:VerifiedStreamUnit.RESOURCES) for(var mode:List.of("missing","changed","swapped")) {
+        var sources = new ArrayList<>(VerifiedStreamUnit.RESOURCES.stream().map(VerifiedStreamUnit.Resource::source).toList());
+        sources.add(VerifiedArray.SOURCE);
+        for(var source:sources) for(var mode:List.of("missing","changed","swapped")) {
             var error=assertThrows(BootstrapException.class,()->LanguageBootstrap.load(name->{
-                if(!name.equals(pin.source()))return loader.getResourceAsStream(name);
+                if(!name.equals(source))return loader.getResourceAsStream(name);
                 if(mode.equals("missing"))return null;
                 if(mode.equals("swapped"))return loader.getResourceAsStream(VerifiedStreamUnit.RESOURCES.getFirst().source().equals(name)?VerifiedStreamUnit.RESOURCES.getLast().source():VerifiedStreamUnit.RESOURCES.getFirst().source());
                 try(var in=loader.getResourceAsStream(name)){var bytes=in.readAllBytes();bytes[0]^=1;return new ByteArrayInputStream(bytes);}
             }));
-            assertTrue(error.getMessage().contains(pin.name()+".ceylon"),error.toString());
+            assertTrue(error.getMessage().contains(source),error.toString());
         }
+    }
+
+    @Test void defaultArrayConstructorSubstitutesItsInvariantElement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("arrays.ceylon", "", """
+            Array<Integer?> freeze({Integer?+} input) => Array(input);
+            shared void run() {}
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var verified = checked.executableArray();
+        var tree = checked.units().getFirst().compilationUnit();
+        var freeze = (Tree.MethodDeclaration) tree.getDeclarations().getFirst();
+        var call = (Tree.InvocationExpression) freeze.getSpecifierExpression().getExpression().getTerm();
+        var primary = (Tree.BaseTypeExpression) call.getPrimary();
+        assertSame(verified.declaration(), primary.getDeclaration());
+        assertSame(verified.declaration().getDefaultConstructor(), verified.constructor().getConstructor());
+        var parameter = verified.constructor().getConstructor().getParameterList().getParameters().getFirst();
+        var applied = primary.getTarget().getTypedParameter(parameter).getFullType();
+        assertSame(tree.getUnit().getIterableDeclaration(), applied.getDeclaration());
+        assertTrue(applied.getTypeArgumentList().getFirst().isExactly(tree.getUnit().getOptionalType(tree.getUnit().getIntegerType())));
+        assertTrue(applied.getTypeArgumentList().getLast().isExactly(tree.getUnit().getNullType()));
+        assertTrue(call.getTypeModel().isExactly(freeze.getDeclarationModel().getType()));
+        assertNull(new TypecheckResult(checked.units(), checked.diagnostics(), true, checked.javaBindings()).executableArray());
     }
 }

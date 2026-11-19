@@ -81,6 +81,7 @@ final class JavaEmitter {
         }
         for (var producer : app.producers()) producer(producer);
         for (var producer : app.listedProducers()) listedProducer(producer);
+        if (app.array() != null) array(app.array());
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -115,6 +116,46 @@ final class JavaEmitter {
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
+    }
+    /********************************************************************************
+     * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
+     *
+     * This program and the accompanying materials are made available under the
+     * terms of the Apache License, Version 2.0 which is available at
+     * http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * SPDX-License-Identifier: Apache-2.0
+     ********************************************************************************/
+    // Adapted from ceylon.language.Array's native stream path and ArrayIterator.
+    private void array(ArrayOwner array) {
+        var name = type(array.type());
+        var cursor = type(array.iterator());
+        var finished = singleton(array.finished());
+        line("private static final class " + name + " {", array.constructor());
+        line("private final java.lang.Object[] elements;", array.constructor());
+        line("private " + name + "(" + type(array.iterable()) + " source) {", array.constructor());
+        line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
+        line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
+        line("java.lang.Object elem;", array.constructor());
+        line("while ((elem = iterator." + array.nextSlot() + "()) != " + finished + ") {", array.constructor());
+        line("list.add(elem);", array.constructor());
+        line("}", null);
+        line("elements = list.toArray();", array.constructor());
+        line("}", null);
+        line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
+        line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
+        line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
+        line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
+        line("private int index = 0;", array.cursor());
+        line("public java.lang.Object " + array.nextSlot() + "() {", array.cursor());
+        line("if (index < elements.length) {", array.cursor());
+        line("return elements[index++];", array.cursor());
+        line("} else {", null);
+        line("return " + finished + ";", array.cursor());
+        line("}", null);
+        line("}", null);
+        line("}", null);
+        line("}", null);
     }
     private void producer(Producer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());

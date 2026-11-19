@@ -36,4 +36,12 @@ shared void run() {
         }
     }
     print(className(null));
+    value saved = Array(values);
+    print(saved.size);
+    value savedCursor = saved.iterator();
+    savedCursor.next();
+    savedCursor.next();
+    if (is Finished end = savedCursor.next()) {
+        print(end === finished);
+    }
 }

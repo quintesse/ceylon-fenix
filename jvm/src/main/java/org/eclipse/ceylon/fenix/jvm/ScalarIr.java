@@ -211,11 +211,17 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
+    record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
+                      Reference finished, Location constructor, Location empty, Location size, Location cursor) {
+        static final String EMPTY = "$empty";
+        static final String SIZE = "$size";
+        static final String ITERATOR = "$iterator";
+    }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
-                       List<ListedProducer> listedProducers) {
+                       List<ListedProducer> listedProducers, ArrayOwner array) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of());
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

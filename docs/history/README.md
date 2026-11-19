@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M47: eager Array materialization](milestone-47-array-materialization.md)
+is closed after independent round 1. It records the native Array
+extraction, pinned header, embedded and linked application runs, and the
+552.7051654-second completion suite.
+[Closure](milestone-47-array-materialization.md#2026-11-19-milestone-closure)
+
 [M46: original reduce on nonempty streams](milestone-46-nonempty-stream-reduce.md)
 is closed after independent round 1. It records exact direct and retained
 reduction, virtual dispatch, assertion ownership and the 512.0778033-second

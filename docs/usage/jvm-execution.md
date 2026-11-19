@@ -781,6 +781,35 @@ the nonempty contract through such a reference. The original `filter` and
 `coalesced` can produce empty streams.
 [Approved nonempty stream scope](../../specs/jvm-nonempty-streams-next-batch.md)
 
+### Materializing an Array
+
+~~~ceylon
+shared void run() {
+    {Integer+} source = {3, 4};
+    value saved = Array(source);
+    print(saved.empty);
+    print(saved.size);
+    for (item in saved) { print(item); }
+    for (item in saved) { print(item); }
+}
+~~~
+
+The positional Array constructor takes one finite stream with the same
+element type as the invariant Array result. This includes possibly empty
+and nonempty producers and admits the existing scalar and concrete
+reference payloads, including null where the element type permits it.
+The constructor evaluates the argument once, opens one iterator and
+drains it through the first `finished`. A source exception propagates
+at construction time. Every later traversal reads the stored elements in
+order with a fresh cursor. Source references retain their identity.
+
+Use exact Array types with `empty`, `size`, `iterator()`, or a direct
+`for` loop. An exhausted Array iterator continues to return `finished`.
+The snapshot is private to the compiled application. It uses the linked
+Finished singleton if a language-runtime JAR was supplied and the
+application's singleton otherwise.
+[Approved materialization scope](../../specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream)
+
 ### Null replacement
 
 ~~~ceylon

@@ -431,6 +431,8 @@ class CompileCommandTest {
         assertTrue(source.contains("ceylon.language.Float.hashCode("), source);
         assertTrue(source.contains("ceylon.language.Byte.toString("), source);
         assertFalse(Files.exists(linked.resolve("language-runtime.jar")));
+        assertFalse(Files.exists(linked.resolve("classes/ceylon/language/Array.class")));
+        assertTrue(Files.isRegularFile(linked.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$array.class")));
         assertEquals("""
                 ceylon.language.Float	language/runtime/ceylon/language/Float.java
                 ceylon.language.Byte	language/runtime/ceylon/language/Byte.java
@@ -468,6 +470,8 @@ class CompileCommandTest {
                     true
                     ceylon.language.finished_
                     ceylon.language.null_
+                    2
+                    true
                     """, run.out, application);
         }
 
@@ -662,8 +666,13 @@ class CompileCommandTest {
         assertEquals(1,nonemptyCovariance.exit,nonemptyCovariance.err);assertEquals("",nonemptyCovariance.out);
         assertTrue(nonemptyCovariance.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),nonemptyCovariance.err);
         assertFalse(Files.exists(dir.resolve("nonemptyCovariance")));
+        fixture("void unused({Integer*} input){value array=Array(input);array.each((Integer item){print(item);});}shared void run(){}");
+        var arrayRefinement=launch("--out","arrayRefinement","--entry","run","test.ceylon");
+        assertEquals(1,arrayRefinement.exit,arrayRefinement.err);assertEquals("",arrayRefinement.out);
+        assertTrue(arrayRefinement.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Array supports empty, size and iterator.*"),arrayRefinement.err);
+        assertFalse(Files.exists(dir.resolve("arrayRefinement")));
         Path inputJar=lib.resolve("typechecker-0.1.0.jar");byte[] intact=Files.readAllBytes(inputJar);
-        for(var pin:List.of("Iterator","Iterable")) {
+        for(var pin:List.of("Iterator","Iterable","Array")) {
             Files.write(inputJar,intact);Path changed=lib.resolve("changed.tmp");
             try(var input=new JarFile(inputJar.toFile());var output=new JarOutputStream(Files.newOutputStream(changed))) {
                 for(var entry:Collections.list(input.entries())) {

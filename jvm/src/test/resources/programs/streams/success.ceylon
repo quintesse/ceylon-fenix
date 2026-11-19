@@ -1,3 +1,5 @@
+import ceylon.language { NativeArray=Array }
+
 class BitIterator(Integer length) satisfies Iterator<Boolean> {
     variable Integer index=0;
     shared actual Boolean|Finished next() {
@@ -93,6 +95,7 @@ shared void run() {
     nonemptyTransport();
     nonemptyFirst();
     nonemptyReductions();
+    arrayMaterialization();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1006,4 +1009,44 @@ void nonemptyReductions() {
     print(nullable.reduce<String?>(joinNullable) else "bad");
     value nullableRetained=nullable.reduce<String?>;
     print(nullableRetained((String? partial,String? item)=>null) else "null result");
+}
+
+class Array(Integer item) {
+    shared Integer size => item;
+}
+class EmptyArrayInput() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator() => Numbers(0).iterator();
+    shared NativeArray<Integer> snapshot() => NativeArray(this);
+}
+{Integer+} arrayInput() {
+    print("array argument");
+    return One(7);
+}
+NativeArray<Integer> sameArray(NativeArray<Integer> source) => source;
+void arrayMaterialization() {
+    value array = NativeArray(arrayInput());
+    value keep = sameArray;
+    print(array.empty);
+    print(keep(array).size);
+    for (item in array) { print(item); }
+    for (item in keep(array)) { print(item); }
+    value left = array.iterator();
+    value right = array.iterator();
+    print(left.next() is Finished);
+    print(left.next() is Finished);
+    print(left.next() is Finished);
+    print(right.next() is Finished);
+    print(NativeArray(Numbers(0)).empty);
+    value absent = EmptyArrayInput().snapshot();
+    print(absent.empty);
+    print(absent.size);
+    for (item in absent) { print("unexpected item"); }
+    {Integer?*} maybe = {3, null, 4};
+    for (item in NativeArray<Integer?>(maybe)) {
+        if (exists item) { print(item); } else { print("array null"); }
+    }
+    value token = Item(5);
+    value objects = NativeArray<Item>({token, token});
+    for (item in objects) { print(item === token); }
+    print(Array(42).size);
 }

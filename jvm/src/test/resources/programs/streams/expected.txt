@@ -752,3 +752,24 @@ join nullable
 join nullable
 nulltextnull
 null result
+array argument
+one iterator
+one pull
+one pull
+false
+1
+7
+7
+false
+true
+true
+false
+true
+true
+0
+3
+array null
+4
+true
+true
+42

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-19. **M1–M46 are completed and closed after independent review.
+Updated 2026-11-19. **M1–M47 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -79,6 +79,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M44: nonempty stream producers and transport | Closed after independent round 2. Offline suite passed 394 fresh tests in 535.4886641 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal) · [Review and closure](docs/history/milestone-44-nonempty-stream-transport.md#2026-11-19-independent-review-round-2) |
 | M45: source nonempty producers and original first | Closed after independent round 1. Offline suite passed 395 fresh tests in 508.2673104 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m45--source-producers-and-original-first-on-nonempty-receivers) · [Review and closure](docs/history/milestone-45-nonempty-stream-first.md#2026-11-19-independent-review-round-1) |
 | M46: original reduce on nonempty streams | Closed after independent round 1. Offline suite passed 396 fresh tests in 512.0778033 s | [Approved scope](specs/jvm-nonempty-streams-next-batch.md#m46--original-reduce-on-nonempty-receivers) · [Review and closure](docs/history/milestone-46-nonempty-stream-reduce.md#2026-11-19-independent-review-round-1) |
+| M47: stream-to-Array materialization | Closed after independent round 1. Offline suite passed 397 fresh tests in 552.7051654 s | [Scope](specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream) · [Review and closure](docs/history/milestone-47-array-materialization.md#2026-11-19-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -86,11 +87,25 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-Investigate the checked result and dependency closure of the original
-[`Iterable.sequence()`](specs/jvm-nonempty-streams-next-batch.md#follow-on-stage--original-iterablesequence)
-for the next batch. The M44–M46 batch is closed.
+Run the [M48 feasibility probe](specs/jvm-sequence-next-batch.md#handoff-and-scope)
+for unsupported refinement dispatch through an Iterable parameter and a
+forwarder. The probe must preserve that function's behavior for an existing
+stream producer in the same program. Bring any required widening of dispatch
+scope back for a decision before implementation. The
+[M46 baseline CLI probes](docs/history/jvm-sequence-investigation.md)
+record the checked sequence result types and baseline JVM rejection.
 
-## Latest completed milestone: M46
+## Latest completed milestone: M47
+
+The checked positional Array constructor takes one finite stream and eagerly
+materializes a private snapshot. Exact Array values support `empty`, `size`,
+`iterator()` and direct traversal. The native adaptation preserves one
+source traversal, nullable payloads, reference identity and the selected
+Finished singleton. Independent round 1 approved the candidate after 397
+fresh offline tests.
+[M47 closure](docs/history/milestone-47-array-materialization.md#2026-11-19-milestone-closure)
+
+## Previous completed milestone: M46
 
 Direct and retained `reduce` calls on exact nonempty streams use the
 unchanged original body and dispatch to exact source refinements. Execution

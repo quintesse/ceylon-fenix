@@ -3572,3 +3572,30 @@ The wrapper log, timing, manifests, copied XML, counts and test identifiers
 are under `build/m46/`. Module reports are under each module's
 `build/test-results/test/` and `build/reports/tests/test/`.
 [M46 candidate](milestone-46-nonempty-stream-reduce.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M47 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **552.7051654 seconds**, 47.2948346 seconds below
+the limit. The three test tasks executed freshly with 45 CLI, 236 JVM
+and 116 checker passes for **397 tests** with zero failures, errors or
+skips. One new test checks the applied constructor parameter and exact
+Array result. Existing tests now cover Array header integrity, exact
+and inferred construction, eager traversal and failure trace, nullable
+payloads, reference identity, repeat traversal, class-directory and JAR
+execution, linked Finished identity and unpublished rejection. The test
+identifier comparison found no removals.
+
+All 499 code, build and fixture inputs matched before and after. Manifest
+SHA-256 `70838e8ac24a27cf4523579e6cde944fd8a30650e64c5e5a28b851702c23196e`.
+The wrapper log, duration, input manifests, saved XML and coverage
+comparison are under `build/m47/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M47 candidate](milestone-47-array-materialization.md#2026-11-19-frozen-candidate-and-completion)

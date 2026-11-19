@@ -46,6 +46,8 @@ class StreamCompilerTest {
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(64, 106, 110, 112))
+            assertTrue(map.contains("/Array.ceylon\t" + line + "\t"), map);
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
         for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
@@ -505,6 +507,17 @@ shared void run(){
             class OptionalValues() satisfies {Integer?*} {
                 shared actual Iterator<Integer?> iterator(){StreamFailure.hit("iterator");return OptionalCursor();}
             }
+            class FailingArrayCursor() satisfies Iterator<Integer> {
+                variable Boolean first = true;
+                shared actual Integer|Finished next() {
+                    if (first) {first=false;StreamFailure.hit("first array pull");return 23;}
+                    StreamFailure.hit("second array pull");return finished;
+                }
+            }
+            class FailingArrayInput() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator(){StreamFailure.hit("array iterator");return FailingArrayCursor();}
+            }
+            {Integer*} arraySource(){StreamFailure.hit("array source");return FailingArrayInput();}
             {Integer?*} optionalSource(){StreamFailure.hit("source");return OptionalValues();}
             Integer? presence(Integer? n){StreamFailure.hit("presence");return n;}
             Integer optionalYield(Integer n){StreamFailure.hit("yield");return n*10;}
@@ -532,6 +545,7 @@ shared void run(){
             shared void run(){
                 value mode=StreamFailure.mode();
                 if(mode==0){source().each(callback);print("bad");}
+                if(mode==24){value array=Array(arraySource());print("bad");print(array.size);}
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
                 if(mode==2){print(Infinite().any((Boolean b)=>b));print(Infinite().every((Boolean b)=>b));}
                 if(mode==3){for(b in Infinite()){print(b);break;}else{print("bad");}}
@@ -645,6 +659,8 @@ shared void run(){
             assertFalse(assertion.output().lines().anyMatch(line->line.startsWith("bad")),assertion.output());
         }
         var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertStageFailures(result,cp,24,List.of("array source","array iterator","first array pull","second array pull"),
+                List.of("second array pull"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -684,6 +700,11 @@ shared void run(){
     @Test void unsupportedViewsAndUnusedMembersFailBeforeEmission() throws Exception {
         RejectionBatch.reject(temp.resolve("unsupported"),List.of(
             "void unused(Iterator<Anything> input){}",
+            "Array<Integer?> unused({Integer*} input)=>Array<Integer?>(input);",
+            "void unused(Array<out Integer> input){}",
+            "Array<Integer> unused()=>Array<Integer>.ofSize(2,0);",
+            "{Integer*} unused(Array<Integer> array)=>array;",
+            "Array<Integer> unused(Array<Integer> array)=>Array(array);",
             "void unused({Integer*} x){value f=x.fold;}",
             "void unused({Integer*} x){x.fold<Anything>(null,(Anything a,Integer b)=>a);}",
             "void unused({Integer*} x){value callback=(Integer? a,Integer b)=>b;x.fold<Integer?>(null,callback);}",

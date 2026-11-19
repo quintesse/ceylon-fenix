@@ -2,6 +2,31 @@
 
 Imported from Eclipse Ceylon revision `060c4faecbcf0f334565832354683b4bb1d31e2c` in the legacy checkout. The checkout was read only during extraction; it is not a build or runtime input. Original copyright/license headers are preserved. Component Apache 2.0 licenses from `model/LICENSE`, `common/LICENSE`, and `typechecker/LICENSE` are in `licenses/`; the applicable ANTLR notice is extracted from `dist/NOTICE`. These are also included in project JARs. New integration code follows the same Apache 2.0 license.
 
+## M47 native Array materialization
+
+`language/src/ceylon/language/Array.ceylon` remains byte-for-byte upstream
+at the pinned revision (12,074 bytes, Git blob
+`fc0c525bdb64d86e42845b7d577a14be9fd604f1`, SHA-256
+`42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6`).
+Bootstrap verifies the whole resource and obtains the checked default
+constructor and three native members by declaration identity.
+
+The Array emitter in
+`jvm/src/main/java/org/eclipse/ceylon/fenix/jvm/JavaEmitter.java` adapts
+`language/runtime/ceylon/language/Array.java` (Git blob
+`983718b9bd32c05aa2233eab93d392a1fba50892`). The constructor call at
+116–121 and the stream drain at 161–175 retain one iterator acquisition,
+an ArrayList, and the identity comparison with Finished. The generated
+owner uses a private Object array to store the existing stream carriers.
+The size and empty checks at 1057–1066 use the backing length. The
+ArrayIterator index and terminal sentinel at 1135–1149 and the fresh
+iterator at 1202–1205 use the generated Iterator interface and slot.
+The original Apache 2.0 header is retained with the adapted code.
+These four native entry points execute in M47. The upstream List fast
+path, reified storage specialization and remaining native Array surface
+are outside this extraction. No original Ceylon body gets new execution
+credit in M47.
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

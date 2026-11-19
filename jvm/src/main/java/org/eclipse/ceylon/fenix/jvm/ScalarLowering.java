@@ -125,6 +125,8 @@ final class ScalarLowering {
     }
 
     private ClassOrInterface originalIterator, originalIterable;
+    private VerifiedArray array;
+    private static final Reference ARRAY = new Reference("$array");
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReplacement;
@@ -330,6 +332,7 @@ final class ScalarLowering {
         var candidates=checked.executableStreamUnits();if(candidates.isEmpty())return;
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
+        var arrayCandidate = checked.executableArray();
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Declaration> selected=Collections.newSetFromMap(new IdentityHashMap<>());
         var size=originalIterable.getDirectMember("size",null,false);
@@ -355,22 +358,39 @@ final class ScalarLowering {
                 Declaration d=n instanceof Tree.StaticMemberOrTypeExpression m?m.getDeclaration()
                     :n instanceof Tree.AnyMethod || n instanceof Tree.AnyAttribute ? ((Tree.Declaration)n).getDeclarationModel()
                     :n instanceof Tree.SpecifierStatement spec && spec.getRefinement() ? spec.getDeclaration():null;
-                if(d!=null) { while(d.isActual() && d.getRefinedDeclaration()!=d)d=d.getRefinedDeclaration();
+                if(d!=null) {
+                    if (arrayCandidate != null && (d == arrayCandidate.declaration() || arrayCandidate.ownsMember(d))) {
+                        array = arrayCandidate;
+                        super.visitAny(n);
+                        return;
+                    }
+                    while(d.isActual() && d.getRefinedDeclaration()!=d)d=d.getRefinedDeclaration();
                     if(optional.contains(d)) { selected.add(d);demand[1]=true; } }
                 super.visitAny(n);
             }
-            @Override public void visit(Tree.BaseType n) { if(n.getDeclarationModel()==originalIterator)demand[0]=true;if(n.getDeclarationModel()==originalIterable)demand[1]=true;super.visit(n); }
+            @Override public void visit(Tree.BaseType n) {
+                if(n.getDeclarationModel()==originalIterator)demand[0]=true;
+                if(n.getDeclarationModel()==originalIterable)demand[1]=true;
+                if(arrayCandidate != null && n.getDeclarationModel() == arrayCandidate.declaration()) array = arrayCandidate;
+                super.visit(n);
+            }
             @Override public void visit(Tree.SequenceEnumeration n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.IterableType n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.ImportMemberOrType n) {
                 if(n.getDeclarationModel()==originalIterator)demand[0]=true;
                 if(n.getDeclarationModel()==originalIterable)demand[1]=true;
+                if(arrayCandidate != null && n.getDeclarationModel() == arrayCandidate.declaration()) array = arrayCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.ForStatement n) { if(!(ungroup(n.getForClause().getForIterator().getSpecifierExpression().getExpression()) instanceof Tree.RangeOp)) {
                 var t=n.getForClause().getForIterator().getSpecifierExpression().getExpression().getTypeModel();if(t!=null && (t.getDeclaration()==originalIterable || t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class && checked.units().stream().anyMatch(user->user.compilationUnit().getUnit()==t.getDeclaration().getUnit())) && t.getSupertype(originalIterable)!=null)demand[1]=true;
             }super.visit(n); }
         });
+        if (array != null) {
+            demand[1] = true;
+            references.put(array.declaration(), ARRAY);
+            referenceModels.put(ARRAY, array.declaration());
+        }
         if(selected.contains(originalIterable.getDirectMember("last",null,false)))
             selected.add(originalIterable.getDirectMember("first",null,false));
         if(selected.contains(size))
@@ -589,6 +609,7 @@ final class ScalarLowering {
                 || VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedNumericUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
+                || VerifiedArray.SOURCE.equals(source)
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
                 t == null ? 0 : t.getCharPositionInLine() + 1);
@@ -948,6 +969,8 @@ final class ScalarLowering {
         var iterator=(Tree.ValueIterator)generator.getForIterator();
         var input=iterator.getSpecifierExpression().getExpression();
         var sourceType=input.getTypeModel().resolveAliases();
+        if (array != null && sourceType.getDeclaration() == array.declaration())
+            reject(input, "Array supports direct traversal");
         var applied=sourceType.getSupertype(originalIterable);
         if(applied==null || !references.containsKey(sourceType.getDeclaration()))reject(input,"Comprehension requires an exact admitted Iterable source");
         streamApplication(applied,input);
@@ -1240,6 +1263,12 @@ final class ScalarLowering {
         var declaration = required(t.getDeclaration());
         if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
         if(streamProtocol(declaration)) { streamApplication(t,n);return; }
+        if (array != null && declaration == array.declaration()) {
+            if (t.getTypeArgumentList().size() != 1 || !t.getVarianceOverrides().isEmpty())
+                reject(n, "Array requires an exact invariant element type");
+            element(t.getTypeArgumentList().getFirst(), n);
+            return;
+        }
         var parameters = ((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)declaration).getTypeParameters();
         var arguments = t.getTypeArgumentList();
         if (parameters.size() != arguments.size()) reject(n, "Generic source application requires all type arguments");
@@ -1576,7 +1605,8 @@ final class ScalarLowering {
         for (var declaration : references.keySet()) {
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface) declaration;
             var directParents = new ArrayList<Declaration>();
-            if(!streamProtocol(model)) model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
+            if(!streamProtocol(model) && (array == null || model != array.declaration()))
+                model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
             if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass && klass.isAnonymous()
                     && enumerations.containsKey(klass.getExtendedType().getDeclaration()))
                 directParents.add(klass.getExtendedType().getDeclaration());
@@ -1646,7 +1676,20 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures, nativeBoxes(), producers, listedProducers));
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
+                nativeBoxes(), producers, listedProducers, arrayOwner()));
+    }
+    private ArrayOwner arrayOwner() {
+        if (array == null) return null;
+        return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
+                memberBinding(originalIterable.getDirectMember("iterator", null, false)),
+                memberBinding(originalIterator.getDirectMember("next", null, false)),
+                finishedSingleton(array.constructor()), arrayLocation(array.constructor()), arrayLocation(array.empty()),
+                arrayLocation(array.size()), arrayLocation(array.iterator()));
+    }
+    private Location arrayLocation(Node node) {
+        var token = node.getToken();
+        return new Location(array.unit().sourceName(), token.getLine(), token.getCharPositionInLine() + 1);
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
@@ -1968,8 +2011,10 @@ final class ScalarLowering {
                 streamApplication(applied,input);
                 var payload=element(applied.getTypeArgumentList().getFirst(),input);
                 if(numeric(payload))nativeViews.computeIfAbsent(payload,k->Collections.newSetFromMap(new IdentityHashMap<>()));
-                var source=expr(input);var iteratorSlot=originalIterable.getDirectMember("iterator",null,false);
-                var iteratorValue=new MemberCall(references.get(originalIterator),source,memberBinding(iteratorSlot),List.of(),loc(input));
+                var source=expr(input);
+                var iteratorSlot = source.type().equals(ARRAY) ? ArrayOwner.ITERATOR
+                        : memberBinding(originalIterable.getDirectMember("iterator", null, false));
+                var iteratorValue=new MemberCall(references.get(originalIterator),source,iteratorSlot,List.of(),loc(input));
                 var variable=iterator.getVariable();annotations(variable,false);var declaration=variable.getDeclarationModel();
                 if(declaration.isVariable() || !declaration.getType().isExactly(applied.getTypeArgumentList().getFirst())) reject(variable,"Stream loop requires its exact immutable element");
                 bindingKinds.put(declaration,payload);bind(declaration);
@@ -2405,6 +2450,15 @@ final class ScalarLowering {
             return select(test, yes, new NullLiteral(loc(then)), then, then.getTypeModel());
         }
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
+        if (array != null && t instanceof Tree.QualifiedMemberExpression member
+                && member.getPrimary().getTypeModel() != null
+                && member.getPrimary().getTypeModel().resolveAliases().getDeclaration() == array.declaration()) {
+            boolean empty = member.getDeclaration() == array.empty().getDeclarationModel();
+            if (empty || member.getDeclaration() == array.size().getDeclarationModel())
+                return new MemberCall(empty ? Kind.BOOLEAN : Kind.INTEGER, receiver(member),
+                        empty ? ArrayOwner.EMPTY : ArrayOwner.SIZE, List.of(), loc(member));
+            reject(member, "Array supports empty, size and iterator()");
+        }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
         if (t instanceof Tree.This) {
@@ -2787,6 +2841,14 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
+                && type.getDeclaration() == array.declaration())
+            return arrayConstructor(c, type);
+        if (array != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && member.getDeclaration() == array.iterator().getDeclarationModel()) {
+            if (!arguments(c).isEmpty()) reject(c, "Array.iterator requires no arguments");
+            return new MemberCall(scalar(c.getTypeModel(), c), receiver(member), ArrayOwner.ITERATOR, List.of(), loc(c));
+        }
         if (classNameHeader != null && c.getPrimary() instanceof Tree.BaseMemberExpression member
                 && member.getDeclaration() == classNameHeader)
             return classNameCall(c);
@@ -2979,6 +3041,21 @@ final class ScalarLowering {
             reject(call, "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR");
         return new ClassNameCall(expr(argument), loc(call));
     }
+
+    private Expr arrayConstructor(Tree.InvocationExpression call, Tree.BaseTypeExpression constructor) {
+        var positional = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Array requires one positional stream argument");
+        var argument = (Tree.ListedArgument) positional.getPositionalArguments().getFirst();
+        var input = argument.getExpression();
+        var parameter = array.constructor().getConstructor().getParameterList().getParameters().getFirst();
+        var expected = required(constructor.getTarget()).getTypedParameter(parameter).getFullType();
+        exactStreams(input, expected, argument);
+        var value = expr(input);
+        consume(value, references.get(originalIterable), argument);
+        return new ConstructExpr(scalar(call.getTypeModel(), call), ARRAY.binding(), List.of(value), loc(call));
+    }
     private Declaration root(Declaration d) {
         var parent = required(memberRoots.get(d));
         if (parent == d) return d;
@@ -2995,6 +3072,8 @@ final class ScalarLowering {
         if (!(m.getMemberOperator() instanceof Tree.MemberOp) || m.getStaticMethodReference()
                 || m.getTypeArguments() instanceof Tree.TypeArgumentList && !(m.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f))) reject(m, "Only direct instance navigation is executable");
         var value = expr(m.getPrimary());
+        if (value.type().equals(ARRAY) && !array.ownsMember(m.getDeclaration()))
+            reject(m, "Array supports empty, size and iterator");
         if (!(value.type() instanceof Reference)) {
             var type=m.getPrimary().getTypeModel();
             if(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p
