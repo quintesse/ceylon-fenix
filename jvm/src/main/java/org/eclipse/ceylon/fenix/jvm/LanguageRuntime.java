@@ -10,18 +10,19 @@ import java.util.jar.*;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 
-/** Byte-verified local build of the M40 slice. No input class is loaded. */
+/** Byte-verified local build of a supported language slice. No input class is loaded. */
 final class LanguageRuntime {
     static final String FINISHED = "ceylon.language.Finished";
     static final String SINGLETON = "ceylon.language.finished_";
     static final String CLASS_NAME = "ceylon.language.className_";
+    static final String INTEGER = "ceylon.language.Integer";
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
     private static final String LICENSE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
     private record Pin(int size, String sha256) {}
     // Entry contents from the reviewed M40 product. Pin each class, including metadata
     // and implementation bodies, independently of ZIP ordering, compression and timestamps.
-    private static final Map<String, Pin> PINS = Map.ofEntries(
+    private static final Map<String, Pin> ORIGINAL_PINS = Map.ofEntries(
             Map.entry(PROVENANCE, new Pin(1313, "fe18411d4dbd0b0859c5fdd43071f54feb967f53cf22098b9277affcc0c79dd4")),
             Map.entry("META-INF/licenses/language-LICENSE", new Pin(11358, LICENSE)),
             Map.entry("META-INF/licenses/model-LICENSE", new Pin(11358, LICENSE)),
@@ -35,6 +36,24 @@ final class LanguageRuntime {
             Map.entry(METADATA + "Method.class", new Pin(405, "d9b860e29907b2072eb3827ffa463b9f40535b021d76b77b40259ab34b52bbd9")),
             Map.entry(METADATA + "Name.class", new Pin(527, "6ec6eb94362e85ce7d27244eb0074625ffba7ba6d01d0bd93bb35847ae95ea52")),
             Map.entry(METADATA + "TypeInfo.class", new Pin(622, "ae84bf6912ae0bce06a4ed82a36fa8f5b09260cf6636ae660fa5656b830ceae0")));
+
+    // The reviewed M42 product shares the original classes and licenses.
+    private static final Pin BOXED_PROVENANCE =
+            new Pin(2164, "a21cc7d64b6619ecc53b109158b4edd7f47ccc33ba68be433292b9c56085ace4");
+    private static final Map<String, Pin> BOXED_PINS = boxedPins();
+
+    private static Map<String, Pin> boxedPins() {
+        var pins = new HashMap<>(ORIGINAL_PINS);
+        pins.put(PROVENANCE, BOXED_PROVENANCE);
+        pins.put(classEntry(INTEGER), new Pin(6423, "85c008cdc8e30eb9233378b628c04e023aed6a72f01e8d1ba940d24578afc872"));
+        pins.put("ceylon/language/AssertionError.class", new Pin(923, "3c561867faa8013c452bd45eb7b4218caaa3c7006cff03b95e819be719e047ec"));
+        pins.put("ceylon/language/Exception.class", new Pin(924, "dca1bb6e686726e0ae85e014600cef1b29843ffcf2e63edb0123bbabb65620f3"));
+        pins.put("ceylon/language/OverflowException.class", new Pin(939, "54151a5717073b322bbc9230614dfed37fae83d833d9d3f8f83505c205ebb476"));
+        pins.put("org/eclipse/ceylon/fenix/runtime/NumericValue.class",
+                new Pin(209, "7d9458c5ca71e65e1e490afa23583e1288e70e0cdf74d30fbf81adc439bea2bc"));
+        return Map.copyOf(pins);
+    }
+
     private final Map<String, byte[]> entries;
 
     private LanguageRuntime(Map<String, byte[]> entries) {
@@ -48,6 +67,10 @@ final class LanguageRuntime {
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                 throw invalid(supplied, "expected a regular .jar");
             try (var jar = new JarFile(path.toFile(), false)) {
+                // Size selects the candidate inventory. Every byte, including provenance, is checked below.
+                var provenance = jar.getJarEntry(PROVENANCE);
+                var pins = provenance != null && provenance.getSize() == BOXED_PROVENANCE.size()
+                        ? BOXED_PINS : ORIGINAL_PINS;
                 var seen = new HashSet<String>();
                 var enumeration = jar.entries();
                 while (enumeration.hasMoreElements()) {
@@ -56,9 +79,9 @@ final class LanguageRuntime {
                     if (!seen.add(name)) throw invalid(supplied, "duplicate ZIP entry " + name);
                     if (name.equalsIgnoreCase("META-INF/MANIFEST.MF") || name.startsWith("META-INF/versions/"))
                         throw invalid(supplied, "JAR manifests and multi-release entries are unsupported: " + name);
-                    if (entry.isDirectory() && PINS.keySet().stream().anyMatch(pathName -> pathName.startsWith(name))
+                    if (entry.isDirectory() && pins.keySet().stream().anyMatch(pathName -> pathName.startsWith(name))
                             && entry.getSize() == 0) continue;
-                    var pin = PINS.get(name);
+                    var pin = pins.get(name);
                     if (pin == null) throw invalid(supplied, "unexpected entry " + name);
                     try (var stream = jar.getInputStream(entry)) {
                         var bytes = stream.readNBytes(pin.size() + 1);
@@ -67,11 +90,11 @@ final class LanguageRuntime {
                         entries.put(name, bytes);
                     }
                 }
-            }
-            if (!entries.keySet().equals(PINS.keySet())) {
-                var missing = new TreeSet<>(PINS.keySet());
-                missing.removeAll(entries.keySet());
-                throw invalid(supplied, "missing entries " + missing);
+                if (!entries.keySet().equals(pins.keySet())) {
+                    var missing = new TreeSet<>(pins.keySet());
+                    missing.removeAll(entries.keySet());
+                    throw invalid(supplied, "missing entries " + missing);
+                }
             }
         } catch (DependencyInputException e) {
             throw e;
@@ -105,7 +128,11 @@ final class LanguageRuntime {
         return jar;
     }
 
-    static boolean owns(String binaryName) {
-        return PINS.containsKey(binaryName.replace('.', '/') + ".class");
+    boolean owns(String binaryName) {
+        return entries.containsKey(classEntry(binaryName));
+    }
+
+    private static String classEntry(String binaryName) {
+        return binaryName.replace('.', '/') + ".class";
     }
 }

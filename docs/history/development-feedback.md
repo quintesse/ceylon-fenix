@@ -3435,3 +3435,29 @@ SHA-256 `421e29da0d273452eddc3abcce7ad31f121ff486882ea9c86cc3aa994dc83512`.
 The wrapper log, timing, before and after manifests, copied XML, test IDs and
 relocated build and execution are under `build/m42/`.
 [M42 candidate](milestone-42-boxed-integer.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M43 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this command
+through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **501.8494347 seconds**, 98.1505653 seconds below
+the limit. All three test tasks executed freshly with 45 CLI, 235 JVM and
+112 checker passes, for **392 tests** with zero failures, errors or skips.
+The 8.030-second CLI test covers class-directory and JAR execution with
+the boxed slice, mixed numeric helpers, once-only evaluation and stream
+behavior. The 12.027-second CLI test covers tampered or incomplete inputs,
+mixed inventories, binary collisions and unsupported argument types.
+Existing CLI coverage adds embedded Integer exponentiation and retains the
+old runtime's source-error coverage. No M42 test IDs were removed.
+
+All 498 build, code and fixture inputs matched before and after, manifest
+SHA-256 `316f2ff020f6e1f6d43a6eb3a689adcb3443a28f9eb5146ecba91df20524ace5`.
+The wrapper log, timing, before and after manifests, copied XML, test IDs
+and relocated product evidence are under `build/m43/`.
+[M43 candidate](milestone-43-linked-boxed-integer.md#2026-11-19-frozen-candidate-and-completion)

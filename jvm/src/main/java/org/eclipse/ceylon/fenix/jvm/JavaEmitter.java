@@ -327,8 +327,13 @@ final class JavaEmitter {
             case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+singleton(x.singleton())+")";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
-            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
-            case ClassNameCall x -> mapped(x, reference(LanguageRuntime.CLASS_NAME) + ".className(" + expression(x.argument()) + ")");
+            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
+            case ClassNameCall x -> {
+                var argument = expression(x.argument());
+                if (x.argument().type() == Kind.INTEGER)
+                    argument = reference(LanguageRuntime.INTEGER) + ".instance(" + argument + ")";
+                yield mapped(x, reference(LanguageRuntime.CLASS_NAME) + ".className(" + argument + ")");
+            }
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());

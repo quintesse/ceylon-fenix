@@ -68,7 +68,7 @@ public final class CeylonJvmCompiler {
         if (!checked.successful()) return failure(diagnostics);
         ScalarIr.Application application;
         try (var phase = CompilerPhase.start("lowering")) {
-            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint(), runtime != null);
+            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint(), runtime);
         }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         for (var object : application.objects()) {
@@ -82,6 +82,10 @@ public final class CeylonJvmCompiler {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
+        var numericOwners = NativeNumbers.embeddedOwners(runtime);
+        var stageNumbers = generated.referencedTypes().stream().anyMatch(numericOwners::contains);
+        if (stageNumbers)
+            for (var owner : numericOwners.stream().sorted().toList()) dependencies.rejectBinaryCollision(owner);
         dependencies.recheck();
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
@@ -95,17 +99,15 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language.") && !LanguageRuntime.owns(t)
-                    || t.startsWith("org.eclipse.ceylon.fenix.runtime."))) {
-                for(var name:List.of("Byte","Integer","Float","Exception","OverflowException","AssertionError"))
-                    dependencies.rejectBinaryCollision("ceylon.language."+name);
-                dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.NumericValue");
-                dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.ByteValue");
-                javaSources.addAll(NativeNumbers.stage(stage.resolve("src")));
-                Files.writeString(stage.resolve("native-origins.tsv"),
-                    "ceylon.language.Integer\tlanguage/runtime/ceylon/language/Integer.java\n"
-                    +"ceylon.language.Float\tlanguage/runtime/ceylon/language/Float.java\n"
-                    +"ceylon.language.Byte\tlanguage/runtime/ceylon/language/Byte.java\n",StandardCharsets.UTF_8);
+            if (stageNumbers) {
+                javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), numericOwners));
+                var origins = new StringBuilder();
+                for (var name : List.of("Integer", "Float", "Byte")) {
+                    var owner = "ceylon.language." + name;
+                    if (numericOwners.contains(owner))
+                        origins.append(owner).append("\tlanguage/runtime/ceylon/language/").append(name).append(".java\n");
+                }
+                Files.writeString(stage.resolve("native-origins.tsv"), origins, StandardCharsets.UTF_8);
             }
             Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
             }

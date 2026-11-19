@@ -528,6 +528,7 @@ final class ScalarLowering {
     private Unit unit;
     ScalarLowering(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
     private VerifiedFinishedUnit linkedFinished;
+    private boolean linkedInteger;
     private Declaration classNameHeader;
     private static final class Rejected extends RuntimeException {}
     private void reject(Node n, String text) {
@@ -1355,11 +1356,14 @@ final class ScalarLowering {
         }
     }
     Application lower(TypecheckResult checked, EntryPoint entry) {
-        return lower(checked, entry, false);
+        return lower(checked, entry, null);
     }
-    Application lower(TypecheckResult checked, EntryPoint entry, boolean linkRuntime) {
+    Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
         classNameHeader = checked.classNameHeader();
-        if (linkRuntime) linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
+        if (runtime != null) {
+            linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
+            linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
+        }
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
         binaryUnit=checked.executableNumericUnits().stream().filter(u->u.declaration().getName().equals("Binary")).findFirst().orElseThrow();
@@ -2914,10 +2918,14 @@ final class ScalarLowering {
             reject(call, "className requires one positional argument");
         var argument = ((Tree.ListedArgument) arguments.getPositionalArguments().getFirst()).getExpression();
         var type = argument.getTypeModel().resolveAliases();
+        if (type.isExactly(unit.getIntegerType())) {
+            if (!linkedInteger) reject(call, "className on Integer requires the boxed Integer language runtime JAR");
+            return new ClassNameCall(boundary(expr(argument), Kind.INTEGER, argument), loc(call));
+        }
         if (!(type.isSubtypeOf(unit.getNullType()) && !type.isNothing())
                 && type.getDeclaration() != linkedFinished.baseDeclaration()
                 && type.getDeclaration() != linkedFinished.singleton().getAnonymousClass())
-            reject(call, "className is executable only for Null or the linked Finished sentinel");
+            reject(call, "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR");
         return new ClassNameCall(expr(argument), loc(call));
     }
     private Declaration root(Declaration d) {

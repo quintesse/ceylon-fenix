@@ -72,7 +72,6 @@ System.out.println(ceylon.language.className_.className(boxed));
 The slice also carries the three throwable classes and the compiler-owned
 `NumericValue` interface used by the static Integer methods. Its source
 record lists the pinned Fenix numeric resources by project-relative path.
-Use the original slice in the Ceylon linkage commands below.
 
 ## Link the slice to a Ceylon application
 
@@ -93,23 +92,38 @@ the same sentinel. Applications compiled in this mode use the sentinel from
 the slice's defining class loader. Omitting the option keeps the embedded
 sentinel for ordinary application compilation.
 
-The native `className` binding supports positional calls on checked Null
+Both slice variants support positional `className` calls on checked Null
 values and on the original Finished sentinel, including values narrowed to
-`Finished` after pulling from an iterator. Broader representations such as
-`className(0)` produce a located source diagnostic and exit 1. A missing
-runtime option for a native `className` call also produces a located source
-diagnostic. Invalid or conflicting runtime inputs exit 2. Failed compilation
-publishes no application output.
+`Finished` after pulling from an iterator. The expanded slice additionally
+supports checked non-null Integer arguments.
 
-The compiler checks the slice's class files, provenance record and licenses
-against the reviewed M40 entry fingerprints. JAR entry order, timestamps
-and compression can vary. Matching products were verified using Temurin
-25.0.4.1 and independently using Temurin 25.0.3. A different JDK build is
-accepted if its javac emits the same pinned class bytes. The runtime input is a single local JAR with this
-inventory and without a manifest or multi-release entries. Keep it separate
-from ordinary `--java-dependency` roots.
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/boxed-app --entry run --language-runtime build/ceylon-language-boxed.jar cli/src/test/resources/programs/language-slice/boxed.ceylon
+java --limit-modules java.base -cp 'build/boxed-app/classes;build/ceylon-language-boxed.jar' org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/boxed-app.jar -C build/boxed-app/classes .
+java --limit-modules java.base -cp 'build/boxed-app.jar;build/ceylon-language-boxed.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The boxed example prints `ceylon.language.Integer` for a literal and a
+computed Integer, and prints the computed argument's marker once. Integer
+arithmetic still uses JVM `long`. The compiler uses the runtime's Integer
+for selected primitive methods and stages the remaining numeric helpers
+when the application uses them. The example also exercises Float, Byte,
+null stream elements and repeated exhaustion with the shared sentinel.
+
+Calling `className` on Integer with the original slice, calling it without
+an explicit runtime JAR, or passing an unsupported argument type produces a
+located source diagnostic and exit 1. Invalid or conflicting runtime inputs
+exit 2. Failed compilation publishes no application output.
+
+The compiler checks the supplied JAR against the complete reviewed inventory
+for either slice. JAR entry order, timestamps and compression can vary. A
+different JDK build is accepted if its javac emits the same pinned class
+bytes. Use a single local JAR without a manifest or multi-release entries
+and pass it separately from ordinary `--java-dependency` roots.
 
 The equivalent API is the `JvmCompileOptions` constructor with entry point,
 output directory, ordinary Java inputs and the runtime JAR path. Existing
 constructors use the embedded-sentinel mode.
-[Approved scope](../../specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler)
+[Original linkage scope](../../specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler) ·
+[Boxed Integer scope](../../specs/jvm-language-library-next-batch.md#m43--link-and-use-the-boxed-owner-from-ceylon)

@@ -6,6 +6,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.security.*;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** Pinned, packaged JDK-only native excerpts, staged in the same output transaction. */
 final class NativeNumbers {
@@ -23,21 +24,37 @@ final class NativeNumbers {
     private static final String BOX_PIN = "9f89ff72c122aa515907e10f9f4a575f91de0a2348372d0494946497640ea334";
     private static final List<String> INTEGER_SOURCES =
             List.of("Integer.java", "NumericValue.java", "AssertionError.java", "Exception.java", "OverflowException.java");
+    private static final Set<String> OWNERS = PINS.keySet().stream()
+            .filter(name -> name.endsWith(".java"))
+            .map(NativeNumbers::binaryName)
+            .collect(Collectors.toUnmodifiableSet());
 
     static Set<String> inputs() { return PINS.keySet(); }
-    static List<Path> stage(Path directory) throws IOException {
-        return stage(directory,name->NativeNumbers.class.getResourceAsStream("numeric/"+name));
+
+    static Set<String> embeddedOwners(LanguageRuntime runtime) {
+        return runtime == null ? OWNERS : OWNERS.stream()
+                .filter(name -> !runtime.owns(name))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    static List<Path> stage(Path directory, Set<String> owners) throws IOException {
+        return stage(directory, owners, name -> NativeNumbers.class.getResourceAsStream("numeric/" + name));
     }
     static List<Path> stage(Path directory, Function<String, InputStream> resources) throws IOException {
+        return stage(directory, OWNERS, resources);
+    }
+
+    private static List<Path> stage(Path directory, Set<String> owners, Function<String, InputStream> resources)
+            throws IOException {
         var files=new ArrayList<Path>();
         for(var pin:PINS.entrySet()) {
-            var bytes = readPinned(pin.getKey(), pin.getValue(), resources);
-            if(pin.getKey().equals("LICENSE")) {
+            var name = pin.getKey();
+            if(name.equals("LICENSE")) {
+                var bytes = readPinned(name, pin.getValue(), resources);
                 var notices=Files.createDirectories(directory.getParent().resolve("classes/META-INF"));
                 Files.write(notices.resolve("ceylon-language-LICENSE"),bytes);
-            } else {
-                files.add(writeSource(directory, pin.getKey(), bytes));
-            }
+            } else if (owners.contains(binaryName(name)))
+                files.add(writeSource(directory, name, readPinned(name, pin.getValue(), resources)));
         }
         return files;
     }
@@ -63,11 +80,15 @@ final class NativeNumbers {
     }
 
     private static Path writeSource(Path directory, String name, byte[] bytes) throws IOException {
-        var prefix = Set.of("NumericValue.java", "ByteValue.java").contains(name)
-                ? "org/eclipse/ceylon/fenix/runtime/" : "ceylon/language/";
-        var file = directory.resolve(prefix + name);
+        var file = directory.resolve(binaryName(name).replace('.', '/') + ".java");
         Files.createDirectories(file.getParent());
         return Files.write(file, bytes);
+    }
+
+    private static String binaryName(String source) {
+        var prefix = Set.of("NumericValue.java", "ByteValue.java").contains(source)
+                ? "org.eclipse.ceylon.fenix.runtime." : "ceylon.language.";
+        return prefix + source.substring(0, source.length() - ".java".length());
     }
 
     private static byte[] readPinned(String name, String expected, Function<String, InputStream> resources) {

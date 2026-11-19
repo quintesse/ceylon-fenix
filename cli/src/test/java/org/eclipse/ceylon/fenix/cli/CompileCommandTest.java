@@ -316,12 +316,13 @@ class CompileCommandTest {
             }
         }
 
-        fixture("shared void run(){ print(finished.string); print(finished===finished); }");
+        fixture("shared void run(){ print(finished.string); print(finished===finished); print(2^3); }");
         var embedded = compile();
         assertEquals(0, embedded.exit, embedded.err);
         var unlinked = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", entry));
         assertEquals(0, unlinked.exit, unlinked.err);
-        assertEquals("finished\ntrue\n", unlinked.out);
+        assertEquals("finished\ntrue\n8\n", unlinked.out);
+        assertTrue(Files.isRegularFile(dir.resolve("app/classes/ceylon/language/Integer.class")));
         assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains(".$instance()"));
 
         fixture("shared void run(){ print(className(null)); }");
@@ -332,7 +333,7 @@ class CompileCommandTest {
         fixture("shared void run(){ print(className(0)); }");
         var unsupported = command("--out", "rejected", "--entry", "run", "--language-runtime", "language.jar", "test.ceylon");
         assertEquals(1, unsupported.exit, unsupported.err);
-        assertTrue(unsupported.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className is executable only for Null or the linked Finished sentinel.*"), unsupported.err);
+        assertTrue(unsupported.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className on Integer requires the boxed Integer language runtime JAR.*"), unsupported.err);
         assertFalse(Files.exists(dir.resolve("rejected")));
 
         fixture("shared void run() {}");
@@ -381,6 +382,130 @@ class CompileCommandTest {
         assertEquals(2, ordinaryInput.exit, ordinaryInput.err);
         assertTrue(ordinaryInput.err.contains("Reserved binary package: ceylon.language"), ordinaryInput.err);
         assertFalse(Files.exists(dir.resolve("rejected")));
+    }
+
+    @Test void linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses() throws Exception {
+        var runtime = dir.resolve("boxed.jar");
+        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-integer", runtime.toString()));
+        assertEquals(0, built.exit, built.err);
+        var repacked = dir.resolve("repacked-boxed.jar");
+        rewriteRuntime(runtime, repacked, null, null);
+        assertFalse(Arrays.equals(Files.readAllBytes(runtime), Files.readAllBytes(repacked)));
+
+        try (var input = getClass().getResourceAsStream("/programs/language-slice/boxed.ceylon")) {
+            fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var compiled = launch("--out", "linked", "--entry", "run", "--language-runtime", "repacked-boxed.jar", "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals("", compiled.err);
+        var linked = dir.resolve("linked");
+        var source = Files.readString(linked.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertEquals(2, source.lines().filter(line -> line.contains("className(ceylon.language.Integer.instance(")).count(), source);
+        assertTrue(source.contains("ceylon.language.Integer.power("), source);
+        assertTrue(source.contains("ceylon.language.Float.hashCode("), source);
+        assertTrue(source.contains("ceylon.language.Byte.toString("), source);
+        assertFalse(Files.exists(linked.resolve("language-runtime.jar")));
+        assertEquals("""
+                ceylon.language.Float	language/runtime/ceylon/language/Float.java
+                ceylon.language.Byte	language/runtime/ceylon/language/Byte.java
+                """, Files.readString(linked.resolve("native-origins.tsv")));
+
+        var packed = process("jar", List.of("--create", "--file", "linked.jar", "-C", "linked/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        try (var app = new JarFile(dir.resolve("linked.jar").toFile()); var library = new JarFile(runtime.toFile())) {
+            for (var entry : library.stream().filter(entry -> entry.getName().endsWith(".class")).toList()) {
+                assertNull(app.getJarEntry(entry.getName()), entry.getName());
+                assertFalse(Files.exists(linked.resolve("classes").resolve(entry.getName())), entry.getName());
+            }
+            for (var name : List.of("ceylon/language/Float.class", "ceylon/language/Byte.class",
+                    "org/eclipse/ceylon/fenix/runtime/ByteValue.class")) {
+                assertNotNull(app.getJarEntry(name), name);
+                assertTrue(Files.isRegularFile(linked.resolve("classes").resolve(name)), name);
+            }
+        }
+        for (var application : List.of("linked/classes", "linked.jar")) {
+            var run = process("java", List.of("--limit-modules", "java.base", "-cp", application + File.pathSeparator + runtime,
+                    "org.eclipse.ceylon.fenix.generated.Program"));
+            assertEquals(0, run.exit, run.err);
+            assertEquals("", run.err);
+            assertEquals("""
+                    ceylon.language.Integer
+                    integer evaluated
+                    ceylon.language.Integer
+                    9
+                    3.5
+                    true
+                    255
+                    null data
+                    9
+                    true
+                    ceylon.language.finished_
+                    ceylon.language.null_
+                    """, run.out, application);
+        }
+
+        fixture("shared void run() { print(className(2^3)); }");
+        var minimal = command("--out", "minimal", "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, minimal.exit, minimal.err);
+        assertFalse(Files.exists(dir.resolve("minimal/native-origins.tsv")));
+        assertFalse(Files.exists(dir.resolve("minimal/classes/ceylon")));
+    }
+
+    @Test void rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments() throws Exception {
+        var builder = List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder");
+        var boxedCommand = new ArrayList<>(builder);
+        boxedCommand.addAll(List.of("--boxed-integer", "boxed.jar"));
+        var boxedBuild = process("java", boxedCommand);
+        assertEquals(0, boxedBuild.exit, boxedBuild.err);
+        var originalCommand = new ArrayList<>(builder);
+        originalCommand.add("original.jar");
+        var originalBuild = process("java", originalCommand);
+        assertEquals(0, originalBuild.exit, originalBuild.err);
+
+        var runtime = dir.resolve("boxed.jar");
+        var integer = "ceylon/language/Integer.class";
+        var origin = "META-INF/ceylon-fenix/library-sources.tsv";
+        try (var jar = new JarFile(runtime.toFile()); var input = jar.getInputStream(jar.getJarEntry(integer))) {
+            var bytes = input.readAllBytes();
+            bytes[bytes.length - 1] ^= 1;
+            rewriteRuntime(runtime, dir.resolve("changed.jar"), integer, bytes);
+        }
+        rewriteRuntime(runtime, dir.resolve("incomplete.jar"), integer, null);
+        try (var jar = new JarFile(dir.resolve("original.jar").toFile());
+                var input = jar.getInputStream(jar.getJarEntry(origin))) {
+            rewriteRuntime(runtime, dir.resolve("hybrid.jar"), origin, input.readAllBytes());
+        }
+        fixture("shared void run() {}");
+        for (var probe : Map.of(
+                "changed.jar", "entry fingerprint mismatch: " + integer,
+                "incomplete.jar", "missing entries [" + integer + "]",
+                "hybrid.jar", "unexpected entry").entrySet()) {
+            var rejected = command("--out", "rejected", "--entry", "run", "--language-runtime", probe.getKey(), "test.ceylon");
+            assertEquals(2, rejected.exit, rejected.err);
+            assertTrue(rejected.err.contains(probe.getValue()), rejected.err);
+            assertFalse(Files.exists(dir.resolve("rejected")));
+        }
+        var shared = "org/eclipse/ceylon/fenix/runtime/NumericValue.class";
+        var duplicate = dir.resolve("duplicate").resolve(shared);
+        Files.createDirectories(duplicate.getParent());
+        try (var jar = new JarFile(runtime.toFile()); var input = jar.getInputStream(jar.getJarEntry(shared))) {
+            Files.copy(input, duplicate);
+        }
+        var conflict = command("--out", "rejected", "--entry", "run", "--language-runtime", "boxed.jar",
+                "--java-dependency", "duplicate", "test.ceylon");
+        assertEquals(2, conflict.exit, conflict.err);
+        assertTrue(conflict.err.contains("NumericValue collides with language runtime binary"), conflict.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+
+        for (var expression : List.of("1.5", "Byte(1)", "true", "\"text\"", "number")) {
+            fixture("void probe(Integer? number) { print(className(" + expression + ")); }\nshared void run() {}");
+            var unsupported = command("--out", "rejected", "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+            assertEquals(1, unsupported.exit, unsupported.err);
+            assertTrue(unsupported.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR.*"), unsupported.err);
+            assertFalse(Files.exists(dir.resolve("rejected")));
+        }
     }
 
     private static void rewriteRuntime(Path from, Path to, String replaced, byte[] replacement) throws IOException {

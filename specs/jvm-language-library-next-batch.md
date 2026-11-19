@@ -58,6 +58,9 @@ Closed after independent review on 2026-11-19.
 
 ## M43 — Link and use the boxed owner from Ceylon
 
+Closed after independent review on 2026-11-19.
+[Closure](../docs/history/milestone-43-linked-boxed-integer.md#2026-11-19-milestone-and-batch-closure)
+
 - Through `--language-runtime`, compile and execute a program with
   `print(className(0));` and a computed Integer passed to `className`.
   Verify the argument is evaluated once, the original native method receives
@@ -111,3 +114,21 @@ remain unmeasured. Record timing and coverage, require under 600 seconds,
 and independently review each candidate before closure. The batch ends at
 M43 closure or at a checkpoint if a broader ownership decision or validation
 budget issue prevents closure.
+
+## Closure and next investigation
+
+M42 and M43 closed after independent round-1 approval. The standalone
+boxed slice preserves the original native `className` implementation and
+supplies the Integer factory and primitive helper methods from one JVM
+owner. A separate Ceylon application linked the reviewed artifact and
+ran with mixed numbers, Finished and null stream data. Both maintained
+offline suites finished under 600 seconds.
+[M42 closure](../docs/history/milestone-42-boxed-integer.md#2026-11-19-milestone-closure) ·
+[M43 closure](../docs/history/milestone-43-linked-boxed-integer.md#2026-11-19-milestone-and-batch-closure)
+
+Nonempty streams remain the provisional next investigation. Trace
+checker-proven listed producers, direct iteration, exact transport and
+safe widening before proposing an implementation. Establish the
+`Absent=Nothing` prerequisites for original `first` and `reduce`, including
+early exhaustion and null as an element. Defer materialization until its
+Array, ArraySequence and tuple dependencies have been traced.
