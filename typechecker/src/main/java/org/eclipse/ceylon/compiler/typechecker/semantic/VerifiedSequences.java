@@ -9,7 +9,8 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 /** Identities and bodies of the byte-pinned bounded sequence implementation. */
 public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
-        Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod) {
+        Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
+        Tree.MethodDeclaration listGet) {
     public record Pin(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
     }
@@ -32,7 +33,22 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var sequential = owner(units, pkg, "Sequential", "Sequential");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence");
-        var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast");
+        var list = owner(units, pkg, "List", "List", "longerThan","shorterThan","findLast","get");
+        var get = (Tree.MethodDeclaration) list.bodies().getLast();
+        var lookup = get.getDeclarationModel();
+        var index = lookup.getFirstParameterList().getParameters().getFirst().getModel();
+        var delegate = (Tree.InvocationExpression) get.getSpecifierExpression().getExpression().getTerm();
+        var primary = (Tree.BaseMemberExpression) delegate.getPrimary();
+        var argument = (Tree.ListedArgument) delegate.getPositionalArgumentList().getPositionalArguments().getFirst();
+        var unit = get.getUnit();
+        require(lookup.isShared() && lookup.isActual() && !lookup.isDefault() && !lookup.isFormal()
+                && lookup.getTypeParameters().isEmpty() && lookup.getParameterLists().size() == 1
+                && lookup.getFirstParameterList().getParameters().size() == 1
+                && index.getType().isExactly(unit.getIntegerType())
+                && lookup.getType().isExactly(unit.getOptionalType(list.declaration().getTypeParameters().getFirst().getType()))
+                && primary.getDeclaration() == list.declaration().getDirectMember("getFromFirst", null, false)
+                && delegate.getPositionalArgumentList().getPositionalArguments().size() == 1
+                && ((Tree.BaseMemberExpression) argument.getExpression().getTerm()).getDeclaration() == index);
         var emptyObject = owner(units, pkg, "Empty", "empty");
         var emptyIterator = owner(units, pkg, "Empty", "emptyIterator", "next");
         var constructor = (Tree.ClassDefinition) arraySequence.syntax();
@@ -54,7 +70,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         });
         require(nullAssertions.size() == 3);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod);
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get);
     }
     private static Owner owner(List<CheckedUnit> units, org.eclipse.ceylon.model.typechecker.model.Package pkg,
                                String resource, String name, String... names) {

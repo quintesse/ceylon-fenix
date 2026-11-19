@@ -115,6 +115,15 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Array.ceylon\t" + line + "\t"), map);
         for (String source : List.of("ArraySequence", "Sequence", "Sequential", "Empty", "List"))
             assertTrue(map.contains("/" + source + ".ceylon\t"), source);
+        var lookup = original.stream().filter(f -> f.location().source().endsWith("/List.ceylon")
+                && f.body().stream().anyMatch(statement -> statement.location().line() == 82)).findFirst().orElseThrow();
+        assertEquals(ScalarIr.BodyKind.IMPLEMENTED, lookup.bodyKind());
+        var delegate = assertInstanceOf(ScalarIr.MemberCall.class, lookup.body().getLast().expression());
+        assertNotEquals(lookup.binding(), delegate.binding());
+        for (String source : List.of("ArraySequence", "Empty"))
+            assertTrue(original.stream().anyMatch(f -> f.location().source().endsWith("/" + source + ".ceylon")
+                    && f.binding().equals(delegate.binding())), source);
+        assertTrue(map.contains("/List.ceylon\t82\t"), map);
         for(int line:List.of(528,529))assertTrue(map.contains("/Iterable.ceylon\t"+line+"\t"),map);
         assertTrue(map.contains("/Iterable.ceylon\t197\t"),map);
         for(int line:List.of(199,208,209,216,225,226,233,238,242,249,255,262,272,295,296,298,299,302,379,409,445,477,534,567,568,569,570,571,573,576,578,651,667,674,691,1226,1228,1241))
@@ -775,6 +784,9 @@ shared void run(){
             "void unused({Integer*} stream){stream.reduce<String>((String partial,Integer n)=>partial+n.string);}",
             "void unused({Integer?*} stream){stream.defaultNullElements(null);}",
             "Integer? unused({Integer*} stream)=>stream.getFromFirst(\"index\");",
+            "Integer? unused({Integer*} stream)=>stream[0];",
+            "Integer? unused(Integer[] xs)=>xs[\"index\"];",
+            "Integer? unused(Integer[] xs)=>xs[1_1];",
             "Integer unused({Integer*} stream)=>stream.first;",
             "void unused({String?*} stream){stream.find((Integer n)=>n>0);}",
             "Boolean unused({Boolean?*} stream)=>any(stream);",
@@ -791,6 +803,10 @@ shared void run(){
             "Array<Integer> unused()=>Array<Integer>.ofSize(2,0);",
             "{Integer*} unused(Array<Integer> array)=>array;",
             "Array<Integer> unused(Array<Integer> array)=>Array(array);",
+            "Integer? unused(Array<Integer> array)=>array[0];",
+            "Integer? unused(Array<Integer> array)=>array.get(0);",
+            "void unused(Array<Integer> array){array[0]=1;}",
+            "Character? unused(String text)=>text[0];",
             "void unused({Integer*} x){value f=x.fold;}",
             "void unused({Integer*} x){x.fold<Anything>(null,(Anything a,Integer b)=>a);}",
             "void unused({Integer*} x){value callback=(Integer? a,Integer b)=>b;x.fold<Integer?>(null,callback);}",
@@ -876,6 +892,15 @@ shared void run(){
         objects.rejected("interface C{shared default T member<T>(T x,T(T,Integer=) callback)=>x;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("shared void run(){value range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("shared void run(){value pair=[1,2];}",Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("Integer[] unused(Integer[] xs)=>xs[0..1]; shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("void unused(Iterator<out String> input){} shared void run(){}",Diagnostic.Origin.SEMANTIC);
+    }
+
+    @Test void indexLiteralsRetainBackendRangeDiagnostics() throws Exception {
+        RejectionBatch.reject(temp.resolve("literal-overflow"), List.of(
+                "Integer? unused(Integer[] xs)=>xs[9223372036854775808];",
+                "Integer? unused(Integer[] xs)=>xs[-9223372036854775809];",
+                "Integer? unused(Integer[] xs)=>xs[#1_0000_0000_0000_0000];"
+        ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
     }
 }

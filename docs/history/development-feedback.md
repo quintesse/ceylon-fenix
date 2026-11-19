@@ -3658,3 +3658,31 @@ The wrapper log, duration, input manifests, saved XML and coverage comparison
 are under `build/m49/`. Module reports are under `build/test-results/test/`
 and `build/reports/tests/test/` in each module.
 [M49 candidate](milestone-49-iterable-sequence.md#2026-11-19-frozen-candidate-and-completion)
+
+## 2026-11-19 M50 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **525.8789254 seconds**, 74.1210746 seconds below
+the limit. All three test tasks ran freshly and passed **401 tests**,
+with 45 CLI, 237 JVM and 119 checker passes. No test failed, errored
+or was skipped. The new checker case covers full-width integer literal
+refinement, fixed tuple and nonempty first-element precision and trusted
+List method identity. The new JVM case covers decimal and hexadecimal
+literal overflow. Existing JVM and CLI cases now cover both lookup
+targets, source locations, evaluation order, lazy Integer fallback,
+nullable and reference elements, and located diagnostic and publication
+behavior. No test identifiers were removed.
+
+All 500 frozen code, build and fixture inputs matched before and after.
+Manifest SHA-256 `8825d2a2679d77b4833cd458044a0e4fc49b1d7e3b5e0b1b9de5ed2551160d49`.
+The wrapper log, duration, input manifests, saved XML and coverage comparison
+are under `build/m50/`. Module reports are under `build/test-results/test/`
+and `build/reports/tests/test/` in each module.
+[M50 candidate](milestone-50-indexed-sequences.md#2026-11-19-frozen-candidate-and-completion)

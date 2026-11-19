@@ -98,6 +98,7 @@ shared void run() {
     arrayMaterialization();
     sequenceMaterialization();
     inheritedSequenceMaterialization();
+    indexedSequences50();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -1229,4 +1230,64 @@ void inheritedSequenceMaterialization() {
     replayFrozen49(retained());
     replayFrozen49(forwardFreeze49(RefinedFreeze49()));
     print(SequenceLookalike49().sequence());
+}
+
+Integer firstIndex50([Integer+] source) => source[0];
+Integer? atIndex50(Integer?[] source, Integer index) => source[index];
+Integer? atUnion50([Integer?+]|[] source, Integer index) => source.get(index);
+[Integer?+] markedSequence50([Integer?+] source) {
+    print("index receiver");
+    return source;
+}
+[] markedEmpty50() {
+    print("empty index receiver");
+    return [];
+}
+Integer markedKey50(Integer index) {
+    print("index key");
+    return index;
+}
+Integer missingIndex50() {
+    print("index fallback");
+    return -1;
+}
+void indexedSequences50() {
+    print("indexed snapshots");
+    print(firstIndex50({4,7}.sequence()));
+    [Integer?+] saved = {4, null, 7}.sequence();
+    showSequenceItem(atIndex50(saved, 2));
+    showSequenceItem(atIndex50(saved, 1));
+    showSequenceItem(saved.get(2));
+    showSequenceItem(saved.get(1));
+    showSequenceItem(saved[-1]);
+    showSequenceItem(saved[-9223372036854775808]);
+    showSequenceItem(saved[9223372036854775807]);
+    showSequenceItem(saved[4294967296]);
+    showSequenceItem(saved[#1_0000_0000]);
+    showSequenceItem(saved[#FFFF_FFFF_FFFF_FFFF]);
+    showSequenceItem(saved[$10]);
+    value wide = 4294967296;
+    showSequenceItem(atIndex50(saved, wide));
+    showSequenceItem(saved.get(wide));
+    showSequenceItem(markedSequence50(saved)[markedKey50(0)]);
+    showSequenceItem(markedSequence50(saved).get(markedKey50(2)));
+    showSequenceItem(markedEmpty50()[markedKey50(0)]);
+    showSequenceItem(markedEmpty50()[-1]);
+    showSequenceItem(atUnion50(saved, 2));
+    showSequenceItem(atUnion50([], 0));
+    showSequenceItem(markedEmpty50().get(markedKey50(0)));
+    value lookup = markedSequence50(saved).get;
+    print("bound lookup");
+    showSequenceItem(lookup(markedKey50(2)));
+    showSequenceItem(lookup(markedKey50(wide)));
+    value emptyLookup = markedEmpty50().get;
+    showSequenceItem(emptyLookup(markedKey50(0)));
+    print(atIndex50(saved, 0) else missingIndex50());
+    print(atIndex50(saved, 1) else missingIndex50());
+    print(atIndex50(saved, wide) else missingIndex50());
+    value original = Item(50);
+    Item[] items = {original}.sequence();
+    if (exists found = items[0]) { print(found === original); }
+    value findItem = items.get;
+    if (exists found = findItem(0)) { print(found === original); }
 }

@@ -83,6 +83,21 @@ operation. The assertion message comes from its original source
 annotation. No Ceylon source or native runtime implementation was
 changed for M49.
 
+## M50 original List.get
+
+M50 selects the original checked `List.get(Integer)` body at lines
+81–82 from the byte-pinned `List.ceylon` recorded above. The body
+dispatches to the existing `ArraySequence.getFromFirst` and
+`Empty.getFromFirst` refinements. The M48 native bounds check is reused
+with its full-width Integer argument. M50 adds one executable original
+member without changes to Ceylon library source or native runtime code.
+
+The imported `ExpressionVisitor` analyzer now refines element indices
+using the normalized signed decimal and full-width hexadecimal and
+binary Integer forms. It narrows a position only after matching a
+known tuple element. Malformed and overflowing literals keep their
+existing diagnostic paths.
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

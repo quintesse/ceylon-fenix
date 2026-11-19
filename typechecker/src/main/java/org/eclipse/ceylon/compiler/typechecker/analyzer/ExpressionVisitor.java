@@ -6398,8 +6398,22 @@ public class ExpressionVisitor extends Visitor {
         Type tt = pt;
         if (unit.isSequentialType(tt)) {
             if (t instanceof Tree.NaturalLiteral) {
-                int index = Integer.parseInt(t.getText());
-                if (negated) index = -index;
+                long index;
+                String text = t.getText();
+                try {
+                    if (text.startsWith("#") || text.startsWith("$")) {
+                        index = Long.parseUnsignedLong(text.substring(1),
+                                text.startsWith("#") ? 16 : 2);
+                        if (negated) index = -index;
+                    }
+                    else {
+                        index = Long.parseLong(negated ? "-" + text : text);
+                    }
+                }
+                catch (NumberFormatException e) {
+                    // Literal diagnostics own invalid formats and backend limits.
+                    return;
+                }
                 final List<Type> elementTypes = 
                         unit.getTupleElementTypes(tt);
                 boolean variadic = 
@@ -6419,7 +6433,7 @@ public class ExpressionVisitor extends Visitor {
                     }
                     else if (index < size-(variadic?1:0)) {
                         Type iet = 
-                                elementTypes.get(index);
+                                elementTypes.get((int) index);
                         if (iet==null) return;
                         if (index >= minimumLength) {
                             iet = unionType(iet, nt, unit);

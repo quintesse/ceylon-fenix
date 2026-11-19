@@ -348,4 +348,39 @@ class StreamProtocolTest {
             assertEquals(index != 1,result.isSubtypeOf(unit.getSequenceType(element)),result.asString());
         }
     }
+
+    @Test void sequenceIndexRefinementUsesFullWidthLiteralKeys() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("indices.ceylon", "", """
+            String fixed([Integer,String] pair) => pair[$1];
+            Null fixedMiss([Integer,String] pair) => pair[4294967296];
+            Null fixedNegative([Integer,String] pair) => pair[-9223372036854775808];
+            Integer first([Integer+] xs) => xs[+0];
+            Integer radixFirst([Integer+] xs) => xs[-#0];
+            Null radixMiss([Integer+] xs) => xs[#FFFF_FFFF_FFFF_FFFF];
+            Integer? tail([Integer+] xs) => xs[#1_0000_0000];
+            Integer? magnitude([Integer+] xs) => xs[1T];
+            Integer? indexed(Integer[] xs, Integer i) => xs[i];
+            Null emptyRead([] xs, Integer i) => xs[i];
+            Integer? direct([Integer+] xs) => xs.get(0);
+            Integer?(Integer) retained(Integer[] xs) => xs.get;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var optional = unit.getOptionalType(unit.getIntegerType());
+        var types = List.of(unit.getStringType(), unit.getNullType(), unit.getNullType(), unit.getIntegerType(),
+                unit.getIntegerType(), unit.getNullType(), optional, optional, optional, unit.getNullType(), optional);
+        var declaration = checked.executableSequences().listGet().getDeclarationModel();
+        for (int index = 0; index < types.size(); index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(types.get(index)), method.getIdentifier().getText());
+            if (term instanceof Tree.InvocationExpression call)
+                assertSame(declaration, ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+        }
+        var retained = (Tree.MethodDeclaration) tree.getDeclarations().getLast();
+        var ref = (Tree.QualifiedMemberExpression) retained.getSpecifierExpression().getExpression().getTerm();
+        assertSame(declaration, ref.getDeclaration());
+        assertTrue(ref.getTypeModel().isExactly(retained.getDeclarationModel().getType()));
+    }
 }

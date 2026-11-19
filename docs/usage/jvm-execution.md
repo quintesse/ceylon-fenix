@@ -853,6 +853,26 @@ its receiver once. Each invocation dispatches virtually. Calling
 original refinement, including through a same-element Iterable alias.
 [Inherited materialization scope](../../specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body)
 
+Read a materialized sequence with an Integer key, using brackets, a direct
+`get` call, or a retained method.
+
+~~~ceylon
+[Integer+] values = {4, 7}.sequence();
+Integer first = values[0];
+Integer? second = values.get(1);
+value lookup = values.get;
+Integer? missing = lookup(4294967296);
+~~~
+
+Brackets preserve the checker's precise type for the first element of a
+nonempty sequence. The declared result of `get` on a sequence of Integer
+is `Integer?`. Both forms return null for absent positions and preserve
+stored nulls and object identity. They evaluate the receiver before the
+key, with no traversal. Retaining `get` captures the receiver once.
+Use `values.get(i) else -1` to supply an Integer fallback. The fallback
+evaluates only when the lookup yields null.
+[Indexed sequence scope](../../specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index)
+
 ### Null replacement
 
 ~~~ceylon

@@ -888,3 +888,50 @@ virtual snapshot
 55
 56
 49
+indexed snapshots
+4
+7
+sequence null
+7
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+7
+sequence null
+sequence null
+index receiver
+index key
+4
+index receiver
+index key
+7
+empty index receiver
+index key
+sequence null
+empty index receiver
+sequence null
+7
+sequence null
+empty index receiver
+index key
+sequence null
+index receiver
+bound lookup
+index key
+7
+index key
+sequence null
+empty index receiver
+index key
+sequence null
+4
+index fallback
+-1
+index fallback
+-1
+true
+true
