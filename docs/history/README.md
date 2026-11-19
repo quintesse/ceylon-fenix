@@ -3,6 +3,11 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M45: source nonempty producers and original first](milestone-45-nonempty-stream-first.md)
+is closed after independent round 1. It records the original absence
+assertions, runtime ownership and the 508.2673104-second completion suite.
+[Closure](milestone-45-nonempty-stream-first.md#2026-11-19-milestone-closure)
+
 [M44: nonempty listed streams](milestone-44-nonempty-stream-transport.md)
 is closed after independent round 2. It records exact transport,
 same-element widening and the 535.4886641-second completion suite.

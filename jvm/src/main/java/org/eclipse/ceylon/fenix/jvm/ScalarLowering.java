@@ -173,9 +173,10 @@ final class ScalarLowering {
         if(result.getDeclaration()!=originalIterable || !result.getVarianceOverrides().isEmpty())return false;
         var arguments=result.getTypeArgumentList();
         if(arguments.size()!=2 || arguments.getFirst().getDeclaration()!=f.getTypeParameters().getFirst())return false;
-        return f.getContainer()==originalIterable
-            ? arguments.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast()
-            : arguments.getLast().isExactly(unit.getNullType());
+        if(f.getContainer()==originalIterable)
+            return arguments.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast();
+        return arguments.getLast().isExactly(unit.getNullType())
+            || nonemptyStream(result) && members.contains(f) && root(f)==originalIterable.getDirectMember("map",null,false);
     }
     private void memberContract(org.eclipse.ceylon.model.typechecker.model.Function f,Node site) {
         if(!genericMember(f))reject(site,"Generic members require one opaque parameter on an admitted owner");
@@ -331,6 +332,10 @@ final class ScalarLowering {
         boolean[] demand={false,false};
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Declaration> selected=Collections.newSetFromMap(new IdentityHashMap<>());
+        var size=originalIterable.getDirectMember("size",null,false);
+        var count=originalIterable.getDirectMember("count",null,false);
+        optional.add(size);
+        optional.add(count);
         for(var name:List.of("fold","filter","map","longerThan","shorterThan"))
             optional.add(originalIterable.getDirectMember(name,null,false));
         originalReduce=(org.eclipse.ceylon.model.typechecker.model.Function)originalIterable.getDirectMember("reduce",null,false);
@@ -368,6 +373,8 @@ final class ScalarLowering {
         });
         if(selected.contains(originalIterable.getDirectMember("last",null,false)))
             selected.add(originalIterable.getDirectMember("first",null,false));
+        if(selected.contains(size))
+            selected.add(count);
         if(selected.contains(originalReplacement))
             selected.add(originalIterable.getDirectMember("map",null,false));
         if(demand[1])demand[0]=true;
@@ -1814,12 +1821,19 @@ final class ScalarLowering {
     }
     private Statement statement(Tree.Statement s) {
         if((s==originalFirstAssertion || s==originalReduceAssertion) && owner==originalIterable) {
-            // The verified assertion tests genuine null against owner Absent.
-            // Every admitted application fixes Absent to Null.
-            var test=(Tree.IsCondition)((Tree.Assertion)s).getConditionList().getConditions().getFirst();
+            // The verified assertion tests genuine null against the producer's Absent,
+            // which cannot be recovered from the caller's possibly widened type.
+            var assertion=(Tree.Assertion)s;
+            var test=(Tree.IsCondition)assertion.getConditionList().getConditions().getFirst();
             var binding=((Tree.Variable)test.getVariable()).getDeclarationModel();
+            var permitsEmpty=new MemberCall(Kind.BOOLEAN,self(s),STREAM_PERMITS_EMPTY,List.of(),loc(s));
+            var failure=new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,permitsEmpty,loc(s));
+            var message=string(assertion.getAnnotationList().getAnonymousAnnotation().getStringLiteral());
+            var error=new ConstructExpr(Kind.ERASED,"ceylon.language.AssertionError",List.of(message),loc(s));
+            var raise=stmt("throw",null,null,error,List.of(),List.of(),s);
+            var check=stmt("if",null,null,failure,List.of(raise),List.of(),s);
             bindingKinds.put(binding,Kind.NULL);
-            return stmt("local",bind(binding),Kind.NULL,new NullLiteral(loc(s)),List.of(),List.of(),s);
+            return stmt("local",bind(binding),Kind.NULL,region(List.of(check),new NullLiteral(loc(s)),s),List.of(),List.of(),s);
         }
         if(s instanceof Tree.Throw thr) {
             if(owner!=arithmeticOwners.get("Integral") || !current.sourceName().equals(arithmeticOwners.get("Integral")==null?"":VerifiedNumericUnit.RESOURCES.stream().filter(r->r.name().equals("Integral")).findFirst().orElseThrow().source())
@@ -3013,7 +3027,8 @@ final class ScalarLowering {
         var type=site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
             : ((ClassOrInterface)owner).getType();
         var application=required(type.getSupertype(originalIterable));
-        if(nonemptyStream(application) && slot!=originalIterable.getDirectMember("iterator",null,false))
+        if(nonemptyStream(application) && slot!=originalIterable.getDirectMember("iterator",null,false)
+                && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
         if(elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration))
             streamApplication(application,site);
@@ -3301,7 +3316,7 @@ final class ScalarLowering {
             methods.add(new Function(memberBinding(value), references.get(model), List.of(), List.of(), loc(item), BodyKind.ABSTRACT, bind(value)));
         }
         return new ObjectType(required(references.get(model)), false, true, null, List.of(), null, state, parameters,
-                initializer, methods, loc(syntax));
+                initializer, methods, StreamAbsence.NONE, loc(syntax));
     }
     private Reference singletonSuperclass(Tree.ObjectDefinition syntax) {
         var model = syntax.getAnonymousClass();
@@ -3336,13 +3351,11 @@ final class ScalarLowering {
             var superclass = singleton == null ? null : singletonSuperclass(singleton);
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             validateTypeParameters(model, !formalOwner, syntax);
-            if(originalIterable!=null && model!=originalIterable) {
-                var stream=model.getType().getSupertype(originalIterable);
-                if(stream!=null && nonemptyStream(stream))
-                    reject(syntax,"Source producers of nonempty streams are unsupported");
-            }
+            var stream=originalIterable==null?null:model.getType().getSupertype(originalIterable);
+            var streamAbsence=model==originalIterable?StreamAbsence.OPEN
+                    :!formalOwner && nonemptyStream(stream)?StreamAbsence.NONEMPTY:StreamAbsence.NONE;
             if(!formalOwner && originalIterator!=null) {
-                var cursor=model.getType().getSupertype(originalIterator);var stream=model.getType().getSupertype(originalIterable);
+                var cursor=model.getType().getSupertype(originalIterator);
                 if(cursor!=null && stream!=null && !cursor.getTypeArgumentList().getFirst().isExactly(stream.getTypeArgumentList().getFirst()))
                     reject(syntax,"Classes satisfying both stream protocols require exactly matching element arguments");
             }
@@ -3482,7 +3495,7 @@ final class ScalarLowering {
                 if (!args.isEmpty()) superArgument = (StringLiteral)expr(((Tree.ListedArgument)args.getFirst()).getExpression());
             }
             return new ObjectType(required(references.get(owner)), formalOwner, false, superclass, interfaces, superArgument,
-                    state, parameters, initializer, lowered, loc(syntax));
+                    state, parameters, initializer, lowered, streamAbsence, loc(syntax));
         } finally { owner = null; formalOwner = false; }
     }
 

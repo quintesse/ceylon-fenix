@@ -300,7 +300,7 @@ shared void run(){
         var run=objects.helper.tool("java","--limit-modules","java.base","-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals("6\nseed123\n16\n17\n3\n",run.output());
         assertTrue(ir[0].producers().isEmpty());
-        assertEquals(7,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(5,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
     }
     @Test void nullableReferenceResultsNarrowStoreCaptureAndRetain() throws Exception {
         objects.execute("""
@@ -520,6 +520,15 @@ shared void run(){
                 shared actual Iterator<Boolean> iterator()=>this;
                 shared actual Boolean|Finished next(){i++;StreamFailure.step(i);return i==2;}
             }
+            class BrokenCursor() satisfies Iterator<String?> {
+                shared actual String?|Finished next(){print("broken pull");return finished;}
+            }
+            interface BrokenSource satisfies {String?+} {}
+            class Broken() satisfies BrokenSource {
+                shared actual Iterator<String?> iterator(){print("broken iterator");return BrokenCursor();}
+            }
+            String? mapBroken(String? item){print("bad mapper");return item;}
+            String? reduceBroken(String? partial,String? item){print("bad reducer");return item;}
             shared void run(){
                 value mode=StreamFailure.mode();
                 if(mode==0){source().each(callback);print("bad");}
@@ -544,6 +553,19 @@ shared void run(){
                     value filled=widened.defaultNullElements(fallback());print("constructed");
                     value cursor=filled.iterator();print("initialized");
                     cursor.next();cursor.next();cursor.next();cursor.next();print("bad");
+                }
+                if(mode>=17){
+                    {String?*} widened=Broken();
+                    if(mode==17){print(Broken().first else "bad");}
+                    if(mode==18){print(widened.first else "bad");}
+                    if(mode==19){print(widened.reduce<String?>(reduceBroken) else "bad");}
+                    if(mode==20){
+                        value map=widened.map<String?>;
+                        value mapped=map(mapBroken).map<String?>(mapBroken);
+                        print("mapped");
+                        print(mapped.first else "bad");
+                    }
+                    if(mode==21){print(widened.defaultNullElements("fallback").first else "bad");}
                 }
                 if(mode==4){print(source().fold<Integer>(0,(Integer a,Boolean b){StreamFailure.hit("callback");return a+1;}));print("bad");}
             }
@@ -605,6 +627,14 @@ shared void run(){
         assertFalse(reductionLines.contains("bad"),reduction.output());
         var listedEffects=List.of("fallback","constructed","initialized","first","failure");
         assertStageFailures(result,cp,16,listedEffects,List.of("fallback","failure"));
+        for(int mode:List.of(17,18,19,20,21)) {
+            var assertion=objects.helper.tool("java","-Dmode="+mode,"-cp",cp,result.mainClass());
+            assertNotEquals(0,assertion.exit(),assertion.output());
+            var assertionPrefix=(mode==20?"mapped\n":"")+"broken iterator\nbroken pull\n";
+            var message=mode==19?"iterable must be empty":"iterator for nonempty iterable must produce at";
+            assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \""+message),assertion.output());
+            assertFalse(assertion.output().lines().anyMatch(line->line.startsWith("bad")),assertion.output());
+        }
         var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
@@ -697,9 +727,7 @@ shared void run(){
             "void unused(String? text){while(exists text, text==\"hit\"){return;}}",
             "void unused(Iterator<Finished> input){}",
             "Iterator<Integer?> widened(Iterator<Integer> input)=>input;",
-            "class Cursor() satisfies Iterator<Integer>{shared actual Integer|Finished next()=>finished;} class C() satisfies {Integer+}{shared actual Iterator<Integer> iterator()=>Cursor();}",
             "{Integer?*} widened({Integer+} input)=>input;",
-            "void unused({Integer+} input){Integer first=input.first;}",
             "void unused({Integer+} input){input.map((Integer n)=>n.string);}",
             "void accept({Integer*}() produce){} {Integer+} exact()=>{1}; void unused(){accept(exact);}",
             "void accept({Integer*}({Integer+}) transport){} {Integer*} wide({Integer*} input)=>input; void unused(){accept(wide);}",

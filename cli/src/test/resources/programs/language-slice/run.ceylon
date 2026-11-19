@@ -40,4 +40,5 @@ shared void run() {
     for (value text in values) {
         print(if (exists text) then text else "null data");
     }
+    print(values.size);
 }

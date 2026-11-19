@@ -54,6 +54,27 @@ class CompileCommandTest {
         return new Run(exit, out.toString(), err.toString());
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
+    private static final String BROKEN_TEXT_STREAM = """
+        class Cursor() satisfies Iterator<String?> {
+            shared actual String?|Finished next() { print("pull"); return finished; }
+        }
+        class Broken() satisfies {String?+} {
+            shared actual Iterator<String?> iterator() { print("iterator"); return Cursor(); }
+        }
+        shared void run() {
+            {String?*} widened=Broken();
+            print(widened.defaultNullElements("fallback").first else "bad");
+        }
+        """;
+    private void assertStreamAssertionProcess(String classpath) throws Exception {
+        var failed = process("java", List.of("--limit-modules", "java.base", "-cp", classpath,
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertNotEquals(0, failed.exit, failed.err);
+        assertEquals("iterator\npull\n", failed.out);
+        assertTrue(failed.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \""
+                + "iterator for nonempty iterable must produce at"), failed.err);
+        assertTrue(failed.err.contains("least one element\""), failed.err);
+    }
     @Test void buildsPinnedLanguageSliceAndRunsSeparateJavaConsumer() throws Exception {
         var output = dir.resolve("ceylon-language-slice.jar");
         var build = List.of("-Duser.home=" + home, "-cp", lib + "/*",
@@ -269,6 +290,7 @@ class CompileCommandTest {
                 true
                 null data
                 tail
+                2
                 """;
         var entry = "org.eclipse.ceylon.fenix.generated.Program";
         var packed = process("jar", List.of("--create", "--file", "linked.jar", "-C", "linked/classes", "."));
@@ -450,6 +472,20 @@ class CompileCommandTest {
         assertEquals(0, minimal.exit, minimal.err);
         assertFalse(Files.exists(dir.resolve("minimal/native-origins.tsv")));
         assertFalse(Files.exists(dir.resolve("minimal/classes/ceylon")));
+
+        fixture(BROKEN_TEXT_STREAM);
+        var broken = command("--out", "broken-linked", "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, broken.exit, broken.err);
+        assertFalse(Files.exists(dir.resolve("broken-linked/native-origins.tsv")));
+        assertFalse(Files.exists(dir.resolve("broken-linked/classes/ceylon")));
+        assertStreamAssertionProcess("broken-linked/classes" + File.pathSeparator + runtime);
+        try (var library = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
+             var application = new URLClassLoader(new URL[] {dir.resolve("broken-linked/classes").toUri().toURL()}, library)) {
+            var entry = application.loadClass("org.eclipse.ceylon.fenix.generated.Program").getMethod("main", String[].class);
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> entry.invoke(null, (Object)new String[0])).getCause();
+            assertSame(library.loadClass("ceylon.language.AssertionError"), failure.getClass());
+        }
     }
 
     @Test void rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments() throws Exception {
@@ -547,9 +583,17 @@ class CompileCommandTest {
         var selected=launch("--out","selected","--entry","run","test.ceylon");assertEquals(0,selected.exit,selected.err);assertEquals("",selected.err);
         var selectedMap=Files.readString(dir.resolve("selected/source-map.tsv"));
         for(int line:List.of(199,209,233,249,379,409))assertTrue(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
-        for(int line:List.of(216,226,262,445,477,528,529,534,567,651,674,1226,1228,1241))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
+        for(int line:List.of(197,216,226,262,445,477,528,529,534,567,651,674,958,1226,1228,1241))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
         var selectedRun=process("java",List.of("--limit-modules","java.base","-cp","selected/classes","org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,selectedRun.exit,selectedRun.err);assertEquals("",selectedRun.err);assertEquals("true\nabsent\n",selectedRun.out);
+        fixture(BROKEN_TEXT_STREAM);
+        var broken=command("--out","broken-embedded","--entry","run","test.ceylon");
+        assertEquals(0,broken.exit,broken.err);
+        assertTrue(Files.isRegularFile(dir.resolve("broken-embedded/classes/ceylon/language/AssertionError.class")));
+        var brokenSource=Files.readString(dir.resolve("broken-embedded/src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertFalse(brokenSource.contains("ceylon.language.Integer."),brokenSource);
+        assertFalse(brokenSource.contains("org.eclipse.ceylon.fenix.runtime.NumericValue"),brokenSource);
+        assertStreamAssertionProcess("broken-embedded/classes");
         fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
         var widenedSearch=launch("--out","widenedSearch","--entry","run","test.ceylon");
         assertEquals(1,widenedSearch.exit,widenedSearch.err);assertEquals("",widenedSearch.out);

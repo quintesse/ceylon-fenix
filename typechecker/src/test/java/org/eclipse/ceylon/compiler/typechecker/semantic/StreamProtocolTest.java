@@ -36,6 +36,31 @@ class StreamProtocolTest {
             assertTrue(stream.getSupertype(iterable).getTypeArgumentList().getLast().isNothing());
         }
     }
+    @Test void inheritedFirstUsesTheCheckedProducerAbsence() {
+        var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
+            class Cursor() satisfies Iterator<Integer> {
+                shared actual Integer|Finished next() => finished;
+            }
+            interface Exact satisfies {Integer+} {}
+            class Producer() satisfies Exact {
+                shared actual Iterator<Integer> iterator() => Cursor();
+            }
+            Integer exact(Producer input) => input.first;
+            Integer inherited(Exact input) => input.first;
+            Integer? widened({Integer*} input) => input.first;
+            Integer? nullable({Integer?+} input) => input.first;
+            """)));
+        assertTrue(checked.successful(),checked.diagnostics().toString());
+        var tree=checked.units().getFirst().compilationUnit();
+        var unit=tree.getUnit();
+        var original=checked.executableStreamUnits().getLast().declaration().getDirectMember("first",null,false);
+        var functions=tree.getDeclarations().stream().skip(3).map(Tree.MethodDeclaration.class::cast).toList();
+        for(int index=0;index<functions.size();index++) {
+            var read=(Tree.QualifiedMemberExpression)functions.get(index).getSpecifierExpression().getExpression().getTerm();
+            assertSame(original,read.getDeclaration());
+            assertTrue(read.getTypeModel().isExactly(index<2?unit.getIntegerType():unit.getOptionalType(unit.getIntegerType())));
+        }
+    }
     @Test void checkedProtocolOwnersAreFreshIntactAndDetachedResultsCannotGrantTrust() {
         VerifiedStreamUnit previous=null;
         for(int invocation=0;invocation<2;invocation++) {
@@ -77,6 +102,8 @@ class StreamProtocolTest {
             var bound=(Tree.Variable)assertion.getVariable();
             var read=(Tree.BaseMemberExpression)bound.getSpecifierExpression().getExpression().getTerm();
             assertSame(unit.getNullValueDeclaration(),read.getDeclaration());
+            assertTrue(iterable.firstAssertion().getAnnotationList().getAnonymousAnnotation().getStringLiteral()
+                .getText().startsWith("iterator for nonempty iterable must produce at"));
             var fold=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("fold",null,false);
             assertTrue(iterable.owns(fold));assertEquals(1,fold.getTypeParameters().size());
             assertSame(fold.getTypeParameters().getFirst(),fold.getType().getDeclaration());
@@ -100,6 +127,8 @@ class StreamProtocolTest {
             assertTrue(iterable.metadata().contains(iterable.reduceAssertion()));
             assertSame(absent,((Tree.IsCondition)iterable.reduceAssertion().getConditionList().getConditions().getFirst())
                 .getType().getTypeModel().getDeclaration());
+            assertEquals("iterable must be empty",iterable.reduceAssertion().getAnnotationList().getAnonymousAnnotation()
+                .getStringLiteral().getText());
             var filter=(org.eclipse.ceylon.model.typechecker.model.Function)iterable.declaration().getDirectMember("filter",null,false);
             assertTrue(iterable.owns(filter));assertTrue(filter.isDefault());assertTrue(filter.getTypeParameters().isEmpty());
             assertSame(iterable.declaration(),filter.getType().getDeclaration());

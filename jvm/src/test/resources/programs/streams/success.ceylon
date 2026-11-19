@@ -91,6 +91,7 @@ shared void run() {
     nullOnlyStreamOperations();virtualNullStreamOperations();heterogeneousElementRefinements();
     nullableTextStreamRefinements();
     nonemptyTransport();
+    nonemptyFirst();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -887,3 +888,71 @@ void nonemptyTransport() {
     for (item in source.stream) { print(item); }
     for (item in StreamBox<{Integer*}>(source.stream).stream) { print(item); }
 }
+
+interface ExactNumbers satisfies {Integer+} {}
+interface InheritedExactNumbers satisfies ExactNumbers {}
+class OneCursor(Integer item) satisfies Iterator<Integer> {
+    variable Boolean open=true;
+    shared actual Integer|Finished next() {
+        print("one pull");
+        if (open) {
+            open=false;
+            return item;
+        }
+        return finished;
+    }
+}
+class One(Integer item) satisfies InheritedExactNumbers {
+    shared actual Iterator<Integer> iterator() {
+        print("one iterator");
+        return OneCursor(item);
+    }
+}
+class OneFirst() satisfies {Integer+} {
+    shared actual Iterator<Integer> iterator()=>OneCursor(0);
+    shared actual Integer first { print("virtual nonempty first"); return 31; }
+}
+class OneNullCursor() satisfies Iterator<String?> {
+    variable Boolean open=true;
+    shared actual String?|Finished next() {
+        if (open) { open=false; return null; }
+        return finished;
+    }
+}
+class NonemptyTexts() satisfies {String?+} {
+    shared actual Iterator<String?> iterator()=>OneNullCursor();
+}
+class NonemptyTextMap() satisfies {String?+} {
+    shared actual Iterator<String?> iterator()=>TextIterator();
+    shared actual {R+} map<R>(R collecting(String? item)) {
+        print("virtual nonempty map");
+        return {collecting(null)};
+    }
+}
+void nonemptyFirst() {
+    Integer listed=nonemptyNumbers().first;
+    print(listed);
+    Integer source=One(7).first;
+    print(source);
+    ExactNumbers chain=One(8);
+    print(chain.first);
+    {Integer*} wide=chain;
+    Integer? mapped=wide.map((Integer item)=>item+1).first;
+    if (exists mapped) { print(mapped); }
+    {Integer+} refined=OneFirst();
+    {Integer*} wideRefined=refined;
+    print(refined.first);
+    if (exists first=wideRefined.first) { print(first); }
+    String? nullable=NonemptyTexts().first;
+    print(nullable else "null payload");
+    {Null+} nullOnly={null};
+    assertNullFirst(nullOnly.first);
+    {String?+} singletonNull=NonemptyTexts();
+    {String?*} wideNull=singletonNull;
+    print(wideNull.coalesced.first else "coalesced absent");
+    if (exists dropped=wide.filter((Integer item)=>false).first) { print(dropped); }
+    else { print("filter absent"); }
+    {String?*} wideMapped=NonemptyTextMap();
+    print(wideMapped.defaultNullElements("virtual replacement").first else "bad");
+}
+void assertNullFirst(Null item) { print("null-only first"); }

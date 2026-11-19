@@ -47,6 +47,9 @@ that can return `finished` on the first pull.
 
 ## M45 — source producers and original first on nonempty receivers
 
+Closed 2026-11-19 after independent review round 1.
+[Implementation and closure](../docs/history/milestone-45-nonempty-stream-first.md#2026-11-19-milestone-closure)
+
 Admit source producers satisfying exact `Iterable<E,Nothing>`. For example,
 a `One(Integer item)` class can return a fresh `Iterator<Integer>` that
 yields `item` once, then `finished`. Assign `One(7).first` to `Integer`

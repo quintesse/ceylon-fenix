@@ -109,6 +109,10 @@ public final class VerifiedStreamUnit {
             }
         }
         require(owners.size()==(iterable?21:2) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable);
+        if (iterable) {
+            verifyAssertionMessage(firstAssertion);
+            verifyAssertionMessage(reduceAssertion);
+        }
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
         if(iterable) require(formal.getType().getDeclaration()==pkg.getDirectMember("Iterator",null,false)
@@ -127,6 +131,12 @@ public final class VerifiedStreamUnit {
         if(firstAssertion!=null)metadata.add(firstAssertion);
         if(reduceAssertion!=null)metadata.add(reduceAssertion);
         return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion);
+    }
+    private static void verifyAssertionMessage(Tree.Assertion assertion) {
+        var annotations=assertion.getAnnotationList();
+        require(annotations!=null && annotations.getAnnotations().isEmpty()
+            && annotations.getAnonymousAnnotation()!=null
+            && annotations.getAnonymousAnnotation().getStringLiteral()!=null);
     }
     private static void verifyDefaultNullElements(Tree.Declaration syntax, Interface owner, Function method) {
         var unit=method.getUnit();

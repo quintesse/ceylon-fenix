@@ -3518,3 +3518,30 @@ The wrapper log, timing, before and after manifests, copied XML, counts
 and test IDs are under `build/m44/round1-fix/`. Module reports are in
 `build/test-results/test/` and `build/reports/tests/test/`.
 [M44 fix](milestone-44-nonempty-stream-transport.md#2026-11-19-independent-review-round-1-and-fix)
+
+## 2026-11-19 M45 offline completion
+
+From the project root on Windows 11 Pro 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this
+command through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **508.2673104 seconds**, 91.7326896 seconds below the
+limit. All three test tasks executed freshly with 45 CLI, 236 JVM and
+114 checker passes, for **395 tests** with zero failures, errors or skips.
+The sole new test identifier inspects the checked original first result
+on source, inherited, widened and nullable views. No identifiers were
+removed. The expanded JVM and CLI fixtures check exact and virtual first,
+source-producer absence assertions after widening, derived map and null
+replacement, nullable payloads and linked versus embedded assertion
+ownership. The original first and reduce bodies already counted as reused.
+
+All 498 build, code and fixture inputs matched before and after. Manifest
+SHA-256 `4f04a7b21077988f819777a31efec531129d9ecab65e0a088312087ee52a5936`.
+The wrapper log, timing, before and after manifests, copied XML, counts
+and test identifiers are under `build/m45/`. Gradle's module reports are
+under each module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M45 candidate](milestone-45-nonempty-stream-first.md#2026-11-19-frozen-candidate-and-completion)

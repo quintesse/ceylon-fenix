@@ -97,6 +97,10 @@ final class JavaEmitter {
                 line("}", null);
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
+            if (object.streamAbsence() == StreamAbsence.OPEN)
+                line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
+            if (object.streamAbsence() == StreamAbsence.NONEMPTY)
+                line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
             for (var f : object.members()) function(f, false, object.formal());
             if (object.superclass() != null)
                 line("private static " + name + " $instance() { return " + object.singletonHolder() + ".$value; }", object.location());
@@ -114,6 +118,10 @@ final class JavaEmitter {
     }
     private void producer(Producer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
+        // The verified map comprehension retains its Iterable receiver as $owner.
+        if (p.resultApplication().streamAbsence() == StreamAbsence.OPEN)
+            line("public boolean " + STREAM_PERMITS_EMPTY + "() { return this.$owner."
+                + STREAM_PERMITS_EMPTY + "(); }", p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
         var initialization=expression(p.initialization());
@@ -144,6 +152,7 @@ final class JavaEmitter {
     }
     private void listedProducer(ListedProducer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
+        line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
         line("private int $position;",p.location());

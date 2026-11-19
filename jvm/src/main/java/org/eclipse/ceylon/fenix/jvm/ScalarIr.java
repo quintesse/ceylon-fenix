@@ -38,6 +38,7 @@ final class ScalarIr {
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
     enum BooleanDomain { GENERAL, TRUE, FALSE }
     enum StreamAbsence { NONE, MAY_BE_EMPTY, NONEMPTY, OPEN }
+    static final String STREAM_PERMITS_EMPTY = "$permitsEmpty";
     record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain,
                    boolean presentStreamElement, StreamAbsence streamAbsence) {
         Logical(Kind carrier, List<Logical> arguments, List<Projection> projections) {
@@ -73,7 +74,8 @@ final class ScalarIr {
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
                       List<Reference> interfaces, StringLiteral superArgument,
-                      List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members, Location location) {
+                      List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
+                      StreamAbsence streamAbsence, Location location) {
         String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }

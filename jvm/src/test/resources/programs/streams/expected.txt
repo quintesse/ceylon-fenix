@@ -685,3 +685,27 @@ null-only payload
 9
 10
 10
+pull one
+1
+one iterator
+one pull
+7
+one iterator
+one pull
+8
+one iterator
+one pull
+9
+virtual nonempty first
+31
+virtual nonempty first
+31
+null payload
+null-only first
+coalesced absent
+one iterator
+one pull
+one pull
+filter absent
+virtual nonempty map
+virtual replacement

@@ -569,7 +569,7 @@ generic producer classes, sequence literals,
 broader comprehensions, first-class ranges and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
 source next implementations own the permanent-exhaustion protocol.
-[Nonempty listed streams](#nonempty-listed-streams) also support same-element
+[Nonempty streams](#nonempty-streams) also support same-element
 widening.
 
 
@@ -718,9 +718,10 @@ example is in [spec 037](../../specs/037-stream-coalesced.md).
 
 ### Reducing exact streams
 
-`stream.reduce<Result>(step)` invokes the unchanged original declaration on an
-exact Null-absent stream. The first payload seeds the accumulator, including a
-null payload. An empty stream returns null. A singleton returns its payload
+`stream.reduce<Result>(step)` invokes the unchanged original declaration
+through an exact `{E*}` view. The first payload seeds the accumulator,
+including a null payload. A possibly-empty producer that exhausts on the
+first pull returns null. A singleton returns its payload
 without calling `step`. Each remaining element invokes
 `Result step(Result|Element partial, Element next)` in order. A retained method
 value such as `value reduce = stream.reduce<String>;` applies the same exact
@@ -736,7 +737,7 @@ branch. Element, Result and their combined accumulator and final result must
 each fit the same two-case bound. [Spec 038](../../specs/038-heterogeneous-reduce.md) ·
 [Spec 039](../../specs/039-listed-stream-defaults.md)
 
-### Nonempty listed streams
+### Nonempty streams
 
 ~~~ceylon
 {Integer?+} numbers() => {1, null, 3};
@@ -761,10 +762,22 @@ element expressions. Each new iterator starts at the first position. Elements
 can capture immutable locals and owning instances. Mutable local captures
 receive a located backend diagnostic.
 
-Direct `{E+}` receivers support `iterator()` and traversal. Use a same-element
-`{E*}` reference for the supported Iterable defaults. Source producers
-declared nonempty, new comprehension forms, spread and tuple literals are
-outside this increment. [M44 scope](../../specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal)
+Source classes can satisfy `Iterable<E,Nothing>` and provide an exact
+`Iterator<E>`. Read `first` on a listed or source producer as its
+checked element type. The original getter opens one iterator and pulls
+once. A null payload succeeds when `E` admits null. If the first pull
+returns `finished` from a declared nonempty producer, the getter raises
+`ceylon.language.AssertionError`, including through a same-element
+`{E*}` reference. An exact source refinement of `first` dispatches
+virtually.
+
+Use a same-element `{E*}` reference for the other supported Iterable
+defaults. The original `map` and `defaultNullElements` preserve the
+nonempty contract through such a reference. The original `filter` and
+`coalesced` can produce empty streams. The existing `{E*}` call to
+`reduce` raises the original reduction assertion if the underlying
+producer is declared nonempty but exhausts on its first pull.
+[M44 and M45 scope](../../specs/jvm-nonempty-streams-next-batch.md#m44--producers-transport-and-traversal)
 
 ### Null replacement
 
