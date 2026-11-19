@@ -48,5 +48,43 @@ java --limit-modules java.base -cp 'build/library-consumer;build/ceylon-language
 
 The three lines are `finished`, `ceylon.language.finished_`, and
 `ceylon.language.null_`. The Java process needs only `java.base`.
-The separate JAR currently serves Java consumers. Explicit binding from a
-Ceylon application is the next step. [Approved scope](../../specs/jvm-language-library-first-batch.md)
+
+## Link the slice to a Ceylon application
+
+Build the slice as above and pass its local path to `compile.java` once
+with `--language-runtime`. At runtime, include that same slice and the
+compiled application in the Java classpath.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/linked-app --entry run --language-runtime build/ceylon-language-slice.jar cli/src/test/resources/programs/language-slice/run.ceylon
+java --limit-modules java.base -cp 'build/linked-app/classes;build/ceylon-language-slice.jar' org.eclipse.ceylon.fenix.generated.Program
+jar --create --file build/linked-app.jar -C build/linked-app/classes .
+java --limit-modules java.base -cp 'build/linked-app.jar;build/ceylon-language-slice.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The example prints `ceylon.language.finished_`, `ceylon.language.null_` and
+`finished` first. It also exercises null data and repeated exhaustion with
+the same sentinel. Applications compiled in this mode use the sentinel from
+the slice's defining class loader. Omitting the option keeps the embedded
+sentinel for ordinary application compilation.
+
+The native `className` binding supports positional calls on checked Null
+values and on the original Finished sentinel, including values narrowed to
+`Finished` after pulling from an iterator. Broader representations such as
+`className(0)` produce a located source diagnostic and exit 1. A missing
+runtime option for a native `className` call also produces a located source
+diagnostic. Invalid or conflicting runtime inputs exit 2. Failed compilation
+publishes no application output.
+
+The compiler checks the slice's class files, provenance record and licenses
+against the reviewed M40 entry fingerprints. JAR entry order, timestamps
+and compression can vary. Matching products were verified using Temurin
+25.0.4.1 and independently using Temurin 25.0.3. A different JDK build is
+accepted if its javac emits the same pinned class bytes. The runtime input is a single local JAR with this
+inventory and without a manifest or multi-release entries. Keep it separate
+from ordinary `--java-dependency` roots.
+
+The equivalent API is the `JvmCompileOptions` constructor with entry point,
+output directory, ordinary Java inputs and the runtime JAR path. Existing
+constructors use the embedded-sentinel mode.
+[Approved scope](../../specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler)

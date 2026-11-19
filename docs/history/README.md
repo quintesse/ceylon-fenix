@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M41: explicit consumption of the JVM language slice](milestone-41-linked-language-library.md)
+is closed 2026-11-19 after independent round-1 approval. It records runtime
+validation, the Ceylon consumer's linked execution and the 496.6562928-second
+offline suite.
+[Closure](milestone-41-linked-language-library.md#2026-11-19-milestone-closure)
+
 [M40: standalone mixed-source language-library slice](milestone-40-mixed-language-library.md)
 is closed 2026-11-19 after independent round-1 approval. It records the JDK 25
 build, provenance, isolated Java execution and the 599.411425-second clean check.

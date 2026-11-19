@@ -105,6 +105,9 @@ final class ScalarIr {
     record NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location) implements Expr {
         NativeCall { arguments=List.copyOf(arguments); }
     }
+    record ClassNameCall(Expr argument, Location location) implements Expr {
+        public Kind type() { return Kind.STRING; }
+    }
     record BooleanLiteral(boolean value, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }

@@ -9,7 +9,7 @@ import org.eclipse.ceylon.fenix.jvm.*;
 
 /** Source-launch command; all semantic/backend work belongs to the libraries. */
 public final class CompileCommand {
-    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... <file.ceylon>...\ncompile.java --help";
+    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... [--language-runtime <slice.jar>] <file.ceylon>...\ncompile.java --help";
     private CompileCommand() {}
     public static int run(String[] args, PrintStream out, PrintStream err) {
         return run(args, out, err, CeylonJvmCompiler::compile);
@@ -32,7 +32,7 @@ public final class CompileCommand {
                     if (++i == args.length || args[i].startsWith("--")) throw new IllegalArgumentException("Supply --java-dependency with one local path");
                     dependencies.add(JavaDependencyOptions.path(args[i]));
                 } else if (arg.startsWith("--")) {
-                    if (!Set.of("--out", "--entry", "--source-root").contains(arg))
+                    if (!Set.of("--out", "--entry", "--source-root", "--language-runtime").contains(arg))
                         throw new IllegalArgumentException("Unknown option: " + arg);
                     if (flags.containsKey(arg) || ++i == args.length || args[i].startsWith("--"))
                         throw new IllegalArgumentException("Supply " + arg + " once with an operand");
@@ -62,7 +62,9 @@ public final class CompileCommand {
                 if (input.startsWith(canonical) || canonical.startsWith(input))
                     throw new IllegalArgumentException("Output overlaps source input: " + operand);
             }
-            options = new JvmCompileOptions(new EntryPoint(pkg, entry[entry.length - 1]), canonical, new JavaDependencyInputs(dependencies));
+            Path runtime = flags.containsKey("--language-runtime")
+                    ? JavaDependencyOptions.path(flags.get("--language-runtime"), "--language-runtime", "language slice JAR") : null;
+            options = new JvmCompileOptions(new EntryPoint(pkg, entry[entry.length - 1]), canonical, new JavaDependencyInputs(dependencies), runtime);
         } catch (IOException | IllegalArgumentException e) {
             err.println("Cannot compile input: " + ParseCommand.escape(e.toString())); err.println(USAGE); return 2;
         }

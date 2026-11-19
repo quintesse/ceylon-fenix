@@ -29,9 +29,12 @@ public final class PreparedJavaDependencies {
     public List<Path> classPath() { return roots; }
     /** Compiler preflight against every indexed entry, including unimported implementation helpers. */
     public void rejectBinaryCollision(String generatedBinaryName) throws DependencyInputException {
-        var collision = entries.get(generatedBinaryName);
-        if (collision != null) throw error(collision.origin(), "Dependency binary name " + generatedBinaryName
-                + " collides with generated application binary");
+        rejectBinaryCollision(generatedBinaryName, "generated application binary");
+    }
+    public void rejectBinaryCollision(String binaryName, String owner) throws DependencyInputException {
+        var collision = entries.get(binaryName);
+        if (collision != null) throw error(collision.origin(), "Dependency binary name " + binaryName
+                + " collides with " + owner);
     }
     Set<String> packages() { return packages; }
     static String packageName(String name) { int i = name.lastIndexOf('.'); return i < 0 ? "" : name.substring(0, i); }

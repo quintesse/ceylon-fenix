@@ -7,6 +7,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
+import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
@@ -14,11 +15,12 @@ import org.eclipse.ceylon.model.typechecker.model.Unit;
 /** Checked declaration identities for the pinned JVM language-library build. */
 public final class VerifiedLanguageSlice {
     private static final String PACKAGE = "ceylon/language/";
-    private static final String CLASS_NAME = LanguageBootstrap.ROOT + PACKAGE + "className.ceylon";
+    static final String CLASS_NAME = LanguageBootstrap.ROOT + PACKAGE + "className.ceylon";
+    static final String CLASS_NAME_SHA256 = "5ac64b9a67915aa223872241448e383a3c581d257992b9498cae0e3dab29a118";
     private static final String ANNOTATIONS = LanguageBootstrap.ROOT + PACKAGE + "annotations.ceylon";
     private static final Map<String, String> PINS = Map.of(
             VerifiedFinishedUnit.SOURCE, VerifiedFinishedUnit.SHA256,
-            CLASS_NAME, "5ac64b9a67915aa223872241448e383a3c581d257992b9498cae0e3dab29a118",
+            CLASS_NAME, CLASS_NAME_SHA256,
             ANNOTATIONS, "9fe762ebf1535f7bb983b7ab44b94e0a5f7aa929c21c0d93d66370477f41ebe3");
 
     public record AnnotationProjection(String owner, Set<ElementType> targets, Optional<String> stringSequence) {
@@ -50,7 +52,7 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources) {
         var language = LanguageBootstrap.load(name -> {
-            if (!PINS.containsKey(name)) return resources.open(name);
+            if (!name.equals(ANNOTATIONS)) return resources.open(name);
             try (var input = resources.open(name)) {
                 if (input == null) throw new FileNotFoundException("Missing library source " + name);
                 var bytes = input.readAllBytes();
@@ -61,7 +63,14 @@ public final class VerifiedLanguageSlice {
                 throw new IllegalStateException(e);
             }
         });
-        var headers = declarations(language.units(), CLASS_NAME);
+        var annotations = declarations(language.units(), ANNOTATIONS);
+        return new VerifiedLanguageSlice(language.finished(),
+                List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
+                language.classNameHeader().getName());
+    }
+
+    static Function verifyClassNameHeader(List<CheckedUnit> units) {
+        var headers = declarations(units, CLASS_NAME);
         require(headers.size() == 1 && headers.getFirst() instanceof Tree.MethodDeclaration, "className native header");
         var method = (Tree.MethodDeclaration) headers.getFirst();
         var function = method.getDeclarationModel();
@@ -74,16 +83,13 @@ public final class VerifiedLanguageSlice {
         require(parameters.size() == 1 && parameters.getFirst().getName().equals("obj")
                 && parameters.getFirst().getType().isExactly(unit.getAnythingType())
                 && !parameters.getFirst().isSequenced() && !parameters.getFirst().isDefaulted(), "className parameter");
-        var annotations = declarations(language.units(), ANNOTATIONS);
-        var shared = project(annotations, "SharedAnnotation", false);
-        var nativeAnnotation = project(annotations, "NativeAnnotation", true);
         var applied = method.getAnnotationList().getAnnotations();
         for (var name : List.of("shared", "native")) {
             var constructor = unit.getLanguageModuleDeclaration(name);
             require(applied.stream().anyMatch(a -> a.getPrimary() instanceof Tree.BaseMemberExpression member
                     && member.getDeclaration() == constructor), "className " + name + " annotation");
         }
-        return new VerifiedLanguageSlice(language.finished(), List.of(shared, nativeAnnotation), function.getName());
+        return function;
     }
 
     private static List<Tree.Declaration> declarations(List<CheckedUnit> units, String source) {

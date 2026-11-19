@@ -527,6 +527,8 @@ final class ScalarLowering {
     private CheckedUnit current;
     private Unit unit;
     ScalarLowering(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
+    private VerifiedFinishedUnit linkedFinished;
+    private Declaration classNameHeader;
     private static final class Rejected extends RuntimeException {}
     private void reject(Node n, String text) {
         diagnostics.add(diagnostic(current.sourceName(), n, Diagnostic.Origin.UNSUPPORTED, text));
@@ -1236,7 +1238,8 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
-        return javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
+        return (linkedFinished != null && d == classNameHeader)
+                || javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -1352,6 +1355,11 @@ final class ScalarLowering {
         }
     }
     Application lower(TypecheckResult checked, EntryPoint entry) {
+        return lower(checked, entry, false);
+    }
+    Application lower(TypecheckResult checked, EntryPoint entry, boolean linkRuntime) {
+        classNameHeader = checked.classNameHeader();
+        if (linkRuntime) linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
         binaryUnit=checked.executableNumericUnits().stream().filter(u->u.declaration().getName().equals("Binary")).findFirst().orElseThrow();
@@ -1474,7 +1482,9 @@ final class ScalarLowering {
             } else continue;
             if (objectString == null)
                 objectString = required(d.getUnit().getObjectDeclaration().getDirectMember("string", null, false));
-            var ref = new Reference("$t" + references.size());
+            var ref = new Reference(linkedFinished != null && model == linkedFinished.baseDeclaration() ? LanguageRuntime.FINISHED
+                    : linkedFinished != null && model == linkedFinished.singleton().getAnonymousClass() ? LanguageRuntime.SINGLETON
+                    : "$t" + references.size());
             references.put(model, ref); referenceModels.put(ref, model);
             for (var member : model.getMembers()) {
                 if(streamProtocol(model) && streamBodies.get(model).stream().noneMatch(streamOwner->streamOwner.getDeclarationModel()==member)) continue;
@@ -1542,6 +1552,7 @@ final class ScalarLowering {
         var objects = new ArrayList<ObjectType>();
         var lowered = new ArrayList<Function>();
         for (var u : units) {
+            if (linkedFinished != null && u == linkedFinished.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -2721,6 +2732,9 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (classNameHeader != null && c.getPrimary() instanceof Tree.BaseMemberExpression member
+                && member.getDeclaration() == classNameHeader)
+            return classNameCall(c);
         if(c.getPrimary() instanceof Tree.BaseTypeExpression bt && language(bt.getDeclaration(),"Byte")) {
             var args=arguments(c); if(args.size()!=1 || args.getFirst().type()!=Kind.INTEGER) reject(c,"Byte requires one Integer");
             return new NativeCall(Kind.BYTE,Kind.INTEGER,"getByte",args,loc(c));
@@ -2891,6 +2905,21 @@ final class ScalarLowering {
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
+
+    private Expr classNameCall(Tree.InvocationExpression call) {
+        if (linkedFinished == null) reject(call, "className requires an explicit language runtime JAR");
+        var arguments = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || arguments == null || arguments.getPositionalArguments().size() != 1
+                || !(arguments.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "className requires one positional argument");
+        var argument = ((Tree.ListedArgument) arguments.getPositionalArguments().getFirst()).getExpression();
+        var type = argument.getTypeModel().resolveAliases();
+        if (!(type.isSubtypeOf(unit.getNullType()) && !type.isNothing())
+                && type.getDeclaration() != linkedFinished.baseDeclaration()
+                && type.getDeclaration() != linkedFinished.singleton().getAnonymousClass())
+            reject(call, "className is executable only for Null or the linked Finished sentinel");
+        return new ClassNameCall(expr(argument), loc(call));
+    }
     private Declaration root(Declaration d) {
         var parent = required(memberRoots.get(d));
         if (parent == d) return d;
@@ -2926,7 +2955,10 @@ final class ScalarLowering {
                 || !stringReceivers.contains(referenceModels.get(ref))))
             reject(n, "Object.string requires an executable refinement on the receiver");
         var physical = coalesced(slot) ? references.get(originalIterable) : scalar(slot.getType(), n);
-        var raw = new MemberCall(physical, receiver, bind(slot), List.of(), loc(n));
+        var binding = slot == objectString && receiver.type() instanceof Reference ref
+                && (ref.binding().equals(LanguageRuntime.FINISHED) || ref.binding().equals(LanguageRuntime.SINGLETON))
+                ? "getString" : bind(slot);
+        var raw = new MemberCall(physical, receiver, binding, List.of(), loc(n));
         return adapt(raw, semanticType, n);
     }
     private void checkStreamSlotReceiver(Declaration declaration,Node site) {

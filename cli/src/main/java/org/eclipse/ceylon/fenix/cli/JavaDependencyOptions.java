@@ -7,9 +7,12 @@ import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 /** Shared one-option/one-local-path policy; canonical I/O belongs to the library. */
 final class JavaDependencyOptions {
     static Path path(String value) {
+        return path(value, "--java-dependency", "JAR or class-directory");
+    }
+    static Path path(String value, String option, String kind) {
         if (value.isBlank() || value.contains("*") || value.contains("?") || value.contains(";")
                 || value.indexOf(':', value.matches("^[A-Za-z]:.*") ? 2 : 0) >= 0)
-            throw new IllegalArgumentException("--java-dependency requires one local JAR or class-directory path: " + value);
+            throw new IllegalArgumentException(option + " requires one local " + kind + " path: " + value);
         return Path.of(value);
     }
     static void diagnostics(DependencyInputException exception, PrintStream err) {

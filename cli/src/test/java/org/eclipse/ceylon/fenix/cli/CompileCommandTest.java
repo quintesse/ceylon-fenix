@@ -1,6 +1,8 @@
 package org.eclipse.ceylon.fenix.cli;
 
 import java.io.*;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -142,6 +144,173 @@ class CompileCommandTest {
         assertEquals(0, run.exit, run.err);
         assertEquals("", run.err);
         assertEquals("finished\nceylon.language.finished_\nceylon.language.null_\n", run.out);
+    }
+
+    @Test void linksStandaloneLanguageSliceAcrossProcessesAndApplicationLoaders() throws Exception {
+        var runtime = dir.resolve("language.jar");
+        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", runtime.toString()));
+        assertEquals(0, built.exit, built.err);
+        try (var input = getClass().getResourceAsStream("/programs/language-slice/run.ceylon")) {
+            fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var compiled = launch("--out", "linked", "--entry", "run", "--language-runtime", "language.jar", "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals("", compiled.err);
+        var linked = dir.resolve("linked");
+        var java = Files.readString(linked.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(java.contains("ceylon.language.className_.className("), java);
+        assertTrue(java.contains("== ceylon.language.finished_.get_()"), java);
+        assertTrue(java.contains("default: return ceylon.language.finished_.get_()"), java);
+        assertTrue(java.contains(".getString()"), java);
+        assertFalse(java.contains(".$instance()"), java);
+        assertTrue(java.contains("ceylon.language.Integer.getSuccessor("), java);
+        assertTrue(Files.isRegularFile(linked.resolve("classes/ceylon/language/Integer.class")));
+        assertFalse(Files.exists(linked.resolve("language-runtime.jar")));
+
+        var expected = """
+                ceylon.language.finished_
+                ceylon.language.null_
+                finished
+                local function
+                null data
+                tail
+                true
+                evaluated
+                ceylon.language.finished_
+                finished
+                true
+                true
+                null data
+                tail
+                """;
+        var entry = "org.eclipse.ceylon.fenix.generated.Program";
+        var packed = process("jar", List.of("--create", "--file", "linked.jar", "-C", "linked/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        try (var jar = new JarFile(dir.resolve("linked.jar").toFile());
+             var library = new JarFile(runtime.toFile())) {
+            for (var owner : library.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                assertFalse(Files.exists(linked.resolve("classes").resolve(owner.getName())), owner.getName());
+                assertNull(jar.getJarEntry(owner.getName()), owner.getName());
+            }
+        }
+        for (var application : List.of("linked/classes", "linked.jar")) {
+            var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                    application + File.pathSeparator + "language.jar", entry));
+            assertEquals(0, run.exit, run.err);
+            assertEquals("", run.err);
+            assertEquals(expected, run.out);
+        }
+
+        var repacked = dir.resolve("repacked.jar");
+        rewriteRuntime(runtime, repacked, null, null);
+        assertFalse(Arrays.equals(Files.readAllBytes(runtime), Files.readAllBytes(repacked)));
+        fixture("Finished other()=>finished; shared void run(){ print(className(other())); }");
+        var other = command("--out", "second", "--entry", "run", "--language-runtime", "repacked.jar", "test.ceylon");
+        assertEquals(0, other.exit, other.err);
+        assertFalse(Files.exists(dir.resolve("second/classes/ceylon/language")));
+        assertFalse(Files.exists(dir.resolve("second/native-origins.tsv")));
+        try (var library = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
+             var first = new URLClassLoader(new URL[] {dir.resolve("linked.jar").toUri().toURL()}, library);
+             var second = new URLClassLoader(new URL[] {dir.resolve("second/classes").toUri().toURL()}, library)) {
+            var owned = library.loadClass("ceylon.language.Finished");
+            var instance = library.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
+            var firstProgram = first.loadClass(entry);
+            var secondProgram = second.loadClass(entry);
+            assertNotSame(firstProgram, secondProgram);
+            assertSame(first, firstProgram.getClassLoader());
+            assertSame(second, secondProgram.getClassLoader());
+            assertSame(library, instance.getClass().getClassLoader());
+            for (var program : List.of(firstProgram, secondProgram)) {
+                var methods = Arrays.stream(program.getDeclaredMethods())
+                        .filter(m -> m.getReturnType() == owned && m.getParameterCount() == 0).toList();
+                assertEquals(1, methods.size());
+                methods.getFirst().setAccessible(true);
+                assertSame(instance, methods.getFirst().invoke(null));
+            }
+        }
+
+        fixture("shared void run(){ print(finished.string); print(finished===finished); }");
+        var embedded = compile();
+        assertEquals(0, embedded.exit, embedded.err);
+        var unlinked = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", entry));
+        assertEquals(0, unlinked.exit, unlinked.err);
+        assertEquals("finished\ntrue\n", unlinked.out);
+        assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains(".$instance()"));
+
+        fixture("shared void run(){ print(className(null)); }");
+        var absent = command("--out", "rejected", "--entry", "run", "test.ceylon");
+        assertEquals(1, absent.exit, absent.err);
+        assertTrue(absent.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className requires an explicit language runtime JAR.*"), absent.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+        fixture("shared void run(){ print(className(0)); }");
+        var unsupported = command("--out", "rejected", "--entry", "run", "--language-runtime", "language.jar", "test.ceylon");
+        assertEquals(1, unsupported.exit, unsupported.err);
+        assertTrue(unsupported.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className is executable only for Null or the linked Finished sentinel.*"), unsupported.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+
+        fixture("shared void run() {}");
+        for (var probe : List.of(
+                new String[] {"absent.jar", "cannot read JAR"},
+                new String[] {"modified.jar", "entry fingerprint mismatch: ceylon/language/className_.class"},
+                new String[] {"provenance.jar", "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv"},
+                new String[] {"indirect.jar", "JAR manifests and multi-release entries are unsupported"},
+                new String[] {"multi.jar", "JAR manifests and multi-release entries are unsupported"},
+                new String[] {"extra.jar", "unexpected entry"},
+                new String[] {"incomplete.jar", "missing entries"})) {
+            var path = dir.resolve(probe[0]);
+            switch (probe[0]) {
+                case "modified.jar" -> {
+                    var name = "ceylon/language/className_.class";
+                    try (var jar = new JarFile(runtime.toFile()); var input = jar.getInputStream(jar.getJarEntry(name))) {
+                        var bytes = new String(input.readAllBytes(), StandardCharsets.ISO_8859_1);
+                        assertTrue(bytes.contains("ceylon.language.null_"));
+                        rewriteRuntime(runtime, path, name, bytes.replace("ceylon.language.null_", "ceylon.language.fake_")
+                                .getBytes(StandardCharsets.ISO_8859_1));
+                    }
+                }
+                case "provenance.jar" -> rewriteRuntime(runtime, path, "META-INF/ceylon-fenix/library-sources.tsv", new byte[] {0});
+                case "indirect.jar" -> rewriteRuntime(runtime, path, "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\nClass-Path: indirect.jar\n\n".getBytes(StandardCharsets.UTF_8));
+                case "multi.jar" -> rewriteRuntime(runtime, path, "META-INF/versions/25/ceylon/language/finished_.class", new byte[] {0});
+                case "extra.jar" -> rewriteRuntime(runtime, path, "ceylon/language/Another.class", new byte[] {0});
+                case "incomplete.jar" -> rewriteRuntime(runtime, path, "ceylon/language/Finished.class", null);
+            }
+            var rejected = command("--out", "rejected", "--entry", "run", "--language-runtime", probe[0], "test.ceylon");
+            assertEquals(2, rejected.exit, rejected.err);
+            assertTrue(rejected.err.contains(probe[1]), rejected.err);
+            assertFalse(Files.exists(dir.resolve("rejected")));
+        }
+        var metadata = "org/eclipse/ceylon/compiler/java/metadata/Name.class";
+        var conflicting = dir.resolve("duplicate").resolve(metadata);
+        Files.createDirectories(conflicting.getParent());
+        try (var jar = new JarFile(runtime.toFile()); var input = jar.getInputStream(jar.getJarEntry(metadata))) {
+            Files.copy(input, conflicting);
+        }
+        var conflict = command("--out", "rejected", "--entry", "run", "--language-runtime", "language.jar",
+                "--java-dependency", "duplicate", "test.ceylon");
+        assertEquals(2, conflict.exit, conflict.err);
+        assertTrue(conflict.err.contains("collides with language runtime binary"), conflict.err);
+        var ordinaryInput = command("--out", "rejected", "--entry", "run", "--java-dependency", "language.jar", "test.ceylon");
+        assertEquals(2, ordinaryInput.exit, ordinaryInput.err);
+        assertTrue(ordinaryInput.err.contains("Reserved binary package: ceylon.language"), ordinaryInput.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+    }
+
+    private static void rewriteRuntime(Path from, Path to, String replaced, byte[] replacement) throws IOException {
+        try (var input = new JarFile(from.toFile()); var output = new JarOutputStream(Files.newOutputStream(to))) {
+            for (var entry : Collections.list(input.entries()).reversed()) {
+                if (entry.getName().equals(replaced)) continue;
+                output.putNextEntry(new JarEntry(entry.getName()));
+                try (var content = input.getInputStream(entry)) { content.transferTo(output); }
+                output.closeEntry();
+            }
+            if (replacement != null) {
+                output.putNextEntry(new JarEntry(replaced));
+                output.write(replacement);
+                output.closeEntry();
+            }
+        }
     }
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;

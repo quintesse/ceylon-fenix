@@ -1,7 +1,7 @@
 # First JVM language-library batch
 
-Approved on 2026-11-19, including local commits after independent review of each
-milestone. Baseline is closed M39 at
+M40 and M41 closed on 2026-11-19 after independent round-1 approval of each
+milestone. The user authorized the batch and its local commits. Baseline is closed M39 at
 `f271fa69cf9afeb52ab2f6d7f5eb47fe94900ef5`.
 
 ## Batch outcome
@@ -156,3 +156,27 @@ specs after investigation, and local commits following independent review and
 verified closure. It authorizes the limited JVM naming and binding needed by
 this slice. Broader architecture or contract changes require a separate
 decision.
+
+## Closure and reflection checkpoint
+
+M40 delivered the standalone mixed-source slice and its separate Java
+consumer. Its clean check passed 387 fresh tests in 599.411425 seconds.
+M41 linked the reviewed JAR from the public Ceylon compiler, preserved one
+sentinel across two application class loaders, and kept null as data.
+Its offline suite passed 388 fresh tests in 496.6562928 seconds. The two
+timings use different commands. The M40 clean check came within one second
+of the 600-second ceiling.
+[M40 closure](../docs/history/milestone-40-mixed-language-library.md#2026-11-19-milestone-closure) ·
+[M41 closure](../docs/history/milestone-41-linked-language-library.md#2026-11-19-milestone-closure)
+
+The proposed next decision is whether to extend the slice to one more native
+representation. Investigate what the actual boxed `ceylon.language.Integer`
+would require to make original `className(0)` return
+`ceylon.language.Integer` while preserving ordinary primitive arithmetic.
+The current Integer artifact only provides static primitive operations.
+Compare that dependency closure and validation cost with a bounded nonempty
+stream prerequisite. Full `Iterable.sequence()` also needs Array, ArraySequence
+and an empty tuple. General library linking carries a broader class ownership
+and metadata contract, so defer it until a second slice exposes a concrete
+binding requirement. This checkpoint proposes investigation for the next
+decision. M40 and M41 exhaust the approved batch scope.

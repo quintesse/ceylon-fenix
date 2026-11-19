@@ -55,6 +55,7 @@ public final class CeylonJvmCompiler {
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         dependencies.rejectBinaryCollision(MAIN_CLASS);
+        var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         List<Diagnostic> original;
         try (var phase = CompilerPhase.start("admission.syntax")) { original = ScalarLowering.originalSyntax(sources); }
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
@@ -67,7 +68,7 @@ public final class CeylonJvmCompiler {
         if (!checked.successful()) return failure(diagnostics);
         ScalarIr.Application application;
         try (var phase = CompilerPhase.start("lowering")) {
-            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint());
+            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint(), runtime != null);
         }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         for (var object : application.objects()) {
@@ -94,7 +95,8 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language.") || t.startsWith("org.eclipse.ceylon.fenix.runtime."))) {
+            if(generated.referencedTypes().stream().anyMatch(t -> t.startsWith("ceylon.language.") && !LanguageRuntime.owns(t)
+                    || t.startsWith("org.eclipse.ceylon.fenix.runtime."))) {
                 for(var name:List.of("Byte","Integer","Float","Exception","OverflowException","AssertionError"))
                     dependencies.rejectBinaryCollision("ceylon.language."+name);
                 dependencies.rejectBinaryCollision("org.eclipse.ceylon.fenix.runtime.NumericValue");
@@ -109,9 +111,12 @@ public final class CeylonJvmCompiler {
             }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
+            var classPath = new ArrayList<>(dependencies.classPath());
+            var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
+            if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
             boolean success;
             try {
-                success = IsolatedJavac.compile(javaSources, classes, dependencies.classPath(), listener, writer,
+                success = IsolatedJavac.compile(javaSources, classes, classPath, listener, writer,
                         manager -> new GeneratedJavaFileManager(manager,
                                 MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes()));
             } catch (RuntimeException e) {
@@ -122,6 +127,7 @@ public final class CeylonJvmCompiler {
                 retained = true;
                 throw internal(stage, listener, writer, null);
             }
+            if (runtimeSnapshot != null) Files.delete(runtimeSnapshot);
             beforePublish.accept(stage);
             try (var phase = CompilerPhase.start("publication")) { publication.publish(stage, output); }
             try (var files = Files.walk(output)) {

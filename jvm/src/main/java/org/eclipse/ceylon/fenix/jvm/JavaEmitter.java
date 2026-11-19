@@ -125,7 +125,7 @@ final class JavaEmitter {
         line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
         line("while (true) {",p.location());
         line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
-        line("if ($pulled == "+p.finished().binding()+".$instance()) return $pulled;",p.location());
+        line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
         instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
         var recovered=expression(p.recovery());
         line("final "+type(p.element().type())+" "+p.element().binding()+" = "+recovered+";",p.recovery().location());
@@ -158,7 +158,7 @@ final class JavaEmitter {
             line("return "+evaluated+";",value.location());
             line("}",null);
         }
-        line("default: return "+p.finished().binding()+".$instance();",p.location());
+        line("default: return "+singleton(p.finished())+";",p.location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
     private void producerConstructor(String binding,Reference iterable,List<Parameter> captures,Location location) {
@@ -192,12 +192,18 @@ final class JavaEmitter {
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
+            if (r.binding().equals(LanguageRuntime.FINISHED) || r.binding().equals(LanguageRuntime.SINGLETON))
+                return reference(r.binding());
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
         if (k == Kind.ERASED || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case BYTE -> "byte"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
+    }
+    private String singleton(Reference owner) {
+        return owner.binding().equals(LanguageRuntime.SINGLETON)
+                ? reference(LanguageRuntime.SINGLETON) + ".get_()" : owner.binding() + ".$instance()";
     }
     private void statements(List<Statement> body) {
         for (var s : body) {
@@ -210,7 +216,7 @@ final class JavaEmitter {
                     line("boolean "+exhausted+" = true;",s.location());
                     line(label(s.loop())+": while (condition(true)) {",s.location());
                     line("java.lang.Object "+result+" = "+iterator+"."+s.loop().next+"();",s.location());
-                    line("if (condition("+result+" == "+s.loop().finished.binding()+".$instance())) { break; }",s.location());
+                    line("if (condition("+result+" == "+singleton(s.loop().finished)+")) { break; }",s.location());
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
                     Expr converted=numeric(s.type())?new NumericCastExpr(s.type(),raw,s.location()):new CastExpr(s.type(),raw,s.location());
                     line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());
@@ -318,10 +324,11 @@ final class JavaEmitter {
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean"):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
             }
-            case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+x.singleton().binding()+".$instance())";
+            case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+singleton(x.singleton())+")";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
             case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?"ceylon.language.Integer":x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
+            case ClassNameCall x -> mapped(x, reference(LanguageRuntime.CLASS_NAME) + ".className(" + expression(x.argument()) + ")");
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
@@ -329,7 +336,8 @@ final class JavaEmitter {
             case LocalRead x -> x.binding();
             case ThisExpr x -> instance;
             case FieldRead x -> instance + "." + x.binding();
-            case SingletonRead x -> x.singleton().binding() + ".$instance()";
+            case SingletonRead x -> x.singleton().binding().equals(LanguageRuntime.SINGLETON)
+                    ? "((" + type(x.singleton()) + ") " + singleton(x.singleton()) + ")" : singleton(x.singleton());
             case UnaryExpr x -> "(" + x.operator().symbol + "(" + expression(x.operand()) + "))";
             case BinaryExpr x -> {
                 var left = expression(x.left()); var right = expression(x.right());

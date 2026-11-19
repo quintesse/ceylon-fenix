@@ -30,6 +30,10 @@ parameterless void function. Repeat --java-dependency for local directories/JARs
 callers supply those same inputs at runtime. Dependencies are not bundled.
 See [Java interop](java-interop.md). No automatic remote module lookup occurs.
 
+Use `--language-runtime <slice.jar>` to link the standalone language-library
+artifact for Finished and native `className` calls.
+[Build and link the language slice](jvm-language-library.md#link-the-slice-to-a-ceylon-application)
+
 Status is 0 for success/help, 1 for source/admission errors, 2 for invalid
 input/options or I/O, and 3 for internal/bootstrap failure. Diagnostics on stderr
 use path:line:column: error|warning: message, 1-based UTF-16 positions, ? for

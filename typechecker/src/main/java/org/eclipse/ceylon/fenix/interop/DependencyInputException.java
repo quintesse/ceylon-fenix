@@ -4,7 +4,7 @@ import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 public final class DependencyInputException extends IOException {
     private final List<Diagnostic> diagnostics;
-    DependencyInputException(String origin, String reason) {
+    public DependencyInputException(String origin, String reason) {
         super(reason + " in " + origin);
         diagnostics = List.of(new Diagnostic(origin, Diagnostic.Severity.ERROR,
                 Diagnostic.Origin.DEPENDENCY, 0, 0, reason, 0));

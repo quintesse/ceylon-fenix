@@ -3386,3 +3386,28 @@ match the first attempt. Both runs' before and after manifests match, with
 `349d12ea463479838586387ef0f314b4a21ae0b3fbc60d9fcf6f24f5e1a54c3f`.
 The retry command, duration, wrapper log, test IDs and XML reports are in
 `build/m40/retry/`. [M40 candidate](milestone-40-mixed-language-library.md#2026-11-19-in-budget-clean-retry)
+
+## 2026-11-19 M41 offline completion
+
+From the project root on Windows 11 10.0.26200 amd64 with Temurin
+25.0.4.1+1-LTS and Gradle 9.2.1, the PowerShell stopwatch timed this command
+through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **496.6562928 seconds**, 103.3437072 seconds below
+the limit. The three test tasks executed freshly. The 42 CLI, 234 JVM and
+112 checker tests give **388 passes**, with zero failures, errors or skips.
+One 14.961-second CLI test adds coverage for relocated runtime construction,
+external class-directory and JAR consumers, two application class loaders
+with a shared library parent, embedded fallback, preserved numeric staging,
+and source and dependency input rejection. No M40 test identifiers were
+removed.
+
+The 496 build, code and fixture inputs matched before and after, manifest
+SHA-256 `f129f3bd5438f054f2738ad6323a87ca8d7b2d78030c0cc4ba79578057f35597`.
+The wrapper log, timing, test XML, test identifiers, before/after manifests
+and relocated replay are under `build/m41/`.
+[M41 candidate](milestone-41-linked-language-library.md#2026-11-19-frozen-candidate-and-completion)
