@@ -374,6 +374,28 @@ class StreamCompilerTest {
             var terminal = pull.invoke(null, singletonCursor);
             assertSame(pull.invoke(null, iterator.invoke(null, empty)), terminal);
             assertSame(terminal, pull.invoke(null, singletonCursor));
+
+            var tail = sourceMethod(program, app, fixture, " reverseTail70(").invoke(null, input);
+            var cut = sourceMethod(program, app, fixture, " reverseCut70(").invoke(null, input);
+            var span = sourceMethod(program, app, fixture, " reverseSpan70(");
+            var capturedOwner = tail.getClass().getDeclaredFields()[0];
+            capturedOwner.setAccessible(true);
+            var reverseOwner = capturedOwner.get(tail);
+            assertSame(input, reverse.invoke(null, reverseOwner));
+            assertSame(input, reverse.invoke(null, capturedOwner.get(cut)));
+            assertSame(reverseOwner, capturedOwner.get(sourceMethod(program, app, fixture, " view67(")
+                    .invoke(null, reverseOwner)));
+            assertSame(reverseOwner, capturedOwner.get(sourceMethod(program, app, fixture, " sublistView68(")
+                    .invoke(null, reverseOwner, 1L, 2L)));
+            assertSame(tail, sameSequence.invoke(null, tail));
+            assertSame(cut, sameSequence.invoke(null, cut));
+            assertNotSame(iterator.invoke(null, tail), iterator.invoke(null, tail));
+            assertSame(input.getClass(), span.invoke(null, input, 0L, 2L).getClass());
+            assertSame(input.getClass(), span.invoke(null, cut, 0L, 1L).getClass());
+            assertSame(empty, span.invoke(null, input, Long.MIN_VALUE, Long.MAX_VALUE));
+            var first = sourceMethod(program, app, fixture, " firstView67(");
+            assertSequenceAssertion(assertion, "is Element null", () -> first.invoke(null,
+                    sourceMethod(program, app, fixture, " reverseCut70(").invoke(null, malformed)));
         }
     }
     private void assertProducerIdentity(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
@@ -418,7 +440,7 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
         for (int line : List.of(102, 104, 105, 112, 117, 255, 259, 263, 372, 374, 375, 378, 381, 382, 385, 386))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
-        for (int line : List.of(122, 270, 271, 275, 284, 285, 286, 288, 290, 293, 300, 301, 302, 303, 304))
+        for (int line : List.of(122, 270, 271, 275, 284, 285, 286, 288, 290, 293, 296, 300, 301, 302, 303, 304))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing reverse body line " + line);
         assertTrue(map.contains("/Empty.ceylon\t53\t"));
         for (int line : List.of(135, 140))
@@ -1694,35 +1716,45 @@ shared void run(){
 
     @Test void unsupportedReverseUsesPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("reverse-escapes"), List.of(
-                "Integer[] bad(Integer[] xs) => xs.reversed[0..1];",
-                "Integer[] bad(Integer[] xs) => xs.reversed.trim((Integer n) => n==0);",
-                "Integer[] bad(Integer[] xs) => xs.reversed.rest;",
-                "Integer? bad(Integer[] xs) => xs.reversed.getFromLast(0);",
-                "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.span;",
                 "Integer[] bad(Integer[] xs) => xs.reversed.reversed.sort((Integer a, Integer b) => a <=> b);",
+                "Integer[] bad(Integer[] xs) => xs.reversed.sequence().sort((Integer a, Integer b) => a <=> b);",
                 "Integer[] bad(Integer[] xs) => xs.rest.reversed.collect((Integer n) => n);",
-                "Integer[] bad(Integer[] xs) => xs.rest.reversed.measure(0, 1);",
-                """
-                Integer[] cut(Integer[] xs) => xs.rest;
-                Integer[] relay(Integer[] xs) => xs;
-                Integer[] bad(Integer[] xs) => relay(cut(xs).reversed)[0:1];
-                """,
+                "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.sublist;",
+                "Integer[] bad(Integer[] xs) => xs.reversed.rest.sort((Integer a, Integer b) => a <=> b);",
+                "Integer[] bad(Integer[] xs) => xs.reversed.sublistFrom(0).sort((Integer a, Integer b) => a <=> b);",
+                "{Integer*} bad(Integer[] xs) => xs.reversed;",
                 """
                 Integer[] relay(Integer[] xs) => xs;
                 Integer[] bad(Integer[] xs) {
-                    value reversed = relay(xs.reversed);
-                    if (!is [Integer+] reversed) { return []; }
-                    else { return reversed.sublist(0, 1); }
-                }
-                """,
-                """
-                Integer[] relay(Integer[] xs) => xs;
-                Integer[] unsupported(Integer[] xs) {
-                    relay(xs.rest).initial(2);
-                    return relay(xs.rest.reversed).initial(2);
+                    value cut = relay(xs.reversed).sublist(0,1);
+                    if (!is [Integer+] cut) { return []; }
+                    else { return cut.sort((Integer a, Integer b) => a <=> b); }
                 }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
+    }
+
+    @Test void reverseSlicesWorkWithoutSubsequenceProducers() throws Exception {
+        var source = new SourceUnit("reverse-slices.ceylon", "", """
+            Integer[](Integer,Integer) retainSpan(Integer[] xs) => xs.span;
+            Boolean zero(Integer n) => n==0;
+            void show(Integer[] xs) { print(xs.size); for (n in xs) { print(n); } }
+            shared void run() {
+                value r = {0,2,5,0}.sequence().reversed;
+                show((retainSpan(r))(1,2));
+                show(r.trim(zero));
+                show(r.initial(2));
+                show(r.terminal(2));
+                show(r[1:2].sort((Integer a,Integer b)=>a<=>b));
+                show(r[-9223372036854775807-1 .. 9223372036854775807]);
+            }
+            """);
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("reverse-slices")));
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("2\n5\n2\n2\n5\n2\n2\n0\n5\n2\n2\n0\n2\n2\n5\n0\n", run.output());
     }
 
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {

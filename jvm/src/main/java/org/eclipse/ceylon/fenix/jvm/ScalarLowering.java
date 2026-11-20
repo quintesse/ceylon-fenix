@@ -162,8 +162,6 @@ final class ScalarLowering {
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
     private static final Reference NONEMPTY_SEQUENCE = new Reference("$nonemptySequence");
-    private static final Reference SEQUENCE_NAVIGATION = new Reference("$sequenceNavigation");
-    private static final Reference NONEMPTY_NAVIGATION = new Reference("$nonemptyNavigation");
     private static final Reference REVERSE = new Reference("$reverse");
     private static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
     private static final Reference MATERIALIZED_SEQUENCE = new Reference("$materializedSequence");
@@ -275,19 +273,11 @@ final class ScalarLowering {
             return new CastExpr(MATERIALIZED_SEQUENCE, receiver, loc(site));
         if (sequenceReversal && slot == sequences.reversal().getElement().getDeclarationModel())
             return new CastExpr(NONEMPTY_SEQUENCE, receiver, loc(site));
-        // Reverse implements the shared read carrier. Only the existing owners
-        // implement the navigation slots, and the use proof checks these casts.
-        if (sequenceReversal && navigationSlot(slot))
-            return new CastExpr(SEQUENCE_NAVIGATION, receiver, loc(site));
         return receiver;
     }
     private boolean hasSequenceViews() { return subsequenceViews || sequenceReversal; }
     private Reference nonemptySequenceCarrier() {
         return hasSequenceViews() ? NONEMPTY_SEQUENCE : ARRAY_SEQUENCE;
-    }
-    private boolean navigationSlot(Declaration slot) {
-        return sequenceListResultSlot(slot) || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot)
-                || sequenceIndexSearchSlot(slot) || sequenceIndexesWhereSlot(slot) || sequences.tails().isSlot(slot);
     }
     private boolean sequenceWindowSlot(Declaration slot) {
         return sequences != null && (slot == sequences.initial().root() || slot == sequences.terminal().root());
@@ -721,14 +711,14 @@ final class ScalarLowering {
                 for (var name : List.of("size", "empty", "first", "last", "iterator", "getFromFirst"))
                     reads.add(originalIterable.getDirectMember(name, null, false));
                 reads.add(listGet);
-                var navigationReads = new HashSet<>(List.of(sequences.lastIndex().root(),
+                reads.addAll(List.of(sequences.lastIndex().root(),
                         originalIterable.getDirectMember("findLast", null, false),
                         sequences.defines().root(), sequences.getFromLast().root(), sequences.indexesWhere().root()));
-                sequences.slices().forEach(slice -> navigationReads.add(slice.root()));
-                sequences.windows().forEach(window -> navigationReads.add(window.root()));
-                sequences.indexSearches().forEach(search -> navigationReads.add(search.root()));
-                sequences.trims().forEach(trim -> navigationReads.add(trim.root()));
-                new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads, navigationReads,
+                sequences.slices().forEach(slice -> reads.add(slice.root()));
+                sequences.windows().forEach(window -> reads.add(window.root()));
+                sequences.indexSearches().forEach(search -> reads.add(search.root()));
+                sequences.trims().forEach(trim -> reads.add(trim.root()));
+                new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads,
                         sequenceSlot, sequenceSlots, type -> sequenceShape(type) != null, diagnostics).check(checked.units());
                 selected.addAll(List.of(listGet, size));
                 for (var name : List.of("first", "last", "getFromFirst"))
@@ -746,7 +736,7 @@ final class ScalarLowering {
             for (var window : sequences.windows())
                 if (selected.contains(window.root())) selected.add(window.delegate().root());
             boolean trim = sequences.trims().stream().anyMatch(body -> selected.contains(body.root()));
-            if (trim || subsequenceViews && sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root())))
+            if (trim || hasSequenceViews() && sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root())))
                 selected.add(sequences.span().root());
             if (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
                     || selected.contains(sequences.measure().root())) selected.add(sequences.lastIndex().root());
@@ -859,6 +849,7 @@ final class ScalarLowering {
                     originalIterable.getDirectMember(name, null, false));
         var reversal = candidate.reversal();
         var reversed = reversal.slot();
+        sequenceSlots.put(reversal.span(), candidate.span().root());
         sequenceSlots.put(reversed, reversed);
         for (var owner : List.of(candidate.sequence(), candidate.empty(), reversal.reverse()))
             sequenceSlots.put(owner.declaration().getDirectMember("reversed", null, false), reversed);
@@ -2643,35 +2634,32 @@ final class ScalarLowering {
         var savedUnit = unit;
         try {
             var declaration = sequences.sequential();
-            var listDefaults = sequenceMembers(sequences.list(), slot -> !sequenceReversal || !navigationSlot(slot));
-            listDefaults.addAll(sequenceMembers(declaration, slot -> !sequenceReversal || !navigationSlot(slot)));
+            var listDefaults = sequenceMembers(sequences.list());
+            listDefaults.addAll(sequenceMembers(declaration));
             current = declaration.unit();
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
             listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
             var navigation = sequences.viewNavigation();
-            var navigationSlots = listDefaults;
             if (sequenceReversal) {
-                navigationSlots = sequenceMembers(sequences.list(), this::navigationSlot);
-                navigationSlots.addAll(sequenceMembers(declaration, this::navigationSlot));
                 var reversed = sequences.reversal().slot();
                 listDefaults.add(new Function(memberBinding(reversed), SEQUENTIAL, List.of(), List.of(),
                         at, BodyKind.ABSTRACT, bind(reversed)));
             }
             if (subsequenceViews)
                 for (var tail : List.of(sequences.tails().rest(), sequences.tails().exceptLast()))
-                    navigationSlots.add(new Function(memberBinding(tail), SEQUENTIAL, List.of(), List.of(),
+                    listDefaults.add(new Function(memberBinding(tail), SEQUENTIAL, List.of(), List.of(),
                             at, BodyKind.ABSTRACT, bind(tail)));
             var lastIndex = sequences.lastIndex().root();
             if (members.contains(lastIndex))
-                navigationSlots.add(new Function(memberBinding(lastIndex), optionalPrimitive(Kind.INTEGER), List.of(), List.of(),
+                listDefaults.add(new Function(memberBinding(lastIndex), optionalPrimitive(Kind.INTEGER), List.of(), List.of(),
                         at, BodyKind.ABSTRACT, bind(lastIndex)));
             for (var slice : sequences.slices()) {
                 if (!members.contains(slice.root())) continue;
-                navigationSlots.add(abstractSequenceBounds(slice.root(), at));
+                listDefaults.add(abstractSequenceBounds(slice.root(), at));
             }
             for (var sublist : navigation.sublists())
-                if (members.contains(sublist.root())) navigationSlots.add(abstractSequenceBounds(sublist.root(), at));
+                if (members.contains(sublist.root())) listDefaults.add(abstractSequenceBounds(sublist.root(), at));
             var materializedSlots = hasSequenceViews() ? new ArrayList<Function>() : listDefaults;
             var sort = sequences.sort().root();
             if (members.contains(sort))
@@ -2679,16 +2667,10 @@ final class ScalarLowering {
                         List.of(), at, BodyKind.ABSTRACT, bind(sort)));
             objects.add(sequenceInterface(SEQUENTIAL, List.of(references.get(originalIterable)), listDefaults, at));
             if (hasSequenceViews()) {
-                var defaults = sequenceMembers(sequences.sequence(), slot -> !sequences.tails().isSlot(slot)
-                        && slot != navigation.sublist() && (!sequenceReversal || !navigationSlot(slot)));
-                if (sequenceReversal) {
-                    defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
-                    objects.add(sequenceInterface(SEQUENCE_NAVIGATION, List.of(SEQUENTIAL), navigationSlots, at));
-                    var navigationDefaults = subsequenceViews ? sequenceMembers(sequences.sequence(), slot -> navigationSlot(slot)
-                            && !sequences.tails().isSlot(slot) && slot != navigation.sublist()) : List.<Function>of();
-                    objects.add(sequenceInterface(NONEMPTY_NAVIGATION, List.of(NONEMPTY_SEQUENCE, SEQUENCE_NAVIGATION),
-                            navigationDefaults, at));
-                }
+                // The registered Sequence defaults exclude its generic span.
+                // View spans dispatch to older owners until reaching ArraySequence.
+                var defaults = sequenceMembers(sequences.sequence());
+                defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
                 objects.add(sequenceInterface(NONEMPTY_SEQUENCE, List.of(SEQUENTIAL), defaults, at));
                 objects.add(sequenceInterface(MATERIALIZED_SEQUENCE, List.of(SEQUENTIAL), materializedSlots, at));
             }
@@ -2698,8 +2680,7 @@ final class ScalarLowering {
                     List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),true));
 
             var empty = sequenceMembers(sequences.empty());
-            var emptyInterfaces = sequenceReversal ? List.of(MATERIALIZED_SEQUENCE, SEQUENCE_NAVIGATION)
-                    : List.of(subsequenceViews ? MATERIALIZED_SEQUENCE : SEQUENTIAL);
+            var emptyInterfaces = List.of(hasSequenceViews() ? MATERIALIZED_SEQUENCE : SEQUENTIAL);
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
@@ -2710,20 +2691,16 @@ final class ScalarLowering {
             var backing = sequences.backing();
             var field = stored(backing.getDeclarationModel(), ARRAY, false, backing);
             var arrayMembers = sequenceMembers(nativeSequence);
-            arrayMembers.addAll(sequenceMembers(sequences.sequence(), slot -> {
-                if (sequenceReversal && (slot == sequences.reversal().getElement().getDeclarationModel()
-                        || slot == sequences.reversal().slot())) return false;
-                return subsequenceViews ? sequences.tails().isSlot(slot) || slot == navigation.sublist() : !sequenceSliceSlot(slot);
-            }));
+            if (!hasSequenceViews())
+                arrayMembers.addAll(sequenceMembers(sequences.sequence(), slot -> !sequenceSliceSlot(slot)));
             current = nativeSequence.unit();
             unit = current.compilationUnit().getUnit();
             owner = nativeSequence.declaration();
             var initialize = stmt("store",field.field(),null,new LocalRead(ARRAY,"$array",loc(backing)),List.of(),List.of(),backing);
-            if (sequenceReversal)
+            if (hasSequenceViews())
                 arrayMembers.add(sequenceNullabilityGetter(new MemberCall(Kind.BOOLEAN, new FieldRead(ARRAY, field.field(), loc(backing)),
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
-            var arrayInterfaces = sequenceReversal ? List.of(NONEMPTY_NAVIGATION, MATERIALIZED_SEQUENCE)
-                    : subsequenceViews ? List.of(NONEMPTY_SEQUENCE, MATERIALIZED_SEQUENCE) : List.of(SEQUENTIAL);
+            var arrayInterfaces = hasSequenceViews() ? List.of(NONEMPTY_SEQUENCE, MATERIALIZED_SEQUENCE) : List.of(SEQUENTIAL);
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
                     StreamAbsence.NONEMPTY,loc(nativeSequence.syntax())));
@@ -2787,25 +2764,22 @@ final class ScalarLowering {
             initializer.add(sequenceAssertion(failed, texts.get(i), condition));
         }
         var implementations = sequenceMembers(view);
-        if (sequenceReversal)
-            implementations.add(sequenceNullabilityGetter(sliceField(subsequenceNullability, site), site));
-        return new ObjectType(SUBSEQUENCE, false, false, null, List.of(sequenceReversal ? NONEMPTY_NAVIGATION : NONEMPTY_SEQUENCE), null,
+        implementations.add(sequenceNullabilityGetter(sliceField(subsequenceNullability, site), site));
+        return new ObjectType(SUBSEQUENCE, false, false, null, List.of(NONEMPTY_SEQUENCE), null,
                 fields, parameters, initializer, implementations, StreamAbsence.NONEMPTY, at);
     }
     private Expr constructSubsequence(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
         Expr outer;
-        Expr nullability;
         if (insideSubsequenceBody() && member instanceof Tree.QualifiedTypeExpression qualified) {
             outer = expr(qualified.getPrimary());
-            nullability = sliceField(subsequenceNullability, call);
         } else if (owner == sequences.sequence().declaration() && member instanceof Tree.BaseTypeExpression) {
             outer = self(call);
-            var backing = new FieldRead(ARRAY, storage.get(sequences.backing().getDeclarationModel()), loc(call));
-            nullability = new MemberCall(Kind.BOOLEAN, backing, ArrayOwner.ADMITS_NULL, List.of(), loc(call));
         } else {
             reject(call, "Unrecognized original Subsequence construction");
             throw new AssertionError();
         }
+        var nullability = new MemberCall(Kind.BOOLEAN, new CastExpr(NONEMPTY_SEQUENCE, outer, loc(call)),
+                SEQUENCE_ADMITS_NULL, List.of(), loc(call));
         var bounds = sequences.viewNavigation().namedBounds().containsKey(call) ? sequenceNamedBounds(call) : arguments(call);
         return new ConstructExpr(SEQUENTIAL, SUBSEQUENCE.binding(), prepend(outer, prepend(nullability, bounds)), loc(call));
     }
@@ -4652,8 +4626,8 @@ final class ScalarLowering {
         return subsequenceViews && owner == sequences.tails().subsequence().declaration() && selectedSequenceBody();
     }
     private boolean insideSequenceViewBody() {
-        return subsequenceViews && (owner == sequences.sequence().declaration()
-                || owner == sequences.tails().subsequence().declaration()) && selectedSequenceBody();
+        return insideSubsequenceBody()
+                || hasSequenceViews() && owner == sequences.sequence().declaration() && selectedSequenceBody();
     }
     private static VerifiedSequences.Slice rangeSlice(Tree.ElementRange range, VerifiedSequences candidate) {
         if (candidate == null) return null;

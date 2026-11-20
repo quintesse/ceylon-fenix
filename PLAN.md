@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M69 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M70 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -102,6 +102,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M67: original Subsequence tails | Closed after independent round 2. Offline suite passed 428 fresh tests in 454.6533843 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-67-subsequence-tails.md#2026-11-20-independent-review-round-2) |
 | M68: original Subsequence navigation | Closed after independent round 1. Offline suite passed 429 fresh tests in 446.9158473 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-68-subsequence-navigation.md#2026-11-20-independent-review-round-1) |
 | M69: original Reverse traversal | Closed after independent round 1. Offline suite passed 431 fresh tests in 452.871249 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-69-reverse-traversal.md#2026-11-20-independent-review-round-1) |
+| M70: original Reverse slicing and navigation | Closed after independent round 1. Offline suite passed 433 fresh tests in 449.2007792 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-70-reverse-navigation.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -117,11 +118,22 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M69 are closed. M70 covers original Reverse slicing, navigation and
-trim, including tails over Reverse and mixed compositions through widened
-parameters. Reassess Range after M72 and Tuple after M75.
+M66–M70 are closed. M71 covers original `Sequence.collect` on the admitted
+views, including effect order, nullable results, retained calls and
+widened Iterable dispatch. Reassess Range after M72 and Tuple after M75.
 
-## Latest completed milestone: M69
+## Latest completed milestone: M70
+
+Reverse executes its original two-ended span and inherits Sequence
+navigation. A span translates both endpoints and dispatches on the
+captured owner. Reverse and Subsequence may capture one another. Each
+span delegation steps to an older owner, so spans, windows, measures
+and trims return materialized sequences or canonical Empty. The view
+proof still tracks results of reversal, tails and sublists through
+typed helpers and preserves their identity through `sequence()`.
+[M70 closure](docs/history/milestone-70-reverse-navigation.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M69
 
 The original Sequence and Empty reversal bodies execute on materialized
 sequences and Subsequence views. Reverse reads through its captured owner

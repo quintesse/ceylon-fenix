@@ -119,6 +119,7 @@ shared void run() {
     sequenceTails67();
     viewNavigation68();
     reverseTraversal69();
+    reverseNavigation70();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2504,6 +2505,84 @@ Integer?[] reverse69(Integer?[] xs) => xs.reversed;
 [] reverseEmpty69([] xs) => xs.reversed;
 Integer? readReverse69(Integer?[] xs, Integer index) => xs.getFromFirst(index);
 Integer?|Finished pullReverse69(Iterator<Integer?> cursor) => cursor.next();
+
+Integer[] reverseMeasure70(Integer[] xs) => relayView68(xs.rest.reversed)[0:1];
+Integer[] reverseInitial70(Integer[] xs) => relayView68(xs.rest.reversed).initial(2);
+Integer[] reverseSublist70(Integer[] xs) {
+    value reversed = relayView68(xs.reversed);
+    if (!is [Integer+] reversed) { return []; }
+    else { return reversed.sublist(0, 1); }
+}
+Integer?[] reverseTail70(Integer?[] xs) => xs.reversed.rest.exceptLast;
+Integer?[] reverseCut70(Integer?[] xs) => xs.reversed.sublist(1,2);
+Integer?[] reverseSpan70(Integer?[] xs, Integer from, Integer to) => xs.reversed[from..to];
+
+void reverseNavigation70() {
+    print("reverse navigation");
+    value input = {1,2,3,4}.sequence();
+    value r = input.reversed;
+    value min = -9223372036854775807-1;
+    value max = 9223372036854775807;
+    showView68(r[1..2]);
+    showView68(r[2..1]);
+    showView68(r[min..0]);
+    showView68(r[0..min]);
+    showView68(r[min..max]);
+    value tail = r.rest;
+    showView68(tail);
+    value s = tail.exceptLast;
+    showView68(s[-2..-1]);
+    showView68(s[2..3]);
+    showView68(r[...2]);
+    showView68(r[2...]);
+    showView68(r.measure(1,2));
+    showView68(reverseMeasure70(input));
+    showView68(reverseInitial70(input));
+    showView68(reverseSublist70(input));
+    showView68(r.sublistFrom(2));
+    showView68(r.sublistTo(1));
+    showView68(r.initial(2));
+    showView68(r.terminal(2));
+    showNumber(r.lastIndex);
+    print(r.defines(3));
+    print(r.defines(4));
+    showNumber(r.getFromLast(1));
+    showView68((retainViewSpan68(r))(markedEndpoint53("reverse start",1), markedEndpoint53("reverse end",2)));
+    showView68(r[0..r.lastIndex].sort((Integer a, Integer b) => a <=> b));
+
+    print("reversed subrange");
+    value v = {9,0,4,7,0,8}.sequence().rest.exceptLast.reversed;
+    showView68(v[4..5]);
+    showView68(v.trim(zero68));
+    showView68(v.trimLeading(zero68));
+    showView68(v.trimTrailing(zero68));
+    showNumber(v.firstIndexWhere(zero68));
+    showNumber(v.lastIndexWhere(zero68));
+    showNumber(v.findLast(zero68));
+    for (index in v.indexesWhere(zero68)) { print(index); }
+    showView68({0,0}.sequence().reversed.trim(zero68));
+    Integer[] widenedEmpty = [];
+    showView68(widenedEmpty.reversed[0..1]);
+
+    print("nullable reverse captures");
+    value nullable = tailInput67();
+    value cut = reverseCut70(nullable);
+    showSpan53(cut);
+    showSpan53(cut);
+    showSpan53(reverseTail70(nullable));
+    showNumber(cut.first);
+    showNumber(cut.last);
+    showNumber(cut.reversed.first);
+    showSpan53(reverseSpan70(nullable,0,2));
+    showSpan53(cut.reversed.span(0,1));
+    value a = SortItem65(2,"reverse slice a");
+    value b = SortItem65(3,"reverse slice b");
+    value refs = {a,null,b}.sequence().reversed;
+    for (item in refs[0..2]) {
+        if (exists item) { print(item === a || item === b); }
+        else { print("reverse slice null"); }
+    }
+}
 
 void reverseTraversal69() {
     print("reverse traversal");

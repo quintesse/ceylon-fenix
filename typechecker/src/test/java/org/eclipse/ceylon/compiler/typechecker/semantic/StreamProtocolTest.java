@@ -922,6 +922,36 @@ class StreamProtocolTest {
         assertInstanceOf(Tree.IsCondition.class, reversal.nullAssertion().getConditionList().getConditions().getFirst());
     }
 
+    @Test void reverseSpanUsesOriginalTranslationsAndVirtualSlot() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("reverse-span.ceylon", "", """
+            Integer?[] bounds(Integer?[] xs, Integer from, Integer to) => xs.reversed[from..to];
+            Integer?[](Integer,Integer) retain(Integer?[] xs) => xs.reversed.span;
+            Integer?[] trim(Integer?[] xs) => xs.reversed.trim((Integer n) => n == 0);
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var reverse = sequences.reversal();
+        assertSame(sequences.span().root(), reverse.span().getRefinedDeclaration());
+        var span = (Tree.SpecifierStatement) reverse.reverse().bodies().stream()
+                .filter(body -> VerifiedSequences.declaration(body) == reverse.span()).findFirst().orElseThrow();
+        var index = assertInstanceOf(Tree.IndexExpression.class, span.getSpecifierExpression().getExpression().getTerm());
+        assertInstanceOf(Tree.Outer.class, index.getPrimary());
+        var range = assertInstanceOf(Tree.ElementRange.class, index.getElementOrRange());
+        var bounds = List.of(range.getLowerBound(), range.getUpperBound());
+        for (int i = 0; i < bounds.size(); i++) {
+            var call = assertInstanceOf(Tree.InvocationExpression.class, bounds.get(i).getTerm());
+            assertSame(reverse.outerIndex().getDeclarationModel(),
+                    assertInstanceOf(Tree.BaseMemberExpression.class, call.getPrimary()).getDeclaration());
+            var argument = assertInstanceOf(Tree.ListedArgument.class, call.getPositionalArgumentList().getPositionalArguments().getFirst());
+            assertSame(reverse.span().getFirstParameterList().getParameters().get(i).getModel(),
+                    assertInstanceOf(Tree.BaseMemberExpression.class, argument.getExpression().getTerm()).getDeclaration());
+        }
+        assertSame(sequences.trim().sequential().getDeclarationModel(),
+                reverse.reverse().declaration().getMember("trim", null, false));
+        assertSame(sequences.tails().rest().getRefinedDeclaration(),
+                reverse.reverse().declaration().getMember("rest", null, false).getRefinedDeclaration());
+    }
+
     @Test void iterableCollectAppliesTheVerifiedMapAndSequenceContract() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
             [String?+] exact({Integer+} xs, String?(Integer) f) => xs.collect(f);

@@ -423,6 +423,17 @@ The original failed-null-read assertion uses the owner's element nullability.
 There are zero Ceylon source and zero native implementation adaptations.
 [M69 execution evidence](docs/history/milestone-69-reverse-traversal.md)
 
+## M70 original Reverse slicing and navigation
+
+The same pinned `language/src/ceylon/language/Sequence.ceylon` executes one
+additional unchanged body, `Reverse.span` at lines 295–296. The two checked
+calls to `outerIndex` translate the endpoints in argument order, and the
+resulting span dispatches on the captured owner. Reverse and Subsequence
+reuse the existing Sequence, Sequential and List navigation bodies.
+The JVM uses the captured owner's element nullability when constructing a
+Subsequence. There are zero Ceylon source and zero native implementation
+adaptations. [M70 execution evidence](docs/history/milestone-70-reverse-navigation.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

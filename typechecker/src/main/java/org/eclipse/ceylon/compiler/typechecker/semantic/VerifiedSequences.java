@@ -37,7 +37,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                         Tree.Assertion bounds, Set<Tree.Assertion> nullAssertions) {
         public boolean isSlot(Declaration declaration) { return declaration == rest || declaration == exceptLast; }
     }
-    public record Reversal(Value slot, Owner reverse, Tree.MethodDeclaration outerIndex,
+    public record Reversal(Value slot, Owner reverse, Function span, Tree.MethodDeclaration outerIndex,
                            Tree.MethodDefinition getElement, Tree.Assertion nullAssertion,
                            Tree.SpecifierStatement iterator, Tree.Variable cursorOwner,
                            Tree.ObjectExpression cursor, Tree.AttributeDeclaration cursorIndex,
@@ -219,7 +219,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 .stream().filter(statement -> declaration(statement) == nested).findFirst().orElseThrow();
         var statements = syntax.getClassBody().getStatements();
         var bodies = new ArrayList<Tree.Statement>();
-        for (var name : List.of("size", "first", "last", "reversed", "getFromFirst", "iterator", "outerIndex")) {
+        for (var name : List.of("size", "first", "last", "reversed", "getFromFirst", "span", "iterator", "outerIndex")) {
             var member = nested.getDirectMember(name, null, false);
             require(member != null && member.getContainer() == nested && (member.isActual() || name.equals("outerIndex")));
             bodies.add(statements.stream().filter(statement -> declaration(statement) == member).findFirst().orElseThrow());
@@ -262,6 +262,22 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var outerIndex = (Tree.MethodDeclaration) body(reverse, "outerIndex");
         require(index.getDeclarationModel().isVariable() && !outerIndex.getDeclarationModel().isShared()
                 && ((Tree.BaseMemberExpression) init.getPrimary()).getDeclaration() == outerIndex.getDeclarationModel());
+        var span = (Tree.SpecifierStatement) body(reverse, "span");
+        var spanModel = (Function) span.getDeclaration();
+        var spanRead = (Tree.IndexExpression) span.getSpecifierExpression().getExpression().getTerm();
+        var bounds = (Tree.ElementRange) spanRead.getElementOrRange();
+        require(spanModel.getRefinedDeclaration() == sequence.declaration().getMember("span", null, false).getRefinedDeclaration()
+                && requiredIntegers(spanModel, 2, unit.getIntegerType())
+                && spanModel.getType().isExactly(unit.getSequentialType(element))
+                && spanRead.getPrimary() instanceof Tree.Outer && bounds.getLength() == null);
+        var translatedBounds = List.of(bounds.getLowerBound(), bounds.getUpperBound());
+        for (int i = 0; i < translatedBounds.size(); i++) {
+            var translation = (Tree.InvocationExpression) translatedBounds.get(i).getTerm();
+            var bound = (Tree.ListedArgument) translation.getPositionalArgumentList().getPositionalArguments().getFirst();
+            require(((Tree.BaseMemberExpression) translation.getPrimary()).getDeclaration() == outerIndex.getDeclarationModel()
+                    && translation.getPositionalArgumentList().getPositionalArguments().size() == 1
+                    && reads(bound.getExpression().getTerm(), spanModel.getFirstParameterList().getParameters().get(i).getModel()));
+        }
         var next = (Tree.SpecifierStatement) cursor.getClassBody().getStatements().get(1);
         var choice = (Tree.DefaultOp) next.getSpecifierExpression().getExpression().getTerm();
         var cutoff = (Tree.ThenOp) choice.getLeftTerm();
@@ -273,7 +289,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(target.getDeclaration() == getElementModel
                 && ((Tree.BaseMemberExpression) target.getPrimary()).getDeclaration() == cursorOwner.getDeclarationModel()
                 && ((Tree.BaseMemberExpression) decrement.getTerm()).getDeclaration() == index.getDeclarationModel());
-        return new Reversal(slot, reverse, outerIndex, getElement, assertion, iterator, cursorOwner, cursor, index, next, choice);
+        return new Reversal(slot, reverse, spanModel, outerIndex, getElement, assertion, iterator, cursorOwner, cursor, index, next, choice);
     }
 
     private static Tails verifyTails(Owner sequence, Owner sequential, Owner empty) {

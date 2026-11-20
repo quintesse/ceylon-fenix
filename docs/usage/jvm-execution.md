@@ -985,6 +985,25 @@ sublist bounds instead. Index queries and predicate searches use the visible
 view's zero-based indexes. Sort accepts the materialized slice results.
 [Subsequence navigation scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
 
+### Reverse views
+
+The `reversed` getter creates a view of a nonempty sequence. Reversing that
+view returns its original owner. Empty returns itself from `reversed`.
+The same typed transport, slices, windows, sublists, trims and index searches
+also accept a Reverse view.
+
+~~~ceylon
+value reversed = {1,2,3,4}.sequence().reversed;
+value middle = reversed[1..2]; // 3, 2
+value tail = reversed.rest;   // 3, 2, 1
+~~~
+
+The original `Reverse.span` translates both endpoints before slicing its
+captured owner. A slice may therefore extend outside a captured Subsequence
+where the original Subsequence clamping crosses the translated endpoints.
+Sort accepts materialized slice results. Sort and collect on the view itself
+are outside the current executable scope.
+
 ### Eager selection
 
 ~~~ceylon
