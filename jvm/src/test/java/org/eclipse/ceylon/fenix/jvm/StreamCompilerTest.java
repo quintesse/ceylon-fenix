@@ -331,6 +331,51 @@ class StreamCompilerTest {
             }
         }
     }
+    private void assertReverse(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(mainClass);
+            var input = sourceMethod(program, app, fixture, " tailInput67(").invoke(null);
+            var singleton = sourceMethod(program, app, fixture, " tailSingleton67(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " literalEmpty48(").invoke(null);
+            var nested = sourceMethod(program, app, fixture, " view67(").invoke(null, input);
+            var reverse = sourceMethod(program, app, fixture, " reverse69(");
+            var exactEmpty = sourceMethod(program, app, fixture, " reverseEmpty69(");
+            var sameSequence = sourceMethod(program, app, fixture, " viewIdentity67(");
+            var iterator = sourceMethod(program, app, fixture, " viewCursor67(");
+            var pull = sourceMethod(program, app, fixture, " pullReverse69(");
+            assertSame(empty, reverse.invoke(null, empty));
+            assertSame(empty, exactEmpty.invoke(null, empty));
+            for (var owner : List.of(input, nested, singleton)) {
+                var reversed = reverse.invoke(null, owner);
+                assertNotSame(owner, reversed);
+                assertNotSame(reversed, reverse.invoke(null, owner));
+                assertSame(owner, reverse.invoke(null, reversed));
+                assertSame(reversed, sameSequence.invoke(null, reversed));
+                assertNotSame(iterator.invoke(null, reversed), iterator.invoke(null, reversed));
+            }
+
+            var rest = sourceMethod(program, app, fixture, " rest67(");
+            var backingType = input.getClass().getDeclaredFields()[0].getType();
+            var sourceConstructor = input.getClass().getDeclaredConstructor(backingType);
+            var backingConstructor = backingType.getDeclaredConstructor(Object[].class, boolean.class);
+            sourceConstructor.setAccessible(true);
+            backingConstructor.setAccessible(true);
+            var malformed = sourceConstructor.newInstance(backingConstructor.newInstance(new Object[]{null, null}, false));
+            var assertion = loader.loadClass("ceylon.language.AssertionError");
+            for (var owner : List.of(malformed, rest.invoke(null, malformed))) {
+                var cursor = iterator.invoke(null, reverse.invoke(null, owner));
+                assertSequenceAssertion(assertion, "is Element null", () -> pull.invoke(null, cursor));
+                if (owner == malformed)
+                    assertSequenceAssertion(assertion, "is Element null", () -> pull.invoke(null, cursor));
+                assertSame(pull.invoke(null, iterator.invoke(null, empty)), pull.invoke(null, cursor));
+            }
+            var singletonCursor = iterator.invoke(null, reverse.invoke(null, singleton));
+            assertNull(pull.invoke(null, singletonCursor));
+            var terminal = pull.invoke(null, singletonCursor);
+            assertSame(pull.invoke(null, iterator.invoke(null, empty)), terminal);
+            assertSame(terminal, pull.invoke(null, singletonCursor));
+        }
+    }
     private void assertProducerIdentity(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
         long producerLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer+} nonemptyNumbers(")).count()+1;
         long widenLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer*} widenNonempty(")).count()+1;
@@ -359,6 +404,7 @@ class StreamCompilerTest {
         assertProducerIdentity(fixture,ir[0],classes,result.mainClass());
         assertSequenceOwners(fixture,ir[0],classes,result.mainClass());
         assertSubsequence(fixture,ir[0],classes,result.mainClass());
+        assertReverse(fixture,ir[0],classes,result.mainClass());
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
@@ -372,6 +418,9 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
         for (int line : List.of(102, 104, 105, 112, 117, 255, 259, 263, 372, 374, 375, 378, 381, 382, 385, 386))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
+        for (int line : List.of(122, 270, 271, 275, 284, 285, 286, 288, 290, 293, 300, 301, 302, 303, 304))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing reverse body line " + line);
+        assertTrue(map.contains("/Empty.ceylon\t53\t"));
         for (int line : List.of(135, 140))
             assertTrue(map.contains("/Integer.ceylon\t" + line + "\t"), "Missing Integer source line " + line);
         for (int line : List.of(76, 80)) assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"));
@@ -1639,6 +1688,39 @@ shared void run(){
                 """
                 Integer[] cut(Integer[] xs) => xs.rest;
                 Integer[](Integer[]) invalid() => cut;
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
+    }
+
+    @Test void unsupportedReverseUsesPublishNoApplication() throws Exception {
+        RejectionBatch.reject(temp.resolve("reverse-escapes"), List.of(
+                "Integer[] bad(Integer[] xs) => xs.reversed[0..1];",
+                "Integer[] bad(Integer[] xs) => xs.reversed.trim((Integer n) => n==0);",
+                "Integer[] bad(Integer[] xs) => xs.reversed.rest;",
+                "Integer? bad(Integer[] xs) => xs.reversed.getFromLast(0);",
+                "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.span;",
+                "Integer[] bad(Integer[] xs) => xs.reversed.reversed.sort((Integer a, Integer b) => a <=> b);",
+                "Integer[] bad(Integer[] xs) => xs.rest.reversed.collect((Integer n) => n);",
+                "Integer[] bad(Integer[] xs) => xs.rest.reversed.measure(0, 1);",
+                """
+                Integer[] cut(Integer[] xs) => xs.rest;
+                Integer[] relay(Integer[] xs) => xs;
+                Integer[] bad(Integer[] xs) => relay(cut(xs).reversed)[0:1];
+                """,
+                """
+                Integer[] relay(Integer[] xs) => xs;
+                Integer[] bad(Integer[] xs) {
+                    value reversed = relay(xs.reversed);
+                    if (!is [Integer+] reversed) { return []; }
+                    else { return reversed.sublist(0, 1); }
+                }
+                """,
+                """
+                Integer[] relay(Integer[] xs) => xs;
+                Integer[] unsupported(Integer[] xs) {
+                    relay(xs.rest).initial(2);
+                    return relay(xs.rest.reversed).initial(2);
+                }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
     }

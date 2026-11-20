@@ -4333,3 +4333,32 @@ copied XML and test identifier comparison are under `build/m68/`.
 Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M68 candidate](milestone-68-subsequence-navigation.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M69 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **452.871249 seconds**, 147.128751 seconds below
+the limit. All three test tasks ran freshly and passed **431 tests**
+with 46 CLI, 247 JVM and 138 checker passes and zero failures, errors or
+skips. The new checker test verifies the checked reversal declarations
+and private indexed read. The new JVM rejection test covers read-only
+Reverse admission through aliases, guards and typed helpers. The shared
+JVM and CLI execution fixture verifies virtual endpoints and indexed
+reads, nested nullable traversal, fresh views and cursors, and double
+reversal. JVM reflection also checks the nullable-element assertion,
+exact owner identity and Finished identity. All previous test identifiers
+remain present.
+
+Both 505-input manifests match SHA-256
+`50a8396c227a194cd17a2286df5df9299fd8aa2b5db0e2949f8c2373eb55d6ef`.
+The wrapper log, stopwatch record, both manifests, seven-path input delta,
+copied XML and test identifier comparison are under `build/m69/`.
+Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M69 candidate](milestone-69-reverse-traversal.md#2026-11-20-frozen-candidate-and-completion)

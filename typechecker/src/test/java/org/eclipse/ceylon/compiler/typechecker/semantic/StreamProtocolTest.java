@@ -897,6 +897,31 @@ class StreamProtocolTest {
         }
     }
 
+    @Test void reversalUsesCheckedOwnersAndTheOriginalPrivateRead() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("reverse.ceylon", "", """
+            [Integer?+] exact([Integer?+] xs) => xs.reversed;
+            Integer?[] widened(Integer?[] xs) => xs.reversed;
+            [] exactEmpty([] xs) => xs.reversed;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var reversal = sequences.reversal();
+        var decls = checked.units().getFirst().compilationUnit().getDeclarations();
+        var owners = List.of(sequences.sequence(), sequences.sequential(), sequences.empty());
+        for (int i = 0; i < decls.size(); i++) {
+            var body = ((Tree.MethodDeclaration) decls.get(i)).getSpecifierExpression().getExpression().getTerm();
+            assertSame(owners.get(i).declaration().getDirectMember("reversed", null, false),
+                    assertInstanceOf(Tree.QualifiedMemberExpression.class, body).getDeclaration());
+        }
+        assertSame(sequences.sequence().declaration(), reversal.reverse().declaration().getContainer());
+        var pull = assertInstanceOf(Tree.InvocationExpression.class, reversal.nextChoice().getRightTerm());
+        assertSame(reversal.getElement().getDeclarationModel(),
+                assertInstanceOf(Tree.QualifiedMemberExpression.class, pull.getPrimary()).getDeclaration());
+        var argument = assertInstanceOf(Tree.ListedArgument.class, pull.getPositionalArgumentList().getPositionalArguments().getFirst());
+        assertInstanceOf(Tree.PostfixDecrementOp.class, argument.getExpression().getTerm());
+        assertInstanceOf(Tree.IsCondition.class, reversal.nullAssertion().getConditionList().getConditions().getFirst());
+    }
+
     @Test void iterableCollectAppliesTheVerifiedMapAndSequenceContract() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
             [String?+] exact({Integer+} xs, String?(Integer) f) => xs.collect(f);

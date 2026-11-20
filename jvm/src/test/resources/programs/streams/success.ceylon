@@ -118,6 +118,7 @@ shared void run() {
     lazySlices66();
     sequenceTails67();
     viewNavigation68();
+    reverseTraversal69();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2495,5 +2496,69 @@ void viewNavigation68() {
     for (item in items[2..0]) {
         if (exists item) { print(item === a || item === b); }
         else { print("view null"); }
+    }
+}
+
+
+Integer?[] reverse69(Integer?[] xs) => xs.reversed;
+[] reverseEmpty69([] xs) => xs.reversed;
+Integer? readReverse69(Integer?[] xs, Integer index) => xs.getFromFirst(index);
+Integer?|Finished pullReverse69(Iterator<Integer?> cursor) => cursor.next();
+
+void reverseTraversal69() {
+    print("reverse traversal");
+    value input = {1,null,3}.sequence();
+    value reverse = relayTail67(reverse69(input));
+    print(reverse.size);
+    print(reverse.empty);
+    showNumber(reverse.first);
+    showNumber(reverse.last);
+    showNumber(readReverse69(reverse,0));
+    showNumber(readReverse69(reverse,1));
+    showNumber(reverse[2]);
+    showNumber(reverse[-1]);
+    showNumber(reverse[3]);
+    showNumber(reverse[-9223372036854775807-1]);
+    showNumber(reverse[9223372036854775807]);
+    if (nonempty reverse) { print(reverse.size); }
+    if (!is [Integer?+] reverse) { print("bad reverse type"); }
+    else { showNumber(reverse.first); }
+    showSpan53(reverse);
+    showSpan53(reverse.sequence());
+    showSpan53(reverse.reversed);
+
+    value nested = {9,1,7,null,4,8}.sequence().rest.exceptLast.rest;
+    value nestedReverse = reverse69(nested);
+    showSpan53(nestedReverse);
+    showSpan53(reverse69(nestedReverse));
+    value left = nestedReverse.iterator();
+    value right = nestedReverse.iterator();
+    if (!is Finished n = left.next()) { showNumber(n); }
+    if (!is Finished n = left.next()) { showNumber(n); }
+    if (!is Finished n = right.next()) { showNumber(n); }
+    if (!is Finished n = left.next()) { showNumber(n); }
+    print(left.next() is Finished);
+    print(left.next() is Finished);
+    if (!is Finished n = right.next()) { showNumber(n); }
+    if (!is Finished n = right.next()) { showNumber(n); }
+    print(right.next() is Finished);
+
+    showView68({9,2,7,3,8}.sequence().rest.exceptLast.reversed);
+    value boundary = {nullSortItem65(),4}.sequence().reversed;
+    showNumber(boundary.first);
+    showNumber(boundary.last);
+    showSpan53(tailSingleton67().reversed);
+    [] empty = [];
+    print(reverseEmpty69(empty).empty);
+    print(reverse69(empty).empty);
+
+    value a = SortItem65(2,"reverse a");
+    value b = SortItem65(3,"reverse b");
+    value items = {a,null,b}.sequence().reversed;
+    if (exists first = items.first) { print(first === b); }
+    if (exists last = items.last) { print(last === a); }
+    for (item in items) {
+        if (exists item) { print(item === a || item === b); }
+        else { print("reverse null"); }
     }
 }

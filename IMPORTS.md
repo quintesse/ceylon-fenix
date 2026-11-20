@@ -407,6 +407,22 @@ bodies and the existing List and Sequential boundary, search and trim
 bodies. There are zero Ceylon source and zero native implementation
 adaptations. [M68 execution evidence](docs/history/milestone-68-subsequence-navigation.md)
 
+## M69 original Reverse traversal
+
+The unchanged sources at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`
+supply eleven newly executed member bodies under `language/src/ceylon/language/`.
+`Sequence.ceylon` supplies `Sequence.reversed` at line 122, the private
+`getElement` at lines 270–278, the bounds and indexed reads of the Reverse
+owner at lines 284–293, and its iterator and private cursor at lines 298–304.
+`Empty.ceylon` supplies the self-returning `reversed` at line 53.
+
+The JVM backend stores the captured physical owner and gives each cursor its
+own index. It lowers the original postfix decrement and dispatches
+`getFromFirst` on the captured owner inside the original `getElement`.
+The original failed-null-read assertion uses the owner's element nullability.
+There are zero Ceylon source and zero native implementation adaptations.
+[M69 execution evidence](docs/history/milestone-69-reverse-traversal.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

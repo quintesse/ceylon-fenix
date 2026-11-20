@@ -13,7 +13,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
-        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation,
+        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
@@ -37,6 +37,11 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                         Tree.Assertion bounds, Set<Tree.Assertion> nullAssertions) {
         public boolean isSlot(Declaration declaration) { return declaration == rest || declaration == exceptLast; }
     }
+    public record Reversal(Value slot, Owner reverse, Tree.MethodDeclaration outerIndex,
+                           Tree.MethodDefinition getElement, Tree.Assertion nullAssertion,
+                           Tree.SpecifierStatement iterator, Tree.Variable cursorOwner,
+                           Tree.ObjectExpression cursor, Tree.AttributeDeclaration cursorIndex,
+                           Tree.SpecifierStatement next, Tree.DefaultOp nextChoice) {}
     public record Sublist(Function root, Function sequential, Function sequence, Function empty, Function subsequence) {
         public List<Function> declarations() {
             return subsequence == null ? List.of(root, sequential, sequence, empty)
@@ -95,13 +100,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo");
+                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","sublist","sublistFrom","sublistTo","select");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -202,8 +207,73 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
-                tails, viewNavigation, collect,
+                tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
                 collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+    }
+
+    private static Reversal verifyReversal(Owner sequence, Owner sequential, Owner empty, Owner arraySequence, Tails tails) {
+        var slot = (Value) sequential.declaration().getDirectMember("reversed", null, false);
+        var nested = (org.eclipse.ceylon.model.typechecker.model.Class)
+                sequence.declaration().getDirectMember("Reverse", null, false);
+        var syntax = (Tree.ClassDefinition) ((Tree.InterfaceDefinition) sequence.syntax()).getInterfaceBody().getStatements()
+                .stream().filter(statement -> declaration(statement) == nested).findFirst().orElseThrow();
+        var statements = syntax.getClassBody().getStatements();
+        var bodies = new ArrayList<Tree.Statement>();
+        for (var name : List.of("size", "first", "last", "reversed", "getFromFirst", "iterator", "outerIndex")) {
+            var member = nested.getDirectMember(name, null, false);
+            require(member != null && member.getContainer() == nested && (member.isActual() || name.equals("outerIndex")));
+            bodies.add(statements.stream().filter(statement -> declaration(statement) == member).findFirst().orElseThrow());
+        }
+        var reverse = new Owner(sequence.unit(), syntax, nested, bodies);
+        var unit = syntax.getUnit();
+        var element = sequence.declaration().getTypeParameters().getFirst().getType();
+        var sequenceReverse = (Value) declaration(body(sequence, "reversed"));
+        var emptyReverse = (Tree.AttributeDeclaration) body(empty, "reversed");
+        require(nested.getContainer() == sequence.declaration()
+                && nested.getType().getSupertype(sequence.declaration()).isExactly(unit.getSequenceType(element))
+                && nested.getParameterList().getParameters().isEmpty()
+                && sequenceReverse.isDefault() && sequenceReverse.getType().isExactly(unit.getSequenceType(element))
+                && emptyReverse.getDeclarationModel().getType().isExactly(unit.getEmptyType())
+                && emptyReverse.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.This);
+        for (var owner : List.of(arraySequence, tails.subsequence()))
+            require(owner.declaration().getMember("reversed", null, false) == sequenceReverse);
+        var create = (Tree.InvocationExpression) ((Tree.AttributeDeclaration) body(sequence, "reversed"))
+                .getSpecifierOrInitializerExpression().getExpression().getTerm();
+        require(((Tree.BaseTypeExpression) create.getPrimary()).getDeclaration() == nested);
+        var getElement = (Tree.MethodDefinition) body(sequence, "getElement");
+        var getElementModel = getElement.getDeclarationModel();
+        require(!getElementModel.isShared() && getElementModel.getType().isExactly(element)
+                && getElementModel.getFirstParameterList().getParameters().getFirst().getType().isExactly(unit.getIntegerType()));
+        var read = (Tree.IfStatement) getElement.getBlock().getStatements().getFirst();
+        var exists = (Tree.ExistsCondition) read.getIfClause().getConditionList().getConditions().getFirst();
+        var readCall = (Tree.InvocationExpression) ((Tree.Variable) exists.getVariable()).getSpecifierExpression().getExpression().getTerm();
+        require(((Tree.BaseMemberExpression) readCall.getPrimary()).getDeclaration()
+                == sequence.declaration().getMember("getFromFirst", null, false));
+        var assertion = (Tree.Assertion) read.getElseClause().getBlock().getStatements().getFirst();
+        var test = (Tree.IsCondition) assertion.getConditionList().getConditions().getFirst();
+        require(test.getType().getTypeModel().isExactly(element));
+        var iterator = (Tree.SpecifierStatement) body(reverse, "iterator");
+        var let = (Tree.LetExpression) iterator.getSpecifierExpression().getExpression().getTerm();
+        var cursorOwner = (Tree.Variable) let.getLetClause().getVariables().getFirst();
+        require(cursorOwner.getSpecifierExpression().getExpression().getTerm() instanceof Tree.Outer);
+        var cursor = (Tree.ObjectExpression) let.getLetClause().getExpression().getTerm();
+        var index = (Tree.AttributeDeclaration) cursor.getClassBody().getStatements().getFirst();
+        var init = (Tree.InvocationExpression) index.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        var outerIndex = (Tree.MethodDeclaration) body(reverse, "outerIndex");
+        require(index.getDeclarationModel().isVariable() && !outerIndex.getDeclarationModel().isShared()
+                && ((Tree.BaseMemberExpression) init.getPrimary()).getDeclaration() == outerIndex.getDeclarationModel());
+        var next = (Tree.SpecifierStatement) cursor.getClassBody().getStatements().get(1);
+        var choice = (Tree.DefaultOp) next.getSpecifierExpression().getExpression().getTerm();
+        var cutoff = (Tree.ThenOp) choice.getLeftTerm();
+        require(((Tree.BaseMemberExpression) cutoff.getRightTerm()).getDeclaration() == unit.getLanguageModuleDeclaration("finished"));
+        var pull = (Tree.InvocationExpression) choice.getRightTerm();
+        var target = (Tree.QualifiedMemberExpression) pull.getPrimary();
+        var position = (Tree.ListedArgument) pull.getPositionalArgumentList().getPositionalArguments().getFirst();
+        var decrement = (Tree.PostfixDecrementOp) position.getExpression().getTerm();
+        require(target.getDeclaration() == getElementModel
+                && ((Tree.BaseMemberExpression) target.getPrimary()).getDeclaration() == cursorOwner.getDeclarationModel()
+                && ((Tree.BaseMemberExpression) decrement.getTerm()).getDeclaration() == index.getDeclarationModel());
+        return new Reversal(slot, reverse, outerIndex, getElement, assertion, iterator, cursorOwner, cursor, index, next, choice);
     }
 
     private static Tails verifyTails(Owner sequence, Owner sequential, Owner empty) {

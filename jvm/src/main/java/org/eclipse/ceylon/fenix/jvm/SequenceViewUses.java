@@ -19,12 +19,13 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
-/** Proves bounded uses of values produced by the original tail getters and sublist methods. */
+/** Proves bounded uses of the physical sequence owners introduced by view-producing slots. */
 final class SequenceViewUses {
     private final Predicate<Declaration> tails;
     private final Predicate<Declaration> sublists;
-    private final Set<Declaration> getters;
-    private final Set<Declaration> readMethods;
+    private final Declaration reversed;
+    private final Set<Declaration> coreReads;
+    private final Set<Declaration> navigationReads;
     private final Declaration sequence;
     private final Map<Declaration, Declaration> slots;
     private final Predicate<Type> sequenceType;
@@ -33,22 +34,24 @@ final class SequenceViewUses {
     private final Map<Node, String> sources = new IdentityHashMap<>();
     private final Map<Declaration, List<Tree.StaticMemberOrTypeExpression>> references = new IdentityHashMap<>();
     private final Map<Function, Tree.AnyMethod> methods = new IdentityHashMap<>();
-    private final List<Tree.Term> producers = new ArrayList<>();
+    private final List<Use> producers = new ArrayList<>();
     private final Set<Node> reported = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Use> visited = new HashSet<>();
     private final Set<Use> active = new HashSet<>();
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
-    private record Use(Tree.Term term, Call call) {}
+    private enum View { SUBSEQUENCE, REVERSE }
+    private record Use(Tree.Term term, Call call, View view) {}
 
     SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
-                     Set<Declaration> getters, Set<Declaration> readMethods,
+                     Declaration reversed, Set<Declaration> coreReads, Set<Declaration> navigationReads,
                      Declaration sequence, Map<Declaration, Declaration> slots,
                      Predicate<Type> sequenceType, List<Diagnostic> diagnostics) {
         this.tails = tails;
         this.sublists = sublists;
-        this.getters = getters;
-        this.readMethods = readMethods;
+        this.reversed = reversed;
+        this.coreReads = coreReads;
+        this.navigationReads = navigationReads;
         this.sequence = sequence;
         this.slots = slots;
         this.sequenceType = sequenceType;
@@ -67,11 +70,13 @@ final class SequenceViewUses {
                 if (node instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() != null) {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
-                    if (tails.test(slot(declaration))) producers.add(member);
+                    if (tails.test(slot(declaration))) producers.add(new Use(member, null, View.SUBSEQUENCE));
+                    if (slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
+                        producers.add(new Use(member, null, View.REVERSE));
                     if (sublists.test(slot(declaration))) {
                         var invocation = directInvocation(member);
                         if (invocation == null) reject(member);
-                        else producers.add(invocation);
+                        else producers.add(new Use(invocation, null, View.SUBSEQUENCE));
                     }
                 }
                 if (node instanceof Tree.AnyMethod method && method.getDeclarationModel().isToplevel())
@@ -82,15 +87,15 @@ final class SequenceViewUses {
                 parent = outer;
             }
         });
-        for (var view : producers) follow(view, null);
+        for (var producer : producers) follow(producer.term(), producer.call(), producer.view());
     }
 
     private Declaration slot(Declaration declaration) {
         return slots.getOrDefault(declaration, declaration);
     }
 
-    private void follow(Tree.Term value, Call call) {
-        var use = new Use(value, call);
+    private void follow(Tree.Term value, Call call, View view) {
+        var use = new Use(value, call, view);
         if (active.contains(use)) {
             reject(value);
             return;
@@ -98,47 +103,49 @@ final class SequenceViewUses {
         if (!visited.add(use)) return;
         active.add(use);
         try {
-            followUse(value, call);
+            followUse(value, call, view);
         } finally {
             active.remove(use);
         }
     }
 
-    private void followUse(Tree.Term value, Call call) {
+    private void followUse(Tree.Term value, Call call, View view) {
         var use = parents.get(value);
         switch (use) {
-            case Tree.Expression expression -> follow(expression, call);
+            case Tree.Expression expression -> follow(expression, call, view);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 var slot = slot(member.getDeclaration());
-                if (tails.test(slot)) follow(member, call);
+                if (slot == reversed) follow(member, call, View.REVERSE);
+                else if (view == View.SUBSEQUENCE && tails.test(slot)) follow(member, call, view);
                 else if (slot == sequence) {
                     var invocation = directInvocation(member);
                     if (invocation == null) reject(member);
-                    else follow(invocation, call);
-                } else if (!getters.contains(slot) && !readMethods.contains(slot) && !sublists.test(slot)) reject(member);
+                    else follow(invocation, call, view);
+                } else if (!coreReads.contains(slot)
+                        && !(view == View.SUBSEQUENCE && (navigationReads.contains(slot) || sublists.test(slot)))) reject(member);
             }
             case Tree.IndexExpression index when index.getPrimary() == value
-                    && !index.getAssigned() -> {}
+                    && !index.getAssigned() && (view == View.SUBSEQUENCE || index.getElementOrRange() instanceof Tree.Element) -> {}
             case Tree.IsOp test when test.getTerm() == value -> {}
             case Tree.Nonempty test when test.getTerm() == value -> {}
-            case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call);
-            case Tree.ListedArgument argument -> followArgument(argument, call);
-            case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call);
+            case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, view);
+            case Tree.ListedArgument argument -> followArgument(argument, call, view);
+            case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call, view);
             case Tree.ExpressionStatement ignored -> {} // The result is discarded.
             case null, default -> reject(use == null ? value : use);
         }
     }
 
-    private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call) {
+    private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call, View view) {
         var use = parents.get(specifier);
         switch (use) {
             case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier -> {}
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel()) ->
-                    followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call);
+                    followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, view);
             case Tree.Variable variable when local(variable.getDeclarationModel()) && sequenceGuard(variable) ->
-                    followBinding(variable.getDeclarationModel(), enclosingBody(variable), call);
-            case Tree.MethodDeclaration method -> followReturn(method, specifier, call);
+                    followBinding(variable.getDeclarationModel(), enclosingBody(variable), call, view);
+            case Tree.MethodDeclaration method -> followReturn(method, specifier, call, view);
             case null, default -> reject(specifier);
         }
     }
@@ -157,14 +164,14 @@ final class SequenceViewUses {
                 && sequenceType.test(value.getType());
     }
 
-    private void followBinding(Declaration binding, Node body, Call call) {
+    private void followBinding(Declaration binding, Node body, Call call, View view) {
         for (var read : references.getOrDefault(binding, List.of())) {
-            if (enclosingBody(read) == body) follow(read, call);
+            if (enclosingBody(read) == body) follow(read, call, view);
             else reject(read);
         }
     }
 
-    private void followArgument(Tree.ListedArgument argument, Call caller) {
+    private void followArgument(Tree.ListedArgument argument, Call caller, View view) {
         if (parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && parents.get(arguments) instanceof Tree.InvocationExpression invocation
                 && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
@@ -174,7 +181,7 @@ final class SequenceViewUses {
             var parameters = target.getFirstParameterList().getParameters();
             if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
                     && local(parameter)) {
-                followBinding(parameter, methods.get(target), new Call(target, invocation, caller));
+                followBinding(parameter, methods.get(target), new Call(target, invocation, caller), view);
                 return;
             }
         }
@@ -193,7 +200,7 @@ final class SequenceViewUses {
         return null;
     }
 
-    private void followReturn(Node body, Node site, Call call) {
+    private void followReturn(Node body, Node site, Call call, View view) {
         if (!(body instanceof Tree.AnyMethod method) || !helper(method)
                 || !sequenceType.test(method.getDeclarationModel().getType())) {
             reject(site);
@@ -203,12 +210,12 @@ final class SequenceViewUses {
         // A view received as an argument can return only to that same call.
         // A view created within a helper may return from any direct call to it.
         if (call != null && call.target() == target) {
-            follow(call.invocation(), call.caller());
+            follow(call.invocation(), call.caller(), view);
         } else {
             for (var reference : references.getOrDefault(target, List.of())) {
                 var invocation = directInvocation(reference);
                 if (invocation == null || !(reference instanceof Tree.BaseMemberExpression)) reject(reference);
-                else follow(invocation, null);
+                else follow(invocation, null, view);
             }
         }
     }
