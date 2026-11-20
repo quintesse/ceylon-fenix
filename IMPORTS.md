@@ -1269,3 +1269,28 @@ pinned native delegation rules against the retained terminal. This
 specialization uses Fenix's erased collection slots in place of the
 legacy reified descriptors. The original Ceylon files retain their pinned bytes.
 [M78 evidence](docs/history/milestone-78-tuple-spread.md)
+
+## M79 nonempty tuple conversion
+
+The original `Sequence.ceylon:83–84` and `ArraySequence.ceylon:57`
+bodies are bound to their checked zero-argument declarations. The
+former executes `arrayToTuple(Array(this))` and the latter passes its
+existing Array backing to the native conversion. The checker represents
+the result `[Element+]` as `Sequence<Element>`. Fenix follows the
+physical Tuple result separately and dispatches its admitted tail reads
+through the existing Sequential slot. The original Ceylon sources
+retain their pinned bytes.
+
+The private JVM adaptation uses the following native references from
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| Pinned path under `language/runtime/` | Git blob | Adaptation |
+| --- | --- | --- |
+| `ceylon/language/Array.java` | `983718b9bd32c05aa2233eab93d392a1fba50892` | `createArrayFromList` reads size, checks its length, opens one cursor and pulls exactly that many times. Fenix uses its boxed storage. |
+| `org/eclipse/ceylon/compiler/java/Util.java` | `21bf7eeaf4ff361e604fcb0d5c1a84b22ac63afc` | `toInt` supplies the signed length check and overflow text for the sized Array copy. |
+| `ceylon/language/arrayToTuple_.java` | `54684f122ea3225691d92eb46339904a645cd1a2` | The native empty assertion precedes construction of a closed Tuple over the boxed array. |
+| `ceylon/language/Tuple.java` | `12a53ca022fd08f9b574e252becf02bd40eadf93` | `tuple()` preserves identity with a physical Empty terminal. With an open terminal it narrows size as a raw JVM int, copies the prefix, and reads the terminal by index into a new closed Tuple. |
+
+Fenix retains nullable and reference payloads in its existing erased
+carriers and carries the checked nullability through private storage.
+[M79 evidence](docs/history/milestone-79-tuple-conversion.md)

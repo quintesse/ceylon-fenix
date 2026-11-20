@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M78 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M79 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -111,6 +111,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M76: fixed listed Tuple and positional reads | Closed after independent round 1. Offline suite passed 451 fresh tests in 490.6889934 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-76-fixed-tuples.md#2026-11-20-independent-review-round-1) |
 | M77: fixed Tuple tails, transport and iteration | Closed after independent round 1. Offline suite passed 452 fresh tests in 505.6254261 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-77-tuple-transport.md#2026-11-20-independent-review-round-1) |
 | M78: Tuple final spread and withLeading | Closed after independent round 2. Offline suite passed 454 fresh tests in 505.9060447 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-78-tuple-spread.md#2026-11-20-independent-review-round-2) |
+| M79: nonempty tuple conversion | Closed after independent round 1. Offline suite passed 457 fresh tests in 511.2060321 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -126,17 +127,35 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M78 are closed. The sequence view stage exit matched its 27-line oracle
-in four launch configurations, including explicit local runtime linkage.
+All fourteen milestones are closed. The sequence view stage exit matched
+its 27-line oracle in four launch configurations, including explicit
+local runtime linkage.
 The [Range checkpoint](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-range-checkpoint)
 confirmed the bounded M73–M75 route. The
 [Tuple checkpoint](docs/history/milestone-75-integer-range-collections.md#2026-11-20-tuple-checkpoint)
-confirmed the bounded M76–M79 route. M79 is next. Trace the original
-ArraySequence, Sequence and Tuple conversion paths for `tuple()` on
-admitted nonempty sequences and views.
-[Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit)
+confirmed the bounded M76–M79 route. The final batch program passed with
+exact stdout `range`, `1`, and `2`, empty stderr, and exit 0 under
+`--limit-modules java.base` in embedded and explicitly linked class
+directories and JARs.
+[Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit) ·
+[M66–M79 batch closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-milestone-and-batch-closure)
 
-## Latest completed milestone: M78
+General Tuple slicing, append, serialization, a standalone Tuple runtime
+ABI, and wider Iterable transport for converted tails remain open. The
+next milestone requires separate scope.
+
+## Latest completed milestone: M79
+
+Admitted nonempty sequences and views support direct `tuple()` calls.
+ArraySequence passes its boxed backing to a new closed Tuple. The
+inherited Sequence path copies through a sized cursor with a checked
+length. Native Tuple preserves identity with an Empty terminal and
+copies an open terminal by indexed reads after raw size narrowing.
+Converted results and their tails support bounded reads, traversal
+and repacking through direct typed sequence helpers.
+[M79 closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-milestone-and-batch-closure)
+
+## Previous completed milestone: M78
 
 A Tuple literal accepts a listed prefix and one final spread over an
 admitted sequence or Tuple. The private JVM owner retains the terminal

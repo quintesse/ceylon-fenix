@@ -38,7 +38,7 @@ final class ScalarIr {
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
                            String size, String emptyRead, String first, String last, String index,
-                           String open, String next, String admitsNull, String leading) {}
+                           String open, String next, String admitsNull, String leading, String rest, String conversion) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -241,13 +241,14 @@ final class ScalarIr {
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies) {
+                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, boolean tupleConversion) {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";
         static final String ADMITS_NULL = "$admitsNull";
         static final String SORT_IN_PLACE = "$sortInPlace";
+        static final String TO_TUPLE = "$toTuple";
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,

@@ -163,6 +163,7 @@ final class ScalarLowering {
     private boolean integerRangeOrEmpty;
     private boolean fixedTuples;
     private static final String SEQUENCE_WITH_LEADING = "$withLeading";
+    private static final String SEQUENCE_TUPLE = "$tuple";
     private static final List<Parameter> LEADING_PARAMETERS = List.of(
             new Parameter(Kind.ERASED, "$head"), new Parameter(Kind.BOOLEAN, "$headAdmitsNull"));
     private Set<Declaration> leadingMembers = Set.of();
@@ -203,6 +204,8 @@ final class ScalarLowering {
     private final Map<Declaration, Parameter> verifiedCaptures = new IdentityHashMap<>();
     private final Map<Tree.Outer, Parameter> streamSliceOuter = new IdentityHashMap<>();
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
+    private Set<Declaration> tupleConversionMembers = Set.of();
+    private boolean sequenceTuple;
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
     private final List<ArrayMethod> sequenceArrayMethods = new ArrayList<>();
     private final List<VerifiedSequences.Owner> sequenceOwners = new ArrayList<>();
@@ -615,6 +618,7 @@ final class ScalarLowering {
         if (sequenceCandidate != null) {
             indexSequenceSlots(sequenceCandidate);
             leadingMembers = sequenceCandidate.leading().declarations();
+            tupleConversionMembers = sequenceCandidate.tupleConversion().declarations();
         }
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Declaration> selected=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -663,6 +667,10 @@ final class ScalarLowering {
             @Override public void visitAny(Node n) {
                 if (n instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
                     sequenceLeading = true;
+                if (n instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration())) {
+                    sequenceTuple = true;
+                    fixedTuples = true;
+                }
                 if (n instanceof Tree.Term term && hasTupleOwner(term.getTypeModel(), n.getUnit())
                         || n instanceof Tree.Type type && hasTupleOwner(type.getTypeModel(), n.getUnit()))
                     fixedTuples = true;
@@ -791,7 +799,7 @@ final class ScalarLowering {
                             var shape = sequenceShape(type, sequenceCandidate);
                             return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
                         }, diagnostics);
-                proof.check(checked.units(), savedRanges, leadingMembers);
+                proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
                     sequences = sequenceCandidate;
@@ -848,7 +856,7 @@ final class ScalarLowering {
                         sequenceSlot, sequenceSlots, type -> sequenceShape(type) != null,
                         type -> (selected.contains(collectRoot) || selected.contains(sort))
                                 && type.resolveAliases().getDeclaration() == originalIterable,
-                        diagnostics).check(checked.units(), List.of(), leadingMembers);
+                        diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
                 for (var name : List.of("first", "last", "getFromFirst"))
                     selected.add(originalIterable.getDirectMember(name, null, false));
@@ -869,8 +877,8 @@ final class ScalarLowering {
                 }
                 new SequenceViewUses(new SequenceViewUses.TupleUses(
                         type -> hasTupleOwner(type, checkingUnit),
-                        type -> tupleTransport(type, checkingUnit), rest, reads),
-                        sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers);
+                        type -> tupleTransport(type, checkingUnit), rest, tails.rest(), reads),
+                        sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.add(listGet);
                 if (selected.contains(collectRoot)) {
                     selected.add(reversal.getElement().getDeclarationModel());
@@ -2503,7 +2511,12 @@ final class ScalarLowering {
                 sequenceReadBinding("size"), sequenceReadBinding("empty"),
                 sequenceReadBinding("first"), sequenceReadBinding("last"), sequenceReadBinding("getFromFirst"),
                 sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
-                SEQUENCE_ADMITS_NULL, sequenceLeading ? SEQUENCE_WITH_LEADING : null);
+                SEQUENCE_ADMITS_NULL, sequenceLeading ? SEQUENCE_WITH_LEADING : null, tupleRestBinding(),
+                sequenceTuple ? SEQUENCE_TUPLE : null);
+    }
+    private String tupleRestBinding() {
+        var rest = sequences.tails().rest();
+        return sequenceTuple && members.contains(rest) ? memberBinding(rest) : "rest";
     }
     private String sequenceReadBinding(String name) {
         return memberBinding(originalIterable.getDirectMember(name, null, false));
@@ -2558,9 +2571,9 @@ final class ScalarLowering {
         if (array == null) return null;
         var listCopies = new ArrayList<ArrayListCopy>();
         if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE, false));
-        if (hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
+        if (sequenceTuple || hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
             listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE,
-                    memberBinding(originalIterable.getDirectMember("size", null, false)), rangeCollections));
+                    memberBinding(originalIterable.getDirectMember("size", null, false)), sequenceTuple || rangeCollections));
         return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
                 memberBinding(originalIterator.getDirectMember("next", null, false)),
@@ -2568,7 +2581,7 @@ final class ScalarLowering {
                 arrayLocation(array.size()), arrayLocation(array.iterator()), sequences == null ? null
                         : new ArraySequenceBridge(SEQUENTIAL, ARRAY_SEQUENCE, EMPTY_SEQUENCE, memberBinding(sequenceSlot),
                                 sequenceArrayMethods, sortOrdering(), arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
-                collectCallback == null ? null : INDEXED_LIST, listCopies);
+                collectCallback == null ? null : INDEXED_LIST, listCopies, sequenceTuple);
     }
     private ComparisonOrdering sortOrdering() {
         if (sequenceArrayMethods.stream().noneMatch(method -> method.operation() == ArrayOperation.SORT)) return null;
@@ -2947,6 +2960,7 @@ final class ScalarLowering {
                 var defaults = sequenceMembers(sequences.sequence());
                 defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
                 if (sequenceLeading) defaults.add(sequenceLeading(sequences.sequence(), sequences.leading().sequence(), true));
+                if (sequenceTuple) defaults.add(sequenceTuple(sequences.sequence(), sequences.tupleConversion().sequence(), null));
                 objects.add(sequenceInterface(NONEMPTY_SEQUENCE, List.of(SEQUENTIAL), defaults, at));
             }
 
@@ -2976,6 +2990,8 @@ final class ScalarLowering {
             if (hasCommonNonemptySequence())
                 arrayMembers.add(sequenceNullabilityGetter(new MemberCall(Kind.BOOLEAN, new FieldRead(ARRAY, field.field(), loc(backing)),
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
+            if (sequenceTuple)
+                arrayMembers.add(sequenceTuple(nativeSequence, sequences.tupleConversion().arraySequence(), field.field()));
             var arrayInterfaces = spanning(List.of(hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL));
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
@@ -2987,6 +3003,27 @@ final class ScalarLowering {
             unit = savedUnit;
             owner = null;
             formalOwner = false;
+        }
+    }
+    private Function sequenceTuple(VerifiedSequences.Owner owner, Tree.Term conversion, String backing) {
+        var previous = current;
+        current = owner.unit();
+        try {
+            var at = loc(conversion);
+            Expr array;
+            if (backing == null) {
+                var self = new ThisExpr(NONEMPTY_SEQUENCE, at);
+                var admitsNull = new MemberCall(Kind.BOOLEAN, self, SEQUENCE_ADMITS_NULL, List.of(), at);
+                array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(self, admitsNull), at);
+            } else {
+                array = new FieldRead(ARRAY, backing, at);
+            }
+            var tuple = new MemberCall(FIXED_TUPLE, array, ArrayOwner.TO_TUPLE, List.of(), at);
+            return new Function(SEQUENCE_TUPLE, SEQUENTIAL, List.of(),
+                    List.of(stmt("return", null, null, tuple, List.of(), List.of(), conversion)),
+                    at, BodyKind.IMPLEMENTED, SEQUENCE_TUPLE);
+        } finally {
+            current = previous;
         }
     }
     private Function sequenceLeading(VerifiedSequences.Owner owner, Tree.MethodDeclaration method, boolean spread) {
@@ -4146,6 +4183,8 @@ final class ScalarLowering {
     private List<Expr> prepend(Expr first,List<Expr> rest) { var all=new ArrayList<Expr>(); all.add(first); all.addAll(rest); return all; }
 
     private Expr expr(Tree.Term t) {
+        if (t instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
+            reject(t, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (t instanceof Tree.Outer outer && streamSliceOuter.containsKey(outer))
@@ -4698,6 +4737,8 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
+            return tupleConversion(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
             return tupleLeading(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
@@ -4982,6 +5023,23 @@ final class ScalarLowering {
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
+    private Expr tupleConversion(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var type = member.getPrimary().getTypeModel();
+        var shape = sequenceShape(type);
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
+                || !call.getPositionalArgumentList().getPositionalArguments().isEmpty()
+                || !hasTupleOwner(type, unit) && (shape == null || shape.absence() != StreamAbsence.NONEMPTY))
+            reject(call, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
+        var result = sequenceShape(call.getTypeModel());
+        var elementType = type.resolveAliases().getSupertype(sequences.sequence().declaration()).getTypeArgumentList().getFirst();
+        if (result == null || result.absence() != StreamAbsence.NONEMPTY || !sameSequenceElement(elementType, result.element()))
+            reject(call, "Tuple conversion requires its checked nonempty sequence result");
+        element(result.element(), call);
+        var receiver = receiver(member);
+        return new MemberCall(SEQUENTIAL, new CastExpr(NONEMPTY_SEQUENCE, receiver, loc(member)),
+                SEQUENCE_TUPLE, List.of(), loc(call));
+    }
     private boolean rangeReceiver(Tree.QualifiedMemberExpression member) {
         return integerSpan != null && (integerRangeCarrier(member.getPrimary().getTypeModel())
                 || provenRangeCase(member.getPrimary()));
@@ -5202,7 +5260,7 @@ final class ScalarLowering {
         if (name.equals("rest")) {
             if (!type.isExactly(tupleRestType(member.getPrimary().getTypeModel())))
                 reject(member, "Tuple rest requires its checked suffix");
-            return adapt(new MemberCall(SEQUENTIAL, receiver, "rest", List.of(), loc(member)), type, member);
+            return adapt(new MemberCall(SEQUENTIAL, receiver, tupleRestBinding(), List.of(), loc(member)), type, member);
         }
         if (name.equals("size"))
             return new MemberCall(Kind.INTEGER, receiver, sequenceReadBinding(name), List.of(), loc(member));

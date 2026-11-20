@@ -1652,6 +1652,188 @@ shared void run(){
         }
     }
 
+    @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {
+        String fixture = """
+                class Point() {}
+                Point point() => Point();
+                [] canonical() => [];
+                [Point?+] snapshot(Point left, Point right) => {left,null,right}.sequence();
+                [Point?+] reverse([Point?+] items) => items.reversed;
+                [Point?+] convert([Point?+] items) => items.tuple();
+                [Point?+] pass([Point?+] items) => items;
+                Point?[] tail([Point?+] items) => items.rest;
+                Point?[] skip([Point?+] items) => let (tag=0) tail(pass(items));
+                [String,Point?*] repack([Point?+] items) => ["tag",*skip(items)];
+                Point? first([Point?+] items) => items.first;
+                Integer read([Integer+] items, Integer index) => items[index] else 0;
+                [Integer+] convertIntegers([Integer+] items) => items.tuple();
+                [Integer+] fromRange(Integer start, Integer count) {
+                    if (is Range<Integer> range = start:count) {
+                        if (nonempty tail = range.spanFrom(0)) { return convertIntegers(tail); }
+                    }
+                    return {0}.sequence().tuple();
+                }
+                [Integer+] fromOpen(Integer start, Integer count) {
+                    if (is Range<Integer> range = start:count) {
+                        if (nonempty tail = range.spanFrom(0)) { return [-1,*tail].tuple(); }
+                    }
+                    return {0}.sequence().tuple();
+                }
+                [Integer+] convertFixed([Integer,Integer] items) => items.tuple();
+                [Integer,Integer] fixed() => [1,2];
+                shared void run() {
+                    value values = snapshot(point(), point());
+                    value converted = pass(convert(reverse(values)));
+                    print(converted.size);
+                    value saved = skip(converted);
+                    for (item in saved) {
+                        if (exists item) { print("point"); } else { print("null"); }
+                    }
+                    for (item in saved) {
+                        if (exists item) { print("point"); } else { print("null"); }
+                    }
+                    if (nonempty saved) { print(saved.rest.size); }
+                    print(values[1..2].size);
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var output = temp.resolve("tuple-conversion");
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp",
+                objects.helper.classes(compiled).toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("3\nnull\npoint\nnull\npoint\n1\n2\n", run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(sourceMap.contains("/Sequence.ceylon\t84\t"), sourceMap);
+        assertTrue(sourceMap.contains("/ArraySequence.ceylon\t57\t"), sourceMap);
+        var app = ir[0];
+        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            var pointFactory = sourceMethod(program, app, fixture, " point(");
+            var left = pointFactory.invoke(null);
+            var right = pointFactory.invoke(null);
+            var snapshot = sourceMethod(program, app, fixture, " snapshot(").invoke(null, left, right);
+            var convert = sourceMethod(program, app, fixture, " convert(");
+            var converted = convert.invoke(null, snapshot);
+            var prefix = converted.getClass().getDeclaredField("prefix");
+            var terminal = converted.getClass().getDeclaredField("terminal");
+            prefix.setAccessible(true);
+            terminal.setAccessible(true);
+            var backing = snapshot.getClass().getDeclaredFields()[0];
+            backing.setAccessible(true);
+            var storage = backing.get(snapshot).getClass().getDeclaredField("elements");
+            storage.setAccessible(true);
+            assertSame(storage.get(backing.get(snapshot)), prefix.get(converted));
+            assertNotSame(converted, convert.invoke(null, snapshot));
+            assertSame(converted, convert.invoke(null, converted));
+            assertSame(empty, terminal.get(converted));
+
+            var reversed = sourceMethod(program, app, fixture, " reverse(").invoke(null, snapshot);
+            var copy = convert.invoke(null, reversed);
+            assertNotSame(prefix.get(converted), prefix.get(copy));
+            assertArrayEquals(new Object[]{right, null, left}, (Object[]) prefix.get(copy));
+            assertSame(right, sourceMethod(program, app, fixture, " first(").invoke(null, copy));
+            var tail = sourceMethod(program, app, fixture, " skip(").invoke(null, copy);
+            assertArrayEquals(new Object[]{null, left}, (Object[]) prefix.get(tail));
+            assertSame(empty, terminal.get(tail));
+            assertSame(tail, convert.invoke(null, tail));
+            var packed = sourceMethod(program, app, fixture, " repack(").invoke(null, copy);
+            assertArrayEquals(new Object[]{"tag", null, left}, (Object[]) prefix.get(packed));
+            assertSame(empty, terminal.get(packed));
+            var fixed = sourceMethod(program, app, fixture, " fixed(").invoke(null);
+            assertSame(fixed, sourceMethod(program, app, fixture, " convertFixed(").invoke(null, fixed));
+
+            var range = sourceMethod(program, app, fixture, " fromRange(");
+            var open = sourceMethod(program, app, fixture, " fromOpen(");
+            var read = sourceMethod(program, app, fixture, " read(");
+            var values = range.invoke(null, Long.MAX_VALUE, 2L);
+            assertEquals(Long.MAX_VALUE, read.invoke(null, values, 0L));
+            assertEquals(Long.MIN_VALUE, read.invoke(null, values, 1L));
+            var closed = open.invoke(null, 5L, 2L);
+            assertSame(empty, terminal.get(closed));
+            assertEquals(5L, read.invoke(null, closed, 1L));
+            assertEquals(6L, read.invoke(null, closed, 2L));
+            assertSame(closed, sourceMethod(program, app, fixture, " convertIntegers(").invoke(null, closed));
+            assertEquals("ceylon.language.OverflowException", assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> open.invoke(null, Long.MAX_VALUE, 2L)).getCause().getClass().getName());
+            var oversized = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> range.invoke(null, 0L, 4294967296L)).getCause();
+            assertEquals("ceylon.language.OverflowException", oversized.getClass().getName());
+            assertEquals("4294967296 cannot be safely converted into a 32-bit integer", oversized.getMessage());
+            var narrowed = open.invoke(null, 0L, 4294967296L);
+            assertSame(empty, terminal.get(narrowed));
+            assertEquals(-1L, read.invoke(null, narrowed, 0L));
+            assertEquals(1, ((Object[]) prefix.get(narrowed)).length);
+            assertInstanceOf(ArrayIndexOutOfBoundsException.class,
+                    assertThrows(java.lang.reflect.InvocationTargetException.class,
+                            () -> open.invoke(null, 0L, 4294967295L)).getCause());
+
+            var slots = app.fixedTuple();
+            var owner = snapshot.getClass().getInterfaces()[0];
+            var lookup = java.lang.invoke.MethodHandles.privateLookupIn(owner, java.lang.invoke.MethodHandles.lookup());
+            var iteratorType = owner.getMethod(slots.open()).getReturnType();
+            var trace = new ArrayList<String>();
+            var valuesToCopy = Arrays.asList(left, null);
+            for (int size : List.of(2, 0)) {
+                trace.clear();
+                var iterator = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{iteratorType},
+                        (proxy, method, args) -> {
+                            assertEquals(slots.next(), method.getName());
+                            trace.add("pull");
+                            return valuesToCopy.get(trace.size() - 3);
+                        });
+                var source = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{owner},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals(slots.conversion()))
+                                return lookup.unreflectSpecial(method, owner).bindTo(proxy).invokeWithArguments();
+                            if (method.getName().equals(slots.admitsNull())) return true;
+                            if (method.getName().equals(slots.size())) {
+                                trace.add("size");
+                                return (long) size;
+                            }
+                            assertEquals(slots.open(), method.getName());
+                            trace.add("open");
+                            return iterator;
+                        });
+                if (size == 0) {
+                    var assertion = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                            () -> convert.invoke(null, source)).getCause();
+                    assertEquals("ceylon.language.AssertionError", assertion.getClass().getName());
+                    assertEquals("array must not be empty", assertion.getMessage());
+                    assertEquals(List.of("size", "open"), trace);
+                } else {
+                    assertArrayEquals(valuesToCopy.toArray(), (Object[]) prefix.get(convert.invoke(null, source)));
+                    assertEquals(List.of("size", "open", "pull", "pull"), trace);
+                }
+            }
+        }
+    }
+
+    @Test void tupleConversionOnlyDemandAndBoundedUses() throws Exception {
+        var output = temp.resolve("conversion-only");
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", """
+                shared void run() { value converted = {7,8}.sequence().tuple(); print(converted.first); }
+                """)), new JvmCompileOptions(new EntryPoint("", "run"), output));
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        assertTrue(Files.isRegularFile(output.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.class")));
+        RejectionBatch.reject(temp.resolve("tuple-conversion-uses"), List.of(
+                "void unused([Integer+] items){value retained=items.tuple;}",
+                "void unused([Integer,Integer] items){value retained=items.tuple;}",
+                "void unused(Integer[] items){value converted=items.tuple();}",
+                "void unused(){value converted=(1..2).tuple();}",
+                "Integer[] saved([Integer+] items)=>items.tuple().rest; "
+                        + "void unused(){value xs={1,2,3}.sequence(); print(xs[1..2].size); print(saved(xs)[1..2].size);}",
+                "Integer[] keep(Integer[] items)=>items; "
+                        + "void unused(){value xs={1,2,3}.sequence(); print(xs.exceptLast.size); "
+                        + "print(keep(xs.tuple().rest).exceptLast.size);}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("Tuple requires")
+                || d.message().contains("Tuple conversion requires") || d.message().contains("integer Range")));
+    }
+
     @Test void fixedTupleTraversalOnlyDemandsSlotsAndCanonicalSentinels() throws Exception {
         String fixture = """
                 [Integer, Null] make() => [9, null];

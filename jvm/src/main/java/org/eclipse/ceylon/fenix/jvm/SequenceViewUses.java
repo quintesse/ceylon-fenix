@@ -36,9 +36,11 @@ final class SequenceViewUses {
     private final Predicate<Type> expandedRange;
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
-    record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest, Set<Declaration> reads) {}
+    record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest,
+                     Declaration sequenceRest, Set<Declaration> reads) {}
     private TupleUses tuples;
     private Set<Declaration> leadingMembers = Set.of();
+    private Set<Declaration> conversionMembers = Set.of();
     private boolean rangeCollections;
     private final Map<Node, Node> parents = new IdentityHashMap<>();
     private final Map<Node, String> sources = new IdentityHashMap<>();
@@ -98,8 +100,10 @@ final class SequenceViewUses {
         this.tuples = tuples;
     }
 
-    void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers) {
+    void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers,
+               Set<Declaration> conversionMembers) {
         this.leadingMembers = leadingMembers;
+        this.conversionMembers = conversionMembers;
         producers.addAll(roots);
         for (var unit : units) unit.compilationUnit().visit(new Visitor() {
             private Node parent;
@@ -124,6 +128,8 @@ final class SequenceViewUses {
                 if (tuples != null && node instanceof Tree.Term term && tuples.exact().test(term.getTypeModel())
                         && (term instanceof Tree.Tuple || term instanceof Tree.InvocationExpression
                             || term instanceof Tree.BaseMemberExpression)) producers.add(term);
+                if (tuples != null && node instanceof Tree.InvocationExpression invocation && conversion(invocation))
+                    producers.add(invocation);
                 if (node instanceof Tree.AnyMethod method && method.getDeclarationModel().isToplevel())
                     methods.put(method.getDeclarationModel(), method);
                 var outer = parent;
@@ -132,7 +138,13 @@ final class SequenceViewUses {
                 parent = outer;
             }
         });
-        for (var producer : producers) follow(producer, null, false);
+        for (var producer : producers)
+            follow(producer, null, producer instanceof Tree.InvocationExpression invocation && conversion(invocation));
+    }
+
+    private boolean conversion(Tree.InvocationExpression invocation) {
+        return invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && conversionMembers.contains(member.getDeclaration());
     }
 
     boolean usesRangeCollections() {
@@ -172,11 +184,18 @@ final class SequenceViewUses {
                         reject(member);
                     return;
                 }
+                if ((rangeIterator == null || derived) && conversionMembers.contains(member.getDeclaration())) {
+                    // The Tuple proof starts separately at the closed result.
+                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || directInvocation(member) == null)
+                        reject(member);
+                    return;
+                }
                 var slot = slot(member.getDeclaration());
                 if (tuples != null) {
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()) reject(member);
-                    else if (tuples.exact().test(value.getTypeModel()) && slot == tuples.rest()) {
-                        if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType())) follow(member, call, false);
+                    else if ((tuples.exact().test(value.getTypeModel()) && slot == tuples.rest())
+                            || (derived && slot == tuples.sequenceRest())) {
+                        if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType())) follow(member, call, derived);
                     } else if (!tuples.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null)
                         reject(member);
                 } else if (derived) {

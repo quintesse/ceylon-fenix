@@ -4703,3 +4703,31 @@ comparison, package results and repeated provenance are in
 `build/m78/round2/`. Module reports are under `build/test-results/test/`
 and `build/reports/tests/test/` in each module.
 [Review-corrected candidate](milestone-78-tuple-spread.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
+
+## 2026-11-20 M79 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **511.2060321 seconds**, 88.7939679 seconds
+below the limit. The three freshly executed test tasks passed **457
+tests** with 49 CLI, 269 JVM, and 139 checker passes and zero
+failures, errors, or skips. Two JVM tests add owner identity, nullable
+reference order, typed tail reads and replay, conversion-only compiler
+demand, exact cursor pulls, signed length and indexed-copy exception
+boundaries, and located rejection of unsupported uses. One CLI test
+adds the Range and Tuple batch exit in four class-directory and JAR
+launch forms with embedded or explicitly linked runtime. Every
+preceding test identifier remains present.
+
+Both 516-input manifests match SHA-256
+`23a37462783a161aedc5931fe06d60c1c592fbf21c822d65375d38636757ab0a`.
+The wrapper log, timing, manifests, copied XML, test identifier delta,
+raw package streams, and provenance are in `build/m79/`. Module
+reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M79 candidate](milestone-79-tuple-conversion.md#2026-11-20-frozen-candidate-and-completion)

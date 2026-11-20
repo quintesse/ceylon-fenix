@@ -165,7 +165,7 @@ final class JavaEmitter {
         line("return index < 0 ? null : index < prefix.length ? prefix[(int) index] : terminal."
                 + tuple.index() + "(index - prefix.length);", null);
         line("}", null);
-        line("private " + sequence + " rest() {", null);
+        line((tuple.rest().equals("rest") ? "private " : "public ") + sequence + " " + tuple.rest() + "() {", null);
         line("if (" + tuple.size() + "() == 1) return " + empty + ";", null);
         line("return prefix.length == 1 ? terminal : new " + owner + "("
                 + array + ".copyOfRange(prefix, 1, prefix.length), "
@@ -176,6 +176,21 @@ final class JavaEmitter {
         line("for (boolean position : nullable) if (position) return true;", null);
         line("return terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull() + "();", null);
         line("}", null);
+        if (tuple.conversion() != null) {
+            // The native Tuple path uses a raw int narrowing and indexed reads.
+            line("public " + owner + " " + tuple.conversion() + "() {", null);
+            line("if (terminal == " + empty + ") return this;", null);
+            line("int offset = prefix.length;", null);
+            line("int size = (int) terminal." + tuple.size() + "();", null);
+            line(element + "[] copy = new " + element + "[offset + size];", null);
+            line(reference("java.lang.System") + ".arraycopy(prefix, 0, copy, 0, offset);", null);
+            line("for (int i = 0; i < size; i++) copy[offset + i] = terminal." + tuple.index() + "(i);", null);
+            line("boolean[] positions = " + array + ".copyOf(nullable, copy.length);", null);
+            line("if (size > 0 && terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull()
+                    + "()) " + array + ".fill(positions, offset, copy.length, true);", null);
+            line("return new " + owner + "(copy, positions);", null);
+            line("}", null);
+        }
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -228,6 +243,17 @@ final class JavaEmitter {
         line("elements = list.toArray();", array.constructor());
         line("}", null);
         for (var copy : array.listCopies()) arrayListCopy(array, copy);
+        if (array.tupleConversion()) {
+            // Both callers provide an immutable boxed backing by the time it reaches the Tuple.
+            var tuple = type(FIXED_TUPLE);
+            line("private " + tuple + " " + ArrayOwner.TO_TUPLE + "() {", null);
+            line("if (elements.length == 0) throw new " + reference("ceylon.language.AssertionError")
+                    + "(\"array must not be empty\");", null);
+            line("boolean[] positions = new boolean[elements.length];", null);
+            line("if (admitsNull) " + reference("java.util.Arrays") + ".fill(positions, true);", null);
+            line("return new " + tuple + "(elements, positions);", null);
+            line("}", null);
+        }
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());

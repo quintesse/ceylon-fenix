@@ -14,7 +14,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
-        VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading) {
+        VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion) {
+    public record TupleConversion(Function inherited, Function sequenceSlot, Function arrayOverride, Function tuple,
+                                  Tree.Term sequence, Tree.Term arraySequence) {
+        public Set<Declaration> declarations() {
+            return Set.of(inherited, sequenceSlot, arrayOverride, tuple);
+        }
+    }
     public record Leading(Function root, Function tuple, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty) {
         public Set<Declaration> declarations() {
             return Set.of(root, tuple, sequence.getDeclarationModel(), empty.getDeclarationModel());
@@ -107,9 +113,9 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var pkg = module.getPackage("ceylon.language");
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
-                "spanFrom","spanTo","span","measure","collect","sort");
+                "spanFrom","spanTo","span","measure","collect","sort","tuple");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading");
+                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading","tuple");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
@@ -218,7 +224,46 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
                 tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
-                verifyLeading(sequential, sequence, empty));
+                verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing));
+    }
+
+    private static TupleConversion verifyTupleConversion(Owner sequential, Owner sequence, Owner arraySequence, VerifiedArray array,
+                                                         Tree.AttributeDeclaration backing) {
+        var onSequence = (Tree.MethodDeclaration) body(sequence, "tuple");
+        var onArray = (Tree.SpecifierStatement) body(arraySequence, "tuple");
+        var sequenceSlot = onSequence.getDeclarationModel();
+        var inherited = (Function) sequential.declaration().getDirectMember("tuple", null, false);
+        var arrayOverride = (Function) onArray.getDeclaration();
+        var unit = sequenceSlot.getUnit();
+        var tuple = (Function) unit.getTupleDeclaration().getDirectMember("tuple", null, false);
+        var nativeConversion = sequence.declaration().getUnit().getPackage().getDirectMember("arrayToTuple", null, false);
+        require(inherited.isShared() && inherited.isFormal()
+                && sequenceSlot.isDefault() && !sequenceSlot.isFormal()
+                && tuple.isNative() && nativeConversion.isNative());
+        for (var slot : List.of(inherited, sequenceSlot, arrayOverride, tuple)) {
+            var owner = (ClassOrInterface) slot.getContainer();
+            var element = owner.getTypeParameters().getFirst().getType();
+            var result = slot == inherited ? unit.getSequentialType(element) : unit.getSequenceType(element);
+            require(slot.isShared() && (slot == inherited || slot.isActual()) && slot.getRefinedDeclaration() == inherited
+                    && slot.getTypeParameters().isEmpty() && slot.getParameterLists().size() == 1
+                    && slot.getFirstParameterList().getParameters().isEmpty()
+                    && slot.getType().isExactly(result));
+        }
+        var sequenceConversion = onSequence.getSpecifierExpression().getExpression().getTerm();
+        var arrayConversion = onArray.getSpecifierExpression().getExpression().getTerm();
+        require(singleArgument(singleArgument(sequenceConversion, nativeConversion), array.declaration()) instanceof Tree.This
+                && reads(singleArgument(arrayConversion, nativeConversion), backing.getDeclarationModel()));
+        return new TupleConversion(inherited, sequenceSlot, arrayOverride, tuple, sequenceConversion, arrayConversion);
+    }
+
+    private static Tree.Term singleArgument(Tree.Term term, Declaration target) {
+        require(term instanceof Tree.InvocationExpression);
+        var call = (Tree.InvocationExpression) term;
+        require(call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() == target
+                && call.getNamedArgumentList() == null && call.getPositionalArgumentList() != null);
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument);
+        return ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
     }
 
     private static Leading verifyLeading(Owner sequential, Owner sequence, Owner empty) {
