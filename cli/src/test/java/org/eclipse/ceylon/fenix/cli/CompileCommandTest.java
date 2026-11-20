@@ -640,6 +640,10 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("stream-chain");
     }
 
+    @Test void joinedSequencesRunInClassesAndJars() throws Exception {
+        assertStreamExitRunsInClassesAndJars("joined-sequence");
+    }
+
     private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         var resource = "/programs/streams/" + fixtureName;
         try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {

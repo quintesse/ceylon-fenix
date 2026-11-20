@@ -1825,6 +1825,177 @@ shared void run(){
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Iterable.chain result requires"));
     }
 
+    @Test void joinedSequenceRetainsOperandsAndExecutesOriginalReads() throws Exception {
+        String fixture = """
+                [Integer+] appendRequired([Integer+] left, Integer[] right) => left.append(right);
+                Integer[] appendMaybe(Integer[] left, Integer[] right) => left.append(right);
+                Integer[] prependMaybe(Integer[] left, Integer[] right) => left.prepend(right);
+                Integer?[] exactAppend(Integer?[] values) => [].append(values);
+                Integer?[] exactPrepend(Integer?[] values) => [].prepend(values);
+                [Integer?+] appendNullable([Integer?+] left, Integer?[] right) => left.append(right);
+                [Integer+] leftItems() => {1,2}.sequence();
+                [Integer+] rightItems() => {3,4}.sequence();
+                [Integer?+] nullableItems() => {7,null}.sequence();
+                [] canonical() => [];
+                Integer sizeOf(Integer[] values) => values.size;
+                Iterator<Integer> cursorOf(Integer[] values) => values.iterator();
+                Integer? indexOf(Integer[] values, Integer index) => values.getFromFirst(index);
+                void replay(Integer[] values) { for (item in values) { print(item); } }
+                [Integer+] observed([Integer+] values, String label) {
+                    print(label);
+                    return values;
+                }
+                shared void run() {
+                    value left = leftItems();
+                    value right = rightItems();
+                    [].append([]);
+                    [].prepend([]);
+                    value appended = observed(left, "left").append(observed(right, "right"));
+                    value prepended = prependMaybe(right, left);
+                    print(appended.size);
+                    print(appended.first);
+                    print(appended.last);
+                    print(appended[-1] else -9);
+                    print(appended[1] else -9);
+                    print(indexOf(appended, 2) else -9);
+                    print(appended[4] else -9);
+                    replay(appended);
+                    replay(prepended);
+                    if (nonempty trusted = prepended) {
+                        replay(appendRequired(trusted, {5}.sequence()));
+                    }
+                    value nullable = appendNullable(nullableItems(), {null,8}.sequence());
+                    for (item in nullable) { print(item else -9); }
+                    print(nullable[1] else -9);
+                    print(nullable[2] else -9);
+                    print(leftItems()[0..1].size);
+                }
+                """;
+        var output = temp.resolve("joined-sequence");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                left
+                right
+                4
+                1
+                4
+                -9
+                2
+                3
+                -9
+                1
+                2
+                3
+                4
+                1
+                2
+                3
+                4
+                1
+                2
+                3
+                4
+                5
+                7
+                -9
+                -9
+                8
+                -9
+                -9
+                2
+                """, run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        String trusted = "\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
+        for (var anchor : List.of("Sequence.ceylon\t195\t", "Sequence.ceylon\t204\t", "Sequence.ceylon\t423\t",
+                "Sequence.ceylon\t425\t", "Sequence.ceylon\t426\t", "Sequence.ceylon\t431\t",
+                "Sequence.ceylon\t481\t", "ChainedIterator.ceylon\t25\t", "Empty.ceylon\t217\t", "Empty.ceylon\t220\t"))
+            assertTrue(sourceMap.contains(trusted + anchor), anchor);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var left = sourceMethod(program, app, fixture, " leftItems(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " rightItems(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            var append = sourceMethod(program, app, fixture, " appendMaybe(");
+            var prepend = sourceMethod(program, app, fixture, " prependMaybe(");
+            var cursor = sourceMethod(program, app, fixture, " cursorOf(");
+            var joined = append.invoke(null, left, right);
+            var prepended = prepend.invoke(null, right, left);
+            var owner = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            assertEquals(2, owner.state().size());
+            var first = joined.getClass().getDeclaredField(owner.state().getFirst().field());
+            var second = joined.getClass().getDeclaredField(owner.state().getLast().field());
+            first.setAccessible(true);
+            second.setAccessible(true);
+            for (var result : List.of(joined, prepended)) {
+                assertSame(left, first.get(result));
+                assertSame(right, second.get(result));
+                assertNotSame(cursor.invoke(null, result), cursor.invoke(null, result));
+            }
+            for (var join : List.of(append, prepend)) {
+                assertSame(left, join.invoke(null, empty, left));
+                assertSame(left, join.invoke(null, left, empty));
+                assertSame(joined, join.invoke(null, empty, joined));
+                assertSame(joined, join.invoke(null, joined, empty));
+                assertSame(empty, join.invoke(null, empty, empty));
+            }
+            var nullable = sourceMethod(program, app, fixture, " nullableItems(").invoke(null);
+            for (var marker : List.of(" exactAppend(", " exactPrepend("))
+                assertSame(nullable, sourceMethod(program, app, fixture, marker).invoke(null, nullable));
+
+            var trace = new ArrayList<String>();
+            var deferred = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{second.getType()},
+                    (proxy, method, args) -> {
+                        trace.add(method.getName());
+                        throw new IllegalStateException("deferred right operand");
+                    });
+            assertSame(deferred, append.invoke(null, empty, deferred));
+            var deferredJoin = append.invoke(null, left, deferred);
+            assertSame(deferred, second.get(deferredJoin));
+            cursor.invoke(null, deferredJoin);
+            assertTrue(trace.isEmpty());
+            var size = sourceMethod(program, app, fixture, " sizeOf(");
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> size.invoke(null, deferredJoin));
+            assertEquals("deferred right operand", failure.getCause().getMessage());
+            assertEquals(1, trace.size());
+            assertEquals(owner.members().stream().filter(m -> m.location().line() == 423)
+                    .findFirst().orElseThrow().binding(), trace.getFirst());
+        }
+    }
+
+    @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
+        RejectionBatch.reject(temp.resolve("join-uses"), List.of(
+                """
+                [Integer+] wider([Integer+] x, Integer[] y) => x.append(y);
+                [Integer+] unused(Integer[] y) => wider([1,2], y);
+                """,
+                """
+                [Integer+] made(Integer[] y) => {1,2}.sequence().append(y);
+                Integer[] cut(Integer[] values) => values.spanFrom(1);
+                Integer[] unused(Integer[] y) => cut(made(y));
+                """,
+                "void unused(Integer[] y) { [1,2].append(y); }",
+                """
+                [Integer+] wider([Integer+] x, Integer[] y) => x.prepend(y);
+                [Integer+] unused([Integer+] x) => wider(x, [1,2]);
+                """,
+                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[0..1];",
+                "Integer[] unused([Integer+] x, Integer[] y) => x.prepend(y).measure(0,1);",
+                "void unused([Integer+] x, Integer[] y) { x.append(y).slice(1); }",
+                "Integer[](Integer[]) unused([Integer+] x) => x.append<Integer>;",
+                "[Integer?+] unused([Integer+] x, Integer?[] y) => x.append(y);"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && (d.message().contains("joined sequence requires") || d.message().contains("fixed Tuple requires")
+                    || d.message().contains("matching Integer") || d.message().contains("JoinedSequence operands")));
+    }
+
     @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {
         String fixture = """
                 class Point() {}

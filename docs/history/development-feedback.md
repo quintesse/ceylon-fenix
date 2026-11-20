@@ -4782,3 +4782,31 @@ The wrapper log, timing, manifests, copied XML, raw package streams
 and provenance are in `build/m80/round2/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each
 module. [Review-corrected M80 candidate](milestone-80-lazy-iterable-chain.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M81 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **526.0049223 seconds**, 73.9950777 seconds
+below the limit. The three freshly executed test tasks passed **465
+tests** with 51 CLI, 273 JVM and 141 checker passes. There were zero
+failures, errors or skips. The checker test adds declaration and
+result identity. Two JVM tests add sequence capture and branch
+identity, deferred reads, nullable and nested traversal and failures
+for unsupported operations and physical Tuples in widened helpers.
+The CLI test adds four launch forms for chaining, materialization
+and saved sequence composition under `--limit-modules java.base`.
+Every preceding test identifier remains present.
+
+Both 522-input manifests match SHA-256
+`835112789801ebc92b46434b44e0c7686fd07927a05c3a48c9c185b3fa6be260`.
+The wrapper log, timing, manifests, copied XML, test identifier delta
+and provenance are in `build/m81/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each
+module. [M81 candidate](milestone-81-joined-sequences.md#2026-11-20-frozen-candidate-and-completion)

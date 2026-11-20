@@ -1,0 +1,190 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.util.List;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.Value;
+
+/** Checked bodies and captures of the original sequence composition operations. */
+public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleAppend,
+                                   Tree.ClassDefinition joined, Value firstCapture,
+                                   Value secondCapture, Tree.SpecifierStatement size, Tree.SpecifierStatement first,
+                                   Tree.SpecifierStatement last, Indexed index, Tree.SpecifierStatement iterator) {
+    public record Slot(Function root, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
+                       Tree.NonemptyCondition condition, Tree.InvocationExpression construct, Tree.This unchanged) {
+        public boolean matches(Declaration declaration) {
+            return declaration == root || declaration == sequence.getDeclarationModel() || declaration == empty.getDeclarationModel();
+        }
+    }
+    public record Indexed(Tree.SpecifierStatement body, Value parameter, Tree.Variable cutover, Tree.SmallerOp compare,
+                          Tree.InvocationExpression left, Tree.InvocationExpression right, Tree.DifferenceOp offset) {}
+
+    static VerifiedSequenceJoins verify(VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
+                                        VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence) {
+        var unit = sequence.syntax().getUnit();
+        var joined = sequence.unit().compilationUnit().getDeclarations().stream()
+                .filter(Tree.ClassDefinition.class::isInstance).map(Tree.ClassDefinition.class::cast)
+                .filter(type -> type.getDeclarationModel().getName().equals("JoinedSequence")).findFirst().orElseThrow();
+        var owner = joined.getDeclarationModel();
+        var parameters = owner.getParameterList().getParameters();
+        require(!owner.isShared() && owner.getTypeParameters().size() == 1 && parameters.size() == 2
+                && owner.getExtendedType().isExactly(unit.getObjectType())
+                && owner.getSatisfiedTypes().size() == 1);
+        var element = owner.getTypeParameters().getFirst().getType();
+        var nonempty = unit.getSequenceType(element);
+        require(owner.getSatisfiedTypes().getFirst().isExactly(nonempty));
+        var firstCapture = value(parameters.getFirst(), nonempty);
+        var secondCapture = value(parameters.getLast(), nonempty);
+
+        var append = slot("append", sequence, sequential, empty, arraySequence, joined);
+        var prepend = slot("prepend", sequence, sequential, empty, arraySequence, joined);
+        var tupleAppend = (Function) unit.getTupleDeclaration().getDirectMember("append", null, false);
+        require(tupleAppend.isNative() && tupleAppend.isActual() && tupleAppend.getRefinedDeclaration() == append.root());
+        var size = shortcut(joined, "size");
+        var sum = (Tree.SumOp) term(size);
+        require(readsMember(sum.getLeftTerm(), firstCapture, "size") && readsMember(sum.getRightTerm(), secondCapture, "size"));
+        var first = shortcut(joined, "first");
+        var last = shortcut(joined, "last");
+        require(readsMember(term(first), firstCapture, "first") && readsMember(term(last), secondCapture, "last"));
+
+        var index = shortcut(joined, "getFromFirst");
+        var model = (Function) index.getDeclaration();
+        var indices = model.getFirstParameterList().getParameters();
+        require(indices.size() == 1);
+        var parameter = value(indices.getFirst(), unit.getIntegerType());
+        var let = (Tree.LetExpression) term(index);
+        var variables = let.getLetClause().getVariables();
+        require(variables.size() == 1);
+        var cutover = (Tree.Variable) variables.getFirst();
+        require(!cutover.getDeclarationModel().isVariable()
+                && readsMember(cutover.getSpecifierExpression().getExpression().getTerm(), firstCapture, "size"));
+        var branch = (Tree.IfExpression) let.getLetClause().getExpression().getTerm();
+        var compare = (Tree.SmallerOp) condition(branch);
+        require(reads(compare.getLeftTerm(), parameter) && reads(compare.getRightTerm(), cutover.getDeclarationModel()));
+        var left = (Tree.InvocationExpression) branch.getIfClause().getExpression().getTerm();
+        var right = (Tree.InvocationExpression) branch.getElseClause().getExpression().getTerm();
+        require(readsMember(left.getPrimary(), firstCapture, "getFromFirst")
+                && readsMember(right.getPrimary(), secondCapture, "getFromFirst"));
+        var offset = (Tree.DifferenceOp) onlyArgument(right);
+        require(reads(onlyArgument(left), parameter) && reads(offset.getLeftTerm(), parameter)
+                && reads(offset.getRightTerm(), cutover.getDeclarationModel()));
+
+        var iterator = shortcut(joined, "iterator");
+        var cursor = (Tree.InvocationExpression) term(iterator);
+        var args = arguments(cursor);
+        require(cursor.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                && constructor.getDeclaration() == unit.getPackage().getDirectMember("ChainedIterator", null, false)
+                && args.size() == 2 && reads(args.getFirst(), firstCapture) && reads(args.getLast(), secondCapture));
+        return new VerifiedSequenceJoins(append, prepend, tupleAppend, joined, firstCapture, secondCapture, size, first, last,
+                new Indexed(index, parameter, cutover, compare, left, right, offset), iterator);
+    }
+
+    private static Slot slot(String name, VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
+                             VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence, Tree.ClassDefinition joined) {
+        var root = (Function) sequential.declaration().getDirectMember(name, null, false);
+        var method = method(sequence, name);
+        var identity = method(empty, name);
+        var concrete = method.getDeclarationModel();
+        var emptyModel = identity.getDeclarationModel();
+        var unit = root.getUnit();
+        require(root.isFormal() && !root.isActual() && concrete.isActual() && concrete.isDefault()
+                && concrete.getRefinedDeclaration() == root && emptyModel.isActual() && !emptyModel.isDefault()
+                && emptyModel.getRefinedDeclaration() == root
+                && arraySequence.declaration().getMember(name, null, false) == concrete
+                && joined.getDeclarationModel().getMember(name, null, false) == concrete);
+        for (var member : List.of(root, concrete, emptyModel)) {
+            var other = member.getTypeParameters().getFirst().getType();
+            var element = member == emptyModel ? unit.getNothingType()
+                    : ((ClassOrInterface) member.getContainer()).getTypeParameters().getFirst().getType();
+            var union = ModelUtil.unionType(element, other, unit);
+            require(member.getType().isExactly(member == concrete ? unit.getSequenceType(union) : unit.getSequentialType(union)));
+        }
+        var branch = (Tree.IfExpression) method.getSpecifierExpression().getExpression().getTerm();
+        var conditions = branch.getIfClause().getConditionList().getConditions();
+        require(conditions.size() == 1);
+        var nonempty = (Tree.NonemptyCondition) conditions.getFirst();
+        var narrowed = (Tree.Variable) nonempty.getVariable();
+        var construction = (Tree.InvocationExpression) branch.getIfClause().getExpression().getTerm();
+        var args = arguments(construction);
+        boolean append = name.equals("append");
+        require(!nonempty.getNot() && reads(narrowed.getSpecifierExpression().getExpression().getTerm(), input(concrete))
+                && construction.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                && constructor.getDeclaration() == joined.getDeclarationModel()
+                && args.size() == 2 && args.get(append ? 0 : 1) instanceof Tree.This
+                && reads(args.get(append ? 1 : 0), narrowed.getDeclarationModel())
+                && branch.getElseClause().getExpression().getTerm() instanceof Tree.This
+                && reads(identity.getSpecifierExpression().getExpression().getTerm(), input(emptyModel)));
+        input(root);
+        return new Slot(root, method, identity, nonempty, construction, (Tree.This) branch.getElseClause().getExpression().getTerm());
+    }
+
+    private static Value input(Function model) {
+        var types = model.getTypeParameters();
+        require(model.isShared() && !model.isDeclaredVoid() && types.size() == 1 && model.getParameterLists().size() == 1
+                && !types.getFirst().isDefaulted() && !types.getFirst().isConstrained());
+        var parameters = model.getFirstParameterList().getParameters();
+        require(parameters.size() == 1);
+        return value(parameters.getFirst(), model.getUnit().getSequentialType(types.getFirst().getType()));
+    }
+
+    private static Value value(org.eclipse.ceylon.model.typechecker.model.Parameter parameter, Type type) {
+        require(!parameter.isDefaulted() && !parameter.isSequenced() && parameter.getType().isExactly(type)
+                && parameter.getModel() instanceof Value value && !value.isVariable());
+        return (Value) parameter.getModel();
+    }
+
+    private static Tree.MethodDeclaration method(VerifiedSequences.Owner owner, String name) {
+        var declaration = owner.declaration().getDirectMember(name, null, false);
+        return ((Tree.InterfaceDefinition) owner.syntax()).getInterfaceBody().getStatements().stream()
+                .filter(Tree.MethodDeclaration.class::isInstance).map(Tree.MethodDeclaration.class::cast)
+                .filter(method -> method.getDeclarationModel() == declaration).findFirst().orElseThrow();
+    }
+
+    private static Tree.SpecifierStatement shortcut(Tree.ClassDefinition owner, String name) {
+        var model = owner.getDeclarationModel();
+        var declaration = model.getDirectMember(name, null, false);
+        require(declaration.isActual() && declaration.getRefinedDeclaration() == model.getSatisfiedTypes().getFirst()
+                .getDeclaration().getMember(name, null, false).getRefinedDeclaration());
+        return owner.getClassBody().getStatements().stream().filter(Tree.SpecifierStatement.class::isInstance)
+                .map(Tree.SpecifierStatement.class::cast).filter(member -> member.getDeclaration() == declaration).findFirst().orElseThrow();
+    }
+
+    private static Tree.Term term(Tree.SpecifierStatement body) {
+        return body.getSpecifierExpression().getExpression().getTerm();
+    }
+
+    private static Tree.Term condition(Tree.IfExpression expression) {
+        var conditions = expression.getIfClause().getConditionList().getConditions();
+        require(conditions.size() == 1);
+        return ((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm();
+    }
+
+    private static List<Tree.Term> arguments(Tree.InvocationExpression invocation) {
+        require(invocation.getNamedArgumentList() == null && invocation.getPositionalArgumentList() != null);
+        return invocation.getPositionalArgumentList().getPositionalArguments().stream()
+                .map(argument -> ((Tree.ListedArgument) argument).getExpression().getTerm()).toList();
+    }
+
+    private static Tree.Term onlyArgument(Tree.InvocationExpression invocation) {
+        var arguments = arguments(invocation);
+        require(arguments.size() == 1);
+        return arguments.getFirst();
+    }
+
+    private static boolean reads(Tree.Term syntax, Declaration expected) {
+        return syntax instanceof Tree.BaseMemberExpression read && read.getDeclaration() == expected;
+    }
+
+    private static boolean readsMember(Tree.Term syntax, Value receiver, String name) {
+        return syntax instanceof Tree.QualifiedMemberExpression read && reads(read.getPrimary(), receiver)
+                && read.getDeclaration() == receiver.getType().getDeclaration().getMember(name, null, false);
+    }
+
+    private static void require(boolean condition) {
+        if (!condition) throw new IllegalStateException("Unexpected pinned Sequence composition or JoinedSequence body");
+    }
+}

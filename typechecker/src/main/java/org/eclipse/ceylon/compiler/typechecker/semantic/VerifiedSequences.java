@@ -14,7 +14,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
-        VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion) {
+        VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
+        VerifiedSequenceJoins joins) {
     public record TupleConversion(Function inherited, Function sequenceSlot, Function arrayOverride, Function tuple,
                                   Tree.Term sequence, Tree.Term arraySequence) {
         public Set<Declaration> declarations() {
@@ -226,7 +227,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
                 tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
-                verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing));
+                verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence));
     }
 
     private static TupleConversion verifyTupleConversion(Owner sequential, Owner sequence, Owner arraySequence, VerifiedArray array,

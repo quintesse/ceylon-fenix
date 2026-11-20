@@ -1291,3 +1291,31 @@ immutable locals and direct typed parameters or results. The other
 wrapper bodies, including `any`, `size` and `findLast`, receive a JVM
 diagnostic when a chain can reach them.
 [M80 implementation and validation](../history/milestone-80-lazy-iterable-chain.md)
+
+
+### Appending and prepending saved sequences
+
+Call `append()` or `prepend()` directly on admitted saved sequences with
+matching Integer or nullable Integer elements. Canonical Empty is also an
+operand. A nonempty receiver retains its checked nonempty result. A widened
+`Element[]` helper retains the possible Empty case.
+
+~~~ceylon
+[Integer+] join([Integer+] left, Integer[] right) => left.append(right);
+shared void run() {
+    value joined = join({1,2}.sequence(), {3,4}.sequence());
+    print(joined.size);
+    for (item in joined) { print(item); }
+}
+~~~
+
+This prints `4` followed by `1`, `2`, `3` and `4`. A join of two
+nonempty sequences retains the inputs and traverses them in order.
+Appending or prepending Empty on a nonempty receiver returns the receiver.
+An Empty receiver returns its argument.
+
+A saved join supports size, first, last, indexed lookup, repeated traversal,
+direct iterator reads and further joins. Immutable locals and direct typed
+sequence helpers carry these uses. A span, slice or measure on a joined
+sequence, and a Tuple passed to a join, receive a located JVM diagnostic.
+[M81 implementation and validation](../history/milestone-81-joined-sequences.md)

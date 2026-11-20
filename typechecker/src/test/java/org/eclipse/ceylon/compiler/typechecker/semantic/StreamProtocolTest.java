@@ -9,6 +9,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void sequenceJoinsRetainCheckedSlotsAndResults() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("joins.ceylon", "", """
+                [Integer+] required([Integer+] a, Integer[] b) => a.append(b);
+                Integer[] possible(Integer[] a, Integer[] b) => a.prepend(b);
+                Integer?[] identity(Integer?[] b) => [].append(b);
+                [Integer?+] nullable([Integer?+] a, Integer?[] b) => a.prepend(b);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var joins = checked.executableSequences().joins();
+        var slots = List.of(joins.append().sequence().getDeclarationModel(), joins.prepend().root(),
+                joins.append().empty().getDeclarationModel(), joins.prepend().sequence().getDeclarationModel());
+        for (int index = 0; index < slots.size(); index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var invocation = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertSame(slots.get(index), ((Tree.QualifiedMemberExpression) invocation.getPrimary()).getDeclaration());
+            var element = index < 2 ? unit.getIntegerType() : unit.getOptionalType(unit.getIntegerType());
+            var expected = index == 0 || index == 3 ? unit.getSequenceType(element) : unit.getSequentialType(element);
+            assertTrue(invocation.getTypeModel().isExactly(expected), invocation.getTypeModel().asString());
+        }
+        assertEquals("JoinedSequence", joins.joined().getDeclarationModel().getName());
+        assertSame(checked.executableStreamUnits().getLast().chain().cursor().owner().getDeclarationModel(),
+                ((Tree.BaseTypeExpression) ((Tree.InvocationExpression) joins.iterator().getSpecifierExpression()
+                        .getExpression().getTerm()).getPrimary()).getDeclaration());
+    }
+
     @Test void chainRetainsCheckedAbsenceAndEmptyRefinement() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("chain.ceylon", "", """
                 {Integer?*} maybe({Integer?*} a, {Integer?*} b) => a.chain(b);

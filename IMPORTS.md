@@ -1310,3 +1310,17 @@ The lowering uses existing private Iterable/Iterator slots and the exact
 Finished singleton. The chain wrapper's additional overrides and
 `ChainedIterator.string` remain outside its executable surface. No native
 source adaptations were needed.
+
+
+## M81 saved sequence append and prepend
+
+The JVM executes the checked `append`, `prepend`, and selected
+`JoinedSequence` bodies from `language/src/ceylon/language/Sequence.ceylon`
+and the two identity refinements from `language/src/ceylon/language/Empty.ceylon`.
+The JoinedSequence iterator shares the original cursor execution established in
+M80. The original Sequential and ArraySequence declarations supply the verified
+contract and inherited slot. These bootstrap resources match upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` byte for byte. The JVM stores
+the two sequence references in the library's order. Its private join slots
+admit Empty, ArraySequence and JoinedSequence. The other JoinedSequence
+overrides and native Tuple composition remain open.
