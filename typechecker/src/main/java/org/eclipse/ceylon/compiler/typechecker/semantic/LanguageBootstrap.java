@@ -19,7 +19,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, Function classNameHeader) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -66,10 +66,11 @@ final class LanguageBootstrap {
             var functions = VerifiedLanguageFunction.DESCRIPTORS.stream()
                     .map(d -> VerifiedLanguageFunction.verified(d, units, module)).toList();
             var array = VerifiedArray.verified(units, module);
+            var numbers = VerifiedNativeNumbers.verified(units, module);
             return new Model(module, List.copyOf(units), diagnostics.sorted(), functions,
                     VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module), VerifiedComparableUnit.verified(units, module),
-                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), VerifiedNativeNumbers.verified(units,module), VerifiedStreamUnit.RESOURCES.stream().limit(2).map(r->VerifiedStreamUnit.verified(r,units,module)).toList(),
-                    array, VerifiedSequences.verified(units, module, array), VerifiedLanguageSlice.verifyClassNameHeader(units));
+                    VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), numbers, VerifiedStreamUnit.RESOURCES.stream().limit(2).map(r->VerifiedStreamUnit.verified(r,units,module)).toList(),
+                    array, VerifiedSequences.verified(units, module, array), VerifiedSpan.verified(units, numbers), VerifiedLanguageSlice.verifyClassNameHeader(units));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -98,6 +99,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, pin.bytes(), pin.sha256());
             for(var pin:VerifiedNativeNumbers.PINS) if(source.equals(pin.source()))
                 verifyBytes(source,bytes,pin.bytes(),pin.sha256());
+            for (var pin : VerifiedSpan.PINS) if (source.equals(pin.source()))
+                verifyBytes(source, bytes, pin.bytes(), pin.sha256());
             if (source.equals(VerifiedComparableUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedComparableUnit.BYTES, VerifiedComparableUnit.SHA256);
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();

@@ -108,6 +108,99 @@ class LoopCompilerTest {
             }
             """, "1\n2\n3\n3\n2\n1\n-2\n-1\n0\n1\n2\n255\n254\n253\n1000\n1\n7\n");
     }
+    @Test void savedIntegerSpansKeepEndpointsAndReplayOriginalCursors() throws Exception {
+        var result = helper.compile("""
+            import ceylon.language { Whole=Integer }
+            Integer endpoint(Integer n) { print(n*10); return n; }
+            Range<Whole> make(Whole first, Whole last) => endpoint(first)..endpoint(last);
+            Range<Integer> relay(Range<Integer> input) => input;
+            void traverse(Range<Integer> input) {
+                print(input.first);
+                print(input.last);
+                for (x in input) { print(x); }
+            }
+            void readBoundary(Integer first, Integer last) {
+                value saved = first..last;
+                for (x in saved) { print(x); continue; }
+            }
+            shared void run() {
+                value saved = relay(make(3,1));
+                traverse(saved);
+                for (x in saved) { print(x); break; }
+                for (x in saved) { print(x); }
+                value left = saved.iterator();
+                value right = saved.iterator();
+                value a = left.next();
+                value b = left.next();
+                value c = right.next();
+                if (!is Finished a) { print(a); }
+                if (!is Finished b) { print(b); }
+                if (!is Finished c) { print(c); }
+                readBoundary(1,3);
+                readBoundary(9223372036854775806,9223372036854775807);
+                readBoundary(-9223372036854775807,-9223372036854775808);
+                readBoundary(9223372036854775807,9223372036854775807);
+                readBoundary(-9223372036854775808,-9223372036854775808);
+                for (x in 6..5) { print(x); }
+                for (x in {8}.sequence()) { print(x); }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("30\n10\n3\n1\n3\n2\n1\n3\n3\n2\n1\n3\n2\n3\n1\n2\n3\n"
+                + "9223372036854775806\n9223372036854775807\n-9223372036854775807\n-9223372036854775808\n"
+                + "9223372036854775807\n-9223372036854775808\n6\n5\n8\n", execution.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Span.ceylon\t141\t"), map);
+    }
+
+    @Test void savedSpansUseNativeOffsetOnlyOnPull() throws Exception {
+        var result = helper.compile("""
+            shared void run() {
+                Integer low = -9223372036854775808;
+                Integer high = 9223372036854775807;
+                print(high.successor);
+                print(low.predecessor);
+                value oneWay = low..0;
+                for (x in oneWay) { print(x); break; }
+                value tooWide = low..high;
+                print(tooWide.first);
+                print(tooWide.last);
+                value cursor = tooWide.iterator();
+                print("cursor created");
+                value item = cursor.next();
+                if (!is Finished item) { print(item); }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(1, execution.exit(), execution.output());
+        assertTrue(execution.output().startsWith("-9223372036854775808\n9223372036854775807\n"
+                + "-9223372036854775808\n-9223372036854775808\n9223372036854775807\ncursor created\n"
+                + "Exception in thread \"main\" ceylon.language.OverflowException \"offset from -9223372036854775808 to 9223372036854775807 cannot be represented as a 64 bit integer.\"\n"
+                + "\tat ceylon.language.Integer.offset("), execution.output());
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            var integer = loader.loadClass("ceylon.language.Integer");
+            var neighbour = integer.getMethod("neighbour", long.class, long.class);
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> neighbour.invoke(null, Long.MAX_VALUE, 1L)).getCause();
+            assertEquals("ceylon.language.OverflowException", failure.getClass().getName());
+            assertEquals("9223372036854775807 has no neighbour with offset 1", failure.getMessage());
+        }
+    }
+
+    @Test void integerSpansRejectWideningAndUnsupportedUses() throws Exception {
+        RejectionBatch.reject(temp.resolve("span-escapes"), List.of(
+                "shared void run() { variable Range<Integer> mutable = 1..2; }",
+                "void read({Integer+} values) {} shared void run() { read(1..2); }",
+                "Integer[] widen(Range<Integer> r) => r; shared void run() { widen(1..2); }",
+                "Range<Integer> make() => 1..2; shared void run() { value retained = make; }",
+                "shared void run() { value saved = 1..2; value retained = saved.iterator; }",
+                "shared void run() { value saved = 1..2; print(saved.size); }",
+                "shared void run() { value saved = 1..2; for (x in saved.reversed) { print(x); } }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
+    }
     @Test void extremeEndpointsFinalContinueAndExactDistance() throws Exception {
         run("""
             shared void run(){

@@ -78,8 +78,9 @@ left-to-right effects and numeric grouping. Large text uses a fallback around Ja
 constant-pool/concat limits; a literal segment over 60000 modified-UTF-8 bytes
 fails with a located diagnostic. Unicode/control/escaped text round-trips.
 
-Integer spans require literal bounds within spec 007's symmetric distance limit.
-Dynamic endpoints and general Iterable/Finished iteration remain future work.
+Direct `for` loops over a span operator use literal bounds within spec 007's
+symmetric distance limit. Use a [saved integer span](#saved-integer-spans) for
+dynamic endpoints and the original Span iterator.
 Java text needs physical-presence proof before non-null consumption or entry into
 an erased generic slot. Exists snapshots survive mutation of their source.
 String transport uses existing String carriers and generic erasure; scalar
@@ -566,7 +567,7 @@ Iterable members, including contains/sequence, receive located unsupported
 execution diagnostics even in unused user code. Object/Anything or
 Finished-overlapping elements, projected applications, element covariance,
 generic producer classes, sequence literals,
-broader comprehensions, first-class ranges and complete collection/runtime support remain
+broader comprehensions and complete collection/runtime support remain
 outside this execution boundary. The compiler adds no hidden exhaustion latch;
 source next implementations own the permanent-exhaustion protocol.
 [Nonempty streams](#nonempty-streams) also support same-element
@@ -1047,3 +1048,32 @@ uses that fallback on null payloads during traversal. For a retained method
 write `value replace = input.defaultNullElements<String>;`. Exact source
 refinements dispatch through the bound or direct call. The resulting element
 type must fit the two-case bound. [Spec 039](../../specs/039-listed-stream-defaults.md)
+
+### Saved integer spans
+
+~~~ceylon
+Range<Integer> bounds(Integer first, Integer last) => first..last;
+
+shared void run() {
+    value saved = bounds(3, 1);
+    print(saved.first);
+    print(saved.last);
+    for (item in saved) { print(item); }
+    for (item in saved) { print(item); }
+}
+~~~
+
+Both loops print 3, 2, 1. The span operator evaluates the two `Integer`
+endpoints once in source order. An exact `Range<Integer>` can flow through
+immutable local declarations and direct typed top-level calls and returns.
+It supports `first`, `last`, direct `iterator()` calls and `for` traversal.
+Each iterator has independent state. Its original offset check can raise
+`OverflowException` on a pull even when construction and endpoint reads
+succeed. A singleton at either `Integer` limit finishes after yielding that
+endpoint.
+
+Direct literal-span loops retain their original JVM distance check. The
+supported first-class constructor syntax is `first..last` outside the direct
+loop source. Widening saved spans to `Iterable` or `Sequential`, retaining
+range methods, measured ranges and range navigation are outside this slice.
+[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)

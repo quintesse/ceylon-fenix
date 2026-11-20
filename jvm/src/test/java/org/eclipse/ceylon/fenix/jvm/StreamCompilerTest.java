@@ -1499,7 +1499,7 @@ shared void run(){
 
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("interface C{shared default T member<T>(T x,T(T,Integer=) callback)=>x;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
-        objects.rejected("shared void run(){value range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
+        objects.rejected("shared void run(){Integer[] range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("shared void run(){value pair=[1,2];}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("void unused(Iterator<out String> input){} shared void run(){}",Diagnostic.Origin.SEMANTIC);
     }

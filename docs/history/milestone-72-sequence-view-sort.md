@@ -109,3 +109,36 @@ M72 is closed within the approved scope. The user authorized one local
 commit per independently reviewed milestone. Closure matched the live and
 staged inventory and bytes of all 507 reviewed code, build, test and fixture
 inputs. Verification is under `build/m72/closure/`.
+
+## 2026-11-20 Range checkpoint
+
+Reassessed M73–M75 on closed M72 at
+`a83d04dd2bc04992c4d6fc400ae151389f9a4511`. The staged CLI typechecked saved
+Span and Measure, exact Range narrowing and Range indexing and slicing.
+Compilation rejected `RangeOp` and `SegmentOp` before publication.
+The direct literal `3..1` loop compiled and printed 3, 2, 1.
+The oversized direct literal-loop control still rejected a distance above
+Long.MAX_VALUE. Probe commands and outputs are in
+`build/m72-range-checkpoint/`. No completion suite was run for this checkpoint.
+
+The local boxed runtime confirmed that successor and predecessor wrap,
+offset and neighbour throw on overflow, offsetSign compares across signed
+extremes, and magnitude at Integer minimum stays Integer minimum. Keep
+those operation-specific rules in the original Span and Measure bodies.
+For example, the first pull from `min..max` calls offset before returning,
+while `max:2` can wrap during Measure traversal and
+throw separately when computing last. These range outcomes are source-derived
+oracles for M73–M74.
+
+Proceed within the approved scope. M73 admits the exact integer Range
+carrier through bounded typed helpers, reads and traversal. M74 adds the
+exact Range-or-Empty result and uses the existing canonical Empty. Preserve
+the direct literal-loop path. M75 must distinguish possible Range-backed
+results from existing array-backed views. Original Span and Measure can
+return another range or a reversed range through a sequence-typed slice.
+Track those results through admitted uses and keep unsupported escapes
+located before publication. Before sort or collect can materialize a
+Range-backed view, its native sized Array bridge must check the original
+32-bit length conversion before allocation or traversal. The staged
+checkpoint found a bounded route with no library API change. Recheck
+Tuple after M75 as approved.

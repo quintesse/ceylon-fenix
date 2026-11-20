@@ -59,7 +59,6 @@ final class ScalarLowering {
     }
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
             selected.visit(new Visitor() {
-                private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
                 @Override public void visit(Tree.ListedArgument n) {
                     var term = ungroup(n.getExpression());
                     if (term instanceof Tree.AssignOp) {
@@ -132,14 +131,12 @@ final class ScalarLowering {
                                 "Loops require a direct integer-literal range without loop-else or a checked listed callback parameter"));
                         return;
                     }
-                    directRanges.add(input);
-                    try { super.visit(n); } finally { directRanges.remove(input); }
+                    super.visit(n);
                 }
                 @Override public void visitAny(Node n) {
                     if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
                             || n instanceof Tree.ObjectDefinition object
                                 && (object.getExtendedType() == null || !tree.getDeclarations().contains(object))
-                            || n instanceof Tree.RangeOp && !directRanges.contains(n)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1 && !orderedExists(c)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
@@ -158,6 +155,7 @@ final class ScalarLowering {
     }
 
     private ClassOrInterface originalIterator, originalIterable;
+    private VerifiedSpan integerSpan;
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
@@ -557,6 +555,8 @@ final class ScalarLowering {
         var candidates=checked.executableStreamUnits();if(candidates.isEmpty())return;
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
+        var rangeCandidate = checked.executableSpan();
+        var savedSpans = new ArrayList<Tree.RangeOp>();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
@@ -613,8 +613,14 @@ final class ScalarLowering {
         originalFirstAssertion=candidates.getLast().firstAssertion();
         originalReduceAssertion=candidates.getLast().reduceAssertion();
         for(var u:List.copyOf(units)) u.compilationUnit().visit(new Visitor(){
+            private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
+                if (rangeCandidate != null && n instanceof Tree.QualifiedMemberExpression member
+                        && rangeCandidate.integerRange(member.getPrimary().getTypeModel())) {
+                    super.visitAny(n);
+                    return;
+                }
                 Declaration d=n instanceof Tree.StaticMemberOrTypeExpression m?m.getDeclaration()
                     :n instanceof Tree.AnyMethod || n instanceof Tree.AnyAttribute ? ((Tree.Declaration)n).getDeclarationModel()
                     :n instanceof Tree.SpecifierStatement spec && spec.getRefinement() ? spec.getDeclaration():null;
@@ -676,10 +682,34 @@ final class ScalarLowering {
                         || n.getDeclarationModel() == sequenceCandidate.emptyObject().syntax().getDeclarationModel())) sequences = sequenceCandidate;
                 super.visit(n);
             }
-            @Override public void visit(Tree.ForStatement n) { if(!(ungroup(n.getForClause().getForIterator().getSpecifierExpression().getExpression()) instanceof Tree.RangeOp)) {
-                var t=n.getForClause().getForIterator().getSpecifierExpression().getExpression().getTypeModel();if(t!=null && (t.getDeclaration()==originalIterable || t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class && checked.units().stream().anyMatch(user->user.compilationUnit().getUnit()==t.getDeclaration().getUnit())) && t.getSupertype(originalIterable)!=null)demand[1]=true;
-            }super.visit(n); }
+            @Override public void visit(Tree.ForStatement n) {
+                var expression = n.getForClause().getForIterator().getSpecifierExpression().getExpression();
+                var input = ungroup(expression);
+                if (input instanceof Tree.RangeOp) {
+                    directRanges.add(input);
+                    try { super.visit(n); } finally { directRanges.remove(input); }
+                    return;
+                }
+                var t = expression.getTypeModel();
+                if (t != null && (t.getDeclaration() == originalIterable
+                        || t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class
+                        && checked.units().stream().anyMatch(user -> user.compilationUnit().getUnit() == t.getDeclaration().getUnit()))
+                        && t.getSupertype(originalIterable) != null) demand[1] = true;
+                super.visit(n);
+            }
+            @Override public void visit(Tree.RangeOp range) {
+                if (rangeCandidate != null && rangeCandidate.integerRange(range.getTypeModel()) && !directRanges.contains(range))
+                    savedSpans.add(range);
+                super.visit(range);
+            }
         });
+        if (!savedSpans.isEmpty()) {
+            integerSpan = rangeCandidate;
+            referenceModels.put(IntegerSpanLowering.RANGE, integerSpan.range());
+            demand[0] = true;
+            new SequenceViewUses(Set.of(integerSpan.first(), integerSpan.last()), integerSpan.iterator(),
+                    integerSpan::integerRange, diagnostics).check(checked.units(), savedSpans);
+        }
         if (sequenceCandidate != null && selected.contains(select)) {
             sequences = sequenceCandidate;
             selected.add(inheritedSelect.filter().getDeclaration());
@@ -1148,6 +1178,7 @@ final class ScalarLowering {
                 || VerifiedNumericUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedArray.SOURCE.equals(source)
+                || VerifiedSpan.SOURCE.equals(source)
                 || VerifiedSequences.PINS.stream().anyMatch(p -> p.source().equals(source))
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
@@ -1268,6 +1299,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
+        if (integerSpan != null && integerSpan.integerRange(t)) return IntegerSpanLowering.RANGE;
         var sequence = sequenceShape(t);
         if (sequence != null) {
             if (!t.getVarianceOverrides().isEmpty()) reject(n, "Sequence applications require an exact element type");
@@ -2323,6 +2355,7 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
+        if (integerSpan != null) addSpanOwners(lowered, objects);
         objects.addAll(streamSliceObjects);
         if (sequences != null) {
             try {
@@ -2335,6 +2368,25 @@ final class ScalarLowering {
         }
         return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner()));
+    }
+    private void addSpanOwners(List<Function> functions, List<ObjectType> objects) {
+        var previous = current;
+        var previousUnit = unit;
+        current = integerSpan.unit();
+        unit = current.compilationUnit().getUnit();
+        libraryUnits.add(current);
+        try {
+            var adapter = new IntegerSpanLowering(integerSpan, this::loc, references.get(originalIterator),
+                    finishedSingleton(integerSpan.pull()), bind(integerSpan.first()), bind(integerSpan.last()),
+                    bind(integerSpan.iterator()), memberBinding(originalIterator.getDirectMember("next", null, false)),
+                    bind(integerSpan.factory().getDeclarationModel()), bind(integerSpan.step().getDeclarationModel()));
+            nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
+            functions.add(adapter.factory());
+            objects.addAll(adapter.owners());
+        } finally {
+            current = previous;
+            unit = previousUnit;
+        }
     }
     private ArrayOwner arrayOwner() {
         if (array == null) return null;
@@ -3398,13 +3450,15 @@ final class ScalarLowering {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
                 var sequence = sequenceShape(sourceType, source);
-                if(applied==null || !admittedTraversalSource(sourceType, source))
+                boolean span = integerSpan != null && integerSpan.integerRange(sourceType) && source.type().equals(IntegerSpanLowering.RANGE);
+                if(applied==null || !span && !admittedTraversalSource(sourceType, source))
                     reject(input,"Traversal requires an exact admitted Iterable source");
                 boolean bottom = sequence != null && sequence.element().isNothing();
-                if (!bottom) streamApplication(applied,input);
+                if (!bottom && !span) streamApplication(applied,input);
                 var payload = bottom ? Kind.BOTTOM : element(applied.getTypeArgumentList().getFirst(),input);
                 if(numeric(payload))nativeViews.computeIfAbsent(payload,k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 var iteratorSlot = source.type().equals(ARRAY) ? ArrayOwner.ITERATOR
+                        : span ? bind(integerSpan.iterator())
                         : memberBinding(originalIterable.getDirectMember("iterator", null, false));
                 var iteratorValue=new MemberCall(references.get(originalIterator),source,iteratorSlot,List.of(),loc(input));
                 var variable=iterator.getVariable();annotations(variable,false);var declaration=variable.getDeclarationModel();
@@ -3898,6 +3952,23 @@ final class ScalarLowering {
             return select(test, yes, new NullLiteral(loc(then)), then, then.getTypeModel());
         }
         if (t instanceof Tree.InvocationExpression call) return call(call, false);
+        if (t instanceof Tree.RangeOp range) {
+            if (integerSpan == null || !integerSpan.integerRange(range.getTypeModel())
+                    || !range.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType())
+                    || !range.getRightTerm().getTypeModel().isExactly(unit.getIntegerType()))
+                reject(range, "Executable saved span requires genuine Range<Integer> and Integer endpoints");
+            var first = expr(range.getLeftTerm());
+            var last = expr(range.getRightTerm());
+            consume(first, Kind.INTEGER, range.getLeftTerm());
+            consume(last, Kind.INTEGER, range.getRightTerm());
+            return new DirectCall(IntegerSpanLowering.RANGE, bind(integerSpan.factory().getDeclarationModel()), List.of(first, last), loc(range));
+        }
+        if (t instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
+            var slot = member.getDeclaration();
+            if (slot != integerSpan.first() && slot != integerSpan.last())
+                reject(member, "An integer Range property requires first or last");
+            return new MemberCall(Kind.INTEGER, receiver(member), bind(slot), List.of(), loc(member));
+        }
         if (t instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
             return collectReference(member);
         if (selectedSequenceBody() && t instanceof Tree.QualifiedMemberExpression member
@@ -4356,6 +4427,11 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
+            if (member.getDeclaration() != integerSpan.iterator() || !arguments(c).isEmpty())
+                reject(c, "An integer Range method requires direct iterator() with no arguments");
+            return new MemberCall(references.get(originalIterator), receiver(member), bind(integerSpan.iterator()), List.of(), loc(c));
+        }
         if (insideOriginalSequenceBody() && c.getPrimary() instanceof Tree.BaseTypeExpression member
                 && member.getDeclaration() == sequences.reversal().reverse().declaration())
             return new ConstructExpr(SEQUENTIAL, REVERSE.binding(), List.of(self(c)), loc(c));
@@ -4617,6 +4693,9 @@ final class ScalarLowering {
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+    private boolean rangeReceiver(Tree.QualifiedMemberExpression member) {
+        return integerSpan != null && integerSpan.integerRange(member.getPrimary().getTypeModel());
     }
 
     private Expr classNameCall(Tree.InvocationExpression call) {

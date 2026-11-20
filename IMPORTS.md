@@ -468,6 +468,22 @@ M65 comparator bridge based on the original Comparison singletons.
 Both sort bodies call it on a fresh Array. No Ceylon sources changed.
 [M72 execution evidence](docs/history/milestone-72-sequence-view-sort.md)
 
+## M73 original integer Span construction and traversal
+
+The JVM specializes the original `span` factory, endpoint fields, direction
+and recursion initializers, `next` helper and anonymous iterator from
+`language/src/ceylon/language/Span.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Bootstrap verifies the checked
+factory, range and iterator declarations, and the existing native Integer
+members used for stepping and offset checks. The original `Range.ceylon`,
+`Span.ceylon` and `Enumerable.ceylon` are byte-pinned. The private Range
+interface and concrete Span and cursor specialize the exposed bodies to
+primitive Integer endpoints and use the existing boxed cursor payload and
+Finished singleton. The already pinned native Integer code supplies
+`offsetSign`, `offset`, `successor` and `predecessor` unchanged. No original
+Ceylon or native source changed.
+[M73 execution evidence](docs/history/milestone-73-integer-span.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

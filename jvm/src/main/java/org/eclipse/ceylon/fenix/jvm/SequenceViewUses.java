@@ -19,7 +19,7 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
-/** Proves bounded uses of the physical sequence owners introduced by view-producing slots. */
+/** Proves bounded uses of sequence views and the private integer range carrier. */
 final class SequenceViewUses {
     private final Predicate<Declaration> tails;
     private final Predicate<Declaration> sublists;
@@ -30,6 +30,7 @@ final class SequenceViewUses {
     private final Predicate<Type> sequenceType;
     private final Predicate<Type> iterableType;
     private final List<Diagnostic> diagnostics;
+    private final Declaration rangeIterator;
     private final Map<Node, Node> parents = new IdentityHashMap<>();
     private final Map<Node, String> sources = new IdentityHashMap<>();
     private final Map<Declaration, List<Tree.StaticMemberOrTypeExpression>> references = new IdentityHashMap<>();
@@ -46,6 +47,19 @@ final class SequenceViewUses {
                      Declaration reversed, Set<Declaration> reads,
                      Declaration sequence, Map<Declaration, Declaration> slots,
                      Predicate<Type> sequenceType, Predicate<Type> iterableType, List<Diagnostic> diagnostics) {
+        this(tails, sublists, reversed, reads, sequence, slots, sequenceType, iterableType, diagnostics, null);
+    }
+
+    SequenceViewUses(Set<Declaration> reads, Declaration rangeIterator, Predicate<Type> rangeType,
+                     List<Diagnostic> diagnostics) {
+        this(d -> false, d -> false, null, reads, null, Map.of(), rangeType, t -> false, diagnostics, rangeIterator);
+    }
+
+    private SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
+                             Declaration reversed, Set<Declaration> reads,
+                             Declaration sequence, Map<Declaration, Declaration> slots,
+                             Predicate<Type> sequenceType, Predicate<Type> iterableType,
+                             List<Diagnostic> diagnostics, Declaration rangeIterator) {
         this.tails = tails;
         this.sublists = sublists;
         this.reversed = reversed;
@@ -55,9 +69,15 @@ final class SequenceViewUses {
         this.sequenceType = sequenceType;
         this.iterableType = iterableType;
         this.diagnostics = diagnostics;
+        this.rangeIterator = rangeIterator;
     }
 
     void check(List<CheckedUnit> units) {
+        check(units, List.of());
+    }
+
+    void check(List<CheckedUnit> units, List<? extends Tree.Term> roots) {
+        producers.addAll(roots);
         for (var unit : units) unit.compilationUnit().visit(new Visitor() {
             private Node parent;
 
@@ -114,7 +134,11 @@ final class SequenceViewUses {
             case Tree.Expression expression -> follow(expression, call);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 var slot = slot(member.getDeclaration());
-                if (slot == sequence) {
+                if (rangeIterator != null) {
+                    if (slot == rangeIterator) {
+                        if (directInvocation(member) == null) reject(member);
+                    } else if (slot == null || !reads.contains(slot)) reject(member);
+                } else if (slot == sequence) {
                     var invocation = directInvocation(member);
                     if (invocation == null) reject(member);
                     else follow(invocation, call);
@@ -122,9 +146,9 @@ final class SequenceViewUses {
                 // Reversal, tails and sublists are checked separately as view producers.
             }
             case Tree.IndexExpression index when index.getPrimary() == value
-                    && !index.getAssigned() -> {}
-            case Tree.IsOp test when test.getTerm() == value -> {}
-            case Tree.Nonempty test when test.getTerm() == value -> {}
+                    && !index.getAssigned() && rangeIterator == null -> {}
+            case Tree.IsOp test when test.getTerm() == value && rangeIterator == null -> {}
+            case Tree.Nonempty test when test.getTerm() == value && rangeIterator == null -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call);
             case Tree.ListedArgument argument -> followArgument(argument, call);
             case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call);
@@ -136,11 +160,12 @@ final class SequenceViewUses {
     private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call) {
         var use = parents.get(specifier);
         switch (use) {
-            case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier -> {}
+            case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier
+                    && (rangeIterator == null || parents.get(iterator) instanceof Tree.ForClause) -> {}
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel()) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call);
-            case Tree.Variable variable when local(variable.getDeclarationModel()) && sequenceGuard(variable) ->
+            case Tree.Variable variable when rangeIterator == null && local(variable.getDeclarationModel()) && sequenceGuard(variable) ->
                     followBinding(variable.getDeclarationModel(), enclosingBody(variable), call);
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call);
             case null, default -> reject(specifier);
@@ -234,6 +259,7 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    "A sequence view requires a supported read, traversal, or direct typed helper"));
+                    rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
+                            : "An integer Range requires first, last, direct iterator(), traversal, or a direct typed helper"));
     }
 }

@@ -4445,3 +4445,28 @@ copied XML and test identifier comparison are under `build/m72/`.
 Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M72 candidate](milestone-72-sequence-view-sort.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M73 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **464.0085217 seconds**, 135.9914783 seconds below
+the limit. All three participating test tasks ran freshly and passed
+**440 tests** with 47 CLI, 254 JVM and 139 checker passes and zero failures,
+errors or skips. Three new JVM cases cover saved-span transport and
+iteration, exact native first-pull overflow and bounded-use rejections.
+The existing stream rejection case now tests widening a saved range to a
+sequence. All previous test identifiers remain present.
+
+Both 509-input manifests match SHA-256
+`56eb5c631797d990bc3f8d0d648b4116a2d985fedcab6534ea9a5c5d2d093401`.
+The wrapper log, stopwatch record, manifests, nine-path input delta,
+copied XML and test identifier comparison are in `build/m73/`. Module
+reports are under `build/test-results/test/` and `build/reports/tests/test/`
+in each module.
+[M73 candidate](milestone-73-integer-span.md#2026-11-20-frozen-candidate-and-completion)
