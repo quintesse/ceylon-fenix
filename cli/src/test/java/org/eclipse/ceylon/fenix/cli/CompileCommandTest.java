@@ -620,6 +620,43 @@ class CompileCommandTest {
             }
         }
     }
+    @Test void streamProjectionNavigationAndSortRunInClassesAndJars() throws Exception {
+        try (var input = getClass().getResourceAsStream("/programs/streams/batch-exit.ceylon")) {
+            fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        String expected;
+        try (var input = getClass().getResourceAsStream("/programs/streams/batch-exit.txt")) {
+            expected = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        String mainClass = "org.eclipse.ceylon.fenix.generated.Program";
+        var compiled = compile();
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals("", compiled.err);
+        var packed = process("jar", List.of("--create", "--file", "app.jar", "--main-class", mainClass, "-C", "app/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", mainClass)));
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
+
+        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-integer", dir.resolve("boxed.jar").toString()));
+        assertEquals(0, built.exit, built.err);
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals("", linked.err);
+        assertFalse(Files.exists(dir.resolve("linked/classes/ceylon/language/Integer.class")));
+        var linkedJar = process("jar", List.of("--create", "--file", "linked.jar", "-C", "linked/classes", "."));
+        assertEquals(0, linkedJar.exit, linkedJar.err);
+        for (String application : List.of("linked/classes", "linked.jar"))
+            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    application + File.pathSeparator + "boxed.jar", mainClass)));
+    }
+
+    private static void assertBatchExit(String expected, Run run) {
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals(expected, run.out);
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

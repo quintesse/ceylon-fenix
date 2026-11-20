@@ -326,6 +326,30 @@ executed bodies. The Ceylon sources match upstream
 `060c4faecbcf0f334565832354683b4bb1d31e2c`. M64 adds zero native adaptations.
 [M64 execution evidence](docs/history/milestone-64-two-ended-trim.md)
 
+## M65 original immutable sequence sort
+
+Two original Ceylon bodies execute from revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The ArraySequence
+refinement at `language/src/ceylon/language/ArraySequence.ceylon:100–106`
+calls the pinned native Array declaration and checks the original
+nonempty assertion before returning. The Empty refinement at
+`language/src/ceylon/language/Empty.ceylon:175–177` returns its
+receiver. Both files and the already executable Comparison cases
+remain byte-identical to upstream.
+
+The milestone adapts one native path from
+`language/runtime/ceylon/language/Array.java:1930–1938, 2423–2472`
+(Git blob `983718b9bd32c05aa2233eab93d392a1fba50892`). On the
+nonempty branch, the generated private Array carrier clones its
+reference storage, stably sorts the clone with JDK `Arrays.sort`,
+and constructs the original ArraySequence with the same element
+nullability. Comparator signs come from the original singleton
+identities. An empty Array returns canonical Empty. The native
+adaptation uses Fenix's existing reference storage and private
+binary callable interface in place of the legacy mutable list
+adapter and callable ABI.
+[M65 execution evidence](docs/history/milestone-65-sequence-sort.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

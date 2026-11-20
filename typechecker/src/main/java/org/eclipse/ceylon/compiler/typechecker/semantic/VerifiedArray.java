@@ -8,12 +8,13 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Interface;
 import org.eclipse.ceylon.model.typechecker.model.Module;
+import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Invocation-owned identities for the admitted native Array surface. */
 public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructor constructor,
         Tree.AttributeDeclaration empty, Tree.AttributeDeclaration size, Tree.MethodDeclaration iterator,
-        Function collect, Function indexedRead) {
+        Function collect, Function indexedRead, Function sort) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Array.ceylon";
     static final int BYTES = 12074;
     static final String SHA256 = "42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6";
@@ -47,6 +48,13 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
         var list = (Interface) pkg.getDirectMember("List", null, false);
         var collect = (Function) model.getMember("collect", null, false);
         var indexedRead = (Function) model.getDirectMember("getFromFirst", null, false);
+        var sort = (Function) model.getDirectMember("sort", null, false);
+        require(sort.getContainer() == model && sort.isNative() && sort.isActual() && sort.isShared()
+                && sort.getRefinedDeclaration() == language.getIterableDeclaration().getDirectMember("sort", null, false));
+        require(sort.getType().isUnion() && sort.getType().getCaseTypes().size() == 2
+                && sort.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(language.getEmptyType()))
+                && sort.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(language.getSequenceType(element.getType()))));
+        verifyComparator(sort, element.getType());
         require(collect == list.getDirectMember("collect", null, false) && collect.getContainer() == list
                 && indexedRead.isNative() && indexedRead.getRefinedDeclaration()
                         == list.getDirectMember("getFromFirst", null, false).getRefinedDeclaration()
@@ -69,7 +77,22 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == empty).findFirst().orElseThrow(),
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == size).findFirst().orElseThrow(),
                 (Tree.MethodDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == iterator).findFirst().orElseThrow(),
-                collect, indexedRead);
+                collect, indexedRead, sort);
+    }
+
+    static Function verifyComparator(Function method, Type element) {
+        require(method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1);
+        var parameters = method.getFirstParameterList().getParameters();
+        require(parameters.size() == 1 && !parameters.getFirst().isDefaulted() && !parameters.getFirst().isSequenced()
+                && parameters.getFirst().getModel() instanceof Function);
+        var callback = (Function) parameters.getFirst().getModel();
+        require(!callback.isDeclaredVoid() && callback.getTypeParameters().isEmpty()
+                && callback.getParameterLists().size() == 1
+                && callback.getType().getDeclaration() == method.getUnit().getLanguageModuleDeclaration("Comparison"));
+        var inputs = callback.getFirstParameterList().getParameters();
+        require(inputs.size() == 2 && inputs.stream().allMatch(input -> input.getModel() instanceof Value
+                && !input.isDefaulted() && !input.isSequenced() && input.getType().isExactly(element)));
+        return callback;
     }
 
     private static void require(boolean condition) {

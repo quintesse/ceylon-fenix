@@ -1657,3 +1657,55 @@ empty index receiver
 bound empty two-ended trim
 empty predicate factory
 true
+stable sequence sort
+window receiver
+sort factory
+true
+true
+3
+7
+4
+sequence null
+3
+4
+sequence null
+7
+window receiver
+bound sort
+false
+sort factory
+true
+3
+7
+4
+sequence null
+3
+7
+4
+sequence null
+sort factory
+1
+sequence null
+false
+empty index receiver
+sort factory
+true
+empty index receiver
+bound empty sort
+sort factory
+true
+false
+true
+lower key
+true
+first tie
+true
+second tie
+true
+lower key
+first tie
+second tie
+null reference
+4
+7
+source sort

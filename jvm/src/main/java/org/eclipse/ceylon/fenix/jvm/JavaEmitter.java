@@ -176,7 +176,7 @@ final class JavaEmitter {
             line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
             line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
             line("}", null);
-            for (var method : sequence.methods()) arrayMethod(name, method);
+            for (var method : sequence.methods()) arrayMethod(name, sequence, method);
         }
         line("}", null);
     }
@@ -190,7 +190,7 @@ final class JavaEmitter {
         line("for (int i = 0; i < elements.length; i++) elements[i] = iterator." + array.nextSlot() + "();", at);
         line("}", null);
     }
-    private void arrayMethod(String owner, ArrayMethod method) {
+    private void arrayMethod(String owner, ArraySequenceBridge sequence, ArrayMethod method) {
         var at = method.location();
         var binding = method.binding();
         var callback = method.callback() == null ? "" : type(method.callback()) + " callback";
@@ -279,6 +279,19 @@ final class JavaEmitter {
                 line("java.lang.Object partial = elements[0];", at);
                 line("for (int i = 1; i < elements.length; i++) partial = callback.$invoke(partial, elements[i]);", at);
                 line("return partial;", at);
+                line("}", null);
+            }
+            case SORT -> {
+                var ordering = sequence.ordering();
+                line("private " + type(sequence.sequential()) + " " + binding + "(" + callback + ") {", at);
+                line("if (elements.length == 0) return " + singleton(sequence.empty()) + ";", at);
+                line("java.lang.Object[] copy = elements.clone();", at);
+                line("java.util.Arrays.sort(copy, (left, right) -> {", at);
+                line("var order = callback.$invoke(left, right);", at);
+                line("return order == " + singleton(ordering.larger()) + " ? 1 : order == "
+                        + singleton(ordering.smaller()) + " ? -1 : 0;", at);
+                line("});", null);
+                line("return new " + type(sequence.arraySequence()) + "(new " + owner + "(copy, admitsNull));", at);
                 line("}", null);
             }
         }

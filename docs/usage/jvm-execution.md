@@ -949,6 +949,17 @@ direction. A stateful predicate can choose the final endpoints in
 descending order, and the result follows that span order.
 [Two-ended trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim)
 
+`values.sort(compare)` eagerly orders a materialized sequence using
+a two-argument callback returning Comparison. Equal elements keep
+their input order, and nullable elements reach the comparator as
+values. The result uses a fresh backing array for a nonempty input,
+and the original sequence retains its order even if the comparator
+throws. Exact Empty evaluates the comparator expression and returns
+itself. A retained method captures the receiver once and accepts the
+comparator at invocation. Exact Empty retains the checked
+`[](Comparison(Nothing,Nothing))` signature.
+[Stable sequence sort scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences)
+
 ### Eager selection
 
 ~~~ceylon

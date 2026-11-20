@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M63 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M65 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -97,19 +97,32 @@ evidence are preserved. Historical pending statements do not override this table
 | M62: lazy matching indexes | Closed after independent round 1. Offline suite passed 421 fresh tests in 477.2456680 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes) · [Review and closure](docs/history/milestone-62-lazy-indexes.md#2026-11-20-independent-review-round-1) |
 | M63: one-sided eager trim | Closed after independent round 1. Offline suite passed 422 fresh tests in 438.2594552 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim) · [Review and closure](docs/history/milestone-63-one-sided-trim.md#2026-11-20-independent-review-round-1) |
 | M64: two-ended eager trim | Closed after independent round 1. Offline suite passed 423 fresh tests in 454.9340809 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim) · [Review and closure](docs/history/milestone-64-two-ended-trim.md#2026-11-20-independent-review-round-1) |
+| M65: stable immutable sequence sort | Closed after independent round 1. Offline suite passed 425 fresh tests in 472.2278888 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences) · [Review and closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
 [first JVM language-library batch](specs/jvm-language-library-first-batch.md).
 
-## Next action
+## Batch status and open scope
 
-Implement M65 stable sorting on the existing materialized sequence domain.
-[Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M65 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences)
-[M64 handoff](docs/history/milestone-64-two-ended-trim.md#2026-11-20-m65-sort-reassessment)
+All eight milestones in M58–M65 are closed. The combined projection,
+navigation and sort program matched its 17-line oracle in four launch
+configurations, including explicit local runtime linkage. Subsequence,
+Reverse and general Range and Tuple execution remain open scope
+decisions.
+[Batch closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-milestone-and-batch-closure) ·
+[Batch reassessment](docs/history/milestone-65-sequence-sort.md#2026-11-20-batch-reassessment)
 
-## Latest completed milestone: M64
+## Latest completed milestone: M65
+
+The original ArraySequence and Empty refinements implement stable
+sorting on materialized immutable sequences. The private native
+bridge sorts a copy, preserves nullability and reference identity,
+and leaves the input unchanged if the comparator throws. Exact
+Empty returns itself after evaluating the comparator expression.
+[M65 closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-milestone-and-batch-closure)
+
+## Previous completed milestone: M64
 
 The original two-ended trim scans each edge of a materialized
 sequence. Each scan stops at its first survivor and returns Empty

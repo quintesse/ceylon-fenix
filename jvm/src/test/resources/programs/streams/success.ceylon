@@ -114,6 +114,7 @@ shared void run() {
     lazyMatchingIndices62();
     oneSidedTrims63();
     twoEndedTrim64();
+    sequenceSort65();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2174,4 +2175,111 @@ void twoEndedTrim64() {
     value exact = retainEmptyTrim64(markedEmpty50());
     print("bound empty two-ended trim");
     print((exact)(emptyPredicateFactory61()).empty);
+}
+
+class SortProbe65() {
+    variable Boolean visited = false;
+    variable Boolean sawNull = false;
+    shared Boolean called => visited;
+    shared Boolean includedNull => sawNull;
+    shared Comparison descending(Integer? x, Integer? y) {
+        visited = true;
+        if (exists x) {
+            if (exists y) { return y <=> x; }
+            sawNull = true;
+            return smaller;
+        }
+        sawNull = true;
+        if (exists y) { return larger; }
+        return equal;
+    }
+}
+
+Comparison(Integer?,Integer?) sortFactory65(SortProbe65 probe) {
+    print("sort factory");
+    return probe.descending;
+}
+
+class SortItem65(shared Integer key, shared String label) {}
+Comparison sortByKey65(SortItem65 x, SortItem65 y) => x.key <=> y.key;
+Comparison sortNullableByKey65(SortItem65? x, SortItem65? y) {
+    if (exists x) {
+        if (exists y) { return sortByKey65(x,y); }
+        return smaller;
+    }
+    if (exists y) { return larger; }
+    return equal;
+}
+Comparison broadSort65(Integer? x, Integer? y) => equal;
+[Integer+](Comparison(Integer,Integer)) retainNarrowSort65([Integer+] xs) => xs.sort;
+[SortItem65+] sortItems65([SortItem65+] xs) => xs.sort(sortByKey65);
+[SortItem65+] failSort65([SortItem65+] xs) => xs.sort(FailingSort65().compare);
+[SortItem65+] unsortedItems65()
+        => {SortItem65(2, "first"), SortItem65(1, "lower"), SortItem65(2, "second")}.sequence();
+class FailingSort65() {
+    variable Integer remaining = 2;
+    shared Comparison compare(SortItem65 x, SortItem65 y) {
+        remaining--;
+        if (remaining == 0) { print(1 / remaining); }
+        return sortByKey65(x, y);
+    }
+}
+Integer? nullSortItem65() => null;
+[] emptySort65([] xs) => xs.sort((Nothing x, Nothing y) => equal);
+[](Comparison(Nothing,Nothing)) retainEmptySort65([] xs) => xs.sort;
+Integer?[](Comparison(Integer?,Integer?)) retainSort65(Integer?[] xs) => xs.sort;
+
+class OwnSort65() {
+    shared String sort(String valueToSort) => valueToSort + " sort";
+}
+
+void sequenceSort65() {
+    print("stable sequence sort");
+    [Integer?+] xs = {4,null,7}.sequence();
+    value directProbe = SortProbe65();
+    [Integer?+] direct = markedWindowReceiver60(xs).sort(sortFactory65(directProbe));
+    print(directProbe.called);
+    print(directProbe.includedNull);
+    showSpan53(direct);
+    showSpan53(xs);
+
+    value retainedProbe = SortProbe65();
+    value retained = retainSort65(markedWindowReceiver60(xs));
+    print("bound sort");
+    print(retainedProbe.called);
+    Integer?[] saved = (retained)(sortFactory65(retainedProbe));
+    print(retainedProbe.called);
+    showSpan53(saved);
+    showSpan53(saved);
+
+    value singletonProbe = SortProbe65();
+    [Integer?+] only = {nullSortItem65()}.sequence().sort(sortFactory65(singletonProbe));
+    showSpan53(only);
+    print(singletonProbe.called);
+
+    value emptyProbe = SortProbe65();
+    print(markedEmpty50().sort(sortFactory65(emptyProbe)).empty);
+    value emptySort = retainEmptySort65(markedEmpty50());
+    print("bound empty sort");
+    [] untouched = (emptySort)(sortFactory65(emptyProbe));
+    print(untouched.empty);
+    print(emptyProbe.called);
+    print(emptySort65([]).empty);
+
+    value first = SortItem65(2, "first tie");
+    value lower = SortItem65(1, "lower key");
+    value second = SortItem65(2, "second tie");
+    for (item in sortItems65({first,lower,second}.sequence())) {
+        print(item.label);
+        print(item === first || item === lower || item === second);
+    }
+    [SortItem65?+] nullable = {first,null,lower,second}.sequence().sort(sortNullableByKey65);
+    for (item in nullable) {
+        if (exists item) { print(item.label); }
+        else { print("null reference"); }
+    }
+    [Integer+] narrow = {4,7}.sequence();
+    print(narrow.sort(broadSort65).first);
+    print((retainNarrowSort65(narrow))(broadSort65).last);
+    print(OwnSort65().sort("source"));
 }

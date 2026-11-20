@@ -483,6 +483,35 @@ class StreamProtocolTest {
         assertSame(verified.list().declaration(), verified.lastIndex().root().getContainer());
     }
 
+    @Test void sequenceSortKeepsAppliedBinaryComparatorAndRefinedResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("sorting.ceylon", "", """
+            [Integer?+] sortExact([Integer?+] xs, Comparison(Integer?,Integer?) compare) => xs.sort(compare);
+            [Integer?+]|[] sortMaybe(Integer?[] xs, Comparison(Integer?,Integer?) compare) => xs.sort(compare);
+            [] sortEmpty([] xs, Comparison(Integer?,Integer?) compare) => xs.sort(compare);
+            [](Comparison(Nothing,Nothing)) retainEmpty([] xs) => xs.sort;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var sort = checked.executableSequences().sort();
+        assertSame(sort.root(), checked.executableArray().sort().getRefinedDeclaration());
+        var targets = List.of(sort.sequence(), sort.root(), sort.empty().getDeclarationModel(), sort.empty().getDeclarationModel());
+        for (int i = 0; i < targets.size(); i++) {
+            var syntax = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = syntax.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(syntax.getDeclarationModel().getType()), syntax.getIdentifier().getText());
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            var expected = targets.get(i);
+            assertSame(expected, member.getDeclaration());
+            var comparator = member.getTarget().getTypedParameter(expected.getFirstParameterList().getParameters().getFirst()).getFullType();
+            assertSame(unit.getLanguageModuleDeclaration("Comparison"), unit.getCallableReturnType(comparator).getDeclaration());
+            var inputs = unit.getCallableArgumentTypes(comparator);
+            assertEquals(2, inputs.size());
+            var inputType = i < 2 ? unit.getOptionalType(unit.getIntegerType()) : unit.getNothingType();
+            assertTrue(inputs.stream().allMatch(type -> type.isExactly(inputType)), comparator.asString());
+        }
+    }
+
     @Test void twoEndedTrimKeepsCheckedSuperCallAndDirectionalRanges() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("trim.ceylon", "", """
             Integer?[] trim([Integer?+] xs, Boolean(Integer) test) => xs.trim(test);

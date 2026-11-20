@@ -222,10 +222,11 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
-    enum ArrayOperation { FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE, EACH, COUNT, ANY, EVERY, FIND, FIND_LAST, REDUCE }
+    enum ArrayOperation { FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE, EACH, COUNT, ANY, EVERY, FIND, FIND_LAST, REDUCE, SORT }
     record ArrayMethod(ArrayOperation operation, String binding, Callable callback, Location location) {}
+    record ComparisonOrdering(Reference smaller, Reference larger) {}
     record ArraySequenceBridge(Reference sequential, Reference arraySequence, Reference empty, String sequenceSlot,
-                               List<ArrayMethod> methods, Location location) {
+                               List<ArrayMethod> methods, ComparisonOrdering ordering, Location location) {
         ArraySequenceBridge { methods = List.copyOf(methods); }
     }
     record ArrayListCopy(Reference projectedList, Reference indexedList, String sizeSlot, Location location) {}

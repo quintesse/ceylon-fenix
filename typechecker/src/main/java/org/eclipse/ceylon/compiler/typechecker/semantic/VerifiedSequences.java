@@ -13,7 +13,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
-        Trim trimLeading, Trim trimTrailing, Trim trim,
+        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
@@ -33,6 +33,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         public Function root() { return list.getDeclarationModel(); }
     }
     public record LastIndex(Value root, Tree.AttributeDeclaration sequence, Tree.AttributeDeclaration empty) {}
+    public record Sort(Function root, Function sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
+                       Tree.Assertion nonempty) {}
     public record Window(Function root, Tree.MethodDeclaration sequential, Tree.MethodDeclaration empty, Slice delegate) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
@@ -69,13 +71,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var pkg = module.getPackage("ceylon.language");
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
-                "spanFrom","spanTo","span","measure","collect");
+                "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
-                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","select");
+                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -160,8 +162,48 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
-                trimLeading, trimTrailing, trim, collect,
+                trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing), collect,
                 collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+    }
+
+    private static Sort verifySort(Owner arraySequence, Owner sequence, Owner empty, VerifiedArray array,
+                                   Tree.AttributeDeclaration backing) {
+        var root = (Function) array.sort().getRefinedDeclaration();
+        var contract = (Function) sequence.declaration().getDirectMember("sort", null, false);
+        var implementation = (Tree.MethodDefinition) body(arraySequence, "sort");
+        var refinement = (Tree.MethodDeclaration) body(empty, "sort");
+        var concrete = implementation.getDeclarationModel();
+        var onEmpty = refinement.getDeclarationModel();
+        var unit = root.getUnit();
+        require(root.isShared() && root.isDefault() && !root.isActual()
+                && root.getContainer() == unit.getIterableDeclaration()
+                && contract.isDefault() && !concrete.isDefault() && !onEmpty.isDefault());
+        VerifiedArray.verifyComparator(root, unit.getIterableDeclaration().getTypeParameters().getFirst().getType());
+        for (var method : List.of(contract, concrete, onEmpty)) {
+            var element = method == onEmpty ? unit.getNothingType()
+                    : ((ClassOrInterface) method.getContainer()).getTypeParameters().getFirst().getType();
+            require(method.isShared() && method.isActual() && !method.isFormal() && method.getRefinedDeclaration() == root
+                    && method.getType().isExactly(method == onEmpty ? unit.getEmptyType() : unit.getSequenceType(element)));
+            VerifiedArray.verifyComparator(method, element);
+        }
+        var statements = implementation.getBlock().getStatements();
+        var assertion = (Tree.Assertion) statements.getFirst();
+        var conditions = assertion.getConditionList().getConditions();
+        var condition = (Tree.NonemptyCondition) conditions.getFirst();
+        var result = (Tree.Variable) condition.getVariable();
+        var delegate = (Tree.InvocationExpression) result.getSpecifierExpression().getExpression().getTerm();
+        var receiver = (Tree.QualifiedMemberExpression) delegate.getPrimary();
+        var arguments = delegate.getPositionalArgumentList().getPositionalArguments();
+        var returned = (Tree.Return) statements.getLast();
+        require(statements.size() == 2 && conditions.size() == 1 && !condition.getNot()
+                && receiver.getDeclaration() == array.sort() && reads(receiver.getPrimary(), backing.getDeclarationModel())
+                && arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument callback
+                && reads(callback.getExpression().getTerm(), concrete.getFirstParameterList().getParameters().getFirst().getModel())
+                && result.getDeclarationModel().getType().isExactly(concrete.getType())
+                && reads(returned.getExpression().getTerm(), result.getDeclarationModel())
+                && refinement.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
+                && refinement.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
+        return new Sort(root, contract, implementation, refinement, assertion);
     }
 
     private static LastIndex verifyLastIndex(Owner list, Owner sequence, Owner empty) {

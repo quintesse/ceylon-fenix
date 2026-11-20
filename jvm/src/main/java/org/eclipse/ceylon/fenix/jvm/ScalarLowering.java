@@ -266,8 +266,14 @@ final class ScalarLowering {
     private boolean sequencePredicateSlot(Declaration slot) {
         return sequenceIndexSearchSlot(slot) || sequenceIndexesWhereSlot(slot) || sequenceTrimSlot(slot);
     }
-    private boolean emptySequencePredicate(Declaration method) {
-        return sequencePredicateSlot(sequenceSlots.get(method)) && method.getContainer() == sequences.empty().declaration();
+    private boolean sequenceSortSlot(Declaration slot) {
+        return sequences != null && slot == sequences.sort().root();
+    }
+    private boolean sequenceCallbackSlot(Declaration slot) {
+        return sequencePredicateSlot(slot) || sequenceSortSlot(slot);
+    }
+    private boolean emptySequenceCallback(Declaration method) {
+        return sequenceCallbackSlot(sequenceSlots.get(method)) && method.getContainer() == sequences.empty().declaration();
     }
     private Tree.Assertion originalFirstAssertion, originalReduceAssertion;
     private org.eclipse.ceylon.model.typechecker.model.Function originalReduce;
@@ -535,6 +541,7 @@ final class ScalarLowering {
             sequenceCandidate.indexSearches().forEach(search -> optional.add(search.root()));
             optional.add(sequenceCandidate.indexesWhere().root());
             sequenceCandidate.trims().forEach(trim -> optional.add(trim.root()));
+            optional.add(sequenceCandidate.sort().root());
             optional.add(sequenceCandidate.lastIndex().root());
             optional.add(sequenceCandidate.defines().root());
             elementAccessRoots.add(sequenceCandidate.getFromLast().root());
@@ -710,6 +717,9 @@ final class ScalarLowering {
         for (var trim : candidate.trims())
             for (var member : List.of(trim.root(), trim.sequential().getDeclarationModel(), trim.empty().getDeclarationModel()))
                 sequenceSlots.put(member, trim.root());
+        var sort = candidate.sort();
+        for (var member : List.of(sort.root(), sort.sequence(), sort.arraySequence().getDeclarationModel(),
+                sort.empty().getDeclarationModel())) sequenceSlots.put(member, sort.root());
         for (var slice : candidate.slices()) {
             sequenceSlots.put(slice.root(), slice.root());
             sequenceSlots.put(slice.list(), slice.root());
@@ -784,7 +794,7 @@ final class ScalarLowering {
                 case FIRST -> "first";
                 case LAST -> "last";
                 case GET_FROM_FIRST -> "getFromFirst";
-                case SPAN_FROM, SPAN_TO, SPAN, MEASURE -> null;
+                case SPAN_FROM, SPAN_TO, SPAN, MEASURE, SORT -> null;
                 case EACH -> "each";
                 case COUNT -> "count";
                 case ANY -> "any";
@@ -797,6 +807,7 @@ final class ScalarLowering {
             var delegate = sequences.arraySequence().declaration().getDirectMember(memberName, null, false);
             if (members.contains(delegate)) arrayOperations.put(array.declaration().getDirectMember(memberName, null, false), operation);
         }
+        if (members.contains(sequences.sort().root())) arrayOperations.put(array.sort(), ArrayOperation.SORT);
     }
     private VerifiedNativeNumbers nativeNumbers;
     private VerifiedNumericUnit binaryUnit;
@@ -1283,9 +1294,8 @@ final class ScalarLowering {
     private Callable callable(Type t, Node n) {
         var tuple = required(unit.getCallableTuple(t));
         var types = unit.getCallableArgumentTypes(t);
-        // [Nothing] has one declared input but no inhabitable argument tuple.
-        if (emptyPredicateType(t))
-            return signature(new Logical(Kind.BOOLEAN,List.of()), List.of(new Logical(Kind.BOTTOM,List.of())), n);
+        // Nothing-input callbacks have declared inputs but no inhabitable argument tuple.
+        if (emptyPredicateType(t) || emptyComparatorType(t)) return nothingInputSignature(t, n);
         boolean defaultBit=unit.getCallableRequiredParamCount(t)==1 && types.size()==2 && binaryCallableSite(n);
         if (unit.isCallableVariadic(t) || !defaultBit && unit.getCallableRequiredParamCount(t) != types.size()
                 || unit.getTupleMaximumLength(tuple) != types.size())
@@ -1301,13 +1311,23 @@ final class ScalarLowering {
         return signature(result, parameters, n);
     }
     private boolean emptyPredicateType(Type type) {
-        return emptyInputCallback(type) && unit.getCallableReturnType(type).isExactly(unit.getBooleanType());
+        return emptyInputCallback(type, 1) && unit.getCallableReturnType(type).isExactly(unit.getBooleanType());
     }
-    private boolean emptyInputCallback(Type type) {
+    private boolean emptyComparatorType(Type type) {
+        return emptyInputCallback(type, 2)
+                && unit.getCallableReturnType(type).getDeclaration() == unit.getLanguageModuleDeclaration("Comparison");
+    }
+    private boolean compatibleSortCallback(Tree.Expression argument, Type expected) {
+        return expected.getDeclaration() == unit.getCallableDeclaration()
+                && unit.getCallableReturnType(expected).getDeclaration() == unit.getLanguageModuleDeclaration("Comparison")
+                && unit.getCallableArgumentTypes(expected).size() == 2
+                && argument.getTypeModel().isSubtypeOf(expected);
+    }
+    private boolean emptyInputCallback(Type type, int arity) {
         if (sequences == null || type.getDeclaration() != unit.getCallableDeclaration()
-                || unit.isCallableVariadic(type) || unit.getCallableRequiredParamCount(type) != 1) return false;
+                || unit.isCallableVariadic(type) || unit.getCallableRequiredParamCount(type) != arity) return false;
         var inputs = unit.getCallableArgumentTypes(type);
-        return inputs.size() == 1 && inputs.getFirst().isNothing();
+        return inputs.size() == arity && inputs.stream().allMatch(Type::isNothing);
     }
     private Callable signature(Logical result, List<Logical> parameters, Node n) {
         // A private interface instance method has at most 254 JVM argument slots.
@@ -1480,8 +1500,9 @@ final class ScalarLowering {
             reject(n,"An all-null lambda requires a stream callback context");
         // Inline nullable stream callbacks can return only null. They still
         // need the exact checked inputs and the contextual result carrier.
-        boolean impossibleInput = context != null && context.parameters().size() == 1
-                && context.parameters().getFirst().carrier() == Kind.BOTTOM && emptyInputCallback(checked);
+        boolean impossibleInput = context != null && !context.parameters().isEmpty()
+                && context.parameters().stream().allMatch(input -> input.carrier() == Kind.BOTTOM)
+                && emptyInputCallback(checked, context.parameters().size());
         Callable inferredSignature = null;
         if (impossibleInput) inferredSignature = nothingInputSignature(checked, n);
         else if (!nullableStreamContext || !nullableStreamResult(context.result().carrier())
@@ -1990,7 +2011,8 @@ final class ScalarLowering {
         }
         var comparison = checked.executableComparisonUnit();
         if (comparison != null) {
-            boolean[] selected = {selectedComparable[0] || selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> m.getDeclarationModel().getName().equals("comparing"))};
+            boolean[] selected = {selectedComparable[0] || sequences != null && selectedSequenceBodies.contains(sequences.sort().arraySequence())
+                    || selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> m.getDeclarationModel().getName().equals("comparing"))};
             for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
                 @Override public void visit(Tree.CompareOp n) {
                     if(nativeType(n.getLeftTerm().getTypeModel())) selected[0]=true;
@@ -2179,9 +2201,16 @@ final class ScalarLowering {
                 finishedSingleton(array.constructor()), arrayLocation(array.constructor()), arrayLocation(array.empty()),
                 arrayLocation(array.size()), arrayLocation(array.iterator()), sequences == null ? null
                         : new ArraySequenceBridge(SEQUENTIAL, ARRAY_SEQUENCE, EMPTY_SEQUENCE, memberBinding(sequenceSlot),
-                                sequenceArrayMethods, arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
+                                sequenceArrayMethods, sortOrdering(), arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
                 collectCallback == null ? null : new ArrayListCopy(PROJECTED_LIST, INDEXED_LIST, ArrayOwner.SIZE,
                         arrayLocation(array.constructor())));
+    }
+    private ComparisonOrdering sortOrdering() {
+        if (sequenceArrayMethods.stream().noneMatch(method -> method.operation() == ArrayOperation.SORT)) return null;
+        var smaller = (Value) unit.getLanguageModuleDeclaration("smaller");
+        var larger = (Value) unit.getLanguageModuleDeclaration("larger");
+        return new ComparisonOrdering(required(references.get(smaller.getType().getDeclaration())),
+                required(references.get(larger.getType().getDeclaration())));
     }
     private Location arrayLocation(Node node) {
         var token = node.getToken();
@@ -2390,6 +2419,10 @@ final class ScalarLowering {
                 listDefaults.add(new Function(memberBinding(slice.root()), SEQUENTIAL, parameters, List.of(), at,
                         BodyKind.ABSTRACT, bind(slice.root())));
             }
+            var sort = sequences.sort().root();
+            if (members.contains(sort))
+                listDefaults.add(new Function(memberBinding(sort), SEQUENTIAL, List.of(new Parameter(sortCallback(declaration.syntax()), "$comparing")),
+                        List.of(), at, BodyKind.ABSTRACT, bind(sort)));
             objects.add(new ObjectType(SEQUENTIAL,true,false,null,List.of(references.get(originalIterable)),null,List.of(),List.of(),
                     List.of(),listDefaults,StreamAbsence.NONE,at));
 
@@ -2526,7 +2559,7 @@ final class ScalarLowering {
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
         var slot=(org.eclipse.ceylon.model.typechecker.model.Function)root(method);
         if(method.isDeclaredVoid())return Kind.VOID;
-        if (slot == sequenceSlot || sequenceListResultSlot(slot)) return SEQUENTIAL;
+        if (slot == sequenceSlot || sequenceListResultSlot(slot) || sequenceSortSlot(slot)) return SEQUENTIAL;
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
         return projectionResult(slot) || replacement(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
@@ -2556,7 +2589,7 @@ final class ScalarLowering {
         for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
-                        || sequencePredicateSlot(sequenceSlots.get(model)))))
+                        || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             var pm = required(p.getParameterModel());
             if (pm.isDefaulted() && !binarySet(model) || pm.isSequenced() && !(list==0 && comparing(model))) reject(p, "Defaulted and sequenced parameters are unsupported");
@@ -2564,10 +2597,12 @@ final class ScalarLowering {
             annotations(td, false);
             if(p instanceof Tree.FunctionalParameterDeclaration functional) {
                 var callback=(org.eclipse.ceylon.model.typechecker.model.Function)pm.getModel();
+                int arity = callback.getFirstParameterList().getParameters().size();
                 if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
-                        || (genericMember(model)?callback.getFirstParameterList().getParameters().size()<1 || callback.getFirstParameterList().getParameters().size()>2:callback.getFirstParameterList().getParameters().size()!=1) || td.getType() instanceof Tree.FunctionModifier) reject(p,"Projection requires an explicit unary required signature");
-                var nested=callback.getFirstParameterList().getParameters().getFirst();
-                if(nested.isDefaulted() || nested.isSequenced() || nested.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function) reject(p,"Projection input requires an inline required value");
+                        || (sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2 : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
+                        || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
+                for (var nested : callback.getFirstParameterList().getParameters())
+                    if(nested.isDefaulted() || nested.isSequenced() || nested.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function) reject(p,"Projection input requires an inline required value");
                 functional.visit(new Visitor(){ @Override public void visit(Tree.Declaration d) {
                     if(d.getAnnotationList()!=null && !d.getAnnotationList().getAnnotations().isEmpty()) reject(d,"Projection parameter modifiers are unsupported");
                     super.visit(d);
@@ -2576,7 +2611,7 @@ final class ScalarLowering {
             if (td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
                 reject(p, "Parameter modifiers are unsupported");
             var physicalSequenceParameter = selectedSequenceBody()
-                    && (streamDispatch(model) || sequencePredicateSlot(sequenceSlots.get(model))) && root(model) != model
+                    && (streamDispatch(model) || sequenceCallbackSlot(sequenceSlots.get(model))) && root(model) != model
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
             var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
             bindingKinds.put(pm.getModel(), kind);
@@ -2691,6 +2726,21 @@ final class ScalarLowering {
                 var assertion = (Tree.Assertion)s;
                 var failed = new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,condition(assertion.getConditionList()),loc(s));
                 return sequenceAssertion(failed, "!array.empty", s);
+            }
+            if (s == sequences.sort().nonempty()) {
+                var assertion = sequences.sort().nonempty();
+                var condition = (Tree.NonemptyCondition) assertion.getConditionList().getConditions().getFirst();
+                var variable = (Tree.Variable) condition.getVariable();
+                var invocation = variable.getSpecifierExpression().getExpression();
+                var snapshot = "$s" + nextSnapshot++;
+                var saved = stmt("local", snapshot, SEQUENTIAL, expr(invocation), List.of(), List.of(), invocation);
+                var read = new LocalRead(SEQUENTIAL, snapshot, loc(condition));
+                var check = sequenceAssertion(new CaseTest(read, ARRAY_SEQUENCE, true, loc(condition)),
+                        "nonempty sequence = array.sort(comparing)", assertion);
+                var binding = variable.getDeclarationModel();
+                bindingKinds.put(binding, SEQUENTIAL);
+                return stmt("local", bind(binding), SEQUENTIAL, region(List.of(saved, check), read, assertion),
+                        List.of(), List.of(), variable);
             }
             if (sequences.nullAssertions().contains(s)) {
                 var assertion = (Tree.Assertion)s;
@@ -3880,11 +3930,12 @@ final class ScalarLowering {
             var checkedParameters = unit.getCallableArgumentTypes(checkedTarget);
             if (checkedResult == null || checkedParameters.size() != signature.parameters().size())
                 reject(c, "Indirect invocation requires a checked callable signature matching its argument slots");
-            // Exact Empty query signatures can cross a function boundary.
-            // Nothing supplies no argument that could reach the predicate.
+            // Exact Empty signatures can cross a function boundary.
+            // Nothing supplies no arguments that could reach the callback.
             if ((checkedResult.isExactly(unit.getNullType()) || checkedResult.isExactly(unit.getEmptyType()))
                     && checkedParameters.size() == 1
-                    && emptyPredicateType(checkedParameters.getFirst())) {
+                    && (emptyPredicateType(checkedParameters.getFirst())
+                        || checkedResult.isExactly(unit.getEmptyType()) && emptyComparatorType(checkedParameters.getFirst()))) {
                 var expected = (Callable) signature.parameters().getFirst().carrier();
                 return new IndirectCall(signature.result().carrier(), callee, List.of(discardedCallbackArgument(c, expected)), loc(c));
             }
@@ -3893,13 +3944,18 @@ final class ScalarLowering {
             if (args.size() != signature.parameters().size()) reject(c, "Indirect invocation requires exact arity");
             for (int i = 0; i < args.size(); i++) {
                 var parameter=signature.parameters().get(i).carrier();
+                boolean sortCallback = false;
                 if(i<c.getPositionalArgumentList().getPositionalArguments().size()) {
                     var argument=(Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i);
                     exactStreams(argument.getExpression(),checkedParameters.get(i),argument);
+                    // Retained sort can cross checked function boundaries; its
+                    // binary Comparison parameter retains ordinary variance.
+                    sortCallback = sequenceShape(checkedResult) != null && checkedParameters.size() == 1
+                            && compatibleSortCallback(argument.getExpression(), checkedParameters.get(i));
                 }
                 boolean emptySelection = checkedResult.isExactly(unit.getEmptyType())
                         && emptyPredicateType(checkedParameters.get(i));
-                checkCallArgument(args.get(i), parameter, emptySelection, c);
+                if (!sortCallback) checkCallArgument(args.get(i), parameter, emptySelection, c);
                 args.set(i,boundary(args.get(i),parameter,c));
             }
             var operands = new ArrayList<Expr>(); operands.add(callee); operands.addAll(args);
@@ -3928,13 +3984,13 @@ final class ScalarLowering {
             var slot = root(method);
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
-            if (emptySequencePredicate(method)) {
+            if (emptySequenceCallback(method)) {
                 var parameter = method.getFirstParameterList().getParameters().getFirst();
                 var expected = primary.getTarget().getTypedParameter(parameter).getFullType();
                 args = new ArrayList<>();
                 args.add(discardedCallbackArgument(c, nothingInputSignature(expected, c)));
             } else args = genericMember(method)?memberArguments(c,primary,method):arguments(c);
-            if(streamMember(slot) || genericMember(method) || sequencePredicateSlot(slot)) {
+            if(streamMember(slot) || genericMember(method) || sequenceCallbackSlot(slot)) {
                 var applied=required(primary.getTarget());var ps=method.getFirstParameterList().getParameters();
                 if(args.size()!=ps.size()) reject(c,"Stream calls require exact required arity");
                 var rootFunction=(org.eclipse.ceylon.model.typechecker.model.Function)slot;
@@ -3944,7 +4000,8 @@ final class ScalarLowering {
                     exactStreams(argument.getExpression(),argumentType,argument);
                     var expected=ps.get(i).getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid()
                         ? signature(new Logical(Kind.VOID,List.of()),unit.getCallableArgumentTypes(argumentType).stream().map(t->closed(t,c)).toList(),c):scalar(argumentType,c);
-                    checkCallArgument(args.get(i), expected, selectionMethod(method) && emptyPredicateType(argumentType), c);
+                    if (!sequenceSortSlot(slot) || !compatibleSortCallback(argument.getExpression(), argumentType))
+                        checkCallArgument(args.get(i), expected, selectionMethod(method) && emptyPredicateType(argumentType), c);
                     args.set(i,boundary(args.get(i),parameterKind(rootFunction.getFirstParameterList().getParameters().get(i),c),c));
                 }
             } else if (protocolMember(root(method))) {
@@ -4224,8 +4281,10 @@ final class ScalarLowering {
         return member.getDeclaration() == sequences.collectRefinements().empty().getDeclarationModel();
     }
     private Callable nothingInputSignature(Type type, Node site) {
-        if (!emptyInputCallback(type)) throw new IllegalStateException("Unexpected verified Empty callback");
-        return signature(closed(unit.getCallableReturnType(type), site), List.of(new Logical(Kind.BOTTOM, List.of())), site);
+        var arity = unit.getCallableArgumentTypes(type).size();
+        if (!emptyInputCallback(type, arity)) throw new IllegalStateException("Unexpected verified Empty callback");
+        return signature(closed(unit.getCallableReturnType(type), site),
+                Collections.nCopies(arity, new Logical(Kind.BOTTOM, List.of())), site);
     }
     private Callable emptyCollectValue(Logical result, Callable callback) {
         var parameters = List.of(new Logical(callback, List.of()));
@@ -4247,19 +4306,24 @@ final class ScalarLowering {
         var value = discardedCallbackArgumentValue(expression, expected);
         // The checker permits the callback here because its required input
         // is Nothing, so an argument can never reach it during evaluation.
-        if (!(value.type() instanceof Callable actual) || actual.parameters().size() != 1
-                || !actual.result().equals(expected.result())
-                    && (actual.result().carrier() != Kind.BOOLEAN || expected.result().carrier() != Kind.BOOLEAN))
+        if (!(value.type() instanceof Callable actual) || actual.parameters().size() != expected.parameters().size()
+                || !discardedCallbackResult(actual.result(), expected.result()))
             consume(value, expected, call);
         return boundary(value, expected, call);
+    }
+    private boolean discardedCallbackResult(Logical actual, Logical expected) {
+        if (actual.equals(expected)) return true;
+        if (expected.carrier() == Kind.BOOLEAN && actual.carrier() == Kind.BOOLEAN) return true;
+        var comparison = unit.getLanguageModuleDeclaration("Comparison");
+        return expected.carrier().equals(references.get(comparison)) && actual.carrier() instanceof Reference reference
+                && ancestry(referenceModels.get(reference)).contains(comparison);
     }
     private Expr discardedCallbackArgumentValue(Tree.Expression expression, Callable expected) {
         if (!(ungroup(expression) instanceof Tree.FunctionArgument lambda)) return expr(expression);
         var inputs = unit.getCallableArgumentTypes(expression.getTypeModel());
-        if (inputs.size() != 1) return expr(expression);
-        var input = inputs.getFirst();
-        var logical = input.isNothing() ? new Logical(Kind.BOTTOM, List.of()) : closed(input, lambda);
-        return lambda(lambda, signature(expected.result(), List.of(logical), lambda), true);
+        if (inputs.size() != expected.parameters().size()) return expr(expression);
+        var logical = inputs.stream().map(input -> input.isNothing() ? new Logical(Kind.BOTTOM, List.of()) : closed(input, lambda)).toList();
+        return lambda(lambda, signature(expected.result(), logical, lambda), true);
     }
     private Expr collectCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
         var recv = collectReceiver(member);
@@ -4315,17 +4379,20 @@ final class ScalarLowering {
     }
     private ArrayMethod arrayMethod(Declaration member, ArrayOperation operation, Node site) {
         for (var method : sequenceArrayMethods) if (method.operation() == operation) return method;
-        Callable callback = null;
-        if (switch (operation) {
-            case FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE -> false;
-            default -> true;
-        }) {
-            var slot = (org.eclipse.ceylon.model.typechecker.model.Function) originalIterable.getDirectMember(member.getName(),null,false);
-            callback = (Callable) parameterKind(slot.getFirstParameterList().getParameters().getFirst(),site);
-        }
+        var callback = switch (operation) {
+            case FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE -> null;
+            case SORT -> sortCallback(site);
+            default -> {
+                var slot = (org.eclipse.ceylon.model.typechecker.model.Function) originalIterable.getDirectMember(member.getName(),null,false);
+                yield (Callable) parameterKind(slot.getFirstParameterList().getParameters().getFirst(),site);
+            }
+        };
         var method = new ArrayMethod(operation,"$array$" + operation.name(),callback,arrayLocation(arrayMemberSyntax(member)));
         sequenceArrayMethods.add(method);
         return method;
+    }
+    private Callable sortCallback(Node site) {
+        return (Callable) parameterKind(sequences.sort().root().getFirstParameterList().getParameters().getFirst(), site);
     }
     private Expr nativeArrayCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression primary) {
         var method = arrayMethod(primary.getDeclaration(), call);
@@ -4390,7 +4457,7 @@ final class ScalarLowering {
         if(originalIterable==null || !members.contains(declaration)) return;
         var slot=root(declaration);
         if (sequences != null && (slot == sequences.listGet().getDeclarationModel() || sequenceListResultSlot(slot)
-                || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot) || sequencePredicateSlot(slot))) {
+                || sequenceQuerySlot(slot) || sequenceLastIndexSlot(slot) || sequenceCallbackSlot(slot))) {
             var type = memberReceiverType(site);
             if (sequenceShape(type, receiver) == null) reject(site, slot.getName() + " requires a Sequential, Sequence or Empty receiver");
             return;

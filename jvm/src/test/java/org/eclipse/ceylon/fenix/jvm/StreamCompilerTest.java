@@ -34,6 +34,7 @@ class StreamCompilerTest {
             assertSame(empty, sourceMethod(program, app, fixture, " exhaustFirstTrim64(").invoke(null));
             assertSame(empty, sourceMethod(program, app, fixture, " exhaustLastTrim64(").invoke(null));
             assertSame(empty, sourceMethod(program, app, fixture, " emptyTrim64(").invoke(null, empty));
+            assertSame(empty, sourceMethod(program, app, fixture, " emptySort65(").invoke(null, empty));
             for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48(", " inheritedEmpty49(",
                     " noSelection51(", " emptySelection51(", " retainedEmptySelection51("))
                 assertSame(empty, sourceMethod(program, app, fixture, marker).invoke(null), marker);
@@ -65,6 +66,21 @@ class StreamCompilerTest {
             assertSame(item, copy[0]);
             original[0] = null;
             assertSame(item, copy[0]);
+
+            var unsorted = sourceMethod(program, app, fixture, " unsortedItems65(").invoke(null);
+            var unsortedStorage = (Object[]) storage.get(backing.get(unsorted));
+            var unsortedBefore = unsortedStorage.clone();
+            var sorted = sourceMethod(program, app, fixture, " sortItems65(").invoke(null, unsorted);
+            var sortedStorage = (Object[]) storage.get(backing.get(sorted));
+            assertNotSame(unsorted, sorted);
+            assertNotSame(unsortedStorage, sortedStorage);
+            assertSame(unsortedBefore[1], sortedStorage[0]);
+            assertSame(unsortedBefore[0], sortedStorage[1]);
+            assertSame(unsortedBefore[2], sortedStorage[2]);
+            var failSort = sourceMethod(program, app, fixture, " failSort65(");
+            var failedSort = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> failSort.invoke(null, unsorted));
+            assertInstanceOf(ArithmeticException.class, failedSort.getCause());
+            for (int index = 0; index < unsortedBefore.length; index++) assertSame(unsortedBefore[index], unsortedStorage[index]);
 
             var items = sourceMethod(program, app, fixture, " sliceItems52(").invoke(null, item, item);
             var suffix = sourceMethod(program, app, fixture, " itemSuffix52(");
@@ -317,6 +333,19 @@ class StreamCompilerTest {
         for (int line : List.of(403, 404, 405, 406))
             assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
         assertTrue(map.contains("/Empty.ceylon\t242\t"), map);
+        var sort = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
+                && f.location().line() == 100).findFirst().orElseThrow();
+        assertTrue(original.stream().anyMatch(f -> f.location().source().endsWith("/Empty.ceylon")
+                && f.location().line() == 175 && f.binding().equals(sort.binding())
+                && f.parameters().getFirst().type().equals(sort.parameters().getFirst().type())));
+        assertTrue(original.stream().anyMatch(f -> f.bodyKind() == ScalarIr.BodyKind.ABSTRACT
+                && f.binding().equals(sort.binding()) && f.parameters().getFirst().type().equals(sort.parameters().getFirst().type())));
+        assertFalse(original.stream().anyMatch(f -> f.location().source().endsWith("/Sequence.ceylon")
+                && f.binding().equals(sort.binding())));
+        assertTrue(map.contains("/ArraySequence.ceylon\t103\t"), map);
+        assertTrue(map.contains("/ArraySequence.ceylon\t104\t"), map);
+        assertTrue(map.contains("/Array.ceylon\t285\t"), map);
+        assertTrue(map.contains("/Comparison.ceylon\t"), map);
         var indexProducer = ir[0].producers().stream()
                 .filter(p -> p.location().source().endsWith("/List.ceylon") && p.location().line() == 403).findFirst().orElseThrow();
         assertEquals(ScalarIr.ProducerSource.OWNED_INDEXES, indexProducer.source());
@@ -1428,7 +1457,11 @@ shared void run(){
                 "{Integer*} unused(List<Integer> xs) => xs.indexesWhere((Integer n)=>true);",
                 "List<Integer> unused(List<Integer> xs) => xs.trimLeading((Integer n)=>true);",
                 "List<Integer>(Boolean(Integer)) unused(List<Integer> xs) => xs.trimTrailing;",
-                "List<Integer> unused(List<Integer> xs) => xs.trim((Integer n)=>true);"
+                "List<Integer> unused(List<Integer> xs) => xs.trim((Integer n)=>true);",
+                "Integer[] unused(List<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
+                "Integer[] unused({Integer*} xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
+                "Integer[] unused(Array<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
+                "void unused(Array<Integer> xs) { xs.sortInPlace((Integer x,Integer y)=>x<=>y); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
                 "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
@@ -1454,7 +1487,8 @@ shared void run(){
                 "Integer? unused(Integer?[] xs) { value last=xs.lastIndexWhere; return last((String text)=>true); }",
                 "{Integer*} unused(Integer?[] xs) => xs.indexesWhere((String text)=>true);",
                 "Integer?[] unused(Integer?[] xs) => xs.trimLeading((String text)=>true);",
-                "Integer?[] unused(Integer?[] xs) => xs.trim((String text)=>true);"
+                "Integer?[] unused(Integer?[] xs) => xs.trim((String text)=>true);",
+                "Integer?[] unused(Integer?[] xs) => xs.sort((String x,String y)=>equal);"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"
