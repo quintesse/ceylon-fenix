@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
+import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
@@ -10,7 +11,8 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences
 public record VerifiedListCollect(Function root, Tree.MethodDefinition method, Tree.IfStatement branch,
         Tree.Return empty, Projection projection, Tree.Return result, Tree.InvocationExpression array,
         ElementRead read, Cursor cursor) {
-    public record Projection(Tree.ObjectDefinition object, Tree.SpecifierStatement size, Tree.SpecifierStatement get,
+    public record Projection(Tree.ObjectDefinition object, Tree.SpecifierStatement lastIndex,
+            Tree.SpecifierStatement size, Tree.SpecifierStatement get,
             Tree.IfExpression choice, Tree.WithinOp bounds, Tree.InvocationExpression callback,
             Tree.InvocationExpression outerRead) {}
 
@@ -57,14 +59,40 @@ public record VerifiedListCollect(Function root, Tree.MethodDefinition method, T
                 && reads(argument(snapshot), object.getDeclarationModel()));
 
         var read = verifyElementRead(list);
-        var projection = verifyProjection(list, object, callback, read.method().getDeclarationModel());
+        var projection = verifyProjection(list, list, object, callback, read.method().getDeclarationModel());
         return new VerifiedListCollect(root, method, branch, empty, projection, result, snapshot, read,
                 verifyCursor(list, read.method().getDeclarationModel(), emptyIterator));
     }
 
-    private static Projection verifyProjection(VerifiedSequences.Owner list, Tree.ObjectDefinition object,
-                                                Function collecting, Function getElement) {
+    public record SequenceBody(Tree.MethodDefinition method, Projection projection, Tree.Return result,
+                               Tree.InvocationExpression array) {}
+
+    static SequenceBody verifySequence(VerifiedSequences.Owner sequence, VerifiedSequences.Owner list,
+                                       VerifiedSequences.Owner arraySequence, VerifiedArray array,
+                                       Tree.MethodDefinition method, Function getElement) {
+        var statements = method.getBlock().getStatements();
+        require(statements.size() == 2);
+        var object = (Tree.ObjectDefinition) statements.getFirst();
+        var result = (Tree.Return) statements.getLast();
+        var constructedSequence = (Tree.InvocationExpression) result.getExpression().getTerm();
+        var snapshot = (Tree.InvocationExpression) argument(constructedSequence);
+        var model = method.getDeclarationModel();
+        var resultType = model.getTypeParameters().getFirst();
+        require(object.getAnonymousClass().getType().getSupertype(list.declaration()).getTypeArgumentList()
+                        .getFirst().getDeclaration() == resultType
+                && constructor(constructedSequence) == arraySequence.declaration()
+                && constructor(snapshot) == array.declaration()
+                && snapshot.getTypeModel().getTypeArgumentList().getFirst().getDeclaration() == resultType
+                && constructedSequence.getTypeModel().isExactly(arraySequence.declaration().appliedType(null, List.of(resultType.getType())))
+                && reads(argument(snapshot), object.getDeclarationModel()));
+        return new SequenceBody(method, verifyProjection(list, sequence, object, (Function) parameter(model), getElement),
+                result, snapshot);
+    }
+
+    private static Projection verifyProjection(VerifiedSequences.Owner list, VerifiedSequences.Owner outerOwner,
+                                                Tree.ObjectDefinition object, Function collecting, Function getElement) {
         var body = object.getClassBody().getStatements();
+        require(body.size() == 3);
         var lastIndex = (Tree.SpecifierStatement) body.get(0);
         var size = (Tree.SpecifierStatement) body.get(1);
         var get = (Tree.SpecifierStatement) body.get(2);
@@ -74,16 +102,18 @@ public record VerifiedListCollect(Function root, Tree.MethodDefinition method, T
         var callback = (Tree.InvocationExpression) choice.getIfClause().getExpression().getTerm();
         var outerRead = (Tree.InvocationExpression) argument(callback);
         var index = parameter(model);
-        require(outer(term(lastIndex), list, list.declaration().getDirectMember("lastIndex", null, false))
-                && outer(term(size), list, list.declaration().getDirectMember("size", null, false))
+        require(lastIndex.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
+                && !(size.getSpecifierExpression() instanceof Tree.LazySpecifierExpression)
+                && outer(term(lastIndex), outerOwner, outerOwner.declaration().getMember("lastIndex", null, false))
+                && outer(term(size), outerOwner, outerOwner.declaration().getMember("size", null, false))
                 && model.getRefinedDeclaration() == list.declaration().getDirectMember("getFromFirst", null, false).getRefinedDeclaration()
                 && bounds.getLowerBound() instanceof Tree.ClosedBound && bounds.getUpperBound() instanceof Tree.OpenBound
                 && zero(bounds.getLowerBound().getTerm()) && reads(bounds.getTerm(), index)
                 && reads(bounds.getUpperBound().getTerm(), size.getDeclaration())
-                && reads(callback.getPrimary(), collecting) && outer(outerRead.getPrimary(), list, getElement)
+                && reads(callback.getPrimary(), collecting) && outer(outerRead.getPrimary(), outerOwner, getElement)
                 && reads(argument(outerRead), index)
                 && reads(choice.getElseClause().getExpression().getTerm(), model.getUnit().getNullValueDeclaration()));
-        return new Projection(object, size, get, choice, bounds, callback, outerRead);
+        return new Projection(object, lastIndex, size, get, choice, bounds, callback, outerRead);
     }
 
     private static ElementRead verifyElementRead(VerifiedSequences.Owner list) {

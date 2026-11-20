@@ -15,7 +15,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
-    public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
+    public record CollectRefinements(VerifiedListCollect.SequenceBody sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
                                       Tree.MethodDeclaration empty) {}
     public record PositionQuery(Function root, Function list, Function empty) {}
@@ -100,7 +100,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo");
+                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
@@ -208,7 +208,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
                 tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
-                collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+                collectRefinements(collect, list, sequence, arraySequence, empty, array, backing));
     }
 
     private static Reversal verifyReversal(Owner sequence, Owner sequential, Owner empty, Owner arraySequence, Tails tails) {
@@ -786,9 +786,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         return term instanceof Tree.NaturalLiteral literal && literal.getText().equals("0");
     }
 
-    private static CollectRefinements collectRefinements(VerifiedListCollect collect, Owner sequence, Owner arraySequence, Owner empty,
+    private static CollectRefinements collectRefinements(VerifiedListCollect collect, Owner list, Owner sequence, Owner arraySequence, Owner empty,
                                                          VerifiedArray array, Tree.AttributeDeclaration backing) {
-        var contract = (Function) sequence.declaration().getDirectMember("collect", null, false);
+        var sequenceMethod = (Tree.MethodDefinition) body(sequence, "collect");
+        var contract = sequenceMethod.getDeclarationModel();
         var implementation = (Tree.MethodDefinition) arraySequence.bodies().stream()
                 .filter(body -> declaration(body).getRefinedDeclaration() == collect.root()).findFirst().orElseThrow();
         var emptyBody = (Tree.MethodDeclaration) empty.bodies().stream()
@@ -824,7 +825,11 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && result.getDeclarationModel().getType().isExactly(concrete.getType())
                 && ((Tree.BaseMemberExpression) returned.getExpression().getTerm()).getDeclaration() == result.getDeclarationModel()
                 && emptyBody.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
-        return new CollectRefinements(contract, implementation, assertion, result, delegate, emptyBody);
+        var getElement = (Tree.MethodDefinition) body(sequence, "getElement");
+        require(contract.isDefault());
+        var sequenceBody = VerifiedListCollect.verifySequence(sequence, list, arraySequence, array,
+                sequenceMethod, getElement.getDeclarationModel());
+        return new CollectRefinements(sequenceBody, implementation, assertion, result, delegate, emptyBody);
     }
     private static Function collectCallback(Function method) {
         require(method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().size() == 1);

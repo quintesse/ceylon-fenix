@@ -788,7 +788,12 @@ class StreamProtocolTest {
         var refinements = verified.collectRefinements();
         var emptyModel = refinements.empty().getDeclarationModel();
         var listModel = verified.collect().method().getDeclarationModel();
-        var targets = List.of(refinements.sequence(), listModel, listModel, listModel, emptyModel, emptyModel);
+        var sequenceBody = refinements.sequence();
+        var indexedRead = (Tree.QualifiedMemberExpression) sequenceBody.projection().outerRead().getPrimary();
+        assertSame(verified.reversal().getElement().getDeclarationModel(), indexedRead.getDeclaration());
+        assertInstanceOf(Tree.LazySpecifierExpression.class, sequenceBody.projection().lastIndex().getSpecifierExpression());
+        assertNotSame(indexedRead.getDeclaration(), verified.collect().read().method().getDeclarationModel());
+        var targets = List.of(sequenceBody.method().getDeclarationModel(), listModel, listModel, listModel, emptyModel, emptyModel);
         for (int i = 0; i < tree.getDeclarations().size(); i++) {
             var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
             var result = declaration.getSpecifierExpression().getExpression().getTerm();

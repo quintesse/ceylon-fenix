@@ -28,6 +28,7 @@ final class SequenceViewUses {
     private final Declaration sequence;
     private final Map<Declaration, Declaration> slots;
     private final Predicate<Type> sequenceType;
+    private final Predicate<Type> iterableType;
     private final List<Diagnostic> diagnostics;
     private final Map<Node, Node> parents = new IdentityHashMap<>();
     private final Map<Node, String> sources = new IdentityHashMap<>();
@@ -44,7 +45,7 @@ final class SequenceViewUses {
     SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
                      Declaration reversed, Set<Declaration> reads,
                      Declaration sequence, Map<Declaration, Declaration> slots,
-                     Predicate<Type> sequenceType, List<Diagnostic> diagnostics) {
+                     Predicate<Type> sequenceType, Predicate<Type> iterableType, List<Diagnostic> diagnostics) {
         this.tails = tails;
         this.sublists = sublists;
         this.reversed = reversed;
@@ -52,6 +53,7 @@ final class SequenceViewUses {
         this.sequence = sequence;
         this.slots = slots;
         this.sequenceType = sequenceType;
+        this.iterableType = iterableType;
         this.diagnostics = diagnostics;
     }
 
@@ -156,7 +158,7 @@ final class SequenceViewUses {
 
     private boolean local(Value value) {
         return !value.isVariable() && !value.isToplevel() && !value.isClassOrInterfaceMember()
-                && sequenceType.test(value.getType());
+                && (sequenceType.test(value.getType()) || iterableType.test(value.getType()));
     }
 
     private void followBinding(Declaration binding, Node body, Call call) {
@@ -232,6 +234,6 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    "A sequence view requires a supported read, traversal, or direct typed sequence helper"));
+                    "A sequence view requires a supported read, traversal, or direct typed helper"));
     }
 }

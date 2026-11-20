@@ -875,6 +875,12 @@ collect refinements, including when passed to a `{E*}` parameter. Exact
 Array uses its original List.collect path.
 [Iterable.collect scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect)
 
+Direct and retained collect calls on Subsequence and Reverse use the
+original Sequence.collect body, including through direct typed
+`{E*}` and `{E+}` helpers. The callback visits the elements once in
+view order. The returned sequence replays the saved results.
+[Sequence view scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+
 ### Materialized sequence access
 
 Read a materialized sequence with an Integer key, using brackets, a direct
@@ -989,8 +995,8 @@ view's zero-based indexes. Sort accepts the materialized slice results.
 
 The `reversed` getter creates a view of a nonempty sequence. Reversing that
 view returns its original owner. Empty returns itself from `reversed`.
-The same typed transport, slices, windows, sublists, trims and index searches
-also accept a Reverse view.
+The same typed transport, slices, windows, sublists, trims, index searches
+and eager projection also accept a Reverse view.
 
 ~~~ceylon
 value reversed = {1,2,3,4}.sequence().reversed;
@@ -1001,8 +1007,7 @@ value tail = reversed.rest;   // 3, 2, 1
 The original `Reverse.span` translates both endpoints before slicing its
 captured owner. A slice may therefore extend outside a captured Subsequence
 where the original Subsequence clamping crosses the translated endpoints.
-Sort accepts materialized slice results. Sort and collect on the view itself
-are outside the current executable scope.
+Sort accepts materialized slice and collect results.
 
 ### Eager selection
 

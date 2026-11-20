@@ -434,6 +434,21 @@ The JVM uses the captured owner's element nullability when constructing a
 Subsequence. There are zero Ceylon source and zero native implementation
 adaptations. [M70 execution evidence](docs/history/milestone-70-reverse-navigation.md)
 
+## M71 original Sequence projection on views
+
+The JVM lowers the unchanged `language/src/ceylon/language/Sequence.ceylon`
+body at lines 158–175 from pinned revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Its local List keeps a lazy
+`lastIndex`, captures `outer.size` during initialization and calls the
+original private `Sequence.getElement` before applying the callback.
+The projected List reads its results through the distinct original
+`List.getElement` and iterator. Both projection adapters use the existing
+M56 native List copy, which materializes the result before the
+`ArraySequence` constructor returns. The ArraySequence and Empty
+refinements retain their existing dispatch. There are zero Ceylon source
+and zero native implementation adaptations.
+[M71 execution evidence](docs/history/milestone-71-sequence-view-collect.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

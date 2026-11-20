@@ -1063,6 +1063,13 @@ shared void run(){
                     return n.string;
                 };
             }
+            String failingViewCollect(Integer? n) {
+                if (exists n) {
+                    print(n);
+                    if (n==4) { StreamFailure.hit("view collect callback"); }
+                } else { print("null"); }
+                return "value";
+            }
             Integer? presence(Integer? n){StreamFailure.hit("presence");return n;}
             Integer optionalYield(Integer n){StreamFailure.hit("yield");return n*10;}
             Integer bound(){StreamFailure.hit("bound");return 1;}
@@ -1148,6 +1155,12 @@ shared void run(){
                     value trim=saved.trim;
                     print("bound two-ended trim");
                     (trim)(failingSecondTrimPredicate);
+                    print("bad");
+                }
+                if(mode==44){
+                    value view={9,0,4,null,7,0,8}.sequence().rest.exceptLast.reversed;
+                    print("view ready");
+                    value saved=view.collect(failingViewCollect);
                     print("bad");
                 }
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
@@ -1298,6 +1311,7 @@ shared void run(){
         assertStageFailures(result,cp,41,List.of("4","7","trim predicate"),List.of("trim predicate"));
         assertStageFailures(result,cp,42,List.of("bound trim","9","7","trim predicate"),List.of("trim predicate"));
         assertStageFailures(result,cp,43,List.of("bound two-ended trim","0","4","9","second trim predicate"),List.of("second trim predicate"));
+        assertStageFailures(result,cp,44,List.of("view ready","0","7","null","4","view collect callback"),List.of("view collect callback"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1679,7 +1693,6 @@ shared void run(){
                 Integer[] keep(Integer[] xs) => xs;
                 Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => keep(xs.sublistTo(1)).sort;
                 """,
-                "Integer[] invalid(Integer[] xs) => xs.rest.collect((Integer item) => item);",
                 """
                 Integer[] invalid(Integer[] xs) {
                     value tail = xs.rest;
@@ -1718,11 +1731,14 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("reverse-escapes"), List.of(
                 "Integer[] bad(Integer[] xs) => xs.reversed.reversed.sort((Integer a, Integer b) => a <=> b);",
                 "Integer[] bad(Integer[] xs) => xs.reversed.sequence().sort((Integer a, Integer b) => a <=> b);",
-                "Integer[] bad(Integer[] xs) => xs.rest.reversed.collect((Integer n) => n);",
                 "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.sublist;",
                 "Integer[] bad(Integer[] xs) => xs.reversed.rest.sort((Integer a, Integer b) => a <=> b);",
                 "Integer[] bad(Integer[] xs) => xs.reversed.sublistFrom(0).sort((Integer a, Integer b) => a <=> b);",
                 "{Integer*} bad(Integer[] xs) => xs.reversed;",
+                """
+                Integer[] accept({Integer*} xs) => xs.sequence().sort((Integer a, Integer b) => a <=> b);
+                Integer[] bad(Integer[] xs) => accept(xs.reversed);
+                """,
                 """
                 Integer[] relay(Integer[] xs) => xs;
                 Integer[] bad(Integer[] xs) {
@@ -1787,6 +1803,124 @@ shared void run(){
         assertFalse(map.contains("/ArraySequence.ceylon\t95\t"), map);
         assertFalse(map.contains("/Empty.ceylon\t181\t"), map);
         assertFalse(map.contains("/Iterable.ceylon\t936\t"), map);
+    }
+
+    @Test void collectMaterializesOriginalSequenceViewsThroughTypedHelpers() throws Exception {
+        var source = new SourceUnit("view-collect.ceylon", "", """
+            [Integer?+] receiver() {
+                print("receiver");
+                value middle = {9,0,4,null,7,0,8}.sequence().rest.exceptLast;
+                if (nonempty middle) { return middle.reversed; }
+                return {null,0}.sequence();
+            }
+            String?(Integer?) factory() {
+                print("factory");
+                return (Integer? n) {
+                    if (exists n) {
+                        print(n);
+                        if (n!=0) { return n.string; }
+                    } else { print("null"); }
+                    return null;
+                };
+            }
+            String?[] widenedMaybe({Integer?*} xs, String?(Integer?) projecting) => xs.collect(projecting);
+            [String?+](String?(Integer?)) retained({Integer?+} xs) => xs.collect<String?>;
+            void show(String?[] xs) { for (n in xs) { if (exists n) { print(n); } else { print("null"); } } }
+            shared void run() {
+                value view = receiver();
+                value project = retained(view);
+                print("bound");
+                value saved = project(factory());
+                print("saved");
+                show(saved);
+                show(saved);
+                print("widened");
+                show(widenedMaybe(view, factory()));
+                value plain = {3,1,2}.sequence().sort((Integer a,Integer b)=>a<=>b);
+                print(plain.first);
+            }
+            """);
+        var ir = new ScalarIr.Application[1];
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("view-collect")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                receiver
+                bound
+                factory
+                0
+                7
+                null
+                4
+                0
+                saved
+                null
+                7
+                null
+                4
+                null
+                null
+                7
+                null
+                4
+                null
+                widened
+                factory
+                0
+                7
+                null
+                4
+                0
+                null
+                7
+                null
+                4
+                null
+                1
+                """, run.output());
+        assertSequenceCollectOwners(ir[0], classes);
+    }
+
+    @Test void tailCollectDemandsSequenceGetElementWithoutReversal() throws Exception {
+        var source = new SourceUnit("tail-collect.ceylon", "", """
+            String? project(Integer? n) => if (exists n) then n.string else null;
+            shared void run() {
+                value tail = {2,null,5}.sequence().rest;
+                value saved = tail.collect(project);
+                for (n in saved) { if (exists n) { print(n); } else { print("null"); } }
+            }
+            """);
+        var ir = new ScalarIr.Application[1];
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tail-collect")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("null\n5\n", run.output());
+        assertSequenceCollectOwners(ir[0], classes);
+        assertFalse(ir[0].objects().stream().anyMatch(owner -> owner.type().binding().equals("$reverse")));
+    }
+
+    private void assertSequenceCollectOwners(ScalarIr.Application app, Path classes) throws Exception {
+        var sequence = app.objects().stream().filter(owner -> owner.type().binding().equals("$nonemptySequence"))
+                .findFirst().orElseThrow();
+        assertTrue(sequence.members().stream().anyMatch(member -> member.location().source().endsWith("/Sequence.ceylon")
+                && member.location().line() == 158));
+        assertTrue(sequence.members().stream().anyMatch(member -> member.location().line() == 270
+                && member.location().source().endsWith("/Sequence.ceylon")));
+        var list = app.objects().stream().filter(owner -> owner.type().equals(app.array().listCopy().indexedList()))
+                .findFirst().orElseThrow();
+        assertTrue(list.members().stream().anyMatch(member -> member.location().line() == 102
+                && member.location().source().endsWith("/List.ceylon")));
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(167,168,169,170,171,172,174,270,271,275))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon line " + line + "\n" + map);
+        assertTrue(map.contains("/List.ceylon\t164\t"), map);
+        assertTrue(map.contains("/Array.ceylon\t95\t"), map);
     }
 
     @Test void arrayCollectRejectsWrongCallbacksAndUnverifiedReceiversBeforePublication() throws Exception {
