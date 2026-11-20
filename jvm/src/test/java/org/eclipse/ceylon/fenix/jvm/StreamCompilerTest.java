@@ -31,6 +31,9 @@ class StreamCompilerTest {
             assertSame(empty, sourceMethod(program, app, fixture, " emptyIndexes62(").invoke(null, empty));
             assertSame(empty, sourceMethod(program, app, fixture, " allLeading63(").invoke(null));
             assertSame(empty, sourceMethod(program, app, fixture, " emptyTrailing63(").invoke(null, empty));
+            assertSame(empty, sourceMethod(program, app, fixture, " exhaustFirstTrim64(").invoke(null));
+            assertSame(empty, sourceMethod(program, app, fixture, " exhaustLastTrim64(").invoke(null));
+            assertSame(empty, sourceMethod(program, app, fixture, " emptyTrim64(").invoke(null, empty));
             for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48(", " inheritedEmpty49(",
                     " noSelection51(", " emptySelection51(", " retainedEmptySelection51("))
                 assertSame(empty, sourceMethod(program, app, fixture, marker).invoke(null), marker);
@@ -342,6 +345,25 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Sequential.ceylon\t" + trim.wrapper() + "\t"), map);
             assertTrue(map.contains("/Empty.ceylon\t" + trim.empty() + "\t"), map);
         }
+        var twoEnded = original.stream().filter(f -> f.location().source().endsWith("/List.ceylon")
+                && f.body().stream().flatMap(s -> s.body().stream()).filter(s -> s.span() != null).count() == 2)
+                .findFirst().orElseThrow();
+        var scans = twoEnded.body().getFirst().body().stream().filter(s -> s.span() != null).toList();
+        assertEquals(List.of(true, false), scans.stream().map(s -> s.span().ascending()).toList());
+        for (var scan : scans) {
+            assertTrue(scan.loop().tracksExhaustion);
+            assertEquals("return", scan.alternative().getFirst().operation());
+            var branch = scan.body().getFirst().body().getFirst().body();
+            assertEquals(List.of("assign", "break"), branch.stream().map(ScalarIr.Statement::operation).toList());
+            assertSame(scan.loop(), branch.getLast().loop());
+        }
+        var trimWrapper = original.stream().filter(f -> f.location().source().endsWith("/Sequential.ceylon")
+                && f.body().stream().anyMatch(s -> s.location().line() == 103)).findFirst().orElseThrow();
+        var trimSequence = assertInstanceOf(ScalarIr.MemberCall.class, trimWrapper.body().getFirst().expression());
+        assertEquals(twoEnded.binding(), assertInstanceOf(ScalarIr.MemberCall.class, trimSequence.receiver()).binding());
+        for (int line : List.of(465, 468, 469, 473, 475, 478, 479, 483, 485))
+            assertTrue(map.contains("/List.ceylon\t" + line + "\t"), map);
+        assertTrue(map.contains("/Empty.ceylon\t253\t"), map);
         var span = original.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
                 && f.location().line() == 120).findFirst().orElseThrow();
         assertEquals(2, span.parameters().size());
@@ -847,6 +869,11 @@ shared void run(){
                 if(n==7) { StreamFailure.hit("trim predicate"); }
                 return true;
             }
+            Boolean failingSecondTrimPredicate(Integer n) {
+                print(n);
+                if(n==9) { StreamFailure.hit("second trim predicate"); }
+                return n==0;
+            }
             {Integer?*} optionalSource(){StreamFailure.hit("source");return OptionalValues();}
             Array<Integer> collectSource() { StreamFailure.hit("collect receiver"); return Array({2,1,0}); }
             {Integer+} collectStreamSource() { StreamFailure.hit("collect stream receiver"); return {2,1,0}; }
@@ -936,6 +963,13 @@ shared void run(){
                         print("bound trim");
                         (trim)(failingTrimPredicate);
                     }
+                    print("bad");
+                }
+                if(mode==43){
+                    [Integer?+] saved={null,0,4,null,7,9,null}.sequence();
+                    value trim=saved.trim;
+                    print("bound two-ended trim");
+                    (trim)(failingSecondTrimPredicate);
                     print("bad");
                 }
                 if(mode==1){print(any(Infinite()));print(every(Infinite()));}
@@ -1085,6 +1119,7 @@ shared void run(){
         assertStageFailures(result,cp,40,List.of("indexes created","indexes opened","4","7","index predicate"),List.of("index predicate"));
         assertStageFailures(result,cp,41,List.of("4","7","trim predicate"),List.of("trim predicate"));
         assertStageFailures(result,cp,42,List.of("bound trim","9","7","trim predicate"),List.of("trim predicate"));
+        assertStageFailures(result,cp,43,List.of("bound two-ended trim","0","4","9","second trim predicate"),List.of("second trim predicate"));
         assertTrue(map.contains("/Iterable.ceylon\t374\t"),map);
         assertTrue(map.contains("test.ceylon\t"),map);
     }
@@ -1392,7 +1427,8 @@ shared void run(){
                 "Integer?(Boolean(Integer)) unused(List<Integer> xs) => xs.lastIndexWhere;",
                 "{Integer*} unused(List<Integer> xs) => xs.indexesWhere((Integer n)=>true);",
                 "List<Integer> unused(List<Integer> xs) => xs.trimLeading((Integer n)=>true);",
-                "List<Integer>(Boolean(Integer)) unused(List<Integer> xs) => xs.trimTrailing;"
+                "List<Integer>(Boolean(Integer)) unused(List<Integer> xs) => xs.trimTrailing;",
+                "List<Integer> unused(List<Integer> xs) => xs.trim((Integer n)=>true);"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
                 "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
@@ -1400,6 +1436,9 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("unowned-eager-range"), List.of(
                 "void unused(Integer end) { for (index in 0..end) { print(index); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("literal"));
+        RejectionBatch.reject(temp.resolve("unowned-eager-range-else"), List.of(
+                "void unused() { for (index in 0..1) { print(index); } else { print(-1); } }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("loop-else"));
         RejectionBatch.reject(temp.resolve("chained-domains"), List.of(
                 "Boolean unused(Float middle) => 0.0 <= middle < 1.0;",
                 "Boolean unused(String middle) => \"a\" <= middle < \"z\";"
@@ -1414,7 +1453,8 @@ shared void run(){
                 "Integer? unused(Integer?[] xs) => xs.firstIndexWhere((String text)=>true);",
                 "Integer? unused(Integer?[] xs) { value last=xs.lastIndexWhere; return last((String text)=>true); }",
                 "{Integer*} unused(Integer?[] xs) => xs.indexesWhere((String text)=>true);",
-                "Integer?[] unused(Integer?[] xs) => xs.trimLeading((String text)=>true);"
+                "Integer?[] unused(Integer?[] xs) => xs.trimLeading((String text)=>true);",
+                "Integer?[] unused(Integer?[] xs) => xs.trim((String text)=>true);"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("assignable"));
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"

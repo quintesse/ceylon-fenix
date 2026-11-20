@@ -483,6 +483,32 @@ class StreamProtocolTest {
         assertSame(verified.list().declaration(), verified.lastIndex().root().getContainer());
     }
 
+    @Test void twoEndedTrimKeepsCheckedSuperCallAndDirectionalRanges() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("trim.ceylon", "", """
+            Integer?[] trim([Integer?+] xs, Boolean(Integer) test) => xs.trim(test);
+            Integer?[](Boolean(Integer)) retained(Integer?[] xs) => xs.trim;
+            [] emptyTrim([] xs, Boolean(Integer) test) => xs.trim(test);
+            [](Boolean(Nothing)) retainedEmpty([] xs) => xs.trim;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var trim = checked.executableSequences().trim();
+        assertSame(trim.root(), ((Tree.QualifiedMemberExpression) trim.superCall().getPrimary()).getDeclaration());
+        assertEquals(List.of(false, true), trim.ranges().stream().map(VerifiedSequences.TrimRange::reverse).toList());
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var syntax = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = syntax.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(syntax.getDeclarationModel().getType()));
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            var expected = i < 2 ? trim.sequential().getDeclarationModel() : trim.empty().getDeclarationModel();
+            assertSame(expected, member.getDeclaration());
+            var predicate = member.getTarget().getTypedParameter(expected.getFirstParameterList().getParameters().getFirst()).getFullType();
+            var input = unit.getCallableArgumentTypes(predicate).getFirst();
+            assertTrue(i < 2 ? input.isExactly(unit.getIntegerType()) : input.isNothing());
+        }
+    }
+
     @Test void oneSidedTrimsKeepCheckedSuperCallsAndExactEmpty() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("trim.ceylon", "", """
             Integer?[] leading([Integer?+] xs, Boolean(Integer) test) => xs.trimLeading(test);
@@ -498,8 +524,8 @@ class StreamProtocolTest {
         var trailing = verified.trimTrailing();
         assertSame(leading.root(), ((Tree.QualifiedMemberExpression) leading.superCall().getPrimary()).getDeclaration());
         assertSame(trailing.root(), ((Tree.QualifiedMemberExpression) trailing.superCall().getPrimary()).getDeclaration());
-        assertFalse(leading.reverse());
-        assertTrue(trailing.reverse());
+        assertFalse(leading.ranges().getFirst().reverse());
+        assertTrue(trailing.ranges().getFirst().reverse());
         var members = List.of(leading.sequential().getDeclarationModel(), trailing.sequential().getDeclarationModel(),
                 leading.empty().getDeclarationModel(), trailing.empty().getDeclarationModel());
         for (int i = 0; i < members.size(); i++) {

@@ -4162,3 +4162,32 @@ delta, copied XML and test identifier comparison are under
 `build/m63/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M63 candidate](milestone-63-one-sided-trim.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M64 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **454.9340809 seconds**, 145.0659191 seconds
+below the limit. All three tasks ran freshly and passed **423 tests**
+with 45 CLI, 245 JVM and 133 checker passes and zero failures, errors
+or skips. The new checker test verifies the original List super
+call, both directional ranges and the exact Empty refinement. The
+shared JVM and CLI classes/JAR oracle covers eager staged calls,
+independent loop exhaustion, a repeated singleton visit, nullable
+results and a stateful predicate producing a descending span. JVM
+checks cover both distinct loop targets and their exhaustion returns,
+original source locations, canonical Empty and failure during the
+second scan. All M63 test identifiers remain present.
+
+Both 501-input manifests match SHA-256
+`5a87a356f9eaf43bf6ca6ea237257c5c07d479dc765b04481f2102687b05ffbf`.
+The wrapper log, stopwatch record, both manifests, 8-path input
+delta, copied XML and test identifier comparison are under
+`build/m64/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M64 candidate](milestone-64-two-ended-trim.md#2026-11-20-frozen-candidate-and-completion)

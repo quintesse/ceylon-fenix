@@ -941,6 +941,14 @@ predicate expression and returns itself. A retained trim method
 captures the receiver and performs the scan at invocation.
 [One-sided trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim)
 
+`values.trim(predicate)` searches from the leading edge and then the
+trailing edge. Each search stops at the first present element for which
+the predicate returns false. Exhausting either search produces Empty.
+The same surviving element can reach the predicate once in each
+direction. A stateful predicate can choose the final endpoints in
+descending order, and the result follows that span order.
+[Two-ended trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim)
+
 ### Eager selection
 
 ~~~ceylon

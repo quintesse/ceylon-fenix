@@ -1594,3 +1594,66 @@ bound empty trim
 empty predicate factory
 true
 source trim
+two-ended trim
+0
+4
+0
+7
+two-ended saved
+3
+4
+sequence null
+7
+3
+4
+sequence null
+7
+window receiver
+bound two-ended trim
+trim factory
+0
+4
+0
+7
+3
+0
+4
+0
+4
+1
+4
+4
+1
+3
+4
+sequence null
+7
+first exhausted
+4
+7
+true
+second exhausted
+4
+7
+4
+true
+crossed survivors
+4
+7
+9
+9
+7
+4
+4
+9
+7
+sequence null
+4
+empty predicate factory
+true
+empty index receiver
+true
+empty index receiver
+bound empty two-ended trim
+empty predicate factory
+true

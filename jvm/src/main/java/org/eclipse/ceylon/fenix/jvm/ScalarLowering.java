@@ -260,7 +260,8 @@ final class ScalarLowering {
         return sequences != null && slot == sequences.indexesWhere().root();
     }
     private boolean sequenceTrimSlot(Declaration slot) {
-        return sequences != null && (slot == sequences.trimLeading().root() || slot == sequences.trimTrailing().root());
+        return sequences != null && (slot == sequences.trimLeading().root() || slot == sequences.trimTrailing().root()
+                || slot == sequences.trim().root());
     }
     private boolean sequencePredicateSlot(Declaration slot) {
         return sequenceIndexSearchSlot(slot) || sequenceIndexesWhereSlot(slot) || sequenceTrimSlot(slot);
@@ -533,7 +534,7 @@ final class ScalarLowering {
             sequenceCandidate.windows().forEach(window -> optional.add(window.root()));
             sequenceCandidate.indexSearches().forEach(search -> optional.add(search.root()));
             optional.add(sequenceCandidate.indexesWhere().root());
-            sequenceCandidate.oneSidedTrims().forEach(trim -> optional.add(trim.root()));
+            sequenceCandidate.trims().forEach(trim -> optional.add(trim.root()));
             optional.add(sequenceCandidate.lastIndex().root());
             optional.add(sequenceCandidate.defines().root());
             elementAccessRoots.add(sequenceCandidate.getFromLast().root());
@@ -635,7 +636,7 @@ final class ScalarLowering {
             array = arrayCandidate;
             for (var window : sequences.windows())
                 if (selected.contains(window.root())) selected.add(window.delegate().root());
-            boolean trim = sequences.oneSidedTrims().stream().anyMatch(body -> selected.contains(body.root()));
+            boolean trim = sequences.trims().stream().anyMatch(body -> selected.contains(body.root()));
             if (trim) selected.add(sequences.span().root());
             if (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
                     || selected.contains(sequences.measure().root())) selected.add(sequences.lastIndex().root());
@@ -706,7 +707,7 @@ final class ScalarLowering {
         var indexesWhere = candidate.indexesWhere();
         sequenceSlots.put(indexesWhere.root(), indexesWhere.root());
         sequenceSlots.put(indexesWhere.empty().getDeclarationModel(), indexesWhere.root());
-        for (var trim : candidate.oneSidedTrims())
+        for (var trim : candidate.trims())
             for (var member : List.of(trim.root(), trim.sequential().getDeclarationModel(), trim.empty().getDeclarationModel()))
                 sequenceSlots.put(member, trim.root());
         for (var slice : candidate.slices()) {
@@ -2858,7 +2859,7 @@ final class ScalarLowering {
                 readingPack=true;
                 try { source=localRead(d,input); } finally { readingPack=false; }
                 bindingKinds.put(declaration,pack.element()); bind(declaration);
-                var target=new Loop(nextLoop++); target.pack=true; loops.push(target);
+                var target=new Loop(nextLoop++); target.tracksExhaustion=true; loops.push(target);
                 List<Statement> body;
                 try { body=block(clause.getBlock()); } finally { loops.pop(); }
                 var alternative=f.getElseClause()==null ? List.<Statement>of() : block(f.getElseClause().getBlock());
@@ -2880,13 +2881,13 @@ final class ScalarLowering {
                 var variable=iterator.getVariable();annotations(variable,false);var declaration=variable.getDeclarationModel();
                 if(declaration.isVariable() || !declaration.getType().isExactly(applied.getTypeArgumentList().getFirst())) reject(variable,"Stream loop requires its exact immutable element");
                 bindingKinds.put(declaration,payload);bind(declaration);
-                var target=new Loop(nextLoop++);target.pack=true;target.next=memberBinding(originalIterator.getDirectMember("next",null,false));target.finished=finishedSingleton(f);
+                var target=new Loop(nextLoop++);target.tracksExhaustion=true;target.next=memberBinding(originalIterator.getDirectMember("next",null,false));target.finished=finishedSingleton(f);
                 loops.push(target);List<Statement> body;
                 try {body=block(clause.getBlock());}finally{loops.pop();}
                 var alternative=f.getElseClause()==null?List.<Statement>of():block(f.getElseClause().getBlock());
                 return new Statement("stream",bind(declaration),payload,iteratorValue,body,alternative,loc(f),null,target);
             }
-            if (!(input instanceof Tree.RangeOp) || f.getElseClause()!=null) reject(f,"Only direct integer ranges or listed callback traversal are executable");
+            if (!(input instanceof Tree.RangeOp)) reject(f,"Only direct integer ranges or listed callback traversal are executable");
             var range = (Tree.RangeOp)input;
             var type = required(range.getTypeModel()).resolveAliases();
             if (required(type.getDeclaration()) != unit.getRangeDeclaration()
@@ -2901,10 +2902,12 @@ final class ScalarLowering {
                 reject(variable, "Range iterator must be Integer, not a broader carrier");
             bindingKinds.put(declaration, Kind.INTEGER);
             var trim = selectedSequenceBody() && owner == sequences.list().declaration()
-                    ? sequences.oneSidedTrims().stream().filter(body -> body.range() == range).findFirst().orElse(null)
+                    ? sequences.trims().stream().flatMap(body -> body.ranges().stream())
+                        .filter(verified -> verified.syntax() == range).findFirst().orElse(null)
                     : null;
             IntegerSpan span;
             if (trim == null) {
+                if (f.getElseClause() != null) reject(f,"Literal Integer spans do not support loop else");
                 long first = endpoint(range.getLeftTerm());
                 long last = endpoint(range.getRightTerm());
                 if (BigInteger.valueOf(last).subtract(BigInteger.valueOf(first)).abs()
@@ -2916,11 +2919,14 @@ final class ScalarLowering {
                 span = new IntegerSpan(expr(range.getLeftTerm()), expr(range.getRightTerm()), !trim.reverse(), bind(declaration));
             }
             var target = new Loop(nextLoop++);
+            target.tracksExhaustion = f.getElseClause() != null;
             loops.push(target);
+            List<Statement> body;
             try {
-                return new Statement("span", null, null, null, block(clause.getBlock()), List.of(),
-                        loc(s), null, target, span);
+                body = block(clause.getBlock());
             } finally { loops.pop(); }
+            var alternative = f.getElseClause() == null ? List.<Statement>of() : block(f.getElseClause().getBlock());
+            return new Statement("span", null, null, null, body, alternative, loc(s), null, target, span);
         }
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
@@ -3834,7 +3840,7 @@ final class ScalarLowering {
         }
         if (sequences != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (selectedSequenceBody() && owner == sequences.sequential().declaration()
-                    && sequences.oneSidedTrims().stream().anyMatch(trim -> trim.superCall() == c))
+                    && sequences.trims().stream().anyMatch(trim -> trim.superCall() == c))
                 return new MemberCall(SEQUENTIAL, self(c), listTrimBinding(member.getDeclaration()), arguments(c), loc(c));
             if (selectedSequenceBody() && arrayOperations.containsKey(member.getDeclaration()))
                 return nativeArrayCall(c, member);

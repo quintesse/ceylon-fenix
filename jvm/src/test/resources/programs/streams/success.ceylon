@@ -113,6 +113,7 @@ shared void run() {
     matchingIndices61();
     lazyMatchingIndices62();
     oneSidedTrims63();
+    twoEndedTrim64();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2113,4 +2114,64 @@ void oneSidedTrims63() {
     print("bound empty trim");
     print((emptyTrim)(emptyPredicateFactory61()).empty);
     print(OwnTrim63().trimLeading("source"));
+}
+
+Boolean traceAll64(Integer item) {
+    print(item);
+    return true;
+}
+
+class FirstOnlyTrim64() {
+    variable Boolean first = true;
+    shared Boolean strip(Integer item) {
+        print(item);
+        if (first) {
+            first = false;
+            return false;
+        }
+        return true;
+    }
+}
+
+class CrossingTrim64() {
+    variable Integer calls = 0;
+    shared Boolean strip(Integer item) {
+        print(item);
+        calls++;
+        return calls != 3 && calls != 6;
+    }
+}
+
+Integer?[] exhaustFirstTrim64() => {null,4,7,null}.sequence().trim(traceAll64);
+Integer?[] exhaustLastTrim64() => {4,null,7}.sequence().trim(FirstOnlyTrim64().strip);
+[] emptyTrim64([] xs) => xs.trim((Nothing item) => true);
+[](Boolean(Nothing)) retainEmptyTrim64([] xs) => xs.trim;
+
+void twoEndedTrim64() {
+    print("two-ended trim");
+    [Integer?+] xs = {null,0,4,null,7,0,null}.sequence();
+    value saved = xs.trim(traceZero63);
+    print("two-ended saved");
+    showSpan53(saved);
+    showSpan53(saved);
+    value retained = markedWindowReceiver60(xs).trim;
+    print("bound two-ended trim");
+    print((retained)(trimFactory63()).size);
+    print({0,null,4,null,0}.sequence().trim(traceZero63).size);
+    print({4}.sequence().trim(traceZero63).size);
+    showSpan53({4,null,7}.sequence().trim((Integer item) => false));
+
+    print("first exhausted");
+    print(exhaustFirstTrim64().empty);
+    print("second exhausted");
+    print(exhaustLastTrim64().empty);
+    print("crossed survivors");
+    showSpan53({4,null,7,9}.sequence().trim(CrossingTrim64().strip));
+
+    Integer?[] widened = [];
+    print(widened.trim(emptyPredicateFactory61()).empty);
+    print(emptyTrim64(markedEmpty50()).empty);
+    value exact = retainEmptyTrim64(markedEmpty50());
+    print("bound empty two-ended trim");
+    print((exact)(emptyPredicateFactory61()).empty);
 }

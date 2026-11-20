@@ -186,7 +186,7 @@ final class ScalarIr {
     // Each source loop owns one target; transfers retain that exact object.
     static final class Loop {
         final int id;
-        boolean pack;
+        boolean tracksExhaustion;
         String next;
         Reference finished;
         Loop(int id) { this.id = id; }

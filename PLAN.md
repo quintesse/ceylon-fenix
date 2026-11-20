@@ -96,6 +96,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M61: first and last matching index | Closed after independent round 2. Offline suite passed 420 fresh tests in 485.3738583 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index) · [Review and closure](docs/history/milestone-61-matching-indexes.md#2026-11-20-independent-review-round-2) |
 | M62: lazy matching indexes | Closed after independent round 1. Offline suite passed 421 fresh tests in 477.2456680 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes) · [Review and closure](docs/history/milestone-62-lazy-indexes.md#2026-11-20-independent-review-round-1) |
 | M63: one-sided eager trim | Closed after independent round 1. Offline suite passed 422 fresh tests in 438.2594552 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim) · [Review and closure](docs/history/milestone-63-one-sided-trim.md#2026-11-20-independent-review-round-1) |
+| M64: two-ended eager trim | Closed after independent round 1. Offline suite passed 423 fresh tests in 454.9340809 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim) · [Review and closure](docs/history/milestone-64-two-ended-trim.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -103,13 +104,20 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M64 executes the original two-ended trim through its two directional
-scans, preserving break and exhaustion behavior and the final span.
+Implement M65 stable sorting on the existing materialized sequence domain.
 [Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M64 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim)
-[M63 handoff](docs/history/milestone-63-one-sided-trim.md#2026-11-20-m64-handoff)
+[M65 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences)
+[M64 handoff](docs/history/milestone-64-two-ended-trim.md#2026-11-20-m65-sort-reassessment)
 
-## Latest completed milestone: M63
+## Latest completed milestone: M64
+
+The original two-ended trim scans each edge of a materialized
+sequence. Each scan stops at its first survivor and returns Empty
+on exhaustion. A stateful predicate can select crossed endpoints,
+which the final virtual span preserves in descending order.
+[M64 closure](docs/history/milestone-64-two-ended-trim.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M63
 
 The original trimLeading and trimTrailing wrappers call the distinct
 List bodies, which scan the finite sequence and return their virtual

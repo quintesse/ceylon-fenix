@@ -432,18 +432,26 @@ final class JavaEmitter {
                     String cursor = "$cursor" + s.loop().id;
                     String more = "$more" + s.loop().id;
                     String last = "$last" + s.loop().id;
+                    String exhausted = "$exhausted" + s.loop().id;
                     line("{", s.location());
                     line("long " + cursor + " = " + expression(span.first()) + ";", span.first().location());
                     line("final long " + last + " = " + expression(span.last()) + ";", span.last().location());
                     line("boolean " + more + " = true;", s.location());
+                    if (s.loop().tracksExhaustion) line("boolean " + exhausted + " = true;", s.location());
                     line(label(s.loop()) + ": for (; condition(" + more + "); "
                             + more + " = " + cursor + " != " + last + ", "
                             + cursor + " = " + more + " ? " + cursor + " + "
                             + (span.ascending() ? "1L" : "-1L") + " : " + cursor + ") {", s.location());
                     line("final long " + span.binding() + " = " + cursor + ";", s.location());
-                    statements(s.body()); line("}", null); line("}", null);
+                    statements(s.body()); line("}", null);
+                    if (!s.alternative().isEmpty()) {
+                        line("if (condition(" + exhausted + ")) {", s.location());
+                        statements(s.alternative());
+                        line("}", null);
+                    }
+                    line("}", null);
                 }
-                case "break", "continue" -> line("if (condition(true)) { " + (s.operation().equals("break") && s.loop().pack ? "$exhausted" + s.loop().id + " = false; " : "") + s.operation() + " "
+                case "break", "continue" -> line("if (condition(true)) { " + (s.operation().equals("break") && s.loop().tracksExhaustion ? "$exhausted" + s.loop().id + " = false; " : "") + s.operation() + " "
                         + label(s.loop()) + "; }", s.location());
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
