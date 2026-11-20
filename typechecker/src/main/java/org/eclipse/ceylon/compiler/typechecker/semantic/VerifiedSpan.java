@@ -1,6 +1,8 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
+import java.util.ArrayList;
 import java.util.List;
+import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.Class;
@@ -60,6 +62,37 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
         var root = declaration.getRefinedDeclaration();
         if (root == first.getRefinedDeclaration()) return first;
         return root == last.getRefinedDeclaration() ? last : null;
+    }
+
+    public Tree.Statement spanBody(String name) {
+        return member(span, name);
+    }
+
+    public static Node collectionSite(Tree.Statement body, String operation, int occurrence) {
+        var sites = new ArrayList<Node>();
+        body.visit(new Visitor() {
+            @Override public void visit(Tree.StaticMemberOrTypeExpression node) {
+                if (node.getDeclaration() != null && node.getDeclaration().getName().equals(operation)) sites.add(node);
+                super.visit(node);
+            }
+            @Override public void visit(Tree.Throw node) {
+                if (operation.equals("throw")) sites.add(node);
+                super.visit(node);
+            }
+            @Override public void visit(Tree.Assertion node) {
+                if (operation.equals("assert")) sites.add(node);
+                super.visit(node);
+            }
+        });
+        return sites.get(occurrence);
+    }
+
+    /** Identifies only the checked inherited slots exposed by the bounded integer Range. */
+    public boolean collectionSlot(Declaration declaration) {
+        if (declaration == null || !List.of("size", "get", "getFromFirst", "reversed",
+                "span", "spanFrom", "spanTo", "measure").contains(declaration.getName())) return false;
+        var inherited = range.getMember(declaration.getName(), null, false);
+        return inherited != null && refines(declaration, inherited);
     }
 
     static VerifiedSpan verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers) {

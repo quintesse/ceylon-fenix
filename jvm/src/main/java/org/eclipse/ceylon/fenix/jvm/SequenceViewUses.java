@@ -34,6 +34,9 @@ final class SequenceViewUses {
     private final Predicate<Declaration> rangeRead;
     private final Predicate<Type> optionalRange;
     private final Predicate<Type> expandedRange;
+    private final Predicate<Declaration> rangeCollection;
+    private final Predicate<Declaration> rangeSlices;
+    private boolean rangeCollections;
     private final Map<Node, Node> parents = new IdentityHashMap<>();
     private final Map<Node, String> sources = new IdentityHashMap<>();
     private final Map<Declaration, List<Tree.StaticMemberOrTypeExpression>> references = new IdentityHashMap<>();
@@ -44,20 +47,22 @@ final class SequenceViewUses {
     private final Set<Use> active = new HashSet<>();
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
-    private record Use(Tree.Term term, Call call) {}
+    private record Use(Tree.Term term, Call call, boolean rangeDerived) {}
 
     SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
                      Declaration reversed, Set<Declaration> reads,
                      Declaration sequence, Map<Declaration, Declaration> slots,
                      Predicate<Type> sequenceType, Predicate<Type> iterableType, List<Diagnostic> diagnostics) {
-        this(tails, sublists, reversed, reads, sequence, slots, sequenceType, iterableType, diagnostics, null, null, t -> false, t -> false);
+        this(tails, sublists, reversed, reads, sequence, slots, sequenceType, iterableType, diagnostics,
+                null, null, t -> false, t -> false, d -> false, d -> false);
     }
 
     SequenceViewUses(Predicate<Declaration> rangeRead, Predicate<Declaration> rangeIterator, Predicate<Type> rangeType,
-                     Predicate<Type> optionalRange, Predicate<Type> expandedRange,
-                     List<Diagnostic> diagnostics) {
-        this(d -> false, d -> false, null, Set.of(), null, Map.of(), rangeType, t -> false, diagnostics,
-                rangeIterator, rangeRead, optionalRange, expandedRange);
+                     Predicate<Type> optionalRange, Predicate<Type> expandedRange, Predicate<Declaration> rangeCollection,
+                     Predicate<Declaration> rangeSlices, Declaration reversed, Set<Declaration> derivedReads, Declaration sequence,
+                     Map<Declaration, Declaration> slots, Predicate<Type> derivedType, List<Diagnostic> diagnostics) {
+        this(d -> false, d -> false, reversed, derivedReads, sequence, slots, rangeType, derivedType, diagnostics,
+                rangeIterator, rangeRead, optionalRange, expandedRange, rangeCollection, rangeSlices);
     }
 
     private SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
@@ -66,7 +71,8 @@ final class SequenceViewUses {
                              Predicate<Type> sequenceType, Predicate<Type> iterableType,
                              List<Diagnostic> diagnostics, Predicate<Declaration> rangeIterator,
                              Predicate<Declaration> rangeRead, Predicate<Type> optionalRange,
-                             Predicate<Type> expandedRange) {
+                             Predicate<Type> expandedRange, Predicate<Declaration> rangeCollection,
+                             Predicate<Declaration> rangeSlices) {
         this.tails = tails;
         this.sublists = sublists;
         this.reversed = reversed;
@@ -80,6 +86,8 @@ final class SequenceViewUses {
         this.rangeRead = rangeRead;
         this.optionalRange = optionalRange;
         this.expandedRange = expandedRange;
+        this.rangeCollection = rangeCollection;
+        this.rangeSlices = rangeSlices;
     }
 
     void check(List<CheckedUnit> units) {
@@ -100,7 +108,7 @@ final class SequenceViewUses {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
                     if (tails.test(slot(declaration))) producers.add(member);
-                    if (slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
+                    if (rangeIterator == null && slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                         producers.add(member);
                     if (sublists.test(slot(declaration))) {
                         var invocation = directInvocation(member);
@@ -116,15 +124,19 @@ final class SequenceViewUses {
                 parent = outer;
             }
         });
-        for (var producer : producers) follow(producer, null);
+        for (var producer : producers) follow(producer, null, false);
+    }
+
+    boolean usesRangeCollections() {
+        return rangeCollections;
     }
 
     private Declaration slot(Declaration declaration) {
         return slots.getOrDefault(declaration, declaration);
     }
 
-    private void follow(Tree.Term value, Call call) {
-        var use = new Use(value, call);
+    private void follow(Tree.Term value, Call call, boolean derived) {
+        var use = new Use(value, call, derived);
         if (active.contains(use)) {
             reject(value);
             return;
@@ -132,63 +144,88 @@ final class SequenceViewUses {
         if (!visited.add(use)) return;
         active.add(use);
         try {
-            followUse(value, call);
+            followUse(value, call, derived);
         } finally {
             active.remove(use);
         }
     }
 
-    private void followUse(Tree.Term value, Call call) {
+    private void followUse(Tree.Term value, Call call, boolean derived) {
         var use = parents.get(value);
         switch (use) {
-            case Tree.Expression expression -> follow(expression, call);
+            case Tree.Expression expression -> follow(expression, call, derived);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 var slot = slot(member.getDeclaration());
-                if (rangeIterator != null) {
+                if (derived) {
+                    if (slot == reversed) follow(member, call, true);
+                    else if (slot == sequence || rangeSlices.test(slot)) followInvocation(member, call);
+                    else if (!reads.contains(slot) || slot instanceof Function && directInvocation(member) == null) reject(member);
+                } else if (rangeIterator != null) {
                     if (rangeIterator.test(slot)) {
                         if (directInvocation(member) == null) reject(member);
+                    } else if (rangeCollection.test(member.getDeclaration())) {
+                        rangeCollections = true;
+                        switch (member.getDeclaration().getName()) {
+                            case "reversed" -> follow(member, call, true);
+                            case "span", "spanFrom", "spanTo", "measure" -> followInvocation(member, call);
+                            case "get", "getFromFirst" -> {
+                                if (directInvocation(member) == null) reject(member);
+                            }
+                            case "size" -> {}
+                            default -> throw new IllegalStateException();
+                        }
                     } else if (!rangeRead.test(slot)) reject(member);
                 } else if (slot == sequence) {
                     var invocation = directInvocation(member);
                     if (invocation == null) reject(member);
-                    else follow(invocation, call);
+                    else follow(invocation, call, false);
                 } else if (!reads.contains(slot) && slot != reversed && !tails.test(slot) && !sublists.test(slot)) reject(member);
                 // Reversal, tails and sublists are checked separately as view producers.
             }
-            case Tree.IndexExpression index when index.getPrimary() == value
-                    && !index.getAssigned() && rangeIterator == null -> {}
-            case Tree.IsOp test when test.getTerm() == value && supportsGuard(value) -> {}
-            case Tree.Nonempty test when test.getTerm() == value && supportsGuard(value) -> {}
-            case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call);
-            case Tree.ListedArgument argument -> followArgument(argument, call);
-            case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call);
+            case Tree.IndexExpression index when index.getPrimary() == value && !index.getAssigned() -> {
+                if (rangeIterator != null) {
+                    rangeCollections = true;
+                    if (index.getElementOrRange() instanceof Tree.ElementRange) follow(index, call, true);
+                }
+            }
+            case Tree.IsOp test when test.getTerm() == value && supportsGuard(value, derived) -> {}
+            case Tree.Nonempty test when test.getTerm() == value && supportsGuard(value, derived) -> {}
+            case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, derived);
+            case Tree.ListedArgument argument -> followArgument(argument, call, derived);
+            case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call, derived);
             case Tree.ExpressionStatement ignored -> {} // The result is discarded.
             case null, default -> reject(use == null ? value : use);
         }
     }
 
-    private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call) {
+    private void followInvocation(Tree.StaticMemberOrTypeExpression member, Call call) {
+        var invocation = directInvocation(member);
+        if (invocation == null) reject(member);
+        else follow(invocation, call, true);
+    }
+
+    private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call, boolean derived) {
         var use = parents.get(specifier);
         switch (use) {
             case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier
                     && (rangeIterator == null || parents.get(iterator) instanceof Tree.ForClause) -> {}
             case Tree.AttributeDeclaration attribute
-                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel()) ->
-                    followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call);
-            case Tree.Variable variable when sequenceGuard(variable) && supportsGuard(specifier.getExpression()) -> {
-                if (local(variable.getDeclarationModel()) || expandedLocal(variable.getDeclarationModel()))
-                    followBinding(variable.getDeclarationModel(), enclosingBody(variable), call);
+                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), derived) ->
+                    followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, derived);
+            case Tree.Variable variable when sequenceGuard(variable) && supportsGuard(specifier.getExpression(), derived) -> {
+                if (local(variable.getDeclarationModel(), derived) || !derived && expandedLocal(variable.getDeclarationModel()))
+                    followBinding(variable.getDeclarationModel(), enclosingBody(variable), call, derived);
                 // The exact Empty case contains no range-backed value.
-                else if (!optionalRange.test(specifier.getExpression().getTypeModel())
+                else if ((!derived && !optionalRange.test(specifier.getExpression().getTypeModel()))
                         || !variable.getDeclarationModel().getType().isSubtypeOf(variable.getUnit().getEmptyType())) reject(variable);
             }
-            case Tree.MethodDeclaration method -> followReturn(method, specifier, call);
+            case Tree.MethodDeclaration method -> followReturn(method, specifier, call, derived);
             case null, default -> reject(specifier);
         }
     }
 
-    private boolean supportsGuard(Tree.Term value) {
-        return rangeIterator == null || optionalRange.test(value.getTypeModel());
+    private boolean supportsGuard(Tree.Term value, boolean derived) {
+        return rangeIterator == null || derived || optionalRange.test(value.getTypeModel());
     }
 
     private boolean sequenceGuard(Tree.Variable variable) {
@@ -200,9 +237,13 @@ final class SequenceViewUses {
         };
     }
 
-    private boolean local(Value value) {
-        return immutableLocal(value)
-                && (sequenceType.test(value.getType()) || iterableType.test(value.getType()));
+    private boolean local(Value value, boolean derived) {
+        return immutableLocal(value) && transport(value.getType(), derived);
+    }
+
+    private boolean transport(Type type, boolean derived) {
+        if (rangeIterator != null) return (derived ? iterableType : sequenceType).test(type);
+        return sequenceType.test(type) || iterableType.test(type);
     }
 
     private boolean expandedLocal(Value value) {
@@ -213,14 +254,14 @@ final class SequenceViewUses {
         return !value.isVariable() && !value.isToplevel() && !value.isClassOrInterfaceMember();
     }
 
-    private void followBinding(Declaration binding, Node body, Call call) {
+    private void followBinding(Declaration binding, Node body, Call call, boolean derived) {
         for (var read : references.getOrDefault(binding, List.of())) {
-            if (enclosingBody(read) == body) follow(read, call);
+            if (enclosingBody(read) == body) follow(read, call, derived);
             else reject(read);
         }
     }
 
-    private void followArgument(Tree.ListedArgument argument, Call caller) {
+    private void followArgument(Tree.ListedArgument argument, Call caller, boolean derived) {
         if (parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && parents.get(arguments) instanceof Tree.InvocationExpression invocation
                 && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
@@ -229,8 +270,8 @@ final class SequenceViewUses {
             int index = arguments.getPositionalArguments().indexOf(argument);
             var parameters = target.getFirstParameterList().getParameters();
             if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
-                    && local(parameter)) {
-                followBinding(parameter, methods.get(target), new Call(target, invocation, caller));
+                    && local(parameter, derived)) {
+                followBinding(parameter, methods.get(target), new Call(target, invocation, caller), derived);
                 return;
             }
         }
@@ -249,9 +290,9 @@ final class SequenceViewUses {
         return null;
     }
 
-    private void followReturn(Node body, Node site, Call call) {
+    private void followReturn(Node body, Node site, Call call, boolean derived) {
         if (!(body instanceof Tree.AnyMethod method) || !helper(method)
-                || !sequenceType.test(method.getDeclarationModel().getType())) {
+                || !(derived ? iterableType : sequenceType).test(method.getDeclarationModel().getType())) {
             reject(site);
             return;
         }
@@ -259,12 +300,12 @@ final class SequenceViewUses {
         // A view received as an argument can return only to that same call.
         // A view created within a helper may return from any direct call to it.
         if (call != null && call.target() == target) {
-            follow(call.invocation(), call.caller());
+            follow(call.invocation(), call.caller(), derived);
         } else {
             for (var reference : references.getOrDefault(target, List.of())) {
                 var invocation = directInvocation(reference);
                 if (invocation == null || !(reference instanceof Tree.BaseMemberExpression)) reject(reference);
-                else follow(invocation, null);
+                else follow(invocation, null, derived);
             }
         }
     }
@@ -287,6 +328,6 @@ final class SequenceViewUses {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                     rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
-                            : "An integer Range requires first, last, direct iterator(), traversal, or a direct typed helper"));
+                            : "An integer Range requires a supported read, traversal, or direct typed helper, including for range-backed views"));
     }
 }

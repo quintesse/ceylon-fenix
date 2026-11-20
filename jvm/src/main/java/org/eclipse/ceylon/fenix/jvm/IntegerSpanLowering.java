@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSpan;
@@ -42,16 +43,18 @@ final class IntegerSpanLowering {
         return new ScalarIr.Function(factory, RANGE, List.of(FIRST, LAST), List.of(result(construction, at)), at);
     }
 
-    List<ObjectType> owners(boolean rangeOrEmpty) {
+    List<ObjectType> owners(boolean rangeOrEmpty, IntegerRangeCollections.Slots collections) {
         var at = location.apply(source.span());
-        var interfaces = rangeOrEmpty ? List.of(IntegerMeasureLowering.RANGE_OR_EMPTY) : List.<Reference>of();
+        var interfaces = new ArrayList<Reference>();
+        if (rangeOrEmpty) interfaces.add(IntegerMeasureLowering.RANGE_OR_EMPTY);
+        if (collections != null) interfaces.add(collections.nonempty());
         var range = new ObjectType(RANGE, true, false, null, interfaces, null, List.of(), List.of(), List.of(),
                 List.of(abstractSlot(firstSlot, Kind.INTEGER, at), abstractSlot(lastSlot, Kind.INTEGER, at),
                         abstractSlot(iteratorSlot, iterator, location.apply(source.open()))), StreamAbsence.NONE, at);
-        return List.of(range, span(at), cursor());
+        return List.of(range, span(at, collections), cursor());
     }
 
-    private ObjectType span(Location at) {
+    private ObjectType span(Location at, IntegerRangeCollections.Slots collections) {
         var direction = location.apply(source.increasing());
         var recursion = location.apply(source.recursive());
         var first = field(FIRST, at);
@@ -76,12 +79,16 @@ final class IntegerSpanLowering {
                 nativeInteger("getSuccessor", stepping, input), nativeInteger("getPredecessor", stepping, input), stepping);
         var advance = new ScalarIr.Function(step, Kind.INTEGER, List.of(value), List.of(result(stepped, stepping)), stepping);
 
+        var methods = new ArrayList<>(List.of(getter(firstSlot, first), getter(lastSlot, last), open, advance));
+        if (collections != null)
+            methods.addAll(new IntegerRangeCollections(collections, SPAN, true,
+                    source::spanBody, location, FIRST, LAST).methods());
         return new ObjectType(SPAN, false, false, null, List.of(RANGE), null,
                 List.of(state(FIRST, at), state(LAST, at), new State("$increasing", Kind.BOOLEAN, false, direction, null),
                         new State("$recursive", Kind.BOOLEAN, false, recursion, null)), List.of(FIRST, LAST),
                 List.of(store(FIRST.binding(), read(FIRST, at), at), store(LAST.binding(), read(LAST, at), at),
                         store("$increasing", increasing, direction), store("$recursive", recursive, recursion)),
-                List.of(getter(firstSlot, first), getter(lastSlot, last), open, advance), StreamAbsence.NONE, at);
+                methods, StreamAbsence.NONE, at);
     }
 
     private ObjectType cursor() {

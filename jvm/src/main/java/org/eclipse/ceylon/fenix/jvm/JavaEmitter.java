@@ -181,13 +181,23 @@ final class JavaEmitter {
         line("}", null);
     }
     // The pinned native createArrayFromList allocates from size and takes one iterator.
-    // These sized sources are bounded by existing array storage.
     private void arrayListCopy(ArrayOwner array, ArrayListCopy copy) {
         var at = array.constructor();
+        var size = "source." + copy.sizeSlot() + "()";
+        var iterator = type(array.iterator()) + " iterator = source." + array.iteratorSlot() + "();";
         line("private " + type(array.type()) + "(" + type(copy.source()) + " source, boolean admitsNull) {", at);
         line("this.admitsNull = admitsNull;", at);
-        line("elements = new java.lang.Object[(int) source." + copy.sizeSlot() + "()];", at);
-        line(type(array.iterator()) + " iterator = source." + array.iteratorSlot() + "();", at);
+        if (copy.checkLength()) {
+            line("long size = " + size + ";", at);
+            line("int length = (int) size;", at);
+            line("if (length != size) throw new " + reference("ceylon.language.OverflowException") + "("
+                    + "size + \" cannot be safely converted into a 32-bit integer\");", at);
+            line(iterator, at);
+            line("elements = new java.lang.Object[length];", at);
+        } else {
+            line("elements = new java.lang.Object[(int) " + size + "];", at);
+            line(iterator, at);
+        }
         line("for (int i = 0; i < elements.length; i++) elements[i] = iterator." + array.nextSlot() + "();", at);
         line("}", null);
     }

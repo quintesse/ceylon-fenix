@@ -157,6 +157,7 @@ final class ScalarLowering {
 
     private ClassOrInterface originalIterator, originalIterable;
     private VerifiedSpan integerSpan;
+    private boolean rangeCollections;
     private boolean integerRangeOrEmpty;
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
@@ -729,9 +730,27 @@ final class ScalarLowering {
             integerSpan = rangeCandidate;
             referenceModels.put(IntegerSpanLowering.RANGE, integerSpan.range());
             demand[0] = true;
-            new SequenceViewUses(slot -> integerSpan.endpointSlot(slot) != null, integerSpan::iteratorSlot,
-                    this::integerRangeCarrier, integerSpan::integerRangeOrEmpty, integerSpan::expandedIntegerRange,
-                    diagnostics).check(checked.units(), savedRanges);
+            if (sequenceCandidate != null) {
+                var viewReads = new HashSet<Declaration>(List.of(listGet, sequenceCandidate.sort().root()));
+                for (var name : List.of("size", "empty", "first", "last", "iterator", "getFromFirst"))
+                    viewReads.add(originalIterable.getDirectMember(name, null, false));
+                var proof = new SequenceViewUses(slot -> integerSpan.endpointSlot(slot) != null, integerSpan::iteratorSlot,
+                        this::integerRangeCarrier, integerSpan::integerRangeOrEmpty, integerSpan::expandedIntegerRange,
+                        integerSpan::collectionSlot, slot -> sequenceCandidate.slices().stream().anyMatch(slice -> slice.root() == slot),
+                        sequenceCandidate.reversal().slot(), viewReads,
+                        sequenceSlot, sequenceSlots, type -> {
+                            var shape = sequenceShape(type, sequenceCandidate);
+                            return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
+                        }, diagnostics);
+                proof.check(checked.units(), savedRanges);
+                rangeCollections = proof.usesRangeCollections();
+                if (rangeCollections) {
+                    sequences = sequenceCandidate;
+                    selected.add(sequenceCandidate.reversal().slot());
+                    selected.addAll(List.of(listGet, sequenceCandidate.lastIndex().root()));
+                    sequenceCandidate.slices().forEach(slice -> selected.add(slice.root()));
+                }
+            }
         }
         if (sequenceCandidate != null && selected.contains(select)) {
             sequences = sequenceCandidate;
@@ -2407,24 +2426,39 @@ final class ScalarLowering {
         unit = current.compilationUnit().getUnit();
         libraryUnits.add(current);
         try {
+            var first = bind(integerSpan.first());
+            var last = bind(integerSpan.last());
+            var collections = rangeCollections ? new IntegerRangeCollections.Slots(SEQUENTIAL, NONEMPTY_SEQUENCE,
+                    EMPTY_SEQUENCE, REVERSE, memberBinding(originalIterable.getDirectMember("first", null, false)),
+                    memberBinding(originalIterable.getDirectMember("last", null, false)),
+                    memberBinding(originalIterable.getDirectMember("size", null, false)),
+                    memberBinding(originalIterable.getDirectMember("getFromFirst", null, false)),
+                    memberBinding(sequences.reversal().slot()), memberBinding(sequences.span().root()),
+                    memberBinding(sequences.spanFrom().root()), memberBinding(sequences.spanTo().root()),
+                    memberBinding(sequences.measure().root()), memberBinding(sequences.lastIndex().root()),
+                    subsequenceViews ? memberBinding(sequences.tails().rest()) : null,
+                    SEQUENCE_ADMITS_NULL, bind(integerSpan.factory().getDeclarationModel())) : null;
             var adapter = new IntegerSpanLowering(integerSpan, this::loc, references.get(originalIterator),
-                    finishedSingleton(integerSpan.pull()), bind(integerSpan.first()), bind(integerSpan.last()),
+                    finishedSingleton(integerSpan.pull()), rangeCollections ? IntegerRangeCollections.FIRST : first,
+                    rangeCollections ? IntegerRangeCollections.LAST : last,
                     bind(integerSpan.iterator()), memberBinding(originalIterator.getDirectMember("next", null, false)),
                     bind(integerSpan.factory().getDeclarationModel()), bind(integerSpan.step().getDeclarationModel()));
             nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
             functions.add(adapter.factory());
-            objects.addAll(adapter.owners(integerRangeOrEmpty));
+            objects.addAll(adapter.owners(integerRangeOrEmpty, collections));
             if (integerRangeOrEmpty) {
                 var measure = integerSpan.measure();
                 current = measure.unit();
                 unit = current.compilationUnit().getUnit();
                 libraryUnits.add(current);
                 var measured = new IntegerMeasureLowering(measure, this::loc, references.get(originalIterator),
-                        finishedSingleton(measure.pull()), EMPTY_SEQUENCE, bind(integerSpan.first()), bind(integerSpan.last()),
+                        finishedSingleton(measure.pull()), EMPTY_SEQUENCE,
+                        rangeCollections ? IntegerRangeCollections.FIRST : first,
+                        rangeCollections ? IntegerRangeCollections.LAST : last,
                         bind(integerSpan.iterator()), memberBinding(originalIterator.getDirectMember("next", null, false)),
                         bind(measure.factory().getDeclarationModel()));
                 functions.add(measured.factory());
-                objects.addAll(measured.owners());
+                objects.addAll(measured.owners(collections));
             }
         } finally {
             current = previous;
@@ -2434,9 +2468,10 @@ final class ScalarLowering {
     private ArrayOwner arrayOwner() {
         if (array == null) return null;
         var listCopies = new ArrayList<ArrayListCopy>();
-        if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE));
+        if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE, false));
         if (hasSequenceViews() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
-            listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE, memberBinding(originalIterable.getDirectMember("size", null, false))));
+            listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE,
+                    memberBinding(originalIterable.getDirectMember("size", null, false)), rangeCollections));
         return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
                 memberBinding(originalIterator.getDirectMember("next", null, false)),
@@ -4056,9 +4091,22 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
             var slot = integerSpan.endpointSlot(member.getDeclaration());
-            if (slot == null || !(integerSpan.integerRange(member.getPrimary().getTypeModel()) || provenRangeCase(member.getPrimary())))
-                reject(member, "An integer Range requires a checked nonempty case and first or last");
-            return new MemberCall(Kind.INTEGER, receiver(member), bind(slot), List.of(), loc(member));
+            if (!rangeCase(member.getPrimary()))
+                reject(member, "An integer Range requires a checked nonempty case");
+            if (slot != null) {
+                var endpoint = !rangeCollections ? bind(slot) : slot == integerSpan.first()
+                        ? IntegerRangeCollections.FIRST : IntegerRangeCollections.LAST;
+                return new MemberCall(Kind.INTEGER, receiver(member), endpoint, List.of(), loc(member));
+            }
+            if (rangeCollections && integerSpan.collectionSlot(member.getDeclaration()))
+                return switch (member.getDeclaration().getName()) {
+                    case "size" -> new MemberCall(Kind.INTEGER, receiver(member),
+                            memberBinding(originalIterable.getDirectMember("size", null, false)), List.of(), loc(member));
+                    case "reversed" -> new MemberCall(SEQUENTIAL, receiver(member), memberBinding(sequences.reversal().slot()),
+                            List.of(), loc(member));
+                    default -> throw unsupportedRangeMember(member);
+                };
+            throw unsupportedRangeMember(member);
         }
         if (t instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
             return collectReference(member);
@@ -4519,9 +4567,22 @@ final class ScalarLowering {
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
-            if (!integerSpan.iteratorSlot(member.getDeclaration()) || !arguments(c).isEmpty())
-                reject(c, "An integer Range method requires direct iterator() with no arguments");
-            return new MemberCall(references.get(originalIterator), receiver(member), bind(integerSpan.iterator()), List.of(), loc(c));
+            if (integerSpan.iteratorSlot(member.getDeclaration()) && arguments(c).isEmpty())
+                return new MemberCall(references.get(originalIterator), receiver(member), bind(integerSpan.iterator()), List.of(), loc(c));
+            if (!rangeCollections || !rangeCase(member.getPrimary()) || !integerSpan.collectionSlot(member.getDeclaration()))
+                throw unsupportedRangeMember(c);
+            var name = member.getDeclaration().getName();
+            if (name.equals("get") || name.equals("getFromFirst")) {
+                var target = name.equals("get") ? sequences.listGet().getDeclarationModel()
+                        : originalIterable.getDirectMember("getFromFirst", null, false);
+                return adapt(new MemberCall(OPEN_STREAM_OPTIONAL, receiver(member), memberBinding(target), arguments(c), loc(c)),
+                        c.getTypeModel(), c);
+            }
+            for (var slice : sequences.slices()) {
+                if (name.equals(slice.root().getName()))
+                    return new MemberCall(SEQUENTIAL, receiver(member), memberBinding(slice.root()), arguments(c), loc(c));
+            }
+            throw unsupportedRangeMember(c);
         }
         if (insideOriginalSequenceBody() && c.getPrimary() instanceof Tree.BaseTypeExpression member
                 && member.getDeclaration() == sequences.reversal().reverse().declaration())
@@ -4794,6 +4855,15 @@ final class ScalarLowering {
         return integerSpan.integerRange(type) || integerSpan.integerRangeOrEmpty(type);
     }
 
+    private boolean rangeCase(Tree.Term term) {
+        return integerSpan != null && (integerSpan.integerRange(term.getTypeModel()) || provenRangeCase(term));
+    }
+
+    private Rejected unsupportedRangeMember(Node site) {
+        reject(site, "An integer Range requires a supported direct collection operation");
+        throw new AssertionError();
+    }
+
     private boolean provenExpandedRange(Tree.Term term) {
         return integerRangeOrEmpty && integerSpan.expandedIntegerRange(term.getTypeModel()) && provenRangeCase(term);
     }
@@ -4866,7 +4936,7 @@ final class ScalarLowering {
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
             reject(index, "Indexed reads require a Sequential, Sequence or Empty receiver and one Integer key");
         var receiver = expr(index.getPrimary());
-        if (sequenceShape(type, receiver) == null)
+        if (!(rangeCollections && rangeCase(index.getPrimary())) && sequenceShape(type, receiver) == null)
             reject(index, "Indexed reads require a Sequential, Sequence or Empty receiver and one Integer key");
         var key = ((Tree.Element) index.getElementOrRange()).getExpression();
         if (!key.getTypeModel().isExactly(unit.getIntegerType()))
@@ -4906,7 +4976,7 @@ final class ScalarLowering {
         var type = index.getPrimary().getTypeModel();
         boolean backing = slice != null && insideArraySequenceBody() && slice.copies().stream().anyMatch(copy -> index == copy.backingRange());
         var receiver = expr(index.getPrimary());
-        if (slice == null || !backing && sequenceShape(type, receiver) == null)
+        if (slice == null || !backing && !(rangeCollections && rangeCase(index.getPrimary())) && sequenceShape(type, receiver) == null)
             reject(index, "Slicing requires a Sequential, Sequence or Empty receiver");
         var arguments = new ArrayList<Expr>();
         var second = slice == sequences.measure() ? range.getLength() : range.getUpperBound();

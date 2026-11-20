@@ -4523,3 +4523,55 @@ and test identifier comparison are in `build/m74-r2/`. Module reports
 are under `build/test-results/test/` and `build/reports/tests/test/` in
 each module.
 [Corrected M74 candidate](milestone-74-integer-measure.md#2026-11-20-corrected-frozen-candidate-and-completion)
+
+## 2026-11-20 M75 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **483.9591788 seconds**, 116.0408212 seconds below
+the limit. All three participating test tasks ran freshly and passed
+**448 tests** with 47 CLI, 262 JVM and 139 checker passes and zero
+failures, errors or skips. Four new JVM cases cover original collection
+owner dispatch, immutable local and call-specific view transport, native signed
+arithmetic and failure timing, and bounded-use rejections. The former
+size and indexing rejection cases still cover unsupported Range
+containment and stepping. All previous test identifiers remain present.
+
+Both 512-input manifests match SHA-256
+`fc5541341600412dee6c25651a051a4d932316fdb65a96add504cfb8633b9a63`.
+The wrapper log, timing, matching manifests, input delta, copied XML
+and test identifier comparison are in `build/m75/`. Module reports are
+under `build/test-results/test/` and `build/reports/tests/test/` in each
+module.
+[M75 candidate](milestone-75-integer-range-collections.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M75 corrected offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **482.0477703 seconds**, 117.9522297 seconds below
+the limit. The three participating test tasks ran freshly and passed
+**449 tests** with 47 CLI, 263 JVM and 139 checker passes and zero failures,
+errors or skips. The correction adds one JVM case for direct-call and
+bracket parity for the four verified slice slots on range-backed and
+array-backed receivers. The existing rejection case now checks retained
+slice methods and unsupported uses of direct slice results after a
+typed helper return. All previous test identifiers remain present.
+
+Both 512-input manifests match SHA-256
+`a3ce74f219d82f9fc3aea6d0fbec61ab7b131aad67bb3c9429346b542e973a3e`.
+The wrapper log, stopwatch record, manifests, input delta, copied XML
+and test identifier comparison are in `build/m75-r2/`. Module reports
+are under `build/test-results/test/` and `build/reports/tests/test/` in
+each module.
+[Corrected M75 candidate](milestone-75-integer-range-collections.md#2026-11-20-corrected-frozen-candidate-and-completion)

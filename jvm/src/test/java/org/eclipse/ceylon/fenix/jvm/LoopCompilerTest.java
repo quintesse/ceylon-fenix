@@ -197,8 +197,8 @@ class LoopCompilerTest {
                 "Integer[] widen(Range<Integer> r) => r; shared void run() { widen(1..2); }",
                 "Range<Integer> make() => 1..2; shared void run() { value retained = make; }",
                 "shared void run() { value saved = 1..2; value retained = saved.iterator; }",
-                "shared void run() { value saved = 1..2; print(saved.size); }",
-                "shared void run() { value saved = 1..2; for (x in saved.reversed) { print(x); } }"
+                "shared void run() { value saved = 1..2; print(saved.contains(1)); }",
+                "shared void run() { value saved = 1..2; for (x in saved.by(2)) { print(x); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
     }
 
@@ -341,16 +341,189 @@ class LoopCompilerTest {
                 "void read({Integer*} values) {} shared void run() { read(1:2); }",
                 "Integer[] widen(Range<Integer>|[] r) => r; shared void run() { widen(1:2); }",
                 "Range<Integer>|[] make() => 1:2; shared void run() { value retained = make; }",
-                "shared void run() { value saved = 1:2; if (nonempty saved) { print(saved.size); } }",
-                "shared void run() { value saved = 1:2; if (is Range<Integer> saved) { print(saved[0]); } }",
+                "shared void run() { value saved = 1:2; if (nonempty saved) { print(saved.contains(1)); } }",
+                "shared void run() { value saved = 1:2; if (is Range<Integer> saved) { for (x in saved.by(2)) { print(x); } } }",
                 "void widen(Integer[] input) {} shared void run() { value saved = 1:2; if (is Empty saved) {} else { widen(saved); } }",
-                "shared void run() { value saved = 1:2; if (is Empty saved) {} else { print(saved.size); } }",
+                "shared void run() { value saved = 1:2; if (is Empty saved) {} else { print(saved.contains(1)); } }",
                 "shared void run() { value saved = 1:2; print(saved.first); }",
                 "shared void run() { value saved = 1:2; value cursor = saved.iterator; }",
                 "shared void run() { value saved = 1:2; for (x in {for (i in saved) i}) { print(x); } }",
                 "void measureChar(Character first) { value saved = first:2; } shared void run() {}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("An integer Range requires")
                 || d.message().contains("Unsupported JVM scalar type: Character")));
+    }
+
+    @Test void integerRangeCollectionOperationsDispatchAndPreserveViewOwners() throws Exception {
+        var result = helper.compile("""
+            Comparison parity(Integer x, Integer y) => (x%2) <=> (y%2);
+            Integer[] slice(Range<Integer> input) => input[0..2];
+            Integer[] reverse(Integer[] input) => input.sequence().reversed;
+            void emit(Integer[] xs) { for (x in xs) { print(x); } }
+            void inspect(Range<Integer> input) {
+                print(input.size);
+                print(input[0]);
+                print(input.get(1) else -1);
+                print(input.getFromFirst(-1) else -1);
+                emit(input.reversed);
+                emit(input.span(2, 0));
+                emit(input[1...]);
+                emit(input[...1]);
+                emit(input[1:2]);
+            }
+            shared void run() {
+                inspect(9..5);
+                value input = 5:4;
+                if (nonempty input) {
+                    inspect(input);
+                    value view = slice(input);
+                    value reversed = reverse(view);
+                    emit(reversed);
+                    emit(reversed.sort(parity));
+                    emit(view);
+                }
+                value arrayBacked = {11, 12, 13}.sequence();
+                emit(reverse(arrayBacked).exceptLast);
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("5\n9\n8\n-1\n5\n6\n7\n8\n9\n7\n8\n9\n8\n7\n6\n5\n9\n8\n8\n7\n"
+                + "4\n5\n6\n-1\n8\n7\n6\n5\n7\n6\n5\n6\n7\n8\n5\n6\n7\n"
+                + "7\n6\n5\n6\n7\n5\n5\n6\n7\n13\n12\n", execution.output());
+
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            var program = loader.loadClass(result.mainClass());
+            var types = Arrays.stream(program.getDeclaredClasses()).collect(java.util.stream.Collectors.toMap(Class::getSimpleName, t -> t));
+            var range = types.get("$integerRange");
+            var sequential = types.get("$sequential");
+            var slice = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == sequential
+                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{range})).findFirst().orElseThrow();
+            var reverse = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == sequential
+                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{sequential})).findFirst().orElseThrow();
+            var spanFactory = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == range
+                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class})).findFirst().orElseThrow();
+            var measureFactory = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == types.get("$integerRangeOrEmpty")
+                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class})).findFirst().orElseThrow();
+            for (var method : List.of(slice, reverse, spanFactory, measureFactory)) method.setAccessible(true);
+            var span = slice.invoke(null, spanFactory.invoke(null, 9L, 5L));
+            var measure = slice.invoke(null, measureFactory.invoke(null, 5L, 4L));
+            assertEquals("$integerSpan", span.getClass().getSimpleName());
+            assertEquals("$integerSpan", reverse.invoke(null, span).getClass().getSimpleName());
+            assertEquals("$integerMeasure", measure.getClass().getSimpleName());
+            assertEquals("$reverse", reverse.invoke(null, measure).getClass().getSimpleName());
+            assertEquals("$reverse", reverse.invoke(null, spanFactory.invoke(null, Long.MAX_VALUE, Long.MIN_VALUE)).getClass().getSimpleName());
+        }
+    }
+
+    @Test void integerRangeSlicesKeepOriginalClippingAndSignedBoundaries() throws Exception {
+        var result = helper.compile("""
+            void emit(Integer[] xs) {
+                if (is Empty xs) { print("empty"); }
+                else { for (x in xs) { print(x); } }
+            }
+            Integer[] justSlice(Range<Integer> input) => input[2..0];
+            shared void run() {
+                value descending = 9..5;
+                print(descending[-9223372036854775808] else -1);
+                print(descending[9223372036854775807] else -1);
+                emit(descending[-2..2]);
+                emit(descending[-2..-1]);
+                emit(descending.measure(0, 0));
+                value signed = 0..-9223372036854775808;
+                print(signed.size);
+                value measure = 5:4;
+                if (is Empty measure) { return; }
+                print(measure.size);
+                if (nonempty measure) {
+                    print(measure[9223372036854775807] else -1);
+                    emit(measure.span(-1, 0));
+                    emit(measure.measure(-1, 2));
+                    emit(measure[3:5]);
+                    emit(measure[9...]);
+                    emit(measure[...-1]);
+                    emit(justSlice(measure));
+                }
+                value singleton = 5:1;
+                if (is Range<Integer> singleton) { emit(singleton.spanTo(0)); }
+            }
+            """);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", helper.classes(result).toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("-1\n-1\n9\n8\n7\nempty\nempty\n-9223372036854775807\n"
+                + "4\n-1\n4\n5\n4\n5\n8\nempty\nempty\n7\n6\n5\n5\n", execution.output());
+    }
+
+    @Test void integerRangeFailuresReachTheOriginalDemandedOperation() throws Exception {
+        var sources = List.of(
+                "value range = 0..9223372036854775807; print(range.size);",
+                "value range = 9223372036854775806..9223372036854775807; print(range[2] else -1);",
+                "value range = 9223372036854775807..-9223372036854775808; print(range.reversed.first); print(range.reversed.size);",
+                "value range = 5:4; if (nonempty range) { value slice = range.spanTo(0); print(slice.size); }",
+                "value range = 0..4294967295; value slice = range[0...]; value sorted = slice.sort(compare); print(sorted.size);");
+        var failures = List.of(
+                "ceylon.language.OverflowException \"size of range\"",
+                "ceylon.language.OverflowException \"9223372036854775806 has no neighbour with offset 2\"",
+                "ceylon.language.OverflowException \"offset from -9223372036854775808 to 9223372036854775807 cannot be represented as a 64 bit integer.\"",
+                "ceylon.language.AssertionError \"must be nonempty",
+                "ceylon.language.OverflowException \"4294967296 cannot be safely converted into a 32-bit integer\"");
+        var sites = List.of("Span.ceylon\t82\t", "Span.ceylon\t53\t", "Span.ceylon\t77\t", "Measure.ceylon\t27\t", "Array.ceylon\t");
+        for (int i = 0; i < sources.size(); i++) {
+            var result = helper.compile("Comparison compare(Integer x, Integer y) { print(\"compared\"); return x<=>y; }"
+                    + "shared void run() { " + sources.get(i) + " }");
+            var classes = helper.classes(result);
+            var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+            assertEquals(1, execution.exit(), execution.output());
+            var prefix = i == 2 ? "-9223372036854775808\n" : "";
+            assertTrue(execution.output().startsWith(prefix + "Exception in thread \"main\" " + failures.get(i)), execution.output());
+            assertFalse(execution.output().contains("compared"), execution.output());
+            var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+            assertTrue(map.contains("/" + sites.get(i)), map);
+        }
+    }
+
+    @Test void integerRangeDerivedSliceMethodsMatchBracketSyntax() throws Exception {
+        var result = helper.compile("""
+            void emit(Integer[] xs) { for (x in xs) { print(x); } }
+            Integer[] namedSpan(Integer[] xs) => xs.span(1, 0);
+            Integer[] bracketSpan(Integer[] xs) => xs[1..0];
+            void compareSlices(Integer[] xs) {
+                emit(namedSpan(xs));
+                emit(bracketSpan(xs));
+                emit(xs.spanFrom(1));
+                emit(xs[1...]);
+                emit(xs.spanTo(1));
+                emit(xs[...1]);
+                emit(xs.measure(1, 2));
+                emit(xs[1:2]);
+            }
+            shared void run() {
+                value bounded = 5:4;
+                if (nonempty bounded) {
+                    compareSlices(bounded[0..2].reversed);
+                }
+                compareSlices({7,6,5}.sequence());
+            }
+            """);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", helper.classes(result).toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("6\n7\n6\n7\n6\n5\n6\n5\n7\n6\n7\n6\n6\n5\n6\n5\n".repeat(2), execution.output());
+    }
+
+    @Test void integerRangeBackedViewsRequireBoundedConsumers() throws Exception {
+        RejectionBatch.reject(temp.resolve("range-derived-escapes"), List.of(
+                "shared void run() { value range = 1..3; value result = range.sequence(); }",
+                "shared void run() { value range = 1..3; value result = range.sort((Integer x,Integer y)=>x<=>y); }",
+                "shared void run() { value range = 1..3; value result = range[0..1]; variable Integer[] retained = result; }",
+                "shared void run() { value range = 1..3; value result = range[0..1]; value sorted = result.sort; }",
+                "Integer[] retain(Integer[] xs) => xs.exceptLast; shared void run() { value range = 1..3; retain(range[0..1]); }",
+                "Integer[] reslice(Integer[] xs) => xs.span(0, 1); shared void run() { value range = 1..3; value result = reslice(range[0..2]).exceptLast; }",
+                "void retain(Integer[] xs) { value saved = xs.span; } shared void run() { value range = 1..3; retain(range[0..2]); }",
+                "{Integer*} widen(Integer[] xs) => xs; shared void run() { value range = 1..3; widen(range[0..1]); }",
+                "shared void run() { value range = 1:3; print(range.size); }",
+                "shared void run() { value range = 1:3; print(range[0] else -1); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("An integer Range requires")
+                || d.message().contains("Indexed reads require")));
     }
 
     @Test void extremeEndpointsFinalContinueAndExactDistance() throws Exception {

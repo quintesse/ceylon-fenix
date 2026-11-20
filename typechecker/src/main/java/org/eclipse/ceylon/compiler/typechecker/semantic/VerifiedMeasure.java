@@ -19,6 +19,10 @@ public record VerifiedMeasure(CheckedUnit unit, Tree.ClassDefinition owner, Tree
                               Tree.Return finished, Tree.Return initial, Tree.Return successor) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Measure.ceylon";
 
+    public Tree.Statement collectionBody(String name) {
+        return member(owner, name);
+    }
+
     static VerifiedMeasure verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers,
                                     Declaration rangeFirst, Declaration rangeLast, Declaration iterator) {
         var source = units.stream().filter(u -> SOURCE.equals(u.sourceName())).findFirst().orElseThrow();

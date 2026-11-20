@@ -1181,3 +1181,33 @@ owners and broader metadata are outside this slice. No original Ceylon
 inputs or application native sources changed. The original `className_.java`
 and M40 metadata sources and licenses remain byte-identical.
 [M42 evidence](docs/history/milestone-42-boxed-integer.md)
+
+## M75 original integer Range collection bodies
+
+The specialization uses the existing pinned upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Its checked owners and slot
+identities come from the same bundled `language/src/ceylon/language/`
+sources as previous milestones. The Ceylon files for Range, Span,
+Measure, Sequence, Sequential, List, Array, and ArraySequence retain
+their upstream bytes.
+
+`Span.ceylon` owns size, indexed access, reversal, all four slices and
+the supporting fromFirst and longerThan bodies. `Measure.ceylon` owns
+its stored size, indexed access, and the four slice bodies. Measure
+inherits the unchanged Sequence reversed body. The recursive branch of
+Span reversal constructs the same private Reverse owner as Sequence.
+Indexed reads through List.get call the virtual getFromFirst slot.
+Generated JVM classes adapt these checked bodies to native Integer and
+bridge the original primitive endpoints to erased Sequence slots.
+Curated native helpers in `language/runtime/ceylon/language/Integer.java`
+retain their pinned bodies for magnitude, offset, offsetSign,
+neighbour, successor and predecessor.
+
+The private sized Array bridge adapts
+`language/runtime/ceylon/language/Array.java#createArrayFromList` and
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java#toInt(long)`.
+For storage that may be range-backed, the bridge checks the narrowing
+conversion before opening the iterator and allocating the sort
+snapshot. This specialization does not import the Java Util class or
+change either language API.
+[M75 execution evidence](docs/history/milestone-75-integer-range-collections.md)

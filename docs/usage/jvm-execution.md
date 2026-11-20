@@ -1109,6 +1109,40 @@ and finishes. Reading `.last` of `max:2` instead raises the original
 native neighbour overflow. A measure stores its bounds without allocating
 storage for each element.
 
-Widening saved ranges to `Iterable` or `Sequential`, retaining range
-methods, and range indexing and navigation are outside this slice.
+### Bounded integer range collections
+
+On a checked `Range<Integer>`, `size`, indexed reads, `reversed`, and
+the four slicing operations `span`, `spanFrom`, `spanTo`, and `measure`
+dispatch to the original Span or Measure implementation. For example,
+`range[1..3]`, `range[1...]`, `range[...3]`, and `range[1:2]` call the
+same slots as the corresponding methods. Narrow `Range<Integer>|[]`
+before using these operations.
+
+~~~ceylon
+Integer[] read(Integer[] values) => values.sequence();
+Comparison parity(Integer a, Integer b) => (a%2) <=> (b%2);
+
+shared void run() {
+    value range = 5:4;
+    if (nonempty range) {
+        value slice = read(range[0..2]);
+        value reversed = slice.reversed;
+        for (item in reversed) { print(item); }
+        for (item in reversed.sort(parity)) { print(item); }
+        for (item in slice) { print(item); }
+    }
+}
+~~~
+
+The three loops emit 7, 6, 5, then 6, 7, 5, then 5, 6, 7. The slice
+retains its Measure storage. Reversal uses the inherited view and
+stable sort copies the view into a new sequence. An admitted helper
+can pass or return the range-backed sequence through its exact
+sequence type. Raw Range values use an exact Range carrier.
+
+Slicing retains the bounds and error timing of its original owner.
+For example, a Measure of size greater than one raises its original
+size assertion on `spanTo(0)`. Preparing a sort snapshot raises the
+original overflow when the requested size cannot fit in a signed
+32-bit integer.
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)

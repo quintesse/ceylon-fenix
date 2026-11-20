@@ -229,7 +229,7 @@ final class ScalarIr {
                                List<ArrayMethod> methods, ComparisonOrdering ordering, Location location) {
         ArraySequenceBridge { methods = List.copyOf(methods); }
     }
-    record ArrayListCopy(Reference source, String sizeSlot) {}
+    record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
                       ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies) {

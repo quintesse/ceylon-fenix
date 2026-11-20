@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedMeasure;
@@ -50,15 +51,15 @@ final class IntegerMeasureLowering {
                 result(construction, at)), at);
     }
 
-    List<ObjectType> owners() {
+    List<ObjectType> owners(IntegerRangeCollections.Slots collections) {
         var at = location.apply(source.owner());
         var opening = location.apply(source.open());
         var optional = new ObjectType(RANGE_OR_EMPTY, true, false, null, List.of(), null, List.of(), List.of(), List.of(),
                 List.of(abstractSlot(iteratorSlot, iterator, opening)), StreamAbsence.NONE, at);
-        return List.of(optional, measure(at, opening), cursor());
+        return List.of(optional, measure(at, opening, collections), cursor());
     }
 
-    private ObjectType measure(Location at, Location opening) {
+    private ObjectType measure(Location at, Location opening, IntegerRangeCollections.Slots collections) {
         var firstSite = location.apply(source.first());
         var sizeSite = location.apply(source.size());
         var guard = location.apply(source.positive());
@@ -71,12 +72,16 @@ final class IntegerMeasureLowering {
         var error = new ConstructExpr(Kind.ERASED, "ceylon.language.AssertionError",
                 List.of(new StringLiteral("must be nonempty\n\tviolated size > 0", guard)), guard);
         var failure = new Statement("throw", null, null, error, List.of(), List.of(), guard);
+        var methods = new ArrayList<>(List.of(getter(firstSlot, field(FIRST, firstSite)), getter(lastSlot, neighbour), open));
+        if (collections != null)
+            methods.addAll(new IntegerRangeCollections(collections, MEASURE, false,
+                    source::collectionBody, location, FIRST, SIZE).methods());
         return new ObjectType(MEASURE, false, false, null, List.of(RANGE), null,
                 List.of(state(FIRST, firstSite), state(SIZE, sizeSite)), List.of(FIRST, SIZE),
                 List.of(store(FIRST.binding(), read(FIRST, firstSite), firstSite),
                         store(SIZE.binding(), read(SIZE, sizeSite), sizeSite),
                         branch(test(BinaryOperator.LESS_EQUAL, field(SIZE, guard), guard), List.of(failure), List.of(), guard)),
-                List.of(getter(firstSlot, field(FIRST, firstSite)), getter(lastSlot, neighbour), open), StreamAbsence.NONE, at);
+                methods, StreamAbsence.NONE, at);
     }
 
     private ObjectType cursor() {
