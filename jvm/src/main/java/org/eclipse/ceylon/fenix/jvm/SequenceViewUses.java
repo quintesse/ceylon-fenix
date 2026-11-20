@@ -39,6 +39,9 @@ final class SequenceViewUses {
     record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest,
                      Declaration sequenceRest, Set<Declaration> reads) {}
     private TupleUses tuples;
+    record ChainUses(Predicate<Declaration> method, Declaration iterator, Predicate<Type> transport,
+                     Set<Tree.Term> comprehensionSources) {}
+    private ChainUses chain;
     private Set<Declaration> leadingMembers = Set.of();
     private Set<Declaration> conversionMembers = Set.of();
     private boolean rangeCollections;
@@ -100,6 +103,11 @@ final class SequenceViewUses {
         this.tuples = tuples;
     }
 
+    SequenceViewUses(ChainUses chain, List<Diagnostic> diagnostics) {
+        this(d -> false, d -> false, null, Set.of(), null, Map.of(), chain.transport(), chain.transport(), diagnostics);
+        this.chain = chain;
+    }
+
     void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers,
                Set<Declaration> conversionMembers) {
         this.leadingMembers = leadingMembers;
@@ -116,6 +124,12 @@ final class SequenceViewUses {
                 if (node instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() != null) {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
+                    if (chain != null && chain.method().test(declaration)) {
+                        var invocation = directInvocation(member);
+                        if (invocation == null) reject(member);
+                        else if (declaration.getRefinedDeclaration() == declaration) producers.add(invocation);
+                        // Exact Empty returns an existing value. Any chain reaching the input is followed below.
+                    }
                     if (tails.test(slot(declaration))) producers.add(member);
                     if (tuples == null && rangeIterator == null && slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                         producers.add(member);
@@ -191,7 +205,11 @@ final class SequenceViewUses {
                     return;
                 }
                 var slot = slot(member.getDeclaration());
-                if (tuples != null) {
+                if (chain != null) {
+                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                            || directInvocation(member) == null
+                            || slot != chain.iterator() && !chain.method().test(slot)) reject(member);
+                } else if (tuples != null) {
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()) reject(member);
                     else if ((tuples.exact().test(value.getTypeModel()) && slot == tuples.rest())
                             || (derived && slot == tuples.sequenceRest())) {
@@ -224,7 +242,7 @@ final class SequenceViewUses {
                 } else if (!reads.contains(slot) && slot != reversed && !tails.test(slot) && !sublists.test(slot)) reject(member);
                 // Reversal, tails and sublists are checked separately as view producers.
             }
-            case Tree.IndexExpression index when index.getPrimary() == value && !index.getAssigned() -> {
+            case Tree.IndexExpression index when chain == null && index.getPrimary() == value && !index.getAssigned() -> {
                 if (tuples != null && !(index.getElementOrRange() instanceof Tree.Element)) reject(index);
                 if (rangeIterator != null) {
                     rangeCollections = true;
@@ -235,7 +253,7 @@ final class SequenceViewUses {
             case Tree.Nonempty test when test.getTerm() == value && supportsGuard(value, derived) -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, derived);
             case Tree.ListedArgument argument -> followArgument(argument, call, derived);
-            case Tree.SpreadArgument spread when (rangeIterator == null || derived)
+            case Tree.SpreadArgument spread when chain == null && (rangeIterator == null || derived)
                     && parents.get(spread) instanceof Tree.SequencedArgument arguments
                     && parents.get(arguments) instanceof Tree.Tuple
                     && ScalarLowering.finalTupleSpread(arguments.getPositionalArguments()) -> {}
@@ -255,7 +273,10 @@ final class SequenceViewUses {
         var use = parents.get(specifier);
         switch (use) {
             case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier
-                    && (rangeIterator == null && tuples == null || parents.get(iterator) instanceof Tree.ForClause) -> {}
+                    && (rangeIterator == null && tuples == null || parents.get(iterator) instanceof Tree.ForClause) -> {
+                if (chain != null && parents.get(iterator) instanceof Tree.ForComprehensionClause)
+                    chain.comprehensionSources().add(specifier.getExpression());
+            }
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), derived) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, derived);
@@ -272,8 +293,8 @@ final class SequenceViewUses {
     }
 
     private boolean supportsGuard(Tree.Term value, boolean derived) {
-        return tuples != null ? !tuples.exact().test(value.getTypeModel())
-                : rangeIterator == null || derived || optionalRange.test(value.getTypeModel());
+        return chain == null && (tuples != null ? !tuples.exact().test(value.getTypeModel())
+                : rangeIterator == null || derived || optionalRange.test(value.getTypeModel()));
     }
 
     private boolean sequenceGuard(Tree.Variable variable) {
@@ -310,6 +331,15 @@ final class SequenceViewUses {
     }
 
     private void followArgument(Tree.ListedArgument argument, Call caller, boolean derived) {
+        if (chain != null && parents.get(argument) instanceof Tree.PositionalArgumentList arguments
+                && parents.get(arguments) instanceof Tree.InvocationExpression invocation
+                && invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && chain.method().test(member.getDeclaration())) {
+            // Empty's refinement returns its argument, so this proof must continue from the call.
+            if (member.getDeclaration() != member.getDeclaration().getRefinedDeclaration())
+                follow(invocation, caller, derived);
+            return;
+        }
         if (parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && parents.get(arguments) instanceof Tree.InvocationExpression invocation
                 && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
@@ -367,7 +397,7 @@ final class SequenceViewUses {
         for (var parent = parents.get(node); parent != null; parent = parents.get(parent)) {
             if (parent instanceof Tree.AnyMethod || parent instanceof Tree.FunctionArgument
                     || parent instanceof Tree.AttributeGetterDefinition || parent instanceof Tree.ClassBody
-                    || parent instanceof Tree.Comprehension) return parent;
+                    || chain == null && parent instanceof Tree.Comprehension) return parent;
         }
         return null;
     }
@@ -375,7 +405,8 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
+                    chain != null ? "An Iterable.chain result requires traversal, iterator(), another direct chain, or a direct typed helper"
+                    : tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
                     : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
                             : "An integer Range requires a supported read, traversal, or direct typed helper, including for range-backed views"));
     }

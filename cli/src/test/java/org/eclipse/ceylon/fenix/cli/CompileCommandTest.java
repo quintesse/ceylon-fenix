@@ -636,6 +636,10 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("range-tuple-batch-exit");
     }
 
+    @Test void streamChainRunsInClassesAndJars() throws Exception {
+        assertStreamExitRunsInClassesAndJars("stream-chain");
+    }
+
     private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         var resource = "/programs/streams/" + fixtureName;
         try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {

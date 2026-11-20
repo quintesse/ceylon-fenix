@@ -414,6 +414,8 @@ final class JavaEmitter {
         if (p.resultApplication().streamAbsence() == StreamAbsence.OPEN)
             line("public boolean " + STREAM_PERMITS_EMPTY + "() { return this.$owner."
                 + STREAM_PERMITS_EMPTY + "(); }", p.location());
+        if (p.resultApplication().streamAbsence() == StreamAbsence.NONEMPTY)
+            line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
         var initialization=expression(p.initialization());

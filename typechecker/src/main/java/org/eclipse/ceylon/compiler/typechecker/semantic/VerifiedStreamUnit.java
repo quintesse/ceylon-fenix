@@ -11,10 +11,12 @@ public final class VerifiedStreamUnit {
     public record Resource(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT+"ceylon/language/"+name+".ceylon"; }
     }
+    public static final Resource CHAINED_ITERATOR = new Resource("ChainedIterator", 1249,
+            "9ec3d30ef65d6a3579306e8a3fb83c453810556d96aee6bc4066dabcca356d59");
     public static final List<Resource> RESOURCES=List.of(
         new Resource("Iterator",1874,"205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422"),
         new Resource("Iterable",71556,"444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd"),
-        new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"));
+        new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"), CHAINED_ITERATOR);
     public static final Set<String> ELEMENT_ACCESS=Set.of("first","last","getFromFirst","find","findLast");
     public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter","map",
         "longerThan","shorterThan","first","last","getFromFirst","find","findLast","coalesced","reduce","defaultNullElements","sequence","select","collect","take","skip");
@@ -34,13 +36,15 @@ public final class VerifiedStreamUnit {
     private final SelectBody select;
     private final CollectBody collect;
     private final List<VerifiedStreamSlice> slices;
-    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion,SequenceBody sequence,SelectBody select,CollectBody collect,List<VerifiedStreamSlice> slices) {
+    private final VerifiedStreamChain chain;
+    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion,SequenceBody sequence,SelectBody select,CollectBody collect,List<VerifiedStreamSlice> slices, VerifiedStreamChain chain) {
         this.unit=unit;this.syntax=syntax;this.owners=List.copyOf(owners);this.metadata=Set.copyOf(metadata);
         this.firstAssertion=firstAssertion;this.reduceAssertion=reduceAssertion;
         this.sequence=sequence;
         this.select=select;
         this.collect=collect;
         this.slices=List.copyOf(slices);
+        this.chain=chain;
     }
     static VerifiedStreamUnit verified(Resource resource,List<CheckedUnit> units,Module module) {
         var matches=units.stream().filter(u->u.sourceName().equals(resource.source())).toList();require(matches.size()==1);
@@ -64,14 +68,16 @@ public final class VerifiedStreamUnit {
         SequenceBody sequence=null;
         SelectBody select=null;
         CollectBody collect=null;
+        VerifiedStreamChain chain=null;
         var slices=new ArrayList<VerifiedStreamSlice>();
         for(var statement:syntax.getInterfaceBody().getStatements()) if(statement instanceof Tree.Declaration d) {
             var member=d.getDeclarationModel();
-            if(!iterable || member.getName().equals("iterator") || DEFAULTS.contains(member.getName())) {
+            if(!iterable || member.getName().equals("iterator") || DEFAULTS.contains(member.getName()) || member.getName().equals("chain")) {
                 require(member==model.getDirectMember(member.getName(),null,false) && member.isShared() && member.getContainer()==model);
                 require(member.isFormal()==(!iterable || member.getName().equals("iterator")));
                 if(member instanceof Function f) {
                     int typeParameters=Set.of("fold","map","reduce","defaultNullElements","collect").contains(member.getName())?1:0;
+                    if (member.getName().equals("chain")) typeParameters=2;
                     require(f.getTypeParameters().size()==typeParameters && f.getParameterLists().size()==1);
                 }
                 if(iterable && member.getName().equals("fold")) {
@@ -95,6 +101,8 @@ public final class VerifiedStreamUnit {
                     select=verifySelect((Tree.MethodDeclaration)d,model);
                 } else if(iterable && member.getName().equals("collect")) {
                     collect=verifyCollect((Tree.MethodDeclaration)d,model);
+                } else if (iterable && member.getName().equals("chain")) {
+                    chain=VerifiedStreamChain.verify(unit,(Tree.MethodDeclaration)d,model,units);
                 } else if(iterable && Set.of("take","skip").contains(member.getName())) {
                     slices.add(VerifiedStreamSlice.verify((Tree.MethodDefinition)d,model));
                 } else if(iterable && Set.of("filter","map").contains(member.getName())) {
@@ -134,7 +142,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?26:2) && slices.size()==(iterable?2:0) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable
+        require(owners.size()==(iterable?27:2) && (chain!=null)==iterable && slices.size()==(iterable?2:0) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable
             && (sequence!=null)==iterable && (select!=null)==iterable && (collect!=null)==iterable);
         if (iterable) {
             verifyAssertionMessage(firstAssertion);
@@ -171,8 +179,10 @@ public final class VerifiedStreamUnit {
                 metadata.add(slice.firstSource());
             }
         }
-        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion,sequence,select,collect,slices);
+        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion,sequence,select,collect,slices,chain);
     }
+    public VerifiedStreamChain chain() { return chain; }
+
     private static CollectBody verifyCollect(Tree.MethodDeclaration syntax, Interface owner) {
         var method = syntax.getDeclarationModel();
         var unit = method.getUnit();

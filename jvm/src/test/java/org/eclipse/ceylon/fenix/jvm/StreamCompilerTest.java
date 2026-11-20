@@ -1652,6 +1652,179 @@ shared void run(){
         }
     }
 
+    @Test void chainExecutesOriginalCursorAndEmptyRefinement() throws Exception {
+        String fixture = """
+                class TraceCursor(String label, {Integer?*} values) satisfies Iterator<Integer?> {
+                    value downstream = values.iterator();
+                    shared actual Integer?|Finished next() {
+                        print(label);
+                        return downstream.next();
+                    }
+                }
+                class TraceSource(String label, String pull, {Integer?*} values) satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() {
+                        print(label);
+                        return TraceCursor(pull, values);
+                    }
+                }
+                {Integer?*} observed({Integer?*} values, String label, String pull) {
+                    print(label);
+                    return TraceSource(label, pull, values);
+                }
+                {Integer?*} chain({Integer?*} a, {Integer?*} b) => a.chain(b);
+                {Integer?*} save({Integer?*} items) => items;
+                {Integer?*} exactEmpty({Integer?*} items) => [].chain(items);
+                {Integer?*} ordinary() => {2,null};
+                {Integer?*} exhausted({Integer?*} items) => items.filter((Integer? n) => false);
+                [] canonical() => [];
+                [] markedEmpty(String label) {
+                    print(label);
+                    return [];
+                }
+                {Integer*} emptyPair([] first, [] second) => first.chain(second);
+                Iterator<Integer?> open({Integer?*} items) => items.iterator();
+                Boolean pull(Iterator<Integer?> cursor) => cursor.next() is Finished;
+                {Integer+} requiredChain({Integer*} a, {Integer+} b) => a.chain(b);
+                shared void run() {
+                    value both = save(observed({1,null}, "left", "L").chain(observed({null,3}, "right", "R")));
+                    print("constructed");
+                    for (n in both) { print(n else -1); break; }
+                    print("replay");
+                    for (n in both) { print(n else -1); }
+                    print("transition");
+                    value noLeft = TraceSource("empty", "E", exhausted(ordinary())).chain(observed({9,null}, "last", "Q"));
+                    if (!is Finished item = open(noLeft).next()) { print(item else -1); }
+                    print("nested");
+                    for (n in { for (n in requiredChain({5},{6}).chain({7})) n }) { print(n); }
+                    print(ordinary().size);
+                    [].chain([]);
+                    value noItems = markedEmpty("empty left").chain(markedEmpty("empty right"));
+                    Iterator<Integer> emptyCursor = noItems.iterator();
+                    print(emptyCursor.next() is Finished);
+                }
+                """;
+        var output = temp.resolve("chain");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                left
+                right
+                constructed
+                left
+                L
+                1
+                replay
+                left
+                L
+                1
+                L
+                -1
+                L
+                right
+                R
+                -1
+                R
+                3
+                R
+                transition
+                last
+                empty
+                E
+                last
+                Q
+                9
+                nested
+                5
+                6
+                7
+                2
+                empty left
+                empty right
+                true
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        String trusted = "\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
+        for (var anchor : List.of("Iterable.ceylon\t1470\t", "ChainedIterator.ceylon\t19\t",
+                "ChainedIterator.ceylon\t24\t", "ChainedIterator.ceylon\t25\t",
+                "ChainedIterator.ceylon\t26\t", "ChainedIterator.ceylon\t27\t", "Empty.ceylon\t126\t"))
+            assertTrue(map.contains(trusted + anchor), anchor);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            var normal = sourceMethod(program, app, fixture, " ordinary(").invoke(null);
+            var chain = sourceMethod(program, app, fixture, " chain(");
+            var open = sourceMethod(program, app, fixture, " open(");
+            var pull = sourceMethod(program, app, fixture, " pull(");
+            var exactEmpty = sourceMethod(program, app, fixture, " exactEmpty(");
+            var emptyPair = sourceMethod(program, app, fixture, " emptyPair(");
+            assertSame(empty, emptyPair.invoke(null, empty, empty));
+            var trace = new ArrayList<String>();
+            var failing = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{chain.getParameterTypes()[1]},
+                    (proxy, method, args) -> {
+                        trace.add(method.getName());
+                        throw new IllegalStateException("deferred right open");
+                    });
+            assertSame(failing, exactEmpty.invoke(null, failing));
+            assertSame(failing, chain.invoke(null, empty, failing));
+            assertTrue(trace.isEmpty());
+            var nonEmpty = chain.invoke(null, normal, failing);
+            assertTrue(trace.isEmpty());
+            var cursor = open.invoke(null, nonEmpty);
+            assertNotSame(cursor, open.invoke(null, nonEmpty));
+            assertFalse((Boolean) pull.invoke(null, cursor));
+            assertFalse((Boolean) pull.invoke(null, cursor)); // null remains an ordinary element.
+            assertTrue(trace.isEmpty());
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> pull.invoke(null, cursor));
+            assertEquals("deferred right open", failure.getCause().getMessage());
+            assertEquals(1, trace.size());
+            var exhausted = sourceMethod(program, app, fixture, " exhausted(").invoke(null, normal);
+            var alreadyEmpty = open.invoke(null, chain.invoke(null, exhausted, failing));
+            assertEquals(1, trace.size());
+            var immediately = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> pull.invoke(null, alreadyEmpty));
+            assertEquals("deferred right open", immediately.getCause().getMessage());
+            assertEquals(2, trace.size());
+        }
+    }
+
+    @Test void chainUseProofRejectsUnsupportedApplicationsAndEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("chain-applications"), List.of(
+                "{String*} unused({String*} a, {String*} b) => a.chain(b);",
+                "{Integer?*} unused({Integer*} a, {Integer?*} b) => a.chain(b);"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("requires matching Integer"));
+        RejectionBatch.reject(temp.resolve("chain-uses"), List.of(
+                "Integer unused({Integer*} a, {Integer*} b) => a.chain(b).size;",
+                "Boolean unused({Integer*} a, {Integer*} b) => a.chain(b).any((Integer n) => n > 1);",
+                "void unused({Integer*} a, {Integer*} b) { value packed = [1, *a.chain(b)]; }",
+                """
+                {Integer*} pass({Integer*} items) => items;
+                Integer? read({Integer*} items) => items.findLast((Integer n) => n > 1);
+                Integer? unused({Integer*} a, {Integer*} b) => read(pass(a.chain(b)));
+                """,
+                """
+                Integer read({Integer*} items) => items.size;
+                Integer unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
+                """,
+                """
+                void unused({Integer*} a, {Integer*} b) {
+                    value retained = a.chain<Integer,Null>;
+                }
+                """,
+                """
+                void unused({Integer*} a, {Integer*} b) {
+                    variable {Integer*} stored = a.chain(b);
+                    stored = b;
+                }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Iterable.chain result requires"));
+    }
+
     @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {
         String fixture = """
                 class Point() {}

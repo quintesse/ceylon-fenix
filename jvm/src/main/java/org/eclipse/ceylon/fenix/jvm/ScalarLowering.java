@@ -200,6 +200,11 @@ final class ScalarLowering {
     private VerifiedStreamUnit.SelectBody inheritedSelect;
     private VerifiedStreamUnit.CollectBody inheritedCollect;
     private List<VerifiedStreamSlice> iterableSlices = List.of();
+    private VerifiedStreamChain inheritedChain;
+    private Declaration emptyChain;
+    private final Set<Tree.Term> chainedComprehensionSources = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Reference CHAIN_STREAM = new Reference("$chainStream");
+    private static final Reference CHAIN_CURSOR = new Reference("$chainCursor");
     private final List<ObjectType> streamSliceObjects = new ArrayList<>();
     private final Map<Declaration, Parameter> verifiedCaptures = new IdentityHashMap<>();
     private final Map<Tree.Outer, Parameter> streamSliceOuter = new IdentityHashMap<>();
@@ -507,6 +512,9 @@ final class ScalarLowering {
             reject(n, "Fixed Tuple transport requires a checked fixed shape or a supported collection type");
         }
         if(actual.isExactly(expected)) return;
+        if (canonicalEmptyChain(expression) && expected.getDeclaration() == originalIterable
+                && boundedChainApplication(expected) && expected.getTypeArgumentList().getLast().isExactly(unit.getNullType()))
+            return;
         if (integerRangeOrEmpty && provenExpandedRange(expression)) {
             if (integerRangeCarrier(expected)) return;
             reject(n, "An integer Range requires exact Range<Integer> or Range<Integer>|[] transport");
@@ -609,6 +617,9 @@ final class ScalarLowering {
         inheritedSelect = candidates.getLast().select();
         inheritedCollect = candidates.getLast().collect();
         iterableSlices = candidates.getLast().slices();
+        inheritedChain = candidates.getLast().chain();
+        if (sequenceCandidate != null)
+            emptyChain = sequenceCandidate.empty().declaration().getDirectMember("chain", null, false);
         if (sequenceCandidate != null) {
             collectRoot = inheritedCollect.method().getDeclarationModel();
             if (collectRoot != sequenceCandidate.collect().root())
@@ -629,6 +640,7 @@ final class ScalarLowering {
         optional.add(sequenceSlot);
         optional.add(listGet);
         optional.add(select);
+        optional.add(inheritedChain.root());
         iterableSlices.forEach(slice -> optional.add(slice.root()));
         if (sequenceCandidate != null) {
             optional.add(collectRoot);
@@ -665,6 +677,10 @@ final class ScalarLowering {
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
+                if (n instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration())) {
+                    selected.add(inheritedChain.root());
+                    demand[1] = true;
+                }
                 if (n instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
                     sequenceLeading = true;
                 if (n instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration())) {
@@ -782,6 +798,14 @@ final class ScalarLowering {
                 super.visit(measure);
             }
         });
+        if (selected.contains(inheritedChain.root())) {
+            libraryUnits.add(inheritedChain.cursor().unit());
+            sequences = sequenceCandidate;
+            var chainUses = new SequenceViewUses.ChainUses(this::chainMethod,
+                    originalIterable.getDirectMember("iterator", null, false),
+                    this::chainTransport, chainedComprehensionSources);
+            new SequenceViewUses(chainUses, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
+        }
         if (integerRangeOrEmpty || fixedTuples) sequences = sequenceCandidate;
         if (!savedRanges.isEmpty() || integerRangeOrEmpty) {
             integerSpan = rangeCandidate;
@@ -936,7 +960,9 @@ final class ScalarLowering {
             streamMetadata.addAll(candidate.owners());
             for(var member:candidate.owners()) member.visit(new Visitor(){@Override public void visit(Tree.Declaration d){streamMetadata.add(d);super.visit(d);}});
             libraryUnits.add(candidate.unit());units.add(candidate.unit());
-            for(var member:streamBodies.get(candidate.declaration())) syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
+            for(var member:streamBodies.get(candidate.declaration()))
+                if (member != inheritedChain.method())
+                    syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
         }
         if (sequences != null) registerSequenceOwners(selected);
     }
@@ -989,6 +1015,7 @@ final class ScalarLowering {
                     window.empty().getDeclarationModel())) sequenceSlots.put(member, window.root());
         var names = new ArrayList<>(VerifiedStreamUnit.DEFAULTS);
         names.add("iterator");
+        names.add("chain");
         sequenceSlots.put(sequenceSlot, sequenceSlot);
         for (var sequenceOwner : sequenceOwners(candidate)) for (var name : names) {
             var member = sequenceOwner.declaration().getDirectMember(name, null, false);
@@ -1763,7 +1790,7 @@ final class ScalarLowering {
         var resultType=n.getTypeModel().getSupertype(originalIterable);
         if(resultType==null)reject(n,"Comprehension requires an Iterable result");
         streamApplication(resultType,n);
-        if(nonemptyStream(applied) || nonemptyStream(resultType))
+        if ((nonemptyStream(applied) || nonemptyStream(resultType)) && !chainedComprehensionSources.contains(input))
             reject(n,"Nonempty stream comprehensions are unsupported");
         var resultElement=resultType.getTypeArgumentList().getFirst();
         var outputPayload=yieldedElement(resultElement,n);
@@ -2493,6 +2520,7 @@ final class ScalarLowering {
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
         objects.addAll(streamSliceObjects);
+        if (inheritedChain != null && members.contains(inheritedChain.root())) addChainOwners(objects);
         if (sequences != null) {
             try {
                 addSequenceObjects(objects);
@@ -2812,6 +2840,99 @@ final class ScalarLowering {
         return new Function(bind(method), SEQUENTIAL, List.of(callback, sequenceParameter()),
                 List.of(collectReturn(materialized, body.sequence())), loc(body.method()), BodyKind.OVERRIDABLE, bind(method));
     }
+    private boolean chainMethod(Declaration declaration) {
+        return declaration != null && inheritedChain != null
+                && (declaration == inheritedChain.root() || declaration == emptyChain);
+    }
+
+    private Function iterableChain() {
+        var method = inheritedChain.root();
+        var iterable = references.get(originalIterable);
+        var other = new Parameter(iterable, bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
+        var wrapper = inheritedChain.wrapper();
+        var result = new ConstructExpr(iterable, CHAIN_STREAM.binding(), List.of(self(wrapper),
+                new LocalRead(iterable, other.binding(), loc(wrapper))), loc(wrapper));
+        return new Function(memberBinding(method), iterable, List.of(other), List.of(collectReturn(result, wrapper)),
+                loc(inheritedChain.method()), BodyKind.OVERRIDABLE, bind(method));
+    }
+
+    private Function emptyChain(Tree.MethodDeclaration method) {
+        var syntax = method.getSpecifierExpression().getExpression().getTerm();
+        var parameter = ((Tree.BaseMemberExpression) syntax).getDeclaration();
+        var iterable = references.get(originalIterable);
+        var other = new Parameter(iterable, bind(parameter));
+        return new Function(memberBinding(method.getDeclarationModel()), iterable, List.of(other),
+                List.of(collectReturn(new LocalRead(iterable, other.binding(), loc(syntax)), syntax)),
+                loc(method), BodyKind.IMPLEMENTED, bind(method.getDeclarationModel()));
+    }
+
+    private void addChainOwners(List<ObjectType> objects) {
+        var saved = current;
+        var savedUnit = unit;
+        try {
+            current = inheritedChain.unit();
+            unit = current.compilationUnit().getUnit();
+            var iterable = references.get(originalIterable);
+            var iterator = references.get(originalIterator);
+            var openSlot = memberBinding(originalIterable.getDirectMember("iterator", null, false));
+            var first = new Parameter(iterable, "$first");
+            var second = new Parameter(iterable, "$second");
+            var captures = List.of(first, second);
+            var wrapper = inheritedChain.wrapper();
+            var construction = inheritedChain.construction();
+            var open = inheritedChain.iterator();
+            var result = new ConstructExpr(iterator, CHAIN_CURSOR.binding(),
+                    List.of(sliceField(first, construction), sliceField(second, construction)), loc(construction));
+            var openBody = new Function(openSlot, iterator, List.of(), List.of(collectReturn(result, construction)),
+                    loc(open), BodyKind.IMPLEMENTED, bind(open.getDeclaration()));
+            objects.add(new ObjectType(CHAIN_STREAM, false, false, null, List.of(iterable), null,
+                    captures.stream().map(capture -> collectField(capture, loc(wrapper))).toList(), captures,
+                    captures.stream().map(capture -> collectCapture(capture, wrapper)).toList(), List.of(openBody),
+                    StreamAbsence.MAY_BE_EMPTY, loc(wrapper)));
+            objects.add(chainedCursor(inheritedChain.cursor(), first, second));
+        } finally {
+            current = saved;
+            unit = savedUnit;
+        }
+    }
+
+    private ObjectType chainedCursor(VerifiedStreamChain.Cursor body, Parameter first, Parameter second) {
+        current = body.unit();
+        unit = current.compilationUnit().getUnit();
+        var iterator = references.get(originalIterator);
+        var openSlot = memberBinding(originalIterable.getDirectMember("iterator", null, false));
+        var nextSlot = memberBinding(originalIterator.getDirectMember("next", null, false));
+        var iter = stored(body.iterator().getDeclarationModel(), iterator, true, body.iterator());
+        var more = stored(body.more().getDeclarationModel(), Kind.BOOLEAN, true, body.more());
+        var initial = new MemberCall(iterator,
+                new LocalRead(first.type(), first.binding(), loc(body.iterator())), openSlot, List.of(), loc(body.iterator()));
+        var initialize = List.of(collectCapture(second, body.owner()), collectStore(iter.field(), initial, body.iterator()),
+                collectStore(more.field(), new BooleanLiteral(true, loc(body.more())), body.more()));
+        var payload = nextResult(Kind.ERASED);
+        var pull = chainPull(iter, nextSlot, payload, body.element());
+        var element = bind(body.element().getDeclarationModel());
+        var save = stmt("local", element, payload, pull, List.of(), List.of(), body.element());
+        var previous = new LocalRead(payload, element, loc(body.transition()));
+        var finished = new FinishedTest(previous, finishedSingleton(body.transition()), false, loc(body.transition()));
+        var transition = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND,
+                new FieldRead(Kind.BOOLEAN, more.field(), loc(body.transition())), finished, loc(body.transition()));
+        var openSecond = new MemberCall(iterator, sliceField(second, body.openSecond()), openSlot, List.of(), loc(body.openSecond()));
+        var switched = List.of(collectStore(iter.field(), openSecond, body.openSecond()),
+                collectStore(more.field(), new BooleanLiteral(false, loc(body.clearMore())), body.clearMore()),
+                collectReturn(chainPull(iter, nextSlot, payload, body.pullSecond()), body.pullSecond()));
+        var unswitched = List.of(collectReturn(previous, body.currentElement()));
+        var advance = new Function(nextSlot, payload, List.of(), List.of(save,
+                stmt("if", null, null, transition, switched, unswitched, body.transition())),
+                loc(body.next()), BodyKind.IMPLEMENTED, bind(body.next().getDeclarationModel()));
+        return new ObjectType(CHAIN_CURSOR, false, false, null, List.of(iterator), null,
+                List.of(collectField(second, loc(body.owner())), iter, more), List.of(first, second),
+                initialize, List.of(advance), StreamAbsence.NONE, loc(body.owner()));
+    }
+
+    private Expr chainPull(State iter, String slot, Kind result, Node source) {
+        return new MemberCall(result, new FieldRead(iter.type(), iter.field(), loc(source)), slot, List.of(), loc(source));
+    }
+
     private Function iterableSlice(VerifiedStreamSlice slice) {
         var iterable = references.get(originalIterable);
         var count = new Parameter(Kind.INTEGER, bind(slice.count()));
@@ -3192,6 +3313,10 @@ final class ScalarLowering {
                 var sort = sequences.sort().sequence();
                 if (body == sort.method()) {
                     if (hasCommonNonemptySequence()) functions.add(sequenceSort(sort));
+                    continue;
+                }
+                if (VerifiedSequences.declaration(body) == emptyChain) {
+                    functions.add(emptyChain((Tree.MethodDeclaration) body));
                     continue;
                 }
                 switch (body) {
@@ -4480,7 +4605,8 @@ final class ScalarLowering {
         var type = declaration.getType();
         if (!declaration.isVariable() && type.isExactly(initializer.getTypeModel())
                 && (emptyCollectValues.contains(value.type())
-                    || syntax instanceof Tree.ValueModifier && provenListCarrier(type, value.type()))) return value.type();
+                    || syntax instanceof Tree.ValueModifier && (provenListCarrier(type, value.type())
+                        || canonicalEmptyChain(initializer)))) return value.type();
         return scalar(type, site);
     }
     private boolean admittedTraversalSource(Type type, Expr value) {
@@ -4736,7 +4862,84 @@ final class ScalarLowering {
         if (type != Kind.BYTE && type != Kind.INTEGER && type != Kind.FLOAT && type != Kind.BOOLEAN && type != Kind.STRING)
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
+    private boolean chainTransport(Type type) {
+        var exact = type.resolveAliases();
+        return exact.isExactly(originalIterable.getUnit().getEmptyType())
+                || exact.getDeclaration() == originalIterable && boundedChainApplication(exact);
+    }
+
+    private boolean boundedChainApplication(Type type) {
+        if (type == null || !type.getVarianceOverrides().isEmpty()) return false;
+        var args = type.getTypeArgumentList();
+        if (args.size() != 2) return false;
+        var checking = originalIterable.getUnit();
+        var element = args.getFirst();
+        var absent = args.getLast();
+        return (element.isExactly(checking.getIntegerType())
+                || element.isExactly(checking.getOptionalType(checking.getIntegerType()))
+                || element.isUnion() && element.getCaseTypes().size() == 2
+                        && element.getCaseTypes().stream().anyMatch(t -> t.isExactly(checking.getIntegerType()))
+                        && element.getCaseTypes().stream().anyMatch(t -> t.isSubtypeOf(checking.getNullType())))
+                && (absent.isNothing() || absent.isExactly(checking.getNullType()));
+    }
+
+    private boolean canonicalEmptyChain(Tree.Term term) {
+        if (emptyChain == null || !(ungroup(term) instanceof Tree.InvocationExpression call)
+                || !(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
+                || member.getDeclaration() != emptyChain || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                || member.getStaticMethodReference() || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null)
+            return false;
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        if (arguments.size() != 1 || !(arguments.getFirst() instanceof Tree.ListedArgument argument))
+            return false;
+        var empty = unit.getEmptyType();
+        return member.getPrimary().getTypeModel().isExactly(empty) && argument.getExpression().getTypeModel().isExactly(empty)
+                && call.getTypeModel().isExactly(unit.getIterableType(unit.getNothingType()));
+    }
+
+    private Expr streamChain(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
+                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
+                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Iterable.chain requires one direct positional argument");
+        var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
+        var source = member.getPrimary();
+        var left = source.getTypeModel().resolveAliases();
+        var right = argument.getTypeModel().resolveAliases();
+        var leftApplication = left.getSupertype(originalIterable);
+        var rightApplication = right.getSupertype(originalIterable);
+        var result = call.getTypeModel().getSupertype(originalIterable);
+        boolean leftEmpty = left.isExactly(unit.getEmptyType());
+        boolean rightEmpty = right.isExactly(unit.getEmptyType());
+        boolean emptyResult = canonicalEmptyChain(call);
+        if ((!emptyResult && !boundedChainApplication(result)) || !leftEmpty && !boundedChainApplication(leftApplication)
+                || !rightEmpty && !boundedChainApplication(rightApplication)
+                || !leftEmpty && !rightEmpty && !sameSequenceElement(leftApplication.getTypeArgumentList().getFirst(),
+                        rightApplication.getTypeArgumentList().getFirst()))
+            reject(call, "Iterable.chain requires matching Integer or nullable Integer streams with checked absence, or canonical Empty");
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
+        var expected = member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getType();
+        exactStreams(argument, expected, argument);
+        var iterable = references.get(originalIterable);
+        var receiver = chainOperand(source, iterable);
+        var other = chainOperand(argument, iterable);
+        var dispatched = new MemberCall(iterable, receiver, memberBinding(inheritedChain.root()), List.of(other), loc(call));
+        return emptyResult ? dispatched : adapt(dispatched, call.getTypeModel(), call);
+    }
+
+    private Expr chainOperand(Tree.Term term, Reference iterable) {
+        var type = term.getTypeModel().resolveAliases();
+        var lowered = expr(term);
+        if (!admittedTraversalSource(type, lowered) || lowered.type() == ARRAY
+                || integerSpan != null && integerRangeCarrier(type) || lowered.type() == FIXED_TUPLE)
+            reject(term, "Iterable.chain requires an admitted inherited Iterable producer or canonical Empty");
+        return boundary(lowered, iterable, term);
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
+            return streamChain(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
             return tupleConversion(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
@@ -5876,6 +6079,8 @@ final class ScalarLowering {
         if (!implementation.isActual()) return;
         if (collectRoot != null && implementation.getRefinedDeclaration() == collectRoot)
             reject(n, "Source-defined Iterable.collect refinements are unsupported");
+        if (inheritedChain != null && implementation.getRefinedDeclaration() == inheritedChain.root())
+            reject(n, "Source-defined Iterable.chain refinements are unsupported");
         if (iterableSliceSlot(implementation.getRefinedDeclaration()))
             reject(n, "Source-defined Iterable.take and skip refinements are unsupported");
         if (equalityRefinement(implementation)) return;
@@ -6107,6 +6312,8 @@ final class ScalarLowering {
                     if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
                     if (inheritedCollect != null && declaration == inheritedCollect.method()) {
                         lowered.add(iterableCollect(inheritedCollect));
+                    } else if (inheritedChain != null && declaration == inheritedChain.method()) {
+                        lowered.add(iterableChain());
                     } else if (iterableSliceSlot(member)) {
                         lowered.add(iterableSlice(iterableSlices.stream().filter(slice -> slice.root() == member).findFirst().orElseThrow()));
                     } else if (declaration instanceof Tree.AnyMethod method) {

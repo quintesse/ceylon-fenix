@@ -9,6 +9,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void chainRetainsCheckedAbsenceAndEmptyRefinement() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("chain.ceylon", "", """
+                {Integer?*} maybe({Integer?*} a, {Integer?*} b) => a.chain(b);
+                {Integer?+} left({Integer?+} a, {Integer?*} b) => a.chain(b);
+                {Integer+} right({Integer*} a, {Integer+} b) => a.chain(b);
+                {Integer+} identity({Integer+} a) => [].chain(a);
+                {Integer+} rightEmpty({Integer+} a) => a.chain([]);
+                {Nothing*} bothEmpty() => [].chain([]);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var iterable = checked.executableStreamUnits().getLast();
+        var chain = iterable.chain();
+        var emptyChain = checked.executableSequences().empty().declaration().getDirectMember("chain", null, false);
+        var methods = tree.getDeclarations().stream().map(Tree.MethodDeclaration.class::cast).toList();
+        for (int index = 0; index < methods.size(); index++) {
+            var invocation = (Tree.InvocationExpression) methods.get(index).getSpecifierExpression().getExpression().getTerm();
+            var selected = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            assertSame(index == 3 || index == 5 ? emptyChain : chain.root(), selected.getDeclaration());
+            var actual = invocation.getTypeModel().getSupertype(iterable.declaration());
+            var parameters = actual.getTypeArgumentList();
+            var element = index < 2 ? unit.getOptionalType(unit.getIntegerType()) : index == 5 ? unit.getNothingType() : unit.getIntegerType();
+            assertTrue(parameters.getFirst().isExactly(element));
+            assertTrue(index == 0 || index == 5 ? parameters.getLast().isExactly(unit.getNullType()) : parameters.getLast().isNothing());
+        }
+        assertEquals("ChainedIterator", chain.cursor().owner().getDeclarationModel().getName());
+    }
+
     @Test void listedStreamsRetainCheckedAbsenceThroughCallableTransport() {
         var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
             {Integer?+} produce()=>{null,2};
@@ -151,7 +180,9 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(26,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(27,iterable.owners().size());
+            assertTrue(iterable.owners().contains(iterable.chain().method()));
+            assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {

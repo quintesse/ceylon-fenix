@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M79 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M80 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -112,6 +112,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M77: fixed Tuple tails, transport and iteration | Closed after independent round 1. Offline suite passed 452 fresh tests in 505.6254261 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-77-tuple-transport.md#2026-11-20-independent-review-round-1) |
 | M78: Tuple final spread and withLeading | Closed after independent round 2. Offline suite passed 454 fresh tests in 505.9060447 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-78-tuple-spread.md#2026-11-20-independent-review-round-2) |
 | M79: nonempty tuple conversion | Closed after independent round 1. Offline suite passed 457 fresh tests in 511.2060321 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-independent-review-round-1) |
+| M80: lazy Iterable chaining | Closed after independent round 2. Offline suite passed 461 fresh tests in 522.2074871 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-80-lazy-iterable-chain.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -141,10 +142,31 @@ directories and JARs.
 [M66–M79 batch closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-milestone-and-batch-closure)
 
 General Tuple slicing, append, serialization, a standalone Tuple runtime
-ABI, and wider Iterable transport for converted tails remain open. The
-next milestone requires separate scope.
+ABI, and wider Iterable transport for converted tails remain open.
 
-## Latest completed milestone: M79
+The user approved M80–M82 on 2026-11-20 with independent review and
+one local commit per milestone. The batch develops ordered collection
+composition through lazy stream chaining, joined sequences, and native
+Tuple append. Its stage exit appends to a Tuple with a saved joined tail
+and observes its typed head and ordered replay. M80 is closed. M81
+is next and will reuse the verified ChainedIterator for saved sequence
+append and prepend.
+[Approved batch](specs/jvm-collection-composition-proposal.md) ·
+[M80 closure](docs/history/milestone-80-lazy-iterable-chain.md#2026-11-20-milestone-closure)
+
+## Latest completed milestone: M80
+
+Direct `chain()` on bounded Integer or nullable Integer streams executes
+the original Iterable wrapper's iterator and the original ChainedIterator
+constructor and next body. The left cursor opens on traversal and the right
+opens on the first left Finished. Canonical Empty returns its exact argument,
+including when both operands are Empty. The use proof covers direct typed
+helpers, iterator reads, traversal and a single-generator comprehension.
+The corrected suite passed 461 fresh tests in 522.2074871 seconds, and
+independent round two approved the frozen candidate.
+[M80 review and closure](docs/history/milestone-80-lazy-iterable-chain.md#2026-11-20-independent-review-round-2)
+
+## Previous completed milestone: M79
 
 Admitted nonempty sequences and views support direct `tuple()` calls.
 ArraySequence passes its boxed backing to a new closed Tuple. The

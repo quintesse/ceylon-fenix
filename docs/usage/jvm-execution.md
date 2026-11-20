@@ -1259,3 +1259,35 @@ the explicitly linked boxed Integer slice. General tuple serialization and
 a standalone Tuple runtime ABI remain open.
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) ·
 [M79 conversion tests and review](../history/milestone-79-tuple-conversion.md)
+
+### Lazy chaining of integer streams
+
+Call `chain()` directly on an admitted `Iterable` with matching
+`Integer` or `Integer?` elements. Canonical Empty is also an operand.
+The result traverses the left stream followed by the right stream,
+preserving null positions and the checked absence type.
+
+~~~ceylon
+{Integer?*} together({Integer?*} left, {Integer?*} right)
+    => left.chain(right);
+
+shared void run() {
+    value combined = together({1,null}, {null,3});
+    for (item in combined) { print(item else -1); }
+    for (item in { for (item in combined) item }) { print(item else -1); }
+}
+~~~
+
+Each pass prints `1`, `-1`, `-1` and `3` on separate lines. Chaining
+stores both operands. Opening a cursor opens the left stream. The first
+Finished from the left opens the right stream and pulls its first
+result. A canonical Empty receiver returns its argument unchanged.
+Calling `[].chain([])` also returns the canonical Empty and retains
+the checker's `{Nothing*}` result.
+
+A chain result supports traversal, a direct `iterator()` or `chain()`
+call, an existing single-generator comprehension, and transport through
+immutable locals and direct typed parameters or results. The other
+wrapper bodies, including `any`, `size` and `findLast`, receive a JVM
+diagnostic when a chain can reach them.
+[M80 implementation and validation](../history/milestone-80-lazy-iterable-chain.md)

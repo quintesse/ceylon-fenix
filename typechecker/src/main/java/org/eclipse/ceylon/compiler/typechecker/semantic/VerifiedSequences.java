@@ -121,8 +121,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select");
-        var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain");
+        var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
+        VerifiedStreamChain.verifyEmpty((Tree.MethodDeclaration) body(empty, "chain"), iterable);
+        var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
         require(selection.isShared() && selection.isActual() && !selection.isFormal() && !selection.isDefault()

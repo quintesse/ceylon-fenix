@@ -1294,3 +1294,19 @@ revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 Fenix retains nullable and reference payloads in its existing erased
 carriers and carries the checked nullability through private storage.
 [M79 evidence](docs/history/milestone-79-tuple-conversion.md)
+
+## M80 lazy Iterable chaining
+
+The JVM executes the checked anonymous wrapper's `iterator` body in
+`language/src/ceylon/language/Iterable.ceylon`, the original
+`Empty.chain` identity refinement in `language/src/ceylon/language/Empty.ceylon`,
+and the constructor initialization and `next` body in
+`language/src/ceylon/language/ChainedIterator.ceylon`. They are unchanged
+bootstrap resources from upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The newly pinned
+`ChainedIterator.ceylon` is 1,249 bytes with SHA-256
+`9ec3d30ef65d6a3579306e8a3fb83c453810556d96aee6bc4066dabcca356d59`.
+The lowering uses existing private Iterable/Iterator slots and the exact
+Finished singleton. The chain wrapper's additional overrides and
+`ChainedIterator.string` remain outside its executable surface. No native
+source adaptations were needed.

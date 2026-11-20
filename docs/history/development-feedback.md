@@ -4731,3 +4731,54 @@ raw package streams, and provenance are in `build/m79/`. Module
 reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M79 candidate](milestone-79-tuple-conversion.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M80 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **536.6150009 seconds**, 63.3849991 seconds
+below the limit. The three freshly executed test tasks passed **461
+tests** with 50 CLI, 271 JVM and 140 checker passes. There were zero
+failures, errors or skips. The checker test adds exact absence and
+canonical Empty refinement coverage. Two JVM tests add ordered
+evaluation, lazy iterator opening and transition, null payloads,
+independent replay, exact Empty identity, a deferred right-open
+failure and located escapes. The CLI test adds four launch forms
+under `--limit-modules java.base` with embedded or explicitly linked
+runtime. Every preceding test identifier remains present.
+
+Both 519-input manifests match SHA-256
+`8f282791378e41d31ef0e72fc13c4997f59d3c752873d2b35ae1cdbcc2ddd10a`.
+The wrapper log, timing, manifests, copied XML, test identifier delta
+and provenance are in `build/m80/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each
+module. [M80 candidate](milestone-80-lazy-iterable-chain.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M80 review-corrected offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **522.2074871 seconds**, 77.7925129 seconds
+below the limit. The freshly executed test tasks passed **461 tests**
+with 50 CLI, 271 JVM and 140 checker passes and zero failures, errors
+or skips. Coverage adds the inferred bottom result for two canonical
+Empty operands, source evaluation order, verified right identity,
+and cursor recovery. There are no new or removed identifiers compared
+with the first M80 completion.
+
+Both 519-input manifests match SHA-256
+`6dae5bb914b70836c195b892e6784d2ebc28b6d1131a0aa60b30d9dd1e6fbd1a`.
+The wrapper log, timing, manifests, copied XML, raw package streams
+and provenance are in `build/m80/round2/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each
+module. [Review-corrected M80 candidate](milestone-80-lazy-iterable-chain.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
