@@ -2642,6 +2642,228 @@ shared void run(){
         return program.getClassLoader().loadClass(program.getName() + "$" + ((ScalarIr.Reference) type).binding());
     }
 
+    @Test void joinedSequenceSpanRetainsSeamsAndExecutesOriginalFallback() throws Exception {
+        String fixture = """
+                [Integer+] joinSpan([Integer+] left, Integer[] right) => left.append(right);
+                [Integer+] leftSpan() => {1,2}.sequence();
+                [Integer+] rightSpan() => {3,4}.sequence();
+                [Integer+] ordinarySpan() => {1,2,3,4}.sequence();
+                [] emptySpan() => [];
+                Integer[] indexedSpan(Integer[] items, Integer from, Integer to) => items[from..to];
+                Integer[] directSpan(Integer[] items, Integer from, Integer to) => items.span(from,to);
+                Integer?[] nullableSpan(Integer?[] items, Integer from, Integer to) => items[from..to];
+                Integer[](Integer,Integer) retainedSpan(Integer[] items) => items.span;
+                Integer[] observeSpan(Integer[] items, String label) {
+                    print(label);
+                    return items;
+                }
+                Integer markSpan(String label, Integer bound) {
+                    print(label);
+                    return bound;
+                }
+                void showSpan(Integer[] items) {
+                    print(items.size);
+                    if (nonempty items) {
+                        print(items[0]);
+                        for (item in items) { print(item); }
+                    }
+                }
+                shared void run() {
+                    value original = joinSpan(leftSpan(),rightSpan());
+                    value forward = observeSpan(original,"index")[markSpan("from",1)..markSpan("to",2)];
+                    value backward = observeSpan(original,"direct").span(markSpan("from",2),markSpan("to",1));
+                    showSpan(forward);
+                    showSpan(backward);
+                    showSpan(forward);
+                    showSpan(indexedSpan(original,-4,1));
+                    showSpan(indexedSpan(original,2,8));
+                    showSpan(directSpan(original,0,3));
+                    showSpan(directSpan(original,3,0));
+                    showSpan(indexedSpan(original,-5,-2));
+                    showSpan(directSpan(original,8,6));
+                    showSpan(indexedSpan(original,1,1));
+                    showSpan(directSpan(ordinarySpan(),0,3));
+                    showSpan(retainedSpan(ordinarySpan())(1,2));
+                    showSpan(original);
+                    value nested = joinSpan(joinSpan(joinSpan(leftSpan(),rightSpan()),{5}.sequence()),{6}.sequence());
+                    value across = indexedSpan(nested,3,5);
+                    print(across[1] else -1);
+                    showSpan(across);
+                    showSpan(indexedSpan(nested,4,2));
+                    for (item in Array(backward.sublist(0,1))) { print(item); }
+                    value nullable = {7,null}.sequence().append({8,null}.sequence());
+                    for (item in nullableSpan(nullable,1,2)) { print(item else -9); }
+                }
+                """;
+        var output = temp.resolve("joined-span");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                index
+                from
+                to
+                direct
+                from
+                to
+                2
+                2
+                2
+                3
+                2
+                3
+                3
+                2
+                2
+                2
+                2
+                3
+                2
+                1
+                1
+                2
+                2
+                3
+                3
+                4
+                4
+                1
+                1
+                2
+                3
+                4
+                4
+                4
+                4
+                3
+                2
+                1
+                0
+                0
+                1
+                2
+                2
+                4
+                1
+                1
+                2
+                3
+                4
+                2
+                2
+                2
+                3
+                4
+                1
+                1
+                2
+                3
+                4
+                5
+                3
+                4
+                4
+                5
+                6
+                3
+                5
+                5
+                4
+                3
+                3
+                2
+                -9
+                8
+                """, run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        for (var anchor : List.of("Sequence.ceylon\t233\t", "Sequence.ceylon\t240\t", "Sequence.ceylon\t249\t",
+                "Sequence.ceylon\t468\t", "Sequence.ceylon\t473\t", "Sequence.ceylon\t477\t", "Array.ceylon\t64\t"))
+            assertTrue(sourceMap.contains("/" + anchor), anchor);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var left = sourceMethod(program, app, fixture, " leftSpan(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " rightSpan(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " emptySpan(").invoke(null);
+            var ordinary = sourceMethod(program, app, fixture, " ordinarySpan(").invoke(null);
+            var join = sourceMethod(program, app, fixture, " joinSpan(");
+            var indexed = sourceMethod(program, app, fixture, " indexedSpan(");
+            var direct = sourceMethod(program, app, fixture, " directSpan(");
+            var joined = join.invoke(null, left, right);
+            var nestedLeft = join.invoke(null, joined, right);
+            var nestedRight = join.invoke(null, left, joined);
+            var reverseType = app.objects().stream().filter(o -> o.type().binding().equals("$reverse")).findFirst().orElseThrow();
+            var arrayType = app.objects().stream().filter(o -> o.type().binding().equals("$arraySequence")).findFirst().orElseThrow();
+            var reverseOuter = reverseType.state().getFirst().field();
+            var arrayField = arrayType.state().getFirst().field();
+            for (var span : List.of(direct, indexed)) {
+                assertSame(left, span.invoke(null, joined, -4L, 1L));
+                assertSame(right, span.invoke(null, joined, 2L, 8L));
+                assertSame(joined, span.invoke(null, nestedLeft, -4L, 3L));
+                assertSame(joined, span.invoke(null, nestedRight, 2L, 8L));
+                assertSame(joined, span.invoke(null, joined, 0L, 3L));
+                assertSame(joined, span.invoke(null, joined, Long.MIN_VALUE, Long.MAX_VALUE));
+                assertSame(joined, fieldValue(span.invoke(null, joined, 3L, 0L), reverseOuter));
+                assertSame(joined, fieldValue(span.invoke(null, joined, Long.MAX_VALUE, Long.MIN_VALUE), reverseOuter));
+                assertSame(empty, span.invoke(null, joined, -5L, -2L));
+                assertSame(empty, span.invoke(null, joined, 8L, 6L));
+                assertSame(empty, span.invoke(null, empty, 0L, 3L));
+                var nativeCopy = span.invoke(null, ordinary, 0L, 3L);
+                assertNotSame(ordinary, nativeCopy);
+                assertNotSame(fieldValue(ordinary, arrayField), fieldValue(nativeCopy, arrayField));
+                for (var bounds : List.of(List.of(1L, 2L), List.of(2L, 1L), List.of(1L, 1L))) {
+                    var copy = span.invoke(null, joined, bounds.getFirst(), bounds.getLast());
+                    var next = span.invoke(null, joined, bounds.getFirst(), bounds.getLast());
+                    assertSame(ordinary.getClass(), copy.getClass());
+                    assertNotSame(fieldValue(copy, arrayField), fieldValue(next, arrayField));
+                }
+            }
+
+            var trace = new ArrayList<String>();
+            var failure = new IllegalStateException("failed operand size");
+            var joinType = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var operand = privateClass(program, joinType.state().getFirst().type());
+            var sizeSlot = app.array().listCopies().stream().filter(copy -> copy.source() == app.array().viewListInput())
+                    .findFirst().orElseThrow().sizeSlot();
+            var leftCapture = spanOperand(loader, operand, sizeSlot, "left", trace, null);
+            var rightCapture = spanOperand(loader, operand, sizeSlot, "right", trace, null);
+            var constructor = privateClass(program, joinType.type()).getDeclaredConstructor(operand, operand);
+            constructor.setAccessible(true);
+            var measured = constructor.newInstance(leftCapture, rightCapture);
+            assertSame(leftCapture, direct.invoke(null, measured, -4L, 1L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(rightCapture, indexed.invoke(null, measured, 2L, 8L));
+            assertEquals(List.of("left", "left", "right"), trace);
+            trace.clear();
+            var failedRight = constructor.newInstance(leftCapture,
+                    spanOperand(loader, operand, sizeSlot, "right", trace, failure));
+            assertSame(leftCapture, direct.invoke(null, failedRight, -4L, 1L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> indexed.invoke(null, failedRight, 2L, 8L));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of("left", "left", "right"), trace);
+        }
+    }
+
+    private static Object spanOperand(ClassLoader loader, Class<?> type, String sizeSlot,
+                                      String side, List<String> trace, RuntimeException failure) {
+        return java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{type}, (proxy, method, args) -> {
+            assertEquals(sizeSlot, method.getName());
+            trace.add(side);
+            if (failure != null) throw failure;
+            return 2L;
+        });
+    }
+
+
     @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
         RejectionBatch.reject(temp.resolve("join-uses"), List.of(
                 """
@@ -2658,7 +2880,21 @@ shared void run(){
                 [Integer+] wider([Integer+] x, Integer[] y) => x.prepend(y);
                 [Integer+] unused([Integer+] x) => wider(x, [1,2]);
                 """,
-                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[0..1];",
+                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[0...];",
+                "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.append(y).span;",
+                "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y)[1..2]);",
+                "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y)[3..0].reversed);",
+                """
+                Integer[] cut(Integer[] xs) => xs.span(3,0);
+                Integer[] reverse(Integer[] xs) => xs.reversed;
+                Array<Integer> copy(Integer[] xs) => Array(xs);
+                Array<Integer> unused([Integer+] x, Integer[] y) {
+                    value result = cut(x.append(y));
+                    copy(result.sublist(0,1));
+                    return copy(reverse(result));
+                }
+                """,
+                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[1..2].append(y);",
                 "Integer[] unused([Integer+] x, Integer[] y) => x.prepend(y).measure(0,1);",
                 "void unused([Integer+] x, Integer[] y) { x.append(y).slice(1); }",
                 "Integer[] unused([Integer+] x, Integer[] y) => x.append(y).reversed[0..1];",

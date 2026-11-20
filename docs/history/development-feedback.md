@@ -5022,3 +5022,30 @@ The wrapper log, timing, manifests, copied XML and test delta are in
 `build/m86/round2/`. Module reports are under `build/test-results/test/`
 and `build/reports/tests/test/` in each module.
 [M86 corrected candidate](milestone-86-joined-sequence-views.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M87 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **553.8965671 seconds**, 46.1034329 seconds
+below the limit. The freshly executed tasks passed **479 tests** with
+52 CLI, 280 JVM and 147 checker passes and zero failures, errors or
+skips. Two added tests cover the checked lexical fallback and the
+joined span branches, owner identity, copy behavior and effects.
+The existing JVM rejections distinguish retained joined calls, a
+possible joined owner restored by reversal and one-ended spans.
+The four CLI packaging runs include both indexed and direct spans.
+All existing test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`83ae22aa1250b1d59ca730089588f489e8cd866aae7d923e9dbc3118549d5021`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m87/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M87 candidate](milestone-87-joined-sequence-spans.md#2026-11-20-frozen-candidate-and-completion)

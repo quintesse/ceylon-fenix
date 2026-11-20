@@ -13,7 +13,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleAppend,
                                    Tree.ClassDefinition joined, Value firstCapture,
                                    Value secondCapture, Tree.SpecifierStatement size, Tree.SpecifierStatement first,
-                                   Tree.SpecifierStatement last, Indexed index, Tree.SpecifierStatement iterator, Views views) {
+                                   Tree.SpecifierStatement last, Indexed index, Tree.SpecifierStatement iterator, Views views, Span span) {
     public record Slot(Function root, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                        Tree.NonemptyCondition condition, Tree.InvocationExpression construct, Tree.This unchanged) {
         public boolean matches(Declaration declaration) {
@@ -25,9 +25,11 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
 
     public record Views(VerifiedSequences.Sublist sublist, Value reversed, Value sequenceReversed, Value emptyReversed) {}
 
+    public record Span(VerifiedSequences.Owner owner, Tree.MethodDefinition method, Tree.InvocationExpression fallback) {}
+
     static VerifiedSequenceJoins verify(VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
                                         VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence,
-                                        VerifiedSequences.Sublist sublist, VerifiedSequences.Reversal reversal) {
+                                        VerifiedSequences.Sublist sublist, VerifiedSequences.Reversal reversal, VerifiedSequences.Slice span) {
         var unit = sequence.syntax().getUnit();
         var joined = sequence.unit().compilationUnit().getDeclarations().stream()
                 .filter(Tree.ClassDefinition.class::isInstance).map(Tree.ClassDefinition.class::cast)
@@ -92,7 +94,56 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
         require(owner.getMember("reversed", null, false) == sequenceReversed);
         var views = new Views(sublist, reversal.slot(), sequenceReversed, emptyReversed);
         return new VerifiedSequenceJoins(append, prepend, tupleAppend, joined, firstCapture, secondCapture, size, first, last,
-                new Indexed(index, parameter, cutover, compare, left, right, offset), iterator, views);
+                new Indexed(index, parameter, cutover, compare, left, right, offset), iterator, views,
+                verifySpan(sequence, joined, span, firstCapture, secondCapture));
+    }
+
+    private static Span verifySpan(VerifiedSequences.Owner sequence, Tree.ClassDefinition joined,
+                                   VerifiedSequences.Slice span, Value first, Value second) {
+        var owner = joined.getDeclarationModel();
+        var actual = (Function) owner.getDirectMember("span", null, false);
+        var method = joined.getClassBody().getStatements().stream()
+                .filter(Tree.MethodDefinition.class::isInstance).map(Tree.MethodDefinition.class::cast)
+                .filter(body -> body.getDeclarationModel() == actual).findFirst().orElseThrow();
+        require(actual.isShared() && actual.isActual() && actual.getRefinedDeclaration() == span.root()
+                && actual.getType().isExactly(owner.getUnit().getSequentialType(owner.getTypeParameters().getFirst().getType()))
+                && actual.getParameterLists().size() == 1 && actual.getFirstParameterList().getParameters().size() == 2);
+        var bounds = actual.getFirstParameterList().getParameters();
+        var from = value(bounds.getFirst(), owner.getUnit().getIntegerType());
+        var to = value(bounds.getLast(), owner.getUnit().getIntegerType());
+        require(method.getBlock().getStatements().size() == 1);
+        var left = (Tree.IfStatement) method.getBlock().getStatements().getFirst();
+        var right = (Tree.IfStatement) left.getElseClause().getBlock().getStatements().getFirst();
+        var leftBranch = (Tree.AndOp) condition(left.getIfClause().getConditionList());
+        var rightBranch = (Tree.AndOp) condition(right.getIfClause().getConditionList());
+        var fromLow = (Tree.SmallAsOp) leftBranch.getLeftTerm();
+        var toSeam = (Tree.EqualOp) leftBranch.getRightTerm();
+        var fromSeam = (Tree.EqualOp) rightBranch.getLeftTerm();
+        var toHigh = (Tree.LargeAsOp) rightBranch.getRightTerm();
+        var leftEnd = (Tree.DifferenceOp) toSeam.getRightTerm();
+        var rightEnd = (Tree.DifferenceOp) toHigh.getRightTerm();
+        require(reads(fromLow.getLeftTerm(), from) && literal(fromLow.getRightTerm(), "0")
+                && reads(toSeam.getLeftTerm(), to) && readsMember(leftEnd.getLeftTerm(), first, "size")
+                && literal(leftEnd.getRightTerm(), "1")
+                && reads(fromSeam.getLeftTerm(), from) && readsMember(fromSeam.getRightTerm(), first, "size")
+                && reads(toHigh.getLeftTerm(), to) && reads(rightEnd.getLeftTerm(), owner.getDirectMember("size", null, false))
+                && literal(rightEnd.getRightTerm(), "1"));
+        require(reads(returned(left.getIfClause().getBlock()), first) && reads(returned(right.getIfClause().getBlock()), second));
+        var fallback = (Tree.InvocationExpression) returned(right.getElseClause().getBlock());
+        var inputs = arguments(fallback);
+        require(fallback.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getPrimary() instanceof Tree.Super
+                && member.getDeclaration() == span.sequence() && inputs.size() == 2
+                && reads(inputs.getFirst(), from) && reads(inputs.getLast(), to));
+        return new Span(new VerifiedSequences.Owner(sequence.unit(), joined, owner, List.of(method)), method, fallback);
+    }
+
+    private static boolean literal(Tree.Term term, String expected) {
+        return term instanceof Tree.NaturalLiteral literal && literal.getText().equals(expected);
+    }
+
+    private static Tree.Term returned(Tree.Block block) {
+        require(block.getStatements().size() == 1);
+        return ((Tree.Return) block.getStatements().getFirst()).getExpression().getTerm();
     }
 
     private static Slot slot(String name, VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
@@ -170,7 +221,11 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
     }
 
     private static Tree.Term condition(Tree.IfExpression expression) {
-        var conditions = expression.getIfClause().getConditionList().getConditions();
+        return condition(expression.getIfClause().getConditionList());
+    }
+
+    private static Tree.Term condition(Tree.ConditionList list) {
+        var conditions = list.getConditions();
         require(conditions.size() == 1);
         return ((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm();
     }

@@ -1419,3 +1419,22 @@ It uses Fenix's existing boxed backing, checks that size fits a JVM int,
 then opens an iterator and copies exactly that many elements. The private
 view carrier selects this path. Other owners reaching the same typed
 helper use the existing Iterable constructor.
+
+
+## M87 inclusive spans over saved sequence joins
+
+The JVM executes the original `JoinedSequence.span` and
+`Sequence.span` method bodies from
+`language/src/ceylon/language/Sequence.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The checked override
+short-circuits the seam comparisons and returns the exact captured
+operand. Its lexical fallback uses the original direction, disjoint and
+full-span checks. Reads inside the default still dispatch against the
+physical joined owner. A partial span uses the checked Subsequence and
+Reverse views, the existing bounded native List copy and the
+ArraySequence constructor.
+
+The private JVM span capability carries the lexical default for
+JoinedSequence. The native copy retains M86's boxed backing and
+checked-length iterator loop. The ten compared Ceylon sources match the
+pinned Git blobs and staged checker JAR byte for byte.

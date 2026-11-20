@@ -1316,8 +1316,7 @@ An Empty receiver returns its argument.
 
 A saved join supports size, first, last, indexed lookup, repeated traversal,
 direct iterator reads and further joins. Immutable locals and direct typed
-sequence helpers carry these uses. A span, slice or measure on a joined
-sequence receives a located JVM diagnostic. Tuple values are outside prepend
+sequence helpers carry these uses. Tuple values are outside prepend
 and cannot be used as an append argument.
 [M81 implementation and validation](../history/milestone-81-joined-sequences.md)
 
@@ -1341,6 +1340,26 @@ This prints `3`, `2` and `0`. The view defers element access until a read
 or traversal. The Array constructor eagerly copies an admitted Integer
 or nullable Integer view into an independent array.
 [M86 implementation and validation](../history/milestone-86-joined-sequence-views.md)
+
+For an inclusive span of a saved join, use `xs[from..to]` or
+`xs.span(from,to)`. A span ending at the seam can return the left input
+itself, and a span starting at the seam can return the right input.
+A full descending span is a reverse view of the join. An interior span
+copies the selected elements into a new sequence.
+
+~~~ceylon
+Integer[] cut(Integer[] xs, Integer from, Integer to) => xs[from..to];
+shared void run() {
+    value xs = {1,2}.sequence().append({3,4}.sequence());
+    for (item in cut(xs,2,1)) { print(item); }
+    for (item in xs.span(-4,1)) { print(item); }
+    print(cut(xs,8,6).size);
+}
+~~~
+
+This prints `3`, `2`, `1`, `2` and `0` on separate lines. A direct
+typed helper can read the size or elements and traverse a saved result.
+[M87 implementation and validation](../history/milestone-87-joined-sequence-spans.md)
 
 
 ### Appending to a Tuple

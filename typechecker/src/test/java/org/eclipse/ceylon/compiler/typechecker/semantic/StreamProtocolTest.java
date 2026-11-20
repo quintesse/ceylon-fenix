@@ -95,6 +95,44 @@ class StreamProtocolTest {
     }
 
 
+    @Test void joinedSequenceSpanBindsBothBoundsAndLexicalFallback() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("join-span.ceylon", "", """
+                Integer?[] index([Integer?+] xs, Integer from, Integer to) => xs[from..to];
+                Integer?[] direct(Integer?[] xs, Integer from, Integer to) => xs.span(from,to);
+                [] empty([] xs, Integer from, Integer to) => xs.span(from,to);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var sequences = checked.executableSequences();
+        var joined = sequences.joins().span();
+        var expression = ((Tree.MethodDeclaration) tree.getDeclarations().getFirst()).getSpecifierExpression().getExpression().getTerm();
+        var bounds = (Tree.ElementRange) ((Tree.IndexExpression) expression).getElementOrRange();
+        assertTrue(bounds.getLowerBound().getTypeModel().isExactly(unit.getIntegerType()));
+        assertTrue(bounds.getUpperBound().getTypeModel().isExactly(unit.getIntegerType()));
+        assertNull(bounds.getLength());
+        assertTrue(expression.getTypeModel().isExactly(unit.getSequentialType(unit.getOptionalType(unit.getIntegerType()))));
+        for (int i = 1; i < tree.getDeclarations().size(); i++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var invocation = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            var selected = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            assertSame(sequences.span().root(), selected.getDeclaration().getRefinedDeclaration());
+            if (i == 2) {
+                assertSame(sequences.span().empty(), selected.getDeclaration());
+                assertTrue(invocation.getTypeModel().isExactly(unit.getEmptyType()));
+            }
+        }
+        var lexical = (Tree.QualifiedMemberExpression) joined.fallback().getPrimary();
+        assertInstanceOf(Tree.Super.class, lexical.getPrimary());
+        assertSame(sequences.spanBody().method().getDeclarationModel(), lexical.getDeclaration());
+        assertSame(sequences.span().root(), joined.method().getDeclarationModel().getRefinedDeclaration());
+        for (var copy : sequences.spanBody().copies()) {
+            assertSame(sequences.arraySequence().declaration(), ((Tree.BaseTypeExpression) copy.wrap().getPrimary()).getDeclaration());
+            assertSame(checked.executableArray().declaration(), ((Tree.BaseTypeExpression) copy.array().getPrimary()).getDeclaration());
+        }
+    }
+
+
     @Test void chainRetainsCheckedAbsenceAndEmptyRefinement() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("chain.ceylon", "", """
                 {Integer?*} maybe({Integer?*} a, {Integer?*} b) => a.chain(b);

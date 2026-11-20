@@ -15,7 +15,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins) {
+        VerifiedSequenceJoins joins, SpanBody spanBody) {
     public record TupleConversion(Function inherited, Function sequenceSlot, Function arrayOverride, Function tuple,
                                   Tree.Term sequence, Tree.Term arraySequence) {
         public Set<Declaration> declarations() {
@@ -77,6 +77,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     public record Sort(Function root, SequenceSort sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
                        Tree.Assertion nonempty) {}
     public record Window(Function root, Tree.MethodDeclaration sequential, Tree.MethodDeclaration empty, Slice delegate) {}
+    public record SpanBody(Tree.MethodDefinition method, List<SpanCopy> copies) {
+        public SpanBody { copies = List.copyOf(copies); }
+    }
+    public record SpanCopy(Tree.InvocationExpression wrap, Tree.InvocationExpression array) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
     public record Slice(Function root, Function list, Function sequence, Function arraySequence, Function empty, Function array,
                         List<SliceCopy> copies) {
@@ -116,7 +120,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort","tuple");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading","tuple");
+                "rest","exceptLast","reversed","getElement","span","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading","tuple");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
@@ -225,6 +229,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var tails = verifyTails(sequence, sequential, empty);
         var viewNavigation = verifyViewNavigation(units, pkg, list, sequential, sequence, arraySequence, empty, tails, span);
         var reversal = verifyReversal(sequence, sequential, empty, arraySequence, tails);
+        var spanBody = verifySpanBody(sequence, arraySequence, array, span, viewNavigation.sublists().getFirst(), reversal);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
@@ -232,7 +237,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 tails, viewNavigation, reversal, collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
-                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal));
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span), spanBody);
     }
 
     private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,
@@ -1011,6 +1016,51 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(listMethod.getType().isExactly(listType) && emptyMethod.getType().isExactly(emptyType));
         return new PositionQuery(root, listMethod, emptyMethod);
     }
+    private static SpanBody verifySpanBody(Owner sequence, Owner arraySequence, VerifiedArray array, Slice span,
+                                           Sublist sublist, Reversal reversal) {
+        var method = (Tree.MethodDefinition) body(sequence, "span");
+        require(method.getDeclarationModel() == span.sequence() && span.sequence().isDefault()
+                && method.getBlock().getStatements().size() == 1);
+        var direction = (Tree.IfStatement) method.getBlock().getStatements().getFirst();
+        var bounds = span.sequence().getFirstParameterList().getParameters();
+        var reversed = sequence.declaration().getDirectMember(reversal.slot().getName(), null, false);
+        var copies = new ArrayList<SpanCopy>();
+        for (var branch : List.of(direction.getIfClause().getBlock(), direction.getElseClause().getBlock())) {
+            boolean ascending = copies.isEmpty();
+            require(branch.getStatements().size() == 1);
+            var range = (Tree.IfExpression) ((Tree.Return) branch.getStatements().getFirst()).getExpression().getTerm();
+            var full = (Tree.IfExpression) range.getElseClause().getExpression().getTerm();
+            require(range.getIfClause().getExpression().getTerm() instanceof Tree.Tuple empty
+                    && empty.getTypeModel().isExactly(method.getUnit().getEmptyType()));
+            var identity = full.getIfClause().getExpression().getTerm();
+            require(ascending ? identity instanceof Tree.This : reads(identity, reversed));
+            var wrap = (Tree.InvocationExpression) full.getElseClause().getExpression().getTerm();
+            require(wrap.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == arraySequence.declaration());
+            var copy = (Tree.InvocationExpression) spanArgument(wrap);
+            require(copy.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == array.declaration());
+            var input = spanArgument(copy);
+            if (!ascending) {
+                var reverse = (Tree.QualifiedMemberExpression) input;
+                require(reverse.getDeclaration() == reversal.slot());
+                input = reverse.getPrimary();
+            }
+            var call = (Tree.InvocationExpression) input;
+            require(call.getPrimary() instanceof Tree.BaseMemberExpression member && member.getDeclaration() == sublist.sequence()
+                    && call.getNamedArgumentList() == null && call.getPositionalArgumentList().getPositionalArguments().size() == 2);
+            var args = call.getPositionalArgumentList().getPositionalArguments();
+            for (int i = 0; i < 2; i++)
+                require(reads(((Tree.ListedArgument) args.get(i)).getExpression().getTerm(),
+                        bounds.get(ascending ? i : 1 - i).getModel()));
+            copies.add(new SpanCopy(wrap, copy));
+        }
+        return new SpanBody(method, copies);
+    }
+
+    private static Tree.Term spanArgument(Tree.InvocationExpression call) {
+        require(call.getNamedArgumentList() == null && call.getPositionalArgumentList().getPositionalArguments().size() == 1);
+        return ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression().getTerm();
+    }
+
     private static Slice slice(String name, SliceShape shape, Owner list, Owner arraySequence, Owner sequence, Owner empty,
                                VerifiedArray array, Tree.AttributeDeclaration backing) {
         var unit = arraySequence.declaration().getUnit();

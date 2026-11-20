@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M86 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M87 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -119,6 +119,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M84: lazy chain predicates | Closed after independent round 1. Offline suite passed 473 fresh tests in 544.4158606 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-84-lazy-chain-predicates.md#2026-11-20-independent-review-round-1) |
 | M85: lazy chain directional search | Closed after independent round 1. Offline suite passed 475 fresh tests in 541.3688434 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-85-lazy-chain-searches.md#2026-11-20-independent-review-round-1) |
 | M86: views over saved sequence joins | Closed after independent round 2. Offline suite passed 477 fresh tests in 547.0903954 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m86--traverse-and-materialize-views-of-a-saved-join) · [Review and closure](docs/history/milestone-86-joined-sequence-views.md#2026-11-20-independent-review-round-2) |
+| M87: inclusive spans over saved sequence joins | Closed after independent round 1. Offline suite passed 479 fresh tests in 553.8965671 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m87--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-87-joined-sequence-spans.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -176,13 +177,23 @@ complete 36-line oracle with empty stderr and exit 0 under
 
 The user approved the [M86–M88 batch](specs/jvm-joined-sequence-slicing-proposal.md)
 on 2026-11-20 with independent review and one local commit per successful
-milestone. M86 is closed. Next, implement the original inclusive
-two-ended span in [M87](specs/jvm-joined-sequence-slicing-proposal.md#m87--inclusive-two-ended-spans).
-M88 adds directional spans and measure.
+milestone. M86 and M87 are closed. Next, implement the original
+directional spans and measure in [M88](specs/jvm-joined-sequence-slicing-proposal.md#m88--prefixes-suffixes-and-measured-slices).
 Pair-valued `slice()`, Tuple slicing, broader
 Tuple append domains and further standalone library linkage remain open.
 
-## Latest completed milestone: M86
+## Latest completed milestone: M87
+
+Saved joins support inclusive indexing and direct `span` calls. The
+original override can return either captured operand, and the lexical
+Sequence fallback handles whole, reversed, disjoint and partial spans.
+Partial spans use the existing bounded List copy. The offline suite
+passed 479 fresh tests in 553.8965671 seconds, and independent round one
+approved the frozen candidate.
+[M87 review and closure](docs/history/milestone-87-joined-sequence-spans.md#2026-11-20-independent-review-round-1) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-20-m87-offline-completion)
+
+## Previous completed milestone: M86
 
 Saved Integer and nullable Integer joins support the original two-ended
 sublist and reversal. Their views preserve the captured owners and
