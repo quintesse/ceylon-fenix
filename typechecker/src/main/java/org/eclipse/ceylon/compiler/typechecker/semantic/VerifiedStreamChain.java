@@ -14,6 +14,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** The original lazy chain wrapper and the reusable two-source cursor. */
 public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration method, Tree.ObjectExpression wrapper,
                                   Tree.SpecifierStatement empty, Tree.SpecifierStatement size,
+                                  List<Tree.SpecifierStatement> predicates,
                                   Tree.SpecifierStatement iterator, Tree.InvocationExpression construction,
                                   Cursor cursor) {
     public record Cursor(CheckedUnit unit, Tree.ClassDefinition owner, Tree.AttributeDeclaration iterator,
@@ -40,6 +41,10 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
         var statements = wrapper.getClassBody().getStatements();
         var empty = verifyRead(statements.getFirst(), owner, iterable, input, "empty", unit.getBooleanType(), Tree.AndOp.class);
         var size = verifyRead(statements.get(1), owner, iterable, input, "size", unit.getIntegerType(), Tree.SumOp.class);
+        var predicates = List.of(
+                verifyPredicate(statements.get(2), owner, iterable, input, payload, "any", unit.getBooleanType(), Tree.OrOp.class),
+                verifyPredicate(statements.get(4), owner, iterable, input, payload, "count", unit.getIntegerType(), Tree.SumOp.class),
+                verifyPredicate(statements.get(6), owner, iterable, input, payload, "every", unit.getBooleanType(), Tree.AndOp.class));
         var iterator = (Tree.SpecifierStatement) statements.getLast();
         var open = (Function) iterator.getDeclaration();
         require(open.isShared() && open.isActual() && open.getRefinedDeclaration() == member(iterable, "iterator")
@@ -54,7 +59,34 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
                 && constructor.getDeclaration() == cursor.owner().getDeclarationModel()
                 && arguments.size() == 2 && arguments.getFirst() instanceof Tree.Outer outer
                 && outer.getTypeModel().isExactly(iterable.getType()) && reads(arguments.getLast(), input));
-        return new VerifiedStreamChain(source, method, wrapper, empty, size, iterator, construction, cursor);
+        return new VerifiedStreamChain(source, method, wrapper, empty, size, predicates, iterator, construction, cursor);
+    }
+
+    private static Tree.SpecifierStatement verifyPredicate(Tree.Statement statement, TypeDeclaration owner,
+            Interface iterable, Value other, Type payload, String name, Type result,
+            Class<? extends Tree.BinaryOperatorExpression> operator) {
+        var specifier = (Tree.SpecifierStatement) statement;
+        var method = (Function) specifier.getDeclaration();
+        var slot = (Function) member(iterable, name);
+        require(specifier.getRefinement() && method.getContainer() == owner && method.isShared() && method.isActual()
+                && method.getRefinedDeclaration() == slot && method.getType().isExactly(result)
+                && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
+                && specifier.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        var predicate = VerifiedStreamUnit.verifyPredicate(method, payload);
+        var body = operator.cast(specifier.getSpecifierExpression().getExpression().getTerm());
+        var left = verifyPredicateCall(body.getLeftTerm(), slot, predicate);
+        var right = verifyPredicateCall(body.getRightTerm(), slot, predicate);
+        require(left instanceof Tree.Outer outer && outer.getTypeModel().isExactly(iterable.getType()) && reads(right, other));
+        return specifier;
+    }
+
+    private static Tree.Primary verifyPredicateCall(Tree.Term term, Function slot, Function predicate) {
+        var call = (Tree.InvocationExpression) term;
+        var primary = (Tree.QualifiedMemberExpression) call.getPrimary();
+        var arguments = arguments(call);
+        require(primary.getMemberOperator() instanceof Tree.MemberOp && primary.getDeclaration() == slot
+                && arguments.size() == 1 && reads(arguments.getFirst(), predicate));
+        return primary.getPrimary();
     }
 
     private static Tree.SpecifierStatement verifyRead(Tree.Statement statement, TypeDeclaration owner,

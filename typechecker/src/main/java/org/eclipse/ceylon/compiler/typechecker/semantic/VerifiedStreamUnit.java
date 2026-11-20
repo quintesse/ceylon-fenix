@@ -140,6 +140,8 @@ public final class VerifiedStreamUnit {
                     } else require(d instanceof Tree.AttributeDeclaration attribute && attribute.getSpecifierOrInitializerExpression()!=null);
                     if (member.getName().equals("size")) verifySizeDefault((Tree.AttributeDeclaration) d, model);
                     if (member.getName().equals("count")) verifyCountDefault((Tree.MethodDefinition) d, model);
+                    if (Set.of("any", "every").contains(member.getName()))
+                        verifyQuantifierDefault((Tree.MethodDefinition) d, model, member.getName().equals("every"));
                 }
                 owners.add(d);
             }
@@ -640,6 +642,32 @@ public final class VerifiedStreamUnit {
         require(body.size() == 1 && body.getFirst() instanceof Tree.ExpressionStatement step
                 && step.getExpression().getTerm() instanceof Tree.PostfixIncrementOp increment && reads(increment.getTerm(), saved));
         require(statements.getLast() instanceof Tree.Return returned && reads(returned.getExpression().getTerm(), saved));
+    }
+
+    private static void verifyQuantifierDefault(Tree.MethodDefinition syntax, Interface owner, boolean every) {
+        var statements = syntax.getBlock().getStatements();
+        require(statements.size() == 2);
+        var loop = (Tree.ForStatement) statements.getFirst();
+        var iterator = (Tree.ValueIterator) loop.getForClause().getForIterator();
+        var source = iterator.getSpecifierExpression().getExpression();
+        var element = iterator.getVariable().getDeclarationModel();
+        var elementType = owner.getTypeParameters().getFirst().getType();
+        require(loop.getElseClause() == null && source.getTerm() instanceof Tree.This
+                && source.getTypeModel().isExactly(owner.getType()) && element.getType().isExactly(elementType));
+        var loopStatements = loop.getForClause().getBlock().getStatements();
+        require(loopStatements.size() == 1);
+        var branch = (Tree.IfStatement) loopStatements.getFirst();
+        var conditions = branch.getIfClause().getConditionList().getConditions();
+        require(branch.getElseClause() == null && conditions.size() == 1);
+        var test = ((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm();
+        verifyCallbackCall(every ? ((Tree.NotOp) test).getTerm() : test,
+                verifyPredicate(syntax.getDeclarationModel(), elementType), element);
+        var body = branch.getIfClause().getBlock().getStatements();
+        var unit = owner.getUnit();
+        require(body.size() == 1 && body.getFirst() instanceof Tree.Return early
+                && reads(early.getExpression().getTerm(), every ? unit.getFalseValueDeclaration() : unit.getTrueValueDeclaration()));
+        require(statements.getLast() instanceof Tree.Return exhausted
+                && reads(exhausted.getExpression().getTerm(), every ? unit.getTrueValueDeclaration() : unit.getFalseValueDeclaration()));
     }
 
     private static void verifyCallbackCall(Tree.Term term,Function callback,Declaration... bindings) {

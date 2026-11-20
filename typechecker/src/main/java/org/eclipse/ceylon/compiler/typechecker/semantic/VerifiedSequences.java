@@ -169,6 +169,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var emptyIterator = owner(units, pkg, "Empty", "emptyIterator", "next");
         var constructor = (Tree.ClassDefinition) arraySequence.syntax();
         var backing = (Tree.AttributeDeclaration) constructor.getClassBody().getStatements().getFirst();
+        verifyChainPredicateRefinements(iterable, empty, arraySequence, array, backing);
         var assertion = (Tree.Assertion) constructor.getClassBody().getStatements().get(1);
         var arraySequenceMethod = (Function) array.declaration().getDirectMember("sequence", null, false);
         require(backing.getDeclarationModel().getType().getDeclaration() == array.declaration()
@@ -229,6 +230,35 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
                 VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence));
+    }
+
+    private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,
+                                                        VerifiedArray array, Tree.AttributeDeclaration backing) {
+        var unit = iterable.getUnit();
+        var element = arraySequence.declaration().getTypeParameters().getFirst().getType();
+        for (var name : List.of("any", "every", "count")) {
+            var slot = iterable.getDirectMember(name, null, false);
+            var onEmpty = (Tree.MethodDeclaration) body(empty, name);
+            var emptyMethod = onEmpty.getDeclarationModel();
+            var onArray = (Tree.SpecifierStatement) body(arraySequence, name);
+            var arrayMethod = (Function) onArray.getDeclaration();
+            var result = name.equals("count") ? unit.getIntegerType() : unit.getBooleanType();
+            for (var method : List.of(emptyMethod, arrayMethod)) {
+                require(method.isActual() && method.getRefinedDeclaration() == slot
+                        && method.getType().isExactly(result) && method.getTypeParameters().isEmpty()
+                        && method.getParameterLists().size() == 1);
+            }
+            VerifiedStreamUnit.verifyPredicate(emptyMethod, unit.getNothingType());
+            var constant = onEmpty.getSpecifierExpression().getExpression().getTerm();
+            require(name.equals("count") ? isZero(constant)
+                    : reads(constant, name.equals("every") ? unit.getTrueValueDeclaration() : unit.getFalseValueDeclaration()));
+            var callback = VerifiedStreamUnit.verifyPredicate(arrayMethod, element);
+            var invocation = (Tree.InvocationExpression) onArray.getSpecifierExpression().getExpression().getTerm();
+            var member = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            require(member.getMemberOperator() instanceof Tree.MemberOp
+                    && member.getDeclaration() == array.declaration().getDirectMember(name, null, false)
+                    && reads(member.getPrimary(), backing.getDeclarationModel()) && onlyReads(invocation, callback));
+        }
     }
 
     private static TupleConversion verifyTupleConversion(Owner sequential, Owner sequence, Owner arraySequence, VerifiedArray array,

@@ -1359,3 +1359,22 @@ calls `count` with the original always-true predicate. Its default
 `count` advances the operand's iterator and counts every payload,
 including null. The imported Ceylon sources are byte-identical to
 the pinned revision, and this milestone adds no native adaptations.
+
+
+## M84 lazy chain predicate queries
+
+The JVM executes the original `any`, `every` and `count` wrapper
+overrides in `language/src/ceylon/language/Iterable.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The verified dispatch on
+`outer` and `other` forwards the same callable. `any` uses the
+original disjunction, `every` uses the original conjunction, and
+`count` uses the original sum of the operand results.
+
+The checked inherited loops and the existing Empty and ArraySequence
+refinements come from the same pinned revision. ArraySequence forwards
+to the existing JVM Array predicate operations, which preserve the
+native loops in `language/runtime/ceylon/language/Array.java` at that
+revision. Its SHA-256 is
+`bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`.
+The nine compared Ceylon units match the pinned Git blobs byte for byte.
+The Array predicate adapters predate M84.

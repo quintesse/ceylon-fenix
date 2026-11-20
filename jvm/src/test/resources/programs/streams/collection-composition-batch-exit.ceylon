@@ -3,11 +3,17 @@
 void queryRequired({Integer+} items) {
     print(items.empty);
     print(items.size);
+    print(items.any((Integer n) => n == 1));
+    print(items.every((Integer n) => n > 0));
+    print(items.count((Integer n) => n > 1));
 }
 shared void run() {
     value items = together({1,2}, {3,4});
     print(items.empty);
     print(items.size);
+    print(items.any((Integer n) => n == 2));
+    print(items.every((Integer n) => n > 0));
+    print(items.count((Integer n) => n > 2));
     for (x in items) { print(x); }
     value material = { for (x in items) x }.sequence();
     value joined = join({0}.sequence(), material);
@@ -18,6 +24,7 @@ shared void run() {
         if (is String x) { print(x); } else { print(x); }
     }
     print({1}.chain({2,3}).empty);
+    print({1}.chain({2,3}).count((Integer n) => n > 1));
     value required = {1}.chain({2,3});
     print(required.size);
     queryRequired(required);

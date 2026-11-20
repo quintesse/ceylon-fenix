@@ -1912,6 +1912,147 @@ shared void run(){
         }
     }
 
+    @Test void chainPredicatesDispatchAndForwardOneCallback() throws Exception {
+        String fixture = """
+                class Traced(String label, {Integer?*} items) satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("unexpected cursor"); return items.iterator(); }
+                    shared actual Boolean any(Boolean test(Integer? item)) { print(label + " any"); return items.any(test); }
+                    shared actual Boolean every(Boolean test(Integer? item)) { print(label + " every"); return items.every(test); }
+                    shared actual Integer count(Boolean test(Integer? item)) { print(label + " count"); return items.count(test); }
+                }
+                {Integer?*} together({Integer?*} left, {Integer?*} right) => left.chain(right);
+                {Integer?*} keep({Integer?*} items) => items;
+                Boolean anyQuery({Integer?*} items, Boolean(Integer?) test) => items.any(test);
+                Boolean everyQuery({Integer?*} items, Boolean(Integer?) test) => items.every(test);
+                Integer countQuery({Integer?*} items, Boolean(Integer?) test) => items.count(test);
+                Boolean(Integer?) predicate(String label, Integer target, Boolean invert) {
+                    print(label);
+                    return (Integer? item) {
+                        value key = item else -1;
+                        print(key);
+                        return if (invert) then key != target else key == target;
+                    };
+                }
+                shared void run() {
+                    value left = keep(Traced("left", {null,2}));
+                    value pair = keep(together(left, Traced("right", {3,null})));
+                    print(anyQuery(left, predicate("ordinary", 2, false)));
+                    print(anyQuery(pair, predicate("any left", 2, false)));
+                    print(anyQuery(pair, predicate("any right", 3, false)));
+                    print(everyQuery(pair, predicate("every left", -1, true)));
+                    print(everyQuery(pair, predicate("every right", 3, true)));
+                    value nested = together(pair, {null,6}.sequence());
+                    print(countQuery(nested, predicate("count", -1, false)));
+                    print(countQuery([].chain(left), predicate("exact empty", -1, false)));
+                    print(anyQuery(together(left, []), predicate("right empty", 0, false)));
+                    value empty = together([], []);
+                    print(anyQuery(empty, predicate("empty any", -1, false)));
+                    print(everyQuery(empty, predicate("empty every", -1, false)));
+                    print(countQuery(empty, predicate("empty count", -1, false)));
+                }
+                """;
+        var output = temp.resolve("chain-predicates");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                ordinary
+                left any
+                -1
+                2
+                true
+                any left
+                left any
+                -1
+                2
+                true
+                any right
+                left any
+                -1
+                2
+                right any
+                3
+                true
+                every left
+                left every
+                -1
+                false
+                every right
+                left every
+                -1
+                2
+                right every
+                3
+                false
+                count
+                left count
+                -1
+                2
+                right count
+                3
+                -1
+                -1
+                6
+                3
+                exact empty
+                left count
+                -1
+                2
+                1
+                right empty
+                left any
+                -1
+                2
+                false
+                empty any
+                false
+                empty every
+                true
+                empty count
+                0
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : List.of(1440, 1441, 1448, 1449, 1458, 1459))
+            assertTrue(map.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t" + line + "\t"), map);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var chain = sourceMethod(program, ir[0], fixture, " together(");
+            var count = sourceMethod(program, ir[0], fixture, " countQuery(");
+            var stream = chain.getParameterTypes()[0];
+            var lookup = MethodHandles.privateLookupIn(stream, MethodHandles.lookup());
+            var trace = new ArrayList<String>();
+            var callbacks = new ArrayList<Object>();
+            var left = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                if (method.getReturnType() == stream)
+                    return lookup.unreflectSpecial(method, stream).bindTo(proxy).invokeWithArguments(args);
+                assertEquals(long.class, method.getReturnType());
+                assertEquals(1, method.getParameterCount());
+                trace.add("left");
+                callbacks.add(args[0]);
+                return 11L;
+            });
+            var right = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                assertEquals(long.class, method.getReturnType());
+                assertEquals(1, method.getParameterCount());
+                trace.add("right");
+                callbacks.add(args[0]);
+                return 13L;
+            });
+            var callback = Proxy.newProxyInstance(loader, new Class<?>[]{count.getParameterTypes()[1]},
+                    (proxy, method, args) -> { throw new AssertionError(method); });
+            var saved = chain.invoke(null, left, right);
+            assertEquals(24L, count.invoke(null, saved, callback));
+            assertEquals(List.of("left", "right"), trace);
+            assertEquals(2, callbacks.size());
+            assertSame(callbacks.getFirst(), callbacks.getLast());
+        }
+    }
+
     @Test void chainUseProofRejectsUnsupportedApplicationsAndEscapes() throws Exception {
         RejectionBatch.reject(temp.resolve("chain-applications"), List.of(
                 "{String*} unused({String*} a, {String*} b) => a.chain(b);",
@@ -1919,7 +2060,10 @@ shared void run(){
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("requires matching Integer"));
         RejectionBatch.reject(temp.resolve("chain-uses"), List.of(
                 "Integer? unused({Integer*} a, {Integer*} b) => a.chain(b).first;",
-                "Boolean unused({Integer*} a, {Integer*} b) => a.chain(b).any((Integer n) => n > 1);",
+                "Integer?(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).find;",
+                "Boolean(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).any;",
+                "Boolean(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).every;",
+                "Integer(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).count;",
                 "void unused({Integer*} a, {Integer*} b) { value packed = [1, *a.chain(b)]; }",
                 """
                 {Integer*} pass({Integer*} items) => items;
@@ -1927,8 +2071,8 @@ shared void run(){
                 Integer? unused({Integer*} a, {Integer*} b) => read(pass(a.chain(b)));
                 """,
                 """
-                Boolean read({Integer*} items) => items.every((Integer n) => n > 0);
-                Boolean unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
+                Integer? read({Integer*} items) => items.find((Integer n) => n > 0);
+                Integer? unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
                 """,
                 """
                 void unused({Integer*} a, {Integer*} b) {
@@ -1954,9 +2098,16 @@ shared void run(){
                 """
                 Integer chainRead() => {1}.chain({2}).size;
                 Integer ordinaryRead({Integer+} items) => items.size;
+                """,
+                """
+                Boolean chainRead() => {1}.chain({2}).any((Integer n) => n > 0);
+                Boolean ordinaryRead({Integer+} items) => items.any((Integer n) => n > 0);
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 2
                 && d.message().contains("Iterable defaults on nonempty receivers are unsupported"));
+        RejectionBatch.reject(temp.resolve("chain-predicate-arity"), List.of("""
+                Boolean wider({Integer*} a, {Integer*} b) => a.chain(b).every((Integer? n) => (n else 0) > 0);
+                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("value carrier"));
     }
 
     @Test void joinedSequenceRetainsOperandsAndExecutesOriginalReads() throws Exception {
