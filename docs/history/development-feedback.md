@@ -5076,3 +5076,183 @@ The wrapper log, timing, manifests, copied XML, test delta and original
 source provenance are in `build/m88/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M88 candidate](milestone-88-joined-directional-slices.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M89 offline validation
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **664.6134814 seconds**, 64.6134814 seconds
+above the limit. The freshly executed tasks passed **484 tests** with
+52 CLI, 283 JVM and 149 checker passes, with zero failures, errors or
+skips. The three new tests cover checked sequence-pair spellings and
+position types, runtime identity and evaluation order, and located
+rejections for unproved pair uses and escapes. The existing CLI
+fixture covers pair transport in all four package forms. All 481
+existing test identifiers remain present.
+
+The three new tests account for 6.248 seconds of summed case durations.
+The extended packaging case took 12.364 seconds versus 12.189 seconds
+in M88. Across unchanged checker cases the summed durations increased
+by 37.453 seconds, with no production checker changes. The common JVM
+cases increased by 176.186 seconds across multiple classes, and common
+CLI cases by 32.405 seconds. These sums include overlapping tests and
+measure a widespread slowdown across this run. A thread snapshot of
+the last active worker showed CPU work in an unchanged JVM test's
+language bootstrap. The machine had approximately 29 GiB free memory
+and a three-second process sample exposed no high-CPU competitor to
+that worker. The cause of the increased timings remains unconfirmed.
+
+Both 524-input manifests match SHA-256
+`be41e3f6f351e58e8acb18efd1d4fe05ea7549a66c675e3937fd9a2000920b34`.
+The wrapper log, timing, manifests, copied XML, test delta and timing
+comparison are in `build/m89/`. Live module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+Completion remains open.
+[M89 candidate](milestone-89-sequence-valued-tuple-pairs.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M89 offline validation after round 1 review fix
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+The wrapper ran without concurrent probes.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **660.8066612 seconds**, 60.8066612 seconds
+above the limit. The three freshly executed tasks passed **484 tests**
+with 52 CLI, 283 JVM and 149 checker passes and zero failures, errors
+or skips. The test identifiers match the first M89 candidate.
+The existing JVM coverage now accepts leading-zero and grouped
+spellings of the length on a sequence pair and rejects the
+leading-zero length on a scalar Tuple.
+
+The three M89 tests account for 5.890 seconds of summed case durations.
+Compared with M88, the common-case sums increased by 36.168 seconds
+for CLI, 179.327 for JVM and 50.897 for the checker. The second run
+shows the increased timing across the same three modules.
+
+Both 524-input manifests match SHA-256
+`cef7fb029d7c9a21801db7d55bf8419fd0cafa278ccb85cae0934ddeb04aaecd`.
+The wrapper log, timing, manifests, copied XML, test delta and timing
+comparison are in `build/m89-round2/`. Live module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+Completion remains open.
+[M89 review fix](milestone-89-sequence-valued-tuple-pairs.md#2026-11-20-round-1-review-fix)
+
+
+## 2026-11-20 M89 test worker sizing
+
+The two over-budget runs had different task start orders. The first JVM
+test class started about 1.4 seconds into M88 and about 1.6 seconds
+into the first M89 run. The final JVM test class started about 112
+seconds later in M89. In the second M89 run, the checker started first
+and the first JVM test class started about 145 seconds into the wrapper.
+The first M89 run demonstrates the slowdown with an early JVM start.
+Windows reported the High performance power scheme.
+
+A sequential M88/M89/M89/M88 compiler probe compared a common successful
+compile using the same JDK and staged dependencies. The M88 process
+loaded an overlay built from its two changed production sources.
+Each fresh JVM ran one cold and 15 warm invocations. M88 warm sums
+were 24.152 and 24.207 seconds, and M89 warm sums were 21.535 and
+24.108 seconds. The probe found no M89 slowdown on that workload.
+A follow-up same-candidate probe saw the uncapped warm sum vary from
+27.879 to 21.106 seconds, so it could not isolate the processor setting
+from run-to-run variation. The host-level cause of the earlier slowdown
+remains unconfirmed.
+
+Four unchanged, bootstrap-heavy tests from `GenericCallableCompilerTest`
+and `GenericReferenceCompilerTest` ran with two Gradle workers and
+the normal JVM test fork policy. The default/capped/capped/default
+wrapper times were 31.878, 25.854, 25.587 and 30.595 seconds. The
+corresponding sums of reported case durations were 55.646, 44.559,
+44.405 and 54.571 seconds. All four runs passed every selected test.
+The capped repeats were about 17.7% faster on the mean wrapper time.
+
+The trial passed `-XX:ActiveProcessorCount=4` only to the `:jvm:test`
+worker JVMs on the 32-logical-processor host. HotSpot reported that
+its compiler thread count fell from 15 to 3 and its parallel GC
+thread count from 23 to 4. Gradle task discovery and both focused
+sequence-pair tests passed. The focused `--info` log shows the argument
+on both test worker processes. The two isolated JVM test worker limit,
+sequential JUnit execution, child application commands, deadlines
+and test coverage retain their prior settings.
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, the following isolated test-wiring trial measured
+**679.3428869 seconds** through wrapper exit. All three test tasks
+executed freshly, with 52 CLI, 283 JVM and 149 checker passes. The
+wrapper exited 0 with no failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+| Run | JVM class activity, seconds | CLI class activity, seconds | Checker class activity, seconds |
+| --- | ---: | ---: | ---: |
+| M88 | 1.435–551.570 | 1.391–290.984 | 345.593–435.174 |
+| M89 initial | 1.557–664.224 | 1.509–323.503 | 446.614–575.188 |
+| M89 review fix | 144.956–660.414 | 1.982–327.738 | 1.791–143.937 |
+| M89 with worker cap | 1.570–472.181 | 369.909–679.176 | 473.849–589.894 |
+
+Ranges come from the first class start and last class end in each
+module's XML, relative to wrapper start. They show 367.578 seconds
+of overlap between JVM test classes starting before the CLI classes
+in the cap run. The JVM case-duration sum rose from 786.782 seconds
+in the uncapped review-fix run to 838.104 seconds in the cap run.
+CLI ran for about 309 seconds after its delayed start and finished
+last. The measured cap trial left the suite 79.3428869 seconds over
+budget. The test-only Gradle edit was reverted byte-for-byte.
+
+A targeted batching probe used the five source cases in the existing
+`projectedCallableSubstitutionStopsBeforeEmission` test. It ran each
+case through direct check and compile, then ran the same five cases
+in distinct packages of one batch. Each case retained the checked
+frontend success, located carrier diagnostic and emission/publication
+assertions. The probe reduced ten checker/compiler invocations to
+two and took 1.892 seconds after 11.224 seconds for the standalone
+cases in the same process. This is a bounded improvement and falls
+short of the suite budget gap. The maintained test remains as it was.
+
+Commands, case reports, probe input hashes and dispatch reconstruction
+are in `build/m89-performance/`. The cap trial's logs, copied XML
+and matching 524-input manifests are in `build/m89-optimized/`.
+The cap trial manifest SHA-256 is
+`cfe2cc9f1a2a1607a5551812e28199934ccdfe355b256a03c350f36cacc44ebb`.
+The restored review-fix candidate uses its separately recorded
+manifest and completion results. M89 remains open.
+
+## 2026-11-21 M88 and M89 sequential offline comparison
+
+On the same Windows host with Temurin 25.0.4.1 and the Gradle 9.2.1
+wrapper, the M88 detached worktree at `7f81376` and the M89 candidate
+checkout were prepared with `testClasses :cli:prepareParser` offline.
+The timed runs then used the same command, first M88 and then M89
+without overlap. Preparation was outside both timers.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+| Inputs | Wrapper seconds | Exit | Fresh CLI / JVM / checker | Total |
+| --- | ---: | ---: | --- | ---: |
+| M88 commit `7f81376` | 690.1902334 | 0 | 52 / 281 / 148 | 481 |
+| M89 candidate against `7f81376` | 662.9795508 | 0 | 52 / 283 / 149 | 484 |
+
+Both runs had zero failures, errors and skips. M88 was 138.255 seconds
+slower than its archived completion and 27.211 seconds slower than M89
+in this comparison. The slowdown therefore reproduces on M88. One
+baseline-first comparison does not identify the cause or isolate smaller
+candidate effects. M89 remains over the 600-second completion limit.
+Logs, timings and XML reports are in
+`build/m88-m89-comparison-20261120-235854/`. The M88 worktree was removed
+and its absence verified.

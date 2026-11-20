@@ -12,6 +12,9 @@ void queryRequired({Integer+} items) {
     print(items.findLast((Integer n) => n % 2 == 0) else -1);
 }
 void showSlice(Integer[] xs) { for (x in xs) { print(x); } }
+Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
+Integer[] headBox([Integer[],Integer[]] pair) => pair.first;
+Integer[] tailBox(Integer[][2] pair) => pair[1];
 void joinedSlicingStage() {
     value left = {1,2}.sequence();
     value right = {3,4}.sequence();
@@ -56,4 +59,10 @@ shared void run() {
     for (x in spanJoin(spanInput, 2, 1)) { print(x); }
     for (x in spanInput.span(-4,1)) { print(x); }
     print(spanJoin(spanInput, 8, 6).size);
+    value pair = boxes(join(spanInput,{5}.sequence()), []);
+    showSlice(headBox(pair));
+    print(tailBox(pair).size);
+    value ordinaryPair = boxes([], {6}.sequence());
+    print(headBox(ordinaryPair).size);
+    showSlice(tailBox(ordinaryPair));
 }

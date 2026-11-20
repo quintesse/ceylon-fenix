@@ -9,6 +9,39 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void sequencePairSpellingsRetainCheckedPositions() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("pairs.ceylon", "", """
+                Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
+                Integer[] first([Integer[],Integer[]] pair) => pair.first;
+                Integer[] atZero(Integer[][2] pair) => pair[0];
+                Integer[] tail(Integer[][2] pair) => pair[1];
+                [Integer+] exactHead([Integer+] left) {
+                    value pair = [left,[]];
+                    [] emptyPosition = pair[1];
+                    return pair.first;
+                }
+                [][2] exactEmpty() => [[],[]];
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var declarations = tree.getDeclarations();
+        var boxes = (Tree.MethodDeclaration) declarations.getFirst();
+        var first = (Tree.MethodDeclaration) declarations.get(1);
+        var spacedPair = first.getDeclarationModel().getFirstParameterList().getParameters().getFirst().getType();
+        assertTrue(boxes.getType().getTypeModel().isExactly(spacedPair));
+        var sequential = unit.getSequentialType(unit.getIntegerType());
+        for (var declaration : declarations.subList(1, 4)) {
+            var result = ((Tree.MethodDeclaration) declaration).getSpecifierExpression().getExpression().getTypeModel();
+            assertTrue(result.isExactly(sequential));
+        }
+        var exact = (Tree.MethodDefinition) declarations.get(4);
+        var empty = (Tree.AttributeDeclaration) exact.getBlock().getStatements().get(1);
+        assertTrue(empty.getSpecifierOrInitializerExpression().getExpression().getTypeModel().isExactly(unit.getEmptyType()));
+        var head = (Tree.Return) exact.getBlock().getStatements().getLast();
+        assertTrue(head.getExpression().getTypeModel().isExactly(unit.getSequenceType(unit.getIntegerType())));
+    }
+
     @Test void nativeTupleAppendRetainsItsHeadAndWidenedTail() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("append.ceylon", "", """
                 [String,<String|Integer>*] exact([String,Integer*] tuple, Integer[] values) => tuple.append(values);

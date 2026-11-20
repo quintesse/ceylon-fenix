@@ -115,3 +115,106 @@ preserve that position type while treating stored prefix elements and
 the terminal according to the checked native dispatch. Both candidates
 need fresh scope approval.
 [Planning probes](../../specs/jvm-joined-sequence-slicing-proposal.md#planning-evidence)
+
+## 2026-11-20 next batch investigation
+
+Planning baseline was the M88 closure commit
+`7f813764e7c67d80051a3025f769032edfb1f517`. On Windows with Temurin
+25.0.4.1, the public staged checker and compiler were run against small
+programs from the Fenix root. The resulting [M89–M91 proposal](../../specs/jvm-sequence-split-proposal.md)
+has a runnable prerequisite for each original split body.
+
+| Probe | Executed outcome |
+| --- | --- |
+| `value p = [left,right];` for two nonempty Integer sequences | Checked as `[Integer+][2]`. Compilation failed at 4:13 on the fixed Tuple position domain. With `[left,[]]` the checker preserved `[[Integer+], []]`, including the two precise projections. Compilation failed at 3:18 on the same domain. |
+| Typed pair constructor and projection helpers | `Integer[][2]` and `[Integer[],Integer[]]` denoted the same checked type. The short spelling hit the length-bearing source type rejection at 1:1. The expanded spelling exposed the position restriction at 1:1 and joined-value use at 1:66 when the first argument carried a join. |
+| `value p = left.slice(1);` on a materialized sequence | Checked as `Integer[][2]`; compilation failed at 3:15 on the position domain. |
+| `value p = xs.slice(2);` on a saved join | Checked as `Integer[][2]`; compilation failed at 5:15 on both the join use and the position domain. |
+| `value e = [].slice(0);` | Checked as `[][2]`. Compilation failed at 2:15 on the position domain. |
+| Complete proposed stage program | Checked with `Integer[][2]` for all four pair locals. Compilation hit the length-bearing source type rejection at 1:1. Changing only the return annotation to the expanded spelling exposed the tuple-position and joined-use restrictions. |
+| `Integer n = ["tag",1,2][1...].first;` with the tuple saved in a local | Checked as Integer. At 3:17 the JVM rejected the fixed Tuple use and the range index. |
+| Projected half in mutable storage, and a wrong cut type | Mutable storage typechecked and reached the current pair signature rejection. The separate `left.slice("2")` program failed checking at 3:16 on the String argument. |
+
+All well-typed cases in the table had checker exit 0. Each compilation
+in the table exited 1 and left its output directory absent. The
+located diagnostic for mutable storage *after* pair support is an
+acceptance requirement, distinct from today's signature rejection.
+
+A positive control assigned `cut = -9223372036854775808`, then traversed
+`xs[...cut-1]` and `xs[cut...]` for the join of 1, 2 and 3, 4. It
+repeated both operations on its ordinary left operand. The control
+checked, compiled and launched with exit 0 under `--limit-modules java.base`.
+It printed **1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 1, 2**, one item per
+line. Both directional bounds therefore select full sequences at the
+signed-minimum cut on M88. The proposed exact identities come from the
+original bodies. No split operation ran in this control.
+
+A Java source-launcher probe using the staged `CeylonTypechecker.check`
+inspected the checked `Tree.QualifiedMemberExpression` for
+`xs.slice(0)`. Receivers declared `[Integer+]`, `Integer[]`, and `[]`
+selected `Sequence.slice`, `Sequential.slice`, and `Empty.slice`
+respectively. Each refined `List.slice`. Looking up the same member on
+the verified physical declarations returned `Sequence.slice` for
+ArraySequence, `Empty.slice` for Empty, and `JoinedSequence.slice` for
+JoinedSequence. The probe exited 0.
+
+The five bootstrap resources for Sequence, Sequential, Empty,
+ArraySequence and Tuple matched the unfiltered Git blobs at their
+original paths under `language/src/ceylon/language` at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Source inspection of
+`Sequence.ceylon` located the pair expression at line 229 and the joined
+override at lines 436–439. `Empty.ceylon` line 262 returns a pair
+containing the receiver twice. Native `Tuple.java` from the same
+revision (`12a53ca022fd08f9b574e252becf02bd40eadf93`) narrows
+the first bound of `span` before reading size. For a reverse span
+wholly in the terminal it delegates with reversed relative bounds.
+A crossing case spans the terminal in ascending order, constructs a
+Tuple, then reverses it if requested. `spanFrom` checks size before
+calling `span`, and `spanTo` first checks for a negative end. These
+distinct native paths support investigating positional slicing in a
+later batch. They were inspected only.
+
+The temporary sources and command logs used
+`%TEMP%/ceylon-m88-batch-f75ad78c-0c68-495a-a9ba-47b8f10400db/`.
+To reproduce the stage boundary, save the exact source from the proposal
+as `$source`, set `$out` to a fresh absent path and run the first two
+commands. For the positive control, replace the split calls with the
+four directional traversals described above and run all three.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/typecheck.java --types $source
+java -cp 'cli/build/parser/lib/*' cli/compile.java --entry run --out $out $source
+java --limit-modules java.base -cp "$out/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+All compiler and launcher commands used the staged Fenix JARs. Only
+the source comparison and native reference inspection used the sibling
+checkout. No production inputs changed or milestone completion suite
+ran during this planning investigation.
+
+## 2026-11-20 overnight batch probe
+
+On Windows with Temurin 25.0.4.1 and the staged M88 compiler, a
+positional Tuple probe saved
+`value t = ["tag",1,2];` in `shared void run()` and assigned
+`Integer suffixHead = t[1...].first;`. It printed that head,
+`t[0:2].size`, `t[2..0].first`, and `t.reversed.size`.
+Run the checker and compiler commands above with this source and a fresh
+output path. Checking exited 0 and reported the Tuple as
+`[String, Integer, Integer]` and the suffix head as `Integer`.
+Compilation exited 1 without publishing output. The JVM rejected fixed
+Tuple use at all four operations and reported the single-index restriction
+at the suffix. This identifies a JVM lowering boundary after successful
+checking. It supplies no runtime evidence for Tuple slicing or reversal.
+
+The [M89–M99 overnight proposal](../../specs/jvm-sequence-and-tuple-overnight-proposal.md)
+retains the split draft as its first checkpoint and adds closed Tuple
+slices, terminal dispatch, and a two-name split consumer. Its evidence
+table records the staged CLI probes and the positive open-Tuple control.
+The proposed batch is awaiting approval.
+
+## 2026-11-20 overnight batch authorization
+
+The user approved M89–M99 for overnight execution, with independent
+review and a local commit after approval for each milestone.
+Implementation starts with M89 at `7f81376`.

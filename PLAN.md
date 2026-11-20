@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M88 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M89 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -121,6 +121,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M86: views over saved sequence joins | Closed after independent round 2. Offline suite passed 477 fresh tests in 547.0903954 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m86--traverse-and-materialize-views-of-a-saved-join) · [Review and closure](docs/history/milestone-86-joined-sequence-views.md#2026-11-20-independent-review-round-2) |
 | M87: inclusive spans over saved sequence joins | Closed after independent round 1. Offline suite passed 479 fresh tests in 553.8965671 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m87--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-87-joined-sequence-spans.md#2026-11-20-independent-review-round-1) |
 | M88: directional spans and measures over saved sequence joins | Closed after independent round 1. Offline suite passed 481 fresh tests in 551.9353768 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m88--prefixes-suffixes-and-measured-slices) · [Review and closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-independent-review-round-1) |
+| M89: fixed Tuple pairs of sequences | Closed after independent round 3 under a user-authorized M89 timing exception. Offline suite passed 484 fresh tests in 660.8066612 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m89--two-sequence-valued-tuple-positions) · [Review and closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -184,16 +185,35 @@ commits. The stage program prints `3`, `2`, `3`, `2`, `1`, `2`, `3`, `4`,
 directories and JARs matched this oracle under `--limit-modules java.base`.
 [Batch closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-milestone-and-batch-closure)
 
-Reassess pair-valued `slice(index)` and native positional Tuple slicing
-before choosing a follow-on batch. The split probe isolates a need for
-sequence-valued Tuple positions that preserve the exact operand owners.
-Positional Tuple slicing needs a separate contract for checked position
-types and native prefix and terminal dispatch. Both candidates require
-fresh scope approval. Broader Tuple append domains and standalone library
+The user approved the [M89–M99 overnight batch](specs/jvm-sequence-and-tuple-overnight-proposal.md)
+on 2026-11-20 with independent review and one local commit per successful
+milestone. M89 closed after independent round 3 under the user's
+M89-only timing exception. The corrected candidate passed 484 fresh
+tests in 660.8066612 seconds. M90 is next and requires the standard
+offline completion run under 600 seconds.
+[M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure)
+M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
+and prove that both halves retain their original owners and dispatch.
+M92–M97 extend that work to native Tuple slicing, preserving checked
+positions and dispatch across the prefix and terminal. M98–M99 split a
+physical Tuple and bind both returned halves through a two-name `let`.
+Each milestone has its own executable result, timed fresh-suite completion
+and independent review. Broader Tuple append domains and standalone library
 linkage remain open.
-[Reassessment](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-batch-reassessment)
+[Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
+[Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M88
+## Latest completed milestone: M89
+
+Fixed Tuple pairs now carry matching Integer or nullable Integer
+sequences through immutable locals and typed helpers. The checked
+spellings preserve both positional types and owner identities through
+`.first`, `[0]` and `[1]`. The join proof tracks each position across
+calls and rejects mutable escapes. Independent round three approved
+the corrected candidate under the user's M89-only timing exception.
+[M89 review and closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure)
+
+## Previous completed milestone: M88
 
 Saved joins support prefix, suffix and measured slices through indexing
 and direct calls. The checked original defaults redispatch inclusive span

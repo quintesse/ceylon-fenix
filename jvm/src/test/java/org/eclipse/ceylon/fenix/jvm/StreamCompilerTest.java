@@ -3072,6 +3072,156 @@ shared void run(){
     }
 
 
+    @Test void sequencePairsPreservePositionsAndOwnersThroughHelpers() throws Exception {
+        String fixture = """
+                Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
+                [Integer[],Integer[]] relay([Integer[],Integer[]] pair) => pair;
+                Integer[] head(Integer[][02] pair) => pair.first;
+                Integer[] atZero([Integer[],Integer[]] pair) => pair[0];
+                Integer[] tail(Integer[][0_002] pair) => pair[1];
+                [Integer+] ordinary() => {1,2}.sequence();
+                [Integer+] nested() => ordinary().append({3}.sequence()).append({4}.sequence());
+                [] emptyPosition() => [];
+                [Integer+] exactHead([Integer+] left) {
+                    value pair = [left,[]];
+                    [] empty = pair[1];
+                    print(empty.size);
+                    return pair.first;
+                }
+                [][2] emptyPair() => [[],[]];
+                Integer?[][2] nullablePair([Integer?+] left) => [left,[]];
+                [Integer?+] nullableInput() => {null,8}.sequence();
+                Integer? nullableAt(Integer?[][2] pair, Integer i) => pair[0][i];
+                Integer[] observedPairOperand(Integer[] xs, String label) {
+                    print(label);
+                    return xs;
+                }
+                Integer[] checkedPairOperand(Integer[] xs) {
+                    if (xs.size > 0) { return xs; }
+                    return [];
+                }
+                Integer[][2] orderedPair(Integer[] first, Integer[] second)
+                        => [checkedPairOperand(first), checkedPairOperand(second)];
+                void showPairPosition(Integer[] xs) {
+                    for (x in xs) { print(x); }
+                }
+                shared void run() {
+                    value pair = relay(boxes(observedPairOperand(nested(),"left"),observedPairOperand([],"right")));
+                    showPairPosition(head(pair));
+                    print(tail(pair).size);
+                    print(atZero(relay(boxes(ordinary(),nested())))[1] else -1);
+                    print(tail(relay(boxes([],nested()))).size);
+                    print(exactHead(ordinary()).size);
+                    value empty = emptyPair();
+                    print(empty.first.size);
+                    print(empty[1].size);
+                    value nullable = nullablePair(nullableInput());
+                    print(nullableAt(nullable,0) else -1);
+                    print(nullableAt(nullable,1) else -1);
+                }
+                """;
+        var source = new SourceUnit("test.ceylon", "", fixture);
+        var output = temp.resolve("sequence-pairs");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(source), new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                left
+                right
+                1
+                2
+                3
+                4
+                0
+                2
+                4
+                0
+                2
+                0
+                0
+                -1
+                8
+                """, run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var boxes = sourceMethod(program, app, fixture, " boxes(");
+            var relay = sourceMethod(program, app, fixture, " relay(");
+            var head = sourceMethod(program, app, fixture, " head(");
+            var atZero = sourceMethod(program, app, fixture, " atZero(");
+            var tail = sourceMethod(program, app, fixture, " tail(");
+            var ordinary = sourceMethod(program, app, fixture, " ordinary(").invoke(null);
+            var nested = sourceMethod(program, app, fixture, " nested(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " emptyPosition(").invoke(null);
+            for (var operands : List.of(List.of(ordinary, nested), List.of(nested, empty), List.of(empty, ordinary))) {
+                var pair = boxes.invoke(null, operands.getFirst(), operands.getLast());
+                assertSame(pair, relay.invoke(null, pair));
+                assertSame(operands.getFirst(), head.invoke(null, pair));
+                assertSame(operands.getFirst(), atZero.invoke(null, pair));
+                assertSame(operands.getLast(), tail.invoke(null, pair));
+            }
+            var nullableInput = sourceMethod(program, app, fixture, " nullableInput(").invoke(null);
+            var nullablePair = sourceMethod(program, app, fixture, " nullablePair(").invoke(null, nullableInput);
+            assertSame(nullableInput, head.invoke(null, nullablePair));
+            assertSame(empty, tail.invoke(null, nullablePair));
+
+            var sequence = boxes.getParameterTypes()[0];
+            var inaccessible = Proxy.newProxyInstance(loader, new Class<?>[]{sequence},
+                    (proxy, method, args) -> { throw new AssertionError(method); });
+            var pair = boxes.invoke(null, inaccessible, inaccessible);
+            assertSame(inaccessible, head.invoke(null, pair));
+            assertSame(inaccessible, tail.invoke(null, pair));
+
+            var trace = new ArrayList<String>();
+            var size = app.fixedTuple().size();
+            var left = spanOperand(loader, sequence, size, "left", trace, null);
+            var right = spanOperand(loader, sequence, size, "right", trace, null);
+            var ordered = sourceMethod(program, app, fixture, " orderedPair(");
+            assertSame(right, tail.invoke(null, ordered.invoke(null, left, right)));
+            assertEquals(List.of("left", "right"), trace);
+            trace.clear();
+            var failure = new IllegalStateException("first expression");
+            var failing = spanOperand(loader, sequence, size, "failing", trace, failure);
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> ordered.invoke(null, failing, right));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of("failing"), trace);
+        }
+    }
+
+    @Test void sequencePairsRejectUnprovedUsesAndJoinedPositionEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("pair-uses"), List.of(
+                "void unused(Integer[][2] pair, Integer i) { value picked = pair[i]; }",
+                "void unused(Integer[02] scalars) { print(scalars.first); }",
+                "void unused(Integer[][2] pair) { for (xs in pair) { print(xs.size); } }",
+                "void unused(Integer[] xs) { variable Integer[][2] pair = [xs,[]]; print(pair.first.size); }",
+                "void unused(Integer[] xs) { value pair = [xs,[]]; value copy = [xs,*pair]; print(copy); }",
+                "void unused(Integer[] left, Integer?[] right) { value pair = [left,right]; print(pair[0].size); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().toLowerCase(Locale.ROOT).contains("tuple"));
+        RejectionBatch.reject(temp.resolve("pair-join-escape"), List.of(
+                """
+                Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
+                Integer[] second(Integer[][2] pair) => pair[1];
+                Integer[] relay(Integer[] xs) => xs;
+                void unused([Integer+] left, Integer[] right) {
+                    variable Integer[] escaped = relay(second(boxes([],left.append(right))));
+                    print(escaped.size);
+                }
+                """,
+                """
+                Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
+                Integer[] head(Integer[][2] pair) => pair.first;
+                void unused([Integer+] left, Integer[] right) {
+                    variable Integer[] escaped = head(boxes(left.append(right),[]));
+                    print(escaped.size);
+                }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("joined sequence requires"));
+    }
+
     @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
         RejectionBatch.reject(temp.resolve("join-uses"), List.of(
                 """

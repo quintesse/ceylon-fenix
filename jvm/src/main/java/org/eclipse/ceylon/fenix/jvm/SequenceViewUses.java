@@ -37,7 +37,7 @@ final class SequenceViewUses {
     private final Predicate<Type> expandedRange;
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
-    record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest,
+    record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
                      Declaration sequenceRest, Set<Declaration> reads, Predicate<Declaration> append, boolean explicitRoots) {}
     private TupleUses tuples;
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
@@ -71,7 +71,11 @@ final class SequenceViewUses {
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
     private enum Flow {
-        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED;
+        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, PAIR, PAIR_LEFT, PAIR_RIGHT;
+
+        boolean isPair() {
+            return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT;
+        }
 
         boolean isView() {
             return this == VIEW || this == REVERSED_JOIN;
@@ -179,6 +183,7 @@ final class SequenceViewUses {
     }
 
     private Flow rootFlow(Tree.Term producer) {
+        if (tuples != null && tuples.pair().test(producer.getTypeModel())) return Flow.PAIR;
         if (producer instanceof Tree.InvocationExpression invocation && conversion(invocation)) return Flow.DERIVED;
         if (viewCopies != null && joined == null) {
             if (producer instanceof Tree.StaticMemberOrTypeExpression member && slot(member.getDeclaration()) == reversed)
@@ -276,6 +281,14 @@ final class SequenceViewUses {
                     && parents.get(clause) instanceof Tree.LetExpression let
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
+                if (flow.isPair()) {
+                    var tuple = member.getUnit().getTupleDeclaration();
+                    if (member.getMemberOperator() instanceof Tree.MemberOp && !member.getStaticMethodReference()
+                            && member.getDeclaration() == tuple.getMember("first", null, false))
+                        projectPair(member, call, flow, 0);
+                    else reject(member);
+                    return;
+                }
                 if (leadingMembers.contains(member.getDeclaration()) && (rangeIterator == null || derived)
                         && (joined == null || derived)) {
                     // withLeading retains the terminal. Keep proving its origin after repacking.
@@ -345,6 +358,12 @@ final class SequenceViewUses {
                 // Reversal, tails and sublists are checked separately as view producers.
             }
             case Tree.IndexExpression index when chain == null && index.getPrimary() == value && !index.getAssigned() -> {
+                if (flow.isPair()) {
+                    var position = ScalarLowering.sequencePairIndex(index);
+                    if (position < 0) reject(index);
+                    else projectPair(index, call, flow, position);
+                    return;
+                }
                 if (joined != null && index.getElementOrRange() instanceof Tree.ElementRange range) {
                     var slot = joined.rangedSlot().apply(range);
                     if (flow == Flow.ORIGINAL && slot != null && joined.slices().contains(slot)
@@ -357,11 +376,11 @@ final class SequenceViewUses {
                     if (index.getElementOrRange() instanceof Tree.ElementRange) follow(index, call, Flow.DERIVED);
                 }
             }
-            case Tree.IsOp test when test.getTerm() == value && supportsGuard(value, derived) -> {}
-            case Tree.Nonempty test when test.getTerm() == value && supportsGuard(value, derived) -> {}
+            case Tree.IsOp test when test.getTerm() == value && !flow.isPair() && supportsGuard(value, derived) -> {}
+            case Tree.Nonempty test when test.getTerm() == value && !flow.isPair() && supportsGuard(value, derived) -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, flow);
             case Tree.ListedArgument argument -> followArgument(argument, call, flow);
-            case Tree.SpreadArgument spread when chain == null && (rangeIterator == null || derived)
+            case Tree.SpreadArgument spread when !flow.isPair() && chain == null && (rangeIterator == null || derived)
                     && parents.get(spread) instanceof Tree.SequencedArgument arguments
                     && parents.get(arguments) instanceof Tree.Tuple tuple
                     && ScalarLowering.finalTupleSpread(arguments.getPositionalArguments()) -> {
@@ -371,8 +390,16 @@ final class SequenceViewUses {
             }
             case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call, flow);
             case Tree.ExpressionStatement ignored -> {} // The result is discarded.
-            case null, default -> reject(use == null ? value : use);
+            case null, default -> {
+                if (flow.isPair()) rejectPair(use == null ? value : use);
+                else reject(use == null ? value : use);
+            }
         }
+    }
+
+    private void projectPair(Tree.Term projection, Call call, Flow flow, int position) {
+        if (position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
+            follow(projection, call, Flow.ORIGINAL);
     }
 
     private void followJoinedSlice(Tree.Term slice, Call call, Declaration slot) {
@@ -398,26 +425,29 @@ final class SequenceViewUses {
     }
 
     private void followSpecifier(Tree.SpecifierOrInitializerExpression specifier, Call call, Flow flow) {
-        boolean derived = flow == Flow.DERIVED;
         var use = parents.get(specifier);
         switch (use) {
-            case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier
+            case Tree.ForIterator iterator when !flow.isPair() && iterator.getSpecifierExpression() == specifier
                     && (rangeIterator == null && tuples == null && joined == null || parents.get(iterator) instanceof Tree.ForClause) -> {
                 if (chain != null && parents.get(iterator) instanceof Tree.ForComprehensionClause)
                     chain.comprehensionSources().add(specifier.getExpression());
             }
             case Tree.AttributeDeclaration attribute
-                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), derived) ->
+                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), flow) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, flow);
-            case Tree.Variable variable when sequenceGuard(variable) && supportsGuard(specifier.getExpression(), derived) -> {
-                if (local(variable.getDeclarationModel(), derived) || !derived && expandedLocal(variable.getDeclarationModel()))
+            case Tree.Variable variable when !flow.isPair() && sequenceGuard(variable)
+                    && supportsGuard(specifier.getExpression(), flow == Flow.DERIVED) -> {
+                if (local(variable.getDeclarationModel(), flow) || flow != Flow.DERIVED && expandedLocal(variable.getDeclarationModel()))
                     followBinding(variable.getDeclarationModel(), enclosingBody(variable), call, flow);
                 // The exact Empty case contains no range-backed value.
-                else if ((tuples == null && !derived && !optionalRange.test(specifier.getExpression().getTypeModel()))
+                else if ((tuples == null && flow != Flow.DERIVED && !optionalRange.test(specifier.getExpression().getTypeModel()))
                         || !variable.getDeclarationModel().getType().isSubtypeOf(variable.getUnit().getEmptyType())) reject(variable);
             }
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call, flow);
-            case null, default -> reject(specifier);
+            case null, default -> {
+                if (flow.isPair()) rejectPair(specifier);
+                else reject(specifier);
+            }
         }
     }
 
@@ -435,12 +465,13 @@ final class SequenceViewUses {
         };
     }
 
-    private boolean local(Value value, boolean derived) {
-        return immutableLocal(value) && transport(value.getType(), derived);
+    private boolean local(Value value, Flow flow) {
+        return immutableLocal(value) && transport(value.getType(), flow);
     }
 
-    private boolean transport(Type type, boolean derived) {
-        if (rangeIterator != null || joined != null) return (derived ? iterableType : sequenceType).test(type);
+    private boolean transport(Type type, Flow flow) {
+        if (flow.isPair()) return (joined == null ? tuples : joined.tuple()).pair().test(type);
+        if (rangeIterator != null || joined != null) return (flow == Flow.DERIVED ? iterableType : sequenceType).test(type);
         return sequenceType.test(type) || iterableType.test(type);
     }
 
@@ -460,7 +491,12 @@ final class SequenceViewUses {
     }
 
     private void followArgument(Tree.ListedArgument argument, Call caller, Flow flow) {
-        boolean derived = flow == Flow.DERIVED;
+        if (joined != null && !flow.isPair() && parents.get(argument) instanceof Tree.SequencedArgument arguments
+                && parents.get(arguments) instanceof Tree.Tuple tuple && joined.tuple().pair().test(tuple.getTypeModel())) {
+            if (flow != Flow.ORIGINAL || arguments.getPositionalArguments().size() != 2) reject(argument);
+            else follow(tuple, caller, arguments.getPositionalArguments().getFirst() == argument ? Flow.PAIR_LEFT : Flow.PAIR_RIGHT);
+            return;
+        }
         if (flow.isView() && viewCopies != null && viewCopies.input().test(argument.getExpression().getTypeModel())
                 && parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && arguments.getPositionalArguments().size() == 1
@@ -480,7 +516,7 @@ final class SequenceViewUses {
                 follow(invocation, caller, flow);
             return;
         }
-        if (joined != null && parents.get(argument) instanceof Tree.PositionalArgumentList arguments
+        if (joined != null && !flow.isPair() && parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && parents.get(arguments) instanceof Tree.InvocationExpression invocation
                 && invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
                 && joined.method().test(member.getDeclaration())) {
@@ -496,12 +532,13 @@ final class SequenceViewUses {
             int index = arguments.getPositionalArguments().indexOf(argument);
             var parameters = target.getFirstParameterList().getParameters();
             if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
-                    && local(parameter, derived)) {
+                    && local(parameter, flow)) {
                 followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
                 return;
             }
         }
-        reject(argument);
+        if (flow.isPair()) rejectPair(argument);
+        else reject(argument);
     }
 
     private boolean recursiveCall(Function target, Call caller) {
@@ -517,9 +554,9 @@ final class SequenceViewUses {
     }
 
     private void followReturn(Node body, Node site, Call call, Flow flow) {
-        boolean derived = flow == Flow.DERIVED;
         if (!(body instanceof Tree.AnyMethod method) || !helper(method)
-                || !(derived ? iterableType : sequenceType).test(method.getDeclarationModel().getType())) {
+                || !(flow.isPair() ? transport(method.getDeclarationModel().getType(), flow)
+                        : (flow == Flow.DERIVED ? iterableType : sequenceType).test(method.getDeclarationModel().getType()))) {
             reject(site);
             return;
         }
@@ -559,5 +596,11 @@ final class SequenceViewUses {
                     : tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
                     : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
                             : "An integer Range requires a supported read, traversal, or direct typed helper, including for range-backed views"));
+    }
+
+    private void rejectPair(Node site) {
+        if (reported.add(site))
+            diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
+                    "A sequence-valued Tuple pair requires a positional read, immutable local or direct typed helper"));
     }
 }
