@@ -305,6 +305,17 @@ class StreamCompilerTest {
             assertSame(input, outer.get(rest.invoke(null, view)));
             assertSame(input, outer.get(exceptLast.invoke(null, view)));
 
+            var sublist = sourceMethod(program, app, fixture, " sublistView68(");
+            var span = sourceMethod(program, app, fixture, " spanView68(");
+            var cut = sublist.invoke(null, view, 0L, 1L);
+            assertSame(view.getClass(), cut.getClass());
+            assertSame(input, outer.get(cut));
+            assertSame(input, outer.get(sublist.invoke(null, input, -1L, 2L)));
+            assertSame(cut, identity.invoke(null, cut));
+            assertSame(input.getClass(), span.invoke(null, view, 1L, 0L).getClass());
+            assertSame(empty, sublist.invoke(null, view, 2L, 3L));
+            assertSame(empty, sublist.invoke(null, empty, 0L, 5L));
+
             // Inject nulls through a private carrier to verify the checked original assertion sites.
             var backingType = input.getClass().getDeclaredFields()[0].getType();
             var sourceConstructor = input.getClass().getDeclaredConstructor(backingType);
@@ -359,6 +370,10 @@ class StreamCompilerTest {
             assertTrue(map.contains("/Iterable.ceylon\t" + line + "\t"), "Missing Iterable source line " + line);
         for (int line : List.of(80, 88, 95, 336, 339, 348, 357, 359, 362, 366, 370))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
+        for (int line : List.of(102, 104, 105, 112, 117, 255, 259, 263, 372, 374, 375, 378, 381, 382, 385, 386))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
+        for (int line : List.of(135, 140))
+            assertTrue(map.contains("/Integer.ceylon\t" + line + "\t"), "Missing Integer source line " + line);
         for (int line : List.of(76, 80)) assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"));
         for (int line : List.of(64, 106, 110, 112))
             assertTrue(map.contains("/Array.ceylon\t" + line + "\t"), map);
@@ -1582,8 +1597,17 @@ shared void run(){
                 Integer[] invalid(Integer[] xs) => relay(cut(xs)).sort((Integer a, Integer b) => a <=> b);
                 """,
                 "Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => xs.rest.sort;",
-                "Integer[] invalid(Integer[] xs) => xs.rest[0..1];",
-                "Integer[] invalid(Integer[] xs) => xs.rest.trim((Integer item) => item == 0);",
+                "Integer[] invalid(Integer[] xs) => xs.sublist(1,2).sort((Integer a, Integer b) => a <=> b);",
+                "Integer[] invalid(Integer[] xs) => xs.rest.sublistFrom(0).sort((Integer a, Integer b) => a <=> b);",
+                "Integer[](Integer) invalid(Integer[] xs) => xs.sublistTo;",
+                """
+                Integer[](Integer,Integer) retainCut(Integer[] xs) => xs.sublist;
+                Integer[] invalid(Integer[] xs) => (retainCut(xs))(0,1).sort((Integer a, Integer b) => a <=> b);
+                """,
+                """
+                Integer[] keep(Integer[] xs) => xs;
+                Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => keep(xs.sublistTo(1)).sort;
+                """,
                 "Integer[] invalid(Integer[] xs) => xs.rest.collect((Integer item) => item);",
                 """
                 Integer[] invalid(Integer[] xs) {
@@ -1616,7 +1640,7 @@ shared void run(){
                 Integer[] cut(Integer[] xs) => xs.rest;
                 Integer[](Integer[]) invalid() => cut;
                 """
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence tail"));
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
     }
 
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {

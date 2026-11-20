@@ -852,9 +852,9 @@ class StreamProtocolTest {
         }
         assertSame(sequences.sequence().declaration(), tails.subsequence().declaration().getContainer());
         assertEquals(List.of("first", "last", "size", "rest", "exceptLast", "getFromFirst", "iterator"),
-                tails.subsequence().bodies().stream().map(VerifiedSequences::declaration).map(d -> d.getName()).toList());
+                tails.subsequence().bodies().subList(0, 7).stream().map(VerifiedSequences::declaration).map(d -> d.getName()).toList());
         assertEquals(2, tails.nullAssertions().size());
-        var iterator = (Tree.SpecifierStatement) tails.subsequence().bodies().getLast();
+        var iterator = (Tree.SpecifierStatement) tails.subsequence().bodies().get(6);
         var term = iterator.getSpecifierExpression().getExpression().getTerm();
         for (var name : List.of("iterator", "skip", "take")) {
             var call = (Tree.InvocationExpression) term;
@@ -863,6 +863,38 @@ class StreamProtocolTest {
             term = member.getPrimary();
         }
         assertInstanceOf(Tree.Outer.class, term);
+    }
+
+    @Test void subsequenceNavigationKeepsCheckedBoundsAndVirtualTargets() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("views.ceylon", "", """
+            Integer?[] cut(Integer?[] xs) => xs.rest.sublist(0, 1);
+            Integer?[] span(Integer?[] xs) => xs.rest[2..0];
+            [] emptyCut([] xs) => xs.sublistTo(1);
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var navigation = sequences.viewNavigation();
+        var sublist = navigation.sublists().getFirst();
+        var view = sequences.tails().subsequence().declaration();
+        assertSame(sublist.subsequence(), view.getDirectMember("sublist", null, false));
+        assertSame(sequences.span().root(), view.getDirectMember("span", null, false).getRefinedDeclaration());
+        for (var slice : List.of(sequences.spanFrom(), sequences.spanTo(), sequences.measure()))
+            assertSame(slice.sequence(), view.getMember(slice.root().getName(), null, false));
+        var targets = navigation.namedBounds().keySet().stream()
+                .map(call -> ((Tree.StaticMemberOrTypeExpression) call.getPrimary()).getDeclaration()).toList();
+        assertEquals(1, targets.stream().filter(target -> target == view).count());
+        assertEquals(1, targets.stream().filter(target -> target == sublist.sequence()).count());
+        assertEquals(2, targets.stream().filter(target -> target == sequences.span().sequence()).count());
+        for (var args : navigation.namedBounds().values()) {
+            assertEquals(List.of("from", "to"), args.stream().map(arg -> arg.getParameter().getName()).toList());
+            for (var argument : args) {
+                var expression = argument.getSpecifierExpression().getExpression();
+                var clamp = (Tree.InvocationExpression) expression.getTerm();
+                var primary = (Tree.QualifiedMemberExpression) clamp.getPrimary();
+                assertSame(navigation.integerClamps().declaration(), primary.getDeclaration().getContainer());
+                assertTrue(primary.getStaticMethodReference());
+            }
+        }
     }
 
     @Test void iterableCollectAppliesTheVerifiedMapAndSequenceContract() {

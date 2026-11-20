@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M67 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M68 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -100,6 +100,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M65: stable immutable sequence sort | Closed after independent round 1. Offline suite passed 425 fresh tests in 472.2278888 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences) · [Review and closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-independent-review-round-1) |
 | M66: lazy stream take and skip | Closed after independent round 1. Offline suite passed 426 fresh tests in 448.7259155 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-66-lazy-stream-slices.md#2026-11-20-independent-review-round-1) |
 | M67: original Subsequence tails | Closed after independent round 2. Offline suite passed 428 fresh tests in 454.6533843 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-67-subsequence-tails.md#2026-11-20-independent-review-round-2) |
+| M68: original Subsequence navigation | Closed after independent round 1. Offline suite passed 429 fresh tests in 446.9158473 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-68-subsequence-navigation.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -115,11 +116,23 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66 and M67 are closed. M68 starts by tracing the original Subsequence
-slice and navigation dispatch through captured bounds and virtual calls.
+M66–M68 are closed. M69 starts with the original Reverse owner, its cursor
+and virtual reads on materialized sequences and Subsequence views. Reverse
+slicing and trim follow in M70.
 Reassess Range after M72 and Tuple after M75.
 
-## Latest completed milestone: M67
+## Latest completed milestone: M68
+
+Subsequence spans, measures, windows and trims dispatch through the
+original bodies and return materialized sequences or canonical Empty.
+The original sublist methods can produce views over the same captured
+owner. Index searches preserve direction, null handling and lazy replay.
+Sort accepts materialized slice results. The bounded view proof checks
+sublist results through direct typed helpers and rejects retained sublist
+methods that could escape that proof.
+[M68 closure](docs/history/milestone-68-subsequence-navigation.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M67
 
 The original Sequence tail getters construct Subsequence views with
 virtual take and skip. Views preserve nullable endpoint and indexed

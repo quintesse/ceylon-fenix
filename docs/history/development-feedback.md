@@ -4305,3 +4305,31 @@ Both 505-input manifests match SHA-256
 `8c3bb82b62c104c1548bfd715e045c33f5f880e62065de7b93f9ee12f05d2c53`. The wrapper log, stopwatch record, both manifests, 4-path
 review delta, XML and test identifiers are under `build/m67/round-2/`.
 [M67 review fix](milestone-67-subsequence-tails.md#2026-11-20-verification-of-the-round-1-fix)
+
+## 2026-11-20 M68 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **446.9158473 seconds**, 153.0841527 seconds
+below the limit. All three test tasks ran freshly and passed **429 tests**
+with 46 CLI, 246 JVM and 137 checker passes and zero failures, errors or
+skips. The new checker test verifies the checked named bounds and virtual
+targets. The existing JVM and CLI fixture now covers clamped, descending,
+one-ended and measured view spans, sublist bounds, windows, trims, retained
+calls, nullable search effects and lazy replay. The JVM rejection batch
+replaces the unsupported span and trim cases with view-producing sublist
+escapes and checks the existing sort boundary. All previous test identifiers
+remain present.
+
+Both 505-input manifests match SHA-256
+`f1c9983047899e259e5fbed6e1f1e457723199bd09a2d2ec22a8e6458801d4c1`.
+The wrapper log, stopwatch record, both manifests, seven-path input delta,
+copied XML and test identifier comparison are under `build/m68/`.
+Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M68 candidate](milestone-68-subsequence-navigation.md#2026-11-20-frozen-candidate-and-completion)

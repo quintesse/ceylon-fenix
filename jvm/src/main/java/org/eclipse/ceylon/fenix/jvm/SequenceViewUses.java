@@ -19,9 +19,10 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
-/** Proves bounded uses of values produced by the two original tail getters. */
+/** Proves bounded uses of values produced by the original tail getters and sublist methods. */
 final class SequenceViewUses {
     private final Predicate<Declaration> tails;
+    private final Predicate<Declaration> sublists;
     private final Set<Declaration> getters;
     private final Set<Declaration> readMethods;
     private final Declaration sequence;
@@ -40,10 +41,12 @@ final class SequenceViewUses {
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
     private record Use(Tree.Term term, Call call) {}
 
-    SequenceViewUses(Predicate<Declaration> tails, Set<Declaration> getters, Set<Declaration> readMethods,
+    SequenceViewUses(Predicate<Declaration> tails, Predicate<Declaration> sublists,
+                     Set<Declaration> getters, Set<Declaration> readMethods,
                      Declaration sequence, Map<Declaration, Declaration> slots,
                      Predicate<Type> sequenceType, List<Diagnostic> diagnostics) {
         this.tails = tails;
+        this.sublists = sublists;
         this.getters = getters;
         this.readMethods = readMethods;
         this.sequence = sequence;
@@ -65,6 +68,11 @@ final class SequenceViewUses {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
                     if (tails.test(slot(declaration))) producers.add(member);
+                    if (sublists.test(slot(declaration))) {
+                        var invocation = directInvocation(member);
+                        if (invocation == null) reject(member);
+                        else producers.add(invocation);
+                    }
                 }
                 if (node instanceof Tree.AnyMethod method && method.getDeclarationModel().isToplevel())
                     methods.put(method.getDeclarationModel(), method);
@@ -103,15 +111,14 @@ final class SequenceViewUses {
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 var slot = slot(member.getDeclaration());
                 if (tails.test(slot)) follow(member, call);
-                else if (!getters.contains(slot)) {
+                else if (slot == sequence) {
                     var invocation = directInvocation(member);
                     if (invocation == null) reject(member);
-                    else if (slot == sequence) follow(invocation, call);
-                    else if (!readMethods.contains(slot)) reject(member);
-                }
+                    else follow(invocation, call);
+                } else if (!getters.contains(slot) && !readMethods.contains(slot) && !sublists.test(slot)) reject(member);
             }
             case Tree.IndexExpression index when index.getPrimary() == value
-                    && index.getElementOrRange() instanceof Tree.Element && !index.getAssigned() -> {}
+                    && !index.getAssigned() -> {}
             case Tree.IsOp test when test.getTerm() == value -> {}
             case Tree.Nonempty test when test.getTerm() == value -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call);
@@ -223,6 +230,6 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    "A sequence tail requires a supported read, traversal, or direct typed sequence helper"));
+                    "A sequence view requires a supported read, traversal, or direct typed sequence helper"));
     }
 }

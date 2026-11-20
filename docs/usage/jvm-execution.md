@@ -960,6 +960,31 @@ comparator at invocation. Exact Empty retains the checked
 `[](Comparison(Nothing,Nothing))` signature.
 [Stable sequence sort scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences)
 
+### Subsequence views
+
+The `rest` and `exceptLast` getters and the `sublist`, `sublistFrom` and
+`sublistTo` methods can produce a view over an immutable sequence. A view
+preserves element identity, can be traversed repeatedly, and returns itself
+from `sequence()`. Pass views through immutable local bindings and direct
+typed sequence helpers. Use sublist methods as direct calls. Span, window,
+index search and trim methods can also be retained as callables.
+
+~~~ceylon
+value view = {9,0,4,0,8}.sequence().rest.exceptLast;
+value descending = view[2..0];                   // 0, 4, 0
+value beyondEnd = view[3..4];                    // 8, 0
+value missing = view.sublist(3,4);               // []
+value middle = view.trim((Integer n) => n == 0); // 4
+~~~
+
+Spans, measured slices, windows and trims return materialized sequences or
+canonical Empty. The original `Subsequence.span` converts endpoints to
+captured-owner indexes and calls that owner's `span`. Crossed endpoints can
+select elements outside the visible view. `sublist` applies the owner's
+sublist bounds instead. Index queries and predicate searches use the visible
+view's zero-based indexes. Sort accepts the materialized slice results.
+[Subsequence navigation scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+
 ### Eager selection
 
 ~~~ceylon

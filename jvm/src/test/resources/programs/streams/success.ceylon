@@ -117,6 +117,7 @@ shared void run() {
     sequenceSort65();
     lazySlices66();
     sequenceTails67();
+    viewNavigation68();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2405,4 +2406,94 @@ void sequenceTails67() {
     print(if (nonempty ints) then ints.first else -1);
     if (!is [Integer+] ints) { print(-1); }
     else { print(ints.last); }
+}
+
+Integer?[] sublistView68(Integer?[] xs, Integer from, Integer to) => xs.sublist(from, to);
+Integer?[] spanView68(Integer?[] xs, Integer from, Integer to) => xs.span(from, to);
+Integer[] relayView68(Integer[] xs) => xs;
+Integer[](Integer,Integer) retainViewSpan68(Integer[] xs) => xs.span;
+void showView68(Integer[] xs) {
+    print(xs.size);
+    for (n in xs) { print(n); }
+}
+Boolean zero68(Integer n) => n == 0;
+Boolean traceZero68(Integer n) {
+    print(n);
+    return n == 0;
+}
+
+void viewNavigation68() {
+    print("view spans and sublists");
+    value view = {9,0,4,0,8}.sequence().rest.exceptLast;
+    showView68(view[2..0]);
+    showView68(view[3..4]);
+    showView68(view[-2..-1]);
+    showView68(view[3:2]);
+    showView68(view[3...]);
+    showView68(view[...1]);
+    showView68(view[1...]);
+    showView68(view[...-1]);
+    showView68(view[0:0]);
+    showView68(view.sublist(3,4));
+    showView68(view.sublist(2,0));
+    showView68(view.sublist(-1,20));
+    showView68(view.sublistFrom(1));
+    showView68(view.sublistTo(1));
+    showView68(view.sublistTo(-1));
+    print([].sublist(0,3).size);
+    showView68({9,2,7,3,8}.sequence().sublist(1,3).span(2,0));
+    value asymmetric = {9,2,7,3,8}.sequence().rest.exceptLast;
+    showView68((retainViewSpan68(asymmetric))(markedEndpoint53("view start",2), markedEndpoint53("view end",0)));
+    showView68(relayView68(asymmetric[0..2]).sort((Integer a, Integer b) => a <=> b));
+    showView68(view.initial(2));
+    showView68(view.terminal(2));
+    value retainedTerminal = view.terminal;
+    showView68((retainedTerminal)(0));
+    showView68((retainedTerminal)(9));
+    showView68(view.trimLeading(zero68));
+    showView68(view.trimTrailing(zero68));
+    value retainedTrim = view.trim;
+    showView68((retainedTrim)(zero68));
+    showView68({0,0,0}.sequence().rest.trim(zero68));
+
+    print("view nullable navigation and search");
+    value nullable = {9,null,0,4,0,null,8}.sequence().rest.exceptLast;
+    showSpan53(nullable[4..0]);
+    print(nullable.defines(4));
+    print(nullable.defines(5));
+    print(nullable.defines(-1));
+    showNumber(nullable.getFromLast(0));
+    showNumber(nullable.getFromLast(1));
+    showNumber(nullable.getFromLast(5));
+    print("first match");
+    showNumber(nullable.firstIndexWhere(traceZero68));
+    print("last match");
+    value lastMatch = nullable.lastIndexWhere;
+    showNumber((lastMatch)(traceZero68));
+    print("last element");
+    showNumber(nullable.findLast(traceZero68));
+    print("lazy matching indexes");
+    value buildIndexes = nullable.indexesWhere;
+    value matches = (buildIndexes)(traceZero68);
+    print("indexes saved");
+    for (index in matches) { print(index); }
+    print("indexes replayed");
+    for (index in matches) { print(index); }
+    value narrowed = nullable.sublist(0,1);
+    showSpan53(narrowed);
+    showSpan53(narrowed.sequence());
+    showNumber(sublistView68(nullable,0,1).last);
+    showNumber(spanView68(nullable,0,1).last);
+
+    value a = SortItem65(2,"view a");
+    value b = SortItem65(3,"view b");
+    value items = {b,a,null,b,a}.sequence().rest.exceptLast;
+    for (item in items.sublist(0,1)) {
+        if (exists item) { print(item === a); }
+        else { print("view null"); }
+    }
+    for (item in items[2..0]) {
+        if (exists item) { print(item === a || item === b); }
+        else { print("view null"); }
+    }
 }

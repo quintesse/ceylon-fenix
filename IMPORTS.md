@@ -390,6 +390,23 @@ and an original constructor assertion, with zero Ceylon source or native
 implementation adaptations.
 [M67 execution evidence](docs/history/milestone-67-subsequence-tails.md)
 
+## M68 original Subsequence navigation
+
+The unchanged sources at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`
+supply thirteen newly executed member bodies under `language/src/ceylon/language/`.
+`Sequence.ceylon` supplies `sublist` and both wrappers at lines 99–117,
+the inherited `spanFrom`, `spanTo` and `measure` at lines 253–265,
+and the Subsequence `sublist` and `span` refinements at lines 372–387.
+`Empty.ceylon` supplies the three self-returning sublist refinements at lines
+225–232. `Integer.ceylon` supplies the original Ceylon-bodied `smallest` and
+`largest` at lines 134–140. Four checked calls use named `from` and `to`
+arguments. The JVM backend lowers those arguments in their original order.
+
+Subsequence dispatch reuses the existing ArraySequence and Empty slice
+bodies and the existing List and Sequential boundary, search and trim
+bodies. There are zero Ceylon source and zero native implementation
+adaptations. [M68 execution evidence](docs/history/milestone-68-subsequence-navigation.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

@@ -13,7 +13,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
-        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails,
+        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
@@ -36,6 +36,23 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     public record Tails(Owner subsequence, Value rest, Value exceptLast,
                         Tree.Assertion bounds, Set<Tree.Assertion> nullAssertions) {
         public boolean isSlot(Declaration declaration) { return declaration == rest || declaration == exceptLast; }
+    }
+    public record Sublist(Function root, Function sequential, Function sequence, Function empty, Function subsequence) {
+        public List<Function> declarations() {
+            return subsequence == null ? List.of(root, sequential, sequence, empty)
+                    : List.of(root, sequential, sequence, empty, subsequence);
+        }
+    }
+    public record ViewNavigation(List<Sublist> sublists, Owner integerClamps,
+                                 Map<Tree.InvocationExpression, List<Tree.SpecifiedArgument>> namedBounds) {
+        public ViewNavigation {
+            sublists = List.copyOf(sublists);
+            namedBounds = Map.copyOf(namedBounds);
+        }
+        public Function sublist() { return sublists.getFirst().root(); }
+        public boolean isSublistSlot(Declaration declaration) {
+            return sublists.stream().anyMatch(sublist -> sublist.root() == declaration);
+        }
     }
     public record Sort(Function root, Function sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
                        Tree.Assertion nonempty) {}
@@ -65,7 +82,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("Empty",7676,"56e17c397e31331695cac8347a8b844ec56c5194699a1531ce27ea7e7ec420ff"),
         new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"),
         new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"),
-        new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"));
+        new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"),
+        new Pin("Integer",17980,"c76d6697c08e19a8844fa13b570808f03e3c82a66529f35b930f5764ba273f4b"));
 
     public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
                         List<Tree.Statement> bodies) {
@@ -77,13 +95,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast");
+                "rest","exceptLast","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","select");
+                "rest","exceptLast","sublist","sublistFrom","sublistTo","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -178,11 +196,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(arraySequence.declaration().getDirectMember("lastIndex", null, false) == null
                 && sequential.declaration().getDirectMember("lastIndex", null, false) == null);
         var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
+        var tails = verifyTails(sequence, sequential, empty);
+        var viewNavigation = verifyViewNavigation(units, pkg, list, sequential, sequence, arraySequence, empty, tails, span);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
-                verifyTails(sequence, sequential, empty), collect,
+                tails, viewNavigation, collect,
                 collectRefinements(collect, sequence, arraySequence, empty, array, backing));
     }
 
@@ -193,7 +213,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 .stream().filter(statement -> declaration(statement) == nested).findFirst().orElseThrow();
         var statements = syntax.getClassBody().getStatements();
         var bounds = (Tree.Assertion) statements.getFirst();
-        var names = List.of("first", "last", "size", "rest", "exceptLast", "getFromFirst", "iterator");
+        var names = List.of("first", "last", "size", "rest", "exceptLast", "getFromFirst", "iterator", "sublist", "span");
         var bodies = new ArrayList<Tree.Statement>();
         for (var name : names) {
             var member = nested.getDirectMember(name, null, false);
@@ -232,6 +252,85 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         });
         require(nullAssertions.size() == 2);
         return new Tails(new Owner(sequence.unit(), syntax, nested, bodies), rest, exceptLast, bounds, Set.copyOf(nullAssertions));
+    }
+
+    private static ViewNavigation verifyViewNavigation(List<CheckedUnit> units,
+            org.eclipse.ceylon.model.typechecker.model.Package pkg, Owner list, Owner sequential, Owner sequence,
+            Owner arraySequence, Owner empty, Tails tails, Slice span) {
+        var view = tails.subsequence();
+        var integer = owner(units, pkg, "Integer", "Integer", "largest", "smallest");
+        var integerType = integer.declaration().getType();
+        var clampCalls = new HashMap<Declaration, Integer>();
+        for (var body : integer.bodies()) {
+            var method = ((Tree.MethodDeclaration) body).getDeclarationModel();
+            require(method.isShared() && method.isStatic() && !method.isNative()
+                    && method.getType().isExactly(integerType) && requiredIntegers(method, 2, integerType));
+            clampCalls.put(method, 0);
+        }
+
+        var sublists = new ArrayList<Sublist>();
+        for (var name : List.of("sublist", "sublistFrom", "sublistTo")) {
+            var root = (Function) list.declaration().getDirectMember(name, null, false);
+            var onSequential = (Function) sequential.declaration().getDirectMember(name, null, false);
+            var onSequence = (Function) declaration(body(sequence, name));
+            var onEmpty = (Function) declaration(body(empty, name));
+            var onView = (Function) view.declaration().getDirectMember(name, null, false);
+            int arity = name.equals("sublist") ? 2 : 1;
+            var slot = new Sublist(root, onSequential, onSequence, onEmpty, onView);
+            for (var member : slot.declarations())
+                require(member.isShared() && member.getRefinedDeclaration() == root && requiredIntegers(member, arity, integerType));
+            require((onView != null) == (arity == 2) && onSequential.isFormal()
+                    && arraySequence.declaration().getMember(name, null, false) == onSequence
+                    && ((Tree.MethodDeclaration) body(empty, name)).getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
+            sublists.add(slot);
+        }
+
+        var viewSpan = (Function) declaration(body(view, "span"));
+        require(viewSpan.getRefinedDeclaration() == span.root() && requiredIntegers(viewSpan, 2, integerType));
+        var namedBounds = new IdentityHashMap<Tree.InvocationExpression, List<Tree.SpecifiedArgument>>();
+        var sublist = sublists.getFirst();
+        for (var body : List.of(body(sequence, "sublist"), body(view, "sublist"), body(view, "span"))) {
+            body.visit(new org.eclipse.ceylon.compiler.typechecker.tree.Visitor() {
+                @Override public void visit(Tree.InvocationExpression node) {
+                    var primary = (Tree.StaticMemberOrTypeExpression) node.getPrimary();
+                    var target = primary.getDeclaration();
+                    if (clampCalls.containsKey(target)) {
+                        require(primary instanceof Tree.QualifiedMemberExpression member && member.getStaticMethodReference()
+                                && member.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == integer.declaration()
+                                && node.getPositionalArgumentList().getPositionalArguments().size() == 2);
+                        clampCalls.merge(target, 1, Integer::sum);
+                    } else {
+                        require(target == tails.subsequence().declaration() && primary instanceof Tree.BaseTypeExpression
+                                || (target == span.sequence() || target == sublist.sequence())
+                                        && primary instanceof Tree.QualifiedMemberExpression member && member.getPrimary() instanceof Tree.Outer);
+                        var args = node.getNamedArgumentList();
+                        require(node.getPositionalArgumentList() == null && args != null && args.getSequencedArgument() == null
+                                && args.getNamedArguments().size() == 2);
+                        var formals = target instanceof Function method ? method.getFirstParameterList().getParameters()
+                                : ((org.eclipse.ceylon.model.typechecker.model.Class) target).getParameterList().getParameters();
+                        var ordered = new ArrayList<Tree.SpecifiedArgument>();
+                        for (int i = 0; i < formals.size(); i++) {
+                            var arg = (Tree.SpecifiedArgument) args.getNamedArguments().get(i);
+                            require(arg.getParameter() == formals.get(i)
+                                    && arg.getIdentifier().getText().equals(i == 0 ? "from" : "to")
+                                    && arg.getSpecifierExpression().getExpression().getTypeModel().isExactly(integerType));
+                            ordered.add(arg);
+                        }
+                        namedBounds.put(node, List.copyOf(ordered));
+                    }
+                    super.visit(node);
+                }
+            });
+        }
+        require(namedBounds.size() == 4 && clampCalls.values().stream().allMatch(count -> count == 4));
+        return new ViewNavigation(sublists, integer, namedBounds);
+    }
+
+    private static boolean requiredIntegers(Function method, int arity, Type integer) {
+        return method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
+                && method.getFirstParameterList().getParameters().size() == arity
+                && method.getFirstParameterList().getParameters().stream()
+                        .allMatch(p -> !p.isDefaulted() && !p.isSequenced() && p.getType().isExactly(integer));
     }
 
     private static Sort verifySort(Owner arraySequence, Owner sequence, Owner empty, VerifiedArray array,
