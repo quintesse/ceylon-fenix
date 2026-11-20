@@ -4863,3 +4863,56 @@ provenance and raw package streams are in `build/m82/round2/`.
 Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [Review-corrected M82 candidate](milestone-82-native-tuple-append.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M83 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **574.0028779 seconds**, 25.9971221 seconds
+below the limit. The freshly executed test tasks passed **471 tests**
+with 52 CLI, 276 JVM and 143 checker passes and zero failures, errors
+or skips. The two new tests check chain getter identity and result types,
+then exercise traced physical dispatch, short-circuiting and repeat reads.
+The existing CLI composition fixture now queries the saved chain and
+still traverses and materializes it before sequence join and Tuple append.
+The four packaging launches use `--limit-modules java.base`. All prior
+test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`3ac345d262d34b9ef524a386cf2c81ed6d40ae8b4e166616b806f6d1701f7255`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m83/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M83 candidate](milestone-83-lazy-chain-cardinality.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M83 review-corrected offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **572.5795152 seconds**, 27.4204848 seconds
+below the limit. The freshly executed tasks passed **471 tests** with
+52 CLI, 276 JVM and 143 checker passes and zero failures, errors or
+skips. The focused fixtures now cover direct and inferred nonempty
+chains, mixed chain and ordinary calls to a nonempty typed helper,
+and located rejections for unrelated nonempty getter reads. The CLI
+fixture verifies all four packaging forms. The test identifiers match
+the initial M83 run.
+
+Both 524-input manifests match SHA-256
+`654ac895993ebd7cd17eb253ea53b3950a83024cb1a476d94d81c2e01cd0c416`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m83/round2/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[Review-corrected M83 candidate](milestone-83-lazy-chain-cardinality.md#2026-11-20-review-corrected-frozen-candidate-and-completion)

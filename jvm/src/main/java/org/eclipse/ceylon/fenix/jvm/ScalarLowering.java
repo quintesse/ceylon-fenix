@@ -203,6 +203,7 @@ final class ScalarLowering {
     private VerifiedStreamChain inheritedChain;
     private Declaration emptyChain;
     private final Set<Tree.Term> chainedComprehensionSources = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.QualifiedMemberExpression> chainGetterReads = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Reference CHAIN_STREAM = new Reference("$chainStream");
     private static final Reference CHAIN_CURSOR = new Reference("$chainCursor");
     private final List<ObjectType> streamSliceObjects = new ArrayList<>();
@@ -817,7 +818,8 @@ final class ScalarLowering {
             sequences = sequenceCandidate;
             var chainUses = new SequenceViewUses.ChainUses(this::chainMethod,
                     originalIterable.getDirectMember("iterator", null, false),
-                    this::chainTransport, chainedComprehensionSources);
+                    Set.of(originalIterable.getDirectMember("empty", null, false), size),
+                    this::chainTransport, chainedComprehensionSources, chainGetterReads);
             new SequenceViewUses(chainUses, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
         }
         if (!sequenceJoins.isEmpty()) libraryUnits.add(inheritedChain.cursor().unit());
@@ -2934,14 +2936,29 @@ final class ScalarLowering {
                     List.of(sliceField(first, construction), sliceField(second, construction)), loc(construction));
             var openBody = new Function(openSlot, iterator, List.of(), List.of(collectReturn(result, construction)),
                     loc(open), BodyKind.IMPLEMENTED, bind(open.getDeclaration()));
+            var methods = new ArrayList<>(List.of(openBody,
+                    chainGetter(inheritedChain.empty(), Kind.BOOLEAN, BinaryOperator.AND, first, second)));
+            if (selectedIterableRead("size"))
+                methods.add(chainGetter(inheritedChain.size(), Kind.INTEGER, BinaryOperator.ADD, first, second));
             objects.add(new ObjectType(CHAIN_STREAM, false, false, null, List.of(iterable), null,
                     captures.stream().map(capture -> collectField(capture, loc(wrapper))).toList(), captures,
-                    captures.stream().map(capture -> collectCapture(capture, wrapper)).toList(), List.of(openBody),
+                    captures.stream().map(capture -> collectCapture(capture, wrapper)).toList(), methods,
                     StreamAbsence.MAY_BE_EMPTY, loc(wrapper)));
         } finally {
             current = saved;
             unit = savedUnit;
         }
+    }
+
+    private Function chainGetter(Tree.SpecifierStatement syntax, Kind kind, BinaryOperator operator,
+                                 Parameter first, Parameter second) {
+        var body = (Tree.BinaryOperatorExpression) syntax.getSpecifierExpression().getExpression().getTerm();
+        var slot = memberBinding(syntax.getDeclaration().getRefinedDeclaration());
+        var left = new MemberCall(kind, sliceField(first, body.getLeftTerm()), slot, List.of(), loc(body.getLeftTerm()));
+        var right = new MemberCall(kind, sliceField(second, body.getRightTerm()), slot, List.of(), loc(body.getRightTerm()));
+        var result = new BinaryExpr(kind, operator, left, right, loc(body));
+        return new Function(slot, kind, List.of(), List.of(collectReturn(result, syntax)),
+                loc(syntax), BodyKind.IMPLEMENTED, bind(syntax.getDeclaration()));
     }
 
     private void addChainedCursor(List<ObjectType> objects) {
@@ -6090,7 +6107,7 @@ final class ScalarLowering {
         if (slice && type.getDeclaration() != originalIterable)
             reject(site, "Iterable.take and skip require an exact Iterable or immutable sequence receiver");
         if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot && slot!=originalMap && !selectionMethod(declaration)
-                && !slice
+                && !slice && !chainGetterReads.contains(site)
                 && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");

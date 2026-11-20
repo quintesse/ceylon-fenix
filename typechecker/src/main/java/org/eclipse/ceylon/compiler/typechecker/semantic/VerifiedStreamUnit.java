@@ -138,6 +138,8 @@ public final class VerifiedStreamUnit {
                         if(!callback.isDeclaredVoid())require(callback.getType().getDeclaration()==pkg.getDirectMember("Boolean",null,false));
                         require(d instanceof Tree.MethodDefinition block && block.getBlock().getStatements().stream().anyMatch(statementNode->statementNode instanceof Tree.ForStatement));
                     } else require(d instanceof Tree.AttributeDeclaration attribute && attribute.getSpecifierOrInitializerExpression()!=null);
+                    if (member.getName().equals("size")) verifySizeDefault((Tree.AttributeDeclaration) d, model);
+                    if (member.getName().equals("count")) verifyCountDefault((Tree.MethodDefinition) d, model);
                 }
                 owners.add(d);
             }
@@ -595,6 +597,51 @@ public final class VerifiedStreamUnit {
                 instanceof Tree.BaseMemberExpression yielded && yielded.getDeclaration()==binding);
         }
     }
+    private static void verifySizeDefault(Tree.AttributeDeclaration size, Interface owner) {
+        var specifier = size.getSpecifierOrInitializerExpression();
+        require(specifier instanceof Tree.LazySpecifierExpression);
+        var call = (Tree.InvocationExpression) specifier.getExpression().getTerm();
+        require(reads(call.getPrimary(), owner.getDirectMember("count", null, false))
+                && call.getNamedArgumentList() == null && call.getPositionalArgumentList() != null);
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument);
+        var lambda = (Tree.FunctionArgument) ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
+        require(lambda.getTypeParameterList() == null && lambda.getParameterLists().size() == 1
+                && lambda.getBlock() == null && lambda.getExpression() != null);
+        var inputs = lambda.getParameterLists().getFirst().getModel().getParameters();
+        require(inputs.size() == 1 && requiredParameter(inputs.getFirst()) && inputs.getFirst().getModel() instanceof Value
+                && inputs.getFirst().getType().isExactly(owner.getTypeParameters().getFirst().getType())
+                && reads(lambda.getExpression().getTerm(), owner.getUnit().getTrueValueDeclaration()));
+    }
+
+    private static void verifyCountDefault(Tree.MethodDefinition count, Interface owner) {
+        var statements = count.getBlock().getStatements();
+        require(statements.size() == 3);
+        var counter = (Tree.AttributeDeclaration) statements.getFirst();
+        var saved = counter.getDeclarationModel();
+        var initializer = counter.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        require(saved.isVariable() && saved.getType().isExactly(owner.getUnit().getIntegerType())
+                && initializer instanceof Tree.NaturalLiteral zero && zero.getText().equals("0"));
+        var loop = (Tree.ForStatement) statements.get(1);
+        var iterator = (Tree.ValueIterator) loop.getForClause().getForIterator();
+        var source = iterator.getSpecifierExpression().getExpression();
+        var element = iterator.getVariable().getDeclarationModel();
+        require(loop.getElseClause() == null && source.getTerm() instanceof Tree.This
+                && source.getTypeModel().isExactly(owner.getType())
+                && element.getType().isExactly(owner.getTypeParameters().getFirst().getType()));
+        var loopStatements = loop.getForClause().getBlock().getStatements();
+        require(loopStatements.size() == 1);
+        var branch = (Tree.IfStatement) loopStatements.getFirst();
+        var conditions = branch.getIfClause().getConditionList().getConditions();
+        require(branch.getElseClause() == null && conditions.size() == 1);
+        var callback = (Function) count.getDeclarationModel().getFirstParameterList().getParameters().getFirst().getModel();
+        verifyCallbackCall(((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm(), callback, element);
+        var body = branch.getIfClause().getBlock().getStatements();
+        require(body.size() == 1 && body.getFirst() instanceof Tree.ExpressionStatement step
+                && step.getExpression().getTerm() instanceof Tree.PostfixIncrementOp increment && reads(increment.getTerm(), saved));
+        require(statements.getLast() instanceof Tree.Return returned && reads(returned.getExpression().getTerm(), saved));
+    }
+
     private static void verifyCallbackCall(Tree.Term term,Function callback,Declaration... bindings) {
         require(term instanceof Tree.InvocationExpression);
         var call=(Tree.InvocationExpression)term;

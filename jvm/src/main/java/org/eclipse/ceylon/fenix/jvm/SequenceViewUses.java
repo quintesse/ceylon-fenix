@@ -40,8 +40,8 @@ final class SequenceViewUses {
     record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest,
                      Declaration sequenceRest, Set<Declaration> reads, Predicate<Declaration> append, boolean explicitRoots) {}
     private TupleUses tuples;
-    record ChainUses(Predicate<Declaration> method, Declaration iterator, Predicate<Type> transport,
-                     Set<Tree.Term> comprehensionSources) {}
+    record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Predicate<Type> transport,
+                     Set<Tree.Term> comprehensionSources, Set<Tree.QualifiedMemberExpression> getterReads) {}
     private ChainUses chain;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport, TupleUses tuple) {}
     private JoinedUses joined;
@@ -250,9 +250,10 @@ final class SequenceViewUses {
                 }
                 var slot = slot(member.getDeclaration());
                 if (chain != null) {
-                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                            || directInvocation(member) == null
-                            || slot != chain.iterator() && !chain.method().test(slot)) reject(member);
+                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()) reject(member);
+                    else if (chain.getters().contains(slot)) chain.getterReads().add(member);
+                    else if ((slot != chain.iterator() && !chain.method().test(slot)) || directInvocation(member) == null)
+                        reject(member);
                 } else if (joined != null && derived) {
                     followTupleMember(joined.tuple(), value, call, true, member, slot);
                 } else if (joined != null) {
@@ -470,7 +471,7 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    chain != null ? "An Iterable.chain result requires traversal, iterator(), another direct chain, or a direct typed helper"
+                    chain != null ? "An Iterable.chain result requires traversal, empty or size, iterator(), another direct chain, or a direct typed helper"
                     : joined != null ? "A joined sequence requires a supported read, traversal, direct join or direct typed helper"
                     : tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
                     : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"

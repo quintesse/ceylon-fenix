@@ -1345,3 +1345,17 @@ copy order, checked length narrowing, int addition, and open-terminal
 delegation are retained. The stage reuses the unchanged Iterable,
 Iterator, Sequential, Sequence, ArraySequence, Empty and ChainedIterator
 sources used by the prior milestones.
+
+
+## M83 lazy chain cardinality
+
+The JVM executes the original wrapper overrides of `empty` and `size`
+in `language/src/ceylon/language/Iterable.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The checked bodies read
+the original slot on `outer` and `other` through the captured private
+Iterable references. `empty` short-circuits and `size` adds the two
+results in source order. The checked inherited `size` body still
+calls `count` with the original always-true predicate. Its default
+`count` advances the operand's iterator and counts every payload,
+including null. The imported Ceylon sources are byte-identical to
+the pinned revision, and this milestone adds no native adaptations.

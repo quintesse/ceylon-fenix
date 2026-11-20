@@ -87,6 +87,26 @@ class StreamProtocolTest {
         assertEquals("ChainedIterator", chain.cursor().owner().getDeclarationModel().getName());
     }
 
+    @Test void chainRetainsCheckedCardinalitySlots() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("cardinality.ceylon", "", """
+                {Integer?*} together({Integer?*} a, {Integer?*} b) => a.chain(b);
+                Boolean empty({Integer?*} a, {Integer?*} b) => together(a,b).empty;
+                Integer size({Integer?*} a, {Integer?*} b) => together(a,b).size;
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var iterable = checked.executableStreamUnits().getLast();
+        var chain = iterable.chain();
+        var tree = checked.units().getFirst().compilationUnit();
+        var queries = List.of(chain.empty(), chain.size());
+        var types = List.of(tree.getUnit().getBooleanType(), tree.getUnit().getIntegerType());
+        for (int i = 0; i < queries.size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i + 1);
+            var read = (Tree.QualifiedMemberExpression) declaration.getSpecifierExpression().getExpression().getTerm();
+            assertSame(queries.get(i).getDeclaration().getRefinedDeclaration(), read.getDeclaration());
+            assertTrue(read.getTypeModel().isExactly(types.get(i)));
+        }
+    }
+
     @Test void listedStreamsRetainCheckedAbsenceThroughCallableTransport() {
         var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
             {Integer?+} produce()=>{null,2};

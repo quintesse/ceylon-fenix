@@ -1,5 +1,7 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Proxy;
 import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
@@ -1793,13 +1795,130 @@ shared void run(){
         }
     }
 
+    @Test void chainCardinalityDispatchesOnEachOperand() throws Exception {
+        String fixture = """
+                class Traced(String name, {Integer?*} items) satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("unexpected cursor"); return items.iterator(); }
+                    Boolean readEmpty() { print(name + " empty"); return items.empty; }
+                    Integer readSize() { print(name + " size"); return items.size; }
+                    shared actual Boolean empty => readEmpty();
+                    shared actual Integer size => readSize();
+                }
+                {Integer?*} together({Integer?*} left, {Integer?*} right) => left.chain(right);
+                {Integer?*} keep({Integer?*} items) => items;
+                Boolean empty({Integer?*} items) => items.empty;
+                Integer size({Integer?*} items) => items.size;
+                void printRequired({Integer?+} items) { print(items.empty); print(items.size); }
+                [] canonical() => [];
+                shared void run() {
+                    value ordinary = keep(Traced("left", {null,2}));
+                    value right = Traced("right", {null,4}.sequence());
+                    value saved = keep(together(ordinary, right));
+                    print(empty(ordinary));
+                    print(size(ordinary));
+                    print(empty(saved));
+                    print(size(saved));
+                    value stopped = keep({1,null}).filter((Integer? n) => false);
+                    value nested = together(stopped, together(Traced("exhausted", stopped), saved));
+                    print(empty(nested));
+                    print(size(nested));
+                    print(empty(together(stopped, [])));
+                    print(size(together(stopped, [])));
+                    print(empty(keep([].chain(ordinary))));
+                    print(size(keep([].chain(ordinary))));
+                    print({null,1}.chain({2,null}).empty);
+                    value required = {3,null}.chain({null,4,5});
+                    print(required.size);
+                    printRequired(required);
+                    printRequired({null,6});
+                }
+                """;
+        var output = temp.resolve("chain-cardinality");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                left empty
+                false
+                left size
+                2
+                left empty
+                false
+                left size
+                right size
+                4
+                exhausted empty
+                left empty
+                false
+                exhausted size
+                left size
+                right size
+                4
+                true
+                0
+                left empty
+                false
+                left size
+                2
+                false
+                5
+                false
+                5
+                false
+                2
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : List.of(197, 963, 965, 1435, 1437))
+            assertTrue(map.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t" + line + "\t"), map);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var chain = sourceMethod(program, ir[0], fixture, " together(");
+            var empty = sourceMethod(program, ir[0], fixture, "Boolean empty(");
+            var size = sourceMethod(program, ir[0], fixture, "Integer size(");
+            var canonical = sourceMethod(program, ir[0], fixture, " canonical(").invoke(null);
+            var stream = chain.getParameterTypes()[0];
+            var lookup = MethodHandles.privateLookupIn(stream, MethodHandles.lookup());
+            var trace = new ArrayList<String>();
+            var leftSizes = new java.util.concurrent.atomic.AtomicInteger(5);
+            var leftEmpty = new java.util.concurrent.atomic.AtomicBoolean();
+            var left = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                if (method.getParameterCount() == 1 && method.getReturnType() == stream)
+                    return lookup.unreflectSpecial(method, stream).bindTo(proxy).invokeWithArguments(args);
+                if (method.getReturnType() == boolean.class) { trace.add("left.empty"); return leftEmpty.get(); }
+                if (method.getReturnType() == long.class) { trace.add("left.size"); return (long) leftSizes.getAndIncrement(); }
+                throw new AssertionError(method);
+            });
+            var right = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                if (method.getReturnType() == boolean.class) { trace.add("right.empty"); return true; }
+                if (method.getReturnType() == long.class) { trace.add("right.size"); return 7L; }
+                throw new AssertionError(method);
+            });
+            assertSame(right, chain.invoke(null, canonical, right));
+            var saved = chain.invoke(null, left, right);
+            assertTrue(trace.isEmpty());
+            assertEquals(false, empty.invoke(null, saved));
+            assertEquals(List.of("left.empty"), trace);
+            leftEmpty.set(true);
+            assertEquals(true, empty.invoke(null, saved));
+            assertEquals(12L, size.invoke(null, saved));
+            assertEquals(13L, size.invoke(null, saved));
+            assertEquals(List.of("left.empty", "left.empty", "right.empty", "left.size", "right.size",
+                    "left.size", "right.size"), trace);
+        }
+    }
+
     @Test void chainUseProofRejectsUnsupportedApplicationsAndEscapes() throws Exception {
         RejectionBatch.reject(temp.resolve("chain-applications"), List.of(
                 "{String*} unused({String*} a, {String*} b) => a.chain(b);",
                 "{Integer?*} unused({Integer*} a, {Integer?*} b) => a.chain(b);"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("requires matching Integer"));
         RejectionBatch.reject(temp.resolve("chain-uses"), List.of(
-                "Integer unused({Integer*} a, {Integer*} b) => a.chain(b).size;",
+                "Integer? unused({Integer*} a, {Integer*} b) => a.chain(b).first;",
                 "Boolean unused({Integer*} a, {Integer*} b) => a.chain(b).any((Integer n) => n > 1);",
                 "void unused({Integer*} a, {Integer*} b) { value packed = [1, *a.chain(b)]; }",
                 """
@@ -1808,8 +1927,8 @@ shared void run(){
                 Integer? unused({Integer*} a, {Integer*} b) => read(pass(a.chain(b)));
                 """,
                 """
-                Integer read({Integer*} items) => items.size;
-                Integer unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
+                Boolean read({Integer*} items) => items.every((Integer n) => n > 0);
+                Boolean unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
                 """,
                 """
                 void unused({Integer*} a, {Integer*} b) {
@@ -1823,6 +1942,21 @@ shared void run(){
                 }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Iterable.chain result requires"));
+        RejectionBatch.reject(temp.resolve("chain-owner"), List.of("""
+                {Integer*} together({Integer*} left, {Integer*} right) => left.chain(right);
+                Integer unused() => together({5}, {1,2}.sequence().append({3}.sequence())).size;
+                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("joined sequence requires"));
+        RejectionBatch.reject(temp.resolve("chain-nonempty-reads"), List.of(
+                """
+                Boolean chainRead() => {1}.chain({2}).empty;
+                Boolean ordinaryRead({Integer+} items) => items.empty;
+                """,
+                """
+                Integer chainRead() => {1}.chain({2}).size;
+                Integer ordinaryRead({Integer+} items) => items.size;
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 2
+                && d.message().contains("Iterable defaults on nonempty receivers are unsupported"));
     }
 
     @Test void joinedSequenceRetainsOperandsAndExecutesOriginalReads() throws Exception {

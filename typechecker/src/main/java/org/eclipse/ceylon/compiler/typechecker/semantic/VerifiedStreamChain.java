@@ -13,6 +13,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** The original lazy chain wrapper and the reusable two-source cursor. */
 public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration method, Tree.ObjectExpression wrapper,
+                                  Tree.SpecifierStatement empty, Tree.SpecifierStatement size,
                                   Tree.SpecifierStatement iterator, Tree.InvocationExpression construction,
                                   Cursor cursor) {
     public record Cursor(CheckedUnit unit, Tree.ClassDefinition owner, Tree.AttributeDeclaration iterator,
@@ -34,8 +35,12 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
         var result = iterable.appliedType(null, List.of(payload, ModelUtil.intersectionType(absent, otherAbsent, unit)));
         require(root.isDefault() && !root.isActual() && root.getType().isExactly(result));
         var wrapper = (Tree.ObjectExpression) method.getSpecifierExpression().getExpression().getTerm();
-        require(wrapper.getAnonymousClass().getType().getSupertype(iterable).isExactly(result));
-        var iterator = (Tree.SpecifierStatement) wrapper.getClassBody().getStatements().getLast();
+        var owner = wrapper.getAnonymousClass();
+        require(owner.getType().getSupertype(iterable).isExactly(result));
+        var statements = wrapper.getClassBody().getStatements();
+        var empty = verifyRead(statements.getFirst(), owner, iterable, input, "empty", unit.getBooleanType(), Tree.AndOp.class);
+        var size = verifyRead(statements.get(1), owner, iterable, input, "size", unit.getIntegerType(), Tree.SumOp.class);
+        var iterator = (Tree.SpecifierStatement) statements.getLast();
         var open = (Function) iterator.getDeclaration();
         require(open.isShared() && open.isActual() && open.getRefinedDeclaration() == member(iterable, "iterator")
                 && open.getType().isExactly(unit.getIteratorType(payload))
@@ -49,7 +54,26 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
                 && constructor.getDeclaration() == cursor.owner().getDeclarationModel()
                 && arguments.size() == 2 && arguments.getFirst() instanceof Tree.Outer outer
                 && outer.getTypeModel().isExactly(iterable.getType()) && reads(arguments.getLast(), input));
-        return new VerifiedStreamChain(source, method, wrapper, iterator, construction, cursor);
+        return new VerifiedStreamChain(source, method, wrapper, empty, size, iterator, construction, cursor);
+    }
+
+    private static Tree.SpecifierStatement verifyRead(Tree.Statement statement, TypeDeclaration owner,
+                                                       Interface iterable, Value other, String name,
+                                                       Type type, Class<? extends Tree.BinaryOperatorExpression> operator) {
+        var specifier = (Tree.SpecifierStatement) statement;
+        var getter = (Value) specifier.getDeclaration();
+        var slot = member(iterable, name);
+        require(specifier.getRefinement() && getter.getContainer() == owner && getter.isShared()
+                && getter.isActual() && !getter.isVariable() && getter.getRefinedDeclaration() == slot
+                && getter.getType().isExactly(type) && specifier.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        var body = operator.cast(specifier.getSpecifierExpression().getExpression().getTerm());
+        require(body.getLeftTerm() instanceof Tree.QualifiedMemberExpression left
+                && left.getMemberOperator() instanceof Tree.MemberOp && left.getDeclaration() == slot
+                && left.getPrimary() instanceof Tree.Outer outer && outer.getTypeModel().isExactly(iterable.getType())
+                && body.getRightTerm() instanceof Tree.QualifiedMemberExpression right
+                && right.getMemberOperator() instanceof Tree.MemberOp && right.getDeclaration() == slot
+                && reads(right.getPrimary(), other));
+        return specifier;
     }
 
     static void verifyEmpty(Tree.MethodDeclaration method, Interface iterable) {

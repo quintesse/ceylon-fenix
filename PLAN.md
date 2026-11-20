@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M82 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M83 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -115,6 +115,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M80: lazy Iterable chaining | Closed after independent round 2. Offline suite passed 461 fresh tests in 522.2074871 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-80-lazy-iterable-chain.md#2026-11-20-independent-review-round-2) |
 | M81: saved sequence append and prepend | Closed after independent round 1. Offline suite passed 465 fresh tests in 526.0049223 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-81-joined-sequences.md#2026-11-20-independent-review-round-1) |
 | M82: native Tuple append | Closed after independent round 2. Offline suite passed 469 fresh tests in 530.7909168 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-independent-review-round-2) |
+| M83: lazy chain cardinality | Closed after independent round 2. Offline suite passed 471 fresh tests in 572.5795152 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-83-lazy-chain-cardinality.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -158,10 +159,24 @@ stderr.
 [Output oracle](jvm/src/test/resources/programs/streams/collection-composition-batch-exit.txt) ·
 [M80–M82 closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-milestone-and-batch-closure)
 
-Broader Tuple append domains, JoinedSequence slice overrides and the
-remaining chain operations are open design decisions.
+The user approved the [M83–M85 batch](specs/jvm-chain-queries-proposal.md)
+on 2026-11-20. It executes the original query overrides on lazy chained
+streams, with independent review and one local closure commit per
+milestone. M83 is closed. M84 is next and covers the original `any`,
+`every` and `count` predicate queries on saved chains. Broader Tuple
+append domains and JoinedSequence and Tuple slicing remain open.
 
-## Latest completed milestone: M82
+## Latest completed milestone: M83
+
+Direct and saved Integer and nullable Integer chains execute the original
+`empty` and `size` overrides through checked getter slots. The proof admits
+nonempty getter sites reached by a chain, including typed helpers shared with
+ordinary producers. The corrected offline suite passed 471 fresh tests in
+572.5795152 seconds, and independent round two approved the frozen candidate.
+[M83 review and closure](docs/history/milestone-83-lazy-chain-cardinality.md#2026-11-20-independent-review-round-2) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-20-m83-review-corrected-offline-completion)
+
+## Previous completed milestone: M82
 
 Supported fixed Tuples execute native append against an Empty or
 admitted Integer sequence terminal. The Empty-terminal branch checks
