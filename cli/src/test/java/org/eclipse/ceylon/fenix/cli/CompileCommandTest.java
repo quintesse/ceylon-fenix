@@ -644,6 +644,10 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("joined-sequence");
     }
 
+    @Test void collectionCompositionBatchExitRunsInClassesAndJars() throws Exception {
+        assertStreamExitRunsInClassesAndJars("collection-composition-batch-exit");
+    }
+
     private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         var resource = "/programs/streams/" + fixtureName;
         try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {

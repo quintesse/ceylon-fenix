@@ -1317,5 +1317,35 @@ An Empty receiver returns its argument.
 A saved join supports size, first, last, indexed lookup, repeated traversal,
 direct iterator reads and further joins. Immutable locals and direct typed
 sequence helpers carry these uses. A span, slice or measure on a joined
-sequence, and a Tuple passed to a join, receive a located JVM diagnostic.
+sequence receives a located JVM diagnostic. Tuple values are outside prepend
+and cannot be used as an append argument.
 [M81 implementation and validation](../history/milestone-81-joined-sequences.md)
+
+
+### Appending to a Tuple
+
+Call `append()` on a supported fixed Tuple with an Empty or admitted
+Integer sequence terminal. Pass a saved Integer or nullable Integer
+sequence, or canonical Empty. The checker retains the head type and
+may widen the tail element type.
+
+~~~ceylon
+shared void run() {
+    value tail = {2,3}.sequence();
+    value result = ["tag", *tail].append({4,5}.sequence());
+    String head = result.first;
+    print(head);
+    for (item in result.rest) {
+        if (is String item) { print(item); } else { print(item); }
+    }
+}
+~~~
+
+The result prints `tag`, `2`, `3`, `4` and `5`. With an Empty
+terminal, native append checks the argument's size and copies the
+prefix and iterator payloads into a fresh Tuple. Appending Empty
+also creates a fresh Tuple. With a nonempty terminal, the Tuple
+keeps its prefix and delegates append to that terminal. A direct
+nonempty Integer sequence helper can receive an ordinary sequence
+or a converted Tuple and dispatch to the physical owner.
+[M82 implementation and validation](../history/milestone-82-native-tuple-append.md)

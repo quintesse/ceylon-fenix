@@ -1324,3 +1324,24 @@ contract and inherited slot. These bootstrap resources match upstream revision
 the two sequence references in the library's order. Its private join slots
 admit Empty, ArraySequence and JoinedSequence. The other JoinedSequence
 overrides and native Tuple composition remain open.
+
+
+## M82 native Tuple append
+
+The checked declaration in `language/src/ceylon/language/Tuple.ceylon`
+matches upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+The JVM emitter adapts the native `append` body from
+`language/runtime/ceylon/language/Tuple.java` and the signed length
+conversion from `language/runtime/org/eclipse/ceylon/compiler/java/Util.java`
+at that revision. Their respective SHA-256 values are
+`3da30ffe6f27913c616322765e8adcb29a49631d537b7663b67c62782ae27eb3`
+and `f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319`.
+
+The adaptation maps the original calls to private fixed-Tuple and
+sequence slots. The checked nullability bit carries the bounded
+payload metadata in place of the reified element descriptor. The
+verified Finished singleton supplies the cursor test. The original
+copy order, checked length narrowing, int addition, and open-terminal
+delegation are retained. The stage reuses the unchanged Iterable,
+Iterator, Sequential, Sequence, ArraySequence, Empty and ChainedIterator
+sources used by the prior milestones.

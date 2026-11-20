@@ -1973,7 +1973,7 @@ shared void run(){
     @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
         RejectionBatch.reject(temp.resolve("join-uses"), List.of(
                 """
-                [Integer+] wider([Integer+] x, Integer[] y) => x.append(y);
+                [Integer+] wider([Integer+] x, Integer[] y) => x.prepend(y);
                 [Integer+] unused(Integer[] y) => wider([1,2], y);
                 """,
                 """
@@ -1981,7 +1981,7 @@ shared void run(){
                 Integer[] cut(Integer[] values) => values.spanFrom(1);
                 Integer[] unused(Integer[] y) => cut(made(y));
                 """,
-                "void unused(Integer[] y) { [1,2].append(y); }",
+                "void unused(Integer[] y) { [1,2].prepend(y); }",
                 """
                 [Integer+] wider([Integer+] x, Integer[] y) => x.prepend(y);
                 [Integer+] unused([Integer+] x) => wider(x, [1,2]);
@@ -1993,7 +1993,242 @@ shared void run(){
                 "[Integer?+] unused([Integer+] x, Integer?[] y) => x.append(y);"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
                 && (d.message().contains("joined sequence requires") || d.message().contains("fixed Tuple requires")
-                    || d.message().contains("matching Integer") || d.message().contains("JoinedSequence operands")));
+                    || d.message().contains("matching Integer") || d.message().contains("admitted receiver")));
+    }
+
+    @Test void nativeTupleAppendCopiesOrDelegatesThroughTheCheckedSlot() throws Exception {
+        String fixture = """
+                [String,<String|Integer|Null>*] addTagged([String,Integer*] left, Integer?[] right) => left.append(right);
+                [Integer+] addWidened([Integer+] left, Integer[] right) => left.append(right);
+                [Integer+] ordinary() => {1,2}.sequence();
+                [Integer+] converted() => {1,2}.sequence().tuple();
+                [Integer+] joined() => {1}.sequence().append({2}.sequence());
+                [String] tag() => ["tag"];
+                [String,Integer*] openOrdinary() => ["tag", *ordinary()];
+                [String,Integer*] openJoined() => ["tag", *joined()];
+                [String,Integer*] packed(Integer[] values) => ["packed", *values];
+                [String,Integer*] leadingPack(Integer[] values) => values.withLeading("leading");
+                [] canonical() => [];
+                Integer? optional(Integer item) => item;
+                void tagged([String,<String|Integer|Null>*] items) {
+                    String head = items.first;
+                    print(head);
+                    for (item in items.rest) {
+                        if (is String item) { print(item); } else { print(item else -9); }
+                    }
+                }
+                shared void run() {
+                    tagged(addTagged(tag(), {3,null,4}.sequence()));
+                    tagged(addTagged(openOrdinary(), {optional(5),6}.sequence()));
+                    tagged(addTagged(openJoined(), {optional(7),8}.sequence()));
+                    for (item in addWidened(converted(), {9}.sequence())) { print(item); }
+                    for (item in addWidened(ordinary(), {9}.sequence())) { print(item); }
+                    for (item in openJoined().rest) { print(item); }
+                    value copied = tag().append(joined());
+                    print(copied.first);
+                    for (item in copied.rest) {
+                        if (is String item) { print(item); } else { print(item); }
+                    }
+                    for (item in [1].append({null,4}.sequence())) { print(item else -9); }
+                    value saved = ordinary();
+                    print(packed(saved.reversed).first);
+                    tagged(packed(saved).append({3}.sequence()));
+                    print(leadingPack(saved.reversed).first);
+                    tagged(leadingPack(saved).append({4}.sequence()));
+                }
+                """;
+        var output = temp.resolve("native-tuple-append");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                tag
+                3
+                -9
+                4
+                tag
+                1
+                2
+                5
+                6
+                tag
+                1
+                2
+                7
+                8
+                1
+                2
+                9
+                1
+                2
+                9
+                1
+                2
+                tag
+                1
+                2
+                1
+                -9
+                4
+                packed
+                packed
+                1
+                2
+                3
+                leading
+                leading
+                1
+                2
+                4
+                """, run.output());
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var slots = app.fixedTuple();
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            var ordinary = sourceMethod(program, app, fixture, " ordinary(").invoke(null);
+            var converted = sourceMethod(program, app, fixture, " converted(").invoke(null);
+            var closed = sourceMethod(program, app, fixture, " tag(").invoke(null);
+            var addTagged = sourceMethod(program, app, fixture, " addTagged(");
+            var addWidened = sourceMethod(program, app, fixture, " addWidened(");
+            var owner = closed.getClass();
+            var prefix = owner.getDeclaredField("prefix");
+            var nullable = owner.getDeclaredField("nullable");
+            var terminal = owner.getDeclaredField("terminal");
+            for (var field : List.of(prefix, nullable, terminal)) field.setAccessible(true);
+            assertSame(ordinary, addWidened.invoke(null, ordinary, empty));
+            var copied = addWidened.invoke(null, converted, empty);
+            assertNotSame(converted, copied);
+            assertSame(converted.getClass(), copied.getClass());
+            assertNotSame(prefix.get(converted), prefix.get(copied));
+            assertArrayEquals((Object[]) prefix.get(converted), (Object[]) prefix.get(copied));
+            assertSame(empty, terminal.get(copied));
+
+            var joinedOwner = sourceMethod(program, app, fixture, " joined(").invoke(null).getClass();
+            for (var marker : List.of(" openOrdinary(", " openJoined(")) {
+                var open = sourceMethod(program, app, fixture, marker).invoke(null);
+                var joined = addTagged.invoke(null, open, ordinary);
+                assertNotSame(open, joined);
+                assertSame(prefix.get(open), prefix.get(joined));
+                assertSame(nullable.get(open), nullable.get(joined));
+                assertSame(joinedOwner, terminal.get(joined).getClass());
+                var keepTerminal = addTagged.invoke(null, open, empty);
+                assertNotSame(open, keepTerminal);
+                assertSame(prefix.get(open), prefix.get(keepTerminal));
+                assertSame(terminal.get(open), terminal.get(keepTerminal));
+            }
+
+            var open = empty.getClass().getDeclaredMethod(slots.open());
+            open.setAccessible(true);
+            var emptyIterator = open.invoke(empty);
+            var next = emptyIterator.getClass().getDeclaredMethod(slots.next());
+            next.setAccessible(true);
+            var finished = next.invoke(emptyIterator);
+            var element = ((Object[]) prefix.get(converted))[0];
+            var events = new ArrayList<String>();
+            var calls = new int[1];
+            var iterator = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{open.getReturnType()},
+                    (proxy, method, args) -> {
+                        assertEquals(slots.next(), method.getName());
+                        events.add("pull");
+                        return switch (calls[0]++) {
+                            case 0 -> element;
+                            case 1 -> null;
+                            case 2 -> finished;
+                            default -> throw new AssertionError("post-Finished pull");
+                        };
+                    });
+            var sequence = terminal.getType();
+            var values = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                if (method.getName().equals(slots.size())) { events.add("size"); return 2L; }
+                if (method.getName().equals(slots.open())) { events.add("open"); return iterator; }
+                throw new AssertionError(method.getName());
+            });
+            var result = addTagged.invoke(null, closed, values);
+            assertEquals(List.of("size", "open", "pull", "pull", "pull"), events);
+            var items = (Object[]) prefix.get(result);
+            assertSame(((Object[]) prefix.get(closed))[0], items[0]);
+            assertSame(element, items[1]);
+            assertNull(items[2]);
+            assertArrayEquals(new boolean[]{false, true, true}, (boolean[]) nullable.get(result));
+            assertSame(empty, terminal.get(result));
+            assertEquals(1, ((Object[]) prefix.get(closed)).length);
+
+            for (long count : new long[]{(long) Integer.MAX_VALUE + 1, Integer.MAX_VALUE}) {
+                events.clear();
+                var huge = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                    events.add(method.getName());
+                    assertEquals(slots.size(), method.getName());
+                    return count;
+                });
+                var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> addTagged.invoke(null, closed, huge));
+                if (count > Integer.MAX_VALUE) {
+                    assertEquals("ceylon.language.OverflowException", failure.getCause().getClass().getName());
+                    assertEquals(count + " cannot be safely converted into a 32-bit integer", failure.getCause().getMessage());
+                } else assertInstanceOf(NegativeArraySizeException.class, failure.getCause());
+                assertEquals(List.of(slots.size()), events);
+            }
+
+            var capability = loader.loadClass(program.getName() + "$" + slots.append().capability().binding());
+            var newTerminal = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                assertEquals(slots.size(), method.getName());
+                events.add("new size");
+                return 2L;
+            });
+            var oldTerminal = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{capability}, (proxy, method, args) -> {
+                if (method.getName().equals(slots.size())) { events.add("old size"); return 1L; }
+                if (method.getName().equals(slots.emptyRead())) { events.add("empty"); return false; }
+                assertEquals(slots.append().binding(), method.getName());
+                assertSame(values, args[0]);
+                assertEquals(true, args[1]);
+                events.add("append");
+                return newTerminal;
+            });
+            var constructor = owner.getDeclaredConstructor(Object[].class, boolean[].class, sequence);
+            constructor.setAccessible(true);
+            events.clear();
+            var virtual = constructor.newInstance(prefix.get(closed), nullable.get(closed), oldTerminal);
+            assertEquals(List.of("old size"), events);
+            events.clear();
+            var delegated = addTagged.invoke(null, virtual, values);
+            assertEquals(List.of("empty", "append", "new size"), events);
+            assertSame(prefix.get(virtual), prefix.get(delegated));
+            assertSame(newTerminal, terminal.get(delegated));
+        }
+    }
+
+    @Test void nativeTupleAppendRejectsUnprovedTerminalsAndEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-append-uses"), List.of(
+                "void unused(String[] xs, Integer[] ys) { [\"tag\", *xs].append(ys); }",
+                """
+                [String,Integer*] packed([Integer+] xs) => ["tag", *xs.reversed];
+                void unused([Integer+] xs, Integer[] ys) { packed(xs).append(ys); }
+                """,
+                """
+                [String,Integer*] packed() => ["tag", *(1..3)[0..1]];
+                void unused(Integer[] ys) { packed().append(ys); }
+                """,
+                """
+                [String,Integer*] packed(Integer[] xs) => ["tag", *xs];
+                void unused([Integer+] xs, Integer[] ys) { packed(xs.reversed).append(ys); }
+                """,
+                """
+                [String,Integer*] packed(Integer[] xs) => xs.withLeading("tag");
+                void unused([Integer+] xs, Integer[] ys) { packed(xs.reversed).append(ys); }
+                """,
+                "void unused(Integer[] xs) { value retained = [1,2].append<Integer>; }",
+                "void unused(Integer[] xs) { [1,2].append(xs).spanFrom(1); }",
+                """
+                [Integer+] wider([Integer+] x, Integer[] y) => x.append(y);
+                void unused([Integer+] xs) { wider(xs, [1,2]); }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && (d.message().contains("Tuple append requires") || d.message().contains("fixed Tuple requires")));
     }
 
     @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {

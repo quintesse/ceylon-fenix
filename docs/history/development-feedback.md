@@ -4810,3 +4810,56 @@ The wrapper log, timing, manifests, copied XML, test identifier delta
 and provenance are in `build/m81/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each
 module. [M81 candidate](milestone-81-joined-sequences.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M82 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **539.6957809 seconds**, 60.3042191 seconds
+below the limit. The three freshly executed test tasks passed **469
+tests** with 52 CLI, 275 JVM and 142 checker passes. There were zero
+failures, errors or skips. The checker test adds native slot selection
+and exact head and widened tail types. Two JVM tests add native copy
+and terminal delegation order, nullable storage, exact size limits,
+widened owner dispatch and located rejections. The CLI test adds
+the approved batch exit in all four class-directory and JAR launch
+forms under java.base. Every preceding test identifier remains present.
+
+The two 524-input manifests match SHA-256
+`66057d1904d701f60c5eb39b55e81aa4b90573a029745d8f1d86359ca081bea6`.
+The wrapper log, timing, manifests, copied XML, test identifier delta,
+provenance and raw package streams are in `build/m82/`. Module reports
+are under `build/test-results/test/` and `build/reports/tests/test/` in
+each module. [M82 candidate](milestone-82-native-tuple-append.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M82 review-corrected offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **530.7909168 seconds**, 69.2090832 seconds
+below the limit. The freshly executed test tasks passed **469 tests**
+with 52 CLI, 275 JVM and 142 checker passes and zero failures, errors
+or skips. JVM coverage adds per-call terminal provenance through
+both Tuple spread and withLeading, the still-blocked reversed
+terminal, and native append with a directly inferred nullable
+Integer sequence. The test inventory matches the first M82 completion.
+
+Both 524-input manifests match SHA-256
+`7f8c2c5f74997b05769a4b581dd431fc3ab266ac3a897f70026164f04a42a04e`.
+The wrapper log, timing, manifests, copied XML, original source
+provenance and raw package streams are in `build/m82/round2/`.
+Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[Review-corrected M82 candidate](milestone-82-native-tuple-append.md#2026-11-20-review-corrected-frozen-candidate-and-completion)

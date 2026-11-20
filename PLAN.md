@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M81 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M82 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -114,6 +114,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M79: nonempty tuple conversion | Closed after independent round 1. Offline suite passed 457 fresh tests in 511.2060321 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-independent-review-round-1) |
 | M80: lazy Iterable chaining | Closed after independent round 2. Offline suite passed 461 fresh tests in 522.2074871 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-80-lazy-iterable-chain.md#2026-11-20-independent-review-round-2) |
 | M81: saved sequence append and prepend | Closed after independent round 1. Offline suite passed 465 fresh tests in 526.0049223 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-81-joined-sequences.md#2026-11-20-independent-review-round-1) |
+| M82: native Tuple append | Closed after independent round 2. Offline suite passed 469 fresh tests in 530.7909168 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -142,20 +143,37 @@ directories and JARs.
 [Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit) ·
 [M66–M79 batch closure](docs/history/milestone-79-tuple-conversion.md#2026-11-20-milestone-and-batch-closure)
 
-General Tuple slicing, append, serialization, a standalone Tuple runtime
+General Tuple slicing, serialization, a standalone Tuple runtime
 ABI, and wider Iterable transport for converted tails remain open.
 
 The user approved M80–M82 on 2026-11-20 with independent review and
-one local commit per milestone. The batch develops ordered collection
-composition through lazy stream chaining, joined sequences, and native
-Tuple append. Its stage exit appends to a Tuple with a saved joined tail
-and observes its typed head and ordered replay. M80 and M81 are closed.
-M82 is next and will execute native Tuple append with an Empty terminal
-or an admitted saved sequence terminal.
+one local commit per milestone. All three milestones are closed. The
+batch exit composes lazy chaining, a saved sequence join and native
+Tuple append. It prints `tag` followed by `0` through `5` on separate
+lines in embedded and explicitly linked class directories and JARs
+under `--limit-modules java.base`. Each launch exited 0 with empty
+stderr.
 [Approved batch](specs/jvm-collection-composition-proposal.md) ·
-[M81 closure](docs/history/milestone-81-joined-sequences.md#2026-11-20-milestone-closure)
+[Final program](jvm/src/test/resources/programs/streams/collection-composition-batch-exit.ceylon) ·
+[Output oracle](jvm/src/test/resources/programs/streams/collection-composition-batch-exit.txt) ·
+[M80–M82 closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-milestone-and-batch-closure)
 
-## Latest completed milestone: M81
+Broader Tuple append domains, JoinedSequence slice overrides and the
+remaining chain operations are open design decisions.
+
+## Latest completed milestone: M82
+
+Supported fixed Tuples execute native append against an Empty or
+admitted Integer sequence terminal. The Empty-terminal branch checks
+length and copies the prefix and cursor payloads. The open-terminal
+branch retains the prefix and dispatches append on the saved sequence.
+The checker preserves the head type and its widened tail element type.
+The corrected offline suite passed 469 fresh tests in 530.7909168 seconds,
+and independent round two approved the frozen candidate.
+[M82 review and closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-independent-review-round-2) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-20-m82-review-corrected-offline-completion)
+
+## Previous completed milestone: M81
 
 Direct append and prepend on bounded Integer or nullable Integer
 sequences execute the original Sequence and Empty bodies. The

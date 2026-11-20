@@ -129,7 +129,8 @@ final class JavaEmitter {
         var sequence = type(tuple.sequential());
         var nonempty = type(tuple.sequence());
         var empty = singleton(tuple.empty());
-        line("private static final class " + owner + " implements " + type(tuple.sequence()) + " {", null);
+        var interfaces = nonempty + (tuple.append() == null ? "" : ", " + type(tuple.append().capability()));
+        line("private static final class " + owner + " implements " + interfaces + " {", null);
         line("private final " + element + "[] prefix;", null);
         line("private final boolean[] nullable;", null);
         line("private final " + sequence + " terminal;", null);
@@ -191,6 +192,7 @@ final class JavaEmitter {
             line("return new " + owner + "(copy, positions);", null);
             line("}", null);
         }
+        if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -203,6 +205,30 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
     }
+    // Pinned native Tuple.append, using private sequence slots and checked element nullability.
+    private void tupleAppend(FixedTupleOwner tuple, String owner, String sequence, String iterator,
+                             String element, String arrays) {
+        var append = tuple.append();
+        var binding = append.binding();
+        line("public " + owner + " " + binding + "(" + sequence + " elements, boolean admitsNull) {", null);
+        line("if (terminal." + tuple.emptyRead() + "()) {", null);
+        line("int length = prefix.length;", null);
+        checkedInt("count", "elements." + tuple.size() + "()", null);
+        line(element + "[] copy = new " + element + "[length + count];", null);
+        line(reference("java.lang.System") + ".arraycopy(prefix, 0, copy, 0, length);", null);
+        line("int position = length;", null);
+        line(iterator + " cursor = elements." + tuple.open() + "();", null);
+        line(element + " item;", null);
+        line("while ((item = cursor." + tuple.next() + "()) != " + singleton(append.finished()) + ") copy[position++] = item;", null);
+        line("boolean[] positions = " + arrays + ".copyOf(nullable, copy.length);", null);
+        line("if (admitsNull) " + arrays + ".fill(positions, length, copy.length, true);", null);
+        line("return new " + owner + "(copy, positions);", null);
+        line("}", null);
+        line("return new " + owner + "(prefix, nullable, ((" + type(append.capability()) + ") terminal)."
+                + binding + "(elements, admitsNull));", null);
+        line("}", null);
+    }
+
     /********************************************************************************
      * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
      *
@@ -285,10 +311,7 @@ final class JavaEmitter {
         line("private " + type(array.type()) + "(" + type(copy.source()) + " source, boolean admitsNull) {", at);
         line("this.admitsNull = admitsNull;", at);
         if (copy.checkLength()) {
-            line("long size = " + size + ";", at);
-            line("int length = (int) size;", at);
-            line("if (length != size) throw new " + reference("ceylon.language.OverflowException") + "("
-                    + "size + \" cannot be safely converted into a 32-bit integer\");", at);
+            checkedInt("length", size, at);
             line(iterator, at);
             line("elements = new java.lang.Object[length];", at);
         } else {
@@ -298,6 +321,13 @@ final class JavaEmitter {
         line("for (int i = 0; i < elements.length; i++) elements[i] = iterator." + array.nextSlot() + "();", at);
         line("}", null);
     }
+    private void checkedInt(String result, String expression, Location at) {
+        line("long size = " + expression + ";", at);
+        line("int " + result + " = (int) size;", at);
+        line("if (" + result + " != size) throw new " + reference("ceylon.language.OverflowException")
+                + "(size + \" cannot be safely converted into a 32-bit integer\");", at);
+    }
+
     private void arrayMethod(String owner, ArraySequenceBridge sequence, ArrayMethod method) {
         var at = method.location();
         var binding = method.binding();

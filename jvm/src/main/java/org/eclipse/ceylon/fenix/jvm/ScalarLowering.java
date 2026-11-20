@@ -212,7 +212,8 @@ final class ScalarLowering {
     private Set<Declaration> tupleConversionMembers = Set.of();
     private boolean sequenceTuple;
     private final Set<VerifiedSequenceJoins.Slot> sequenceJoins = new LinkedHashSet<>();
-    private static final Reference JOINABLE_SEQUENCE = new Reference("$joinableSequence");
+    private static final Reference APPENDABLE_SEQUENCE = new Reference("$appendableSequence");
+    private static final Reference PREPENDABLE_SEQUENCE = new Reference("$prependableSequence");
     private static final Reference JOINABLE_NONEMPTY = new Reference("$joinableNonemptySequence");
     private static final Reference JOINED_SEQUENCE = new Reference("$joinedSequence");
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
@@ -614,6 +615,7 @@ final class ScalarLowering {
         boolean[] demand={false,false};
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
+        var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
@@ -818,15 +820,7 @@ final class ScalarLowering {
                     this::chainTransport, chainedComprehensionSources);
             new SequenceViewUses(chainUses, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
         }
-        if (!sequenceJoins.isEmpty()) {
-            libraryUnits.add(inheritedChain.cursor().unit());
-            var reads = new HashSet<Declaration>(List.of(listGet));
-            for (var name : List.of("size", "first", "last", "getFromFirst", "iterator"))
-                reads.add(originalIterable.getDirectMember(name, null, false));
-            var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null, reads,
-                    type -> boundedJoinShape(sequenceShape(type, sequenceCandidate), originalIterable.getUnit()));
-            new SequenceViewUses(joinedUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
-        }
+        if (!sequenceJoins.isEmpty()) libraryUnits.add(inheritedChain.cursor().unit());
         if (integerRangeOrEmpty || fixedTuples) sequences = sequenceCandidate;
         if (!savedRanges.isEmpty() || integerRangeOrEmpty) {
             integerSpan = rangeCandidate;
@@ -844,6 +838,7 @@ final class ScalarLowering {
                             var shape = sequenceShape(type, sequenceCandidate);
                             return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
                         }, diagnostics);
+                if (tupleAppendEnabled()) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
@@ -897,33 +892,35 @@ final class ScalarLowering {
                     selected.add(reversal.getElement().getDeclarationModel());
                     selected.add(sequences.lastIndex().root());
                 }
-                new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads,
+                var proof = new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads,
                         sequenceSlot, sequenceSlots, type -> sequenceShape(type) != null,
                         type -> (selected.contains(collectRoot) || selected.contains(sort))
                                 && type.resolveAliases().getDeclaration() == originalIterable,
-                        diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
+                        diagnostics);
+                if (tupleAppendEnabled()) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
                 for (var name : List.of("first", "last", "getFromFirst"))
                     selected.add(originalIterable.getDirectMember(name, null, false));
             }
-            if (fixedTuples) {
+            var tupleUses = tupleUses(listGet);
+            if (!sequenceJoins.isEmpty()) {
                 var reads = new HashSet<Declaration>(List.of(listGet));
-                var checkingUnit = sequences.sequence().syntax().getUnit();
-                var tuple = checkingUnit.getTupleDeclaration();
-                for (var name : TUPLE_READS) {
-                    var read = originalIterable.getDirectMember(name, null, false);
-                    reads.add(read);
-                    selected.add(read);
+                for (var name : List.of("size", "first", "last", "getFromFirst", "iterator"))
+                    reads.add(originalIterable.getDirectMember(name, null, false));
+                var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null,
+                        reads, this::joinedTransport, tupleUses);
+                new SequenceViewUses(joinedUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
+            }
+            if (fixedTuples) {
+                selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
+                new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
+                if (!blockedTupleTerminals.isEmpty()) {
+                    var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.transport(), tupleUses.rest(),
+                            tupleUses.sequenceRest(), tupleUses.reads(), d -> false, true);
+                    new SequenceViewUses(blocked, sequenceSlots, diagnostics).checkBlocked(checked.units(),
+                            blockedTupleTerminals, leadingMembers, tupleConversionMembers);
                 }
-                var rest = tuple.getDirectMember("rest", null, false);
-                for (var name : TUPLE_READS) {
-                    var member = tuple.getMember(name, null, false);
-                    if (member != null) reads.add(sequenceSlots.getOrDefault(member, member));
-                }
-                new SequenceViewUses(new SequenceViewUses.TupleUses(
-                        type -> hasTupleOwner(type, checkingUnit),
-                        type -> tupleTransport(type, checkingUnit), rest, tails.rest(), reads),
-                        sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.add(listGet);
                 if (selected.contains(collectRoot)) {
                     selected.add(reversal.getElement().getDeclarationModel());
@@ -989,6 +986,31 @@ final class ScalarLowering {
         }
         if (sequences != null) registerSequenceOwners(selected);
     }
+    private SequenceViewUses.TupleUses tupleUses(Declaration listGet) {
+        var reads = new HashSet<Declaration>(List.of(listGet));
+        var checking = sequences.sequence().syntax().getUnit();
+        var tuple = checking.getTupleDeclaration();
+        for (var name : TUPLE_READS) {
+            reads.add(originalIterable.getDirectMember(name, null, false));
+            var member = tuple.getMember(name, null, false);
+            if (member != null) reads.add(sequenceSlots.getOrDefault(member, member));
+        }
+        return new SequenceViewUses.TupleUses(type -> hasTupleOwner(type, checking),
+                type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
+                sequences.tails().rest(), reads,
+                declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(), false);
+    }
+
+    private boolean joinedTransport(Type type) {
+        var shape = sequenceShape(type);
+        var checking = originalIterable.getUnit();
+        if (boundedJoinShape(shape, checking)) return true;
+        if (!tupleAppendEnabled() || shape == null) return false;
+        var element = shape.element();
+        return element.isUnion() && element.getCaseTypes().stream().allMatch(part -> part.isExactly(checking.getIntegerType())
+                || part.isExactly(checking.getStringType()) || part.isSubtypeOf(checking.getNullType()));
+    }
+
     private boolean sequenceTypeOwner(VerifiedSequences candidate, Declaration declaration) {
         return declaration == candidate.sequential().declaration() || declaration == candidate.sequence().declaration()
                 || declaration == candidate.empty().declaration();
@@ -2560,12 +2582,14 @@ final class ScalarLowering {
     }
     private FixedTupleOwner fixedTupleOwner() {
         if (!fixedTuples || sequences == null) return null;
+        var append = tupleAppendEnabled() ? new TupleAppend(APPENDABLE_SEQUENCE, bind(sequences.joins().append().root()),
+                finishedSingleton(sequences.joins().joined())) : null;
         return new FixedTupleOwner(NONEMPTY_SEQUENCE, SEQUENTIAL, EMPTY_SEQUENCE, references.get(originalIterator),
                 sequenceReadBinding("size"), sequenceReadBinding("empty"),
                 sequenceReadBinding("first"), sequenceReadBinding("last"), sequenceReadBinding("getFromFirst"),
                 sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
                 SEQUENCE_ADMITS_NULL, sequenceLeading ? SEQUENCE_WITH_LEADING : null, tupleRestBinding(),
-                sequenceTuple ? SEQUENCE_TUPLE : null);
+                sequenceTuple ? SEQUENCE_TUPLE : null, append);
     }
     private String tupleRestBinding() {
         var rest = sequences.tails().rest();
@@ -3132,7 +3156,7 @@ final class ScalarLowering {
             if (sequenceLeading) empty.add(sequenceLeading(sequences.empty(), sequences.leading().empty(), false));
             for (var join : sequenceJoins) empty.add(emptySequenceJoin(join));
             var emptyInterfaces = new ArrayList<>(spanning(integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL)));
-            if (!sequenceJoins.isEmpty()) emptyInterfaces.add(JOINABLE_SEQUENCE);
+            for (var join : sequenceJoins) emptyInterfaces.add(joinCapability(join));
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
@@ -3173,16 +3197,17 @@ final class ScalarLowering {
         unit = current.compilationUnit().getUnit();
         var joins = sequences.joins();
         var at = loc(joins.joined());
-        var slots = new ArrayList<Function>();
+        var capabilities = new ArrayList<>(List.of(NONEMPTY_SEQUENCE));
         var defaults = new ArrayList<Function>();
         for (var join : sequenceJoins) {
-            var parameter = joinParameter(join.root());
+            var capability = joinCapability(join);
             var name = bind(join.root());
-            slots.add(new Function(name, SEQUENTIAL, List.of(parameter), List.of(), at, BodyKind.ABSTRACT, name));
+            var slot = new Function(name, SEQUENTIAL, joinParameters(join, join.root()), List.of(), at, BodyKind.ABSTRACT, name);
+            objects.add(sequenceInterface(capability, List.of(SEQUENTIAL), List.of(slot), at));
+            capabilities.add(capability);
             defaults.add(sequenceJoin(join));
         }
-        objects.add(sequenceInterface(JOINABLE_SEQUENCE, List.of(SEQUENTIAL), slots, at));
-        objects.add(sequenceInterface(JOINABLE_NONEMPTY, List.of(NONEMPTY_SEQUENCE, JOINABLE_SEQUENCE), defaults, at));
+        objects.add(sequenceInterface(JOINABLE_NONEMPTY, capabilities, defaults, at));
 
         var left = new Parameter(NONEMPTY_SEQUENCE, bind(joins.firstCapture()));
         var right = new Parameter(NONEMPTY_SEQUENCE, bind(joins.secondCapture()));
@@ -3218,28 +3243,47 @@ final class ScalarLowering {
         return new Parameter(SEQUENTIAL, bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
     }
 
+    private boolean isAppend(VerifiedSequenceJoins.Slot join) {
+        return join == sequences.joins().append();
+    }
+
+    private boolean tupleAppendEnabled() {
+        return fixedTuples && sequences != null && sequenceJoins.contains(sequences.joins().append());
+    }
+
+    private Reference joinCapability(VerifiedSequenceJoins.Slot join) {
+        return isAppend(join) ? APPENDABLE_SEQUENCE : PREPENDABLE_SEQUENCE;
+    }
+
+    private List<Parameter> joinParameters(VerifiedSequenceJoins.Slot join, org.eclipse.ceylon.model.typechecker.model.Function method) {
+        var input = joinParameter(method);
+        return isAppend(join) ? List.of(input, new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY)) : List.of(input);
+    }
+
     private Function sequenceJoin(VerifiedSequenceJoins.Slot join) {
         var method = join.sequence().getDeclarationModel();
-        var input = joinParameter(method);
+        var parameters = joinParameters(join, method);
+        var input = parameters.getFirst();
         var condition = loc(join.condition());
         var argument = new LocalRead(SEQUENTIAL, input.binding(), condition);
         var nonempty = new CaseTest(argument, NONEMPTY_SEQUENCE, false, condition);
         var at = loc(join.construct());
         var receiver = new ThisExpr(NONEMPTY_SEQUENCE, at);
         var narrowed = new CastExpr(NONEMPTY_SEQUENCE, argument, at);
-        List<Expr> arguments = join == sequences.joins().append() ? List.of(receiver, narrowed) : List.of(narrowed, receiver);
+        List<Expr> arguments = isAppend(join) ? List.of(receiver, narrowed) : List.of(narrowed, receiver);
         var construct = new ConstructExpr(SEQUENTIAL, JOINED_SEQUENCE.binding(), arguments, at);
         var branch = stmt("if", null, null, nonempty, List.of(collectReturn(construct, join.construct())),
                 List.of(collectReturn(new ThisExpr(SEQUENTIAL, loc(join.unchanged())), join.unchanged())), join.condition());
-        return new Function(bind(join.root()), SEQUENTIAL, List.of(input), List.of(branch), loc(join.sequence()),
+        return new Function(bind(join.root()), SEQUENTIAL, parameters, List.of(branch), loc(join.sequence()),
                 BodyKind.OVERRIDABLE, bind(method));
     }
 
     private Function emptySequenceJoin(VerifiedSequenceJoins.Slot join) {
         var method = join.empty();
-        var parameter = joinParameter(method.getDeclarationModel());
+        var parameters = joinParameters(join, method.getDeclarationModel());
+        var parameter = parameters.getFirst();
         var returned = method.getSpecifierExpression().getExpression().getTerm();
-        return new Function(bind(join.root()), SEQUENTIAL, List.of(parameter),
+        return new Function(bind(join.root()), SEQUENTIAL, parameters,
                 List.of(collectReturn(new LocalRead(SEQUENTIAL, parameter.binding(), loc(returned)), returned)),
                 loc(method), BodyKind.IMPLEMENTED, bind(method.getDeclarationModel()));
     }
@@ -5021,14 +5065,17 @@ final class ScalarLowering {
         var args = type.getTypeArgumentList();
         if (args.size() != 2) return false;
         var checking = originalIterable.getUnit();
-        var element = args.getFirst();
         var absent = args.getLast();
-        return (element.isExactly(checking.getIntegerType())
-                || element.isExactly(checking.getOptionalType(checking.getIntegerType()))
-                || element.isUnion() && element.getCaseTypes().size() == 2
-                        && element.getCaseTypes().stream().anyMatch(t -> t.isExactly(checking.getIntegerType()))
-                        && element.getCaseTypes().stream().anyMatch(t -> t.isSubtypeOf(checking.getNullType())))
+        return boundedIntegerElement(args.getFirst(), checking)
                 && (absent.isNothing() || absent.isExactly(checking.getNullType()));
+    }
+
+    private boolean boundedIntegerElement(Type element, Unit checking) {
+        var integer = checking.getIntegerType();
+        return element.isExactly(integer) || element.isExactly(checking.getOptionalType(integer))
+                || element.isUnion() && element.getCaseTypes().size() == 2
+                        && element.getCaseTypes().stream().anyMatch(t -> t.isExactly(integer))
+                        && element.getCaseTypes().stream().anyMatch(t -> t.isSubtypeOf(checking.getNullType()));
     }
 
     private boolean canonicalEmptyChain(Tree.Term term) {
@@ -5097,7 +5144,7 @@ final class ScalarLowering {
         if (shape == null) return false;
         var element = shape.element();
         return (element.isNothing() && shape.absence() == StreamAbsence.MAY_BE_EMPTY)
-                || element.isExactly(checking.getIntegerType()) || element.isExactly(checking.getOptionalType(checking.getIntegerType()));
+                || boundedIntegerElement(element, checking);
     }
 
     private Expr sequenceJoinCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
@@ -5109,20 +5156,32 @@ final class ScalarLowering {
             reject(call, "Sequence append and prepend require one direct positional sequence argument");
         var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
         var source = member.getPrimary();
-        if (hasTupleOwner(source.getTypeModel(), unit) || hasTupleOwner(argument.getTypeModel(), unit))
-            reject(call, "Sequence append and prepend require canonical Empty, ArraySequence or JoinedSequence operands");
-        var left = sequenceShape(source.getTypeModel());
+        boolean tuple = hasTupleOwner(source.getTypeModel(), unit);
+        if (tuple && !isAppend(join) || hasTupleOwner(argument.getTypeModel(), unit))
+            reject(call, "Sequence composition requires canonical Empty, ArraySequence or JoinedSequence arguments, and an admitted receiver");
         var right = sequenceShape(argument.getTypeModel());
-        if (!boundedJoinShape(left, unit) || !boundedJoinShape(right, unit)
-                || !boundedJoinShape(sequenceShape(call.getTypeModel()), unit)
-                || !left.element().isNothing() && !right.element().isNothing() && !sameSequenceElement(left.element(), right.element()))
-            reject(call, "Sequence append and prepend require matching Integer or nullable Integer sequences, or canonical Empty");
+        if (!boundedJoinShape(right, unit))
+            reject(argument, "Sequence composition requires an Integer or nullable Integer sequence argument, or canonical Empty");
+        if (tuple) {
+            var shape = tupleShape(source);
+            if (shape.terminal() != null && !boundedJoinShape(sequenceShape(shape.terminal()), unit))
+                reject(source, "Tuple append requires an Empty or Integer sequence terminal");
+            tupleShape(call);
+        } else {
+            var left = sequenceShape(source.getTypeModel());
+            if (!boundedJoinShape(left, unit) || !boundedJoinShape(sequenceShape(call.getTypeModel()), unit)
+                    || !left.element().isNothing() && !right.element().isNothing() && !sameSequenceElement(left.element(), right.element()))
+                reject(call, "Sequence append and prepend require matching Integer or nullable Integer sequences, or canonical Empty");
+        }
         var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
         var expected = member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getType();
         exactStreams(argument, expected, argument);
-        var receiver = new CastExpr(JOINABLE_SEQUENCE, expr(source), loc(source));
+        var receiver = new CastExpr(joinCapability(join), expr(source), loc(source));
         var other = boundary(expr(argument), SEQUENTIAL, argument);
-        return new MemberCall(SEQUENTIAL, receiver, bind(join.root()), List.of(other), loc(call));
+        List<Expr> inputs = isAppend(join) ? List.of(other, new BooleanLiteral(admitsNull(unit.getSequentialElementType(expected)), loc(argument)))
+                : List.of(other);
+        var dispatched = new MemberCall(SEQUENTIAL, receiver, bind(join.root()), inputs, loc(call));
+        return tuple ? adapt(dispatched, call.getTypeModel(), call) : dispatched;
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {

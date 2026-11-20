@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void nativeTupleAppendRetainsItsHeadAndWidenedTail() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("append.ceylon", "", """
+                [String,<String|Integer>*] exact([String,Integer*] tuple, Integer[] values) => tuple.append(values);
+                [Integer+] widened([Integer+] items, Integer[] values) => items.append(values);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var joins = checked.executableSequences().joins();
+        var exact = (Tree.MethodDeclaration) tree.getDeclarations().getFirst();
+        var result = (Tree.InvocationExpression) exact.getSpecifierExpression().getExpression().getTerm();
+        assertSame(joins.tupleAppend(), ((Tree.QualifiedMemberExpression) result.getPrimary()).getDeclaration());
+        var arguments = result.getTypeModel().getTypeArgumentList();
+        assertTrue(arguments.get(1).isExactly(unit.getStringType()));
+        var union = ModelUtil.unionType(unit.getStringType(), unit.getIntegerType(), unit);
+        assertTrue(arguments.getLast().isExactly(unit.getSequentialType(union)));
+        var widened = (Tree.MethodDeclaration) tree.getDeclarations().getLast();
+        var invocation = (Tree.InvocationExpression) widened.getSpecifierExpression().getExpression().getTerm();
+        assertSame(joins.append().sequence().getDeclarationModel(), ((Tree.QualifiedMemberExpression) invocation.getPrimary()).getDeclaration());
+        assertTrue(invocation.getTypeModel().isExactly(unit.getSequenceType(unit.getIntegerType())));
+    }
+
     @Test void sequenceJoinsRetainCheckedSlotsAndResults() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("joins.ceylon", "", """
                 [Integer+] required([Integer+] a, Integer[] b) => a.append(b);
