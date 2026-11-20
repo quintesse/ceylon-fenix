@@ -932,6 +932,15 @@ to replay the saved indexes without running the predicate again.
 Exact Empty evaluates the predicate expression and returns itself.
 [Lazy matching indexes scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes)
 
+`values.trimLeading(predicate)` and `values.trimTrailing(predicate)`
+eagerly remove matching elements and nulls at the scanned edge.
+The first present element for which the predicate returns false
+stops the scan. Interior nulls remain in the saved sequence, whose
+replay reads the stored elements. Exact Empty evaluates the
+predicate expression and returns itself. A retained trim method
+captures the receiver and performs the scan at invocation.
+[One-sided trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim)
+
 ### Eager selection
 
 ~~~ceylon

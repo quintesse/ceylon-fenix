@@ -41,7 +41,11 @@ final class ExpressionRegions {
         return input.stream().map(s -> new Statement(s.operation(), s.binding(), s.type(),
                 s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
                 s.location(), capture(s.capture()),
-                s.loop(), s.span())).toList();
+                s.loop(), span(s.span()))).toList();
+    }
+    private IntegerSpan span(IntegerSpan span) {
+        return span == null ? null : new IntegerSpan(wrap(region(span.first())), wrap(region(span.last())),
+                span.ascending(), span.binding());
     }
     private Capture capture(Capture capture) {
         return capture==null ? null : new Capture(capture.binding(),wrap(region(capture.value())),

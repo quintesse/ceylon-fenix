@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M62 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M63 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -95,6 +95,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M60: immutable sequence boundaries and windows | Closed after independent round 1. Offline suite passed 419 fresh tests in 492.6127724 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows) · [Review and closure](docs/history/milestone-60-sequence-boundaries.md#2026-11-20-independent-review-round-1) |
 | M61: first and last matching index | Closed after independent round 2. Offline suite passed 420 fresh tests in 485.3738583 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index) · [Review and closure](docs/history/milestone-61-matching-indexes.md#2026-11-20-independent-review-round-2) |
 | M62: lazy matching indexes | Closed after independent round 1. Offline suite passed 421 fresh tests in 477.2456680 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes) · [Review and closure](docs/history/milestone-62-lazy-indexes.md#2026-11-20-independent-review-round-1) |
+| M63: one-sided eager trim | Closed after independent round 1. Offline suite passed 422 fresh tests in 438.2594552 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim) · [Review and closure](docs/history/milestone-63-one-sided-trim.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -102,13 +103,21 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 ## Next action
 
-M63 executes the original one-sided eager trim wrappers through their
-List super calls, bounded scans and virtual span and sequence slots.
+M64 executes the original two-ended trim through its two directional
+scans, preserving break and exhaustion behavior and the final span.
 [Approved M58–M65 batch](specs/jvm-stream-projection-and-sequence-navigation-batch.md)
-[M63 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim)
-[Finite iteration and carriers](docs/history/milestone-62-lazy-indexes.md#2026-11-20-finite-iteration-and-carrier-reassessment)
+[M64 scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim)
+[M63 handoff](docs/history/milestone-63-one-sided-trim.md#2026-11-20-m64-handoff)
 
-## Latest completed milestone: M62
+## Latest completed milestone: M63
+
+The original trimLeading and trimTrailing wrappers call the distinct
+List bodies, which scan the finite sequence and return their virtual
+span or Empty. The wrapper dispatches sequence on the physical result.
+Both scans stop at the first survivor and preserve interior nulls.
+[M63 closure](docs/history/milestone-63-one-sided-trim.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M62
 
 The original indexesWhere comprehension yields matching indexes lazily
 from a verified finite sequence range. It skips nulls, evaluates the

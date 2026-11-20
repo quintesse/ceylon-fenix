@@ -191,7 +191,7 @@ final class ScalarIr {
         Reference finished;
         Loop(int id) { this.id = id; }
     }
-    record IntegerSpan(long first, long last, String binding) {}
+    record IntegerSpan(Expr first, Expr last, boolean ascending, String binding) {}
     record Statement(String operation, String binding, Kind type, Expr expression,
                      List<Statement> body, List<Statement> alternative, Location location, Capture capture, Loop loop,
                      IntegerSpan span) {

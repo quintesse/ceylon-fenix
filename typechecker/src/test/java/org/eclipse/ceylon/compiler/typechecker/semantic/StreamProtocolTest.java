@@ -483,6 +483,38 @@ class StreamProtocolTest {
         assertSame(verified.list().declaration(), verified.lastIndex().root().getContainer());
     }
 
+    @Test void oneSidedTrimsKeepCheckedSuperCallsAndExactEmpty() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("trim.ceylon", "", """
+            Integer?[] leading([Integer?+] xs, Boolean(Integer) test) => xs.trimLeading(test);
+            Integer?[](Boolean(Integer)) trailing(Integer?[] xs) => xs.trimTrailing;
+            [] emptyLeading([] xs, Boolean(Integer) test) => xs.trimLeading(test);
+            [](Boolean(Nothing)) emptyTrailing([] xs) => xs.trimTrailing;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var verified = checked.executableSequences();
+        var leading = verified.trimLeading();
+        var trailing = verified.trimTrailing();
+        assertSame(leading.root(), ((Tree.QualifiedMemberExpression) leading.superCall().getPrimary()).getDeclaration());
+        assertSame(trailing.root(), ((Tree.QualifiedMemberExpression) trailing.superCall().getPrimary()).getDeclaration());
+        assertFalse(leading.reverse());
+        assertTrue(trailing.reverse());
+        var members = List.of(leading.sequential().getDeclarationModel(), trailing.sequential().getDeclarationModel(),
+                leading.empty().getDeclarationModel(), trailing.empty().getDeclarationModel());
+        for (int i = 0; i < members.size(); i++) {
+            var syntax = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = syntax.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(syntax.getDeclarationModel().getType()));
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            var expected = members.get(i);
+            assertSame(expected, member.getDeclaration());
+            var predicate = member.getTarget().getTypedParameter(expected.getFirstParameterList().getParameters().getFirst()).getFullType();
+            var input = unit.getCallableArgumentTypes(predicate).getFirst();
+            assertTrue(i < 2 ? input.isExactly(unit.getIntegerType()) : input.isNothing());
+        }
+    }
+
     @Test void lazyIndexQueryKeepsCheckedRangeAndEmptyRefinement() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("index-search.ceylon", "", """
             {Integer*} indexes([Integer?+] xs, Boolean(Integer) test) => xs.indexesWhere(test);

@@ -1534,3 +1534,63 @@ empty index receiver
 returned empty indexes
 empty predicate factory
 true
+one-sided trims
+window receiver
+trim factory
+0
+4
+leading saved
+5
+4
+sequence null
+7
+0
+sequence null
+5
+4
+sequence null
+7
+0
+sequence null
+0
+7
+trailing saved
+5
+sequence null
+0
+4
+sequence null
+7
+5
+sequence null
+0
+4
+sequence null
+7
+window receiver
+bound trim
+trim factory
+0
+7
+5
+0
+true
+0
+true
+4
+1
+0
+true
+0
+4
+5
+0
+empty predicate factory
+true
+empty index receiver
+true
+empty index receiver
+bound empty trim
+empty predicate factory
+true
+source trim

@@ -431,14 +431,15 @@ final class JavaEmitter {
                     var span = s.span();
                     String cursor = "$cursor" + s.loop().id;
                     String more = "$more" + s.loop().id;
-                    String last = Long.toString(span.last()) + "L";
+                    String last = "$last" + s.loop().id;
                     line("{", s.location());
-                    line("long " + cursor + " = " + span.first() + "L;", s.location());
+                    line("long " + cursor + " = " + expression(span.first()) + ";", span.first().location());
+                    line("final long " + last + " = " + expression(span.last()) + ";", span.last().location());
                     line("boolean " + more + " = true;", s.location());
                     line(label(s.loop()) + ": for (; condition(" + more + "); "
                             + more + " = " + cursor + " != " + last + ", "
                             + cursor + " = " + more + " ? " + cursor + " + "
-                            + (span.first() <= span.last() ? "1L" : "-1L") + " : " + cursor + ") {", s.location());
+                            + (span.ascending() ? "1L" : "-1L") + " : " + cursor + ") {", s.location());
                     line("final long " + span.binding() + " = " + cursor + ";", s.location());
                     statements(s.body()); line("}", null); line("}", null);
                 }

@@ -3,6 +3,12 @@
 Use [PLAN.md](../../PLAN.md) for current status and next work. Read the record
 relevant to the task; there is no need to load every milestone's history.
 
+[M63: one-sided eager trim](milestone-63-one-sided-trim.md)
+is closed after independent round 1. It records the original List super
+calls, finite inclusive scans, virtual materialization and the
+438.2594552-second suite.
+[M63 closure](milestone-63-one-sided-trim.md#2026-11-20-milestone-closure)
+
 [M62: lazy matching indexes](milestone-62-lazy-indexes.md)
 is closed after independent round 1. It records the original
 comprehension, owned finite range, prefix demand, replay and the

@@ -300,6 +300,20 @@ match upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 M62 adds zero native adaptations.
 [M62 execution evidence](docs/history/milestone-62-lazy-indexes.md)
 
+## M63 original one-sided sequence trim
+
+The original List bodies at `language/src/ceylon/language/List.ceylon:499–513`
+and `List.ceylon:522–536` run their guarded directional spans over the
+owned sequence size. The original Sequential wrappers at
+`Sequential.ceylon:109–114` and `Sequential.ceylon:120–125` call the
+verified List implementations and materialize the result through
+the existing virtual sequence slot. The Empty refinements at
+`Empty.ceylon:256` and `Empty.ceylon:259` return their receiver.
+These are six additional executed bodies. The Ceylon sources match
+upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`. M63 adds zero
+native adaptations.
+[M63 execution evidence](docs/history/milestone-63-one-sided-trim.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

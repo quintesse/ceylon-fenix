@@ -112,6 +112,7 @@ shared void run() {
     sequenceBoundaries60();
     matchingIndices61();
     lazyMatchingIndices62();
+    oneSidedTrims63();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2056,4 +2057,60 @@ void lazyMatchingIndices62() {
     print("returned empty indexes");
     [] exact = (emptyIndexes)(emptyPredicateFactory61());
     print(exact.empty);
+}
+
+Boolean traceZero63(Integer item) {
+    print(item);
+    return item == 0;
+}
+
+Boolean(Integer) trimFactory63() {
+    print("trim factory");
+    return traceZero63;
+}
+
+Integer?[] allLeading63() => {null,0,null}.sequence().trimLeading(traceZero63);
+[] emptyTrailing63([] xs) => xs.trimTrailing((Nothing item) => true);
+[](Boolean(Nothing)) retainedEmptyTrim63([] xs) => xs.trimLeading;
+
+void carriedTrim63([Integer?+]|[] values) {
+    value carried = values.measure(0,7);
+    value trim = carried.trimLeading;
+    value result = (trim)(traceZero63);
+    print(result.size);
+}
+
+class OwnTrim63() {
+    shared String trimLeading(String text) => text + " trim";
+}
+
+void oneSidedTrims63() {
+    print("one-sided trims");
+    [Integer?+] xs = {null,0,4,null,7,0,null}.sequence();
+    value leading = markedWindowReceiver60(xs).trimLeading(trimFactory63());
+    print("leading saved");
+    showSpan53(leading);
+    showSpan53(leading);
+    value trailing = xs.trimTrailing(traceZero63);
+    print("trailing saved");
+    showSpan53(trailing);
+    showSpan53(trailing);
+
+    value retained = markedWindowReceiver60(xs).trimTrailing;
+    print("bound trim");
+    print((retained)(trimFactory63()).size);
+    print(allLeading63().empty);
+    print({null,0,null}.sequence().trimTrailing(traceZero63).empty);
+    print({4}.sequence().trimLeading(traceZero63).size);
+    print({0}.sequence().trimTrailing(traceZero63).empty);
+    carriedTrim63(xs);
+    carriedTrim63([]);
+
+    Integer?[] widened = [];
+    print(widened.trimLeading(emptyPredicateFactory61()).empty);
+    print(emptyTrailing63(markedEmpty50()).empty);
+    value emptyTrim = retainedEmptyTrim63(markedEmpty50());
+    print("bound empty trim");
+    print((emptyTrim)(emptyPredicateFactory61()).empty);
+    print(OwnTrim63().trimLeading("source"));
 }
