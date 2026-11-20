@@ -31,8 +31,9 @@ callers supply those same inputs at runtime. Dependencies are not bundled.
 See [Java interop](java-interop.md). No automatic remote module lookup occurs.
 
 Use `--language-runtime <slice.jar>` to link the standalone language-library
-artifact for Finished and native `className` calls.
-[Build and link the language slice](jvm-language-library.md#link-the-slice-to-a-ceylon-application)
+artifact for Finished and native `className` calls. The boxed variant also
+supplies the Integer owner and accepts checked non-null Integer arguments to
+`className`. [Build and link the language slice](jvm-language-library.md#link-the-slice-to-a-ceylon-application)
 
 Status is 0 for success/help, 1 for source/admission errors, 2 for invalid
 input/options or I/O, and 3 for internal/bootstrap failure. Diagnostics on stderr
@@ -179,10 +180,10 @@ across applications and initialization with effects or cycles remains open.
 Read `.string` explicitly to call a checked shortcut or explicit refinement.
 A base-typed receiver requires the refinement on every case. Existing concrete
 classes can supply a shortcut, an explicit computed getter or a shared actual
-constructor parameter. Printing and interpolating still require Integer,
-Boolean or non-null String. General Object formatters, equality and hashing,
-Iterator next/union/narrowing and arbitrary class inheritance remain outside
-the executable subset.
+constructor parameter. Printing and interpolation accept non-null String,
+Boolean, Integer, Float and Byte. Source iterators can return the original
+Finished sentinel, and callers can narrow the result before reading a payload.
+[Source streams](#source-streams)
 
 ## Comparison and inherited literal state
 
@@ -424,8 +425,8 @@ binding of an admitted non-null scalar/reference or proven self value, exact
 owning-this self narrowing, fused lazy self `then`/`else` choices, and Boolean
 `if` expressions returning original Comparison cases. Arbitrary reference
 conditionals/unions, casts, multiple/destructured let bindings, optional reference
-defaults, native Number witnesses and general recursive constraints remain
-outside the executable subset. Existing scalar/text conditionals are retained.
+defaults and general recursive constraints remain outside this subset. Integer
+and Float also support exact native Number views. [Numerical protocols and Byte](#numerical-protocols-and-byte)
 
 ## Practical Integer and Float
 
@@ -508,8 +509,9 @@ Compound arithmetic/bit updates and prefix/postfix ordinal updates work on mutab
 locals and already writable private owner fields. They save the old value before
 RHS evaluation and write once after normal return; a failure preserves successful
 inner effects. Public setters, index stores, mutable lexical capture, projected or
-widened protocol applications, infix `~`/`~=`, general collections,
-ranges and formatting remain outside this delivery.
+widened protocol applications, infix `~`/`~=`, general collections and numeric
+formatting remain outside this scope. Saved integer spans and measures have
+their own [bounded collection operations](#bounded-integer-range-collections).
 
 Exact `Byte?` values support M36's optional scalar transport and positive
 `exists` narrowing. [Optional scalar transport](#element-access-and-search)
@@ -530,10 +532,11 @@ identity, break/continue/return, exceptions and loop-else on normal exhaustion.
 Factories may return fresh or shared iterators according to the source body.
 
 The original top-level `any`, `every` and `count` execute their unchanged blocks.
-The selected original Iterable defaults are `empty`, `size`, `each`,
+The selected original Iterable defaults include `empty`, `size`, `each`,
 `count`, `any`, `every`, `fold`, `filter`, `map`, `longerThan`, `shorterThan`,
 `first`, `last`, `getFromFirst`, `find`, `findLast`, `coalesced`, `reduce`,
-`defaultNullElements`, `sequence` and `select`.
+`defaultNullElements`, `sequence`, `select` and `collect`. Immutable sequences,
+Empty and exact Iterable receivers also support lazy `take` and `skip`.
 Calls and retained methods dispatch virtually. Inherited `size` calls the
 class's `count` override. `each` accepts a required unary void callback and
 predicate methods accept exact unary Boolean callbacks. `empty` performs a
@@ -563,13 +566,11 @@ for API and isolated CLI classes/JAR tests using the commands above.
 
 The full original checked Iterable/Category source remains intact, but the private
 JVM layout includes only executable stream slots. Category values and other
-Iterable members, including contains/sequence, receive located unsupported
-execution diagnostics even in unused user code. Object/Anything or
-Finished-overlapping elements, projected applications, element covariance,
-generic producer classes, sequence literals,
-broader comprehensions and complete collection/runtime support remain
-outside this execution boundary. The compiler adds no hidden exhaustion latch;
-source next implementations own the permanent-exhaustion protocol.
+Iterable members such as `contains` receive located unsupported execution
+diagnostics even in unused user code. Object/Anything or Finished-overlapping
+elements, projected applications, general element covariance and generic
+producer classes remain outside this execution boundary. Source iterators are
+responsible for returning `finished` on subsequent pulls after exhaustion.
 [Nonempty streams](#nonempty-streams) also support same-element
 widening.
 
@@ -1184,10 +1185,10 @@ element type, which may be a union. `rest` returns an immutable suffix
 or the canonical Empty value for a singleton. Every iterator opens an
 independent cursor and preserves null elements.
 
-Widening to `Sequence`, `Sequential`, or `Iterable` supports bounded
-reads and traversal through immutable locals and direct typed helpers.
-Tuple slices, collection transformations, callable capture and object
-state remain outside the executable tuple subset.
+A fixed listed tuple widened to `Sequence`, `Sequential`, or `Iterable`
+supports bounded reads or traversal through immutable locals and direct typed
+helpers. General tuple slicing, append, callable capture and object storage
+remain outside the executable subset.
 
 ### One final spread and withLeading
 
@@ -1218,3 +1219,43 @@ immutable locals and direct typed helpers. Argument spread and a
 variadic calling convention remain outside this subset.
 
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+
+### Nonempty sequence-to-tuple conversion
+
+Call `tuple()` directly on an admitted nonempty sequence, sequence view or
+Tuple. The checked type `[Element+]` guarantees at least one element and
+preserves the receiver's element type, including any null case. Use a
+`nonempty` guard before converting a possibly empty sequence such as an
+integer Range slice. A raw Range and a retained reference to the conversion method are
+outside this JVM subset.
+
+~~~ceylon
+shared void run() {
+    [Integer+] converted = {7,8}.sequence().tuple();
+    print(converted.first);
+    for (item in converted.rest) { print(item); }
+}
+~~~
+
+This prints `7` and `8` on separate lines. Conversion preserves element order,
+null positions and reference identity. The receiver determines how the
+converted tuple obtains its elements.
+
+- An ArraySequence creates a new closed Tuple over its existing immutable backing array.
+- The inherited Sequence implementation checks that the size fits a signed 32-bit
+  length, then copies that many elements from one iterator in traversal order.
+  Admitted views such as `reversed` use this path.
+- A Tuple with the canonical Empty terminal returns itself. A Tuple with an open
+  terminal creates a closed Tuple by copying the listed prefix and reading the
+  terminal by index, using its size narrowed to a JVM `int`.
+
+Callers can read the head, size and indexed elements, traverse the saved
+`rest` repeatedly, or repack it with a final spread. Successive tails reach
+the canonical Empty. Immutable locals, guards and direct helpers typed
+`[Element+]` or `Element[]` preserve these uses. Passing a converted tail to
+a wider `Iterable` helper, slicing it or reading its `exceptLast` property triggers
+a JVM admission diagnostic. The example runs with embedded output and with
+the explicitly linked boxed Integer slice. General tuple serialization and
+a standalone Tuple runtime ABI remain open.
+[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) ·
+[M79 conversion tests and review](../history/milestone-79-tuple-conversion.md)

@@ -111,6 +111,10 @@ for selected primitive methods and stages the remaining numeric helpers
 when the application uses them. The example also exercises Float, Byte,
 null stream elements and repeated exhaustion with the shared sentinel.
 
+The [nonempty sequence-to-tuple example](jvm-execution.md#nonempty-sequence-to-tuple-conversion)
+also runs with the boxed slice on the classpath. Its Tuple implementation is
+generated in the application. The slice supplies the shared Finished sentinel.
+
 Calling `className` on Integer with the original slice, calling it without
 an explicit runtime JAR, or passing an unsupported argument type produces a
 located source diagnostic and exit 1. Invalid or conflicting runtime inputs

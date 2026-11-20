@@ -21,58 +21,23 @@ run. For focused feedback, see the
 ## Current capabilities
 
 Ceylon Fenix parses Ceylon syntax, typechecks explicit source batches and compiles
-an executable subset to JVM class directories and JARs. Supported features include:
+an executable subset to ordinary JVM class directories and JARs. Parsing checks
+syntax. Typechecking resolves names and types across the supplied sources. JVM
+compilation adds its own execution limits.
 
-- Original Number magnitude/sign/compare defaults on exact source witnesses,
-  including all seven formals and inherited arithmetic/order clients; see
-  [the Number contract](specs/029-number.md).
-- Original Numeric/Invertible/Multiplicable/Summable on concrete source classes,
-  all six numeric operators, inherited subtraction and original plus/times clients
-  with exact closed source witnesses; see [the Numeric contract](specs/028-numeric-hierarchy.md).
-- Practical signed Integer and binary64 Float arithmetic, numeric members and local
-  updates, plus original generic plus/times and the four numeric protocol views
-  for these native witnesses; see [the numeric contract](specs/030-practical-numbers.md).
-- Source-produced `Iterator<E>` / `{E*}` streams with nullable scalar elements,
-  Finished narrowing, original `any`/`every`/`count`, and seventeen selected
-  Iterable defaults including lazy mapping, filtering and coalescing, fold,
-  length bounds, element access and search. [Source streams](docs/usage/jvm-execution.md#source-streams)
-- Integer, Float, Boolean and String operations; functions and recursion; local variables,
-  assignment, if/while control flow, bounded integer-literal range loops and
-  short-circuit Boolean operators.
-- Nullable text, `exists` snapshots, lazy scalar/text conditional expressions,
-  text defaulting, string templates and Unicode text.
-- Explicit local Java dependencies and static utility calls with
-  long/boolean/String parameters and long/boolean/String/void results, including
-  effects and exceptions.
-- Source classes, immutable scalar/reference properties, ordered instance
-  initialization and private mutable state; interface dispatch, inherited methods
-  and computed getters, exact refinements and single-parent interface chains.
-- Generic transport and invariant containers for non-null source references and
-  String, plus covariant producer interfaces with substituted result dispatch.
-- Required-arity callable values, top-level and bound method references, indirect
-  invocation, immutable capture, generic callbacks and required curried top-level
-  functions, including explicit closed generic function references.
-- Source-object reference identity with `===` and checked `Identifiable`
-  parameters; top-level singletons and enumerated bases with optional literal
-  String state, an exact-base formal property and checked `.string` dispatch.
-- Unchanged original `ceylon.language` implementations: `not`, `and` and `or` on
-  non-null source references and String; `identical` on source objects; and the
-  `Finished` unit with its singleton value and string getter; the whole
-  `Comparison` unit with its three original reversed getters and stored labels;
-  the whole `Comparable` unit with four Boolean defaults on direct concrete
-  self-applications such as `Comparable<Rank>`; original `increasing`,
-  `decreasing`, `smallest` and `largest` on these exact source-class types,
-  preserving virtual equality/ordering and the selected input's identity;
-  `byIncreasing`/`byDecreasing` with exact closed projections, and `identity`
-  for non-null source references and String.
+- Applications can use scalar arithmetic and text, control flow, source classes
+  and interfaces, bounded generics and callables, and explicit local Java utilities.
+- Selected original `ceylon.language` implementations execute on supported types,
+  including predicates, comparators, numeric defaults and stream operations.
+  Finite streams can be materialized and replayed. Integer ranges, sequence
+  views and listed tuples support bounded reads and traversal.
+- Tuples support one final spread, `withLeading` and direct conversion from an
+  admitted nonempty sequence. [Tuple conversion and its limits](docs/usage/jvm-execution.md#nonempty-sequence-to-tuple-conversion)
 
-The checker understands more Ceylon than the executable subset. Parsing does not
-perform typechecking; typechecking does not generate code. The full original
-language-library runtime, general Java loading and full language execution are
-not yet supported. See [JVM execution](docs/usage/jvm-execution.md#current-behavior)
-for detailed limits and runnable examples, [PLAN.md](PLAN.md) for current work
-and open decisions, and the [project history](docs/history/README.md) for
-implementation records, validation and reviews.
+See the [JVM execution guide](docs/usage/jvm-execution.md#current-behavior) for
+examples and the executable subset. The [standalone language-library guide](docs/usage/jvm-language-library.md)
+covers the optional local runtime slice. Full Ceylon execution and the complete
+original language runtime remain project goals.
 
 ## Quick start
 
