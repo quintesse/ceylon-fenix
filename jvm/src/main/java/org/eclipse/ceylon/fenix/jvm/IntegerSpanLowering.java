@@ -43,11 +43,12 @@ final class IntegerSpanLowering {
         return new ScalarIr.Function(factory, RANGE, List.of(FIRST, LAST), List.of(result(construction, at)), at);
     }
 
-    List<ObjectType> owners(boolean rangeOrEmpty, IntegerRangeCollections.Slots collections) {
+    List<ObjectType> owners(boolean rangeOrEmpty, IntegerRangeCollections.Slots collections, Reference spanning) {
         var at = location.apply(source.span());
         var interfaces = new ArrayList<Reference>();
         if (rangeOrEmpty) interfaces.add(IntegerMeasureLowering.RANGE_OR_EMPTY);
         if (collections != null) interfaces.add(collections.nonempty());
+        if (spanning != null) interfaces.add(spanning);
         var range = new ObjectType(RANGE, true, false, null, interfaces, null, List.of(), List.of(), List.of(),
                 List.of(abstractSlot(firstSlot, Kind.INTEGER, at), abstractSlot(lastSlot, Kind.INTEGER, at),
                         abstractSlot(iteratorSlot, iterator, location.apply(source.open()))), StreamAbsence.NONE, at);

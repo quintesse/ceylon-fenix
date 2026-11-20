@@ -16,3 +16,22 @@ out of bounds
 11
 0
 10
+12
+tail null
+0
+12
+tuple string
+12
+12
+12
+12
+2
+12
+tuple null
+12
+tuple null
+13
+tuple string
+10
+1
+5

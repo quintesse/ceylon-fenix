@@ -4602,3 +4602,31 @@ comparison, package results and original-source provenance are in
 `build/m76/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M76 candidate](milestone-76-fixed-tuples.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M77 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **505.6254261 seconds**, 94.3745739 seconds below
+the limit. The participating test tasks executed freshly and passed
+**452 tests** with 48 CLI, 265 JVM and 139 checker passes and zero
+failures, errors or skips. One new JVM case exercises tuple-only
+traversal, widened typed helper transport, canonical Empty and Finished
+identity, and independent cursors. The existing CLI tuple fixture adds
+checked tails, dynamic lookup, widened reads and traversal, and old
+sequence and Range dispatch. The retained rejection coverage checks
+the checker position types and the bounded tuple use proof. Every
+preceding test identifier remains present.
+
+Both 514-input manifests match SHA-256
+`26875df7b9375a4ae6ebf414925396cb7cd42328198bccf272b56949fc88c60f`.
+The log, timing, manifests, input delta, copied XML, test identifier
+comparison, package results and original-source provenance are in
+`build/m77/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M77 candidate](milestone-77-tuple-transport.md#2026-11-20-frozen-candidate-and-completion)

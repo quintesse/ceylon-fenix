@@ -161,9 +161,11 @@ final class ScalarLowering {
     private boolean rangeCollections;
     private boolean integerRangeOrEmpty;
     private boolean fixedTuples;
+    private static final List<String> TUPLE_READS = List.of("size", "empty", "first", "last", "getFromFirst", "iterator");
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
+    private static final Reference SPANNING_SEQUENCE = new Reference("$spanningSequence");
     private static final Reference NONEMPTY_SEQUENCE = new Reference("$nonemptySequence");
     private static final Reference REVERSE = new Reference("$reverse");
     private static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
@@ -272,13 +274,23 @@ final class ScalarLowering {
                 || slot == sequences.span().root() || slot == sequences.measure().root());
     }
     private Expr sequenceSlotReceiver(Declaration slot, Expr receiver, Node site) {
-        if (hasSequenceViews() && slot == sequences.reversal().getElement().getDeclarationModel())
+        if (tupleSpans() && slot == sequences.span().root())
+            return new CastExpr(SPANNING_SEQUENCE, receiver, loc(site));
+        if (hasCommonNonemptySequence() && slot == sequences.reversal().getElement().getDeclarationModel())
             return new CastExpr(NONEMPTY_SEQUENCE, receiver, loc(site));
         return receiver;
     }
     private boolean hasSequenceViews() { return subsequenceViews || sequenceReversal; }
+    private boolean hasCommonNonemptySequence() { return fixedTuples || hasSequenceViews(); }
+    private boolean tupleSpans() { return fixedTuples && sequences != null && members.contains(sequences.span().root()); }
+    private List<Reference> spanning(List<Reference> interfaces) {
+        if (!tupleSpans()) return interfaces;
+        var extended = new ArrayList<>(interfaces);
+        extended.add(SPANNING_SEQUENCE);
+        return extended;
+    }
     private Reference nonemptySequenceCarrier() {
-        return hasSequenceViews() ? NONEMPTY_SEQUENCE : ARRAY_SEQUENCE;
+        return hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : ARRAY_SEQUENCE;
     }
     private boolean sequenceWindowSlot(Declaration slot) {
         return sequences != null && (slot == sequences.initial().root() || slot == sequences.terminal().root());
@@ -442,8 +454,12 @@ final class ScalarLowering {
         return parameter.getParameterModel().getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid()
             && owner.getTypeParameters().isEmpty() && owner.getParameterLists().size()==1;
     }
+    private boolean tupleWidening(Kind source, Kind target) {
+        return source == FIXED_TUPLE && (target.equals(SEQUENTIAL)
+                || originalIterable != null && target.equals(references.get(originalIterable)));
+    }
     private Expr convertResult(Expr value,Kind target,Node site) {
-        return target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
+        return tupleWidening(value.type(), target) || target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
                 || target instanceof ReductionValue || target instanceof DefaultedElement || target.equals(RANGE_OR_EMPTY)
             ? boundary(value,target,site):value;
     }
@@ -474,6 +490,13 @@ final class ScalarLowering {
         if(originalIterator==null || expression.getTypeModel()==null || expected==null)return;
         var actual=expression.getTypeModel().resolveAliases();
         expected=expected.resolveAliases();
+        if (hasTupleOwner(actual, expression.getUnit())) {
+            if (tupleTransport(expected, expression.getUnit()) && actual.isSubtypeOf(expected)) {
+                if (hasTupleOwner(expected, expression.getUnit())) checkTupleTransport(actual, expected, n);
+                return;
+            }
+            reject(n, "Fixed Tuple transport requires a checked fixed shape or a supported collection type");
+        }
         if(actual.isExactly(expected)) return;
         if (integerRangeOrEmpty && provenExpandedRange(expression)) {
             if (integerRangeCarrier(expected)) return;
@@ -629,6 +652,9 @@ final class ScalarLowering {
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
+                if (n instanceof Tree.Term term && hasTupleOwner(term.getTypeModel(), n.getUnit())
+                        || n instanceof Tree.Type type && hasTupleOwner(type.getTypeModel(), n.getUnit()))
+                    fixedTuples = true;
                 if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
                     super.visitAny(n);
                     return;
@@ -737,7 +763,7 @@ final class ScalarLowering {
                 super.visit(measure);
             }
         });
-        if (integerRangeOrEmpty) sequences = sequenceCandidate;
+        if (integerRangeOrEmpty || fixedTuples) sequences = sequenceCandidate;
         if (!savedRanges.isEmpty() || integerRangeOrEmpty) {
             integerSpan = rangeCandidate;
             referenceModels.put(IntegerSpanLowering.RANGE, integerSpan.range());
@@ -816,6 +842,30 @@ final class ScalarLowering {
                 for (var name : List.of("first", "last", "getFromFirst"))
                     selected.add(originalIterable.getDirectMember(name, null, false));
             }
+            if (fixedTuples) {
+                var reads = new HashSet<Declaration>(List.of(listGet));
+                var checkingUnit = sequences.sequence().syntax().getUnit();
+                var tuple = checkingUnit.getTupleDeclaration();
+                for (var name : TUPLE_READS) {
+                    var read = originalIterable.getDirectMember(name, null, false);
+                    reads.add(read);
+                    selected.add(read);
+                }
+                var rest = tuple.getDirectMember("rest", null, false);
+                for (var name : TUPLE_READS) {
+                    var member = tuple.getMember(name, null, false);
+                    if (member != null) reads.add(sequenceSlots.getOrDefault(member, member));
+                }
+                new SequenceViewUses(new SequenceViewUses.TupleUses(
+                        type -> hasTupleOwner(type, checkingUnit),
+                        type -> tupleTransport(type, checkingUnit), rest, reads),
+                        sequenceSlots, diagnostics).check(checked.units());
+                selected.add(listGet);
+                if (selected.contains(collectRoot)) {
+                    selected.add(reversal.getElement().getDeclarationModel());
+                    selected.add(sequences.lastIndex().root());
+                }
+            }
             if (subsequenceViews) {
                 selected.addAll(List.of(tails.rest(), tails.exceptLast(), sequences.lastIndex().root()));
                 for (var name : List.of("take", "skip"))
@@ -828,7 +878,7 @@ final class ScalarLowering {
             for (var window : sequences.windows())
                 if (selected.contains(window.root())) selected.add(window.delegate().root());
             boolean trim = sequences.trims().stream().anyMatch(body -> selected.contains(body.root()));
-            if (trim || hasSequenceViews() && sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root())))
+            if (trim || hasCommonNonemptySequence() && sequences.slices().stream().anyMatch(slice -> selected.contains(slice.root())))
                 selected.add(sequences.span().root());
             if (selected.contains(sequences.spanTo().root()) || selected.contains(sequences.span().root())
                     || selected.contains(sequences.measure().root())) selected.add(sequences.lastIndex().root());
@@ -1360,6 +1410,10 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
+        if (hasTupleOwner(t, unit)) {
+            for (var position : tuplePositions(t, n)) tuplePositionKind(position, n);
+            return FIXED_TUPLE;
+        }
         if (integerSpan != null && integerSpan.integerRange(t)) return IntegerSpanLowering.RANGE;
         if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(t)) return RANGE_OR_EMPTY;
         var sequence = sequenceShape(t);
@@ -1460,6 +1514,7 @@ final class ScalarLowering {
     private Logical closed(Type type, Node n) {
         var t = required(type).resolveAliases();
         var k = scalar(t, n);
+        if (k == FIXED_TUPLE) reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
         if (sequence != null) {
             return closedSequence(sequence, n);
@@ -2429,7 +2484,18 @@ final class ScalarLowering {
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
         return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
-                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTuples));
+                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner()));
+    }
+    private FixedTupleOwner fixedTupleOwner() {
+        if (!fixedTuples || sequences == null) return null;
+        return new FixedTupleOwner(NONEMPTY_SEQUENCE, SEQUENTIAL, EMPTY_SEQUENCE, references.get(originalIterator),
+                finishedSingleton(sequences.sequence().syntax()), sequenceReadBinding("size"),
+                sequenceReadBinding("first"), sequenceReadBinding("last"), sequenceReadBinding("getFromFirst"),
+                sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
+                SEQUENCE_ADMITS_NULL);
+    }
+    private String sequenceReadBinding(String name) {
+        return memberBinding(originalIterable.getDirectMember(name, null, false));
     }
     private void addSpanOwners(List<Function> functions, List<ObjectType> objects) {
         var previous = current;
@@ -2457,7 +2523,7 @@ final class ScalarLowering {
                     bind(integerSpan.factory().getDeclarationModel()), bind(integerSpan.step().getDeclarationModel()));
             nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
             functions.add(adapter.factory());
-            objects.addAll(adapter.owners(integerRangeOrEmpty, collections));
+            objects.addAll(adapter.owners(integerRangeOrEmpty, collections, rangeCollections && tupleSpans() ? SPANNING_SEQUENCE : null));
             if (integerRangeOrEmpty) {
                 var measure = integerSpan.measure();
                 current = measure.unit();
@@ -2481,7 +2547,7 @@ final class ScalarLowering {
         if (array == null) return null;
         var listCopies = new ArrayList<ArrayListCopy>();
         if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE, false));
-        if (hasSequenceViews() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
+        if (hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
             listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE,
                     memberBinding(originalIterable.getDirectMember("size", null, false)), rangeCollections));
         return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
@@ -2533,7 +2599,7 @@ final class ScalarLowering {
             objects.add(projectedCursor(cursor, getElement, new Parameter(MATERIALIZED_LIST_INPUT, list.binding())));
             functions.add(listCollect(collect, outer, collecting, resultNull, list));
             var sequence = sequences.collectRefinements().sequence();
-            if (hasSequenceViews() && selectedSequenceBodies.contains(sequence.method())) {
+            if (hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequence.method())) {
                 current = sequences.sequence().unit();
                 unit = current.compilationUnit().getUnit();
                 var callback = new Parameter(collectCallback, bind(sequence.method().getDeclarationModel()
@@ -2849,7 +2915,7 @@ final class ScalarLowering {
                         at, BodyKind.ABSTRACT, bind(lastIndex)));
             for (var slice : sequences.slices()) {
                 if (!members.contains(slice.root())) continue;
-                listDefaults.add(abstractSequenceBounds(slice.root(), at));
+                if (!tupleSpans() || slice != sequences.span()) listDefaults.add(abstractSequenceBounds(slice.root(), at));
             }
             for (var sublist : navigation.sublists())
                 if (members.contains(sublist.root())) listDefaults.add(abstractSequenceBounds(sublist.root(), at));
@@ -2858,7 +2924,10 @@ final class ScalarLowering {
                 listDefaults.add(new Function(memberBinding(sort), SEQUENTIAL, List.of(new Parameter(sortCallback(declaration.syntax()), "$comparing")),
                         List.of(), at, BodyKind.ABSTRACT, bind(sort)));
             objects.add(sequenceInterface(SEQUENTIAL, List.of(references.get(originalIterable)), listDefaults, at));
-            if (hasSequenceViews()) {
+            if (tupleSpans())
+                objects.add(sequenceInterface(SPANNING_SEQUENCE, List.of(SEQUENTIAL),
+                        List.of(abstractSequenceBounds(sequences.span().root(), at)), at));
+            if (hasCommonNonemptySequence()) {
                 // The registered Sequence defaults exclude its generic span.
                 // View spans dispatch to older owners until reaching ArraySequence.
                 var defaults = sequenceMembers(sequences.sequence());
@@ -2871,7 +2940,7 @@ final class ScalarLowering {
                     List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),true));
 
             var empty = sequenceMembers(sequences.empty());
-            var emptyInterfaces = integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL);
+            var emptyInterfaces = spanning(integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL));
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
@@ -2882,16 +2951,16 @@ final class ScalarLowering {
             var backing = sequences.backing();
             var field = stored(backing.getDeclarationModel(), ARRAY, false, backing);
             var arrayMembers = sequenceMembers(nativeSequence);
-            if (!hasSequenceViews())
+            if (!hasCommonNonemptySequence())
                 arrayMembers.addAll(sequenceMembers(sequences.sequence(), slot -> !sequenceSliceSlot(slot)));
             current = nativeSequence.unit();
             unit = current.compilationUnit().getUnit();
             owner = nativeSequence.declaration();
             var initialize = stmt("store",field.field(),null,new LocalRead(ARRAY,"$array",loc(backing)),List.of(),List.of(),backing);
-            if (hasSequenceViews())
+            if (hasCommonNonemptySequence())
                 arrayMembers.add(sequenceNullabilityGetter(new MemberCall(Kind.BOOLEAN, new FieldRead(ARRAY, field.field(), loc(backing)),
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
-            var arrayInterfaces = List.of(hasSequenceViews() ? NONEMPTY_SEQUENCE : SEQUENTIAL);
+            var arrayInterfaces = spanning(List.of(hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL));
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
                     StreamAbsence.NONEMPTY,loc(nativeSequence.syntax())));
@@ -2956,7 +3025,7 @@ final class ScalarLowering {
         }
         var implementations = sequenceMembers(view);
         implementations.add(sequenceNullabilityGetter(sliceField(subsequenceNullability, site), site));
-        return new ObjectType(SUBSEQUENCE, false, false, null, List.of(NONEMPTY_SEQUENCE), null,
+        return new ObjectType(SUBSEQUENCE, false, false, null, spanning(List.of(NONEMPTY_SEQUENCE)), null,
                 fields, parameters, initializer, implementations, StreamAbsence.NONEMPTY, at);
     }
     private Expr constructSubsequence(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
@@ -3000,7 +3069,7 @@ final class ScalarLowering {
         implementations.add(new Function(memberBinding(iterator.getDeclaration()), iteratorType, List.of(),
                 List.of(collectReturn(construct, cursor)), loc(iterator), BodyKind.IMPLEMENTED, bind(iterator.getDeclaration())));
         var at = loc(site);
-        objects.add(new ObjectType(REVERSE, false, false, null, List.of(NONEMPTY_SEQUENCE), null,
+        objects.add(new ObjectType(REVERSE, false, false, null, spanning(List.of(NONEMPTY_SEQUENCE)), null,
                 List.of(collectField(reverseOuter, at)), List.of(reverseOuter), List.of(collectCapture(reverseOuter, site)),
                 implementations, StreamAbsence.NONEMPTY, at));
 
@@ -3046,12 +3115,12 @@ final class ScalarLowering {
             try {
                 var collect = sequences.collectRefinements();
                 if (body == collect.sequence().method() || body == collect.arraySequence() || body == collect.empty()) {
-                    if (body != collect.sequence().method() || hasSequenceViews()) functions.add(sequenceCollect(body));
+                    if (body != collect.sequence().method() || hasCommonNonemptySequence()) functions.add(sequenceCollect(body));
                     continue;
                 }
                 var sort = sequences.sort().sequence();
                 if (body == sort.method()) {
-                    if (hasSequenceViews()) functions.add(sequenceSort(sort));
+                    if (hasCommonNonemptySequence()) functions.add(sequenceSort(sort));
                     continue;
                 }
                 switch (body) {
@@ -3151,6 +3220,10 @@ final class ScalarLowering {
                 || owner != null && m.getTypeParameterList() != null && !genericMember(m.getDeclarationModel()))
             reject(m, "Function requires an explicit admitted result, required lists, no constraints, and no generic/curried members");
         var model = required(m.getDeclarationModel());
+        boolean tupleSignature = hasTupleOwner(model.getType(), unit) || model.getParameterLists().stream()
+                .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasTupleOwner(p.getType(), unit));
+        if (tupleSignature && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
+            reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
         validateTypeParameters(model, false, m);
         if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
@@ -3446,13 +3519,8 @@ final class ScalarLowering {
                     || a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
                 reject(a, "Locals must have eager scalar initializers");
             var initializer = a.getSpecifierOrInitializerExpression().getExpression();
-            if (hasTupleOwner(d.getType(), unit)) {
-                if (d.isVariable() || !sameTupleShape(d.getType(), initializer))
-                    reject(a, "Fixed Tuple storage requires an immutable local of the exact checked shape");
-                var tuple = tupleValue(initializer);
-                bindingKinds.put(d, FIXED_TUPLE);
-                return stmt("local", bind(d), FIXED_TUPLE, tuple, List.of(), List.of(), a);
-            }
+            if (hasTupleOwner(d.getType(), unit) && d.isVariable())
+                reject(a, "Fixed Tuple storage requires an immutable local");
             var init = expr(initializer);
             Kind k = localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
@@ -3794,6 +3862,11 @@ final class ScalarLowering {
             if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
             return;
         }
+        if (value.type() == FIXED_TUPLE) {
+            if (expected == FIXED_TUPLE || tupleWidening(value.type(), expected)) return;
+            reject(n, "Fixed Tuple requires a checked fixed shape or supported collection carrier");
+        }
+        if (expected == FIXED_TUPLE) reject(n, "Fixed Tuple requires a checked fixed shape");
         if (expected.equals(RANGE_OR_EMPTY) && (value.type().equals(RANGE_OR_EMPTY)
                 || value.type().equals(IntegerSpanLowering.RANGE) || value.type().equals(SEQUENTIAL)))
             return; // The checked transport boundary admits only an exact Range or exact Empty.
@@ -4067,6 +4140,7 @@ final class ScalarLowering {
             return new CaseTest(expr(test.getTerm()),nonemptySequenceCarrier(),false,loc(test));
         }
         if (t instanceof Tree.Tuple tuple) {
+            if (hasTupleOwner(tuple.getTypeModel(), unit)) return tupleValue(tuple);
             if (sequences == null || tuple.getTypeModel().getDeclaration() != sequences.empty().declaration())
                 reject(tuple,"Fixed Tuple values require exact local storage or a direct positional read");
             return emptySequence(tuple);
@@ -4185,8 +4259,7 @@ final class ScalarLowering {
             if(nativeNumbers!=null && d==nativeNumbers.infinity()) return new FloatLiteral(Double.POSITIVE_INFINITY,loc(t));
             if (language(d, "null")) return new NullLiteral(loc(t));
             var kind = bindingKinds.get(d);
-            if (kind == FIXED_TUPLE)
-                reject(t, "Fixed Tuple values require exact local storage or a direct positional read");
+            if (kind == FIXED_TUPLE) return tupleValue(t);
             if (kind != null && bindings.containsKey(d)) return localRead(d, t);
         }
         Kind k = scalar(t.getTypeModel(), t);
@@ -4339,7 +4412,7 @@ final class ScalarLowering {
     }
     private boolean admittedTraversalSource(Type type, Expr value) {
         if (listType(type, sequences)) return value.type().equals(SEQUENTIAL);
-        return references.containsKey(type.getDeclaration()) || sequenceShape(type) != null;
+        return value.type() == FIXED_TUPLE || references.containsKey(type.getDeclaration()) || sequenceShape(type) != null;
     }
     private boolean openArithmetic(Type argument) {
         if(!(argument.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p)) return false;
@@ -4591,6 +4664,8 @@ final class ScalarLowering {
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
+            return tupleCall(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
             if (integerSpan.iteratorSlot(member.getDeclaration()) && arguments(c).isEmpty())
                 return new MemberCall(references.get(originalIterator), receiver(member), bind(integerSpan.iterator()), List.of(), loc(c));
@@ -4969,17 +5044,22 @@ final class ScalarLowering {
             reject(site, "Fixed Tuple requires a checked nonempty shape ending in Empty");
         return positions;
     }
-    private boolean sameTupleShape(Type declared, Tree.Term value) {
-        var actual = value.getTypeModel();
-        if (declared.isExactly(actual)) return true;
-        if (!hasTupleOwner(actual, unit)) return false;
-        var declaredPositions = tuplePositions(declared, value);
-        var actualPositions = tuplePositions(value);
-        if (declaredPositions.size() != actualPositions.size()) return false;
-        for (int i = 0; i < declaredPositions.size(); i++) {
-            if (!sameTuplePosition(declaredPositions.get(i), actualPositions.get(i))) return false;
+    private boolean tupleTransport(Type type, Unit checkingUnit) {
+        var declaration = type.resolveAliases().getDeclaration();
+        return hasTupleOwner(type, checkingUnit) || declaration == originalIterable
+                || sequences != null && (declaration == sequences.sequence().declaration()
+                        || declaration == sequences.sequential().declaration());
+    }
+    private void checkTupleTransport(Type actual, Type expected, Node site) {
+        var from = tuplePositions(actual, site);
+        var to = tuplePositions(expected, site);
+        if (from.size() != to.size()) reject(site, "Fixed Tuple transport requires matching lengths");
+        for (int index = 0; index < from.size(); index++) {
+            tuplePositionKind(from.get(index), site);
+            tuplePositionKind(to.get(index), site);
+            if (!from.get(index).isSubtypeOf(to.get(index)))
+                reject(site, "Fixed Tuple transport requires a checked subtype at each position");
         }
-        return true;
     }
     private boolean sameTuplePosition(Type left, Type right) {
         // Inferred locals can normalize the singleton null type to Null.
@@ -4993,8 +5073,7 @@ final class ScalarLowering {
             reject(site, "Fixed Tuple positions require Integer, String or their nullable forms");
         return kind;
     }
-    // The carrier has no general scalar admission. Only these reads and eager,
-    // exactly typed local initializers can receive it.
+    // The checked use proof controls every escape from an exact producer.
     private Expr tupleValue(Tree.Term input) {
         var term = ungroup(input);
         var positions = tuplePositions(term);
@@ -5009,36 +5088,52 @@ final class ScalarLowering {
         var arguments = tuple.getSequencedArgument().getPositionalArguments();
         if (arguments.size() != positions.size()) throw unsupportedTupleReceiver(term);
         var prefix = new ArrayList<Expr>();
+        var nullable = new ArrayList<Boolean>();
         for (int index = 0; index < positions.size(); index++) {
             if (!(arguments.get(index) instanceof Tree.ListedArgument listed)) throw unsupportedTupleReceiver(term);
             var expression = listed.getExpression();
             var position = positions.get(index);
             if (!sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
             var kind = tuplePositionKind(position, expression);
+            nullable.add(admitsNull(position));
             var value = expr(expression);
             consume(value, kind, expression);
             value = convertResult(value, kind, expression);
             prefix.add(kind == Kind.INTEGER ? boundary(value, Kind.ERASED, expression)
                     : new CastExpr(Kind.ERASED, value, loc(expression)));
         }
-        fixedTuples = true;
-        return new TupleExpr(prefix, loc(term));
+        return new TupleExpr(prefix, nullable, loc(term));
     }
     private Rejected unsupportedTupleReceiver(Node site) {
-        reject(site, "Fixed Tuple requires a listed literal or an exact immutable local");
+        reject(site, "Fixed Tuple requires a listed literal or a checked immutable value");
         throw new AssertionError();
     }
     private Expr tupleProperty(Tree.QualifiedMemberExpression member) {
-        var owner = unit.getTupleDeclaration();
+        var tuple = unit.getTupleDeclaration();
         var declaration = member.getDeclaration();
-        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || declaration.getContainer() != owner || !Set.of("first", "last", "size").contains(declaration.getName()))
-            reject(member, "Fixed Tuple properties support only direct first, last and size reads");
-        var receiver = tupleValue(member.getPrimary());
         var name = declaration.getName();
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || !Set.of("first", "last", "size", "rest", "empty").contains(name)
+                || declaration != tuple.getMember(name, null, false))
+            reject(member, "Fixed Tuple properties require direct first, last, size, rest or empty reads");
+        var receiver = expr(member.getPrimary());
         var type = member.getTypeModel();
-        if (name.equals("size")) return new MemberCall(Kind.INTEGER, receiver, name, List.of(), loc(member));
-        var raw = new MemberCall(Kind.ERASED, receiver, name, List.of(), loc(member));
+        if (name.equals("rest")) {
+            var positions = tuplePositions(member.getPrimary());
+            if (positions.size() == 1) {
+                if (!type.isExactly(unit.getEmptyType())) reject(member, "Fixed Tuple singleton requires its checked Empty tail");
+            } else {
+                var tail = tuplePositions(type, member);
+                if (tail.size() != positions.size() - 1) reject(member, "Fixed Tuple rest requires its checked suffix");
+                for (int i = 0; i < tail.size(); i++)
+                    if (!sameTuplePosition(tail.get(i), positions.get(i + 1))) reject(member, "Fixed Tuple rest requires its checked suffix");
+            }
+            return adapt(new MemberCall(SEQUENTIAL, receiver, "rest", List.of(), loc(member)), type, member);
+        }
+        if (name.equals("size"))
+            return new MemberCall(Kind.INTEGER, receiver, sequenceReadBinding(name), List.of(), loc(member));
+        if (name.equals("empty")) return new MemberCall(Kind.BOOLEAN, receiver, STREAM_PERMITS_EMPTY, List.of(), loc(member));
+        var raw = new MemberCall(Kind.ERASED, receiver, sequenceReadBinding(name), List.of(), loc(member));
         if (name.equals("first")) {
             if (!sameTuplePosition(type, tuplePositions(member.getPrimary()).getFirst()))
                 reject(member, "Fixed Tuple first requires its checked head type");
@@ -5046,23 +5141,44 @@ final class ScalarLowering {
         }
         return adapt(raw, type, member);
     }
+    private Expr tupleCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var declaration = member.getDeclaration();
+        var name = declaration.getName();
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || !Set.of("iterator", "get", "getFromFirst").contains(name)
+                || declaration != unit.getTupleDeclaration().getMember(name, null, false))
+            reject(member, "Fixed Tuple requires a direct iterator or indexed read");
+        var receiver = expr(member.getPrimary());
+        var args = arguments(call);
+        if (name.equals("iterator") && args.isEmpty())
+            return new MemberCall(references.get(originalIterator), receiver,
+                    memberBinding(originalIterable.getDirectMember("iterator", null, false)), List.of(), loc(call));
+        if (!name.equals("iterator") && args.size() == 1) {
+            consume(args.getFirst(), Kind.INTEGER, call);
+            return adapt(new MemberCall(Kind.ERASED, receiver, sequenceReadBinding("getFromFirst"), args, loc(call)), call.getTypeModel(), call);
+        }
+        reject(call, "Fixed Tuple requires exact iterator or index arity");
+        throw new AssertionError();
+    }
     private Expr tupleIndex(Tree.IndexExpression index) {
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
-            reject(index, "Fixed Tuple indexes require a single Integer literal read");
+            reject(index, "Fixed Tuple indexes require a single Integer read");
         var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+        if (!key.getTypeModel().isExactly(unit.getIntegerType()))
+            reject(key, "Fixed Tuple indexes require a single Integer read");
         var shape = key.getTerm();
         if (shape instanceof Tree.PositiveOp || shape instanceof Tree.NegativeOp)
             shape = ((Tree.UnaryOperatorExpression) shape).getTerm();
-        if (!(shape instanceof Tree.NaturalLiteral) || !key.getTypeModel().isExactly(unit.getIntegerType()))
-            reject(key, "Fixed Tuple indexes require a single Integer literal read");
-        var receiver = tupleValue(index.getPrimary());
+        var receiver = expr(index.getPrimary());
         var argument = expr(key);
+        consume(argument, Kind.INTEGER, key);
+        var raw = new MemberCall(Kind.ERASED, receiver, sequenceReadBinding("getFromFirst"), List.of(argument), loc(index));
+        if (!(shape instanceof Tree.NaturalLiteral)) return adapt(raw, index.getTypeModel(), index);
         var position = literalValue(argument);
         var positions = tuplePositions(index.getPrimary());
         var element = position < 0 || position >= positions.size() ? unit.getNullType() : positions.get((int) position);
         if (!sameTuplePosition(index.getTypeModel(), element))
             reject(index, "Fixed Tuple index requires its checked positional type");
-        var raw = new MemberCall(Kind.ERASED, receiver, "fromFirst", List.of(argument), loc(index));
         return boundary(raw, tuplePositionKind(element, index), index);
     }
     private Expr sequenceIndex(Tree.IndexExpression index) {
@@ -5088,14 +5204,14 @@ final class ScalarLowering {
         return sequenceReversal && owner == sequences.reversal().reverse().declaration() && selectedSequenceBody();
     }
     private boolean insideOriginalSequenceBody() {
-        return hasSequenceViews() && owner == sequences.sequence().declaration() && selectedSequenceBody();
+        return hasCommonNonemptySequence() && owner == sequences.sequence().declaration() && selectedSequenceBody();
     }
     private boolean insideSubsequenceBody() {
         return subsequenceViews && owner == sequences.tails().subsequence().declaration() && selectedSequenceBody();
     }
     private boolean insideSequenceViewBody() {
         return insideSubsequenceBody()
-                || hasSequenceViews() && owner == sequences.sequence().declaration() && selectedSequenceBody();
+                || hasCommonNonemptySequence() && owner == sequences.sequence().declaration() && selectedSequenceBody();
     }
     private static VerifiedSequences.Slice rangeSlice(Tree.ElementRange range, VerifiedSequences candidate) {
         if (candidate == null) return null;
@@ -5399,7 +5515,7 @@ final class ScalarLowering {
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
         var target = scalar(semanticType, n);
-        if (target.equals(SEQUENTIAL) && !raw.type().equals(SEQUENTIAL)) return boundary(raw,target,n);
+        if ((target.equals(SEQUENTIAL) || target == FIXED_TUPLE) && !raw.type().equals(target)) return boundary(raw,target,n);
         return raw.type() instanceof Callable || raw.type() instanceof Variable || raw.type() == Kind.ERASED || raw.type() instanceof NextResult
                 || raw.type().equals(OPEN_STREAM_OPTIONAL) || raw.type() instanceof ReductionValue
                 ? boundary(raw, target, n) : raw;
@@ -5584,6 +5700,7 @@ final class ScalarLowering {
         return kind;
     }
     private Kind propertyScalar(Value value,Node site) {
+        if (hasTupleOwner(value.getType(), unit)) reject(site, "Fixed Tuple values cannot be object state or properties");
         return elementAccess(value) ? scalar(value.getType(),site) : stateScalar(value.getType(),site);
     }
     private boolean stringRefinement(Declaration declaration, Unit declarationUnit) {

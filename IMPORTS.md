@@ -1235,3 +1235,17 @@ descriptors, inherited sequence machinery, and public runtime ABI are
 outside this adaptation. The executable additions are native
 specializations of the pinned Java reference.
 [M76 execution evidence](docs/history/milestone-76-fixed-tuples.md)
+
+## M77 fixed Tuple tail and iterator adaptation
+
+The Fenix emitter adds the fixed-prefix cases of `getRest`, `iterator`,
+and `TupleIterator.next` from the same pinned native `Tuple.java`.
+`getRest` returns canonical Empty for a singleton and copies an immutable
+suffix for longer prefixes. Fenix keeps each source position's checked
+nullability with the prefix. A cursor walks the shared immutable prefix
+and returns the canonical Finished singleton when the implicit Empty
+tail is reached. This specializes the native iterator's delegation to
+the Empty tail cursor. The checked Integer index still tests signed
+bounds before narrowing, including through widened reads. The original
+Ceylon sources and their declarations are unchanged.
+[M77 evidence](docs/history/milestone-77-tuple-transport.md)

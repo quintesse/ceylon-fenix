@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M76 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M77 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -109,6 +109,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M74: saved integer Measure | Closed after independent round 2. Offline suite passed 444 fresh tests in 471.4439258 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-74-integer-measure.md#2026-11-20-independent-review-round-2) |
 | M75: bounded integer Range collections | Closed after independent round 2. Offline suite passed 449 fresh tests in 482.0477703 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-75-integer-range-collections.md#2026-11-20-independent-review-round-2) |
 | M76: fixed listed Tuple and positional reads | Closed after independent round 1. Offline suite passed 451 fresh tests in 490.6889934 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-76-fixed-tuples.md#2026-11-20-independent-review-round-1) |
+| M77: fixed Tuple tails, transport and iteration | Closed after independent round 1. Offline suite passed 452 fresh tests in 505.6254261 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-77-tuple-transport.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -124,17 +125,28 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M76 are closed. The sequence view stage exit matched its 27-line oracle
+M66–M77 are closed. The sequence view stage exit matched its 27-line oracle
 in four launch configurations, including explicit local runtime linkage.
 The [Range checkpoint](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-range-checkpoint)
 confirmed the bounded M73–M75 route. The
 [Tuple checkpoint](docs/history/milestone-75-integer-range-collections.md#2026-11-20-tuple-checkpoint)
-confirmed the bounded M76–M79 route. M77 is next. Extend the private Tuple
-owner to preserve exact shapes through typed helpers, read fixed tails and
-dynamic positions, and replay a supported widened sequence or Iterable.
+confirmed the bounded M76–M79 route. M78 is next. Admit a listed prefix
+with one final spread over a fixed Tuple, or a supported materialized
+sequence or view, and execute the corresponding original
+`Sequence.withLeading` path.
 [Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit)
 
-## Latest completed milestone: M76
+## Latest completed milestone: M77
+
+Fixed Tuple values flow through direct typed helpers and retain checked
+position types. `rest` copies the immutable suffix or returns canonical
+Empty for a singleton. Dynamic indexing checks signed bounds before
+narrowing, and independent cursors preserve null items. The use proof
+admits checked reads and replay through widened sequence and Iterable
+types. A private span capability preserves dispatch on the other owners.
+[M77 closure](docs/history/milestone-77-tuple-transport.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M76
 
 Fixed listed tuples evaluate their Integer, String and nullable elements
 once in source order. Ordinary immutable locals can preserve the checked

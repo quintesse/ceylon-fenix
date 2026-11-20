@@ -71,7 +71,10 @@ public final class CeylonJvmCompiler {
             application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint(), runtime);
         }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
-        if (application.fixedTuples()) dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIXED_TUPLE.binding());
+        if (application.fixedTuple() != null) {
+            for (var type : List.of(ScalarIr.FIXED_TUPLE, ScalarIr.FIXED_TUPLE_CURSOR))
+                dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + type.binding());
+        }
         for (var object : application.objects()) {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
             if (object.superclass() != null)

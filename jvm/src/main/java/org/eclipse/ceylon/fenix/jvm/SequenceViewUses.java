@@ -19,7 +19,7 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
-/** Proves bounded uses of sequence views and the private integer range carrier. */
+/** Proves bounded uses of private collection carriers. */
 final class SequenceViewUses {
     private final Predicate<Declaration> tails;
     private final Predicate<Declaration> sublists;
@@ -36,6 +36,8 @@ final class SequenceViewUses {
     private final Predicate<Type> expandedRange;
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
+    record TupleUses(Predicate<Type> exact, Predicate<Type> transport, Declaration rest, Set<Declaration> reads) {}
+    private TupleUses tuples;
     private boolean rangeCollections;
     private final Map<Node, Node> parents = new IdentityHashMap<>();
     private final Map<Node, String> sources = new IdentityHashMap<>();
@@ -90,6 +92,11 @@ final class SequenceViewUses {
         this.rangeSlices = rangeSlices;
     }
 
+    SequenceViewUses(TupleUses tuples, Map<Declaration, Declaration> slots, List<Diagnostic> diagnostics) {
+        this(d -> false, d -> false, null, Set.of(), null, slots, tuples.transport(), tuples.transport(), diagnostics);
+        this.tuples = tuples;
+    }
+
     void check(List<CheckedUnit> units) {
         check(units, List.of());
     }
@@ -108,7 +115,7 @@ final class SequenceViewUses {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
                     if (tails.test(slot(declaration))) producers.add(member);
-                    if (rangeIterator == null && slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
+                    if (tuples == null && rangeIterator == null && slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                         producers.add(member);
                     if (sublists.test(slot(declaration))) {
                         var invocation = directInvocation(member);
@@ -116,6 +123,9 @@ final class SequenceViewUses {
                         else producers.add(invocation);
                     }
                 }
+                if (tuples != null && node instanceof Tree.Term term && tuples.exact().test(term.getTypeModel())
+                        && (term instanceof Tree.Tuple || term instanceof Tree.InvocationExpression
+                            || term instanceof Tree.BaseMemberExpression)) producers.add(term);
                 if (node instanceof Tree.AnyMethod method && method.getDeclarationModel().isToplevel())
                     methods.put(method.getDeclarationModel(), method);
                 var outer = parent;
@@ -156,7 +166,13 @@ final class SequenceViewUses {
             case Tree.Expression expression -> follow(expression, call, derived);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 var slot = slot(member.getDeclaration());
-                if (derived) {
+                if (tuples != null) {
+                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()) reject(member);
+                    else if (tuples.exact().test(value.getTypeModel()) && slot == tuples.rest()) {
+                        if (tuples.exact().test(member.getTypeModel())) follow(member, call, false);
+                    } else if (!tuples.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null)
+                        reject(member);
+                } else if (derived) {
                     if (slot == reversed) follow(member, call, true);
                     else if (slot == sequence || rangeSlices.test(slot)) followInvocation(member, call);
                     else if (!reads.contains(slot) || slot instanceof Function && directInvocation(member) == null) reject(member);
@@ -183,6 +199,7 @@ final class SequenceViewUses {
                 // Reversal, tails and sublists are checked separately as view producers.
             }
             case Tree.IndexExpression index when index.getPrimary() == value && !index.getAssigned() -> {
+                if (tuples != null && !(index.getElementOrRange() instanceof Tree.Element)) reject(index);
                 if (rangeIterator != null) {
                     rangeCollections = true;
                     if (index.getElementOrRange() instanceof Tree.ElementRange) follow(index, call, true);
@@ -208,7 +225,7 @@ final class SequenceViewUses {
         var use = parents.get(specifier);
         switch (use) {
             case Tree.ForIterator iterator when iterator.getSpecifierExpression() == specifier
-                    && (rangeIterator == null || parents.get(iterator) instanceof Tree.ForClause) -> {}
+                    && (rangeIterator == null && tuples == null || parents.get(iterator) instanceof Tree.ForClause) -> {}
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), derived) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, derived);
@@ -216,7 +233,7 @@ final class SequenceViewUses {
                 if (local(variable.getDeclarationModel(), derived) || !derived && expandedLocal(variable.getDeclarationModel()))
                     followBinding(variable.getDeclarationModel(), enclosingBody(variable), call, derived);
                 // The exact Empty case contains no range-backed value.
-                else if ((!derived && !optionalRange.test(specifier.getExpression().getTypeModel()))
+                else if ((tuples == null && !derived && !optionalRange.test(specifier.getExpression().getTypeModel()))
                         || !variable.getDeclarationModel().getType().isSubtypeOf(variable.getUnit().getEmptyType())) reject(variable);
             }
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call, derived);
@@ -225,7 +242,8 @@ final class SequenceViewUses {
     }
 
     private boolean supportsGuard(Tree.Term value, boolean derived) {
-        return rangeIterator == null || derived || optionalRange.test(value.getTypeModel());
+        return tuples != null ? !tuples.exact().test(value.getTypeModel())
+                : rangeIterator == null || derived || optionalRange.test(value.getTypeModel());
     }
 
     private boolean sequenceGuard(Tree.Variable variable) {
@@ -327,7 +345,8 @@ final class SequenceViewUses {
     private void reject(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
+                    tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
+                    : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"
                             : "An integer Range requires a supported read, traversal, or direct typed helper, including for range-backed views"));
     }
 }

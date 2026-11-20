@@ -82,7 +82,7 @@ final class JavaEmitter {
         for (var producer : app.producers()) producer(producer);
         for (var producer : app.listedProducers()) listedProducer(producer);
         if (app.array() != null) array(app.array());
-        if (app.fixedTuples()) fixedTuple();
+        if (app.fixedTuple() != null) fixedTuple(app.fixedTuple());
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -118,22 +118,48 @@ final class JavaEmitter {
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
-    // The caller gives this owner a fresh prefix array. Its tail is implicitly Empty.
-    private void fixedTuple() {
+    // Adapted from the pinned native Tuple and TupleIterator. The fixed owner
+    // takes ownership of a fresh prefix array with an implicit Empty tail.
+    private void fixedTuple(FixedTupleOwner tuple) {
         var owner = type(FIXED_TUPLE);
         var element = reference("java.lang.Object");
-        line("private static final class " + owner + " {", null);
+        var array = reference("java.util.Arrays");
+        var cursor = type(FIXED_TUPLE_CURSOR);
+        var iterator = type(tuple.iterator());
+        var sequence = type(tuple.sequential());
+        line("private static final class " + owner + " implements " + type(tuple.sequence()) + " {", null);
         line("private final " + element + "[] prefix;", null);
-        line("private " + owner + "(" + element + "[] prefix) {", null);
+        line("private final boolean[] nullable;", null);
+        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable) {", null);
         line("if (prefix.length == 0) throw new " + reference("java.lang.AssertionError")
                 + "(\"Tuple may not have zero elements\");", null);
         line("this.prefix = prefix;", null);
+        line("this.nullable = nullable;", null);
         line("}", null);
-        line("private long size() { return prefix.length; }", null);
-        line("private " + element + " first() { return fromFirst(0); }", null);
-        line("private " + element + " last() { return prefix[prefix.length - 1]; }", null);
-        line("private " + element + " fromFirst(long index) {", null);
+        line("public long " + tuple.size() + "() { return prefix.length; }", null);
+        line("public " + element + " " + tuple.first() + "() { return " + tuple.index() + "(0); }", null);
+        line("public " + element + " " + tuple.last() + "() { return prefix[prefix.length - 1]; }", null);
+        line("public " + element + " " + tuple.index() + "(long index) {", null);
         line("return index < 0 || index >= prefix.length ? null : prefix[(int) index];", null);
+        line("}", null);
+        line("private " + sequence + " rest() {", null);
+        line("return prefix.length == 1 ? " + singleton(tuple.empty()) + " : new " + owner + "("
+                + array + ".copyOfRange(prefix, 1, prefix.length), "
+                + array + ".copyOfRange(nullable, 1, nullable.length));", null);
+        line("}", null);
+        line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
+        line("public boolean " + tuple.admitsNull() + "() {", null);
+        line("for (boolean position : nullable) if (position) return true;", null);
+        line("return false;", null);
+        line("}", null);
+        line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix); }", null);
+        line("}", null);
+        line("private static final class " + cursor + " implements " + iterator + " {", null);
+        line("private final " + element + "[] prefix;", null);
+        line("private int index;", null);
+        line("private " + cursor + "(" + element + "[] prefix) { this.prefix = prefix; }", null);
+        line("public " + element + " " + tuple.next() + "() {", null);
+        line("return index < prefix.length ? prefix[index++] : " + singleton(tuple.finished()) + ";", null);
         line("}", null);
         line("}", null);
     }
@@ -612,7 +638,8 @@ final class JavaEmitter {
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
             case ConstructExpr x -> mapped(x, "new " + (x.binding().contains(".")?reference(x.binding()):x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> mapped(x, "new " + type(FIXED_TUPLE) + "(new " + reference("java.lang.Object")
-                    + "[]{" + arguments(x.prefix()) + "})");
+                    + "[]{" + arguments(x.prefix()) + "}, new boolean[]{"
+                    + String.join(", ", x.nullable().stream().map(Object::toString).toList()) + "})");
             case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");

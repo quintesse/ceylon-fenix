@@ -35,6 +35,10 @@ final class ScalarIr {
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
+    static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
+    record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
+                           Reference finished, String size, String first, String last, String index,
+                           String open, String next, String admitsNull) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -158,8 +162,8 @@ final class ScalarIr {
     record ConstructExpr(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         ConstructExpr { arguments = List.copyOf(arguments); }
     }
-    record TupleExpr(List<Expr> prefix, Location location) implements Expr {
-        TupleExpr { prefix = List.copyOf(prefix); }
+    record TupleExpr(List<Expr> prefix, List<Boolean> nullable, Location location) implements Expr {
+        TupleExpr { prefix = List.copyOf(prefix); nullable = List.copyOf(nullable); }
         public Kind type() { return FIXED_TUPLE; }
     }
     record DirectCall(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
@@ -247,9 +251,9 @@ final class ScalarIr {
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
-                       List<ListedProducer> listedProducers, ArrayOwner array, boolean fixedTuples) {
+                       List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null, false);
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

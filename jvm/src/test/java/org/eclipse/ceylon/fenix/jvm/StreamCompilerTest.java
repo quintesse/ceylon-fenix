@@ -1509,22 +1509,80 @@ shared void run(){
                 "void unused(){value pair=[1,\"two\"]; Integer wrong=pair[-1];}"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC);
         RejectionBatch.reject(temp.resolve("tuple-escapes"), List.of(
-                "void unused(Integer i){value pair=[1,\"two\"]; value item=pair[i];}",
-                "void unused(){value pair=[1,\"two\"]; value tail=pair.rest;}",
-                "void unused(){value pair=[1,\"two\"]; value item=pair.getFromFirst(0);}",
-                "void unused(){value pair=[1,2]; Integer[] wide=pair;}",
-                "void unused(){{Integer+} wide=[1,2];}",
-                "void unused(){value pair=[1,2]; for (item in pair) { print(item); }}",
                 "void unused(){value pair=[1,2]; value saved=()=>pair.first;}",
                 "void unused(){variable [Integer,String] pair=[1,\"two\"];}",
-                "void unused([Integer,String] pair){print(pair.first);}",
-                "[Integer,String] unused()=>[1,\"two\"];",
-                "void take(Integer[] items){} void unused(){take([1,2]);}",
+                "void unused(){value pair=[1,2]; value saved=let (other=pair) other.first;}",
+                "void unused(){Integer[] pair=[1,2]; value saved=()=>pair.first;}",
+                "void unused(){value pair=[1,2]; value saved=pair.iterator;}",
+                "[Integer,String] make()=>[1,\"two\"]; void unused(){value saved=make;}",
+                "Integer[] span(Integer[] items)=>items[0..1]; void unused(){span([1,2]);}",
+                "Integer[] except(Integer[] items)=>items.exceptLast; void unused(){except([1,2]);}",
+                "Integer[] pass(Integer[] items)=>items; Integer[] span(Integer[] items)=>items.span(0,1); "
+                        + "void unused(){span(pass([1,2]));}",
+                "class Holding([Integer, String] pair){shared Integer head => pair.first;}",
                 "void unused(){value pair=[1,true];}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("tuple-spread"), List.of(
                 "void unused(){value pair=[1,\"two\"]; value combined=[0,*pair];}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("listed expressions"));
+    }
+
+    @Test void fixedTupleTraversalOnlyDemandsSlotsAndCanonicalSentinels() throws Exception {
+        String fixture = """
+                [Integer, Null] make() => [9, null];
+                [Null] tail([Integer, Null] pair) => pair.rest;
+                [] emptyTail([Null] one) => one.rest;
+                [] canonical() => [];
+                Iterator<Integer|Null> open([Integer, Null] pair) => pair.iterator();
+                Integer[] widen([Integer,Integer] pair) => pair;
+                Integer[] through(Integer[] items) => items;
+                Iterator<Integer> widened({Integer*} input) => input.iterator();
+                Iterator<Null> emptyCursor() => [].iterator();
+                shared void run() {
+                    value pair = make();
+                    for (item in pair) {
+                        if (exists item) { print(item); }
+                        else { print("null"); }
+                    }
+                    value only = [4, 5];
+                    value it = widened(through(widen(only)));
+                    if (!is Finished item = it.next()) { print(item); }
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-traversal")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var app = ir[0];
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp",
+                objects.helper.classes(compiled).toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("9\nnull\n4\n", run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[] {
+                temp.resolve("tuple-traversal/classes").toUri().toURL()}, null)) {
+            var program = loader.loadClass(CeylonJvmCompiler.MAIN_CLASS);
+            var pair = sourceMethod(program, app, fixture, " make(").invoke(null);
+            var tail = sourceMethod(program, app, fixture, " tail(").invoke(null, pair);
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            assertSame(empty, sourceMethod(program, app, fixture, " emptyTail(").invoke(null, tail));
+            var open = sourceMethod(program, app, fixture, " open(");
+            var first = open.invoke(null, pair);
+            var second = open.invoke(null, pair);
+            assertNotSame(first, second);
+            var next = first.getClass().getDeclaredMethod(app.fixedTuple().next());
+            next.setAccessible(true);
+            assertSame(next.invoke(first), next.invoke(second));
+            assertNull(next.invoke(first));
+            var emptyCursor = sourceMethod(program, app, fixture, " emptyCursor(").invoke(null);
+            var pullEmpty = emptyCursor.getClass().getDeclaredMethod(app.fixedTuple().next());
+            pullEmpty.setAccessible(true);
+            var finished = pullEmpty.invoke(emptyCursor);
+            assertSame(finished, next.invoke(first));
+            assertNull(next.invoke(second));
+            assertSame(finished, next.invoke(second));
+            assertSame(finished, next.invoke(first));
+        }
     }
 
     @Test void indexLiteralsRetainBackendRangeDiagnostics() throws Exception {

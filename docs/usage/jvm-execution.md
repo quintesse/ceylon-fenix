@@ -1149,29 +1149,44 @@ original overflow when the requested size cannot fit in a signed
 
 ## Fixed listed tuples
 
-A fixed listed tuple can hold `Integer`, `String`, and nullable forms of
-those types. Use the literal directly or save it in an ordinary eager
-immutable local declaration with the same checked shape. Items evaluate
-once in source order.
+Fixed listed tuples hold `Integer`, `String`, and their nullable forms.
+Items evaluate once in source order. Eager immutable locals and direct
+top-level helpers can carry a checked fixed shape. Each supplied position
+must be a subtype of the corresponding declared position.
 
 ~~~ceylon
-String? label() => null;
+[Integer, String?] pair([Integer, String?] input) => input;
+
+void replay({Integer|String|Null*} items) {
+    for (item in items) {
+        if (is Integer item) { print(item); }
+        else if (is String item) { print(item); }
+        else { print("missing"); }
+    }
+}
 
 shared void run() {
-    [Integer, String?] pair = [7, label()];
-    Integer head = pair.first;
-    String? second = pair[1];
-    Null missing = pair[2];
+    value items = pair([7, null]);
+    Integer head = items.first;
+    [String?] tail = items.rest;
+    Null missing = items[2];
     print(head);
-    print(second else "missing");
-    print(pair.size);
+    print(tail.first else "missing");
+    replay(items);
+    replay(items);
 }
 ~~~
 
 An integer literal index and `first` use the checked positional type.
-Negative and out-of-range literal indexes yield `Null`. `last` uses the
-original `Tuple.last` result type, the union of the element types for a
-heterogeneous tuple. Use an ordinary type or presence guard as needed.
-The empty literal `[]` still yields the canonical Empty value.
-Tuple tails, runtime indexes, spread, iteration, and transport through
-parameters, returns or wider collection types are outside this subset.
+A dynamic integer index takes the checked optional element type.
+Negative and out-of-range indexes yield null. `last` uses the checked
+element type, which may be a union. `rest` returns an immutable suffix
+or the canonical Empty value for a singleton. Every iterator opens an
+independent cursor and preserves null elements.
+
+Widening to `Sequence`, `Sequential`, or `Iterable` supports bounded
+reads and traversal through immutable locals and direct typed helpers.
+Tuple slices, spread, collection transformations, callable capture
+and object state remain outside the executable tuple subset.
+
+[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
