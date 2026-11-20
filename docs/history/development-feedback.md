@@ -4220,3 +4220,32 @@ delta, copied XML and test identifier comparison are under
 `build/m65/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M65 candidate](milestone-65-sequence-sort.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M66 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **448.7259155 seconds**, 151.2740845 seconds
+below the limit. All three tasks ran freshly and passed **426 tests**
+with 46 CLI, 245 JVM and
+135 checker passes and zero failures, errors
+or skips. The new checker test resolves the original slots and Empty
+refinements with precise applied returns. The existing shared JVM and
+CLI stream fixture now checks lazy cursor timing, immutable nullable
+sequence replay, and direct and retained calls. The JVM test also
+checks canonical identities and original source mappings. The existing
+rejection family covers the unadmitted Array and source-producer slots.
+All M65 test identifiers remain present.
+
+Both 504-input manifests match SHA-256
+`b03fd86456c84cdf145f399c42ba2f348d208c331baab4a5350305238a914ce6`.
+The wrapper log, stopwatch record, both manifests, 8-path input
+delta, copied XML and test identifier comparison are under
+`build/m66/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M66 candidate](milestone-66-lazy-stream-slices.md#2026-11-20-frozen-candidate-and-completion)

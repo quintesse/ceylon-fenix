@@ -91,6 +91,7 @@ final class ScalarLowering {
                     super.visit(n);
                 }
                 @Override public void visit(Tree.SequenceEnumeration n) {
+                    if (metadata.contains(n)) { super.visit(n); return; }
                     var arguments=n.getSequencedArgument();
                     var items=arguments==null?List.<Tree.PositionalArgument>of():arguments.getPositionalArguments();
                     if(!n.getStatements().isEmpty() || items.isEmpty()
@@ -175,6 +176,10 @@ final class ScalarLowering {
     private VerifiedStreamUnit.SequenceBody inheritedSequence;
     private VerifiedStreamUnit.SelectBody inheritedSelect;
     private VerifiedStreamUnit.CollectBody inheritedCollect;
+    private List<VerifiedStreamSlice> iterableSlices = List.of();
+    private final List<ObjectType> streamSliceObjects = new ArrayList<>();
+    private final Map<Declaration, Parameter> streamSliceCaptures = new IdentityHashMap<>();
+    private final Map<Tree.Outer, Parameter> streamSliceOuter = new IdentityHashMap<>();
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
     private final List<ArrayMethod> sequenceArrayMethods = new ArrayList<>();
@@ -316,7 +321,11 @@ final class ScalarLowering {
         var slot = sequenceSlots.get(declaration);
         if (sequenceLastIndexSlot(slot) || sequenceIndexSearchSlot(slot)) return optionalPrimitive(Kind.INTEGER);
         if (sequenceIndexesWhereSlot(slot)) return references.get(originalIterable);
+        if (iterableSliceSlot(slot)) return references.get(originalIterable);
         return elementAccess(declaration) ? OPEN_STREAM_OPTIONAL : semantic;
+    }
+    private boolean iterableSliceSlot(Declaration slot) {
+        return slot != null && iterableSlices.stream().anyMatch(slice -> slice.root() == slot);
     }
     /** The bounded opaque method capability, independent of its source name. */
     private boolean genericMember(org.eclipse.ceylon.model.typechecker.model.Function f) {
@@ -449,6 +458,11 @@ final class ScalarLowering {
                 var from=actual.getSupertype(protocol);
                 if(nonemptyOnly && (protocol!=originalIterable || !nonemptyStream(from) && !nonemptyStream(to))) continue;
                 if(from!=null && from.isExactly(to)) continue;
+                // Inference may replace the singleton null type with Null in an Iterable result.
+                if (protocol == originalIterable && from != null && from.getVarianceOverrides().isEmpty()
+                        && to.getVarianceOverrides().isEmpty()
+                        && from.getTypeArgumentList().getLast().isExactly(to.getTypeArgumentList().getLast())
+                        && sameSequenceElement(from.getTypeArgumentList().getFirst(), to.getTypeArgumentList().getFirst())) continue;
                 if (sequences != null && from != null && from.getTypeArgumentList().getFirst().isNothing()) {
                     if (protocol == originalIterator || sequenceFrom != null
                             && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())) continue;
@@ -505,7 +519,9 @@ final class ScalarLowering {
                 && (t.getDeclaration()!=originalIterable || projectionVariable==null || args.getFirst().resolveAliases().getDeclaration()!=projectionVariable))
             element(args.getFirst(),n);
         if(t.getDeclaration()==originalIterable && !nonemptyStream(t) && !args.getLast().isExactly(unit.getNullType())
-                && !(owner==originalIterable && args.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast()))
+                && !((owner==originalIterable || n instanceof Tree.QualifiedMemberExpression member
+                        && member.getPrimary() instanceof Tree.Outer outer && streamSliceOuter.containsKey(outer))
+                    && args.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast()))
             reject(n,"Executable Iterable requires Absent=Null or Nothing");
     }
     private void selectStreams(TypecheckResult checked,List<CheckedUnit> units) {
@@ -518,6 +534,7 @@ final class ScalarLowering {
         inheritedSequence = candidates.getLast().sequence();
         inheritedSelect = candidates.getLast().select();
         inheritedCollect = candidates.getLast().collect();
+        iterableSlices = candidates.getLast().slices();
         if (sequenceCandidate != null) {
             collectRoot = inheritedCollect.method().getDeclarationModel();
             if (collectRoot != sequenceCandidate.collect().root())
@@ -534,6 +551,7 @@ final class ScalarLowering {
         optional.add(sequenceSlot);
         optional.add(listGet);
         optional.add(select);
+        iterableSlices.forEach(slice -> optional.add(slice.root()));
         if (sequenceCandidate != null) {
             optional.add(collectRoot);
             sequenceCandidate.slices().forEach(slice -> optional.add(slice.root()));
@@ -638,6 +656,11 @@ final class ScalarLowering {
             sequences = sequenceCandidate;
             selected.add(originalMap);
             selected.add(sequenceSlot);
+        }
+        for (var slice : iterableSlices) {
+            if (!selected.contains(slice.root())) continue;
+            sequences = sequenceCandidate;
+            if (slice.first() != null) selected.add(slice.first().getDeclaration().getRefinedDeclaration());
         }
         if (sequences != null) {
             array = arrayCandidate;
@@ -2183,6 +2206,7 @@ final class ScalarLowering {
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPredicates(lowered);
+        objects.addAll(streamSliceObjects);
         if (sequences != null) {
             try {
                 addSequenceObjects(objects);
@@ -2393,6 +2417,103 @@ final class ScalarLowering {
                 List.of(new LocalRead(Kind.BOOLEAN, SEQUENCE_NULLABILITY, sequenceLocation)), sequenceLocation);
         return new Function(bind(method), SEQUENTIAL, List.of(callback, sequenceParameter()),
                 List.of(collectReturn(materialized, body.sequence())), loc(body.method()), BodyKind.OVERRIDABLE, bind(method));
+    }
+    private Function iterableSlice(VerifiedStreamSlice slice) {
+        var iterable = references.get(originalIterable);
+        var count = new Parameter(Kind.INTEGER, bind(slice.count()));
+        bindingKinds.put(slice.count(), Kind.INTEGER);
+        var test = expr(slice.nonpositive());
+        var immediate = slice.cursor() == null ? self(slice.emptyOrSelf()) : emptySequence(slice.emptyOrSelf());
+        var source = new Parameter(iterable, "$source");
+        var wrapper = streamSliceWrapper(slice, source, count);
+        var construct = new ConstructExpr(iterable, wrapper.binding(), List.of(self(slice.wrapper()),
+                new LocalRead(Kind.INTEGER, count.binding(), loc(slice.wrapper()))), loc(slice.wrapper()));
+        var branch = stmt("if", null, null, test, List.of(collectReturn(immediate, slice.emptyOrSelf())),
+                List.of(collectReturn(construct, slice.wrapper())), slice.branch());
+        return new Function(memberBinding(slice.root()), iterable, List.of(count), List.of(branch), loc(slice.method()),
+                BodyKind.OVERRIDABLE, bind(slice.root()));
+    }
+    private Reference streamSliceWrapper(VerifiedStreamSlice slice, Parameter source, Parameter count) {
+        var iterator = references.get(originalIterator);
+        var savedOwner = owner;
+        var savedResult = functionResult;
+        var savedFormal = formalOwner;
+        owner = slice.wrapper().getAnonymousClass();
+        formalOwner = false;
+        var wrapper = new Reference("$streamSlice" + bind(slice.root()));
+        references.put(owner, wrapper);
+        streamSliceCaptures.put(slice.count(), count);
+        streamSliceOuter.put(slice.source(), source);
+        try {
+            var open = slice.iterator();
+            registerSliceRefinement(open.getDeclarationModel());
+            var methods = new ArrayList<Function>();
+            if (slice.cursor() == null) {
+                methods.add(function(open));
+            } else {
+                var first = slice.first();
+                registerSliceRefinement(first.getDeclaration());
+                streamSliceOuter.put(slice.firstSource(), source);
+                methods.add(sequenceShortcut(first));
+                var upstream = slice.upstream().getDeclarationModel();
+                var initialization = statement(slice.upstream());
+                var saved = new Parameter(iterator, bind(upstream));
+                var cursor = streamSliceCursor(slice.cursor(), upstream, saved, count);
+                var construct = new ConstructExpr(iterator, cursor.binding(), List.of(localRead(upstream, open),
+                        sliceField(count, open)), loc(slice.cursor().object()));
+                methods.add(new Function(memberBinding(open.getDeclarationModel()), iterator, List.of(),
+                        List.of(initialization, collectReturn(construct, slice.iteratorResult())), loc(open),
+                        BodyKind.IMPLEMENTED, bind(open.getDeclarationModel())));
+            }
+            var captures = List.of(source, count);
+            streamSliceObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)),
+                    null, captures.stream().map(capture -> collectField(capture, loc(slice.wrapper()))).toList(), captures,
+                    captures.stream().map(capture -> collectCapture(capture, slice.wrapper())).toList(),
+                    methods, StreamAbsence.MAY_BE_EMPTY, loc(slice.wrapper())));
+            return wrapper;
+        } finally {
+            streamSliceCaptures.clear();
+            streamSliceOuter.clear();
+            owner = savedOwner;
+            functionResult = savedResult;
+            formalOwner = savedFormal;
+        }
+    }
+    private Reference streamSliceCursor(VerifiedStreamSlice.Cursor cursor, Declaration upstream, Parameter saved, Parameter count) {
+        var previous = owner;
+        owner = cursor.object().getAnonymousClass();
+        var type = new Reference("$takeCursor");
+        references.put(owner, type);
+        streamSliceCaptures.put(upstream, saved);
+        try {
+            var index = cursor.index();
+            var counter = stored(index.getDeclarationModel(), Kind.INTEGER, true, index);
+            var initial = expr(index.getSpecifierOrInitializerExpression().getExpression());
+            var model = cursor.next().getDeclaration();
+            registerSliceRefinement(model);
+            var cutoff = cursor.cutoff();
+            var pull = expr(cursor.pull());
+            var choice = new SelectExpr(pull.type(), expr(cutoff.getLeftTerm()),
+                    boundary(expr(cutoff.getRightTerm()), pull.type(), cutoff), pull, loc(cutoff));
+            var next = new Function(memberBinding(model), pull.type(), List.of(), List.of(collectReturn(choice, cursor.next())),
+                    loc(cursor.next()), BodyKind.IMPLEMENTED, bind(model));
+            var at = loc(cursor.object());
+            streamSliceObjects.add(new ObjectType(type, false, false, null, List.of(references.get(originalIterator)), null,
+                    List.of(collectField(saved, at), collectField(count, at), counter), List.of(saved, count),
+                    List.of(collectCapture(saved, cursor.object()), collectCapture(count, cursor.object()),
+                            collectStore(counter.field(), initial, index)), List.of(next), StreamAbsence.NONE, at));
+            return type;
+        } finally {
+            streamSliceCaptures.remove(upstream);
+            owner = previous;
+        }
+    }
+    private void registerSliceRefinement(Declaration declaration) {
+        members.add(declaration);
+        memberRoots.put(declaration, declaration.getRefinedDeclaration());
+    }
+    private Expr sliceField(Parameter capture, Node site) {
+        return new FieldRead(capture.type(), capture.binding(), loc(site));
     }
     private Statement collectStore(String binding, Expr value, Node site) {
         return stmt("store", binding, null, value, List.of(), List.of(), site);
@@ -3377,6 +3498,8 @@ final class ScalarLowering {
     private Expr expr(Tree.Term t) {
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (t instanceof Tree.Outer outer && streamSliceOuter.containsKey(outer))
+            return sliceField(streamSliceOuter.get(outer), outer);
         if (t instanceof Tree.LetExpression let) return let(let);
         if (t instanceof Tree.OfOp of) {
             if(!(owner instanceof ClassOrInterface c) || !numericProtocols.contains(c)
@@ -3448,6 +3571,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            var sliceCapture = streamSliceCaptures.get(d);
+            if (sliceCapture != null) return sliceField(sliceCapture, m);
             if (sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()) return emptySequence(m);
             if (sequences != null && d == sequences.emptyIterator().syntax().getDeclarationModel())
                 return new CastExpr(references.get(originalIterator),new SingletonRead(EMPTY_ITERATOR,loc(m)),loc(m));
@@ -4467,12 +4592,16 @@ final class ScalarLowering {
         if (sequenceShape(type, receiver) != null) return;
         if (selectedSequenceBody()) return;
         var application=required(type.getSupertype(originalIterable));
+        boolean slice = iterableSliceSlot(slot);
+        if (slice && type.getDeclaration() != originalIterable)
+            reject(site, "Iterable.take and skip require an exact Iterable or immutable sequence receiver");
         if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot && slot!=originalMap && !selectionMethod(declaration)
+                && !slice
                 && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
         if(slot==originalMap || elementAccess(declaration) || coalesced(declaration) || reduction(declaration) || replacement(declaration)
-                || sequenceMethod(declaration) || selectionMethod(declaration))
+                || sequenceMethod(declaration) || selectionMethod(declaration) || slice)
             streamApplication(application,site);
     }
     private boolean sequenceLastIndexSlot(Declaration slot) {
@@ -4697,6 +4826,8 @@ final class ScalarLowering {
         if (!implementation.isActual()) return;
         if (collectRoot != null && implementation.getRefinedDeclaration() == collectRoot)
             reject(n, "Source-defined Iterable.collect refinements are unsupported");
+        if (iterableSliceSlot(implementation.getRefinedDeclaration()))
+            reject(n, "Source-defined Iterable.take and skip refinements are unsupported");
         if (equalityRefinement(implementation)) return;
         for (var inherited : container.getInheritedMembers(implementation.getName())) {
             if (inherited == objectString && stringRefinement(implementation, unit)
@@ -4926,6 +5057,8 @@ final class ScalarLowering {
                     if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
                     if (inheritedCollect != null && declaration == inheritedCollect.method()) {
                         lowered.add(iterableCollect(inheritedCollect));
+                    } else if (iterableSliceSlot(member)) {
+                        lowered.add(iterableSlice(iterableSlices.stream().filter(slice -> slice.root() == member).findFirst().orElseThrow()));
                     } else if (declaration instanceof Tree.AnyMethod method) {
                         lowered.add(function(method));
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {

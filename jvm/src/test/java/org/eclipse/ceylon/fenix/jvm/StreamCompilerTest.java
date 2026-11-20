@@ -35,6 +35,11 @@ class StreamCompilerTest {
             assertSame(empty, sourceMethod(program, app, fixture, " exhaustLastTrim64(").invoke(null));
             assertSame(empty, sourceMethod(program, app, fixture, " emptyTrim64(").invoke(null, empty));
             assertSame(empty, sourceMethod(program, app, fixture, " emptySort65(").invoke(null, empty));
+            for (var marker : List.of(" takeEmpty66(", " skipEmpty66(", " takeSlice66(", " skipSlice66(")) {
+                var slice = sourceMethod(program, app, fixture, marker);
+                for (long count : new long[] {Long.MIN_VALUE, -1, 0, 1, Long.MAX_VALUE})
+                    assertSame(empty, slice.invoke(null, empty, count), marker);
+            }
             for (var marker : List.of(" objectEmpty48(", " refinedEmpty48(", " nativeEmpty48(", " projectedEmpty48(", " inheritedEmpty49(",
                     " noSelection51(", " emptySelection51(", " retainedEmptySelection51("))
                 assertSame(empty, sourceMethod(program, app, fixture, marker).invoke(null), marker);
@@ -52,6 +57,16 @@ class StreamCompilerTest {
             var snapshot = sourceMethod(program, app, fixture, " copiedSnapshot48(").invoke(null, array);
             assertSame(snapshot, refine.invoke(null, snapshot));
             assertSame(snapshot, virtual.invoke(null, snapshot));
+            // Reference result assertions use a nullable Integer sequence matching these checked slots.
+            var nullableInts = sourceMethod(program, app, fixture, " nullableSnapshot66(").invoke(null);
+            var take = sourceMethod(program, app, fixture, " takeSlice66(");
+            var skip = sourceMethod(program, app, fixture, " skipSlice66(");
+            for (long count : new long[] {Long.MIN_VALUE, -1, 0}) {
+                assertSame(empty, take.invoke(null, nullableInts, count));
+                assertSame(nullableInts, skip.invoke(null, nullableInts, count));
+            }
+            assertNotSame(nullableInts, take.invoke(null, nullableInts, Long.MAX_VALUE));
+            assertNotSame(empty, skip.invoke(null, nullableInts, Long.MAX_VALUE));
             var cursor = sourceMethod(program, app, fixture, " viewedCursorEmpty48(");
             assertNotSame(cursor.invoke(null, snapshot), cursor.invoke(null, snapshot));
 
@@ -293,10 +308,12 @@ class StreamCompilerTest {
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(22,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
+        assertEquals(28,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertFalse(original.stream().anyMatch(f->f.location().source().endsWith("/Category.ceylon")));
         assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.result() instanceof ScalarIr.Variable).count());
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(1023, 1027, 1030, 1054, 1055, 1059, 1063, 1069))
+            assertTrue(map.contains("/Iterable.ceylon\t" + line + "\t"), "Missing Iterable source line " + line);
         for (int line : List.of(64, 106, 110, 112))
             assertTrue(map.contains("/Array.ceylon\t" + line + "\t"), map);
         for (String source : List.of("ArraySequence", "Sequence", "Sequential", "Empty", "List"))
@@ -1466,6 +1483,22 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
                 "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("SegmentOp"));
+        RejectionBatch.reject(temp.resolve("lazy-slice-receivers"), List.of(
+                "{Integer*} unused(Array<Integer> xs) => xs.take(1);",
+                "{Integer*}(Integer) unused(Array<Integer> xs) => xs.skip;",
+                """
+                class Source() satisfies {Integer*} {
+                    shared actual Iterator<Integer> iterator() => {1}.iterator();
+                }
+                {Integer*} unused(Source xs) => xs.take(1);
+                """,
+                """
+                class Source() satisfies {Integer*} {
+                    shared actual Iterator<Integer> iterator() => {1}.iterator();
+                    shared actual {Integer*} skip(Integer count) => this;
+                }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("unowned-eager-range"), List.of(
                 "void unused(Integer end) { for (index in 0..end) { print(index); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("literal"));

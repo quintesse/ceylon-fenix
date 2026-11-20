@@ -1709,3 +1709,46 @@ null reference
 4
 7
 source sort
+immutable lazy slices
+absent
+3
+absent
+3
+absent
+true
+true
+true
+true
+true
+true
+1
+2
+1
+2
+take and skip timing
+wrappers created
+iterator
+take iterator created
+iterator
+next
+skip iterator created
+next
+2
+true
+true
+next
+1
+overskip
+iterator
+next
+next
+next
+next
+overskip iterator created
+next
+true
+take first
+actual first
+91
+absent
+actual iterator

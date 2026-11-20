@@ -115,6 +115,7 @@ shared void run() {
     oneSidedTrims63();
     twoEndedTrim64();
     sequenceSort65();
+    lazySlices66();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2282,4 +2283,62 @@ void sequenceSort65() {
     print(narrow.sort(broadSort65).first);
     print((retainNarrowSort65(narrow))(broadSort65).last);
     print(OwnSort65().sort("source"));
+}
+
+{Integer?*} retainSlice66({Integer?*} xs, Integer count) {
+    value take = xs.take;
+    return (take)(count);
+}
+{Integer?*}(Integer) retainSkip66({Integer?*} xs) => xs.skip;
+[](Integer) retainEmptyTake66([] xs) => xs.take;
+[](Integer) retainEmptySkip66([] xs) => xs.skip;
+{Integer?*} takeSlice66({Integer?*} xs, Integer count) => xs.take(count);
+{Integer?*} skipSlice66({Integer?*} xs, Integer count) => xs.skip(count);
+[] takeEmpty66([] xs, Integer count) => xs.take(count);
+[] skipEmpty66([] xs, Integer count) => xs.skip(count);
+[Integer?+] nullableSnapshot66() => {1,null,3}.sequence();
+{Integer*} sliceTrace66() => LazyTraceValues();
+{Integer*} retainTrace66({Integer*}(Integer) op, Integer count) => op(count);
+
+void lazySlices66() {
+    print("immutable lazy slices");
+    value saved = {1,null,3}.sequence().take(3).skip(1);
+    for (x in saved) { showNumber(x); }
+    for (x in saved) { showNumber(x); }
+    [Integer?+] seq = {1,null,3}.sequence();
+    value leaveOut = retainSkip66(seq);
+    for (x in retainSlice66((leaveOut)(1),1)) { showNumber(x); }
+    [] empty = [];
+    [] exact = (retainEmptyTake66(empty))(1).skip(-1);
+    print(exact.empty);
+    print((retainEmptySkip66(exact))(1).empty);
+    print(takeSlice66(empty,5).empty);
+    print(skipSlice66(empty,5).empty);
+    print({1,2}.take(0).empty);
+    print({1,2}.take(-1).empty);
+    for (x in {1,2}.skip(0)) { print(x); }
+    for (x in {1,2}.skip(-1)) { print(x); }
+
+    print("take and skip timing");
+    value take = sliceTrace66().take;
+    value takeTwo = retainTrace66(take,2);
+    value skipOne = takeTwo.skip(1);
+    print("wrappers created");
+    value taken = takeTwo.iterator();
+    print("take iterator created");
+    value skipped = skipOne.iterator();
+    print("skip iterator created");
+    if (!is Finished x=skipped.next()) { print(x); }
+    print(skipped.next() is Finished);
+    print(skipped.next() is Finished);
+    if (!is Finished x=taken.next()) { print(x); }
+    print("overskip");
+    value pastEnd = sliceTrace66().skip(9223372036854775807).iterator();
+    print("overskip iterator created");
+    print(pastEnd.next() is Finished);
+    print("take first");
+    {Integer*} actual = AccessActual();
+    showNumber(actual.take(1).first);
+    showNumber(actual.take(0).first);
+    for (x in actual.take(1)) { print(x); }
 }

@@ -151,7 +151,7 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(24,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
+            assertEquals(26,iterable.owners().size());assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();
             for(var name:List.of("first","last","getFromFirst","find","findLast")) {
@@ -799,6 +799,32 @@ class StreamProtocolTest {
             var callback = applied.getTypedParameter(targets.get(i).getFirstParameterList().getParameters().getFirst()).getFullType();
             assertTrue(tree.getUnit().getCallableReturnType(callback).isExactly(applied.getTypeArgumentList().getFirst()));
             if (i >= 4) assertTrue(tree.getUnit().getCallableArgumentTypes(callback).getFirst().isNothing());
+        }
+    }
+
+    @Test void lazySlicesUseTheOriginalIterableSlotsAndEmptyRefinements() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("lazy-slices.ceylon", "", """
+            {Integer?*} taken([Integer?+] xs) => xs.take(3);
+            {Integer?*}(Integer) retained({Integer?+} xs) => xs.skip;
+            [] emptyTake([] xs) => xs.take(3);
+            [](Integer) emptySkip([] xs) => xs.skip;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var slices = checked.executableStreamUnits().getLast().slices();
+        var roots = slices.stream().collect(java.util.stream.Collectors.toMap(slice -> slice.root().getName(), slice -> slice.root()));
+        var empty = checked.executableSequences().empty().declaration();
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var logical = unit.getIterableType(unit.getOptionalType(unit.getIntegerType()));
+        for (int i = 0; i < tree.getDeclarations().size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var result = declaration.getSpecifierExpression().getExpression().getTerm();
+            var member = (Tree.QualifiedMemberExpression) (result instanceof Tree.InvocationExpression call ? call.getPrimary() : result);
+            var root = roots.get(i % 2 == 0 ? "take" : "skip");
+            assertSame(i < 2 ? root : empty.getDirectMember(root.getName(), null, false), member.getDeclaration());
+            assertSame(root, member.getDeclaration().getRefinedDeclaration());
+            var type = i % 2 == 0 ? result.getTypeModel() : unit.getCallableReturnType(result.getTypeModel());
+            assertTrue(type.isExactly(i < 2 ? logical : unit.getEmptyType()));
         }
     }
 

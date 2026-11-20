@@ -77,7 +77,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
-                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","select");
+                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -87,6 +87,19 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && selection.getType().isExactly(selectionUnit.getEmptyType())
                 && emptySelect.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
         VerifiedStreamUnit.verifyPredicate(selection, selectionUnit.getNothingType());
+        for (var name : List.of("take", "skip")) {
+            var root = selectionUnit.getIterableDeclaration().getDirectMember(name, null, false);
+            var refinement = (Tree.MethodDeclaration) body(empty, name);
+            var method = refinement.getDeclarationModel();
+            require(method.isShared() && method.isActual() && !method.isFormal() && !method.isDefault()
+                    && method.getRefinedDeclaration() == root && method.getType().isExactly(selectionUnit.getEmptyType())
+                    && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
+                    && method.getFirstParameterList().getParameters().size() == 1
+                    && method.getFirstParameterList().getParameters().getFirst().getType().isExactly(selectionUnit.getIntegerType())
+                    && refinement.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
+            for (var owner : List.of(arraySequence, sequence, sequential))
+                require(owner.declaration().getMember(name, null, false) == root);
+        }
         var list = owner(units, pkg, "List", "List",
                 "longerThan","shorterThan","findLast","defines","getFromLast","firstIndexWhere","lastIndexWhere","indexesWhere",
                 "trimLeading","trimTrailing","trim","get");

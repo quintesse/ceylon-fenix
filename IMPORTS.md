@@ -350,6 +350,27 @@ binary callable interface in place of the legacy mutable list
 adapter and callable ABI.
 [M65 execution evidence](docs/history/milestone-65-sequence-sort.md)
 
+## M66 original lazy stream limits and skips
+
+The unchanged `Iterable.ceylon` from revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` supplies six executed
+bodies. `skip` and its iterator are at
+`language/src/ceylon/language/Iterable.ceylon:1021–1037`. `take`,
+its wrapper's iterator and first getter, and its nested cursor's next
+are at lines 1053–1072. The unchanged `Empty.ceylon` supplies the
+two self-returning refinements at lines 195–199. Each body is selected
+by checked declaration identity. The JVM backend models the lexical
+captures and mutable cursor counter using existing private object fields.
+The original loop, short-circuit test, increment expressions and virtual
+property and iterator calls use their checked source terms.
+
+The pinned JVM compiler's `ExpressionTransformer.transform(Tree.SequenceEnumeration)`
+and `AbstractTransformer.makeEmpty()` establish that the empty stream
+expression in `take` returns the language singleton. This uses the
+existing Fenix Empty owner. M66 adds zero source adaptations and zero
+native adaptations.
+[M66 execution evidence](docs/history/milestone-66-lazy-stream-slices.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:
