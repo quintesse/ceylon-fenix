@@ -1361,6 +1361,18 @@ This prints `3`, `2`, `1`, `2` and `0` on separate lines. A direct
 typed helper can read the size or elements and traverse a saved result.
 [M87 implementation and validation](../history/milestone-87-joined-sequence-spans.md)
 
+Use `xs[...to]` or `xs.spanTo(to)` for a prefix and `xs[from...]` or
+`xs.spanFrom(from)` for a suffix. Use `xs[from:length]` or
+`xs.measure(from,length)` for a measured span. These forms accept
+dynamic Integer bounds through direct typed helpers.
+
+For the join of `{1,2}.sequence()` and `{3,4}.sequence()`, `xs[...1]`
+and `xs[2...]` return the left and right sequences respectively.
+`xs[1:2]` traverses `2`, `3`. A measured span with length zero or
+less is empty. The original joined defaults retain the owner and
+overflow behavior of the Sequence methods they call.
+[M88 implementation and validation](../history/milestone-88-joined-directional-slices.md)
+
 
 ### Appending to a Tuple
 

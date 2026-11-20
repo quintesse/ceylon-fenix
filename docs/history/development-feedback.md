@@ -5049,3 +5049,30 @@ The wrapper log, timing, manifests, copied XML, test delta and original
 source provenance are in `build/m87/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M87 candidate](milestone-87-joined-sequence-spans.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M88 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **551.9353768 seconds**, 48.0646232 seconds
+below the limit. The freshly executed tasks passed **481 tests** with
+52 CLI, 281 JVM and 148 checker passes, with zero failures, errors or
+skips. Two added tests cover the checked directional slots and the
+joined cutover, virtual redispatch, exception propagation and overflow.
+The existing rejection family distinguishes retained methods, mutable
+storage, a restored join escape and pair-valued split. The four CLI
+packaging runs include the 11-line batch oracle. All existing test
+identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`914dd965d955d5a10f55d38dcc83cf10fc475c4482b84908fdcf8570fb62a45e`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m88/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M88 candidate](milestone-88-joined-directional-slices.md#2026-11-20-frozen-candidate-and-completion)

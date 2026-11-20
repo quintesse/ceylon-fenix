@@ -1438,3 +1438,21 @@ The private JVM span capability carries the lexical default for
 JoinedSequence. The native copy retains M86's boxed backing and
 checked-length iterator loop. The ten compared Ceylon sources match the
 pinned Git blobs and staged checker JAR byte for byte.
+
+
+## M88 directional spans and measures over saved sequence joins
+
+The JVM executes the original `JoinedSequence.spanTo`, `spanFrom`
+and `measure` overrides and their three lexical Sequence defaults from
+`language/src/ceylon/language/Sequence.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The checked overrides
+retain the operand comparisons and exact capture returns. Each default
+calls the inclusive span slot on the physical receiver, so a seam
+reached through the default can still return a captured operand.
+The original signed Integer expression `from+length-1` retains its
+wraparound.
+
+The existing private spanning capability carries the checked defaults
+and the inclusive override. Partial spans use the M86 views and bounded
+List-copy adaptation through M87. The ten compared Ceylon sources
+match their pinned Git blobs and the staged checker JAR byte for byte.

@@ -133,6 +133,48 @@ class StreamProtocolTest {
     }
 
 
+    @Test void joinedDirectionalSlicesBindTheCheckedDefaults() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("joined-directional.ceylon", "", """
+                Integer?[] prefix(Integer?[] xs, Integer to) => xs[...to];
+                Integer?[] suffix(Integer?[] xs, Integer from) => xs[from...];
+                Integer?[] measure(Integer?[] xs, Integer from, Integer length) => xs[from:length];
+                Integer?[] directPrefix(Integer?[] xs, Integer to) => xs.spanTo(to);
+                Integer?[] directSuffix(Integer?[] xs, Integer from) => xs.spanFrom(from);
+                Integer?[] directMeasure(Integer?[] xs, Integer from, Integer length) => xs.measure(from,length);
+                [] empty([] xs) => xs.measure(0,1);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sources = checked.units().getFirst().compilationUnit();
+        var unit = sources.getUnit();
+        var sequences = checked.executableSequences();
+        var slots = List.of(sequences.spanTo(), sequences.spanFrom(), sequences.measure());
+        var expected = unit.getSequentialType(unit.getOptionalType(unit.getIntegerType()));
+        var methods = sources.getDeclarations().stream().map(Tree.MethodDeclaration.class::cast).toList();
+        var overrides = sequences.joins().span().directional();
+        for (int i = 0; i < slots.size(); i++) {
+            var indexed = (Tree.IndexExpression) methods.get(i).getSpecifierExpression().getExpression().getTerm();
+            var range = (Tree.ElementRange) indexed.getElementOrRange();
+            assertEquals(i != 0, range.getLowerBound() != null);
+            assertEquals(i == 0, range.getUpperBound() != null);
+            assertEquals(i == 2, range.getLength() != null);
+            assertTrue(indexed.getTypeModel().isExactly(expected));
+            var direct = (Tree.InvocationExpression) methods.get(i + 3).getSpecifierExpression().getExpression().getTerm();
+            var selected = (Tree.QualifiedMemberExpression) direct.getPrimary();
+            assertSame(slots.get(i).root(), selected.getDeclaration().getRefinedDeclaration());
+            assertTrue(direct.getTypeModel().isExactly(expected));
+            var verified = overrides.get(i);
+            assertSame(slots.get(i), verified.slot());
+            assertSame(slots.get(i).root(), VerifiedSequences.declaration(verified.body()).getRefinedDeclaration());
+            var fallback = (Tree.QualifiedMemberExpression) verified.fallback().getPrimary();
+            assertInstanceOf(Tree.Super.class, fallback.getPrimary());
+            assertSame(slots.get(i).sequence(), fallback.getDeclaration());
+        }
+        var empty = (Tree.InvocationExpression) methods.getLast().getSpecifierExpression().getExpression().getTerm();
+        assertSame(sequences.measure().empty(), ((Tree.QualifiedMemberExpression) empty.getPrimary()).getDeclaration());
+        assertTrue(empty.getTypeModel().isExactly(unit.getEmptyType()));
+    }
+
+
     @Test void chainRetainsCheckedAbsenceAndEmptyRefinement() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("chain.ceylon", "", """
                 {Integer?*} maybe({Integer?*} a, {Integer?*} b) => a.chain(b);

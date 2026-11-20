@@ -11,7 +11,20 @@ void queryRequired({Integer+} items) {
     print(items.find((Integer n) => n % 2 == 0) else -1);
     print(items.findLast((Integer n) => n % 2 == 0) else -1);
 }
+void showSlice(Integer[] xs) { for (x in xs) { print(x); } }
+void joinedSlicingStage() {
+    value left = {1,2}.sequence();
+    value right = {3,4}.sequence();
+    value xs = join(left,right);
+    for (x in Array(xs.sublist(1,2).reversed)) { print(x); }
+    showSlice(xs[2..1]);
+    showSlice(xs[...1]);
+    showSlice(xs[2...]);
+    showSlice(xs[1:2]);
+    print(xs[7:2].size);
+}
 shared void run() {
+    joinedSlicingStage();
     value items = together({1,2}, {3,4});
     print(items.empty);
     print(items.size);

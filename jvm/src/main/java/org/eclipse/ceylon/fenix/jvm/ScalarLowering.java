@@ -218,7 +218,11 @@ final class ScalarLowering {
     private static final Reference APPENDABLE_SEQUENCE = new Reference("$appendableSequence");
     private static final Reference PREPENDABLE_SEQUENCE = new Reference("$prependableSequence");
     private static final Reference JOINABLE_NONEMPTY = new Reference("$joinableNonemptySequence");
-    private boolean joinedSpan;
+    private final Set<Declaration> joinedSliceSlots = new LinkedHashSet<>();
+
+    private boolean hasJoinedSlices() {
+        return !joinedSliceSlots.isEmpty();
+    }
     private static final Reference JOINED_SPAN_DEFAULT = new Reference("$joinedSpanDefault");
     private static final Reference JOINED_SEQUENCE = new Reference("$joinedSequence");
     private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
@@ -887,12 +891,20 @@ final class ScalarLowering {
                 var reads = new HashSet<Declaration>(List.of(listGet));
                 for (var name : List.of("size", "empty", "first", "last", "getFromFirst", "iterator"))
                     reads.add(originalIterable.getDirectMember(name, null, false));
+                var sliceSlots = new HashSet<Declaration>();
+                sequences.slices().forEach(slice -> sliceSlots.add(slice.root()));
                 var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null,
-                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sequences.span().root(), copies);
+                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots,
+                        range -> {
+                            var slice = rangeSlice(range, sequenceCandidate);
+                            return slice == null ? null : slice.root();
+                        }, copies);
                 var proof = new SequenceViewUses(joinedUses, sequenceSlots, diagnostics);
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
-                joinedSpan = proof.usesJoinedSpan();
-                if (joinedSpan) {
+                joinedSliceSlots.addAll(proof.joinedSlices());
+                if (hasJoinedSlices()) {
+                    joinedSliceSlots.add(sequences.span().root());
+                    selected.addAll(joinedSliceSlots);
                     selected.add(navigation.sublist());
                     selected.add(reversal.slot());
                     sequences.spanBody().copies().forEach(copy -> viewArrayCopies.add(copy.array()));
@@ -1106,6 +1118,8 @@ final class ScalarLowering {
             sequenceSlots.put(tails.subsequence().declaration().getDirectMember(name, null, false),
                     originalIterable.getDirectMember(name, null, false));
         sequenceSlots.put(candidate.joins().span().method().getDeclarationModel(), candidate.span().root());
+        candidate.joins().span().directional().forEach(slice ->
+                sequenceSlots.put(VerifiedSequences.declaration(slice.body()), slice.slot().root()));
         sequenceSlots.put(candidate.joins().size().getDeclaration(), originalIterable.getDirectMember("size", null, false));
         var reversal = candidate.reversal();
         var reversed = reversal.slot();
@@ -1142,7 +1156,7 @@ final class ScalarLowering {
             references.put(reverse.declaration(), REVERSE);
             referenceModels.put(REVERSE, reverse.declaration());
         }
-        if (joinedSpan) {
+        if (hasJoinedSlices()) {
             var joined = sequences.joins().span().owner();
             sequenceOwners.add(joined);
             references.put(joined.declaration(), JOINED_SEQUENCE);
@@ -1160,7 +1174,7 @@ final class ScalarLowering {
         referenceModels.put(EMPTY_ITERATOR, sequences.emptyIterator().declaration());
         for (var candidate : sequenceOwners) for (var body : candidate.bodies()) {
             var declaration = VerifiedSequences.declaration(body);
-            if (declaration == sequences.span().sequence() && !joinedSpan) continue;
+            if (declaration == sequences.span().sequence() && !hasJoinedSlices()) continue;
             var root = sequenceSlots.get(declaration);
             if (selected.contains(root) || root == sequenceSlot || streamBodies.values().stream().flatMap(Collection::stream)
                     .anyMatch(node -> node.getDeclarationModel() == root)) {
@@ -3333,16 +3347,16 @@ final class ScalarLowering {
         var rightNull = new MemberCall(Kind.BOOLEAN, sliceField(right, joins.joined()), SEQUENCE_ADMITS_NULL, List.of(), at);
         methods.add(sequenceNullabilityGetter(new BinaryExpr(Kind.BOOLEAN, BinaryOperator.OR, leftNull, rightNull, at), joins.joined()));
         var joinedInterfaces = new ArrayList<>(List.of(JOINABLE_NONEMPTY));
-        if (joinedSpan) {
+        if (hasJoinedSlices()) {
             var span = joins.span();
-            var inherited = sequenceMembers(sequences.sequence(), slot -> slot == sequences.span().root());
+            var inherited = sequenceMembers(sequences.sequence(), joinedSliceSlots::contains);
             objects.add(sequenceInterface(JOINED_SPAN_DEFAULT, List.of(SPANNING_SEQUENCE, NONEMPTY_SEQUENCE), inherited,
                     loc(sequences.spanBody().method())));
             joinedInterfaces.add(JOINED_SPAN_DEFAULT);
             verifiedCaptures.put(joins.firstCapture(), new Parameter(SEQUENTIAL, left.binding()));
             verifiedCaptures.put(joins.secondCapture(), new Parameter(SEQUENTIAL, right.binding()));
             try {
-                methods.addAll(sequenceMembers(span.owner()));
+                methods.addAll(sequenceMembers(span.owner(), joinedSliceSlots::contains));
             } finally {
                 verifiedCaptures.remove(joins.firstCapture());
                 verifiedCaptures.remove(joins.secondCapture());
@@ -5060,7 +5074,7 @@ final class ScalarLowering {
         }
         var transientCarrier=n instanceof Tree.IfExpression conditional?conditionalBooleanCarrier(conditional,semanticType,yes,no):null;
         var semantic = transientCarrier!=null?transientCarrier:scalar(semanticType, n);
-        if ((insideArraySequenceBody() || insideSequenceViewBody()) && semantic.equals(SEQUENTIAL)
+        if ((insideArraySequenceBody() || insideSequenceViewBody() || insideJoinedSliceBody()) && semantic.equals(SEQUENTIAL)
                 && yes.type().equals(SEQUENTIAL) && no.type().equals(SEQUENTIAL))
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
@@ -5303,6 +5317,19 @@ final class ScalarLowering {
         return tuple ? adapt(dispatched, call.getTypeModel(), call) : dispatched;
     }
 
+    private boolean insideJoinedSliceBody() {
+        return hasJoinedSlices() && owner == sequences.joins().span().owner().declaration() && selectedSequenceBody();
+    }
+
+    private Declaration joinedSliceFallback(Tree.InvocationExpression call) {
+        if (!insideJoinedSliceBody()) return null;
+        var span = sequences.joins().span();
+        if (call == span.fallback()) return sequences.span().root();
+        for (var slice : span.directional())
+            if (call == slice.fallback()) return slice.slot().root();
+        return null;
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
             return streamChain(c, member);
@@ -5345,10 +5372,10 @@ final class ScalarLowering {
         if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == array.declaration())
             return arrayConstructor(c, type);
-        if (joinedSpan && owner == sequences.joins().span().owner().declaration()
-                && c == sequences.joins().span().fallback())
-            return new SuperCall(SEQUENTIAL, JOINED_SPAN_DEFAULT, memberBinding(sequences.span().root()), arguments(c), loc(c));
-        if (joinedSpan && insideOriginalSequenceBody() && sequences.spanBody().copies().stream().anyMatch(copy -> c == copy.wrap())) {
+        var lexicalSlice = joinedSliceFallback(c);
+        if (lexicalSlice != null)
+            return new SuperCall(SEQUENTIAL, JOINED_SPAN_DEFAULT, memberBinding(lexicalSlice), arguments(c), loc(c));
+        if (hasJoinedSlices() && insideOriginalSequenceBody() && sequences.spanBody().copies().stream().anyMatch(copy -> c == copy.wrap())) {
             var arguments = arguments(c);
             consume(arguments.getFirst(), ARRAY, c);
             return new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(), arguments, loc(c));
@@ -5684,7 +5711,7 @@ final class ScalarLowering {
         consume(value, references.get(originalIterable), argument);
         var arguments = new ArrayList<Expr>();
         arguments.add(value);
-        if (insideOriginalSequenceBody() && joinedSpan && viewArrayCopies.contains(call)) {
+        if (insideOriginalSequenceBody() && hasJoinedSlices() && viewArrayCopies.contains(call)) {
             arguments.add(new MemberCall(Kind.BOOLEAN, new CastExpr(NONEMPTY_SEQUENCE, self(call), loc(call)),
                     SEQUENCE_ADMITS_NULL, List.of(), loc(call)));
         } else if (sequences != null) {

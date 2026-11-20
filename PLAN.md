@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M87 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M88 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -120,6 +120,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M85: lazy chain directional search | Closed after independent round 1. Offline suite passed 475 fresh tests in 541.3688434 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-85-lazy-chain-searches.md#2026-11-20-independent-review-round-1) |
 | M86: views over saved sequence joins | Closed after independent round 2. Offline suite passed 477 fresh tests in 547.0903954 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m86--traverse-and-materialize-views-of-a-saved-join) · [Review and closure](docs/history/milestone-86-joined-sequence-views.md#2026-11-20-independent-review-round-2) |
 | M87: inclusive spans over saved sequence joins | Closed after independent round 1. Offline suite passed 479 fresh tests in 553.8965671 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m87--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-87-joined-sequence-spans.md#2026-11-20-independent-review-round-1) |
+| M88: directional spans and measures over saved sequence joins | Closed after independent round 1. Offline suite passed 481 fresh tests in 551.9353768 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m88--prefixes-suffixes-and-measured-slices) · [Review and closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -177,12 +178,33 @@ complete 36-line oracle with empty stderr and exit 0 under
 
 The user approved the [M86–M88 batch](specs/jvm-joined-sequence-slicing-proposal.md)
 on 2026-11-20 with independent review and one local commit per successful
-milestone. M86 and M87 are closed. Next, implement the original
-directional spans and measure in [M88](specs/jvm-joined-sequence-slicing-proposal.md#m88--prefixes-suffixes-and-measured-slices).
-Pair-valued `slice()`, Tuple slicing, broader
-Tuple append domains and further standalone library linkage remain open.
+milestone. All three milestones closed after independent review and local
+commits. The stage program prints `3`, `2`, `3`, `2`, `1`, `2`, `3`, `4`,
+`2`, `3` and `0` on separate lines. Embedded and explicitly linked class
+directories and JARs matched this oracle under `--limit-modules java.base`.
+[Batch closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-milestone-and-batch-closure)
 
-## Latest completed milestone: M87
+Reassess pair-valued `slice(index)` and native positional Tuple slicing
+before choosing a follow-on batch. The split probe isolates a need for
+sequence-valued Tuple positions that preserve the exact operand owners.
+Positional Tuple slicing needs a separate contract for checked position
+types and native prefix and terminal dispatch. Both candidates require
+fresh scope approval. Broader Tuple append domains and standalone library
+linkage remain open.
+[Reassessment](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-batch-reassessment)
+
+## Latest completed milestone: M88
+
+Saved joins support prefix, suffix and measured slices through indexing
+and direct calls. The checked original defaults redispatch inclusive span
+on the physical receiver. The JVM keeps the capture identities, Empty
+paths and original signed Integer wraparound. The offline suite passed
+481 fresh tests in 551.9353768 seconds, and independent round one
+approved the frozen candidate.
+[M88 review and closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-independent-review-round-1) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-20-m88-offline-completion)
+
+## Previous completed milestone: M87
 
 Saved joins support inclusive indexing and direct `span` calls. The
 original override can return either captured operand, and the lexical

@@ -45,12 +45,13 @@ final class SequenceViewUses {
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
-                      TupleUses tuple, Declaration reversed, Declaration span, ViewCopies copies) {}
+                      TupleUses tuple, Declaration reversed, Set<Declaration> slices,
+                      java.util.function.Function<Tree.ElementRange, Declaration> rangedSlot, ViewCopies copies) {}
     private JoinedUses joined;
-    private boolean joinedSpan;
+    private final Set<Declaration> joinedSlices = new LinkedHashSet<>();
 
-    boolean usesJoinedSpan() {
-        return joinedSpan;
+    Set<Declaration> joinedSlices() {
+        return Set.copyOf(joinedSlices);
     }
     record ViewCopies(Declaration array, Predicate<Type> input, Declaration sublist,
                       Set<Tree.InvocationExpression> sites) {}
@@ -307,11 +308,11 @@ final class SequenceViewUses {
                         var view = slot == joined.reversed() ? member : directInvocation(member);
                         if (view == null || !viewCopies.input().test(value.getTypeModel())) reject(member);
                         else follow(view, call, slot == joined.reversed() ? flow.reversed() : Flow.VIEW);
-                    } else if (slot == joined.span()) {
+                    } else if (joined.slices().contains(slot)) {
                         var invocation = directInvocation(member);
                         if (flow != Flow.ORIGINAL || invocation == null || !viewCopies.input().test(value.getTypeModel()))
                             reject(member);
-                        else followJoinedSpan(invocation, call);
+                        else followJoinedSlice(invocation, call, slot);
                     } else if ((!joined.reads().contains(slot)
                             && (flow != Flow.ORIGINAL || !joined.method().test(member.getDeclaration())))
                             || slot instanceof Function && directInvocation(member) == null) reject(member);
@@ -344,10 +345,12 @@ final class SequenceViewUses {
                 // Reversal, tails and sublists are checked separately as view producers.
             }
             case Tree.IndexExpression index when chain == null && index.getPrimary() == value && !index.getAssigned() -> {
-                if (joined != null && flow == Flow.ORIGINAL && index.getElementOrRange() instanceof Tree.ElementRange range
-                        && range.getLowerBound() != null && range.getUpperBound() != null && range.getLength() == null
-                        && viewCopies.input().test(value.getTypeModel())) {
-                    followJoinedSpan(index, call);
+                if (joined != null && index.getElementOrRange() instanceof Tree.ElementRange range) {
+                    var slot = joined.rangedSlot().apply(range);
+                    if (flow == Flow.ORIGINAL && slot != null && joined.slices().contains(slot)
+                            && viewCopies.input().test(value.getTypeModel()))
+                        followJoinedSlice(index, call, slot);
+                    else reject(index);
                 } else if ((tuples != null || joined != null) && !(index.getElementOrRange() instanceof Tree.Element)) reject(index);
                 if (rangeIterator != null) {
                     rangeCollections = true;
@@ -372,9 +375,9 @@ final class SequenceViewUses {
         }
     }
 
-    private void followJoinedSpan(Tree.Term span, Call call) {
-        joinedSpan = true;
-        follow(span, call, Flow.SPANNED);
+    private void followJoinedSlice(Tree.Term slice, Call call, Declaration slot) {
+        joinedSlices.add(slot);
+        follow(slice, call, Flow.SPANNED);
     }
 
     private void followTupleMember(TupleUses policy, Tree.Term value, Call call, boolean derived,

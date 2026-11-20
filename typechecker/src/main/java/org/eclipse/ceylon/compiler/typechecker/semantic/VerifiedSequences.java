@@ -230,6 +230,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var viewNavigation = verifyViewNavigation(units, pkg, list, sequential, sequence, arraySequence, empty, tails, span);
         var reversal = verifyReversal(sequence, sequential, empty, arraySequence, tails);
         var spanBody = verifySpanBody(sequence, arraySequence, array, span, viewNavigation.sublists().getFirst(), reversal);
+        verifyDirectionalBodies(sequence, span, spanTo, spanFrom, measure);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
@@ -237,7 +238,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 tails, viewNavigation, reversal, collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
-                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span), spanBody);
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure), spanBody);
     }
 
     private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,
@@ -1054,6 +1055,47 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             copies.add(new SpanCopy(wrap, copy));
         }
         return new SpanBody(method, copies);
+    }
+
+    private static void verifyDirectionalBodies(Owner sequence, Slice span, Slice prefix, Slice suffix, Slice measure) {
+        var size = sequence.declaration().getMember("size", null, false);
+        for (var slot : List.of(prefix, suffix, measure)) {
+            var method = (Tree.MethodDeclaration) body(sequence, slot.root().getName());
+            require(method.getDeclarationModel() == slot.sequence() && slot.sequence().isDefault());
+            var choice = (Tree.DefaultOp) method.getSpecifierExpression().getExpression().getTerm();
+            require(choice.getRightTerm() instanceof Tree.Tuple empty && empty.getTypeModel().isExactly(method.getUnit().getEmptyType()));
+            var available = (Tree.ThenOp) choice.getLeftTerm();
+            var call = (Tree.InvocationExpression) available.getRightTerm();
+            require(call.getPrimary() instanceof Tree.BaseMemberExpression member && member.getDeclaration() == span.sequence()
+                    && call.getNamedArgumentList() == null && call.getPositionalArgumentList().getPositionalArguments().size() == 2);
+            var args = call.getPositionalArgumentList().getPositionalArguments();
+            var start = ((Tree.ListedArgument) args.getFirst()).getExpression().getTerm();
+            var end = ((Tree.ListedArgument) args.getLast()).getExpression().getTerm();
+            var bounds = slot.sequence().getFirstParameterList().getParameters();
+            var bound = bounds.getFirst().getModel();
+            if (slot == prefix) {
+                var condition = (Tree.LargeAsOp) available.getLeftTerm();
+                require(reads(condition.getLeftTerm(), bound) && integer(condition.getRightTerm(), "0")
+                        && integer(start, "0") && reads(end, bound));
+            } else if (slot == suffix) {
+                var condition = (Tree.SmallerOp) available.getLeftTerm();
+                var limit = (Tree.DifferenceOp) end;
+                require(reads(condition.getLeftTerm(), bound) && reads(condition.getRightTerm(), size)
+                        && reads(start, bound) && reads(limit.getLeftTerm(), size) && integer(limit.getRightTerm(), "1"));
+            } else {
+                var length = bounds.getLast().getModel();
+                var condition = (Tree.LargerOp) available.getLeftTerm();
+                var limit = (Tree.DifferenceOp) end;
+                var sum = (Tree.SumOp) limit.getLeftTerm();
+                require(reads(condition.getLeftTerm(), length) && integer(condition.getRightTerm(), "0")
+                        && reads(start, bound) && reads(sum.getLeftTerm(), bound) && reads(sum.getRightTerm(), length)
+                        && integer(limit.getRightTerm(), "1"));
+            }
+        }
+    }
+
+    private static boolean integer(Tree.Term term, String expected) {
+        return term instanceof Tree.NaturalLiteral literal && literal.getText().equals(expected);
     }
 
     private static Tree.Term spanArgument(Tree.InvocationExpression call) {

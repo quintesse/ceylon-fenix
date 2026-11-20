@@ -2864,6 +2864,214 @@ shared void run(){
     }
 
 
+    @Test void joinedDirectionalSlicesPreserveCutoverAndVirtualSpan() throws Exception {
+        String fixture = """
+                [Integer+] joinDirectional([Integer+] left, Integer[] right) => left.append(right);
+                [Integer+] leftDirectional() => {1,2}.sequence();
+                [Integer+] rightDirectional() => {3,4}.sequence();
+                [Integer+] ordinaryDirectional() => {1,2,3,4}.sequence();
+                [] emptyDirectional() => [];
+                Integer[] prefix(Integer[] xs, Integer to) => xs[...to];
+                Integer[] suffix(Integer[] xs, Integer from) => xs[from...];
+                Integer[] measureIndex(Integer[] xs, Integer from, Integer length) => xs[from:length];
+                Integer[] prefixDirect(Integer[] xs, Integer to) => xs.spanTo(to);
+                Integer[] suffixDirect(Integer[] xs, Integer from) => xs.spanFrom(from);
+                Integer[] measureDirect(Integer[] xs, Integer from, Integer length) => xs.measure(from,length);
+                Integer[] observedDirectional(Integer[] xs, String name) {
+                    print(name);
+                    return xs;
+                }
+                Integer directionalBound(String name, Integer endpoint) {
+                    print(name);
+                    return endpoint;
+                }
+                void showDirectional(String name, Integer[] xs) {
+                    print(name);
+                    for (x in xs) { print(x); }
+                }
+                Integer? readDirectional(Integer[] xs, Integer index) => xs[index];
+                shared void run() {
+                    value left = leftDirectional();
+                    value xs = joinDirectional(left,rightDirectional());
+                    value cutover = left.size;
+                    showDirectional("prefix", observedDirectional(xs,"prefix receiver")[...directionalBound("to",cutover-1)]);
+                    showDirectional("suffix", observedDirectional(xs,"suffix receiver").spanFrom(directionalBound("from",cutover)));
+                    value across = observedDirectional(xs,"measure receiver")
+                        [directionalBound("from",cutover-1):directionalBound("length",cutover)];
+                    showDirectional("across", across);
+                    print(readDirectional(across,1) else -1);
+                    showDirectional("prefix miss", prefixDirect(xs,2));
+                    showDirectional("suffix miss", suffix(xs,1));
+                    showDirectional("redispatch", measureDirect(xs,-1,3));
+                    print(prefix(xs,-1).size);
+                    print(suffixDirect(xs,4).size);
+                    print(measureIndex(xs,1,0).size);
+                    print(measureDirect(xs,1,-1).size);
+                    print(measureIndex([],0,1).size);
+                    showDirectional("wrapped", measureIndex(xs,3,9223372036854775807));
+                    showDirectional("native", measureIndex(ordinaryDirectional(),3,9223372036854775807));
+                    value nested = joinDirectional(xs,{5}.sequence());
+                    showDirectional("nested", prefixDirect(nested,xs.size-1));
+                    value nullable = {7,null}.sequence().append({8,null}.sequence());
+                    for (x in nullable.measure(1,2)) { print(x else -9); }
+                }
+                """;
+        var output = temp.resolve("joined-directional");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                prefix receiver
+                to
+                prefix
+                1
+                2
+                suffix receiver
+                from
+                suffix
+                3
+                4
+                measure receiver
+                from
+                length
+                across
+                2
+                3
+                3
+                prefix miss
+                1
+                2
+                3
+                suffix miss
+                2
+                3
+                4
+                redispatch
+                1
+                2
+                0
+                0
+                0
+                0
+                0
+                wrapped
+                4
+                3
+                2
+                1
+                native
+                nested
+                1
+                2
+                3
+                4
+                -9
+                8
+                """, run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        for (var anchor : List.of("Sequence.ceylon\t255\t", "Sequence.ceylon\t259\t", "Sequence.ceylon\t264\t",
+                "Sequence.ceylon\t444\t", "Sequence.ceylon\t449\t", "Sequence.ceylon\t462\t"))
+            assertTrue(sourceMap.contains("/" + anchor), anchor);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var left = sourceMethod(program, app, fixture, " leftDirectional(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " rightDirectional(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " emptyDirectional(").invoke(null);
+            var ordinary = sourceMethod(program, app, fixture, " ordinaryDirectional(").invoke(null);
+            var join = sourceMethod(program, app, fixture, " joinDirectional(");
+            var joined = join.invoke(null, left, right);
+            var nested = join.invoke(null, joined, right);
+            var prefixes = List.of(sourceMethod(program, app, fixture, " prefix("),
+                    sourceMethod(program, app, fixture, " prefixDirect("));
+            var suffixes = List.of(sourceMethod(program, app, fixture, " suffix("),
+                    sourceMethod(program, app, fixture, " suffixDirect("));
+            var measures = List.of(sourceMethod(program, app, fixture, " measureIndex("),
+                    sourceMethod(program, app, fixture, " measureDirect("));
+            for (var prefix : prefixes) {
+                assertSame(left, prefix.invoke(null, joined, 1L));
+                assertSame(joined, prefix.invoke(null, nested, 3L));
+                assertSame(empty, prefix.invoke(null, joined, -1L));
+                assertSame(empty, prefix.invoke(null, empty, 1L));
+            }
+            for (var suffix : suffixes) {
+                assertSame(right, suffix.invoke(null, joined, 2L));
+                assertSame(empty, suffix.invoke(null, joined, 4L));
+                assertSame(empty, suffix.invoke(null, empty, 0L));
+            }
+            var reverseType = app.objects().stream().filter(o -> o.type().binding().equals("$reverse")).findFirst().orElseThrow();
+            var arrayType = app.objects().stream().filter(o -> o.type().binding().equals("$arraySequence")).findFirst().orElseThrow();
+            var arrayField = arrayType.state().getFirst().field();
+            for (var measure : measures) {
+                assertSame(left, measure.invoke(null, joined, 0L, 2L));
+                assertSame(right, measure.invoke(null, joined, 2L, 8L));
+                assertSame(left, measure.invoke(null, joined, -1L, 3L));
+                assertSame(empty, measure.invoke(null, empty, 0L, 1L));
+                assertSame(empty, measure.invoke(null, joined, 1L, 0L));
+                assertSame(empty, measure.invoke(null, joined, 1L, -1L));
+                assertSame(empty, measure.invoke(null, ordinary, 3L, Long.MAX_VALUE));
+                var wrapped = measure.invoke(null, joined, 3L, Long.MAX_VALUE);
+                assertSame(joined, fieldValue(wrapped, reverseType.state().getFirst().field()));
+                var copy = measure.invoke(null, joined, 1L, 2L);
+                assertSame(ordinary.getClass(), copy.getClass());
+                assertNotSame(fieldValue(copy, arrayField), fieldValue(measure.invoke(null, joined, 1L, 2L), arrayField));
+            }
+
+            var joinType = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var operand = privateClass(program, joinType.state().getFirst().type());
+            var constructor = privateClass(program, joinType.type()).getDeclaredConstructor(operand, operand);
+            constructor.setAccessible(true);
+            var sizeSlot = app.array().listCopies().stream().filter(copy -> copy.source() == app.array().viewListInput())
+                    .findFirst().orElseThrow().sizeSlot();
+            var trace = new ArrayList<String>();
+            var leftCapture = spanOperand(loader, operand, sizeSlot, "left", trace, null);
+            var rightCapture = spanOperand(loader, operand, sizeSlot, "right", trace, null);
+            var sample = constructor.newInstance(leftCapture, rightCapture);
+            var prefix = prefixes.getFirst();
+            var suffix = suffixes.getLast();
+            var measure = measures.getLast();
+            assertSame(leftCapture, prefix.invoke(null, sample, 1L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(rightCapture, suffix.invoke(null, sample, 2L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(leftCapture, measure.invoke(null, sample, 0L, 2L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(rightCapture, measure.invoke(null, sample, 2L, 8L));
+            assertEquals(List.of("left", "right"), trace);
+            trace.clear();
+            assertSame(leftCapture, measure.invoke(null, sample, -1L, 3L));
+            assertEquals(List.of("left", "left"), trace);
+            trace.clear();
+            assertSame(empty, measure.invoke(null, sample, 1L, 0L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(empty, prefix.invoke(null, sample, -1L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            assertSame(empty, suffix.invoke(null, sample, 4L));
+            assertEquals(List.of("left", "left", "right"), trace);
+            trace.clear();
+
+            var failure = new IllegalStateException("failed right size");
+            var failed = constructor.newInstance(leftCapture, spanOperand(loader, operand, sizeSlot, "right", trace, failure));
+            assertSame(leftCapture, prefix.invoke(null, failed, 1L));
+            assertEquals(List.of("left"), trace);
+            trace.clear();
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> measure.invoke(null, failed, 2L, 8L));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of("left", "right"), trace);
+        }
+    }
+
+
     @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
         RejectionBatch.reject(temp.resolve("join-uses"), List.of(
                 """
@@ -2872,15 +3080,16 @@ shared void run(){
                 """,
                 """
                 [Integer+] made(Integer[] y) => {1,2}.sequence().append(y);
-                Integer[] cut(Integer[] values) => values.spanFrom(1);
-                Integer[] unused(Integer[] y) => cut(made(y));
+                Integer[](Integer) retain(Integer[] values) => values.spanFrom;
+                Integer[](Integer) unused(Integer[] y) => retain(made(y));
                 """,
                 "void unused(Integer[] y) { [1,2].prepend(y); }",
                 """
                 [Integer+] wider([Integer+] x, Integer[] y) => x.prepend(y);
                 [Integer+] unused([Integer+] x) => wider(x, [1,2]);
                 """,
-                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[0...];",
+                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[1..2][0...];",
+                "Integer[](Integer) unused([Integer+] x, Integer[] y) => x.append(y).spanTo;",
                 "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.append(y).span;",
                 "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y)[1..2]);",
                 "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y)[3..0].reversed);",
@@ -2895,7 +3104,14 @@ shared void run(){
                 }
                 """,
                 "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[1..2].append(y);",
-                "Integer[] unused([Integer+] x, Integer[] y) => x.prepend(y).measure(0,1);",
+                "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.prepend(y).measure;",
+                "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y)[3:9223372036854775807].reversed);",
+                """
+                void unused([Integer+] x, Integer[] y) {
+                    variable Integer[] saved = x.append(y)[...1];
+                    print(saved.size);
+                }
+                """,
                 "void unused([Integer+] x, Integer[] y) { x.append(y).slice(1); }",
                 "Integer[] unused([Integer+] x, Integer[] y) => x.append(y).reversed[0..1];",
                 "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.append(y).sublist;",

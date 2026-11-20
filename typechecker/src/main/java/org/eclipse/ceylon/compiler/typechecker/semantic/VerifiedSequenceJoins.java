@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
@@ -25,11 +26,17 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
 
     public record Views(VerifiedSequences.Sublist sublist, Value reversed, Value sequenceReversed, Value emptyReversed) {}
 
-    public record Span(VerifiedSequences.Owner owner, Tree.MethodDefinition method, Tree.InvocationExpression fallback) {}
+    public record Span(VerifiedSequences.Owner owner, Tree.MethodDefinition method, Tree.InvocationExpression fallback,
+                       List<DirectionalSpan> directional) {
+        public Span { directional = List.copyOf(directional); }
+    }
+
+    public record DirectionalSpan(VerifiedSequences.Slice slot, Tree.Statement body, Tree.InvocationExpression fallback) {}
 
     static VerifiedSequenceJoins verify(VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
                                         VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence,
-                                        VerifiedSequences.Sublist sublist, VerifiedSequences.Reversal reversal, VerifiedSequences.Slice span) {
+                                        VerifiedSequences.Sublist sublist, VerifiedSequences.Reversal reversal, VerifiedSequences.Slice span,
+                                        VerifiedSequences.Slice spanTo, VerifiedSequences.Slice spanFrom, VerifiedSequences.Slice measure) {
         var unit = sequence.syntax().getUnit();
         var joined = sequence.unit().compilationUnit().getDeclarations().stream()
                 .filter(Tree.ClassDefinition.class::isInstance).map(Tree.ClassDefinition.class::cast)
@@ -93,21 +100,22 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
         require(emptyReversed.getRefinedDeclaration() == reversal.slot().getRefinedDeclaration());
         require(owner.getMember("reversed", null, false) == sequenceReversed);
         var views = new Views(sublist, reversal.slot(), sequenceReversed, emptyReversed);
+        var directional = List.of(verifyWindow(joined, spanTo, firstCapture, firstCapture, true),
+                verifyWindow(joined, spanFrom, firstCapture, secondCapture, false),
+                verifyMeasure(joined, measure, firstCapture, secondCapture));
         return new VerifiedSequenceJoins(append, prepend, tupleAppend, joined, firstCapture, secondCapture, size, first, last,
                 new Indexed(index, parameter, cutover, compare, left, right, offset), iterator, views,
-                verifySpan(sequence, joined, span, firstCapture, secondCapture));
+                verifySpan(sequence, joined, span, firstCapture, secondCapture, directional));
     }
 
     private static Span verifySpan(VerifiedSequences.Owner sequence, Tree.ClassDefinition joined,
-                                   VerifiedSequences.Slice span, Value first, Value second) {
+                                   VerifiedSequences.Slice span, Value first, Value second, List<DirectionalSpan> directional) {
         var owner = joined.getDeclarationModel();
         var actual = (Function) owner.getDirectMember("span", null, false);
         var method = joined.getClassBody().getStatements().stream()
                 .filter(Tree.MethodDefinition.class::isInstance).map(Tree.MethodDefinition.class::cast)
                 .filter(body -> body.getDeclarationModel() == actual).findFirst().orElseThrow();
-        require(actual.isShared() && actual.isActual() && actual.getRefinedDeclaration() == span.root()
-                && actual.getType().isExactly(owner.getUnit().getSequentialType(owner.getTypeParameters().getFirst().getType()))
-                && actual.getParameterLists().size() == 1 && actual.getFirstParameterList().getParameters().size() == 2);
+        requireSlice(actual, span, 2);
         var bounds = actual.getFirstParameterList().getParameters();
         var from = value(bounds.getFirst(), owner.getUnit().getIntegerType());
         var to = value(bounds.getLast(), owner.getUnit().getIntegerType());
@@ -129,12 +137,73 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
                 && reads(toHigh.getLeftTerm(), to) && reads(rightEnd.getLeftTerm(), owner.getDirectMember("size", null, false))
                 && literal(rightEnd.getRightTerm(), "1"));
         require(reads(returned(left.getIfClause().getBlock()), first) && reads(returned(right.getIfClause().getBlock()), second));
-        var fallback = (Tree.InvocationExpression) returned(right.getElseClause().getBlock());
+        var fallback = fallback(returned(right.getElseClause().getBlock()), span, from, to);
+        var bodies = new ArrayList<Tree.Statement>();
+        bodies.add(method);
+        directional.forEach(slice -> bodies.add(slice.body()));
+        return new Span(new VerifiedSequences.Owner(sequence.unit(), joined, owner, bodies), method, fallback, directional);
+    }
+
+    private static DirectionalSpan verifyWindow(Tree.ClassDefinition owner, VerifiedSequences.Slice slot,
+                                               Value first, Value capture, boolean prefix) {
+        var method = shortcut(owner, slot.root().getName());
+        var actual = (Function) method.getDeclaration();
+        requireSlice(actual, slot, 1);
+        var bound = value(actual.getFirstParameterList().getParameters().getFirst(), actual.getUnit().getIntegerType());
+        var choice = (Tree.IfExpression) term(method);
+        var compare = (Tree.EqualOp) condition(choice);
+        require(reads(compare.getLeftTerm(), bound));
+        if (prefix) {
+            var end = (Tree.DifferenceOp) compare.getRightTerm();
+            require(readsMember(end.getLeftTerm(), first, "size") && literal(end.getRightTerm(), "1"));
+        } else {
+            require(readsMember(compare.getRightTerm(), first, "size"));
+        }
+        require(reads(choice.getIfClause().getExpression().getTerm(), capture));
+        return new DirectionalSpan(slot, method, fallback(choice.getElseClause().getExpression().getTerm(), slot, bound));
+    }
+
+    private static DirectionalSpan verifyMeasure(Tree.ClassDefinition joined, VerifiedSequences.Slice slot,
+                                                 Value first, Value second) {
+        var actual = (Function) joined.getDeclarationModel().getDirectMember("measure", null, false);
+        var method = joined.getClassBody().getStatements().stream()
+                .filter(Tree.MethodDefinition.class::isInstance).map(Tree.MethodDefinition.class::cast)
+                .filter(body -> body.getDeclarationModel() == actual).findFirst().orElseThrow();
+        requireSlice(actual, slot, 2);
+        var bounds = actual.getFirstParameterList().getParameters();
+        var from = value(bounds.getFirst(), actual.getUnit().getIntegerType());
+        var length = value(bounds.getLast(), actual.getUnit().getIntegerType());
+        require(method.getBlock().getStatements().size() == 1);
+        var left = (Tree.IfStatement) method.getBlock().getStatements().getFirst();
+        var right = (Tree.IfStatement) left.getElseClause().getBlock().getStatements().getFirst();
+        var leftBranch = (Tree.AndOp) condition(left.getIfClause().getConditionList());
+        var rightBranch = (Tree.AndOp) condition(right.getIfClause().getConditionList());
+        var fromStart = (Tree.EqualOp) leftBranch.getLeftTerm();
+        var leftLength = (Tree.EqualOp) leftBranch.getRightTerm();
+        var fromSeam = (Tree.EqualOp) rightBranch.getLeftTerm();
+        var rightLength = (Tree.LargeAsOp) rightBranch.getRightTerm();
+        require(reads(fromStart.getLeftTerm(), from) && literal(fromStart.getRightTerm(), "0")
+                && reads(leftLength.getLeftTerm(), length) && readsMember(leftLength.getRightTerm(), first, "size")
+                && reads(fromSeam.getLeftTerm(), from) && readsMember(fromSeam.getRightTerm(), first, "size")
+                && reads(rightLength.getLeftTerm(), length) && readsMember(rightLength.getRightTerm(), second, "size"));
+        require(reads(returned(left.getIfClause().getBlock()), first) && reads(returned(right.getIfClause().getBlock()), second));
+        return new DirectionalSpan(slot, method, fallback(returned(right.getElseClause().getBlock()), slot, from, length));
+    }
+
+    private static void requireSlice(Function actual, VerifiedSequences.Slice span, int arity) {
+        var owner = (ClassOrInterface) actual.getContainer();
+        require(actual.isShared() && actual.isActual() && actual.getRefinedDeclaration() == span.root()
+                && actual.getType().isExactly(owner.getUnit().getSequentialType(owner.getTypeParameters().getFirst().getType()))
+                && actual.getParameterLists().size() == 1 && actual.getFirstParameterList().getParameters().size() == arity);
+    }
+
+    private static Tree.InvocationExpression fallback(Tree.Term term, VerifiedSequences.Slice slot, Value... parameters) {
+        var fallback = (Tree.InvocationExpression) term;
         var inputs = arguments(fallback);
         require(fallback.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getPrimary() instanceof Tree.Super
-                && member.getDeclaration() == span.sequence() && inputs.size() == 2
-                && reads(inputs.getFirst(), from) && reads(inputs.getLast(), to));
-        return new Span(new VerifiedSequences.Owner(sequence.unit(), joined, owner, List.of(method)), method, fallback);
+                && member.getDeclaration() == slot.sequence() && inputs.size() == parameters.length);
+        for (int i = 0; i < parameters.length; i++) require(reads(inputs.get(i), parameters[i]));
+        return fallback;
     }
 
     private static boolean literal(Tree.Term term, String expected) {
