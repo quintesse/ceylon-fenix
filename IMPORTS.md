@@ -1378,3 +1378,21 @@ revision. Its SHA-256 is
 `bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`.
 The nine compared Ceylon units match the pinned Git blobs byte for byte.
 The Array predicate adapters predate M84.
+
+
+## M85 lazy chain directional search
+
+The JVM executes the original `find` and `findLast` wrapper overrides
+in `language/src/ceylon/language/Iterable.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It stores the result of
+the first operand's search and dispatches to the other operand only on
+null. The checked callbacks accept the present element type. Both
+operand calls use the same callable and their original slots.
+
+The verified original Iterable defaults, Empty `find`, inherited List
+`findLast` on Empty, and the ArraySequence forwarding bodies retain
+their behavior. The existing JVM Array operations retain the
+forward and reverse loops and null filtering of the native methods in
+`language/runtime/ceylon/language/Array.java` at the same revision.
+The ten compared Ceylon units match the pinned Git blobs byte for byte.
+The Array search adapters predate M85.

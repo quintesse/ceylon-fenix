@@ -816,10 +816,13 @@ final class ScalarLowering {
         if (selected.contains(inheritedChain.root())) {
             libraryUnits.add(inheritedChain.cursor().unit());
             sequences = sequenceCandidate;
+            var queries = new HashSet<Declaration>();
+            inheritedChain.predicates().forEach(syntax -> queries.add(syntax.getDeclaration().getRefinedDeclaration()));
+            inheritedChain.searches().forEach(search -> queries.add(search.syntax().getDeclaration().getRefinedDeclaration()));
             var chainUses = new SequenceViewUses.ChainUses(this::chainMethod,
                     originalIterable.getDirectMember("iterator", null, false),
                     Set.of(originalIterable.getDirectMember("empty", null, false), size),
-                    new HashSet<>(inheritedChain.predicates().stream().map(s -> s.getDeclaration().getRefinedDeclaration()).toList()),
+                    queries,
                     this::chainTransport, chainedComprehensionSources, chainQuerySites);
             new SequenceViewUses(chainUses, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
         }
@@ -2943,12 +2946,12 @@ final class ScalarLowering {
                 methods.add(chainQuery(inheritedChain.size(), Kind.INTEGER, first, second, List.of()));
             for (var syntax : inheritedChain.predicates()) {
                 var method = (org.eclipse.ceylon.model.typechecker.model.Function) syntax.getDeclaration();
-                var slot = (org.eclipse.ceylon.model.typechecker.model.Function) method.getRefinedDeclaration();
-                if (!members.contains(slot)) continue;
-                var callback = new Parameter(parameterKind(slot.getFirstParameterList().getParameters().getFirst(), syntax),
-                        bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
-                methods.add(chainQuery(syntax, scalar(method.getType(), syntax), first, second, List.of(callback)));
+                if (members.contains(method.getRefinedDeclaration()))
+                    methods.add(chainQuery(syntax, scalar(method.getType(), syntax), first, second, chainCallback(syntax)));
             }
+            for (var search : inheritedChain.searches())
+                if (members.contains(search.syntax().getDeclaration().getRefinedDeclaration()))
+                    methods.add(chainSearch(search, first, second));
             objects.add(new ObjectType(CHAIN_STREAM, false, false, null, List.of(iterable), null,
                     captures.stream().map(capture -> collectField(capture, loc(wrapper))).toList(), captures,
                     captures.stream().map(capture -> collectCapture(capture, wrapper)).toList(), methods,
@@ -2957,6 +2960,30 @@ final class ScalarLowering {
             current = saved;
             unit = savedUnit;
         }
+    }
+
+    private List<Parameter> chainCallback(Tree.SpecifierStatement syntax) {
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) syntax.getDeclaration();
+        var slot = (org.eclipse.ceylon.model.typechecker.model.Function) method.getRefinedDeclaration();
+        return List.of(new Parameter(parameterKind(slot.getFirstParameterList().getParameters().getFirst(), syntax),
+                bind(method.getFirstParameterList().getParameters().getFirst().getModel())));
+    }
+
+    private Function chainSearch(VerifiedStreamChain.Search search, Parameter left, Parameter right) {
+        var syntax = search.syntax();
+        var body = (Tree.DefaultOp) syntax.getSpecifierExpression().getExpression().getTerm();
+        var slot = memberBinding(syntax.getDeclaration().getRefinedDeclaration());
+        var parameters = chainCallback(syntax);
+        var first = search.rightFirst() ? right : left;
+        var second = search.rightFirst() ? left : right;
+        var primary = chainQueryOperand(OPEN_STREAM_OPTIONAL, first, slot, parameters, body.getLeftTerm());
+        var fallback = chainQueryOperand(OPEN_STREAM_OPTIONAL, second, slot, parameters, body.getRightTerm());
+        var binding = "$match";
+        var save = stmt("local", binding, OPEN_STREAM_OPTIONAL, primary, List.of(), List.of(), body.getLeftTerm());
+        var read = new LocalRead(OPEN_STREAM_OPTIONAL, binding, loc(body.getLeftTerm()));
+        var result = new SelectExpr(OPEN_STREAM_OPTIONAL, new PresentExpr(read, loc(body)), read, fallback, loc(body));
+        return new Function(slot, OPEN_STREAM_OPTIONAL, parameters, List.of(save, collectReturn(result, body)),
+                loc(syntax), BodyKind.IMPLEMENTED, bind(syntax.getDeclaration()));
     }
 
     private Function chainQuery(Tree.SpecifierStatement syntax, Kind kind, Parameter first, Parameter second,

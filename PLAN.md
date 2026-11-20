@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M84 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M85 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -117,6 +117,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M82: native Tuple append | Closed after independent round 2. Offline suite passed 469 fresh tests in 530.7909168 s | [Approved scope](specs/jvm-collection-composition-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-independent-review-round-2) |
 | M83: lazy chain cardinality | Closed after independent round 2. Offline suite passed 471 fresh tests in 572.5795152 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-83-lazy-chain-cardinality.md#2026-11-20-independent-review-round-2) |
 | M84: lazy chain predicates | Closed after independent round 1. Offline suite passed 473 fresh tests in 544.4158606 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-84-lazy-chain-predicates.md#2026-11-20-independent-review-round-1) |
+| M85: lazy chain directional search | Closed after independent round 1. Offline suite passed 475 fresh tests in 541.3688434 s | [Approved scope](specs/jvm-chain-queries-proposal.md#proposed-milestones) · [Review and closure](docs/history/milestone-85-lazy-chain-searches.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -161,13 +162,33 @@ stderr.
 [M80–M82 closure](docs/history/milestone-82-native-tuple-append.md#2026-11-20-milestone-and-batch-closure)
 
 The user approved the [M83–M85 batch](specs/jvm-chain-queries-proposal.md)
-on 2026-11-20. It executes the original query overrides on lazy chained
-streams, with independent review and one local closure commit per
-milestone. M83 and M84 are closed. M85 is next and covers the original
-`find` and `findLast` searches on saved chains. Broader Tuple
-append domains and JoinedSequence and Tuple slicing remain open.
+on 2026-11-20. All three milestones are closed after independent review
+and local commits. The final program prints `false`, `4`, `true`, `true`,
+`2`, `2`, `4`, `1`, `2`, `3`, `4` on separate lines before exercising
+the prior traversal, materialization, sequence join and Tuple append.
+Embedded and explicitly linked class directories and JARs match the
+complete 36-line oracle with empty stderr and exit 0 under
+`--limit-modules java.base`.
+[Final program](jvm/src/test/resources/programs/streams/collection-composition-batch-exit.ceylon) ·
+[Output oracle](jvm/src/test/resources/programs/streams/collection-composition-batch-exit.txt) ·
+[Batch closure](docs/history/milestone-85-lazy-chain-searches.md#2026-11-20-milestone-and-batch-closure)
 
-## Latest completed milestone: M84
+The next decision is the post-batch direction. The open candidates
+include JoinedSequence slicing and Tuple slicing alongside the remaining
+original library closure and explicit linkage work. Broader Tuple append
+domains also remain open.
+
+## Latest completed milestone: M85
+
+The original `find` and `findLast` overrides dispatch left first and
+right first respectively. Both forward the same predicate on present
+elements, preserve null fallback and propagate first-side failure.
+The offline suite passed 475 fresh tests in 541.3688434 seconds, and
+independent round one approved the frozen candidate.
+[M85 review and closure](docs/history/milestone-85-lazy-chain-searches.md#2026-11-20-independent-review-round-1) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-20-m85-offline-completion)
+
+## Previous completed milestone: M84
 
 The original lazy chain `any`, `every` and `count` overrides dispatch
 on both captured operands through their checked slots. The wrapper

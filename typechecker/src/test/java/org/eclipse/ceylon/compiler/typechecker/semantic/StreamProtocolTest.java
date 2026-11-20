@@ -134,6 +134,33 @@ class StreamProtocolTest {
         }
     }
 
+    @Test void chainRetainsCheckedSearchSlots() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("searches.ceylon", "", """
+                {Integer?*} together({Integer?*} a, {Integer?*} b) => a.chain(b);
+                Integer? forward({Integer?*} items, Boolean(Integer) test) => items.find(test);
+                Integer? backward({Integer?*} items, Boolean(Integer) test) => items.findLast(test);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var searches = checked.executableStreamUnits().getLast().chain().searches();
+        for (int i = 0; i < searches.size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i + 1);
+            var invocation = (Tree.InvocationExpression) declaration.getSpecifierExpression().getExpression().getTerm();
+            var read = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            var search = searches.get(i);
+            var slot = (org.eclipse.ceylon.model.typechecker.model.Function) search.syntax().getDeclaration().getRefinedDeclaration();
+            assertSame(slot, read.getDeclaration());
+            assertEquals(i == 1, search.rightFirst());
+            assertTrue(invocation.getTypeModel().isExactly(unit.getOptionalType(unit.getIntegerType())));
+            var callback = read.getTarget().getTypedParameter(slot.getFirstParameterList().getParameters().getFirst()).getFullType();
+            var inputs = unit.getCallableArgumentTypes(callback);
+            assertEquals(1, inputs.size());
+            assertTrue(inputs.getFirst().isExactly(unit.getIntegerType()));
+            assertTrue(unit.getCallableReturnType(callback).isExactly(unit.getBooleanType()));
+        }
+    }
+
     @Test void listedStreamsRetainCheckedAbsenceThroughCallableTransport() {
         var checked=CeylonTypechecker.check(List.of(new SourceUnit("streams.ceylon","","""
             {Integer?+} produce()=>{null,2};

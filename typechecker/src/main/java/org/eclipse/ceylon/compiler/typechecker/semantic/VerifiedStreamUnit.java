@@ -546,6 +546,24 @@ public final class VerifiedStreamUnit {
         require(binding.getSpecifierExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression source
             && source.getDeclaration()==iterator.getVariable().getDeclarationModel() && binding.getDeclarationModel().getType().isExactly(input));
         verifyCallbackCall(((Tree.BooleanCondition)conditions.getLast()).getExpression().getTerm(),callback,binding.getDeclarationModel());
+        var statements = block.getStatements();
+        var match = branch.getIfClause().getBlock().getStatements();
+        require(match.size() == 1 && statements.getLast() instanceof Tree.Return);
+        var returned = ((Tree.Return) statements.getLast()).getExpression().getTerm();
+        if (name.equals("find")) {
+            require(statements.size() == 2 && statements.getFirst() == loop
+                    && match.getFirst() instanceof Tree.Return found && reads(found.getExpression().getTerm(), binding.getDeclarationModel())
+                    && reads(returned, owner.getUnit().getNullValueDeclaration()));
+        } else {
+            require(statements.size() == 3 && statements.get(1) == loop);
+            var local = (Tree.AttributeDeclaration) statements.getFirst();
+            var saved = local.getDeclarationModel();
+            require(saved.isVariable() && saved.getType().isExactly(result) && reads(returned, saved)
+                    && reads(local.getSpecifierOrInitializerExpression().getExpression().getTerm(), owner.getUnit().getNullValueDeclaration()));
+            var assignment = (Tree.SpecifierStatement) match.getFirst();
+            require(!assignment.getRefinement() && reads(assignment.getBaseMemberExpression(), saved)
+                    && reads(assignment.getSpecifierExpression().getExpression().getTerm(), binding.getDeclarationModel()));
+        }
         return null;
     }
     private static void verifyProjection(Tree.Declaration d,Interface owner,Function method,Package pkg) {

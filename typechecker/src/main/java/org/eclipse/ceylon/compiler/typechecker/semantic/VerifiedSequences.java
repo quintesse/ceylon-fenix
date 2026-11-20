@@ -150,6 +150,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var list = owner(units, pkg, "List", "List",
                 "longerThan","shorterThan","findLast","defines","getFromLast","firstIndexWhere","lastIndexWhere","indexesWhere",
                 "trimLeading","trimTrailing","trim","get");
+        require(empty.declaration().getMember("findLast", null, false)
+                == list.declaration().getDirectMember("findLast", null, false));
         var get = (Tree.MethodDeclaration) list.bodies().getLast();
         var lookup = get.getDeclarationModel();
         var index = lookup.getFirstParameterList().getParameters().getFirst().getModel();
@@ -236,29 +238,39 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                                                         VerifiedArray array, Tree.AttributeDeclaration backing) {
         var unit = iterable.getUnit();
         var element = arraySequence.declaration().getTypeParameters().getFirst().getType();
-        for (var name : List.of("any", "every", "count")) {
+        for (var name : List.of("any", "every", "count", "find", "findLast")) {
             var slot = iterable.getDirectMember(name, null, false);
-            var onEmpty = (Tree.MethodDeclaration) body(empty, name);
-            var emptyMethod = onEmpty.getDeclarationModel();
             var onArray = (Tree.SpecifierStatement) body(arraySequence, name);
             var arrayMethod = (Function) onArray.getDeclaration();
-            var result = name.equals("count") ? unit.getIntegerType() : unit.getBooleanType();
-            for (var method : List.of(emptyMethod, arrayMethod)) {
-                require(method.isActual() && method.getRefinedDeclaration() == slot
-                        && method.getType().isExactly(result) && method.getTypeParameters().isEmpty()
-                        && method.getParameterLists().size() == 1);
-            }
-            VerifiedStreamUnit.verifyPredicate(emptyMethod, unit.getNothingType());
-            var constant = onEmpty.getSpecifierExpression().getExpression().getTerm();
-            require(name.equals("count") ? isZero(constant)
-                    : reads(constant, name.equals("every") ? unit.getTrueValueDeclaration() : unit.getFalseValueDeclaration()));
-            var callback = VerifiedStreamUnit.verifyPredicate(arrayMethod, element);
+            boolean search = name.equals("find") || name.equals("findLast");
+            var result = search ? unit.getOptionalType(element) : name.equals("count") ? unit.getIntegerType() : unit.getBooleanType();
+            var input = search ? ModelUtil.intersectionType(element, unit.getObjectType(), unit) : element;
+            verifyChainQueryRefinement(arrayMethod, slot, result);
+            var callback = VerifiedStreamUnit.verifyPredicate(arrayMethod, input);
             var invocation = (Tree.InvocationExpression) onArray.getSpecifierExpression().getExpression().getTerm();
             var member = (Tree.QualifiedMemberExpression) invocation.getPrimary();
             require(member.getMemberOperator() instanceof Tree.MemberOp
                     && member.getDeclaration() == array.declaration().getDirectMember(name, null, false)
                     && reads(member.getPrimary(), backing.getDeclarationModel()) && onlyReads(invocation, callback));
+            if (name.equals("findLast")) continue;
+            var onEmpty = (Tree.MethodDeclaration) body(empty, name);
+            var emptyMethod = onEmpty.getDeclarationModel();
+            verifyChainQueryRefinement(emptyMethod, slot, search ? unit.getNullType() : result);
+            VerifiedStreamUnit.verifyPredicate(emptyMethod, unit.getNothingType());
+            var constant = onEmpty.getSpecifierExpression().getExpression().getTerm();
+            require(switch (name) {
+                case "find" -> reads(constant, unit.getNullValueDeclaration());
+                case "count" -> isZero(constant);
+                case "every" -> reads(constant, unit.getTrueValueDeclaration());
+                default -> reads(constant, unit.getFalseValueDeclaration());
+            });
         }
+    }
+
+    private static void verifyChainQueryRefinement(Function method, Declaration slot, Type result) {
+        require(method.isActual() && method.getRefinedDeclaration() == slot
+                && method.getType().isExactly(result) && method.getTypeParameters().isEmpty()
+                && method.getParameterLists().size() == 1);
     }
 
     private static TupleConversion verifyTupleConversion(Owner sequential, Owner sequence, Owner arraySequence, VerifiedArray array,

@@ -14,13 +14,14 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** The original lazy chain wrapper and the reusable two-source cursor. */
 public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration method, Tree.ObjectExpression wrapper,
                                   Tree.SpecifierStatement empty, Tree.SpecifierStatement size,
-                                  List<Tree.SpecifierStatement> predicates,
+                                  List<Tree.SpecifierStatement> predicates, List<Search> searches,
                                   Tree.SpecifierStatement iterator, Tree.InvocationExpression construction,
                                   Cursor cursor) {
     public record Cursor(CheckedUnit unit, Tree.ClassDefinition owner, Tree.AttributeDeclaration iterator,
                          Tree.AttributeDeclaration more, Tree.MethodDefinition next, Tree.AttributeDeclaration element,
                          Tree.IfStatement transition, Tree.SpecifierStatement openSecond, Tree.SpecifierStatement clearMore,
                          Tree.Return pullSecond, Tree.Return currentElement) {}
+    public record Search(Tree.SpecifierStatement syntax, boolean rightFirst) {}
 
     public Function root() { return method.getDeclarationModel(); }
 
@@ -45,6 +46,10 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
                 verifyPredicate(statements.get(2), owner, iterable, input, payload, "any", unit.getBooleanType(), Tree.OrOp.class),
                 verifyPredicate(statements.get(4), owner, iterable, input, payload, "count", unit.getIntegerType(), Tree.SumOp.class),
                 verifyPredicate(statements.get(6), owner, iterable, input, payload, "every", unit.getBooleanType(), Tree.AndOp.class));
+        var present = ModelUtil.intersectionType(payload, unit.getObjectType(), unit);
+        var searches = List.of(
+                verifySearch(statements.get(7), owner, iterable, input, present, unit.getOptionalType(payload), "find", false),
+                verifySearch(statements.get(8), owner, iterable, input, present, unit.getOptionalType(payload), "findLast", true));
         var iterator = (Tree.SpecifierStatement) statements.getLast();
         var open = (Function) iterator.getDeclaration();
         require(open.isShared() && open.isActual() && open.getRefinedDeclaration() == member(iterable, "iterator")
@@ -59,25 +64,44 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
                 && constructor.getDeclaration() == cursor.owner().getDeclarationModel()
                 && arguments.size() == 2 && arguments.getFirst() instanceof Tree.Outer outer
                 && outer.getTypeModel().isExactly(iterable.getType()) && reads(arguments.getLast(), input));
-        return new VerifiedStreamChain(source, method, wrapper, empty, size, predicates, iterator, construction, cursor);
+        return new VerifiedStreamChain(source, method, wrapper, empty, size, predicates, searches, iterator, construction, cursor);
     }
 
     private static Tree.SpecifierStatement verifyPredicate(Tree.Statement statement, TypeDeclaration owner,
             Interface iterable, Value other, Type payload, String name, Type result,
             Class<? extends Tree.BinaryOperatorExpression> operator) {
         var specifier = (Tree.SpecifierStatement) statement;
-        var method = (Function) specifier.getDeclaration();
         var slot = (Function) member(iterable, name);
-        require(specifier.getRefinement() && method.getContainer() == owner && method.isShared() && method.isActual()
-                && method.getRefinedDeclaration() == slot && method.getType().isExactly(result)
-                && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
-                && specifier.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
-        var predicate = VerifiedStreamUnit.verifyPredicate(method, payload);
+        var predicate = verifyQuery(specifier, owner, slot, payload, result);
         var body = operator.cast(specifier.getSpecifierExpression().getExpression().getTerm());
         var left = verifyPredicateCall(body.getLeftTerm(), slot, predicate);
         var right = verifyPredicateCall(body.getRightTerm(), slot, predicate);
         require(left instanceof Tree.Outer outer && outer.getTypeModel().isExactly(iterable.getType()) && reads(right, other));
         return specifier;
+    }
+
+    private static Search verifySearch(Tree.Statement statement, TypeDeclaration owner, Interface iterable, Value other,
+                                       Type present, Type result, String name, boolean rightFirst) {
+        var specifier = (Tree.SpecifierStatement) statement;
+        var slot = (Function) member(iterable, name);
+        var predicate = verifyQuery(specifier, owner, slot, present, result);
+        var body = (Tree.DefaultOp) specifier.getSpecifierExpression().getExpression().getTerm();
+        var first = verifyPredicateCall(body.getLeftTerm(), slot, predicate);
+        var fallback = verifyPredicateCall(body.getRightTerm(), slot, predicate);
+        var outer = rightFirst ? fallback : first;
+        require(outer instanceof Tree.Outer capture && capture.getTypeModel().isExactly(iterable.getType())
+                && reads(rightFirst ? first : fallback, other));
+        return new Search(specifier, rightFirst);
+    }
+
+    private static Function verifyQuery(Tree.SpecifierStatement specifier, TypeDeclaration owner,
+                                        Function slot, Type input, Type result) {
+        var method = (Function) specifier.getDeclaration();
+        require(specifier.getRefinement() && method.getContainer() == owner && method.isShared() && method.isActual()
+                && method.getRefinedDeclaration() == slot && method.getType().isExactly(result)
+                && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
+                && specifier.getSpecifierExpression() instanceof Tree.LazySpecifierExpression);
+        return VerifiedStreamUnit.verifyPredicate(method, input);
     }
 
     private static Tree.Primary verifyPredicateCall(Tree.Term term, Function slot, Function predicate) {

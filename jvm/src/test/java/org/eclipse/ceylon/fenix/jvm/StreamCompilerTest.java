@@ -2053,6 +2053,153 @@ shared void run(){
         }
     }
 
+    @Test void chainSearchesDispatchInTheirOriginalDirection() throws Exception {
+        String fixture = """
+                class Traced(String label, {Integer?*} items) satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("unexpected cursor"); return items.iterator(); }
+                    shared actual Integer? find(Boolean test(Integer item)) { print(label + " find"); return items.find(test); }
+                    shared actual Integer? findLast(Boolean test(Integer item)) { print(label + " findLast"); return items.findLast(test); }
+                }
+                {Integer?*} together({Integer?*} left, {Integer?*} right) => left.chain(right);
+                {Integer?*} keep({Integer?*} items) => items;
+                Integer? forward({Integer?*} items, Boolean(Integer) test) => items.find(test);
+                Integer? backward({Integer?*} items, Boolean(Integer) test) => items.findLast(test);
+                [] canonical() => [];
+                Boolean(Integer) matching(String label, Integer wanted) {
+                    print(label);
+                    return (Integer item) { print(item); return item == wanted; };
+                }
+                shared void run() {
+                    value left = keep(Traced("left", {null,1,2}));
+                    value right = keep(Traced("right", {null,3,4,null}.sequence()));
+                    value saved = keep(together(left, right));
+                    print(forward(left, matching("ordinary", 2)) else -1);
+                    print(forward(saved, matching("first left", 1)) else -1);
+                    print(forward(saved, matching("first right", 4)) else -1);
+                    print(backward(saved, matching("last right", 4)) else -1);
+                    print(backward(saved, matching("last left", 1)) else -1);
+                    value nested = together(saved, []);
+                    print(forward(nested, matching("first miss", 9)) else -1);
+                    print(backward(nested, matching("last miss", 9)) else -1);
+                    print(backward([].chain(right), matching("exact empty", 3)) else -1);
+                    value empty = together([], []);
+                    print(forward(empty, matching("empty first", 9)) else -1);
+                    print(backward(empty, matching("empty last", 9)) else -1);
+                }
+                """;
+        var output = temp.resolve("chain-searches");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                ordinary
+                left find
+                1
+                2
+                2
+                first left
+                left find
+                1
+                1
+                first right
+                left find
+                1
+                2
+                right find
+                3
+                4
+                4
+                last right
+                right findLast
+                4
+                4
+                last left
+                right findLast
+                4
+                3
+                left findLast
+                1
+                2
+                1
+                first miss
+                left find
+                1
+                2
+                right find
+                3
+                4
+                -1
+                last miss
+                right findLast
+                4
+                3
+                left findLast
+                1
+                2
+                -1
+                exact empty
+                right findLast
+                4
+                3
+                3
+                empty first
+                -1
+                empty last
+                -1
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : List.of(1462, 1463, 1466, 1467))
+            assertTrue(map.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t" + line + "\t"), map);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var chain = sourceMethod(program, ir[0], fixture, " together(");
+            var canonical = sourceMethod(program, ir[0], fixture, " canonical(").invoke(null);
+            var stream = chain.getParameterTypes()[0];
+            var lookup = MethodHandles.privateLookupIn(stream, MethodHandles.lookup());
+            for (boolean reverse : List.of(false, true)) {
+                var search = sourceMethod(program, ir[0], fixture, reverse ? " backward(" : " forward(");
+                var trace = new ArrayList<String>();
+                var callbacks = new ArrayList<Object>();
+                var fails = new java.util.concurrent.atomic.AtomicBoolean(false);
+                var failure = new IllegalStateException("first search failed");
+                var left = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                    if (method.getReturnType() == stream)
+                        return lookup.unreflectSpecial(method, stream).bindTo(proxy).invokeWithArguments(args);
+                    assertEquals(1, method.getParameterCount());
+                    trace.add("left");
+                    callbacks.add(args[0]);
+                    if (!reverse && fails.get()) throw failure;
+                    return null;
+                });
+                var right = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                    assertEquals(1, method.getParameterCount());
+                    trace.add("right");
+                    callbacks.add(args[0]);
+                    if (reverse && fails.get()) throw failure;
+                    return null;
+                });
+                var callback = Proxy.newProxyInstance(loader, new Class<?>[]{search.getParameterTypes()[1]},
+                        (proxy, method, args) -> { throw new AssertionError(method); });
+                assertSame(right, chain.invoke(null, canonical, right));
+                var saved = chain.invoke(null, left, right);
+                assertNull(search.invoke(null, saved, callback));
+                assertEquals(reverse ? List.of("right", "left") : List.of("left", "right"), trace);
+                assertEquals(2, callbacks.size());
+                assertSame(callbacks.getFirst(), callbacks.getLast());
+                trace.clear();
+                fails.set(true);
+                var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> search.invoke(null, saved, callback));
+                assertSame(failure, thrown.getCause());
+                assertEquals(List.of(reverse ? "right" : "left"), trace);
+            }
+        }
+    }
+
     @Test void chainUseProofRejectsUnsupportedApplicationsAndEscapes() throws Exception {
         RejectionBatch.reject(temp.resolve("chain-applications"), List.of(
                 "{String*} unused({String*} a, {String*} b) => a.chain(b);",
@@ -2061,18 +2208,19 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("chain-uses"), List.of(
                 "Integer? unused({Integer*} a, {Integer*} b) => a.chain(b).first;",
                 "Integer?(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).find;",
+                "Integer?(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).findLast;",
                 "Boolean(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).any;",
                 "Boolean(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).every;",
                 "Integer(Boolean(Integer)) unused({Integer*} a, {Integer*} b) => a.chain(b).count;",
                 "void unused({Integer*} a, {Integer*} b) { value packed = [1, *a.chain(b)]; }",
                 """
                 {Integer*} pass({Integer*} items) => items;
-                Integer? read({Integer*} items) => items.findLast((Integer n) => n > 1);
-                Integer? unused({Integer*} a, {Integer*} b) => read(pass(a.chain(b)));
+                Boolean read({Integer*} items) => items.contains(1);
+                Boolean unused({Integer*} a, {Integer*} b) => read(pass(a.chain(b)));
                 """,
                 """
-                Integer? read({Integer*} items) => items.find((Integer n) => n > 0);
-                Integer? unused({Integer*} a, {Integer*} b) => read([].chain(a.chain(b)));
+                void read({Integer*} items) { items.each((Integer n) => print(n)); }
+                void unused({Integer*} a, {Integer*} b) { read([].chain(a.chain(b))); }
                 """,
                 """
                 void unused({Integer*} a, {Integer*} b) {
@@ -2102,11 +2250,17 @@ shared void run(){
                 """
                 Boolean chainRead() => {1}.chain({2}).any((Integer n) => n > 0);
                 Boolean ordinaryRead({Integer+} items) => items.any((Integer n) => n > 0);
+                """,
+                """
+                Integer? chainRead() => {1}.chain({2}).findLast((Integer n) => n > 0);
+                Integer? ordinaryRead({Integer+} items) => items.findLast((Integer n) => n > 0);
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 2
                 && d.message().contains("Iterable defaults on nonempty receivers are unsupported"));
-        RejectionBatch.reject(temp.resolve("chain-predicate-arity"), List.of("""
+        RejectionBatch.reject(temp.resolve("chain-predicate-carriers"), List.of("""
                 Boolean wider({Integer*} a, {Integer*} b) => a.chain(b).every((Integer? n) => (n else 0) > 0);
+                """, """
+                Integer? wider({Integer?*} a, {Integer?*} b) => a.chain(b).find((Integer? n) => (n else 0) > 0);
                 """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("value carrier"));
     }
 

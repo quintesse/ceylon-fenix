@@ -4942,3 +4942,30 @@ The wrapper log, timing, manifests, copied XML, test delta and original
 source provenance are in `build/m84/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M84 candidate](milestone-84-lazy-chain-predicates.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M85 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **541.3688434 seconds**, 58.6311566 seconds
+below the limit. The freshly executed tasks passed **475 tests** with
+52 CLI, 278 JVM and 145 checker passes and zero failures, errors or
+skips. Two new tests cover checked directional search slots and the
+present-element callback type, then verify operand order, null filtering,
+short circuits, misses and first-side exceptions. The existing CLI
+composition fixture verifies the full batch oracle and prior traversal,
+sequence join and Tuple append with four launch forms.
+All existing test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`b827a8631f02f7cc6d3b91a45b024fddfe04d5863ecbd6a48184fd7d8f8f9f66`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m85/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M85 candidate](milestone-85-lazy-chain-searches.md#2026-11-20-frozen-candidate-and-completion)

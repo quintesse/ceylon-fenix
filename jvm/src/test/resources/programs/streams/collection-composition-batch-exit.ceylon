@@ -6,6 +6,8 @@ void queryRequired({Integer+} items) {
     print(items.any((Integer n) => n == 1));
     print(items.every((Integer n) => n > 0));
     print(items.count((Integer n) => n > 1));
+    print(items.find((Integer n) => n % 2 == 0) else -1);
+    print(items.findLast((Integer n) => n % 2 == 0) else -1);
 }
 shared void run() {
     value items = together({1,2}, {3,4});
@@ -14,6 +16,8 @@ shared void run() {
     print(items.any((Integer n) => n == 2));
     print(items.every((Integer n) => n > 0));
     print(items.count((Integer n) => n > 2));
+    print(items.find((Integer n) => n % 2 == 0) else -1);
+    print(items.findLast((Integer n) => n % 2 == 0) else -1);
     for (x in items) { print(x); }
     value material = { for (x in items) x }.sequence();
     value joined = join({0}.sequence(), material);
@@ -25,6 +29,7 @@ shared void run() {
     }
     print({1}.chain({2,3}).empty);
     print({1}.chain({2,3}).count((Integer n) => n > 1));
+    print({1}.chain({2,3}).findLast((Integer n) => n > 1) else -1);
     value required = {1}.chain({2,3});
     print(required.size);
     queryRequired(required);
