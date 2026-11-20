@@ -484,6 +484,22 @@ Finished singleton. The already pinned native Integer code supplies
 Ceylon or native source changed.
 [M73 execution evidence](docs/history/milestone-73-integer-span.md)
 
+## M74 original integer Measure construction and traversal
+
+The bundled `language/src/ceylon/language/Measure.ceylon` matches upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c` byte for byte. Bootstrap pins
+its 7,092 bytes at SHA-256
+`268cfe12995881b941c458e1ab452dec90024e4edf1c4f13f1bda06e705728ac`.
+The JVM specialization follows the checked original factory branch,
+positive-size assertion, first and size fields, last getter and anonymous
+iterator. Only Range owners and the existing canonical Empty implement
+the private result interface. The iterator uses the existing native
+`Integer.getSuccessor` and the last getter uses `Integer.neighbour`.
+Both native method bodies match the pinned original
+`language/runtime/ceylon/language/Integer.java`. M74 uses the bundled
+Ceylon and native implementations as previously imported.
+[M74 execution evidence](docs/history/milestone-74-integer-measure.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

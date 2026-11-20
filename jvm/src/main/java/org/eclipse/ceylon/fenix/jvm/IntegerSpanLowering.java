@@ -42,9 +42,10 @@ final class IntegerSpanLowering {
         return new ScalarIr.Function(factory, RANGE, List.of(FIRST, LAST), List.of(result(construction, at)), at);
     }
 
-    List<ObjectType> owners() {
+    List<ObjectType> owners(boolean rangeOrEmpty) {
         var at = location.apply(source.span());
-        var range = new ObjectType(RANGE, true, false, null, List.of(), null, List.of(), List.of(), List.of(),
+        var interfaces = rangeOrEmpty ? List.of(IntegerMeasureLowering.RANGE_OR_EMPTY) : List.<Reference>of();
+        var range = new ObjectType(RANGE, true, false, null, interfaces, null, List.of(), List.of(), List.of(),
                 List.of(abstractSlot(firstSlot, Kind.INTEGER, at), abstractSlot(lastSlot, Kind.INTEGER, at),
                         abstractSlot(iteratorSlot, iterator, location.apply(source.open()))), StreamAbsence.NONE, at);
         return List.of(range, span(at), cursor());
@@ -122,48 +123,48 @@ final class IntegerSpanLowering {
                         store(initial.binding(), read(initial, element), element)), List.of(pull), StreamAbsence.NONE, at);
     }
 
-    private static ScalarIr.Function abstractSlot(String slot, Kind type, Location at) {
+    static ScalarIr.Function abstractSlot(String slot, Kind type, Location at) {
         return new ScalarIr.Function(slot, type, List.of(), List.of(), at, BodyKind.ABSTRACT, slot);
     }
 
-    private static ScalarIr.Function getter(String slot, Expr expression) {
+    static ScalarIr.Function getter(String slot, Expr expression) {
         var at = expression.location();
         return new ScalarIr.Function(slot, expression.type(), List.of(), List.of(result(expression, at)), at);
     }
 
-    private static State state(Parameter field, Location at) {
+    static State state(Parameter field, Location at) {
         return new State(field.binding(), field.type(), false, at, null);
     }
 
-    private static Statement branch(Expr test, List<Statement> yes, List<Statement> no, Location at) {
+    static Statement branch(Expr test, List<Statement> yes, List<Statement> no, Location at) {
         return new Statement("if", null, null, test, yes, no, at);
     }
 
-    private static Statement local(Parameter binding, Expr expression, Location at) {
+    static Statement local(Parameter binding, Expr expression, Location at) {
         return new Statement("local", binding.binding(), binding.type(), expression, List.of(), List.of(), at);
     }
 
-    private static Statement store(String binding, Expr expression, Location at) {
+    static Statement store(String binding, Expr expression, Location at) {
         return new Statement("store", binding, null, expression, List.of(), List.of(), at);
     }
 
-    private static Statement result(Expr expression, Location at) {
+    static Statement result(Expr expression, Location at) {
         return new Statement("return", null, null, expression, List.of(), List.of(), at);
     }
 
-    private static FieldRead field(Parameter binding, Location at) {
+    static FieldRead field(Parameter binding, Location at) {
         return new FieldRead(binding.type(), binding.binding(), at);
     }
 
-    private static LocalRead read(Parameter binding, Location at) {
+    static LocalRead read(Parameter binding, Location at) {
         return new LocalRead(binding.type(), binding.binding(), at);
     }
 
-    private static Expr nativeInteger(String method, Location at, Expr... args) {
+    static Expr nativeInteger(String method, Location at, Expr... args) {
         return new NativeCall(Kind.INTEGER, Kind.INTEGER, method, List.of(args), at);
     }
 
-    private static Expr test(BinaryOperator operator, Expr operand, Location at) {
+    static Expr test(BinaryOperator operator, Expr operand, Location at) {
         return new BinaryExpr(Kind.BOOLEAN, operator, operand, new IntegerLiteral(0, at), at);
     }
 }

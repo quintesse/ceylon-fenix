@@ -14,6 +14,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
+import static org.eclipse.ceylon.fenix.jvm.IntegerMeasureLowering.RANGE_OR_EMPTY;
 
 /** Positive syntax gate followed by declaration-identity-based typed admission/lowering. */
 final class ScalarLowering {
@@ -30,7 +31,7 @@ final class ScalarLowering {
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration", "FunctionalParameterDeclaration",
         "AttributeDeclaration", "AttributeGetterDefinition", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
-        "ForStatement", "ForClause", "ValueIterator", "RangeOp", "SequencedType",
+        "ForStatement", "ForClause", "ValueIterator", "RangeOp", "SegmentOp", "SequencedType",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "LetExpression", "LetClause", "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
@@ -156,6 +157,7 @@ final class ScalarLowering {
 
     private ClassOrInterface originalIterator, originalIterable;
     private VerifiedSpan integerSpan;
+    private boolean integerRangeOrEmpty;
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
@@ -439,7 +441,7 @@ final class ScalarLowering {
     }
     private Expr convertResult(Expr value,Kind target,Node site) {
         return target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
-                || target instanceof ReductionValue || target instanceof DefaultedElement
+                || target instanceof ReductionValue || target instanceof DefaultedElement || target.equals(RANGE_OR_EMPTY)
             ? boundary(value,target,site):value;
     }
     private Expr convertMemberResult(Expr value,Kind target,Declaration member,Node site) {
@@ -470,6 +472,14 @@ final class ScalarLowering {
         var actual=expression.getTypeModel().resolveAliases();
         expected=expected.resolveAliases();
         if(actual.isExactly(expected)) return;
+        if (integerRangeOrEmpty && provenExpandedRange(expression)) {
+            if (integerRangeCarrier(expected)) return;
+            reject(n, "An integer Range requires exact Range<Integer> or Range<Integer>|[] transport");
+        }
+        if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expected)
+                && (integerSpan.integerRange(actual) || actual.isSubtypeOf(unit.getEmptyType()))) return;
+        if (integerSpan != null && integerRangeCarrier(actual))
+            reject(n, "An integer Range requires exact Range<Integer> or Range<Integer>|[] transport");
         var sequenceFrom = sequenceShape(actual);
         var sequenceTo = sequenceShape(expected);
         if (sequenceFrom != null && sequenceTo != null) {
@@ -556,7 +566,7 @@ final class ScalarLowering {
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
         var rangeCandidate = checked.executableSpan();
-        var savedSpans = new ArrayList<Tree.RangeOp>();
+        var savedRanges = new ArrayList<Tree.Term>();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
@@ -616,10 +626,16 @@ final class ScalarLowering {
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
-                if (rangeCandidate != null && n instanceof Tree.QualifiedMemberExpression member
-                        && rangeCandidate.integerRange(member.getPrimary().getTypeModel())) {
-                    super.visitAny(n);
-                    return;
+                if (rangeCandidate != null) {
+                    if (n instanceof Tree.Term term && rangeCandidate.integerRangeOrEmpty(term.getTypeModel())
+                            || n instanceof Tree.Type type && rangeCandidate.integerRangeOrEmpty(type.getTypeModel()))
+                        integerRangeOrEmpty = true;
+                    if (n instanceof Tree.QualifiedMemberExpression member
+                            && (rangeCandidate.integerRange(member.getPrimary().getTypeModel())
+                            || rangeCandidate.integerRangeOrEmpty(member.getPrimary().getTypeModel()))) {
+                        super.visitAny(n);
+                        return;
+                    }
                 }
                 Declaration d=n instanceof Tree.StaticMemberOrTypeExpression m?m.getDeclaration()
                     :n instanceof Tree.AnyMethod || n instanceof Tree.AnyAttribute ? ((Tree.Declaration)n).getDeclarationModel()
@@ -699,16 +715,23 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.RangeOp range) {
                 if (rangeCandidate != null && rangeCandidate.integerRange(range.getTypeModel()) && !directRanges.contains(range))
-                    savedSpans.add(range);
+                    savedRanges.add(range);
                 super.visit(range);
             }
+            @Override public void visit(Tree.SegmentOp measure) {
+                if (rangeCandidate != null && rangeCandidate.integerRangeOrEmpty(measure.getTypeModel()))
+                    savedRanges.add(measure);
+                super.visit(measure);
+            }
         });
-        if (!savedSpans.isEmpty()) {
+        if (integerRangeOrEmpty) sequences = sequenceCandidate;
+        if (!savedRanges.isEmpty() || integerRangeOrEmpty) {
             integerSpan = rangeCandidate;
             referenceModels.put(IntegerSpanLowering.RANGE, integerSpan.range());
             demand[0] = true;
-            new SequenceViewUses(Set.of(integerSpan.first(), integerSpan.last()), integerSpan.iterator(),
-                    integerSpan::integerRange, diagnostics).check(checked.units(), savedSpans);
+            new SequenceViewUses(slot -> integerSpan.endpointSlot(slot) != null, integerSpan::iteratorSlot,
+                    this::integerRangeCarrier, integerSpan::integerRangeOrEmpty, integerSpan::expandedIntegerRange,
+                    diagnostics).check(checked.units(), savedRanges);
         }
         if (sequenceCandidate != null && selected.contains(select)) {
             sequences = sequenceCandidate;
@@ -1178,7 +1201,7 @@ final class ScalarLowering {
                 || VerifiedNumericUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedArray.SOURCE.equals(source)
-                || VerifiedSpan.SOURCE.equals(source)
+                || VerifiedSpan.SOURCE.equals(source) || VerifiedMeasure.SOURCE.equals(source)
                 || VerifiedSequences.PINS.stream().anyMatch(p -> p.source().equals(source))
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
@@ -1205,6 +1228,13 @@ final class ScalarLowering {
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
         if(value.type() instanceof NextResult || tested.getDeclaration()==unit.getLanguageModuleDeclaration("Finished"))
             return finishedTest(value,tested,negative,site);
+        if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(input)) {
+            if (integerSpan.integerRange(tested))
+                return new CaseTest(value, IntegerSpanLowering.RANGE, negative, loc(site));
+            if (tested.isExactly(unit.getEmptyType()))
+                return new CaseTest(value, EMPTY_SEQUENCE, negative, loc(site));
+            reject(site, "Integer Range type tests require the exact Range<Integer> or Empty case");
+        }
         var sourceSequence = sequenceShape(input);
         var testedSequence = sequenceShape(tested);
         if (sourceSequence != null && testedSequence != null) {
@@ -1300,6 +1330,7 @@ final class ScalarLowering {
         var t = required(type).resolveAliases();
         var d = required(t.getDeclaration());
         if (integerSpan != null && integerSpan.integerRange(t)) return IntegerSpanLowering.RANGE;
+        if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(t)) return RANGE_OR_EMPTY;
         var sequence = sequenceShape(t);
         if (sequence != null) {
             if (!t.getVarianceOverrides().isEmpty()) reject(n, "Sequence applications require an exact element type");
@@ -2382,7 +2413,19 @@ final class ScalarLowering {
                     bind(integerSpan.factory().getDeclarationModel()), bind(integerSpan.step().getDeclarationModel()));
             nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
             functions.add(adapter.factory());
-            objects.addAll(adapter.owners());
+            objects.addAll(adapter.owners(integerRangeOrEmpty));
+            if (integerRangeOrEmpty) {
+                var measure = integerSpan.measure();
+                current = measure.unit();
+                unit = current.compilationUnit().getUnit();
+                libraryUnits.add(current);
+                var measured = new IntegerMeasureLowering(measure, this::loc, references.get(originalIterator),
+                        finishedSingleton(measure.pull()), EMPTY_SEQUENCE, bind(integerSpan.first()), bind(integerSpan.last()),
+                        bind(integerSpan.iterator()), memberBinding(originalIterator.getDirectMember("next", null, false)),
+                        bind(measure.factory().getDeclarationModel()));
+                functions.add(measured.factory());
+                objects.addAll(measured.owners());
+            }
         } finally {
             current = previous;
             unit = previousUnit;
@@ -2781,7 +2824,8 @@ final class ScalarLowering {
                     List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),true));
 
             var empty = sequenceMembers(sequences.empty());
-            objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,List.of(SEQUENTIAL),
+            var emptyInterfaces = integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL);
+            objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
 
@@ -3450,15 +3494,16 @@ final class ScalarLowering {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
                 var sequence = sequenceShape(sourceType, source);
-                boolean span = integerSpan != null && integerSpan.integerRange(sourceType) && source.type().equals(IntegerSpanLowering.RANGE);
-                if(applied==null || !span && !admittedTraversalSource(sourceType, source))
+                boolean range = integerSpan != null && (integerRangeCarrier(sourceType) || provenExpandedRange(input))
+                        && (source.type().equals(IntegerSpanLowering.RANGE) || source.type().equals(RANGE_OR_EMPTY));
+                if(applied==null || !range && !admittedTraversalSource(sourceType, source))
                     reject(input,"Traversal requires an exact admitted Iterable source");
                 boolean bottom = sequence != null && sequence.element().isNothing();
-                if (!bottom && !span) streamApplication(applied,input);
+                if (!bottom && !range) streamApplication(applied,input);
                 var payload = bottom ? Kind.BOTTOM : element(applied.getTypeArgumentList().getFirst(),input);
                 if(numeric(payload))nativeViews.computeIfAbsent(payload,k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 var iteratorSlot = source.type().equals(ARRAY) ? ArrayOwner.ITERATOR
-                        : span ? bind(integerSpan.iterator())
+                        : range ? bind(integerSpan.iterator())
                         : memberBinding(originalIterable.getDirectMember("iterator", null, false));
                 var iteratorValue=new MemberCall(references.get(originalIterator),source,iteratorSlot,List.of(),loc(input));
                 var variable=iterator.getVariable();annotations(variable,false);var declaration=variable.getDeclarationModel();
@@ -3522,8 +3567,16 @@ final class ScalarLowering {
     private final Deque<List<Runnable>> viewScopes = new ArrayDeque<>();
     private void view(Tree.Variable variable, Capture capture, Kind kind) {
         var d = required(variable.getDeclarationModel());
-        if(capture.test() instanceof CaseTest && !caseKind(d.getType(),variable).equals(kind))
-            reject(variable,"Type guard binding requires the checked exact case or complement");
+        if (capture.test() instanceof CaseTest test) {
+            var type = d.getType();
+            boolean checked = capture.value().type().equals(RANGE_OR_EMPTY)
+                    ? kind.equals(IntegerSpanLowering.RANGE)
+                        ? integerSpan.integerRange(type) || integerSpan.expandedIntegerRange(type)
+                            || test.tested().equals(EMPTY_SEQUENCE) && integerSpan.integerRangeOrEmpty(type)
+                        : kind.equals(SEQUENTIAL) && type.isSubtypeOf(unit.getEmptyType())
+                    : caseKind(type, variable).equals(kind);
+            if (!checked) reject(variable, "Type guard binding requires the checked exact case or complement");
+        }
         if (kind == Kind.STRING && (scalar(d.getType(), variable) != Kind.STRING || d.hasUncheckedNullType()))
             reject(variable, "Present exists binding must be non-null scalar String");
         // Synthetic null views can be Nothing+unchecked. Only the originating
@@ -3548,6 +3601,17 @@ final class ScalarLowering {
                 throw new AssertionError();
             }
             var expression = required(variable.getSpecifierExpression()).getExpression();
+            if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel())) {
+                var value = expr(expression);
+                var name = "$s" + nextSnapshot++;
+                var range = IntegerSpanLowering.RANGE;
+                var test = new CaseTest(new LocalRead(RANGE_OR_EMPTY, name, loc(nonempty)), range, nonempty.getNot(), loc(nonempty));
+                var result = new Capture(name, value, nonempty.getNot() ? SEQUENTIAL : range,
+                        nonempty.getNot() ? range : SEQUENTIAL, test);
+                view(variable, result, result.view());
+                captures.put(list, result);
+                return result;
+            }
             if (sequenceShape(expression.getTypeModel()) == null) reject(nonempty,"Nonempty requires an exact sequence");
             var value = expr(expression);
             var name = "$s" + nextSnapshot++;
@@ -3563,13 +3627,22 @@ final class ScalarLowering {
             var variable=(Tree.Variable)is.getVariable();
             var expression=required(variable.getSpecifierExpression()).getExpression();
             var value=expr(expression);
+            if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel()))
+                value = boundary(value, RANGE_OR_EMPTY, is);
             var tested=is.getType().getTypeModel();
             var name="$s"+nextSnapshot++;
             var snapshot=new LocalRead(value.type(),name,loc(is));
             var test=exactCaseTest(snapshot,expression.getTypeModel(),tested,is.getNot(),is);
-            Kind matching=caseKind(tested,is);
-            Kind complement=value.type() instanceof NextResult next?next.element()
-                : caseKind(expression.getTypeModel().minus(tested),is);
+            Kind matching, complement;
+            if (value.type().equals(RANGE_OR_EMPTY)) {
+                boolean range = integerSpan.integerRange(tested);
+                matching = range ? IntegerSpanLowering.RANGE : SEQUENTIAL;
+                complement = range ? SEQUENTIAL : IntegerSpanLowering.RANGE;
+            } else {
+                matching = caseKind(tested, is);
+                complement = value.type() instanceof NextResult next ? next.element()
+                        : caseKind(expression.getTypeModel().minus(tested), is);
+            }
             Kind present=is.getNot()?complement:matching;
             Kind other=is.getNot()?matching:complement;
             if(numeric(present))nativeViews.computeIfAbsent(present,k->Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -3667,6 +3740,10 @@ final class ScalarLowering {
             if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
             return;
         }
+        if (expected.equals(RANGE_OR_EMPTY) && (value.type().equals(RANGE_OR_EMPTY)
+                || value.type().equals(IntegerSpanLowering.RANGE) || value.type().equals(SEQUENTIAL)))
+            return; // The checked transport boundary admits only an exact Range or exact Empty.
+        if (value.type().equals(RANGE_OR_EMPTY)) reject(n, "An integer Range requires exact Range<Integer>|[] transport");
         if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference
                 || value.type() == Kind.STRING)) return;
         if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
@@ -3930,6 +4007,8 @@ final class ScalarLowering {
         if (t instanceof Tree.IsOp test)
             return exactCaseTest(expr(test.getTerm()),test.getTerm().getTypeModel(),test.getType().getTypeModel(),false,test);
         if (t instanceof Tree.Nonempty test) {
+            if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(test.getTerm().getTypeModel()))
+                return new CaseTest(expr(test.getTerm()), IntegerSpanLowering.RANGE, false, loc(test));
             if (sequenceShape(test.getTerm().getTypeModel()) == null) reject(test,"Nonempty requires an exact sequence");
             return new CaseTest(expr(test.getTerm()),nonemptySequenceCarrier(),false,loc(test));
         }
@@ -3963,10 +4042,22 @@ final class ScalarLowering {
             consume(last, Kind.INTEGER, range.getRightTerm());
             return new DirectCall(IntegerSpanLowering.RANGE, bind(integerSpan.factory().getDeclarationModel()), List.of(first, last), loc(range));
         }
+        if (t instanceof Tree.SegmentOp measure) {
+            if (!integerRangeOrEmpty || !integerSpan.integerRangeOrEmpty(measure.getTypeModel())
+                    || !measure.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType())
+                    || !measure.getRightTerm().getTypeModel().isExactly(unit.getIntegerType()))
+                reject(measure, "Executable measure requires genuine Range<Integer>|[] and Integer operands");
+            var first = expr(measure.getLeftTerm());
+            var size = expr(measure.getRightTerm());
+            consume(first, Kind.INTEGER, measure.getLeftTerm());
+            consume(size, Kind.INTEGER, measure.getRightTerm());
+            return new DirectCall(RANGE_OR_EMPTY, bind(integerSpan.measure().factory().getDeclarationModel()),
+                    List.of(first, size), loc(measure));
+        }
         if (t instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
-            var slot = member.getDeclaration();
-            if (slot != integerSpan.first() && slot != integerSpan.last())
-                reject(member, "An integer Range property requires first or last");
+            var slot = integerSpan.endpointSlot(member.getDeclaration());
+            if (slot == null || !(integerSpan.integerRange(member.getPrimary().getTypeModel()) || provenRangeCase(member.getPrimary())))
+                reject(member, "An integer Range requires a checked nonempty case and first or last");
             return new MemberCall(Kind.INTEGER, receiver(member), bind(slot), List.of(), loc(member));
         }
         if (t instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
@@ -4428,7 +4519,7 @@ final class ScalarLowering {
     }
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
-            if (member.getDeclaration() != integerSpan.iterator() || !arguments(c).isEmpty())
+            if (!integerSpan.iteratorSlot(member.getDeclaration()) || !arguments(c).isEmpty())
                 reject(c, "An integer Range method requires direct iterator() with no arguments");
             return new MemberCall(references.get(originalIterator), receiver(member), bind(integerSpan.iterator()), List.of(), loc(c));
         }
@@ -4695,7 +4786,23 @@ final class ScalarLowering {
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
     private boolean rangeReceiver(Tree.QualifiedMemberExpression member) {
-        return integerSpan != null && integerSpan.integerRange(member.getPrimary().getTypeModel());
+        return integerSpan != null && (integerRangeCarrier(member.getPrimary().getTypeModel())
+                || provenRangeCase(member.getPrimary()));
+    }
+
+    private boolean integerRangeCarrier(Type type) {
+        return integerSpan.integerRange(type) || integerSpan.integerRangeOrEmpty(type);
+    }
+
+    private boolean provenExpandedRange(Tree.Term term) {
+        return integerRangeOrEmpty && integerSpan.expandedIntegerRange(term.getTypeModel()) && provenRangeCase(term);
+    }
+
+    private boolean provenRangeCase(Tree.Term term) {
+        // The guard can establish Range even if visibility keeps the checked binding's public union type.
+        return integerRangeOrEmpty && ungroup(term) instanceof Tree.BaseMemberExpression member
+                && IntegerSpanLowering.RANGE.equals(bindingKinds.get(member.getDeclaration()))
+                && (integerSpan.integerRangeOrEmpty(term.getTypeModel()) || integerSpan.expandedIntegerRange(term.getTypeModel()));
     }
 
     private Expr classNameCall(Tree.InvocationExpression call) {

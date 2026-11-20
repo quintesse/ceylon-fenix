@@ -1631,7 +1631,7 @@ shared void run(){
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
                 "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("SegmentOp"));
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
         RejectionBatch.reject(temp.resolve("lazy-slice-receivers"), List.of(
                 "{Integer*} unused(Array<Integer> xs) => xs.take(1);",
                 "{Integer*}(Integer) unused(Array<Integer> xs) => xs.skip;",

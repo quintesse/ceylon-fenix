@@ -13,18 +13,53 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
                            Tree.SpecifierStatement increasing, Tree.AttributeDeclaration recursive,
                            Tree.MethodDeclaration step, Tree.MethodDeclaration open, Tree.ObjectExpression cursor,
                            Tree.AttributeDeclaration firstTime, Tree.AttributeDeclaration element,
-                           Tree.MethodDefinition pull, Tree.StaticMemberOrTypeExpression offsetCheck) {
+                           Tree.MethodDefinition pull, Tree.StaticMemberOrTypeExpression offsetCheck,
+                           VerifiedMeasure measure) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Span.ceylon";
     static final List<VerifiedNativeNumbers.Pin> PINS = List.of(
             new VerifiedNativeNumbers.Pin("Range", 3251, "ccb24c4f45cb43bc1203a216d5844a6a7f0ddc835852223c3e51355cc842ff96"),
             new VerifiedNativeNumbers.Pin("Span", 13119, "fdd1e73d14ef18ea8cea3d82ea9147c66121ac8fb4861b6e12e3b400caac9998"),
+            new VerifiedNativeNumbers.Pin("Measure", 7092, "268cfe12995881b941c458e1ab452dec90024e4edf1c4f13f1bda06e705728ac"),
             new VerifiedNativeNumbers.Pin("Enumerable", 3399, "8a1a0434750235703fa3f31eaa38cf2de24048880fbce83d3a3dd8595dac57bb"));
 
     public boolean integerRange(Type type) {
+        return integerApplication(type, range);
+    }
+
+    private boolean integerApplication(Type type, Class declaration) {
         if (type == null) return false;
         var resolved = type.resolveAliases();
-        return resolved.getDeclaration() == range && resolved.getVarianceOverrides().isEmpty()
+        return resolved.getDeclaration() == declaration && resolved.getVarianceOverrides().isEmpty()
+                && resolved.getTypeArgumentList().size() == 1
                 && resolved.getTypeArgumentList().getFirst().isExactly(range.getUnit().getIntegerType());
+    }
+
+    public boolean integerRangeOrEmpty(Type type) {
+        if (type == null) return false;
+        var resolved = type.resolveAliases();
+        return resolved.isUnion() && resolved.getCaseTypes().size() == 2
+                && resolved.getCaseTypes().stream().anyMatch(this::integerRange)
+                && resolved.getCaseTypes().stream().anyMatch(caseType -> caseType.isExactly(range.getUnit().getEmptyType()));
+    }
+
+    /** Recognizes the checker's sealed-case expansion of Range after an Empty guard. */
+    public boolean expandedIntegerRange(Type type) {
+        if (type == null) return false;
+        var resolved = type.resolveAliases();
+        return resolved.isUnion() && resolved.getCaseTypes().size() == 2
+                && resolved.getCaseTypes().stream().anyMatch(c -> integerApplication(c, span.getDeclarationModel()))
+                && resolved.getCaseTypes().stream().anyMatch(c -> integerApplication(c, measure.owner().getDeclarationModel()));
+    }
+
+    public boolean iteratorSlot(Declaration declaration) {
+        return declaration != null && refines(declaration, iterator);
+    }
+
+    public Declaration endpointSlot(Declaration declaration) {
+        if (declaration == null) return null;
+        var root = declaration.getRefinedDeclaration();
+        if (root == first.getRefinedDeclaration()) return first;
+        return root == last.getRefinedDeclaration() ? last : null;
     }
 
     static VerifiedSpan verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers) {
@@ -90,17 +125,18 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
             require(nativeMember.isNative() && refines(nativeMember, slot));
         }
         return new VerifiedSpan(source, range, span, factory, first, last, iterator,
-                increasing, recursive, step, open, cursor, firstTime, element, pull, offsetCheck);
+                increasing, recursive, step, open, cursor, firstTime, element, pull, offsetCheck,
+                VerifiedMeasure.verified(units, numbers, first, last, iterator));
     }
 
-    private static Tree.Statement member(Tree.ClassDefinition type, String name) {
+    static Tree.Statement member(Tree.ClassDefinition type, String name) {
         var declaration = type.getDeclarationModel().getDirectMember(name, null, false);
         return type.getClassBody().getStatements().stream().filter(s -> s instanceof Tree.Declaration d
                 && d.getDeclarationModel() == declaration || s instanceof Tree.SpecifierStatement spec
                 && spec.getDeclaration() == declaration).findFirst().orElseThrow();
     }
 
-    private static boolean refines(Declaration member, Declaration slot) {
+    static boolean refines(Declaration member, Declaration slot) {
         return member == slot || member.isActual() && member.getRefinedDeclaration() == slot.getRefinedDeclaration();
     }
 
@@ -108,7 +144,7 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
         return reference(body, declaration) != null;
     }
 
-    private static Tree.StaticMemberOrTypeExpression reference(Tree.Statement body, Declaration declaration) {
+    static Tree.StaticMemberOrTypeExpression reference(Tree.Statement body, Declaration declaration) {
         Tree.StaticMemberOrTypeExpression[] found = {null};
         body.visit(new Visitor() {
             @Override public void visit(Tree.StaticMemberOrTypeExpression member) {

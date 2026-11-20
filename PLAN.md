@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M73 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M74 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -106,6 +106,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M71: original Sequence.collect on views | Closed after independent round 1. Offline suite passed 435 fresh tests in 453.0570689 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-71-sequence-view-collect.md#2026-11-20-independent-review-round-1) |
 | M72: original Sequence.sort on views | Closed after independent round 1. Offline suite passed 437 fresh tests in 458.3055174 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-independent-review-round-1) |
 | M73: saved integer Span | Closed after independent round 1. Offline suite passed 440 fresh tests in 464.0085217 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-73-integer-span.md#2026-11-20-independent-review-round-1) |
+| M74: saved integer Measure | Closed after independent round 2. Offline suite passed 444 fresh tests in 471.4439258 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-74-integer-measure.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -121,16 +122,26 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M73 are closed. The sequence view stage exit matched its 27-line oracle
+M66–M74 are closed. The sequence view stage exit matched its 27-line oracle
 in four launch configurations, including explicit local runtime linkage.
 The [Range checkpoint](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-range-checkpoint)
-confirmed the bounded M73–M75 route. The next milestone is M74, which adds
-saved integer Measure with its checked `Range<Integer>|[]` result and the
-original overflow timing.
+confirmed the bounded M73–M75 route. The next milestone is M75, which adds
+bounded Range size, indexing, reversal and slices. Track Range-backed
+slice results through the supported view and stable-sort pipeline.
 Reassess Tuple after M75.
 [Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit)
 
-## Latest completed milestone: M73
+## Latest completed milestone: M74
+
+Saved integer measures carry the exact `Range<Integer>|[]` union through
+immutable locals and direct typed top-level helpers. Zero and negative
+lengths return canonical Empty after both operands evaluate. Each cursor
+uses the original wrapping successor. Reading `.last` separately demands
+the native checked neighbour. Exact Range and Empty guards support
+endpoint reads on the Range branch.
+[M74 closure](docs/history/milestone-74-integer-measure.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M73
 
 Saved spans evaluate their two Integer endpoints once in source order and
 flow through immutable locals and direct typed top-level helpers. The

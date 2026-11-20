@@ -201,6 +201,158 @@ class LoopCompilerTest {
                 "shared void run() { value saved = 1..2; for (x in saved.reversed) { print(x); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
     }
+
+    @Test void savedIntegerMeasuresKeepOriginalCasesAndIndependentCursors() throws Exception {
+        var result = helper.compile("""
+            Integer effect(Integer n) { print(n); return n; }
+            Range<Integer>|[] make(Integer length) => effect(3):effect(length);
+            []|Range<Integer> relay([]|Range<Integer> input) => input;
+            Range<Integer>|[] savedSpan() { value span = 6..5; return span; }
+            Range<Integer>|[] canonical() => relay([]);
+            void replay(Range<Integer>|[] input) {
+                if (nonempty present = input) {
+                    print(present.first);
+                    print(present.last);
+                } else { print("empty"); }
+                for (x in input) { print(x); }
+                if (is Range<Integer> input) {
+                    value left = input.iterator();
+                    value right = input.iterator();
+                    value a = left.next();
+                    value b = left.next();
+                    value c = right.next();
+                    if (!is Finished a) { print(a); }
+                    if (!is Finished b) { print(b); }
+                    if (!is Finished c) { print(c); }
+                } else {
+                    for (x in input) {} else { print("finished"); }
+                }
+            }
+            shared void run() {
+                value saved = relay(make(2));
+                replay(saved);
+                replay(relay(make(0)));
+                replay(relay(make(-1)));
+                replay(savedSpan());
+                replay(canonical());
+                for (x in 7:9223372036854775807) { print(x); break; }
+                for (x in 9..8) { print(x); }
+                for (x in {18}.sequence()) { print(x); }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("3\n2\n3\n4\n3\n4\n3\n4\n3\n3\n0\nempty\nfinished\n3\n-1\nempty\nfinished\n"
+                + "6\n5\n6\n5\n6\n5\n6\nempty\nfinished\n7\n9\n8\n18\n", execution.output());
+
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            var program = loader.loadClass(result.mainClass());
+            var factory = Arrays.stream(program.getDeclaredMethods())
+                    .filter(m -> m.getReturnType().getSimpleName().equals("$integerRangeOrEmpty")
+                            && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class}))
+                    .findFirst().orElseThrow();
+            factory.setAccessible(true);
+            var empty = Arrays.stream(program.getDeclaredClasses())
+                    .filter(c -> c.getSimpleName().equals("$emptySequence")).findFirst().orElseThrow();
+            var singleton = empty.getDeclaredMethod("$instance");
+            singleton.setAccessible(true);
+            assertSame(singleton.invoke(null), factory.invoke(null, 3L, 0L));
+            assertSame(singleton.invoke(null), factory.invoke(null, 3L, -1L));
+            assertEquals("$integerMeasure", factory.invoke(null, 3L, 2L).getClass().getSimpleName());
+            var onlyCarriers = Arrays.stream(program.getDeclaredClasses())
+                    .filter(factory.getReturnType()::isAssignableFrom)
+                    .map(Class::getSimpleName).collect(java.util.stream.Collectors.toSet());
+            assertEquals(Set.of("$integerRangeOrEmpty", "$integerRange", "$integerMeasure", "$integerSpan", "$emptySequence"), onlyCarriers);
+        }
+    }
+
+    @Test void integerMeasureTraversalWrapsButDemandedLastChecksNeighbour() throws Exception {
+        var result = helper.compile("""
+            shared void run() {
+                Integer max = 9223372036854775807;
+                value singleton = max:1;
+                if (nonempty singleton) { print(singleton.last); }
+                value once = singleton.iterator();
+                value head = once.next();
+                if (!is Finished head) { print(head); }
+                value terminal = once.next();
+                if (is Finished terminal) { print("finished"); }
+                value wraps = max:2;
+                value cursor = wraps.iterator();
+                value first = cursor.next();
+                value second = cursor.next();
+                value end = cursor.next();
+                value again = cursor.next();
+                if (!is Finished first) { print(first); }
+                if (!is Finished second) { print(second); }
+                if (is Finished end) { print("finished"); }
+                if (is Finished again) { print("still finished"); }
+                if (is Range<Integer> wraps) { print(wraps.last); }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(1, execution.exit(), execution.output());
+        assertTrue(execution.output().startsWith("9223372036854775807\n9223372036854775807\nfinished\n"
+                + "9223372036854775807\n-9223372036854775808\nfinished\nstill finished\n"
+                + "Exception in thread \"main\" ceylon.language.OverflowException \"9223372036854775807 has no neighbour with offset 1\"\n"
+                + "\tat ceylon.language.Integer.neighbour("), execution.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Measure.ceylon\t32\t"), map);
+    }
+
+    @Test void integerMeasureEmptyGuardsPreserveTheCheckedRangeComplement() throws Exception {
+        var result = helper.compile("""
+            Range<Integer>|[] measureOf(Integer size) => 3:size;
+            Range<Integer>|[] relay(Range<Integer>|[] range) => range;
+            void guards(Range<Integer>|[] input) {
+                if (is Empty input) { print("empty"); }
+                else {
+                    print(input.first);
+                    print(input.last);
+                    for (x in relay(input)) { print(x); }
+                }
+                if (!(input is Empty)) {
+                    value cursor = input.iterator();
+                    if (!is Finished head = cursor.next()) { print(head); }
+                } else { print("empty again"); }
+                if (is [] input) { return; }
+                for (x in relay(input)) { print(x); break; }
+            }
+            shared void run() {
+                guards(measureOf(2));
+                guards(8..7);
+                guards(measureOf(0));
+                guards([]);
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("3\n4\n3\n4\n3\n3\n8\n7\n8\n7\n8\n8\nempty\nempty again\nempty\nempty again\n",
+                execution.output());
+    }
+
+    @Test void integerMeasuresRejectWideningAndUnsupportedUses() throws Exception {
+        RejectionBatch.reject(temp.resolve("measure-escapes"), List.of(
+                "shared void run() { variable Range<Integer>|[] mutable = 1:2; }",
+                "void read(Integer[] values) {} shared void run() { read(1:2); }",
+                "void read({Integer*} values) {} shared void run() { read(1:2); }",
+                "Integer[] widen(Range<Integer>|[] r) => r; shared void run() { widen(1:2); }",
+                "Range<Integer>|[] make() => 1:2; shared void run() { value retained = make; }",
+                "shared void run() { value saved = 1:2; if (nonempty saved) { print(saved.size); } }",
+                "shared void run() { value saved = 1:2; if (is Range<Integer> saved) { print(saved[0]); } }",
+                "void widen(Integer[] input) {} shared void run() { value saved = 1:2; if (is Empty saved) {} else { widen(saved); } }",
+                "shared void run() { value saved = 1:2; if (is Empty saved) {} else { print(saved.size); } }",
+                "shared void run() { value saved = 1:2; print(saved.first); }",
+                "shared void run() { value saved = 1:2; value cursor = saved.iterator; }",
+                "shared void run() { value saved = 1:2; for (x in {for (i in saved) i}) { print(x); } }",
+                "void measureChar(Character first) { value saved = first:2; } shared void run() {}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("An integer Range requires")
+                || d.message().contains("Unsupported JVM scalar type: Character")));
+    }
+
     @Test void extremeEndpointsFinalContinueAndExactDistance() throws Exception {
         run("""
             shared void run(){

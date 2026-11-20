@@ -4470,3 +4470,56 @@ copied XML and test identifier comparison are in `build/m73/`. Module
 reports are under `build/test-results/test/` and `build/reports/tests/test/`
 in each module.
 [M73 candidate](milestone-73-integer-span.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M74 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **466.3562877 seconds**, 133.6437123 seconds below
+the limit. The three participating test tasks ran freshly and passed
+**443 tests** with 47 CLI, 257 JVM and 139 checker passes and zero
+failures, errors or skips. Three new JVM cases cover saved Measure
+transport and replay, canonical Empty and operand effects, exact
+successor and neighbour timing, and bounded-use rejections. The existing
+position-query case checks that an unowned measure comprehension still
+receives a located JVM diagnostic. All previous test identifiers remain
+present.
+
+Both 511-input manifests match SHA-256
+`3aeb6c67e39fa1bd6c93262ab7313906873e1ed587356896970957712f01aa17`.
+The wrapper log, stopwatch record, manifests, input delta, copied XML
+and test identifier comparison are in `build/m74/`. Module reports are
+under `build/test-results/test/` and `build/reports/tests/test/` in each
+module.
+[M74 candidate](milestone-74-integer-measure.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M74 corrected offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **471.4439258 seconds**, 128.5560742 seconds below
+the limit. The three participating test tasks ran freshly and passed
+**444 tests** with 47 CLI, 258 JVM and 139 checker passes and zero
+failures, errors or skips. The correction adds one JVM case for the
+checked Empty complement, implicit else and post-guard carrier flow.
+The Measure rejection batch also checks that a narrowed range cannot
+widen to a sequence or call size and that an unguarded union cannot read
+an endpoint. All previous test identifiers remain present.
+
+Both 511-input manifests match SHA-256
+`e864990d64974ad8efd6ec33e7ef8b043e5c4f5c1be566900a9696b2764bcbdc`.
+The wrapper log, stopwatch record, manifests, input delta, copied XML
+and test identifier comparison are in `build/m74-r2/`. Module reports
+are under `build/test-results/test/` and `build/reports/tests/test/` in
+each module.
+[Corrected M74 candidate](milestone-74-integer-measure.md#2026-11-20-corrected-frozen-candidate-and-completion)

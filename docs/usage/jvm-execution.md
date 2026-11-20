@@ -1072,8 +1072,43 @@ Each iterator has independent state. Its original offset check can raise
 succeed. A singleton at either `Integer` limit finishes after yielding that
 endpoint.
 
-Direct literal-span loops retain their original JVM distance check. The
-supported first-class constructor syntax is `first..last` outside the direct
-loop source. Widening saved spans to `Iterable` or `Sequential`, retaining
-range methods, measured ranges and range navigation are outside this slice.
+Direct literal-span loops retain their original JVM distance check.
+[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+
+### Saved integer measures
+
+~~~ceylon
+Range<Integer>|[] measures(Integer first, Integer length) => first:length;
+
+shared void run() {
+    value saved = measures(3, 2);
+    if (nonempty saved) {
+        print(saved.first);
+        print(saved.last);
+    }
+    for (item in saved) { print(item); }
+    for (item in saved) { print(item); }
+}
+~~~
+
+The getter reads and both loops produce 3, 4. The measure operator evaluates
+the start and length once in that order. Nonpositive lengths yield the
+canonical empty sequence. Immutable locals and direct typed top-level
+helpers can carry the exact `Range<Integer>|[]` union with either case
+order. Saved integer spans also fit this union. Use `nonempty` or
+`is Range<Integer>` to narrow before reading the two endpoints.
+The complementary branch of an `is Empty` or `is []` guard can also
+read the endpoints. The Boolean expression `!(saved is Empty)` checks
+the same case without a new binding. Use `for` or a direct `iterator()`
+call to traverse the union.
+
+Each Measure cursor starts from the captured first value and uses the
+native wrapping successor on subsequent pulls. At Integer maximum,
+`max:1` yields maximum and finishes. `max:2` yields maximum and minimum
+and finishes. Reading `.last` of `max:2` instead raises the original
+native neighbour overflow. A measure stores its bounds without allocating
+storage for each element.
+
+Widening saved ranges to `Iterable` or `Sequential`, retaining range
+methods, and range indexing and navigation are outside this slice.
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
