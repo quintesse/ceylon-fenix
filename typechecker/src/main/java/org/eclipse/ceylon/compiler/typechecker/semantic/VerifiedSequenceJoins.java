@@ -13,7 +13,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleAppend,
                                    Tree.ClassDefinition joined, Value firstCapture,
                                    Value secondCapture, Tree.SpecifierStatement size, Tree.SpecifierStatement first,
-                                   Tree.SpecifierStatement last, Indexed index, Tree.SpecifierStatement iterator) {
+                                   Tree.SpecifierStatement last, Indexed index, Tree.SpecifierStatement iterator, Views views) {
     public record Slot(Function root, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                        Tree.NonemptyCondition condition, Tree.InvocationExpression construct, Tree.This unchanged) {
         public boolean matches(Declaration declaration) {
@@ -23,8 +23,11 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
     public record Indexed(Tree.SpecifierStatement body, Value parameter, Tree.Variable cutover, Tree.SmallerOp compare,
                           Tree.InvocationExpression left, Tree.InvocationExpression right, Tree.DifferenceOp offset) {}
 
+    public record Views(VerifiedSequences.Sublist sublist, Value reversed, Value sequenceReversed, Value emptyReversed) {}
+
     static VerifiedSequenceJoins verify(VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,
-                                        VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence) {
+                                        VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence,
+                                        VerifiedSequences.Sublist sublist, VerifiedSequences.Reversal reversal) {
         var unit = sequence.syntax().getUnit();
         var joined = sequence.unit().compilationUnit().getDeclarations().stream()
                 .filter(Tree.ClassDefinition.class::isInstance).map(Tree.ClassDefinition.class::cast)
@@ -79,8 +82,17 @@ public record VerifiedSequenceJoins(Slot append, Slot prepend, Function tupleApp
         require(cursor.getPrimary() instanceof Tree.BaseTypeExpression constructor
                 && constructor.getDeclaration() == unit.getPackage().getDirectMember("ChainedIterator", null, false)
                 && args.size() == 2 && reads(args.getFirst(), firstCapture) && reads(args.getLast(), secondCapture));
+        var sequenceReversed = (Value) sequence.declaration().getDirectMember("reversed", null, false);
+        var emptyReversed = (Value) empty.declaration().getDirectMember("reversed", null, false);
+        require(owner.getMember("sublist", null, false) == sublist.sequence());
+        require(sublist.sequence().isDefault());
+        require(sublist.empty().getType().isExactly(unit.getEmptyType()));
+        require(sequenceReversed.getRefinedDeclaration() == reversal.slot().getRefinedDeclaration());
+        require(emptyReversed.getRefinedDeclaration() == reversal.slot().getRefinedDeclaration());
+        require(owner.getMember("reversed", null, false) == sequenceReversed);
+        var views = new Views(sublist, reversal.slot(), sequenceReversed, emptyReversed);
         return new VerifiedSequenceJoins(append, prepend, tupleAppend, joined, firstCapture, secondCapture, size, first, last,
-                new Indexed(index, parameter, cutover, compare, left, right, offset), iterator);
+                new Indexed(index, parameter, cutover, compare, left, right, offset), iterator, views);
     }
 
     private static Slot slot(String name, VerifiedSequences.Owner sequence, VerifiedSequences.Owner sequential,

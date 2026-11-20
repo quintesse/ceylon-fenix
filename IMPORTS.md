@@ -1396,3 +1396,26 @@ forward and reverse loops and null filtering of the native methods in
 `language/runtime/ceylon/language/Array.java` at the same revision.
 The ten compared Ceylon units match the pinned Git blobs byte for byte.
 The Array search adapters predate M85.
+
+
+## M86 views over saved sequence joins
+
+The compiler uses the checked `Sequence.sublist` and `Sequence.reversed`
+defaults on the JoinedSequence owner in the original
+`language/src/ceylon/language/Sequence.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The existing Subsequence
+and Reverse bodies retain the original owner. They use the checked
+clamps, index reads and cursors, including the Subsequence take/skip
+iterator and the Reverse identity when reversed again. The checked Empty
+refinements use the canonical instance. The ten compared language units
+match the pinned Git blobs and the staged checker JAR byte for byte.
+
+The native List-copy adaptation in `JavaEmitter.arrayListCopy` now also
+serves direct Array construction from proven Integer and nullable
+Integer views. Its reference is `createArrayFromList` in the pinned
+`language/runtime/ceylon/language/Array.java`, SHA-256
+`bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`.
+It uses Fenix's existing boxed backing, checks that size fits a JVM int,
+then opens an iterator and copies exactly that many elements. The private
+view carrier selects this path. Other owners reaching the same typed
+helper use the existing Iterable constructor.

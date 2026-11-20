@@ -1,5 +1,6 @@
 {Integer*} together({Integer*} left, {Integer*} right) => left.chain(right);
 [Integer+] join([Integer+] left, Integer[] right) => left.append(right);
+Integer[] cutJoin(Integer[] items, Integer from, Integer to) => items.sublist(from,to);
 void queryRequired({Integer+} items) {
     print(items.empty);
     print(items.size);
@@ -34,4 +35,7 @@ shared void run() {
     print(required.size);
     queryRequired(required);
     queryRequired({4});
+    value cut = cutJoin(join({1,2}.sequence(), {3,4}.sequence()), 1, 2);
+    for (x in Array(cut.reversed)) { print(x); }
+    print(Array(cutJoin([], 1, 2).reversed).size);
 }

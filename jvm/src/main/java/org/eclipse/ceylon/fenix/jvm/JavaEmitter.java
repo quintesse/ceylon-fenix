@@ -269,6 +269,14 @@ final class JavaEmitter {
         line("elements = list.toArray();", array.constructor());
         line("}", null);
         for (var copy : array.listCopies()) arrayListCopy(array, copy);
+        if (array.viewListInput() != null) {
+            // The same constructor site can receive an ordinary sequence from another caller.
+            line("private static " + name + " " + ArrayOwner.COPY_VIEW + "(" + type(sequence.sequential())
+                    + " source, boolean admitsNull) {", array.constructor());
+            line("return source instanceof " + type(array.viewListInput()) + " view ? new " + name
+                    + "(view, admitsNull) : new " + name + "(source, admitsNull);", array.constructor());
+            line("}", null);
+        }
         if (array.tupleConversion()) {
             // Both callers provide an immutable boxed backing by the time it reaches the Tuple.
             var tuple = type(FIXED_TUPLE);

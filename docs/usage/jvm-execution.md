@@ -1321,6 +1321,27 @@ sequence receives a located JVM diagnostic. Tuple values are outside prepend
 and cannot be used as an append argument.
 [M81 implementation and validation](../history/milestone-81-joined-sequences.md)
 
+Use `sublist(from,to)` for an inclusive, clipped view of a saved join. The
+same view can be reversed, held in an immutable local, or passed to a
+direct typed sequence helper. Reversing a Reverse returns the sequence it
+captured. The corresponding views over ordinary saved sequences work
+through the same helpers.
+
+~~~ceylon
+Integer[] middle(Integer[] xs) => xs.sublist(1,2);
+shared void run() {
+    value xs = {1,2}.sequence().append({3,4}.sequence());
+    value view = middle(xs).reversed;
+    for (item in Array(view)) { print(item); }
+    print(Array(xs.sublist(7,8)).size);
+}
+~~~
+
+This prints `3`, `2` and `0`. The view defers element access until a read
+or traversal. The Array constructor eagerly copies an admitted Integer
+or nullable Integer view into an independent array.
+[M86 implementation and validation](../history/milestone-86-joined-sequence-views.md)
+
 
 ### Appending to a Tuple
 

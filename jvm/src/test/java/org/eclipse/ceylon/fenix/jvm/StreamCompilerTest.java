@@ -2409,6 +2409,239 @@ shared void run(){
         }
     }
 
+    @Test void joinedSequenceViewsRetainOwnersAndCopyWithBoundedPulls() throws Exception {
+        String fixture = """
+                [Integer+] joinViews([Integer+] left, Integer[] right) => left.append(right);
+                Integer[] cutViews(Integer[] items, Integer from, Integer to) => items.sublist(from,to);
+                Integer[] reverseViews(Integer[] items) => items.reversed;
+                Iterator<Integer> cursorViews(Integer[] items) => items.iterator();
+                Integer?[] nullableViews(Integer?[] items) => items.sublist(1,2).reversed;
+                Array<Integer> copyViews(Integer[] items) => Array(items);
+                Array<Integer?> copyNullableViews(Integer?[] items) => Array(items);
+                [] viewEmpty() => [];
+                [Integer+] viewLeft() => {1,2}.sequence();
+                [Integer+] viewRight() => {3,4}.sequence();
+                void showViews(Integer[] items) {
+                    for (item in items) { print(item); }
+                }
+                Integer[] observeViewReceiver(Integer[] items) {
+                    print("receiver");
+                    return items;
+                }
+                Integer viewBound(String name, Integer bound) {
+                    print(name);
+                    return bound;
+                }
+                Integer[] cutWithEffects(Integer[] items, Integer() from, Integer() to)
+                    => observeViewReceiver(items).sublist(from(),to());
+                shared void run() {
+                    value joined = joinViews(viewLeft(),viewRight());
+                    value nested = joinViews(joined,{5}.sequence());
+                    value cut = cutWithEffects(joined, () => viewBound("from",1), () => viewBound("to",2));
+                    print(cut.size);
+                    print(cut[0] else -1);
+                    print(cut[1] else -1);
+                    print(cut[2] else -1);
+                    showViews(cut);
+                    showViews(cut);
+                    value reverseJoin = reverseViews(joined);
+                    showViews(reverseJoin);
+                    showViews(reverseViews(reverseJoin));
+                    showViews(cutViews(nested,2,4));
+                    if (nonempty cut) {
+                        for (item in copyViews(cut.reversed)) { print(item); }
+                    }
+                    value reverseCut = reverseViews(cut);
+                    for (item in copyViews(reverseViews(reverseCut))) { print(item); }
+                    for (item in copyViews(reverseViews(viewLeft()))) { print(item); }
+                    for (item in copyViews(viewRight())) { print(item); }
+                    print(copyViews(cutViews(joined,7,8)).size);
+                    print(reverseViews([]).size);
+                    value nullable = {7,null}.sequence().append({8,null}.sequence());
+                    for (item in copyNullableViews(nullableViews(nullable))) { print(item else -9); }
+                }
+                """;
+        var output = temp.resolve("joined-views");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                receiver
+                from
+                to
+                2
+                2
+                3
+                -1
+                2
+                3
+                2
+                3
+                4
+                3
+                2
+                1
+                1
+                2
+                3
+                4
+                3
+                4
+                5
+                3
+                2
+                2
+                3
+                2
+                1
+                3
+                4
+                0
+                0
+                8
+                -9
+                """, run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        for (var anchor : List.of("Sequence.ceylon\t102\t", "Sequence.ceylon\t103\t", "Sequence.ceylon\t122\t",
+                "Sequence.ceylon\t288\t", "Sequence.ceylon\t302\t", "Sequence.ceylon\t370\t", "Array.ceylon\t64\t"))
+            assertTrue(sourceMap.contains("/" + anchor), anchor);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var left = sourceMethod(program, app, fixture, " viewLeft(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " viewRight(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " viewEmpty(").invoke(null);
+            var join = sourceMethod(program, app, fixture, " joinViews(");
+            var cut = sourceMethod(program, app, fixture, " cutViews(");
+            var reverse = sourceMethod(program, app, fixture, " reverseViews(");
+            var cursor = sourceMethod(program, app, fixture, " cursorViews(");
+            var copy = sourceMethod(program, app, fixture, " copyViews(");
+            var joined = join.invoke(null, left, right);
+            var view = cut.invoke(null, joined, Long.MIN_VALUE, 2L);
+            var viewType = app.objects().stream().filter(o -> o.type().binding().equals("$subsequence")).findFirst().orElseThrow();
+            var state = viewType.state();
+            assertSame(joined, fieldValue(view, state.getFirst().field()));
+            assertEquals(0L, fieldValue(view, state.get(2).field()));
+            assertEquals(2L, fieldValue(view, state.get(3).field()));
+            assertSame(empty, cut.invoke(null, joined, 4L, Long.MAX_VALUE));
+            assertSame(empty, cut.invoke(null, empty, Long.MIN_VALUE, Long.MAX_VALUE));
+            assertSame(empty, reverse.invoke(null, empty));
+            assertSame(joined, reverse.invoke(null, reverse.invoke(null, joined)));
+            var reverseView = reverse.invoke(null, view);
+            assertSame(view, reverse.invoke(null, reverseView));
+            for (var input : List.of(view, reverseView))
+                assertNotSame(cursor.invoke(null, input), cursor.invoke(null, input));
+
+            var sizeSlot = app.array().listCopies().stream().filter(copyInput -> copyInput.source() == app.array().viewListInput())
+                    .findFirst().orElseThrow().sizeSlot();
+            var joinOwner = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var operand = privateClass(program, joinOwner.state().getLast().type());
+            var trace = new ArrayList<String>();
+            var deferred = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{operand}, (proxy, method, args) -> {
+                trace.add(method.getName());
+                if (method.getName().equals(sizeSlot)) return 2L;
+                if (method.getName().equals("$sequenceAdmitsNull")) return false;
+                throw new IllegalStateException("deferred element access");
+            });
+            var deferredJoin = join.invoke(null, left, deferred);
+            var deferredView = cut.invoke(null, deferredJoin, 1L, 2L);
+            assertEquals(List.of(sizeSlot, "$sequenceAdmitsNull", sizeSlot), trace);
+            trace.clear();
+            reverse.invoke(null, deferredJoin);
+            assertTrue(trace.isEmpty());
+            assertSame(deferredJoin, fieldValue(deferredView, state.getFirst().field()));
+            assertSame(empty, cut.invoke(null, deferredJoin, 2L, 1L));
+            assertTrue(trace.isEmpty());
+
+            var effect = sourceMethod(program, app, fixture, " cutWithEffects(");
+            var bound = effect.getParameterTypes()[1];
+            var from = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{bound}, (proxy, method, args) -> {
+                trace.add("from");
+                throw new IllegalStateException("failed from");
+            });
+            var to = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{bound}, (proxy, method, args) -> {
+                trace.add("to");
+                return 2L;
+            });
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> effect.invoke(null, deferredJoin, from, to));
+            assertEquals("failed from", failure.getCause().getMessage());
+            assertEquals(List.of("from"), trace);
+
+            var viewInput = privateClass(program, app.array().viewListInput());
+            var iterator = privateClass(program, app.array().iterator());
+            var nextSlot = app.array().nextSlot();
+            var size = new long[]{2};
+            var item = new Object();
+            var instrumentedCursor = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{iterator}, (proxy, method, args) -> {
+                assertEquals(nextSlot, method.getName());
+                int next = trace.size();
+                trace.add("next");
+                if (next == 2) return null;
+                if (next == 3) return item;
+                throw new AssertionError("unexpected terminal pull");
+            });
+            var instrumentedView = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{viewInput}, (proxy, method, args) -> {
+                if (method.getName().equals(sizeSlot)) {
+                    trace.add("size");
+                    return size[0];
+                }
+                assertEquals(app.array().iteratorSlot(), method.getName());
+                trace.add("iterator");
+                return instrumentedCursor;
+            });
+            trace.clear();
+            var saved = copy.invoke(null, instrumentedView);
+            var contents = (Object[]) fieldValue(saved, "elements");
+            assertArrayEquals(new Object[]{null, item}, contents);
+            assertEquals(List.of("size", "iterator", "next", "next"), trace);
+            for (long oversized : new long[]{(long) Integer.MAX_VALUE + 1, (long) Integer.MIN_VALUE - 1}) {
+                trace.clear();
+                size[0] = oversized;
+                var overflow = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> copy.invoke(null, instrumentedView));
+                assertEquals("ceylon.language.OverflowException", overflow.getCause().getClass().getName());
+                assertEquals(List.of("size"), trace);
+            }
+            trace.clear();
+            size[0] = 0;
+            assertArrayEquals(new Object[0], (Object[]) fieldValue(copy.invoke(null, instrumentedView), "elements"));
+            assertEquals(List.of("size", "iterator"), trace);
+
+            trace.clear();
+            var finishedClass = privateClass(program, app.array().finished());
+            var finishedInstance = finishedClass.getDeclaredMethod("$instance");
+            finishedInstance.setAccessible(true);
+            var finished = finishedInstance.invoke(null);
+            var iterableCursor = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{iterator}, (proxy, method, args) -> {
+                assertEquals(nextSlot, method.getName());
+                trace.add("next");
+                return trace.size() == 2 ? item : finished;
+            });
+            var iterable = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{operand}, (proxy, method, args) -> {
+                assertEquals(app.array().iteratorSlot(), method.getName());
+                trace.add("iterator");
+                return iterableCursor;
+            });
+            assertArrayEquals(new Object[]{item}, (Object[]) fieldValue(copy.invoke(null, iterable), "elements"));
+            assertEquals(List.of("iterator", "next", "next"), trace);
+        }
+    }
+
+    private static Object fieldValue(Object owner, String name) throws ReflectiveOperationException {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    private static Class<?> privateClass(Class<?> program, ScalarIr.Kind type) throws ClassNotFoundException {
+        return program.getClassLoader().loadClass(program.getName() + "$" + ((ScalarIr.Reference) type).binding());
+    }
+
     @Test void joinedSequenceProofRejectsUnknownOwnersAndOperations() throws Exception {
         RejectionBatch.reject(temp.resolve("join-uses"), List.of(
                 """
@@ -2428,6 +2661,25 @@ shared void run(){
                 "Integer[] unused([Integer+] x, Integer[] y) => x.append(y)[0..1];",
                 "Integer[] unused([Integer+] x, Integer[] y) => x.prepend(y).measure(0,1);",
                 "void unused([Integer+] x, Integer[] y) { x.append(y).slice(1); }",
+                "Integer[] unused([Integer+] x, Integer[] y) => x.append(y).reversed[0..1];",
+                "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.append(y).sublist;",
+                "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y).reversed.reversed);",
+                """
+                Integer[] reverse(Integer[] items) => items.reversed;
+                Array<Integer> copy(Integer[] items) => Array(items);
+                Array<Integer> unused([Integer+] x, Integer[] y) {
+                    value joined = x.append(y);
+                    value view = reverse(joined);
+                    copy(view);
+                    return copy(reverse(view));
+                }
+                """,
+                """
+                void unused([Integer+] x, Integer[] y) {
+                    variable Integer[] saved = x.append(y).sublist(0,1);
+                    print(saved.size);
+                }
+                """,
                 "Integer[](Integer[]) unused([Integer+] x) => x.append<Integer>;",
                 "[Integer?+] unused([Integer+] x, Integer?[] y) => x.append(y);"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
@@ -3139,6 +3391,8 @@ shared void run(){
     @Test void unsupportedReverseUsesPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("reverse-escapes"), List.of(
                 "Integer bad(Integer[] xs) => xs.reversed.reversed.count((Integer n) => n>0);",
+                "Array<String> bad(String[] xs) => Array(xs.reversed);",
+                "Array<Integer> bad(Integer[] xs) => Array(xs.rest);",
                 "Integer bad(Integer[] xs) => xs.reversed.sequence().count((Integer n) => n>0);",
                 "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.sublist;",
                 "Integer bad(Integer[] xs) => xs.reversed.rest.count((Integer n) => n>0);",

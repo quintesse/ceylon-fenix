@@ -242,7 +242,7 @@ final class ScalarIr {
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, boolean tupleConversion) {
+                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, boolean tupleConversion, Reference viewListInput) {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
@@ -250,6 +250,7 @@ final class ScalarIr {
         static final String ADMITS_NULL = "$admitsNull";
         static final String SORT_IN_PLACE = "$sortInPlace";
         static final String TO_TUPLE = "$toTuple";
+        static final String COPY_VIEW = "$copyView";
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,

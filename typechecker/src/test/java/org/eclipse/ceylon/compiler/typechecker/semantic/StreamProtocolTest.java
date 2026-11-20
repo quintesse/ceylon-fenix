@@ -58,6 +58,43 @@ class StreamProtocolTest {
                         .getExpression().getTerm()).getPrimary()).getDeclaration());
     }
 
+    @Test void joinedSequenceViewsRetainCheckedDefaultsAndEmptyRefinements() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("join-views.ceylon", "", """
+                Integer?[] cut([Integer?+] xs, Integer from, Integer to) => xs.sublist(from,to);
+                Integer?[] widenedCut(Integer?[] xs, Integer from, Integer to) => xs.sublist(from,to);
+                [] emptyCut([] xs, Integer from, Integer to) => xs.sublist(from,to);
+                [Integer?+] reverse([Integer?+] xs) => xs.reversed;
+                Integer?[] widenedReverse(Integer?[] xs) => xs.reversed;
+                [] emptyReverse([] xs) => xs.reversed;
+                Array<Integer?> copy([Integer?+] xs) => Array(xs.sublist(0,1).reversed);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var joins = checked.executableSequences().joins();
+        var views = joins.views();
+        var sublist = views.sublist();
+        var targets = List.of(sublist.sequence(), sublist.sequential(), sublist.empty(),
+                views.sequenceReversed(), views.reversed(), views.emptyReversed());
+        var element = unit.getOptionalType(unit.getIntegerType());
+        var expectedTypes = List.of(unit.getSequentialType(element), unit.getSequentialType(element), unit.getEmptyType(),
+                unit.getSequenceType(element), unit.getSequentialType(element), unit.getEmptyType());
+        var methods = tree.getDeclarations().stream().map(Tree.MethodDeclaration.class::cast).toList();
+        for (int i = 0; i < targets.size(); i++) {
+            var result = methods.get(i).getSpecifierExpression().getExpression().getTerm();
+            var member = result instanceof Tree.InvocationExpression call ? call.getPrimary() : result;
+            assertSame(targets.get(i), ((Tree.QualifiedMemberExpression) member).getDeclaration());
+            assertTrue(result.getTypeModel().isExactly(expectedTypes.get(i)), result.getTypeModel().asString());
+        }
+        var physical = joins.joined().getDeclarationModel();
+        assertSame(sublist.sequence(), physical.getMember("sublist", null, false));
+        assertSame(views.sequenceReversed(), physical.getMember("reversed", null, false));
+        var copy = (Tree.InvocationExpression) methods.getLast().getSpecifierExpression().getExpression().getTerm();
+        assertSame(checked.executableArray().declaration(), ((Tree.BaseTypeExpression) copy.getPrimary()).getDeclaration());
+        assertTrue(copy.getTypeModel().getTypeArgumentList().getFirst().isExactly(element));
+    }
+
+
     @Test void chainRetainsCheckedAbsenceAndEmptyRefinement() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("chain.ceylon", "", """
                 {Integer?*} maybe({Integer?*} a, {Integer?*} b) => a.chain(b);

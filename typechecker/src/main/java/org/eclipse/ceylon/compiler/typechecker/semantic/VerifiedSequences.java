@@ -224,14 +224,15 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
         var tails = verifyTails(sequence, sequential, empty);
         var viewNavigation = verifyViewNavigation(units, pkg, list, sequential, sequence, arraySequence, empty, tails, span);
+        var reversal = verifyReversal(sequence, sequential, empty, arraySequence, tails);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
-                tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
+                tails, viewNavigation, reversal, collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
-                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence));
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal));
     }
 
     private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,

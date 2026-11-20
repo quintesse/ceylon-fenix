@@ -4969,3 +4969,56 @@ The wrapper log, timing, manifests, copied XML, test delta and original
 source provenance are in `build/m85/`. Module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M85 candidate](milestone-85-lazy-chain-searches.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M86 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **554.4371859 seconds**, 45.5628141 seconds
+below the limit. The freshly executed tasks passed **477 tests** with
+52 CLI, 279 JVM and 146 checker passes and zero failures, errors or
+skips. Two added tests cover the checked view and Empty slots, owner
+identity, traversal, effect order, exact native List-copy pull counts
+and overflow before cursor opening. The existing joined-use and
+Reverse rejection cases include the new scope boundaries. The CLI
+composition fixture adds joined view copying in all four launch
+forms. All existing test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`8e524905a24e525fc1fadfa5e4377da2cbf9f5476b60845af0461136a3f84aa6`.
+The wrapper log, timing, manifests, copied XML, test delta and original
+source provenance are in `build/m86/`. Module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M86 candidate](milestone-86-joined-sequence-views.md#2026-11-20-frozen-candidate-and-completion)
+
+
+## 2026-11-20 M86 review-corrected offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **547.0903954 seconds**, 52.9096046 seconds
+below the limit. The freshly executed tasks passed **477 tests** with
+52 CLI, 279 JVM and 146 checker passes and zero failures, errors or
+skips. The existing JVM test family now verifies that direct and
+helper-mediated double reversal restore the joined use restrictions.
+It also verifies double-reversal traversal and bounded copying of a
+sublist used through the same reversal helper. The test identifiers
+match the first M86 candidate.
+
+Both 524-input manifests match SHA-256
+`1556290070851a6434130ed265dd0627eac69e2f9e312608fbdf230d8a86cd78`.
+The wrapper log, timing, manifests, copied XML and test delta are in
+`build/m86/round2/`. Module reports are under `build/test-results/test/`
+and `build/reports/tests/test/` in each module.
+[M86 corrected candidate](milestone-86-joined-sequence-views.md#2026-11-20-review-corrected-frozen-candidate-and-completion)
