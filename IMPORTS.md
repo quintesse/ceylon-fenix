@@ -371,6 +371,25 @@ existing Fenix Empty owner. M66 adds zero source adaptations and zero
 native adaptations.
 [M66 execution evidence](docs/history/milestone-66-lazy-stream-slices.md)
 
+## M67 original Subsequence tails
+
+The unchanged `language/src/ceylon/language/Sequence.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` supplies the Sequence
+tail defaults at lines 87–97 and the nested Subsequence constructor
+assertion and seven selected refinements at lines 332–370. The original
+`Sequence.sequence()` at line 80 also runs on Subsequence. The unchanged
+`Empty.ceylon` supplies both self-returning tail refinements at lines
+76 and 80. The original List lookup and Iterable take and skip continue
+to supply the indexed read and iterator paths.
+
+The JVM lowering stores the original captured owner and inclusive bounds
+in private fields. It preserves the captured owner's element nullability
+for the checked first and last assertions. Nested tails capture the same
+outer owner as their input view. M67 adds eleven executed member bodies
+and an original constructor assertion, with zero Ceylon source or native
+implementation adaptations.
+[M67 execution evidence](docs/history/milestone-67-subsequence-tails.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

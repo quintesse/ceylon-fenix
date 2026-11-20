@@ -1752,3 +1752,49 @@ actual first
 91
 absent
 actual iterator
+sequence tails
+2
+sequence null
+3
+2
+sequence null
+3
+4
+sequence null
+1
+3
+4
+4
+1
+sequence null
+3
+4
+2
+false
+1
+absent
+3
+absent
+absent
+absent
+absent
+3
+2
+absent
+absent
+3
+3
+true
+true
+true
+true
+true
+absent
+3
+absent
+true
+3
+true
+1
+1
+2

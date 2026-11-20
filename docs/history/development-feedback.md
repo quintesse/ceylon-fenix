@@ -4249,3 +4249,59 @@ delta, copied XML and test identifier comparison are under
 `build/m66/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M66 candidate](milestone-66-lazy-stream-slices.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M67 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **447.8563189 seconds**, 152.1436811 seconds
+below the limit. All three tasks ran freshly and passed **428 tests**
+with 46 CLI, 246 JVM and
+136 checker passes and zero failures, errors
+or skips. The new checker test verifies the applied tail slots and nullable
+result types and the original iterator's virtual dispatch. The new JVM
+rejection test covers 12 unsupported view uses. The shared JVM and CLI
+fixture covers nested tails, replay, nullable indexed access and endpoint
+reads, logical nonempty guards, and materialized sort alongside view
+transport. JVM reflection verifies view and canonical Empty identities,
+fresh cursors and the original null assertions. All M66 test identifiers
+remain present.
+
+Both 505-input manifests match SHA-256
+`296de79bcbf1ea2048332b12a040931dbceba4009d303338a792990a04bf9f98`.
+The wrapper log, stopwatch record, both manifests, 7-path input
+delta, copied XML and test identifier comparison are under
+`build/m67/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M67 candidate](milestone-67-subsequence-tails.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M67 offline completion after round 1 review
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, the same PowerShell stopwatch procedure timed the wrapper
+through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **454.6533843 seconds**, 145.3466157 seconds
+below the limit. All three tasks ran freshly and passed **428 tests**
+with 46 CLI, 246 JVM and
+136 checker passes and zero failures, errors
+or skips. The shared executable fixture now covers implicit nonempty
+guards with an else branch in statements and conditional expressions
+and a read through a complementary exact-type branch. The JVM
+rejection fixture verifies a located sort diagnostic for a view
+recovered through the complementary binding. All previous test
+identifiers remain present.
+
+Both 505-input manifests match SHA-256
+`8c3bb82b62c104c1548bfd715e045c33f5f880e62065de7b93f9ee12f05d2c53`. The wrapper log, stopwatch record, both manifests, 4-path
+review delta, XML and test identifiers are under `build/m67/round-2/`.
+[M67 review fix](milestone-67-subsequence-tails.md#2026-11-20-verification-of-the-round-1-fix)

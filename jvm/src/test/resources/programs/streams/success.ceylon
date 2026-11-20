@@ -116,6 +116,7 @@ shared void run() {
     twoEndedTrim64();
     sequenceSort65();
     lazySlices66();
+    sequenceTails67();
 }
 {Integer*} lazySource() {print("source");return Numbers(4);}
 void lazyBasic() {
@@ -2341,4 +2342,67 @@ void lazySlices66() {
     showNumber(actual.take(1).first);
     showNumber(actual.take(0).first);
     for (x in actual.take(1)) { print(x); }
+}
+
+Integer?[] relayTail67(Integer?[] xs) => xs;
+Integer?[] rest67(Integer?[] xs) => xs.rest;
+Integer?[] exceptLast67(Integer?[] xs) => xs.exceptLast;
+Integer?[] view67(Integer?[] xs) => relayTail67(rest67(xs)).exceptLast;
+Integer?[] viewIdentity67(Integer?[] xs) => xs.sequence();
+Iterator<Integer?> viewCursor67(Integer?[] xs) => xs.iterator();
+Integer? firstView67(Integer?[] xs) => xs.first;
+Integer? lastView67(Integer?[] xs) => xs.last;
+[Integer?+] tailInput67() => {1,null,3,4}.sequence();
+[Integer?+] tailSingleton67() => {nullSortItem65()}.sequence();
+
+void sequenceTails67() {
+    print("sequence tails");
+    value input = tailInput67();
+    value view = view67(input);
+    value sorted = relayTail67(input).sort((Integer? a, Integer? b) => (a else -1) <=> (b else -1));
+    showSpan53(view);
+    showSpan53(viewIdentity67(view));
+    showSpan53(sorted);
+    showSpan53(input);
+    print(view.size);
+    print(view.empty);
+    showNumber(view.lastIndex);
+    showNumber(view[0]);
+    showNumber(view[1]);
+    showNumber(view[-1]);
+    showNumber(view[2]);
+    showNumber(view[9223372036854775807]);
+    if (nonempty exact = view) {
+        showNumber(firstView67(exact));
+        showNumber(lastView67(exact));
+    }
+    if (is [Integer?+] exact = view) { print(exact.size); }
+    value onlyFirst = exceptLast67(view);
+    value onlyLast = rest67(view);
+    showNumber(firstView67(onlyFirst));
+    showNumber(lastView67(onlyFirst));
+    showNumber(firstView67(onlyLast));
+    showNumber(lastView67(onlyLast));
+    print(rest67(onlyFirst).empty);
+    print(exceptLast67(onlyLast).empty);
+    print(rest67(tailSingleton67()).empty);
+    print(exceptLast67(tailSingleton67()).empty);
+    [] empty = [];
+    print(empty.rest.exceptLast.empty);
+
+    value left = viewCursor67(view);
+    value right = viewCursor67(view);
+    if (!is Finished first = left.next()) { showNumber(first); }
+    if (!is Finished second = left.next()) { showNumber(second); }
+    if (!is Finished first = right.next()) { showNumber(first); }
+    print(left.next() is Finished);
+    if (!is Finished second = right.next()) { showNumber(second); }
+    print(right.next() is Finished);
+
+    value ints = {3,1,2}.sequence().rest;
+    if (nonempty ints) { print(ints.first); }
+    else { print(-1); }
+    print(if (nonempty ints) then ints.first else -1);
+    if (!is [Integer+] ints) { print(-1); }
+    else { print(ints.last); }
 }

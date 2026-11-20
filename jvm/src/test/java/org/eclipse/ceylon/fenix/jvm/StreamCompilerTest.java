@@ -278,6 +278,48 @@ class StreamCompilerTest {
         assertSame(assertion, failure.getClass());
         assertTrue(failure.getMessage().contains(condition), failure.getMessage());
     }
+    private void assertSubsequence(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(mainClass);
+            var input = sourceMethod(program, app, fixture, " tailInput67(").invoke(null);
+            var singleton = sourceMethod(program, app, fixture, " tailSingleton67(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " literalEmpty48(").invoke(null);
+            var view = sourceMethod(program, app, fixture, " view67(").invoke(null, input);
+            var rest = sourceMethod(program, app, fixture, " rest67(");
+            var exceptLast = sourceMethod(program, app, fixture, " exceptLast67(");
+            var identity = sourceMethod(program, app, fixture, " viewIdentity67(");
+            var cursor = sourceMethod(program, app, fixture, " viewCursor67(");
+            assertNotSame(input.getClass(), view.getClass());
+            assertSame(view, identity.invoke(null, view));
+            assertSame(empty, identity.invoke(null, empty));
+            assertNotSame(cursor.invoke(null, view), cursor.invoke(null, view));
+            for (var tail : List.of(rest, exceptLast)) {
+                assertSame(empty, tail.invoke(null, empty));
+                assertSame(empty, tail.invoke(null, singleton));
+                assertSame(empty, tail.invoke(null, tail.invoke(null, view)));
+            }
+            var outer = Arrays.stream(view.getClass().getDeclaredFields())
+                    .filter(field -> field.getType() == rest.getParameterTypes()[0]).findFirst().orElseThrow();
+            outer.setAccessible(true);
+            assertSame(input, outer.get(view));
+            assertSame(input, outer.get(rest.invoke(null, view)));
+            assertSame(input, outer.get(exceptLast.invoke(null, view)));
+
+            // Inject nulls through a private carrier to verify the checked original assertion sites.
+            var backingType = input.getClass().getDeclaredFields()[0].getType();
+            var sourceConstructor = input.getClass().getDeclaredConstructor(backingType);
+            var backingConstructor = backingType.getDeclaredConstructor(Object[].class, boolean.class);
+            sourceConstructor.setAccessible(true);
+            backingConstructor.setAccessible(true);
+            var malformed = sourceConstructor.newInstance(backingConstructor.newInstance(new Object[]{null, null, null}, false));
+            var malformedView = rest.invoke(null, malformed);
+            var assertion = loader.loadClass("ceylon.language.AssertionError");
+            for (var marker : List.of(" firstView67(", " lastView67(")) {
+                var getter = sourceMethod(program, app, fixture, marker);
+                assertSequenceAssertion(assertion, "is Element null", () -> getter.invoke(null, malformedView));
+            }
+        }
+    }
     private void assertProducerIdentity(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
         long producerLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer+} nonemptyNumbers(")).count()+1;
         long widenLine=fixture.lines().takeWhile(line->!line.startsWith("{Integer*} widenNonempty(")).count()+1;
@@ -305,6 +347,7 @@ class StreamCompilerTest {
         assertEquals(0,run.exit(),run.output());assertEquals(Files.readString(Path.of("src/test/resources/programs/streams/expected.txt")).replace("\r\n","\n"),run.output());
         assertProducerIdentity(fixture,ir[0],classes,result.mainClass());
         assertSequenceOwners(fixture,ir[0],classes,result.mainClass());
+        assertSubsequence(fixture,ir[0],classes,result.mainClass());
         var original=new ArrayList<ScalarIr.Function>();original.addAll(ir[0].functions());
         ir[0].objects().forEach(o->original.addAll(o.members()));
         for(String name:List.of("any","every","count")) assertEquals(1,original.stream().filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
@@ -314,6 +357,9 @@ class StreamCompilerTest {
         String map=Files.readString(classes.getParent().resolve("source-map.tsv"));
         for (int line : List.of(1023, 1027, 1030, 1054, 1055, 1059, 1063, 1069))
             assertTrue(map.contains("/Iterable.ceylon\t" + line + "\t"), "Missing Iterable source line " + line);
+        for (int line : List.of(80, 88, 95, 336, 339, 348, 357, 359, 362, 366, 370))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Missing Sequence source line " + line);
+        for (int line : List.of(76, 80)) assertTrue(map.contains("/Empty.ceylon\t" + line + "\t"));
         for (int line : List.of(64, 106, 110, 112))
             assertTrue(map.contains("/Array.ceylon\t" + line + "\t"), map);
         for (String source : List.of("ArraySequence", "Sequence", "Sequential", "Empty", "List"))
@@ -1526,6 +1572,51 @@ shared void run(){
         RejectionBatch.reject(temp.resolve("chained-operand-types"), List.of(
                 "Boolean unused(Boolean condition) => 0 <= condition < 1;"
         ), d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("must be comparable"));
+    }
+
+    @Test void unsupportedSubsequenceUsesPublishNoApplication() throws Exception {
+        RejectionBatch.reject(temp.resolve("subsequence-escapes"), List.of(
+                """
+                Integer[] relay(Integer[] xs) => xs;
+                Integer[] cut(Integer[] xs) => xs.rest;
+                Integer[] invalid(Integer[] xs) => relay(cut(xs)).sort((Integer a, Integer b) => a <=> b);
+                """,
+                "Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => xs.rest.sort;",
+                "Integer[] invalid(Integer[] xs) => xs.rest[0..1];",
+                "Integer[] invalid(Integer[] xs) => xs.rest.trim((Integer item) => item == 0);",
+                "Integer[] invalid(Integer[] xs) => xs.rest.collect((Integer item) => item);",
+                """
+                Integer[] invalid(Integer[] xs) {
+                    value tail = xs.rest;
+                    if (nonempty tail) { return tail.sort((Integer a, Integer b) => a <=> b); }
+                    return [];
+                }
+                """,
+                """
+                Integer[] invalid(Integer[] xs) {
+                    value tail = xs.rest;
+                    if (!is [Integer+] tail) { return []; }
+                    else { return tail.sort((Integer a, Integer b) => a <=> b); }
+                }
+                """,
+                """
+                Integer() invalid(Integer[] xs) {
+                    value tail = xs.rest;
+                    return () => tail.size;
+                }
+                """,
+                """
+                Integer apply(Integer(Integer[]) callback, Integer[] xs) => callback(xs);
+                Integer invalid(Integer[] xs) => apply((Integer[] arg) => arg.size, xs.rest);
+                """,
+                "class Escape(Integer[] xs) { shared Integer[] stored = xs.rest; }",
+                "Object invalid(Integer[] xs) => xs.rest;",
+                "{Integer*} invalid(Integer[] xs) => xs.rest;",
+                """
+                Integer[] cut(Integer[] xs) => xs.rest;
+                Integer[](Integer[]) invalid() => cut;
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence tail"));
     }
 
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {

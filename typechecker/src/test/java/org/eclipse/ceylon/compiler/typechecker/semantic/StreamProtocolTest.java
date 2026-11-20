@@ -828,6 +828,43 @@ class StreamProtocolTest {
         }
     }
 
+    @Test void sequenceTailsUseTheOriginalOwnersAndPreserveNullableElements() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tails.ceylon", "", """
+            Integer?[] rest([Integer?+] xs) => xs.rest;
+            Integer?[] cut(Integer?[] xs) => xs.exceptLast;
+            [] emptyRest([] xs) => xs.rest;
+            [] emptyCut([] xs) => xs.exceptLast;
+            """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var tails = sequences.tails();
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var nullable = unit.getOptionalType(unit.getIntegerType());
+        var owners = List.of(sequences.sequence().declaration(), sequences.sequential().declaration(),
+                sequences.empty().declaration(), sequences.empty().declaration());
+        for (int i = 0; i < owners.size(); i++) {
+            var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
+            var member = (Tree.QualifiedMemberExpression) declaration.getSpecifierExpression().getExpression().getTerm();
+            var root = i % 2 == 0 ? tails.rest() : tails.exceptLast();
+            assertSame(owners.get(i).getDirectMember(root.getName(), null, false), member.getDeclaration());
+            assertTrue(member.getTypeModel().isExactly(i < 2 ? unit.getSequentialType(nullable) : unit.getEmptyType()));
+        }
+        assertSame(sequences.sequence().declaration(), tails.subsequence().declaration().getContainer());
+        assertEquals(List.of("first", "last", "size", "rest", "exceptLast", "getFromFirst", "iterator"),
+                tails.subsequence().bodies().stream().map(VerifiedSequences::declaration).map(d -> d.getName()).toList());
+        assertEquals(2, tails.nullAssertions().size());
+        var iterator = (Tree.SpecifierStatement) tails.subsequence().bodies().getLast();
+        var term = iterator.getSpecifierExpression().getExpression().getTerm();
+        for (var name : List.of("iterator", "skip", "take")) {
+            var call = (Tree.InvocationExpression) term;
+            var member = (Tree.QualifiedMemberExpression) call.getPrimary();
+            assertSame(unit.getIterableDeclaration().getDirectMember(name, null, false), member.getDeclaration());
+            term = member.getPrimary();
+        }
+        assertInstanceOf(Tree.Outer.class, term);
+    }
+
     @Test void iterableCollectAppliesTheVerifiedMapAndSequenceContract() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("collect.ceylon", "", """
             [String?+] exact({Integer+} xs, String?(Integer) f) => xs.collect(f);

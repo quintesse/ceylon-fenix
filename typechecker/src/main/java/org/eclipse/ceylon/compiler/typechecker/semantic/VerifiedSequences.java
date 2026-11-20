@@ -13,7 +13,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
-        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort,
+        Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails,
         VerifiedListCollect collect, CollectRefinements collectRefinements) {
     public record CollectRefinements(Function sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
@@ -33,6 +33,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         public Function root() { return list.getDeclarationModel(); }
     }
     public record LastIndex(Value root, Tree.AttributeDeclaration sequence, Tree.AttributeDeclaration empty) {}
+    public record Tails(Owner subsequence, Value rest, Value exceptLast,
+                        Tree.Assertion bounds, Set<Tree.Assertion> nullAssertions) {
+        public boolean isSlot(Declaration declaration) { return declaration == rest || declaration == exceptLast; }
+    }
     public record Sort(Function root, Function sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
                        Tree.Assertion nonempty) {}
     public record Window(Function root, Tree.MethodDeclaration sequential, Tree.MethodDeclaration empty, Slice delegate) {}
@@ -72,12 +76,14 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var arraySequence = owner(units, pkg, "ArraySequence", "ArraySequence",
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
-        var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex");
+        var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
+                "rest","exceptLast");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
-                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take","select");
+                "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
+                "rest","exceptLast","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -175,8 +181,57 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
-                trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing), collect,
+                trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
+                verifyTails(sequence, sequential, empty), collect,
                 collectRefinements(collect, sequence, arraySequence, empty, array, backing));
+    }
+
+    private static Tails verifyTails(Owner sequence, Owner sequential, Owner empty) {
+        var nested = (org.eclipse.ceylon.model.typechecker.model.Class)
+                sequence.declaration().getDirectMember("Subsequence", null, false);
+        var syntax = (Tree.ClassDefinition) ((Tree.InterfaceDefinition) sequence.syntax()).getInterfaceBody().getStatements()
+                .stream().filter(statement -> declaration(statement) == nested).findFirst().orElseThrow();
+        var statements = syntax.getClassBody().getStatements();
+        var bounds = (Tree.Assertion) statements.getFirst();
+        var names = List.of("first", "last", "size", "rest", "exceptLast", "getFromFirst", "iterator");
+        var bodies = new ArrayList<Tree.Statement>();
+        for (var name : names) {
+            var member = nested.getDirectMember(name, null, false);
+            require(member != null && member.isActual() && member.getContainer() == nested);
+            bodies.add(statements.stream().filter(statement -> declaration(statement) == member).findFirst().orElseThrow());
+        }
+        var unit = syntax.getUnit();
+        var element = sequence.declaration().getTypeParameters().getFirst().getType();
+        require(nested.getContainer() == sequence.declaration()
+                && nested.getType().getSupertype(sequence.declaration()).isExactly(unit.getSequenceType(element))
+                && nested.getParameterList().getParameters().size() == 2
+                && nested.getParameterList().getParameters().stream().allMatch(p -> p.getType().isExactly(unit.getIntegerType()))
+                && bounds.getConditionList().getConditions().size() == 3);
+        var rest = (Value) sequential.declaration().getDirectMember("rest", null, false);
+        var exceptLast = (Value) sequential.declaration().getDirectMember("exceptLast", null, false);
+        for (var root : List.of(rest, exceptLast)) {
+            for (var owner : List.of(sequence.declaration(), nested, empty.declaration())) {
+                var member = owner.getDirectMember(root.getName(), null, false);
+                require(member.isShared() && member.isActual()
+                        && (member.getRefinedDeclaration() == root
+                            || member.getRefinedDeclaration() == root.getRefinedDeclaration()));
+            }
+            var onEmpty = (Tree.AttributeDeclaration) body(empty, root.getName());
+            require(onEmpty.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.This);
+        }
+        var nullAssertions = new HashSet<Tree.Assertion>();
+        for (var body : bodies.subList(0, 2)) body.visit(new org.eclipse.ceylon.compiler.typechecker.tree.Visitor() {
+            @Override public void visit(Tree.Assertion assertion) {
+                var conditions = assertion.getConditionList().getConditions();
+                require(conditions.size() == 1 && conditions.getFirst() instanceof Tree.IsCondition test
+                        && test.getType().getTypeModel().isExactly(element)
+                        && reads(((Tree.Variable) test.getVariable()).getSpecifierExpression()
+                                .getExpression().getTerm(), unit.getNullValueDeclaration()));
+                nullAssertions.add(assertion);
+            }
+        });
+        require(nullAssertions.size() == 2);
+        return new Tails(new Owner(sequence.unit(), syntax, nested, bodies), rest, exceptLast, bounds, Set.copyOf(nullAssertions));
     }
 
     private static Sort verifySort(Owner arraySequence, Owner sequence, Owner empty, VerifiedArray array,

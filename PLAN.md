@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M66 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M67 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -99,6 +99,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M64: two-ended eager trim | Closed after independent round 1. Offline suite passed 423 fresh tests in 454.9340809 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim) · [Review and closure](docs/history/milestone-64-two-ended-trim.md#2026-11-20-independent-review-round-1) |
 | M65: stable immutable sequence sort | Closed after independent round 1. Offline suite passed 425 fresh tests in 472.2278888 s | [Scope](specs/jvm-stream-projection-and-sequence-navigation-batch.md#m65--stable-sort-on-materialized-immutable-sequences) · [Review and closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-independent-review-round-1) |
 | M66: lazy stream take and skip | Closed after independent round 1. Offline suite passed 426 fresh tests in 448.7259155 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-66-lazy-stream-slices.md#2026-11-20-independent-review-round-1) |
+| M67: original Subsequence tails | Closed after independent round 2. Offline suite passed 428 fresh tests in 454.6533843 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-67-subsequence-tails.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -108,18 +109,27 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch
-configurations, including explicit local runtime linkage. Subsequence,
-Reverse and general Range and Tuple execution remain open scope
-decisions.
+configurations, including explicit local runtime linkage.
 [Batch closure](docs/history/milestone-65-sequence-sort.md#2026-11-20-milestone-and-batch-closure) ·
 [Batch reassessment](docs/history/milestone-65-sequence-sort.md#2026-11-20-batch-reassessment)
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66 is closed. M67 starts with the Subsequence tail views and their virtual
-take/skip traversal. Reassess Range after M72 and Tuple after M75.
+M66 and M67 are closed. M68 starts by tracing the original Subsequence
+slice and navigation dispatch through captured bounds and virtual calls.
+Reassess Range after M72 and Tuple after M75.
 
-## Latest completed milestone: M66
+## Latest completed milestone: M67
+
+The original Sequence tail getters construct Subsequence views with
+virtual take and skip. Views preserve nullable endpoint and indexed
+reads, fresh iterators, `sequence()` identity and canonical Empty tails.
+The JVM compiler follows view use through immutable aliases and direct
+typed helpers. Existing materialized sort remains available alongside
+view traversal.
+[M67 closure](docs/history/milestone-67-subsequence-tails.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M66
 
 Immutable sequences and admitted Iterable receivers use the original lazy
 take and skip defaults. Take opens its cursor on demand and checks the
