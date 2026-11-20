@@ -59,7 +59,10 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             return sublists.stream().anyMatch(sublist -> sublist.root() == declaration);
         }
     }
-    public record Sort(Function root, Function sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
+    public record SequenceSort(Tree.MethodDefinition method, Tree.AttributeDeclaration copy,
+                               Tree.InvocationExpression constructor, Tree.ExpressionStatement sortInPlace,
+                               Tree.Return result) {}
+    public record Sort(Function root, SequenceSort sequence, Tree.MethodDefinition arraySequence, Tree.MethodDeclaration empty,
                        Tree.Assertion nonempty) {}
     public record Window(Function root, Tree.MethodDeclaration sequential, Tree.MethodDeclaration empty, Slice delegate) {}
     public record SliceCopy(Tree.IndexExpression backingRange, Tree.InvocationExpression construction) {}
@@ -100,7 +103,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect");
+                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
@@ -422,7 +425,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     private static Sort verifySort(Owner arraySequence, Owner sequence, Owner empty, VerifiedArray array,
                                    Tree.AttributeDeclaration backing) {
         var root = (Function) array.sort().getRefinedDeclaration();
-        var contract = (Function) sequence.declaration().getDirectMember("sort", null, false);
+        var defaultMethod = (Tree.MethodDefinition) body(sequence, "sort");
+        var contract = defaultMethod.getDeclarationModel();
         var implementation = (Tree.MethodDefinition) body(arraySequence, "sort");
         var refinement = (Tree.MethodDeclaration) body(empty, "sort");
         var concrete = implementation.getDeclarationModel();
@@ -456,7 +460,42 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && reads(returned.getExpression().getTerm(), result.getDeclarationModel())
                 && refinement.getSpecifierExpression() instanceof Tree.LazySpecifierExpression
                 && refinement.getSpecifierExpression().getExpression().getTerm() instanceof Tree.This);
-        return new Sort(root, contract, implementation, refinement, assertion);
+        return new Sort(root, verifySequenceSort(sequence, arraySequence, array, defaultMethod),
+                implementation, refinement, assertion);
+    }
+
+    private static SequenceSort verifySequenceSort(Owner sequence, Owner arraySequence, VerifiedArray array,
+                                                    Tree.MethodDefinition method) {
+        var defaults = method.getBlock().getStatements();
+        require(defaults.size() == 3);
+        var copy = (Tree.AttributeDeclaration) defaults.getFirst();
+        var constructor = (Tree.InvocationExpression) copy.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        var sortInPlace = (Tree.ExpressionStatement) defaults.get(1);
+        var sortCall = (Tree.InvocationExpression) sortInPlace.getExpression().getTerm();
+        var sortTarget = (Tree.QualifiedMemberExpression) sortCall.getPrimary();
+        var result = (Tree.Return) defaults.getLast();
+        var wrap = (Tree.InvocationExpression) result.getExpression().getTerm();
+        var element = sequence.declaration().getTypeParameters().getFirst().getType();
+        var arrayType = array.declaration().appliedType(null, List.of(element));
+        var copyModel = copy.getDeclarationModel();
+        require(!copyModel.isVariable() && copyModel.getType().isExactly(arrayType)
+                && constructor.getPrimary() instanceof Tree.BaseTypeExpression create && create.getDeclaration() == array.declaration()
+                && constructor.getTypeModel().isExactly(arrayType)
+                && onlyArgument(constructor) instanceof Tree.This self
+                && self.getTypeModel().isExactly(sequence.declaration().getType())
+                && sortTarget.getDeclaration() == array.sortInPlace() && reads(sortTarget.getPrimary(), copyModel)
+                && reads(onlyArgument(sortCall), method.getDeclarationModel().getFirstParameterList().getParameters().getFirst().getModel())
+                && wrap.getPrimary() instanceof Tree.BaseTypeExpression createSequence
+                && createSequence.getDeclaration() == arraySequence.declaration()
+                && wrap.getTypeModel().isExactly(arraySequence.declaration().appliedType(null, List.of(element)))
+                && reads(onlyArgument(wrap), copyModel));
+        return new SequenceSort(method, copy, constructor, sortInPlace, result);
+    }
+
+    private static Tree.Term onlyArgument(Tree.InvocationExpression call) {
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument);
+        return ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
     }
 
     private static LastIndex verifyLastIndex(Owner list, Owner sequence, Owner empty) {

@@ -621,11 +621,20 @@ class CompileCommandTest {
         }
     }
     @Test void streamProjectionNavigationAndSortRunInClassesAndJars() throws Exception {
-        try (var input = getClass().getResourceAsStream("/programs/streams/batch-exit.ceylon")) {
+        assertStreamExitRunsInClassesAndJars("batch-exit");
+    }
+
+    @Test void sequenceViewStageExitRunsInClassesAndJars() throws Exception {
+        assertStreamExitRunsInClassesAndJars("view-stage-exit");
+    }
+
+    private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
+        var resource = "/programs/streams/" + fixtureName;
+        try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {
             fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
         String expected;
-        try (var input = getClass().getResourceAsStream("/programs/streams/batch-exit.txt")) {
+        try (var input = getClass().getResourceAsStream(resource + ".txt")) {
             expected = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
         String mainClass = "org.eclipse.ceylon.fenix.generated.Program";

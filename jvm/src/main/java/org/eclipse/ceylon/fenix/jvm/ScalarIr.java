@@ -224,19 +224,21 @@ final class ScalarIr {
     }
     enum ArrayOperation { FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE, EACH, COUNT, ANY, EVERY, FIND, FIND_LAST, REDUCE, SORT }
     record ArrayMethod(ArrayOperation operation, String binding, Callable callback, Location location) {}
-    record ComparisonOrdering(Reference smaller, Reference larger) {}
+    record ComparisonOrdering(Reference smaller, Reference larger, Location sortInPlace) {}
     record ArraySequenceBridge(Reference sequential, Reference arraySequence, Reference empty, String sequenceSlot,
                                List<ArrayMethod> methods, ComparisonOrdering ordering, Location location) {
         ArraySequenceBridge { methods = List.copyOf(methods); }
     }
-    record ArrayListCopy(Reference projectedList, Reference indexedList, String sizeSlot, Location location) {}
+    record ArrayListCopy(Reference source, String sizeSlot) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence, ArrayListCopy listCopy) {
+                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies) {
+        ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";
         static final String ADMITS_NULL = "$admitsNull";
+        static final String SORT_IN_PLACE = "$sortInPlace";
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,

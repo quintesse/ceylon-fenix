@@ -132,9 +132,9 @@ final class JavaEmitter {
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
         var sequence = array.sequence();
-        var listCopy = array.listCopy();
+        var indexedList = array.indexedList();
         line("private static final class " + name
-                + (listCopy == null ? "" : " implements " + type(listCopy.indexedList())) + " {", array.constructor());
+                + (indexedList == null ? "" : " implements " + type(indexedList)) + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
         if (sequence != null) {
             line("private final boolean admitsNull;", array.constructor());
@@ -142,7 +142,7 @@ final class JavaEmitter {
             line("this.elements = elements;", sequence.location());
             line("this.admitsNull = admitsNull;", sequence.location());
             line("}", null);
-            line((listCopy == null ? "private" : "public") + " boolean " + ArrayOwner.ADMITS_NULL
+            line((indexedList == null ? "private" : "public") + " boolean " + ArrayOwner.ADMITS_NULL
                     + "() { return admitsNull; }", sequence.location());
         }
         line("private " + name + "(" + type(array.iterable()) + " source"
@@ -156,7 +156,7 @@ final class JavaEmitter {
         line("}", null);
         line("elements = list.toArray();", array.constructor());
         line("}", null);
-        if (listCopy != null) arrayListCopy(array, listCopy);
+        for (var copy : array.listCopies()) arrayListCopy(array, copy);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
@@ -181,9 +181,10 @@ final class JavaEmitter {
         line("}", null);
     }
     // The pinned native createArrayFromList allocates from size and takes one iterator.
+    // These sized sources are bounded by existing array storage.
     private void arrayListCopy(ArrayOwner array, ArrayListCopy copy) {
-        var at = copy.location();
-        line("private " + type(array.type()) + "(" + type(copy.projectedList()) + " source, boolean admitsNull) {", at);
+        var at = array.constructor();
+        line("private " + type(array.type()) + "(" + type(copy.source()) + " source, boolean admitsNull) {", at);
         line("this.admitsNull = admitsNull;", at);
         line("elements = new java.lang.Object[(int) source." + copy.sizeSlot() + "()];", at);
         line(type(array.iterator()) + " iterator = source." + array.iteratorSlot() + "();", at);
@@ -285,13 +286,17 @@ final class JavaEmitter {
                 var ordering = sequence.ordering();
                 line("private " + type(sequence.sequential()) + " " + binding + "(" + callback + ") {", at);
                 line("if (elements.length == 0) return " + singleton(sequence.empty()) + ";", at);
-                line("java.lang.Object[] copy = elements.clone();", at);
-                line("java.util.Arrays.sort(copy, (left, right) -> {", at);
-                line("var order = callback.$invoke(left, right);", at);
+                line("var copy = new " + owner + "(elements.clone(), admitsNull);", at);
+                line("copy." + ArrayOwner.SORT_IN_PLACE + "(callback);", at);
+                line("return new " + type(sequence.arraySequence()) + "(copy);", at);
+                line("}", null);
+                var nativeAt = ordering.sortInPlace();
+                line("private void " + ArrayOwner.SORT_IN_PLACE + "(" + callback + ") {", nativeAt);
+                line("java.util.Arrays.sort(elements, (left, right) -> {", nativeAt);
+                line("var order = callback.$invoke(left, right);", nativeAt);
                 line("return order == " + singleton(ordering.larger()) + " ? 1 : order == "
-                        + singleton(ordering.smaller()) + " ? -1 : 0;", at);
+                        + singleton(ordering.smaller()) + " ? -1 : 0;", nativeAt);
                 line("});", null);
-                line("return new " + type(sequence.arraySequence()) + "(new " + owner + "(copy, admitsNull));", at);
                 line("}", null);
             }
         }

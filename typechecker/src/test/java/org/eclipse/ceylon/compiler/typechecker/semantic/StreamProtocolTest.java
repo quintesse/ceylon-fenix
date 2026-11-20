@@ -495,7 +495,12 @@ class StreamProtocolTest {
         var unit = tree.getUnit();
         var sort = checked.executableSequences().sort();
         assertSame(sort.root(), checked.executableArray().sort().getRefinedDeclaration());
-        var targets = List.of(sort.sequence(), sort.root(), sort.empty().getDeclarationModel(), sort.empty().getDeclarationModel());
+        var defaultSort = sort.sequence();
+        assertSame(checked.executableArray().sortInPlace(),
+                ((Tree.QualifiedMemberExpression) ((Tree.InvocationExpression)
+                        defaultSort.sortInPlace().getExpression().getTerm()).getPrimary()).getDeclaration());
+        var targets = List.of(defaultSort.method().getDeclarationModel(), sort.root(), sort.empty().getDeclarationModel(),
+                sort.empty().getDeclarationModel());
         for (int i = 0; i < targets.size(); i++) {
             var syntax = (Tree.MethodDeclaration) tree.getDeclarations().get(i);
             var result = syntax.getSpecifierExpression().getExpression().getTerm();

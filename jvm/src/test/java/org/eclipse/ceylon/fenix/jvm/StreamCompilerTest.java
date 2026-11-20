@@ -489,8 +489,9 @@ class StreamCompilerTest {
                 && f.parameters().getFirst().type().equals(sort.parameters().getFirst().type())));
         assertTrue(original.stream().anyMatch(f -> f.bodyKind() == ScalarIr.BodyKind.ABSTRACT
                 && f.binding().equals(sort.binding()) && f.parameters().getFirst().type().equals(sort.parameters().getFirst().type())));
-        assertFalse(original.stream().anyMatch(f -> f.location().source().endsWith("/Sequence.ceylon")
-                && f.binding().equals(sort.binding())));
+        assertTrue(original.stream().anyMatch(f -> f.location().source().endsWith("/Sequence.ceylon")
+                && f.location().line() == 146 && f.binding().equals(sort.binding())
+                && f.parameters().getFirst().type().equals(sort.parameters().getFirst().type())));
         assertTrue(map.contains("/ArraySequence.ceylon\t103\t"), map);
         assertTrue(map.contains("/ArraySequence.ceylon\t104\t"), map);
         assertTrue(map.contains("/Array.ceylon\t285\t"), map);
@@ -1624,7 +1625,9 @@ shared void run(){
                 "Integer[] unused(List<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
                 "Integer[] unused({Integer*} xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
                 "Integer[] unused(Array<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
-                "void unused(Array<Integer> xs) { xs.sortInPlace((Integer x,Integer y)=>x<=>y); }"
+                "Integer[](Comparison(Integer,Integer)) unused(Array<Integer> xs) => xs.sort;",
+                "void unused(Array<Integer> xs) { xs.sortInPlace((Integer x,Integer y)=>x<=>y); }",
+                "void unused(Array<Integer> xs) { value sort = xs.sortInPlace; sort((Integer x,Integer y)=>x<=>y); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
                 "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
@@ -1679,32 +1682,32 @@ shared void run(){
                 """
                 Integer[] relay(Integer[] xs) => xs;
                 Integer[] cut(Integer[] xs) => xs.rest;
-                Integer[] invalid(Integer[] xs) => relay(cut(xs)).sort((Integer a, Integer b) => a <=> b);
+                Integer invalid(Integer[] xs) => relay(cut(xs)).count((Integer n) => n>0);
                 """,
-                "Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => xs.rest.sort;",
-                "Integer[] invalid(Integer[] xs) => xs.sublist(1,2).sort((Integer a, Integer b) => a <=> b);",
-                "Integer[] invalid(Integer[] xs) => xs.rest.sublistFrom(0).sort((Integer a, Integer b) => a <=> b);",
+                "Integer(Boolean(Integer)) invalid(Integer[] xs) => xs.rest.count;",
+                "Integer invalid(Integer[] xs) => xs.sublist(1,2).count((Integer n) => n>0);",
+                "Integer invalid(Integer[] xs) => xs.rest.sublistFrom(0).count((Integer n) => n>0);",
                 "Integer[](Integer) invalid(Integer[] xs) => xs.sublistTo;",
                 """
                 Integer[](Integer,Integer) retainCut(Integer[] xs) => xs.sublist;
-                Integer[] invalid(Integer[] xs) => (retainCut(xs))(0,1).sort((Integer a, Integer b) => a <=> b);
+                Integer invalid(Integer[] xs) => (retainCut(xs))(0,1).count((Integer n) => n>0);
                 """,
                 """
                 Integer[] keep(Integer[] xs) => xs;
-                Integer[](Comparison(Integer,Integer)) invalid(Integer[] xs) => keep(xs.sublistTo(1)).sort;
+                Integer(Boolean(Integer)) invalid(Integer[] xs) => keep(xs.sublistTo(1)).count;
                 """,
                 """
-                Integer[] invalid(Integer[] xs) {
+                Integer invalid(Integer[] xs) {
                     value tail = xs.rest;
-                    if (nonempty tail) { return tail.sort((Integer a, Integer b) => a <=> b); }
-                    return [];
+                    if (nonempty tail) { return tail.count((Integer n) => n>0); }
+                    return 0;
                 }
                 """,
                 """
-                Integer[] invalid(Integer[] xs) {
+                Integer invalid(Integer[] xs) {
                     value tail = xs.rest;
-                    if (!is [Integer+] tail) { return []; }
-                    else { return tail.sort((Integer a, Integer b) => a <=> b); }
+                    if (!is [Integer+] tail) { return 0; }
+                    else { return tail.count((Integer n) => n>0); }
                 }
                 """,
                 """
@@ -1729,22 +1732,23 @@ shared void run(){
 
     @Test void unsupportedReverseUsesPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("reverse-escapes"), List.of(
-                "Integer[] bad(Integer[] xs) => xs.reversed.reversed.sort((Integer a, Integer b) => a <=> b);",
-                "Integer[] bad(Integer[] xs) => xs.reversed.sequence().sort((Integer a, Integer b) => a <=> b);",
+                "Integer bad(Integer[] xs) => xs.reversed.reversed.count((Integer n) => n>0);",
+                "Integer bad(Integer[] xs) => xs.reversed.sequence().count((Integer n) => n>0);",
                 "Integer[](Integer, Integer) bad(Integer[] xs) => xs.reversed.sublist;",
-                "Integer[] bad(Integer[] xs) => xs.reversed.rest.sort((Integer a, Integer b) => a <=> b);",
-                "Integer[] bad(Integer[] xs) => xs.reversed.sublistFrom(0).sort((Integer a, Integer b) => a <=> b);",
+                "Integer bad(Integer[] xs) => xs.reversed.rest.count((Integer n) => n>0);",
+                "Integer bad(Integer[] xs) => xs.reversed.sublistFrom(0).count((Integer n) => n>0);",
                 "{Integer*} bad(Integer[] xs) => xs.reversed;",
                 """
-                Integer[] accept({Integer*} xs) => xs.sequence().sort((Integer a, Integer b) => a <=> b);
-                Integer[] bad(Integer[] xs) => accept(xs.reversed);
+                Integer bad({Integer*} xs) => xs.sequence().count((Integer n) => n>0);
+                Integer[] allowSort(Integer[] xs) => xs.sort((Integer a, Integer b) => a <=> b);
+                Integer invalid(Integer[] xs) => bad(xs.reversed);
                 """,
                 """
                 Integer[] relay(Integer[] xs) => xs;
-                Integer[] bad(Integer[] xs) {
+                Integer bad(Integer[] xs) {
                     value cut = relay(xs.reversed).sublist(0,1);
-                    if (!is [Integer+] cut) { return []; }
-                    else { return cut.sort((Integer a, Integer b) => a <=> b); }
+                    if (!is [Integer+] cut) { return 0; }
+                    else { return cut.count((Integer n) => n>0); }
                 }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
@@ -1773,6 +1777,107 @@ shared void run(){
         assertEquals("2\n5\n2\n2\n5\n2\n2\n0\n5\n2\n2\n0\n2\n2\n5\n0\n", run.output());
     }
 
+    @Test void originalViewSortPreservesStableTiesAndOwnerAfterFailure() throws Exception {
+        var fixture = """
+            class Item(shared Integer key, shared String name) {}
+            Comparison compare(Item a, Item b) => a.key <=> b.key;
+            Comparison fail(Item a, Item b) {
+                if (a.name=="a" || b.name=="a") {
+                    value zero = a.key - a.key;
+                    return a.key / zero <=> b.key;
+                }
+                return compare(a,b);
+            }
+            [Item+] makeOwner() => {Item(2, "a"), Item(1, "b"), Item(2, "c"), Item(0, "d")}.sequence();
+            [Item+] makeView([Item+] xs) => xs.reversed;
+            [Item+] sorted([Item+] xs) => xs.sort(compare);
+            [Item+] failing([Item+] xs) => xs.sort(fail);
+            Item? itemAt([Item+] xs, Integer i) => xs[i];
+            [Integer+] receiver() {
+                print("receiver");
+                return {3, 1, 2}.sequence().reversed;
+            }
+            Comparison(Integer?, Integer?) factory() {
+                print("factory");
+                return (Integer? a, Integer? b) {
+                    print("compare");
+                    return (a else -1) <=> (b else -1);
+                };
+            }
+            Integer?[] redirected({Integer?*} xs, Comparison(Integer?,Integer?) compare) => xs.sequence().sort(compare);
+            [Integer+] requiredOwner() => {3,2}.sequence();
+            Integer[] requiredTail([Integer+] xs) => xs.rest;
+            void show(Integer?[] xs) {
+                for (n in xs) { if (exists n) { print(n); } else { print("null"); } }
+            }
+            shared void run() {
+                value physical = makeOwner();
+                value view = makeView(physical);
+                for (item in sorted(view)) { print(item.name); }
+                value direct = receiver().sort(factory());
+                print("direct result");
+                for (n in direct) { print(n); }
+                value retained = receiver().sort;
+                print("bound");
+                value again = retained(factory());
+                print("retained result");
+                for (n in again) { print(n); }
+                value nullable = {4,null,3}.sequence().reversed;
+                show(redirected(nullable, (Integer? a, Integer? b) => (a else -1) <=> (b else -1)));
+                show(nullable);
+            }
+            """;
+        var source = new SourceUnit("test.ceylon", "", fixture);
+        var ir = new ScalarIr.Application[1];
+        var out = temp.resolve("view-sort");
+        var result = CeylonJvmCompiler.compile(List.of(source), new JvmCompileOptions(new EntryPoint("", "run"), out),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertTrue(run.output().matches(
+                "d\nb\nc\na\nreceiver\nfactory\n(compare\n)+direct result\n1\n2\n3\n"
+                + "receiver\nbound\nfactory\n(compare\n)+retained result\n1\n2\n3\nnull\n3\n4\n3\nnull\n4\n"),
+                run.output());
+        var map = Files.readString(out.resolve("source-map.tsv"));
+        for (int line : List.of(146, 153, 154, 155))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon:" + line);
+        assertTrue(map.contains("/Array.ceylon\t64\t"), "Array constructor");
+        assertTrue(map.contains("/Array.ceylon\t272\t"), "Array.sortInPlace declaration");
+        assertEquals(1, ir[0].array().listCopies().size());
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(result.mainClass());
+            var owner = sourceMethod(program, ir[0], fixture, " makeOwner(").invoke(null);
+            var view = sourceMethod(program, ir[0], fixture, " makeView(").invoke(null, owner);
+            var read = sourceMethod(program, ir[0], fixture, " itemAt(");
+            var before = new Object[4];
+            for (int i = 0; i < before.length; i++) before[i] = read.invoke(null, owner, (long) i);
+            var sorted = sourceMethod(program, ir[0], fixture, " sorted(").invoke(null, view);
+            var positions = List.of(3, 1, 2, 0);
+            for (int i = 0; i < before.length; i++)
+                assertSame(before[positions.get(i)], read.invoke(null, sorted, (long) i));
+            var failing = sourceMethod(program, ir[0], fixture, " failing(");
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> failing.invoke(null, view));
+            assertInstanceOf(ArithmeticException.class, failure.getCause());
+            for (int i = 0; i < before.length; i++) {
+                assertSame(before[i], read.invoke(null, owner, (long) i));
+                assertSame(before[before.length - 1 - i], read.invoke(null, view, (long) i));
+            }
+            var requiredOwner = sourceMethod(program, ir[0], fixture, " requiredOwner(").invoke(null);
+            var required = sourceMethod(program, ir[0], fixture, " requiredTail(").invoke(null, requiredOwner);
+            var comparator = sourceMethod(program, ir[0], fixture, " factory(").invoke(null);
+            // Pass a nonnullable physical view to the erased helper's nullable argument.
+            var widened = sourceMethod(program, ir[0], fixture, " redirected(").invoke(null, required, comparator);
+            var backing = sorted.getClass().getDeclaredFields()[0];
+            backing.setAccessible(true);
+            var copy = backing.get(widened);
+            var permitsNull = copy.getClass().getDeclaredField("admitsNull");
+            permitsNull.setAccessible(true);
+            assertFalse(permitsNull.getBoolean(copy), "the actual Sequence owner has nonnullable elements");
+        }
+    }
+
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {
         var source = new SourceUnit("collect.ceylon", "", """
             Boolean project(Integer n) { print(n); return n==7; }
@@ -1789,8 +1894,8 @@ shared void run(){
         var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("4\n7\nreturned\n", run.output());
-        assertNotNull(ir[0].array().listCopy());
-        var indexed = ir[0].objects().stream().filter(o -> o.type().equals(ir[0].array().listCopy().indexedList())).findFirst().orElseThrow();
+        assertEquals(1, ir[0].array().listCopies().size());
+        var indexed = ir[0].objects().stream().filter(o -> o.type().equals(ir[0].array().indexedList())).findFirst().orElseThrow();
         assertTrue(indexed.members().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==102
                 && f.bodyKind()==ScalarIr.BodyKind.IMPLEMENTED));
         assertTrue(ir[0].functions().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==623));
@@ -1912,7 +2017,7 @@ shared void run(){
                 && member.location().line() == 158));
         assertTrue(sequence.members().stream().anyMatch(member -> member.location().line() == 270
                 && member.location().source().endsWith("/Sequence.ceylon")));
-        var list = app.objects().stream().filter(owner -> owner.type().equals(app.array().listCopy().indexedList()))
+        var list = app.objects().stream().filter(owner -> owner.type().equals(app.array().indexedList()))
                 .findFirst().orElseThrow();
         assertTrue(list.members().stream().anyMatch(member -> member.location().line() == 102
                 && member.location().source().endsWith("/List.ceylon")));

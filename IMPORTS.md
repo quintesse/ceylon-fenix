@@ -449,6 +449,25 @@ refinements retain their existing dispatch. There are zero Ceylon source
 and zero native implementation adaptations.
 [M71 execution evidence](docs/history/milestone-71-sequence-view-collect.md)
 
+## M72 original Sequence sort on views
+
+The JVM lowers the unchanged `language/src/ceylon/language/Sequence.ceylon`
+body at lines 146–155 from pinned revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It constructs `Array(this)`,
+calls the verified native `Array.sortInPlace` declaration, and wraps the
+same Array in ArraySequence. ArraySequence and Empty retain their own
+original refinements.
+
+The private adaptations of `createArrayFromList` and `sortInPlace` refer
+to `language/runtime/ceylon/language/Array.java` at that revision. The
+sized copy uses the view's physical element nullability, reads size
+once, and pulls exactly that many elements from one iterator. Admitted
+views are bounded by existing array storage. The in-place operation
+uses Fenix's boxed reference storage directly and shares the stable
+M65 comparator bridge based on the original Comparison singletons.
+Both sort bodies call it on a fresh Array. No Ceylon sources changed.
+[M72 execution evidence](docs/history/milestone-72-sequence-view-sort.md)
+
 The original Milestone 1 set of 88 handwritten runtime files consists of 63 direct model-package classes, TypeCache, TypePrinter, four loader/model support types, three common utility types, and 16 frontend support classes. Its four `analyzer` files contain diagnostics only. `PrintVisitor` supports `Node.toString()`. Milestone 2 adds the analyzer and language-source inventory recorded below; no model loader/mirror implementation, repository client, or backend is included.
 
 Significant adaptations:

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M71 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M72 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -104,6 +104,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M69: original Reverse traversal | Closed after independent round 1. Offline suite passed 431 fresh tests in 452.871249 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-69-reverse-traversal.md#2026-11-20-independent-review-round-1) |
 | M70: original Reverse slicing and navigation | Closed after independent round 1. Offline suite passed 433 fresh tests in 449.2007792 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-70-reverse-navigation.md#2026-11-20-independent-review-round-1) |
 | M71: original Sequence.collect on views | Closed after independent round 1. Offline suite passed 435 fresh tests in 453.0570689 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-71-sequence-view-collect.md#2026-11-20-independent-review-round-1) |
+| M72: original Sequence.sort on views | Closed after independent round 1. Offline suite passed 437 fresh tests in 458.3055174 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-independent-review-round-1) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -119,12 +120,22 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M71 are closed. M72 covers original `Sequence.sort` on the admitted
-views, including stable ties in view order, reference identity and
-owner replay after comparator failure. Reassess Range after M72 and Tuple
-after M75.
+M66–M72 are closed. The sequence view stage exit matched its 27-line oracle
+in four launch configurations, including explicit local runtime linkage.
+The next action is the Range checkpoint before M73. Reassess Tuple after M75.
+[Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit)
 
-## Latest completed milestone: M71
+## Latest completed milestone: M72
+
+Subsequence and Reverse execute original `Sequence.sort`. The sized
+Array constructor copies the view in traversal order before comparison.
+The stable native bridge preserves tied order and reference identity.
+The view and owner replay in their original order after success or
+comparator failure. Direct typed helpers can reach the slot through
+`sequence()`. ArraySequence and Empty use their original refinements.
+[M72 closure](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M71
 
 Subsequence and Reverse execute original `Sequence.collect` through the
 local List adapter and materialize the result eagerly. Direct and retained

@@ -164,7 +164,6 @@ final class ScalarLowering {
     private static final Reference NONEMPTY_SEQUENCE = new Reference("$nonemptySequence");
     private static final Reference REVERSE = new Reference("$reverse");
     private static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
-    private static final Reference MATERIALIZED_SEQUENCE = new Reference("$materializedSequence");
     private static final Reference ARRAY_SEQUENCE = new Reference("$arraySequence");
     private static final Reference SUBSEQUENCE = new Reference("$subsequence");
     private static final Reference EMPTY_SEQUENCE = new Reference("$emptySequence");
@@ -270,9 +269,6 @@ final class ScalarLowering {
                 || slot == sequences.span().root() || slot == sequences.measure().root());
     }
     private Expr sequenceSlotReceiver(Declaration slot, Expr receiver, Node site) {
-        // The view-use proof excludes views from the materialized sort slot.
-        if (hasSequenceViews() && sequenceSortSlot(slot))
-            return new CastExpr(MATERIALIZED_SEQUENCE, receiver, loc(site));
         if (hasSequenceViews() && slot == sequences.reversal().getElement().getDeclarationModel())
             return new CastExpr(NONEMPTY_SEQUENCE, receiver, loc(site));
         return receiver;
@@ -720,6 +716,8 @@ final class ScalarLowering {
                 sequences.windows().forEach(window -> reads.add(window.root()));
                 sequences.indexSearches().forEach(search -> reads.add(search.root()));
                 sequences.trims().forEach(trim -> reads.add(trim.root()));
+                var sort = sequences.sort().root();
+                if (selected.contains(sort)) reads.add(sort);
                 if (selected.contains(collectRoot)) {
                     reads.add(collectRoot);
                     selected.add(reversal.getElement().getDeclarationModel());
@@ -727,7 +725,8 @@ final class ScalarLowering {
                 }
                 new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads,
                         sequenceSlot, sequenceSlots, type -> sequenceShape(type) != null,
-                        type -> selected.contains(collectRoot) && type.resolveAliases().getDeclaration() == originalIterable,
+                        type -> (selected.contains(collectRoot) || selected.contains(sort))
+                                && type.resolveAliases().getDeclaration() == originalIterable,
                         diagnostics).check(checked.units());
                 selected.addAll(List.of(listGet, size));
                 for (var name : List.of("first", "last", "getFromFirst"))
@@ -820,7 +819,7 @@ final class ScalarLowering {
             for (var member : List.of(trim.root(), trim.sequential().getDeclarationModel(), trim.empty().getDeclarationModel()))
                 sequenceSlots.put(member, trim.root());
         var sort = candidate.sort();
-        for (var member : List.of(sort.root(), sort.sequence(), sort.arraySequence().getDeclarationModel(),
+        for (var member : List.of(sort.root(), sort.sequence().method().getDeclarationModel(), sort.arraySequence().getDeclarationModel(),
                 sort.empty().getDeclarationModel())) sequenceSlots.put(member, sort.root());
         for (var slice : candidate.slices()) {
             sequenceSlots.put(slice.root(), slice.root());
@@ -2339,6 +2338,10 @@ final class ScalarLowering {
     }
     private ArrayOwner arrayOwner() {
         if (array == null) return null;
+        var listCopies = new ArrayList<ArrayListCopy>();
+        if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE));
+        if (hasSequenceViews() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
+            listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE, memberBinding(originalIterable.getDirectMember("size", null, false))));
         return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
                 memberBinding(originalIterator.getDirectMember("next", null, false)),
@@ -2346,15 +2349,14 @@ final class ScalarLowering {
                 arrayLocation(array.size()), arrayLocation(array.iterator()), sequences == null ? null
                         : new ArraySequenceBridge(SEQUENTIAL, ARRAY_SEQUENCE, EMPTY_SEQUENCE, memberBinding(sequenceSlot),
                                 sequenceArrayMethods, sortOrdering(), arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
-                collectCallback == null ? null : new ArrayListCopy(MATERIALIZED_LIST_INPUT, INDEXED_LIST, ArrayOwner.SIZE,
-                        arrayLocation(array.constructor())));
+                collectCallback == null ? null : INDEXED_LIST, listCopies);
     }
     private ComparisonOrdering sortOrdering() {
         if (sequenceArrayMethods.stream().noneMatch(method -> method.operation() == ArrayOperation.SORT)) return null;
         var smaller = (Value) unit.getLanguageModuleDeclaration("smaller");
         var larger = (Value) unit.getLanguageModuleDeclaration("larger");
         return new ComparisonOrdering(required(references.get(smaller.getType().getDeclaration())),
-                required(references.get(larger.getType().getDeclaration())));
+                required(references.get(larger.getType().getDeclaration())), arrayLocation(arrayMemberSyntax(array.sortInPlace())));
     }
     private Location arrayLocation(Node node) {
         var token = node.getToken();
@@ -2709,10 +2711,9 @@ final class ScalarLowering {
             }
             for (var sublist : navigation.sublists())
                 if (members.contains(sublist.root())) listDefaults.add(abstractSequenceBounds(sublist.root(), at));
-            var materializedSlots = hasSequenceViews() ? new ArrayList<Function>() : listDefaults;
             var sort = sequences.sort().root();
             if (members.contains(sort))
-                materializedSlots.add(new Function(memberBinding(sort), SEQUENTIAL, List.of(new Parameter(sortCallback(declaration.syntax()), "$comparing")),
+                listDefaults.add(new Function(memberBinding(sort), SEQUENTIAL, List.of(new Parameter(sortCallback(declaration.syntax()), "$comparing")),
                         List.of(), at, BodyKind.ABSTRACT, bind(sort)));
             objects.add(sequenceInterface(SEQUENTIAL, List.of(references.get(originalIterable)), listDefaults, at));
             if (hasSequenceViews()) {
@@ -2721,7 +2722,6 @@ final class ScalarLowering {
                 var defaults = sequenceMembers(sequences.sequence());
                 defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
                 objects.add(sequenceInterface(NONEMPTY_SEQUENCE, List.of(SEQUENTIAL), defaults, at));
-                objects.add(sequenceInterface(MATERIALIZED_SEQUENCE, List.of(SEQUENTIAL), materializedSlots, at));
             }
 
             var iter = sequenceMembers(sequences.emptyIterator());
@@ -2729,8 +2729,7 @@ final class ScalarLowering {
                     List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),true));
 
             var empty = sequenceMembers(sequences.empty());
-            var emptyInterfaces = List.of(hasSequenceViews() ? MATERIALIZED_SEQUENCE : SEQUENTIAL);
-            objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
+            objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,List.of(SEQUENTIAL),
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
 
@@ -2749,7 +2748,7 @@ final class ScalarLowering {
             if (hasSequenceViews())
                 arrayMembers.add(sequenceNullabilityGetter(new MemberCall(Kind.BOOLEAN, new FieldRead(ARRAY, field.field(), loc(backing)),
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
-            var arrayInterfaces = hasSequenceViews() ? List.of(NONEMPTY_SEQUENCE, MATERIALIZED_SEQUENCE) : List.of(SEQUENTIAL);
+            var arrayInterfaces = List.of(hasSequenceViews() ? NONEMPTY_SEQUENCE : SEQUENTIAL);
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
                     StreamAbsence.NONEMPTY,loc(nativeSequence.syntax())));
@@ -2907,6 +2906,11 @@ final class ScalarLowering {
                     if (body != collect.sequence().method() || hasSequenceViews()) functions.add(sequenceCollect(body));
                     continue;
                 }
+                var sort = sequences.sort().sequence();
+                if (body == sort.method()) {
+                    if (hasSequenceViews()) functions.add(sequenceSort(sort));
+                    continue;
+                }
                 switch (body) {
                     case Tree.AnyMethod method -> functions.add(function(method));
                     case Tree.AttributeGetterDefinition getter -> functions.add(blockGetter(getter));
@@ -2919,6 +2923,25 @@ final class ScalarLowering {
             finally { loops.clear(); }
         }
         return functions;
+    }
+    private Function sequenceSort(VerifiedSequences.SequenceSort sort) {
+        var method = sort.method().getDeclarationModel();
+        var callback = new Parameter(sortCallback(sort.method()), bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
+        var snapshot = sort.constructor();
+        var instance = new ThisExpr(NONEMPTY_SEQUENCE, loc(snapshot));
+        var admitsNull = new MemberCall(Kind.BOOLEAN, instance, SEQUENCE_ADMITS_NULL, List.of(), loc(snapshot));
+        var array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(instance, admitsNull), loc(snapshot));
+        var copy = bind(sort.copy().getDeclarationModel());
+        var sortInPlace = sort.sortInPlace();
+        var sortCall = new MemberCall(Kind.VOID, new LocalRead(ARRAY, copy, loc(sortInPlace)), ArrayOwner.SORT_IN_PLACE,
+                List.of(new LocalRead(callback.type(), callback.binding(), loc(sortInPlace))), loc(sortInPlace));
+        var result = sort.result();
+        var wrap = new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(),
+                List.of(new LocalRead(ARRAY, copy, loc(result))), loc(result.getExpression().getTerm()));
+        return new Function(memberBinding(method), SEQUENTIAL, List.of(callback),
+                List.of(stmt("local", copy, ARRAY, array, List.of(), List.of(), sort.copy()),
+                        stmt("eval", null, null, sortCall, List.of(), List.of(), sortInPlace),
+                        collectReturn(wrap, result)), loc(sort.method()), BodyKind.IMPLEMENTED, bind(method));
     }
     private Function sequenceCollect(Tree.Statement body) {
         var collect = sequences.collectRefinements();

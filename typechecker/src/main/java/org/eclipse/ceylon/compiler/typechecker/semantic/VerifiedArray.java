@@ -14,7 +14,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** Invocation-owned identities for the admitted native Array surface. */
 public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructor constructor,
         Tree.AttributeDeclaration empty, Tree.AttributeDeclaration size, Tree.MethodDeclaration iterator,
-        Function collect, Function indexedRead, Function sort) {
+        Function collect, Function indexedRead, Function sort, Function sortInPlace) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Array.ceylon";
     static final int BYTES = 12074;
     static final String SHA256 = "42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6";
@@ -55,6 +55,10 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
                 && sort.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(language.getEmptyType()))
                 && sort.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(language.getSequenceType(element.getType()))));
         verifyComparator(sort, element.getType());
+        var sortInPlace = (Function) model.getDirectMember("sortInPlace", null, false);
+        require(sortInPlace.getContainer() == model && sortInPlace.isNative() && sortInPlace.isShared()
+                && sortInPlace.isDeclaredVoid() && sortInPlace.getRefinedDeclaration() == sortInPlace);
+        verifyComparator(sortInPlace, element.getType());
         require(collect == list.getDirectMember("collect", null, false) && collect.getContainer() == list
                 && indexedRead.isNative() && indexedRead.getRefinedDeclaration()
                         == list.getDirectMember("getFromFirst", null, false).getRefinedDeclaration()
@@ -77,7 +81,7 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == empty).findFirst().orElseThrow(),
                 (Tree.AttributeDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == size).findFirst().orElseThrow(),
                 (Tree.MethodDeclaration) owners.stream().filter(d -> d.getDeclarationModel() == iterator).findFirst().orElseThrow(),
-                collect, indexedRead, sort);
+                collect, indexedRead, sort, sortInPlace);
     }
 
     static Function verifyComparator(Function method, Type element) {
