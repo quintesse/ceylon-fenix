@@ -32,7 +32,7 @@ final class ExpressionRegions {
                     wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList(),
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
-                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location())).toList(), app.array());
+                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location())).toList(), app.array(), app.fixedTuples());
     }
     private Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
@@ -90,6 +90,7 @@ final class ExpressionRegions {
             case StringTemplate x -> sequence(x.parts(), v -> new StringTemplate(v, location));
             case PresentExpr x -> sequence(List.of(x.operand()), v -> new PresentExpr(v.getFirst(), location));
             case ConstructExpr x -> sequence(x.arguments(), v -> new ConstructExpr(type, x.binding(), v, location));
+            case TupleExpr x -> sequence(x.prefix(), v -> new TupleExpr(v, location));
             case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));

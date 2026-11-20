@@ -4575,3 +4575,30 @@ and test identifier comparison are in `build/m75-r2/`. Module reports
 are under `build/test-results/test/` and `build/reports/tests/test/` in
 each module.
 [Corrected M75 candidate](milestone-75-integer-range-collections.md#2026-11-20-corrected-frozen-candidate-and-completion)
+
+## 2026-11-20 M76 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **490.6889934 seconds**, 109.3110066 seconds below
+the limit. The three participating test tasks ran freshly and passed
+**451 tests** with 48 CLI, 264 JVM and 139 checker passes and zero failures,
+errors or skips. The new CLI case covers the mixed and nullable Tuple
+oracle in embedded and linked class directories and JARs. The new JVM
+case covers precise checker diagnostics and owner boundaries. Existing
+cases cover early syntax admission, fixed Tuple slice rejections and
+binary collisions for the private Tuple owner. Every preceding test
+identifier remains present.
+
+Both 514-input manifests match SHA-256
+`84a27bf7aafdc9fc0f59ad8714b1ac16ec959130c49ca6f81df5bf337aba7fd9`.
+The log, timing, manifests, input delta, copied XML, test identifier
+comparison, package results and original-source provenance are in
+`build/m76/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M76 candidate](milestone-76-fixed-tuples.md#2026-11-20-frozen-candidate-and-completion)

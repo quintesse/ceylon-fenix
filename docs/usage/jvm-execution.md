@@ -1146,3 +1146,32 @@ size assertion on `spanTo(0)`. Preparing a sort snapshot raises the
 original overflow when the requested size cannot fit in a signed
 32-bit integer.
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+
+## Fixed listed tuples
+
+A fixed listed tuple can hold `Integer`, `String`, and nullable forms of
+those types. Use the literal directly or save it in an ordinary eager
+immutable local declaration with the same checked shape. Items evaluate
+once in source order.
+
+~~~ceylon
+String? label() => null;
+
+shared void run() {
+    [Integer, String?] pair = [7, label()];
+    Integer head = pair.first;
+    String? second = pair[1];
+    Null missing = pair[2];
+    print(head);
+    print(second else "missing");
+    print(pair.size);
+}
+~~~
+
+An integer literal index and `first` use the checked positional type.
+Negative and out-of-range literal indexes yield `Null`. `last` uses the
+original `Tuple.last` result type, the union of the element types for a
+heterogeneous tuple. Use an ordinary type or presence guard as needed.
+The empty literal `[]` still yields the canonical Empty value.
+Tuple tails, runtime indexes, spread, iteration, and transport through
+parameters, returns or wider collection types are outside this subset.

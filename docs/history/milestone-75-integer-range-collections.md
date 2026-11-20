@@ -160,3 +160,30 @@ commit per independently reviewed milestone. Closure matched the live
 and staged inventory and bytes of all 512 reviewed code, build, test
 and fixture inputs. Verification is in `build/m75-r2/closure/`. The
 Tuple owner-closure checkpoint remains the next action.
+
+## 2026-11-20 Tuple checkpoint
+
+Reassessed M76–M79 on closed M75 at
+`64f305f5a0a58a55f2b4214633fec46bd20af78f`. The staged checker accepted
+fixed heterogeneous and nullable positions, exact head and tail shapes,
+dynamic indexes, and one final spread. A literal index outside a fixed
+shape has type Null. Assigning that result to a required Integer or
+String gives a located checker error. The final Range/spread program
+typechecked; M75 rejected its Tuple expression before publishing output.
+Evidence is in `build/m75-tuple-checkpoint/`.
+
+Proceed within the approved scope. Use a private Tuple owner with immutable
+boxed prefix storage and canonical Empty as the initial tail. Recover
+positional types from the checked model. M77 opens exact typed transport,
+tail reads and bounded traversal. M78 can retain a physical sequential
+tail or flatten an existing Tuple prefix as the pinned JVM implementation
+does. Carry any Range-backed provenance through the recovered tail and
+preserve operand evaluation order and the original constructor size check.
+
+M79 needs three dispatch paths. ArraySequence converts its existing
+backing, Sequence materializes a sized copy, and Tuple returns itself
+for a physically Empty tail or copies an open tail by indexed reads.
+Preserve the operation-specific native length and identity behavior.
+Verify identity in a JVM probe because the source checker disallows
+`===` on Tuple/Sequence values. The original sources and library API
+remain unchanged. The checkpoint did not run a completion suite.

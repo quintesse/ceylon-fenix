@@ -628,6 +628,10 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("view-stage-exit");
     }
 
+    @Test void fixedTupleReadsRunInClassesAndJars() throws Exception {
+        assertStreamExitRunsInClassesAndJars("fixed-tuple");
+    }
+
     private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         var resource = "/programs/streams/" + fixtureName;
         try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {

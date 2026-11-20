@@ -653,8 +653,7 @@ class StreamCompilerTest {
             "void unused({String?*} xs){value c={for(x in xs) if(is String x) x};}",
             "void unused({String?*} xs){value c={for(x in xs) if(exists x, x==\"x\") x};}",
             "void unused({Integer*} xs){value c={for(x in xs) if(x>0,x<3) x};}",
-            "void unused({Integer*} input){{Integer*} spread={1,*input};}",
-            "void unused(){value tuple=[1,2];}"
+            "void unused({Integer*} input){{Integer*} spread={1,*input};}"
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("domains"),List.of(
             "void unused(){{Integer?*} widened={1,2};}",
@@ -1500,8 +1499,32 @@ shared void run(){
         ),d->d.origin()==Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("interface C{shared default T member<T>(T x,T(T,Integer=) callback)=>x;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("shared void run(){Integer[] range=1..2;}",Diagnostic.Origin.UNSUPPORTED);
-        objects.rejected("shared void run(){value pair=[1,2];}",Diagnostic.Origin.UNSUPPORTED);
         objects.rejected("void unused(Iterator<out String> input){} shared void run(){}",Diagnostic.Origin.SEMANTIC);
+    }
+
+    @Test void fixedTupleRejectionsKeepCheckerTypesAndOwnerBoundaries() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-types"), List.of(
+                "void unused(){value pair=[1,\"two\"]; Integer wrong=pair[1];}",
+                "void unused(){value pair=[1,\"two\"]; String wrong=pair[2];}",
+                "void unused(){value pair=[1,\"two\"]; Integer wrong=pair[-1];}"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+        RejectionBatch.reject(temp.resolve("tuple-escapes"), List.of(
+                "void unused(Integer i){value pair=[1,\"two\"]; value item=pair[i];}",
+                "void unused(){value pair=[1,\"two\"]; value tail=pair.rest;}",
+                "void unused(){value pair=[1,\"two\"]; value item=pair.getFromFirst(0);}",
+                "void unused(){value pair=[1,2]; Integer[] wide=pair;}",
+                "void unused(){{Integer+} wide=[1,2];}",
+                "void unused(){value pair=[1,2]; for (item in pair) { print(item); }}",
+                "void unused(){value pair=[1,2]; value saved=()=>pair.first;}",
+                "void unused(){variable [Integer,String] pair=[1,\"two\"];}",
+                "void unused([Integer,String] pair){print(pair.first);}",
+                "[Integer,String] unused()=>[1,\"two\"];",
+                "void take(Integer[] items){} void unused(){take([1,2]);}",
+                "void unused(){value pair=[1,true];}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("tuple-spread"), List.of(
+                "void unused(){value pair=[1,\"two\"]; value combined=[0,*pair];}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("listed expressions"));
     }
 
     @Test void indexLiteralsRetainBackendRangeDiagnostics() throws Exception {
@@ -1514,9 +1537,9 @@ shared void run(){
 
     @Test void sliceRejectionsAreLocatedAndPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("fixed-tuple-spans"), List.of(
-                "Integer[] unused([Integer,Integer] xs) => xs[0..1];",
-                "Integer[] unused([Integer,Integer] xs) => xs[0:1];"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Fixed-length tuples"));
+                "Integer[] unused(){value xs=[1,2]; return xs[0..1];}",
+                "Integer[] unused(){value xs=[1,2]; return xs[0:1];}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Fixed Tuple indexes"));
         RejectionBatch.reject(temp.resolve("unsupported-slices"), List.of(
                 "Array<Integer> unused(Array<Integer> xs) => xs[1...];",
                 "Array<Integer> unused(Array<Integer> xs) => xs[0..1];",

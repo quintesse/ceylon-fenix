@@ -157,8 +157,9 @@ class ConditionalExpressionCompilerTest {
         }
     }
     @Test void everyCanonicalBinaryCollisionStopsBeforeEmission() throws Exception {
-        String source="interface A {shared Integer n=>if(true) then 1 else 2;} class C() satisfies A {} shared void run(){print(C().n);}";
-        for (var suffix : List.of("", "$$t0", "$$t1")) {
+        String referenceSource="interface A {shared Integer n=>if(true) then 1 else 2;} class C() satisfies A {} shared void run(){print(C().n);}";
+        for (var suffix : List.of("", "$$t0", "$$t1", "$$fixedTuple")) {
+            var source = suffix.equals("$$fixedTuple") ? "shared void run(){print([1,\"two\"].size);}" : referenceSource;
             var dependency=temp.resolve("collision"+objects.helper.sequence++);
             var binary=CeylonJvmCompiler.MAIN_CLASS+suffix;
             objects.helper.javac(dependency,binary,"package org.eclipse.ceylon.fenix.generated; public class Program"+suffix+" {}");

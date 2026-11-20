@@ -1211,3 +1211,27 @@ conversion before opening the iterator and allocating the sort
 snapshot. This specialization does not import the Java Util class or
 change either language API.
 [M75 execution evidence](docs/history/milestone-75-integer-range-collections.md)
+
+## M76 fixed Tuple native adaptation
+
+The checked Tuple owner and slots use the bundled
+`language/src/ceylon/language/Tuple.ceylon` from upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. `Tuple.ceylon`,
+`List.ceylon`, `Sequence.ceylon`, and `Empty.ceylon` match the pinned
+Git blobs and the staged typechecker JAR byte for byte.
+
+The Fenix emitter specializes the constructor, `getFirst`, `getSize`,
+`getLast`, and `getFromFirst` from
+`language/runtime/ceylon/language/Tuple.java` for a nonempty boxed prefix
+with an implicit canonical Empty tail. The generated Java owner takes
+ownership of a fresh array and retains the nonempty constructor check.
+For an Empty tail the native size is the prefix length, the last item
+is the last prefix entry, and out-of-range reads yield null. Bracket
+reads use the native `getFromFirst` behavior through the checked
+positional model, corresponding to `List.get` forwarding the index.
+The adaptation uses Fenix's existing scalar carriers and checks its
+64-bit index bounds before narrowing. The legacy Java owner, reified
+descriptors, inherited sequence machinery, and public runtime ABI are
+outside this adaptation. The executable additions are native
+specializations of the pinned Java reference.
+[M76 execution evidence](docs/history/milestone-76-fixed-tuples.md)

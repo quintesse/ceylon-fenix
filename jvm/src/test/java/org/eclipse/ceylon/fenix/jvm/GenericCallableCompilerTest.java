@@ -300,7 +300,7 @@ class GenericCallableCompilerTest {
         for(String bad:List.of(
                 "void bad(Comparison(String,String)[] callbacks){comparing<String>(*callbacks);}",
                 "void bad(){comparing<String>(comparators=[]);}",
-                "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in [callbacks]){}return equal;}")) {
+                "Comparison invalid<V>(Comparison(V,V)* callbacks)(V x,V y){for(fn in [*callbacks]){}return equal;}")) {
             String pkg="syntaxPack"+i++;sources.add(new SourceUnit(pkg+".ceylon",pkg,bad));
         }
         sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));

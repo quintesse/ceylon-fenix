@@ -34,6 +34,7 @@ final class ScalarIr {
     // Invocation-owned declaration identity, never a frontend model or source spelling.
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
+    static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -157,6 +158,10 @@ final class ScalarIr {
     record ConstructExpr(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         ConstructExpr { arguments = List.copyOf(arguments); }
     }
+    record TupleExpr(List<Expr> prefix, Location location) implements Expr {
+        TupleExpr { prefix = List.copyOf(prefix); }
+        public Kind type() { return FIXED_TUPLE; }
+    }
     record DirectCall(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         DirectCall { arguments = List.copyOf(arguments); }
     }
@@ -242,9 +247,9 @@ final class ScalarIr {
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
-                       List<ListedProducer> listedProducers, ArrayOwner array) {
+                       List<ListedProducer> listedProducers, ArrayOwner array, boolean fixedTuples) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null);
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null, false);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

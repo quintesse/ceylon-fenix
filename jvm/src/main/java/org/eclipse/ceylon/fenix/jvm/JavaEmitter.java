@@ -82,6 +82,7 @@ final class JavaEmitter {
         for (var producer : app.producers()) producer(producer);
         for (var producer : app.listedProducers()) listedProducer(producer);
         if (app.array() != null) array(app.array());
+        if (app.fixedTuples()) fixedTuple();
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
@@ -116,6 +117,25 @@ final class JavaEmitter {
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
+    }
+    // The caller gives this owner a fresh prefix array. Its tail is implicitly Empty.
+    private void fixedTuple() {
+        var owner = type(FIXED_TUPLE);
+        var element = reference("java.lang.Object");
+        line("private static final class " + owner + " {", null);
+        line("private final " + element + "[] prefix;", null);
+        line("private " + owner + "(" + element + "[] prefix) {", null);
+        line("if (prefix.length == 0) throw new " + reference("java.lang.AssertionError")
+                + "(\"Tuple may not have zero elements\");", null);
+        line("this.prefix = prefix;", null);
+        line("}", null);
+        line("private long size() { return prefix.length; }", null);
+        line("private " + element + " first() { return fromFirst(0); }", null);
+        line("private " + element + " last() { return prefix[prefix.length - 1]; }", null);
+        line("private " + element + " fromFirst(long index) {", null);
+        line("return index < 0 || index >= prefix.length ? null : prefix[(int) index];", null);
+        line("}", null);
+        line("}", null);
     }
     /********************************************************************************
      * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
@@ -591,6 +611,8 @@ final class JavaEmitter {
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
             case ConstructExpr x -> mapped(x, "new " + (x.binding().contains(".")?reference(x.binding()):x.binding()) + "(" + arguments(x.arguments()) + ")");
+            case TupleExpr x -> mapped(x, "new " + type(FIXED_TUPLE) + "(new " + reference("java.lang.Object")
+                    + "[]{" + arguments(x.prefix()) + "})");
             case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");

@@ -69,16 +69,17 @@ final class ScalarLowering {
                     super.visit(n);
                 }
                 @Override public void visit(Tree.Tuple n) {
-                    if (n.getSequencedArgument() != null && !n.getSequencedArgument().getPositionalArguments().isEmpty()) {
-                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Only the empty sequence literal is executable"));
+                    if (n.getSequencedArgument() != null && !n.getSequencedArgument().getPositionalArguments().stream()
+                            .allMatch(Tree.ListedArgument.class::isInstance)) {
+                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Tuple literals require listed expressions"));
                         return;
                     }
                     super.visit(n);
                 }
                 @Override public void visit(Tree.TupleType n) {
                     var items = n.getElementTypes();
-                    if (!items.isEmpty() && !(items.size() == 1 && items.getFirst() instanceof Tree.SequencedType)) {
-                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Fixed-length tuples are outside the JVM sequence subset"));
+                    if (items.size() > 1 && items.stream().anyMatch(Tree.SequencedType.class::isInstance)) {
+                        diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,"Fixed tuples cannot have a variadic tail"));
                         return;
                     }
                     super.visit(n);
@@ -159,6 +160,7 @@ final class ScalarLowering {
     private VerifiedSpan integerSpan;
     private boolean rangeCollections;
     private boolean integerRangeOrEmpty;
+    private boolean fixedTuples;
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
@@ -627,6 +629,10 @@ final class ScalarLowering {
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
+                if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (rangeCandidate != null) {
                     if (n instanceof Tree.Term term && rangeCandidate.integerRangeOrEmpty(term.getTypeModel())
                             || n instanceof Tree.Type type && rangeCandidate.integerRangeOrEmpty(type.getTypeModel()))
@@ -676,8 +682,14 @@ final class ScalarLowering {
             @Override public void visit(Tree.SequenceEnumeration n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.IterableType n) { demand[1]=true;super.visit(n); }
             @Override public void visit(Tree.SequenceType n) { sequences = sequenceCandidate;super.visit(n); }
-            @Override public void visit(Tree.TupleType n) { sequences = sequenceCandidate;super.visit(n); }
-            @Override public void visit(Tree.Tuple n) { sequences = sequenceCandidate;super.visit(n); }
+            @Override public void visit(Tree.TupleType n) {
+                if (!hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
+                super.visit(n);
+            }
+            @Override public void visit(Tree.Tuple n) {
+                if (!hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
+                super.visit(n);
+            }
             @Override public void visit(Tree.IndexExpression n) {
                 var type = n.getPrimary().getTypeModel();
                 if (sequenceShape(type, sequenceCandidate) != null || listType(type, sequenceCandidate)) {
@@ -2417,7 +2429,7 @@ final class ScalarLowering {
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
         return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
-                nativeBoxes(), producers, listedProducers, arrayOwner()));
+                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTuples));
     }
     private void addSpanOwners(List<Function> functions, List<ObjectType> objects) {
         var previous = current;
@@ -3434,6 +3446,13 @@ final class ScalarLowering {
                     || a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
                 reject(a, "Locals must have eager scalar initializers");
             var initializer = a.getSpecifierOrInitializerExpression().getExpression();
+            if (hasTupleOwner(d.getType(), unit)) {
+                if (d.isVariable() || !sameTupleShape(d.getType(), initializer))
+                    reject(a, "Fixed Tuple storage requires an immutable local of the exact checked shape");
+                var tuple = tupleValue(initializer);
+                bindingKinds.put(d, FIXED_TUPLE);
+                return stmt("local", bind(d), FIXED_TUPLE, tuple, List.of(), List.of(), a);
+            }
             var init = expr(initializer);
             Kind k = localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
@@ -4049,11 +4068,15 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.Tuple tuple) {
             if (sequences == null || tuple.getTypeModel().getDeclaration() != sequences.empty().declaration())
-                reject(tuple,"Only the canonical empty sequence literal is executable");
+                reject(tuple,"Fixed Tuple values require exact local storage or a direct positional read");
             return emptySequence(tuple);
         }
-        if (t instanceof Tree.IndexExpression index)
+        if (t instanceof Tree.IndexExpression index) {
+            if (hasTupleOwner(index.getPrimary().getTypeModel(), unit)) return tupleIndex(index);
             return index.getElementOrRange() instanceof Tree.ElementRange range ? sequenceRange(index, range) : sequenceIndex(index);
+        }
+        if (t instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
+            return tupleProperty(member);
         if (t instanceof Tree.WithinOp within) return within(within);
         if (t instanceof Tree.SequenceEnumeration sequence) return enumeration(sequence);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
@@ -4162,6 +4185,8 @@ final class ScalarLowering {
             if(nativeNumbers!=null && d==nativeNumbers.infinity()) return new FloatLiteral(Double.POSITIVE_INFINITY,loc(t));
             if (language(d, "null")) return new NullLiteral(loc(t));
             var kind = bindingKinds.get(d);
+            if (kind == FIXED_TUPLE)
+                reject(t, "Fixed Tuple values require exact local storage or a direct positional read");
             if (kind != null && bindings.containsKey(d)) return localRead(d, t);
         }
         Kind k = scalar(t.getTypeModel(), t);
@@ -4930,6 +4955,115 @@ final class ScalarLowering {
     private Type memberReceiverType(Node site) {
         return site instanceof Tree.QualifiedMemberExpression qualified ? qualified.getPrimary().getTypeModel()
                 : ((ClassOrInterface)owner).getType();
+    }
+    private static boolean hasTupleOwner(Type type, Unit unit) {
+        return type != null && type.resolveAliases().getDeclaration() == unit.getTupleDeclaration();
+    }
+    private List<Type> tuplePositions(Tree.Term term) {
+        return tuplePositions(term.getTypeModel(), term);
+    }
+    private List<Type> tuplePositions(Type checked, Node site) {
+        var type = checked.resolveAliases();
+        var positions = unit.getTupleElementTypes(type);
+        if (positions.isEmpty() || !type.isExactly(unit.getTupleType(positions, null, -1)))
+            reject(site, "Fixed Tuple requires a checked nonempty shape ending in Empty");
+        return positions;
+    }
+    private boolean sameTupleShape(Type declared, Tree.Term value) {
+        var actual = value.getTypeModel();
+        if (declared.isExactly(actual)) return true;
+        if (!hasTupleOwner(actual, unit)) return false;
+        var declaredPositions = tuplePositions(declared, value);
+        var actualPositions = tuplePositions(value);
+        if (declaredPositions.size() != actualPositions.size()) return false;
+        for (int i = 0; i < declaredPositions.size(); i++) {
+            if (!sameTuplePosition(declaredPositions.get(i), actualPositions.get(i))) return false;
+        }
+        return true;
+    }
+    private boolean sameTuplePosition(Type left, Type right) {
+        // Inferred locals can normalize the singleton null type to Null.
+        return left.isExactly(right) || !left.isNothing() && !right.isNothing()
+                && left.isSubtypeOf(unit.getNullType()) && right.isSubtypeOf(unit.getNullType());
+    }
+    private Kind tuplePositionKind(Type type, Node site) {
+        var kind = scalar(type, site);
+        if (kind != Kind.INTEGER && kind != Kind.STRING && kind != Kind.NULL && kind != Kind.NULLABLE_STRING
+                && !(kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER))
+            reject(site, "Fixed Tuple positions require Integer, String or their nullable forms");
+        return kind;
+    }
+    // The carrier has no general scalar admission. Only these reads and eager,
+    // exactly typed local initializers can receive it.
+    private Expr tupleValue(Tree.Term input) {
+        var term = ungroup(input);
+        var positions = tuplePositions(term);
+        if (term instanceof Tree.BaseMemberExpression read && bindingKinds.get(read.getDeclaration()) == FIXED_TUPLE) {
+            var declaration = read.getDeclaration();
+            if (frames.stream().anyMatch(frame -> frame.outer.contains(declaration)))
+                reject(read, "Fixed Tuple locals cannot be captured");
+            return new LocalRead(FIXED_TUPLE, bind(declaration), loc(read));
+        }
+        if (!(term instanceof Tree.Tuple tuple) || tuple.getSequencedArgument() == null)
+            throw unsupportedTupleReceiver(term);
+        var arguments = tuple.getSequencedArgument().getPositionalArguments();
+        if (arguments.size() != positions.size()) throw unsupportedTupleReceiver(term);
+        var prefix = new ArrayList<Expr>();
+        for (int index = 0; index < positions.size(); index++) {
+            if (!(arguments.get(index) instanceof Tree.ListedArgument listed)) throw unsupportedTupleReceiver(term);
+            var expression = listed.getExpression();
+            var position = positions.get(index);
+            if (!sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
+            var kind = tuplePositionKind(position, expression);
+            var value = expr(expression);
+            consume(value, kind, expression);
+            value = convertResult(value, kind, expression);
+            prefix.add(kind == Kind.INTEGER ? boundary(value, Kind.ERASED, expression)
+                    : new CastExpr(Kind.ERASED, value, loc(expression)));
+        }
+        fixedTuples = true;
+        return new TupleExpr(prefix, loc(term));
+    }
+    private Rejected unsupportedTupleReceiver(Node site) {
+        reject(site, "Fixed Tuple requires a listed literal or an exact immutable local");
+        throw new AssertionError();
+    }
+    private Expr tupleProperty(Tree.QualifiedMemberExpression member) {
+        var owner = unit.getTupleDeclaration();
+        var declaration = member.getDeclaration();
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || declaration.getContainer() != owner || !Set.of("first", "last", "size").contains(declaration.getName()))
+            reject(member, "Fixed Tuple properties support only direct first, last and size reads");
+        var receiver = tupleValue(member.getPrimary());
+        var name = declaration.getName();
+        var type = member.getTypeModel();
+        if (name.equals("size")) return new MemberCall(Kind.INTEGER, receiver, name, List.of(), loc(member));
+        var raw = new MemberCall(Kind.ERASED, receiver, name, List.of(), loc(member));
+        if (name.equals("first")) {
+            if (!sameTuplePosition(type, tuplePositions(member.getPrimary()).getFirst()))
+                reject(member, "Fixed Tuple first requires its checked head type");
+            return boundary(raw, tuplePositionKind(type, member), member);
+        }
+        return adapt(raw, type, member);
+    }
+    private Expr tupleIndex(Tree.IndexExpression index) {
+        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
+            reject(index, "Fixed Tuple indexes require a single Integer literal read");
+        var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+        var shape = key.getTerm();
+        if (shape instanceof Tree.PositiveOp || shape instanceof Tree.NegativeOp)
+            shape = ((Tree.UnaryOperatorExpression) shape).getTerm();
+        if (!(shape instanceof Tree.NaturalLiteral) || !key.getTypeModel().isExactly(unit.getIntegerType()))
+            reject(key, "Fixed Tuple indexes require a single Integer literal read");
+        var receiver = tupleValue(index.getPrimary());
+        var argument = expr(key);
+        var position = literalValue(argument);
+        var positions = tuplePositions(index.getPrimary());
+        var element = position < 0 || position >= positions.size() ? unit.getNullType() : positions.get((int) position);
+        if (!sameTuplePosition(index.getTypeModel(), element))
+            reject(index, "Fixed Tuple index requires its checked positional type");
+        var raw = new MemberCall(Kind.ERASED, receiver, "fromFirst", List.of(argument), loc(index));
+        return boundary(raw, tuplePositionKind(element, index), index);
     }
     private Expr sequenceIndex(Tree.IndexExpression index) {
         var type = index.getPrimary().getTypeModel();
