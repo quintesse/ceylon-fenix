@@ -27,6 +27,18 @@ void replay({Integer|String|Null*} input) {
 }
 Integer[] oldSpan(Integer[] items) => items[1..0];
 Integer[] oldExcept(Integer[] items) => items.exceptLast;
+Integer markHead() { print("head"); return 30; }
+String? markRegion() { print("region"); return "present"; }
+Integer[] markedTail(Integer[] items) { print("tail"); return items; }
+[Integer,Integer] markedFixed() { print("fixed tail"); return [40,41]; }
+[Integer+] markedReverse([Integer+] items) { print("reverse tail"); return items.reversed; }
+Integer[] keep(Integer[] items) => items;
+Integer[] emptyForSpread() => [];
+Integer[] dropHead([String,Integer*] items) => keep(items.rest);
+<Integer|String> mixed(Boolean number) {
+    if (number) { return 42; }
+    return "mixed";
+}
 
 shared void run() {
     [Integer, String] pair = [number(), let (text=label()) text];
@@ -76,4 +88,48 @@ shared void run() {
     value range = 3..6;
     value rangeSlice = range[2..1];
     print(rangeSlice[0] else -1);
+
+    value closed = [0,*passed];
+    [Integer, String?] closedRest = closed.rest;
+    print(closedRest.first);
+    if (exists last = closed.last) { print("expected a null last"); }
+    else { print("closed null"); }
+    value packed = [markHead(), *(let (marker = label()) markedTail(sequence))];
+    print(packed.size);
+    print(packed[1] else -1);
+    print(packed.last);
+    value leading = markedTail(sequence).withLeading(if (exists marker = markRegion()) then markHead() else 0);
+    print(leading.first);
+    print(leading.rest[1] else -1);
+    value tupleLeading = passed.withLeading("tuple");
+    print(tupleLeading.first);
+    print(tupleLeading.rest.first);
+    print([].withLeading(null).size);
+    value emptySpread = [31,*emptyForSpread()];
+    print(emptySpread.rest.size);
+    [Integer,Integer+] guaranteed = [32, *{33,34}.sequence()];
+    Integer earliest = guaranteed[1];
+    print(earliest);
+    Integer? later = guaranteed[3];
+    print(later else -1);
+    [Integer,Integer+] fromDefault = {35,36}.sequence().withLeading(37);
+    print(fromDefault[1]);
+    value reversed = sequence.reversed;
+    value withReverse = [38,39,*reversed];
+    print(withReverse.rest.rest[0]);
+    print(withReverse.last);
+    print(sequence.sort((Integer a, Integer b) => b <=> a).first);
+    value rangeTail = dropHead(["range", *rangeSlice]);
+    value repacked = ["again", *rangeTail.withLeading(99)];
+    replay(repacked);
+    replay(repacked);
+    value union = [mixed(true), *["word"]];
+    if (is Integer number = union.first) { print(number); }
+    if (is String word = [mixed(false), *["word"]].first) { print(word); }
+    value fixedRegion = [markHead(), *(let (tag = label()) markedFixed())];
+    print(fixedRegion[2]);
+    value reverseRegion = [markHead(), *(let (tag = label()) markedReverse(sequence))];
+    print(reverseRegion[1]);
+    value leadingRegion = (let (tag = label()) markedFixed()).withLeading(markHead());
+    print(leadingRegion[2]);
 }

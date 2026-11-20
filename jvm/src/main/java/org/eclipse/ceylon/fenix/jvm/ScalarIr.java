@@ -37,8 +37,8 @@ final class ScalarIr {
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
-                           Reference finished, String size, String first, String last, String index,
-                           String open, String next, String admitsNull) {}
+                           String size, String emptyRead, String first, String last, String index,
+                           String open, String next, String admitsNull, String leading) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -162,7 +162,7 @@ final class ScalarIr {
     record ConstructExpr(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         ConstructExpr { arguments = List.copyOf(arguments); }
     }
-    record TupleExpr(List<Expr> prefix, List<Boolean> nullable, Location location) implements Expr {
+    record TupleExpr(List<Expr> prefix, List<Expr> nullable, Expr terminal, Location location) implements Expr {
         TupleExpr { prefix = List.copyOf(prefix); nullable = List.copyOf(nullable); }
         public Kind type() { return FIXED_TUPLE; }
     }

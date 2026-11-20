@@ -35,3 +35,48 @@ tuple string
 10
 1
 5
+12
+closed null
+head
+second
+tail
+3
+9
+10
+tail
+region
+head
+30
+10
+tuple
+12
+1
+0
+33
+-1
+35
+10
+9
+10
+again
+99
+5
+4
+again
+99
+5
+4
+42
+mixed
+head
+second
+fixed tail
+41
+head
+second
+reverse tail
+10
+second
+fixed tail
+head
+41

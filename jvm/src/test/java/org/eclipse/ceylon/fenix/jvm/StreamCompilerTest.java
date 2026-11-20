@@ -1523,8 +1523,133 @@ shared void run(){
                 "void unused(){value pair=[1,true];}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("tuple-spread"), List.of(
-                "void unused(){value pair=[1,\"two\"]; value combined=[0,*pair];}"
+                "void unused(){value pair=[1,\"two\"]; value combined=[*pair];}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("listed expressions"));
+    }
+
+    @Test void fixedTupleSpreadDoesNotOpenOtherSpreadsOrRecoveredTailOperations() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-spread-syntax"), List.of(
+                "void target(Integer a, Integer b){} void unused(){target(*[1,2]);}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("SpreadArgument"));
+        RejectionBatch.reject(temp.resolve("tuple-spread-admission"), List.of(
+                "void unused(){value xs=[0,*{1,2}];}",
+                "void unused({Integer*} xs){value packed=[0,*xs];}",
+                "void unused(){value packed=[0,*(1..2)];}",
+                "void unused(Integer[] xs){value reference=xs.withLeading<Integer>;}",
+                "Integer[] keep(Integer[] xs)=>xs; Integer[] rest([String,Integer*] xs)=>keep(xs.rest); "
+                        + "void unused(){value range=1..3; value got=rest([\"x\",*range.spanFrom(0)]); print(got.exceptLast.size);}",
+                "Integer[] keep(Integer[] xs)=>xs; Integer[] rest([Integer,Integer*] xs)=>keep(xs.rest); "
+                        + "void unused(){Integer[] pair=[1,2]; value got=rest([0,*pair]); "
+                        + "print(got.sort((Integer a,Integer b)=>a<=>b).size);}"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        String wrapped = "Integer[] recover([String,Integer*] xs) => let (tag=0) xs.rest; "
+                + "void unused(){value range=1..3; value got=recover([\"x\",*(let (tag=0) range.spanFrom(0))]); "
+                + "print(got.exceptLast.size);}";
+        RejectionBatch.reject(temp.resolve("tuple-spread-wrapped-recovery"), List.of(wrapped),
+                d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.column() >= wrapped.indexOf("got.exceptLast")
+                        && d.message().contains("Tuple requires"));
+    }
+
+    @Test void fixedTupleSpreadRetainsPhysicalSequenceAndNativeFailureTiming() throws Exception {
+        String fixture = """
+                class Point() {}
+                Point point() => Point();
+                [] canonical() => [];
+                Integer[] snapshot() => {7,8}.sequence();
+                Integer[] rangeTail() => (1..3).spanFrom(0);
+                Integer[] hugeTail() => (0..9223372036854775806).spanFrom(0);
+                Integer[] overflowingTail() => (0..9223372036854775807).spanFrom(0);
+                Point[] references(Point item) => {item}.sequence();
+                [Integer,Point*] withReference(Point[] xs) => [0,*xs];
+                [Integer,Integer*] spread(Integer[] xs) => [4,*xs];
+                [Integer,Integer*] lead(Integer[] xs) => xs.withLeading(5);
+                [Integer,Integer,Integer*] flatten([Integer,Integer*] xs) => [6,*xs];
+                [Integer,Integer,Integer*] nativeLead([Integer,Integer*] xs) => xs.withLeading(9);
+                Integer[] rest([Integer,Integer*] xs) => xs.rest;
+                [Integer,Integer*] drop([Integer,Integer,Integer*] xs) => xs.rest;
+                Iterator<Integer> open([Integer,Integer*] xs) => xs.iterator();
+                Integer size([Integer,Integer*] xs) => xs.size;
+                shared void run() {}
+                """;
+        var ir = new ScalarIr.Application[1];
+        var output = temp.resolve("tuple-spread");
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(sourceMap.contains("/Sequence.ceylon\t182\t"), sourceMap);
+        assertTrue(sourceMap.contains("/Empty.ceylon\t211\t"), sourceMap);
+        var app = ir[0];
+        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var spread = sourceMethod(program, app, fixture, " spread(");
+            var lead = sourceMethod(program, app, fixture, " lead(");
+            var rest = sourceMethod(program, app, fixture, " rest(");
+            var drop = sourceMethod(program, app, fixture, " drop(");
+            var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
+            var snapshot = sourceMethod(program, app, fixture, " snapshot(").invoke(null);
+            var range = sourceMethod(program, app, fixture, " rangeTail(").invoke(null);
+            var packed = spread.invoke(null, range);
+            var prefix = packed.getClass().getDeclaredField("prefix");
+            var terminal = packed.getClass().getDeclaredField("terminal");
+            prefix.setAccessible(true);
+            terminal.setAccessible(true);
+            assertSame(empty, rest.invoke(null, spread.invoke(null, empty)));
+            assertSame(empty, rest.invoke(null, lead.invoke(null, empty)));
+            assertSame(snapshot, terminal.get(spread.invoke(null, snapshot)));
+            assertSame(snapshot, rest.invoke(null, lead.invoke(null, snapshot)));
+            assertSame(range, terminal.get(packed));
+            assertSame(range, rest.invoke(null, packed));
+            assertEquals(1, ((Object[]) prefix.get(packed)).length);
+            for (var marker : List.of(" flatten(", " nativeLead(", " lead(")) {
+                var joined = sourceMethod(program, app, fixture, marker).invoke(null, packed);
+                assertSame(range, terminal.get(joined));
+                assertNotSame(prefix.get(packed), prefix.get(joined));
+                assertEquals(2, ((Object[]) prefix.get(joined)).length);
+                assertSame(((Object[]) prefix.get(packed))[0], ((Object[]) prefix.get(joined))[1]);
+                var suffix = drop.invoke(null, joined);
+                assertNotSame(packed, suffix);
+                assertSame(range, rest.invoke(null, suffix));
+            }
+            var point = sourceMethod(program, app, fixture, " point(").invoke(null);
+            var items = sourceMethod(program, app, fixture, " references(").invoke(null, point);
+            var tuple = sourceMethod(program, app, fixture, " withReference(").invoke(null, items);
+            var index = tuple.getClass().getDeclaredMethod(app.fixedTuple().index(), long.class);
+            index.setAccessible(true);
+            assertSame(items, terminal.get(tuple));
+            assertSame(point, index.invoke(tuple, 1L));
+
+            var huge = sourceMethod(program, app, fixture, " hugeTail(").invoke(null);
+            var size = sourceMethod(program, app, fixture, " size(");
+            assertEquals(Long.MIN_VALUE, size.invoke(null, spread.invoke(null, huge)));
+            var overflowing = sourceMethod(program, app, fixture, " overflowingTail(").invoke(null);
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> spread.invoke(null, overflowing));
+            assertEquals("ceylon.language.OverflowException", failure.getCause().getClass().getName());
+            assertEquals("size of range", failure.getCause().getMessage());
+
+            var slots = app.fixedTuple();
+            var zeroTotal = java.lang.reflect.Proxy.newProxyInstance(loader, spread.getParameterTypes(), (proxy, method, args) -> {
+                assertEquals(slots.size(), method.getName());
+                return -1L;
+            });
+            var zero = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> spread.invoke(null, zeroTotal));
+            assertEquals("ceylon.language.AssertionError", zero.getCause().getClass().getName());
+            assertEquals("Tuple may not have zero elements", zero.getCause().getMessage());
+            var trace = new ArrayList<String>();
+            var deferred = java.lang.reflect.Proxy.newProxyInstance(loader, spread.getParameterTypes(), (proxy, method, args) -> {
+                trace.add(method.getName());
+                if (method.getName().equals(slots.size())) return 1L;
+                if (method.getName().equals(slots.open())) throw new IllegalStateException("deferred cursor");
+                throw new AssertionError(method.getName());
+            });
+            var deferredTuple = spread.invoke(null, deferred);
+            assertEquals(List.of(slots.size()), trace);
+            var open = sourceMethod(program, app, fixture, " open(");
+            var cursorFailure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> open.invoke(null, deferredTuple));
+            assertEquals("deferred cursor", cursorFailure.getCause().getMessage());
+            assertEquals(List.of(slots.size(), slots.open()), trace);
+        }
     }
 
     @Test void fixedTupleTraversalOnlyDemandsSlotsAndCanonicalSentinels() throws Exception {

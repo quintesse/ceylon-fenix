@@ -28,7 +28,7 @@ class CompilerPhaseTest {
                 .filter(e -> e.getEventType().getName().equals("org.eclipse.ceylon.fenix.CompilerPhase")).toList();
     }
     @Test void eventsAreOptInAndSyntaxAdmissionNeverBootstraps() throws Exception {
-        String syntax = "shared void run(){print([1,*[2]]);}";
+        String syntax = "shared void run(){print([*[2]]);}";
         assertTrue(compile(syntax, false, 1).isEmpty());
         var events = compile(syntax, true, 1);
         assertEquals(List.of("admission.syntax"), events.stream().map(e -> e.getString("phase")).toList());

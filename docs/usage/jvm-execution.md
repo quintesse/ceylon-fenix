@@ -1149,7 +1149,7 @@ original overflow when the requested size cannot fit in a signed
 
 ## Fixed listed tuples
 
-Fixed listed tuples hold `Integer`, `String`, and their nullable forms.
+Listed tuple positions hold `Integer`, `String`, their union, and their nullable forms.
 Items evaluate once in source order. Eager immutable locals and direct
 top-level helpers can carry a checked fixed shape. Each supplied position
 must be a subtype of the corresponding declared position.
@@ -1186,7 +1186,35 @@ independent cursor and preserves null elements.
 
 Widening to `Sequence`, `Sequential`, or `Iterable` supports bounded
 reads and traversal through immutable locals and direct typed helpers.
-Tuple slices, spread, collection transformations, callable capture
-and object state remain outside the executable tuple subset.
+Tuple slices, collection transformations, callable capture and object
+state remain outside the executable tuple subset.
+
+### One final spread and withLeading
+
+A tuple literal can end with one spread after one or more listed
+positions. The tail can be a checked Tuple, Empty, or an admitted
+Sequence or Sequential, including a materialized sequence, view, or
+integer Range slice. The checker retains fixed positions and distinguishes
+a possibly empty suffix (`[Head, Element*]`) from a nonempty suffix
+(`[Head, Element+]`). Listed positions evaluate in order, followed by
+the tail expression. `withLeading` evaluates the receiver before the
+new head.
+
+~~~ceylon
+shared void run() {
+    Integer[] tail = (3..5).spanFrom(0);
+    [String, Integer*] packed = ["range", *tail];
+    [Integer, Integer*] leading = packed.rest.withLeading(0);
+    print(packed.first);
+    for (item in leading) { print(item); }
+}
+~~~
+
+The tuple keeps the terminal sequence. Spreading another Tuple copies
+its listed positions into a fresh prefix and retains its terminal.
+After the listed prefix is removed, `rest` exposes the retained
+sequence. Recovered tails support reads, traversal and repacking through
+immutable locals and direct typed helpers. Argument spread and a
+variadic calling convention remain outside this subset.
 
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)

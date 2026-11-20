@@ -4630,3 +4630,76 @@ comparison, package results and original-source provenance are in
 `build/m77/`. Module reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M77 candidate](milestone-77-tuple-transport.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M78 initial offline attempt
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 1 in 499.8069371 seconds. All three test tasks
+executed freshly. There were 48 CLI, 267 JVM and 139 checker tests,
+with one JVM failure and zero errors or skips. The profiling test used
+the newly admitted final-spread form to test a pre-bootstrap syntax
+rejection. Changing the fixture to a spread-only literal preserved that
+check, and its focused rerun passed. The first candidate's 514 inputs
+matched manifest SHA-256
+`4fd406d441d19dcfa5a02e431f815bdb6a69f61e0446a634685f9c2ed21d61ec`.
+The timing, log, input manifests and failed XML are in `build/m78/attempt-1/`.
+[Fixture correction](milestone-78-tuple-spread.md#2026-11-20-initial-completion-attempt)
+
+## 2026-11-20 M78 offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **494.8328676 seconds**, 105.1671324 seconds
+below the limit. The three test tasks executed freshly and passed
+**454 tests** with 48 CLI, 267 JVM and 139 checker passes and zero
+failures, errors or skips. Two new JVM tests cover accepted prefix and
+terminal layout, source locations, read identity, constructor and
+cursor timing, and rejected uses of recovered tails. The existing CLI
+fixture exercises one final spread and `withLeading` in embedded and
+linked class directories and JARs. Every preceding test identifier
+remains present.
+
+Both 514-input manifests match SHA-256
+`e8b745483ec2feab2bac205deda9ba9446d8cacbd43a6a77d94410987aca2416`.
+The log, timing, manifests, input delta, copied XML, test identifier
+comparison, package results and original-source provenance are in
+`build/m78/`. Module reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M78 candidate](milestone-78-tuple-spread.md#2026-11-20-frozen-candidate-and-completion)
+
+## 2026-11-20 M78 review-corrected offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **505.9060447 seconds**, 94.0939553 seconds
+below the limit. The three test tasks executed freshly and passed
+**454 tests** with 48 CLI, 267 JVM and 139 checker passes and zero
+failures, errors or skips. The existing CLI fixture adds effect-order
+checks for Tuple and Reverse spreads and a wrapped `withLeading`
+receiver. The JVM rejection test adds provenance through scalar
+`let` results and a helper. Every preceding test identifier remains
+present.
+
+Both 514-input manifests match SHA-256
+`bdae4c1443aa945a39fee5de6a0c9097c378c755f35fb611ad9c21b4f8b042fa`.
+The log, timing, manifests, input delta, copied XML, test identifier
+comparison, package results and repeated provenance are in
+`build/m78/round2/`. Module reports are under `build/test-results/test/`
+and `build/reports/tests/test/` in each module.
+[Review-corrected candidate](milestone-78-tuple-spread.md#2026-11-20-review-corrected-frozen-candidate-and-completion)

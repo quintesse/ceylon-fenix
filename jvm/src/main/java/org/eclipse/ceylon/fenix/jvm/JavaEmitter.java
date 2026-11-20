@@ -118,8 +118,8 @@ final class JavaEmitter {
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
     }
-    // Adapted from the pinned native Tuple and TupleIterator. The fixed owner
-    // takes ownership of a fresh prefix array with an implicit Empty tail.
+    // Adapted from the pinned native Tuple and TupleIterator. Only physical
+    // Tuple storage is flattened. The terminal sequence is retained.
     private void fixedTuple(FixedTupleOwner tuple) {
         var owner = type(FIXED_TUPLE);
         var element = reference("java.lang.Object");
@@ -127,39 +127,64 @@ final class JavaEmitter {
         var cursor = type(FIXED_TUPLE_CURSOR);
         var iterator = type(tuple.iterator());
         var sequence = type(tuple.sequential());
+        var nonempty = type(tuple.sequence());
+        var empty = singleton(tuple.empty());
         line("private static final class " + owner + " implements " + type(tuple.sequence()) + " {", null);
         line("private final " + element + "[] prefix;", null);
         line("private final boolean[] nullable;", null);
-        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable) {", null);
-        line("if (prefix.length == 0) throw new " + reference("java.lang.AssertionError")
+        line("private final " + sequence + " terminal;", null);
+        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable) { this(prefix, nullable, " + empty + "); }", null);
+        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable, " + sequence + " terminal) {", null);
+        line("if (prefix.length + terminal." + tuple.size() + "() == 0) throw new " + reference("ceylon.language.AssertionError")
                 + "(\"Tuple may not have zero elements\");", null);
         line("this.prefix = prefix;", null);
         line("this.nullable = nullable;", null);
+        line("this.terminal = terminal;", null);
         line("}", null);
-        line("public long " + tuple.size() + "() { return prefix.length; }", null);
+        line("private static " + owner + " pack(" + element + "[] prefix, boolean[] nullable, " + sequence + " terminal) {", null);
+        line("if (terminal instanceof " + owner + " tail) {", null);
+        line("int length = prefix.length;", null);
+        line("prefix = " + array + ".copyOf(prefix, length + tail.prefix.length);", null);
+        line("nullable = " + array + ".copyOf(nullable, length + tail.nullable.length);", null);
+        line(reference("java.lang.System") + ".arraycopy(tail.prefix, 0, prefix, length, tail.prefix.length);", null);
+        line(reference("java.lang.System") + ".arraycopy(tail.nullable, 0, nullable, length, tail.nullable.length);", null);
+        line("terminal = tail.terminal;", null);
+        line("}", null);
+        line("return new " + owner + "(prefix, nullable, terminal);", null);
+        line("}", null);
+        if (tuple.leading() != null) {
+            line("public " + owner + " " + tuple.leading() + "(" + element + " head, boolean nullable) {", null);
+            line("return pack(new " + element + "[]{head}, new boolean[]{nullable}, this);", null);
+            line("}", null);
+        }
+        line("public long " + tuple.size() + "() { return prefix.length + terminal." + tuple.size() + "(); }", null);
         line("public " + element + " " + tuple.first() + "() { return " + tuple.index() + "(0); }", null);
-        line("public " + element + " " + tuple.last() + "() { return prefix[prefix.length - 1]; }", null);
+        line("public " + element + " " + tuple.last() + "() { return terminal." + tuple.emptyRead()
+                + "() ? prefix[prefix.length - 1] : terminal." + tuple.last() + "(); }", null);
         line("public " + element + " " + tuple.index() + "(long index) {", null);
-        line("return index < 0 || index >= prefix.length ? null : prefix[(int) index];", null);
+        line("return index < 0 ? null : index < prefix.length ? prefix[(int) index] : terminal."
+                + tuple.index() + "(index - prefix.length);", null);
         line("}", null);
         line("private " + sequence + " rest() {", null);
-        line("return prefix.length == 1 ? " + singleton(tuple.empty()) + " : new " + owner + "("
+        line("if (" + tuple.size() + "() == 1) return " + empty + ";", null);
+        line("return prefix.length == 1 ? terminal : new " + owner + "("
                 + array + ".copyOfRange(prefix, 1, prefix.length), "
-                + array + ".copyOfRange(nullable, 1, nullable.length));", null);
+                + array + ".copyOfRange(nullable, 1, nullable.length), terminal);", null);
         line("}", null);
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
         line("public boolean " + tuple.admitsNull() + "() {", null);
         line("for (boolean position : nullable) if (position) return true;", null);
-        line("return false;", null);
+        line("return terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull() + "();", null);
         line("}", null);
-        line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix); }", null);
+        line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
         line("private final " + element + "[] prefix;", null);
+        line("private final " + iterator + " terminal;", null);
         line("private int index;", null);
-        line("private " + cursor + "(" + element + "[] prefix) { this.prefix = prefix; }", null);
+        line("private " + cursor + "(" + element + "[] prefix, " + iterator + " terminal) { this.prefix = prefix; this.terminal = terminal; }", null);
         line("public " + element + " " + tuple.next() + "() {", null);
-        line("return index < prefix.length ? prefix[index++] : " + singleton(tuple.finished()) + ";", null);
+        line("return index < prefix.length ? prefix[index++] : terminal." + tuple.next() + "();", null);
         line("}", null);
         line("}", null);
     }
@@ -637,9 +662,7 @@ final class JavaEmitter {
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
             case ConstructExpr x -> mapped(x, "new " + (x.binding().contains(".")?reference(x.binding()):x.binding()) + "(" + arguments(x.arguments()) + ")");
-            case TupleExpr x -> mapped(x, "new " + type(FIXED_TUPLE) + "(new " + reference("java.lang.Object")
-                    + "[]{" + arguments(x.prefix()) + "}, new boolean[]{"
-                    + String.join(", ", x.nullable().stream().map(Object::toString).toList()) + "})");
+            case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, x.binding() + "(" + arguments(x.arguments()) + ")");
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
@@ -663,6 +686,13 @@ final class JavaEmitter {
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
     private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
+    private String tupleExpression(TupleExpr tuple) {
+        var owner = type(FIXED_TUPLE);
+        var prefix = "new " + reference("java.lang.Object") + "[]{" + arguments(tuple.prefix()) + "}, new boolean[]{"
+                + arguments(tuple.nullable()) + "}";
+        return mapped(tuple, tuple.terminal() == null ? "new " + owner + "(" + prefix + ")"
+                : owner + ".pack(" + prefix + ", " + expression(tuple.terminal()) + ")");
+    }
     private String arguments(List<Expr> arguments) {
         return String.join(", ", arguments.stream().map(this::expression).toList());
     }

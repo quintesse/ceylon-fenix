@@ -14,7 +14,12 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
-        VerifiedListCollect collect, CollectRefinements collectRefinements) {
+        VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading) {
+    public record Leading(Function root, Function tuple, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty) {
+        public Set<Declaration> declarations() {
+            return Set.of(root, tuple, sequence.getDeclarationModel(), empty.getDeclarationModel());
+        }
+    }
     public record CollectRefinements(VerifiedListCollect.SequenceBody sequence, Tree.MethodDefinition arraySequence,
                                       Tree.Assertion nonempty, Tree.Variable result, Tree.InvocationExpression delegate,
                                       Tree.MethodDeclaration empty) {}
@@ -91,7 +96,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"),
         new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"),
         new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"),
-        new Pin("Integer",17980,"c76d6697c08e19a8844fa13b570808f03e3c82a66529f35b930f5764ba273f4b"));
+        new Pin("Integer",17980,"c76d6697c08e19a8844fa13b570808f03e3c82a66529f35b930f5764ba273f4b"),
+        new Pin("Tuple",6689,"e5a4d7eb5f893c0626e243531c6770edfb4c5532084f1765c124a1d3315f0735"));
 
     public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
                         List<Tree.Statement> bodies) {
@@ -103,13 +109,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort");
+                "rest","exceptLast","reversed","getElement","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","select");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select");
         var emptySelect = (Tree.MethodDeclaration) empty.bodies().getLast();
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -211,7 +217,30 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
                 tails, viewNavigation, verifyReversal(sequence, sequential, empty, arraySequence, tails), collect,
-                collectRefinements(collect, list, sequence, arraySequence, empty, array, backing));
+                collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
+                verifyLeading(sequential, sequence, empty));
+    }
+
+    private static Leading verifyLeading(Owner sequential, Owner sequence, Owner empty) {
+        var root = (Function) sequential.declaration().getDirectMember("withLeading", null, false);
+        var tuple = (Function) root.getUnit().getTupleDeclaration().getDirectMember("withLeading", null, false);
+        var onSequence = (Tree.MethodDeclaration) body(sequence, "withLeading");
+        var onEmpty = (Tree.MethodDeclaration) body(empty, "withLeading");
+        require(root.isFormal() && tuple.isNative() && tuple.getRefinedDeclaration() == root);
+        for (var method : List.of(onSequence, onEmpty)) {
+            boolean spread = method == onSequence;
+            var member = method.getDeclarationModel();
+            require(member.isActual() && member.isDefault() == spread && member.getRefinedDeclaration() == root
+                    && member.getTypeParameters().size() == 1 && member.getParameterLists().size() == 1);
+            var parameter = member.getFirstParameterList().getParameters().getFirst().getModel();
+            var literal = (Tree.Tuple) method.getSpecifierExpression().getExpression().getTerm();
+            var arguments = literal.getSequencedArgument().getPositionalArguments();
+            require(arguments.size() == (spread ? 2 : 1)
+                    && arguments.getFirst() instanceof Tree.ListedArgument head && reads(head.getExpression().getTerm(), parameter)
+                    && (!spread || arguments.getLast() instanceof Tree.SpreadArgument tail
+                        && tail.getExpression().getTerm() instanceof Tree.This));
+        }
+        return new Leading(root, tuple, onSequence, onEmpty);
     }
 
     private static Reversal verifyReversal(Owner sequence, Owner sequential, Owner empty, Owner arraySequence, Tails tails) {

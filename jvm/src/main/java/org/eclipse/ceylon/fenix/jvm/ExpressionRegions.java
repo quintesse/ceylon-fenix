@@ -90,7 +90,14 @@ final class ExpressionRegions {
             case StringTemplate x -> sequence(x.parts(), v -> new StringTemplate(v, location));
             case PresentExpr x -> sequence(List.of(x.operand()), v -> new PresentExpr(v.getFirst(), location));
             case ConstructExpr x -> sequence(x.arguments(), v -> new ConstructExpr(type, x.binding(), v, location));
-            case TupleExpr x -> sequence(x.prefix(), v -> new TupleExpr(v, x.nullable(), location));
+            case TupleExpr x -> {
+                if (x.terminal() == null)
+                    yield sequence(x.prefix(), v -> new TupleExpr(v, x.nullable(), null, location));
+                var operands = new ArrayList<>(x.prefix());
+                operands.add(x.terminal());
+                yield sequence(operands,
+                        v -> new TupleExpr(v.subList(0, v.size() - 1), x.nullable(), v.getLast(), location));
+            }
             case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));

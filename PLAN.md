@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-20. **M1–M77 are completed and closed after independent review.
+Updated 2026-11-20. **M1–M78 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -110,6 +110,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M75: bounded integer Range collections | Closed after independent round 2. Offline suite passed 449 fresh tests in 482.0477703 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-75-integer-range-collections.md#2026-11-20-independent-review-round-2) |
 | M76: fixed listed Tuple and positional reads | Closed after independent round 1. Offline suite passed 451 fresh tests in 490.6889934 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-76-fixed-tuples.md#2026-11-20-independent-review-round-1) |
 | M77: fixed Tuple tails, transport and iteration | Closed after independent round 1. Offline suite passed 452 fresh tests in 505.6254261 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-77-tuple-transport.md#2026-11-20-independent-review-round-1) |
+| M78: Tuple final spread and withLeading | Closed after independent round 2. Offline suite passed 454 fresh tests in 505.9060447 s | [Scope](specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) · [Review and closure](docs/history/milestone-78-tuple-spread.md#2026-11-20-independent-review-round-2) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -125,18 +126,27 @@ configurations, including explicit local runtime linkage.
 
 The user approved the [M66–M79 batch](specs/jvm-sequence-views-range-tuple-proposal.md)
 on 2026-11-20 with independent review and one local commit per milestone.
-M66–M77 are closed. The sequence view stage exit matched its 27-line oracle
+M66–M78 are closed. The sequence view stage exit matched its 27-line oracle
 in four launch configurations, including explicit local runtime linkage.
 The [Range checkpoint](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-range-checkpoint)
 confirmed the bounded M73–M75 route. The
 [Tuple checkpoint](docs/history/milestone-75-integer-range-collections.md#2026-11-20-tuple-checkpoint)
-confirmed the bounded M76–M79 route. M78 is next. Admit a listed prefix
-with one final spread over a fixed Tuple, or a supported materialized
-sequence or view, and execute the corresponding original
-`Sequence.withLeading` path.
+confirmed the bounded M76–M79 route. M79 is next. Trace the original
+ArraySequence, Sequence and Tuple conversion paths for `tuple()` on
+admitted nonempty sequences and views.
 [Sequence view stage exit](docs/history/milestone-72-sequence-view-sort.md#2026-11-20-sequence-view-stage-exit)
 
-## Latest completed milestone: M77
+## Latest completed milestone: M78
+
+A Tuple literal accepts a listed prefix and one final spread over an
+admitted sequence or Tuple. The private JVM owner retains the terminal
+sequence and copies a physical Tuple prefix into fresh storage. The
+verified Sequence, Empty and Tuple `withLeading` paths preserve operand
+order. Recovered tails retain their bounded use proof through direct
+typed helpers, immutable locals and scalar `let` results.
+[M78 closure](docs/history/milestone-78-tuple-spread.md#2026-11-20-milestone-closure)
+
+## Previous completed milestone: M77
 
 Fixed Tuple values flow through direct typed helpers and retain checked
 position types. `rest` copies the immutable suffix or returns canonical

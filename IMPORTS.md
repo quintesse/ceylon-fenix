@@ -1249,3 +1249,23 @@ the Empty tail cursor. The checked Integer index still tests signed
 bounds before narrowing, including through widened reads. The original
 Ceylon sources and their declarations are unchanged.
 [M77 evidence](docs/history/milestone-77-tuple-transport.md)
+
+## M78 Tuple final spread and withLeading
+
+The compiler verifies the original declarations and bodies from upstream
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+`Sequential.ceylon` owns the formal slot, `Sequence.ceylon` supplies the
+`[element, *this]` default, and `Empty.ceylon` supplies `[element]`.
+The generated implementations keep those original source locations and pass
+a private Boolean alongside the erased head to preserve nullability
+metadata. `Tuple.ceylon` provides the native refinement declaration.
+
+The private Tuple owner specializes
+`language/runtime/ceylon/language/Tuple.java` for checked Fenix carriers.
+Its prefix copy adapts `makeArray`, `makeRest`, and native `withLeading`.
+The ultimate constructor performs the same signed `prefix.length + rest.size`
+check. Size, indexed lookup, last, rest and cursor opening/pulls use the
+pinned native delegation rules against the retained terminal. This
+specialization uses Fenix's erased collection slots in place of the
+legacy reified descriptors. The original Ceylon files retain their pinned bytes.
+[M78 evidence](docs/history/milestone-78-tuple-spread.md)
