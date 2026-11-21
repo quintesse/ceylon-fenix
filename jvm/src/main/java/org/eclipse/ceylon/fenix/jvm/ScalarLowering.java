@@ -564,8 +564,8 @@ final class ScalarLowering {
     }
     private void exactStreams(Tree.Term expression,Type expected,Node n,boolean nonemptyOnly) {
         if(originalIterator==null || expression.getTypeModel()==null || expected==null)return;
-        var actual=expression.getTypeModel().resolveAliases();
-        expected=expected.resolveAliases();
+        var actual=pairedType(expression.getTypeModel()).resolveAliases();
+        expected=pairedType(expected).resolveAliases();
         if (hasTupleOwner(actual, expression.getUnit())) {
             if (tupleTransport(expected, expression.getUnit()) && actual.isSubtypeOf(expected)) {
                 if (hasTupleOwner(expected, expression.getUnit())) checkTupleTransport(actual, expected, n);
@@ -737,7 +737,7 @@ final class ScalarLowering {
         optional.addAll(elementAccessRoots);
         originalFirstAssertion=candidates.getLast().firstAssertion();
         originalReduceAssertion=candidates.getLast().reduceAssertion();
-        for(var u:List.copyOf(units)) u.compilationUnit().visit(new Visitor(){
+        for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
@@ -1359,6 +1359,17 @@ final class ScalarLowering {
     private ClassOrInterface originalComparable;
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
+    private final Set<Declaration> pairedPredicates = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Map<TypeParameter, Type> pairedActuals = Map.of();
+    private Type pairedType(Type type) {
+        return pairedActuals.isEmpty() ? type : type.substitute(pairedActuals, null);
+    }
+    private void visitDemand(CheckedUnit unit, Visitor visitor) {
+        if (pairedUnits.contains(unit)) {
+            for (var declaration : declarations(unit)) declaration.visit(visitor);
+        } else unit.compilationUnit().visit(visitor);
+    }
     private List<Tree.Declaration> declarations(CheckedUnit u) {
         return streamBodies.keySet().stream().anyMatch(d->d.getUnit()==u.compilationUnit().getUnit()) ? u.compilationUnit().getDeclarations().stream().filter(d->streamProtocol(d.getDeclarationModel())).toList() : selectedOwners.containsKey(u) ? u.compilationUnit().getDeclarations().stream().filter(selectedOwners.get(u)::contains).toList() : u.compilationUnit().getDeclarations();
     }
@@ -1643,7 +1654,7 @@ final class ScalarLowering {
         return new UnionValue(Set.of(first,second),cases.size()!=union.size());
     }
     private Kind scalar(Type type, Node n) {
-        var t = required(type).resolveAliases();
+        var t = pairedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
         if (hasTupleOwner(t, unit)) {
             tupleShape(t, n);
@@ -1747,7 +1758,7 @@ final class ScalarLowering {
                     && c.getType().isSubtypeOf(unit.getIdentifiableType());
     }
     private Logical closed(Type type, Node n) {
-        var t = required(type).resolveAliases();
+        var t = pairedType(required(type)).resolveAliases();
         var k = scalar(t, n);
         if (k == FIXED_TUPLE) reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
@@ -2083,6 +2094,7 @@ final class ScalarLowering {
         }
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
+        if (pairedPredicates.contains(f)) reject(n, "Paired predicates require a direct call");
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
@@ -2349,7 +2361,7 @@ final class ScalarLowering {
     private void annotations(Tree.Declaration n, Set<String> allowed) {
         var list = n.getAnnotationList();
         if (list == null || comparableOwners.contains(n) || comparisonOwners.contains(n) || streamMetadata.contains(n)) return;
-        if (metadataSites.contains(n) && (VerifiedLanguageFunction.naturalOrderName(metadataOwners.get(n).declaration().getName()) || VerifiedLanguageFunction.projectedName(metadataOwners.get(n).declaration().getName()) || VerifiedLanguageFunction.arithmeticName(metadataOwners.get(n).declaration().getName()) || metadataOwners.get(n).declaration().getName().equals("comparing") || VerifiedLanguageFunction.streamName(metadataOwners.get(n).declaration().getName()))) return;
+        if (metadataSites.contains(n) && libraryMetadata(metadataOwners.get(n).declaration().getName())) return;
         boolean verified = metadataSites.contains(n) && (n == metadataOwners.get(n).method() || list.getAnonymousAnnotation()!=null);
         boolean finished = finishedOwners.contains(n);
         if (list.getAnonymousAnnotation() != null && !verified && !finished) reject(list, "Documentation annotations are outside JVM scalar scope");
@@ -2429,10 +2441,15 @@ final class ScalarLowering {
         units.add(candidate.unit());
     }
     private final Map<String, ClassOrInterface> arithmeticOwners = new HashMap<>();
+    private static boolean libraryMetadata(String name) {
+        return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
+                || VerifiedLanguageFunction.arithmeticName(name) || name.equals("comparing")
+                || VerifiedLanguageFunction.streamName(name) || VerifiedLanguageFunction.pairedPredicateName(name);
+    }
     private void selectNumeric(TypecheckResult checked, List<CheckedUnit> units) {
         Set<Declaration> demand=Collections.newSetFromMap(new IdentityHashMap<>());
         var candidates=checked.executableNumericUnits();
-        for(var u:List.copyOf(units)) u.compilationUnit().visit(new Visitor(){
+        for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.BaseType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
             @Override public void visit(Tree.ImportMemberOrType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
@@ -2483,6 +2500,10 @@ final class ScalarLowering {
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
             if (selected[0]) {
                 libraryUnits.add(candidate.unit());
+                if (VerifiedLanguageFunction.pairedPredicateName(candidate.declaration().getName())) {
+                    pairedPredicates.add(candidate.declaration());
+                    pairedUnits.add(candidate.unit());
+                }
                 var sites = new ArrayList<Tree.Declaration>();
                 sites.add(candidate.method());
                 for (var list : candidate.method().getParameterLists()) for(var parameter:list.getParameters())
@@ -2497,7 +2518,7 @@ final class ScalarLowering {
                         if (target != null) docs.add(target);
                     }
                 selectedOwners.computeIfAbsent(candidate.unit(), key -> Collections.newSetFromMap(new IdentityHashMap<>())).add(candidate.method());
-                if (VerifiedLanguageFunction.naturalOrderName(candidate.declaration().getName()) || VerifiedLanguageFunction.projectedName(candidate.declaration().getName()) || VerifiedLanguageFunction.arithmeticName(candidate.declaration().getName()) || candidate.declaration().getName().equals("comparing") || VerifiedLanguageFunction.streamName(candidate.declaration().getName())) {
+                if (libraryMetadata(candidate.declaration().getName())) {
                     candidate.method().getAnnotationList().visit(new Visitor() { @Override public void visitAny(Node n) { docs.add(n); super.visitAny(n); } });
                 }
                 syntax(candidate.method(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
@@ -2510,7 +2531,7 @@ final class ScalarLowering {
         var comparable = checked.executableComparableUnit();
         boolean[] selectedComparable = {selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> VerifiedLanguageFunction.naturalOrderName(m.getDeclarationModel().getName()) || VerifiedLanguageFunction.projectedName(m.getDeclarationModel().getName()))};
         if (comparable != null) {
-            for (var u : List.copyOf(units)) u.compilationUnit().visit(new Visitor() {
+            for (var u : List.copyOf(units)) visitDemand(u, new Visitor() {
                 @Override public void visit(Tree.AnnotationList n) {}
                 @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
                     if (comparable.owns(n.getDeclaration())) selectedComparable[0] = true;
@@ -3861,6 +3882,11 @@ final class ScalarLowering {
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
+        var savedPairedActuals = pairedActuals;
+        if (pairedPredicates.contains(model)) {
+            var types = model.getTypeParameters();
+            pairedActuals = Map.of(types.get(0), unit.getIntegerType(), types.get(1), unit.getIntegerType());
+        }
         boolean savedReplacement=replacingNullElements;
         replacingNullElements=replacement(model);
         projectionVariable=projectionResult(model)?model.getTypeParameters().getFirst():null;
@@ -3870,6 +3896,7 @@ final class ScalarLowering {
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
             replacingNullElements=savedReplacement;
+            pairedActuals = savedPairedActuals;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -3898,13 +3925,14 @@ final class ScalarLowering {
     }
     private Function functionStage(Tree.AnyMethod m, int list) {
         var model = required(m.getDeclarationModel());
+        boolean paired = pairedPredicates.contains(model);
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
         var recovery = new ArrayList<Statement>();
         for (var p : m.getParameterLists().get(list).getParameters()) {
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
-                    && (projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
+                    && (paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             var pm = required(p.getParameterModel());
@@ -3915,7 +3943,7 @@ final class ScalarLowering {
                 var callback=(org.eclipse.ceylon.model.typechecker.model.Function)pm.getModel();
                 int arity = callback.getFirstParameterList().getParameters().size();
                 if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
-                        || (sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2 : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
+                        || (paired || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2 : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
                     if(nested.isDefaulted() || nested.isSequenced() || nested.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function) reject(p,"Projection input requires an inline required value");
@@ -5825,6 +5853,8 @@ final class ScalarLowering {
         if (!print && !functions.contains(d)) reject(c, "Call target is outside the supplied scalar functions");
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
             reject(c, "Only positional required arguments are supported");
+        if (pairedPredicates.contains(d))
+            return pairedPredicateCall(c, member, (org.eclipse.ceylon.model.typechecker.model.Function) d);
         var args = new ArrayList<Expr>();
         for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
             if (!(a instanceof Tree.ListedArgument)) reject(a, "Only listed scalar arguments are supported");
@@ -5879,6 +5909,29 @@ final class ScalarLowering {
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+    private Expr pairedPredicateCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target,
+            org.eclipse.ceylon.model.typechecker.model.Function function) {
+        var application = required(target.getTarget());
+        var types = application.getTypeArgumentList();
+        var positional = call.getPositionalArgumentList().getPositionalArguments();
+        if (types.size() != 2 || types.stream().anyMatch(type -> !type.isExactly(unit.getIntegerType()))
+                || positional.size() != 3 || !positional.stream().allMatch(Tree.ListedArgument.class::isInstance))
+            reject(call, "Paired predicates require two exact Integer streams and one binary Boolean callback");
+        var parameters = function.getFirstParameterList().getParameters();
+        var arguments = new ArrayList<Expr>(positional.size());
+        for (int index = 0; index < positional.size(); index++) {
+            var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
+            var expected = application.getTypedParameter(parameters.get(index)).getFullType();
+            if (index == 2 && !ungroup(argument).getTypeModel().isExactly(expected))
+                reject(argument, "Paired predicates require an exact Boolean(Integer,Integer) callback");
+            exactStreams(argument, expected, argument);
+            var value = expr(argument);
+            var kind = scalar(expected, argument);
+            consume(value, kind, argument);
+            arguments.add(boundary(value, kind, argument));
+        }
+        return new DirectCall(Kind.BOOLEAN, bind(function), arguments, loc(call));
     }
     private Expr tupleConversion(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
         var type = member.getPrimary().getTypeModel();

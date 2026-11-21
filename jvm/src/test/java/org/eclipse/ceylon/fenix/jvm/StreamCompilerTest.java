@@ -16,6 +16,46 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void pairedPredicatesExecuteOriginalBodiesAndStopOnDecision() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/paired-predicates.ceylon"));
+        var result = objects.helper.compile(source);
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("true",
+                "left open", "right open", "left pull", "right pull", "1", "10",
+                "left pull", "right pull", "2", "20", "true",
+                "left open", "right open", "left pull", "right pull", "1", "10", "false",
+                "left open", "right open", "left pull", "false",
+                "left open", "right open", "left pull", "right pull", "true",
+                "false", "true"), run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv")).stream()
+                .filter(line -> line.contains("/pairs.ceylon\t")).toList();
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t117\t")), mappings.toString());
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t148\t")), mappings.toString());
+        assertTrue(mappings.stream().allMatch(line -> {
+            int original = Integer.parseInt(line.split("\t")[2]);
+            return original >= 94 && original <= 124 || original >= 126 && original <= 155;
+        }), mappings.toString());
+    }
+
+    @Test void pairedPredicatesKeepExactIntegerAndCallbackBoundaries() throws Exception {
+        RejectionBatch.reject(temp.resolve("paired-predicate-rejections"), List.of(
+                "Boolean bad() => anyPair({\"x\"}, {1}, (String x, Integer y) => true);",
+                "Boolean bad() => everyPair({1}, {1}, (Object x, Integer y) => true);",
+                "void bad() { value retained = anyPair<Integer,Integer>; }"
+        ), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                && diagnostic.message().startsWith("Paired predicates require"));
+        objects.execute("""
+                Boolean anyPair(Integer first, Integer second) => first == second;
+                Boolean everyPair(Integer first, Integer second) => first != second;
+                shared void run() {
+                    print(anyPair(1, 1));
+                    print(everyPair(1, 2));
+                }
+                """, "true\ntrue\n");
+    }
+
     @Test void orderedCursorConditionsPullInOrderAndShortCircuit() throws Exception {
         var dependency = temp.resolve("trace");
         objects.helper.javac(dependency, "demo.CursorTrace", """

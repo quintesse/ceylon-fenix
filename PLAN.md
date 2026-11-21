@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M100 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M101 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -133,6 +133,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M98: split a physical Tuple | Closed after independent round 1. Offline suite passed 511 fresh tests in 532.845247 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) |
 | M99: bind both halves in an immutable Tuple let | Closed after independent round 1. Offline suite passed 516 fresh tests in 546.4485202 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-99-tuple-let.md#2026-11-21-independent-review-round-1-and-batch-closure) |
 | M100: ordered cursor conditions | Closed after independent round 1. The user accepted the diagnostic run with `--no-daemon`, which passed 519 fresh tests in 552.1561107 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure) |
+| M101: original paired predicates | Closed after independent round 1. Offline suite passed 521 fresh tests in 556.1514982 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-101-paired-predicates.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -143,10 +144,10 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21. It starts with ordered cursor conditions and ends
 with an executable CLI program that queries, folds, maps, zips and binds
-pairs using original library bodies. M100 is closed. M101 next exercises
-the original `anyPair` and `everyPair` bodies with exact Integer inputs
-and binary Boolean callbacks.
-[M100 timing decision](docs/history/development-feedback.md#2026-11-21-m100-completion-decision)
+pairs using original library bodies. M100 and M101 are closed. M102
+next exercises the original `eachPair` body with exact Integer inputs
+and a binary `void` callback.
+[M101 review and closure](docs/history/milestone-101-paired-predicates.md#2026-11-21-independent-review-round-1-and-closure)
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch
@@ -247,7 +248,15 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M100
+## Latest completed milestone: M101
+
+The unchanged `anyPair` and `everyPair` bodies traverse exact Integer
+streams in lockstep. Binary Boolean callbacks can decide the result
+before exhaustion. Independent round one approved the frozen candidate
+after 521 fresh tests passed in 556.1514982 seconds.
+[M101 review and closure](docs/history/milestone-101-paired-predicates.md#2026-11-21-independent-review-round-1-and-closure)
+
+## Previous completed milestone: M100
 
 Two checked `!is Finished` Iterator bindings in an `if` or `while`
 pull left to right and expose each successful binding to the next clause

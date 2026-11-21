@@ -5714,3 +5714,31 @@ applies to this milestone only. Independent round 1 approved the
 unchanged 527-input manifest. The report and copied XML are in
 `build/quiet-three-20261121-215724/`.
 [M100 review and closure](milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure)
+
+## 2026-11-21 M101 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **556.1514982 seconds**, 43.8485018 seconds
+below the limit. The three freshly executed tasks passed **521 tests**,
+including 53 CLI, 308 JVM and 160 checker cases, with zero failures,
+errors or skips. CLI compilation and staging were current before the
+timer started.
+
+Two test identifiers were added for original `anyPair` and
+`everyPair` execution, trace ordering, empty defaults, exact callback
+and stream boundaries, and same-name source controls. Original checked
+identity and pinned-resource tamper coverage now include both functions.
+All predecessor test identifiers remain present.
+
+Both 528-input manifests match SHA-256
+`e0daa008962cdca90adf61217b797ee4c9782452446c021573aa84550128064b`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m101/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M101 frozen candidate](milestone-101-paired-predicates.md#2026-11-21-frozen-candidate-and-completion)
