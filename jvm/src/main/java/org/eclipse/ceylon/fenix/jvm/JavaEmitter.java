@@ -193,7 +193,20 @@ final class JavaEmitter {
             line("}", null);
         }
         if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
-        if (tuple.span() != null) closedTupleSpan(tuple, owner, sequence, empty, element, array);
+        if (!tuple.spans().isEmpty()) closedTupleSpan(tuple, owner, sequence, empty, element, array);
+        if (tuple.spans().contains(TupleSpan.PREFIX)) {
+            var at = TupleSpan.PREFIX.location;
+            line("public " + sequence + " " + TupleSpan.PREFIX.binding + "(long to) {", at);
+            line("return to < 0 ? " + empty + " : " + TupleSpan.INCLUSIVE.binding + "(0, to);", at);
+            line("}", at);
+        }
+        if (tuple.spans().contains(TupleSpan.SUFFIX)) {
+            var at = TupleSpan.SUFFIX.location;
+            line("public " + sequence + " " + TupleSpan.SUFFIX.binding + "(long from) {", at);
+            line("long size = " + tuple.size() + "();", at);
+            line("return from >= size ? " + empty + " : " + TupleSpan.INCLUSIVE.binding + "(from, size - 1);", at);
+            line("}", at);
+        }
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -209,9 +222,9 @@ final class JavaEmitter {
     // The pinned native prefix branch, specialized to a proven Empty terminal.
     private void closedTupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
                                  String element, String arrays) {
-        var at = tuple.span();
+        var at = TupleSpan.INCLUSIVE.location;
         var math = reference("java.lang.Math");
-        line("public " + sequence + " " + FIXED_TUPLE_SPAN + "(long from, long end) {", at);
+        line("public " + sequence + " " + TupleSpan.INCLUSIVE.binding + "(long from, long end) {", at);
         checkedInt("first", "from", at);
         line("long fromIndex = first;", at);
         line("long toIndex = end;", at);

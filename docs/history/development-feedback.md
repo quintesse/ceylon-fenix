@@ -5357,3 +5357,37 @@ The wrapper log, timing, manifests, copied XML, test delta, provenance
 and staged process probes are in `build/m92/`. Live reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M92 candidate](milestone-92-closed-tuple-inclusive-span.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M93 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed each wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first frozen candidate ran all 496 tests in 540.7338887 seconds
+with exit 1 and one failed JVM assertion. The appended open Tuple
+still failed before emission. The expectation now includes the new
+specific diagnostic requiring a closed scalar prefix and an Empty
+terminal. The sources, independent rejected case assertions and
+production code retain their behavior between candidates.
+
+The corrected wrapper exited 0 in **521.8362189 seconds**,
+78.1637811 seconds below the limit. The three freshly executed tasks
+passed **496 tests** with 52 CLI, 291 JVM and 153 checker passes and
+zero failures, errors or skips. Three added methods verify the
+checked literal suffix, exact and widened transport, native guard
+order, copying and relevant rejections. The existing packaging test
+adds the tagged prefix and typed suffix in all four forms. All
+preceding test identifiers remain present.
+
+The corrected 524-input manifests match SHA-256
+`719ba726bb6adf5811123b3005ece015af5c9babb5fbdea01888091b587b8dc9`.
+Frozen logs, copied XML and test deltas are in `build/m93/` for the
+first candidate and `build/m93-final/` for the corrected candidate.
+The staged CLI probes and original-source checks are in `build/m93/`.
+Live module reports are under `build/test-results/test/` and
+`build/reports/tests/test/`.
+[M93 candidate](milestone-93-closed-tuple-directional-spans.md#2026-11-21-corrected-candidate-and-completion)

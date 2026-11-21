@@ -1508,3 +1508,20 @@ Git blob `21bf7eeaf4ff361e604fcb0d5c1a84b22ac63afc`. The adaptation
 copies or reverses Fenix's parallel nullability array alongside the
 prefix. The verified Empty terminal bounds the clipped casts to JVM
 array indexes. The pinned Ceylon sources are unchanged.
+
+
+## M93 directional native spans on a closed Tuple
+
+The JVM implements the pinned native `Tuple.spanTo` and `Tuple.spanFrom`
+guards from `language/runtime/ceylon/language/Tuple.java` at
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`. A negative prefix
+returns canonical Empty before reading size. A suffix reads size
+before its past-end guard and reaches the existing checked native
+span only when the guard permits. Both use M92's closed-prefix copy
+and overflow adaptation.
+
+The lowering proves the checker's positional result for a literal
+suffix bracket against the copied prefix. The other directional
+forms carry their checked Sequential result. The bundled Ceylon
+sources and runtime reference blobs are unchanged.

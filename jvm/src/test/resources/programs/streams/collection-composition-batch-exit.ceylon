@@ -16,6 +16,7 @@ Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
 Integer[] headBox([Integer[],Integer[]] pair) => pair.first;
 Integer[] tailBox(Integer[][2] pair) => pair[1];
 Integer[][2] splitSequence(Integer[] xs, Integer index) => xs.slice(index);
+Integer firstTupleSuffix([Integer,Integer] xs) => xs.first;
 void joinedSplitStage() {
     value left = {1,2}.sequence();
     value right = {3,4}.sequence();
@@ -95,4 +96,10 @@ shared void run() {
         if (is String part) { print(part); } else { print(part); }
     }
     print(closedTuple.span(7,9).size);
+    [Integer,Integer] suffix = closedTuple[1...];
+    print(firstTupleSuffix(suffix));
+    for (part in closedTuple[...1]) {
+        if (is String part) { print(part); } else { print(part); }
+    }
+    print(closedTuple.spanFrom(2147483648).size);
 }

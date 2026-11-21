@@ -9,6 +9,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void onlyLiteralTupleSuffixBracketsRefinePositions() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-directional.ceylon", "", """
+                [Integer,Integer] literal([String,Integer,Integer] xs) => xs[1...];
+                [] beyond([String,Integer,Integer] xs) => xs[2147483648...];
+                <String|Integer>[] dynamicCut([String,Integer,Integer] xs, Integer low) => xs[low...];
+                <String|Integer>[] directFrom([String,Integer,Integer] xs) => xs.spanFrom(1);
+                <String|Integer>[] bracketTo([String,Integer,Integer] xs) => xs[...1];
+                <String|Integer>[] directTo([String,Integer,Integer] xs) => xs.spanTo(1);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        for (var declaration : declarations) {
+            var method = (Tree.MethodDeclaration) declaration;
+            var term = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(term.getTypeModel().isExactly(method.getType().getTypeModel()), method.getDeclarationModel().getName());
+        }
+        var from = (Tree.MethodDeclaration) declarations.get(3);
+        var to = (Tree.MethodDeclaration) declarations.getLast();
+        for (var method : List.of(from, to)) {
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            var slot = (Tree.QualifiedMemberExpression) call.getPrimary();
+            var nativeMember = method == from ? sequences.tupleSpanFrom() : sequences.tupleSpanTo();
+            assertSame(nativeMember, slot.getDeclaration());
+            assertTrue(nativeMember.isNative());
+            assertSame((method == from ? sequences.spanFrom() : sequences.spanTo()).root(), nativeMember.getRefinedDeclaration());
+        }
+    }
+
     @Test void inclusiveTupleSpansKeepTheCheckedSequentialResult() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-span.ceylon", "", """
                 <String|Integer>[] bracket([String,Integer,Integer] xs, Integer low, Integer high) => xs[low..high];

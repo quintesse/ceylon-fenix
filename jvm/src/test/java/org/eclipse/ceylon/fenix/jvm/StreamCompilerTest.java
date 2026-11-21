@@ -3815,7 +3815,8 @@ shared void run(){
                 void unused([Integer+] xs) { wider(xs, [1,2]); }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && (d.message().contains("Tuple append requires") || d.message().contains("fixed Tuple requires")));
+                && (d.message().contains("Tuple append requires") || d.message().contains("fixed Tuple requires")
+                    || d.message().equals("Fixed Tuple span requires a closed scalar prefix and an Empty terminal")));
     }
 
     @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {
@@ -4064,6 +4065,124 @@ shared void run(){
                 "Integer? unused(Integer[] xs)=>xs[-9223372036854775809];",
                 "Integer? unused(Integer[] xs)=>xs[#1_0000_0000_0000_0000];"
         ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
+    }
+
+    @Test void closedTupleDirectionalSpansPreserveTypedSuffixAndGuardOrder() throws Exception {
+        String fixture = """
+                [String,Integer,Integer] tagged() => ["tag",1,2];
+                [] vacant() => [];
+                [Integer,Integer] exactSuffix([String,Integer,Integer] xs) => xs[1...];
+                [String,Integer,Integer] zeroSuffix([String,Integer,Integer] xs) => xs[0...];
+                Integer firstSuffix([Integer,Integer] suffix) => suffix.first;
+                <String|Integer>[] suffixBracket([String,Integer,Integer] xs, Integer bound) => xs[bound...];
+                <String|Integer>[] suffixMethod([String,Integer,Integer] xs, Integer bound) => xs.spanFrom(bound);
+                <String|Integer>[] prefixBracket([String,Integer,Integer] xs, Integer bound) => xs[...bound];
+                <String|Integer>[] prefixMethod([String,Integer,Integer] xs, Integer bound) => xs.spanTo(bound);
+                void showParts(<String|Integer>[] xs) {
+                    for (item in xs) {
+                        if (is String item) { print(item); } else { print(item); }
+                    }
+                }
+                shared void run() {
+                    value xs = tagged();
+                    [Integer,Integer] saved = xs[1...];
+                    Integer n = saved.first;
+                    print(n);
+                    print(firstSuffix(exactSuffix(xs)));
+                    showParts(prefixBracket(xs,1));
+                    showParts(prefixMethod(xs,1));
+                    showParts(suffixBracket(xs,2));
+                    showParts(suffixMethod(xs,2));
+                    [] beyond = xs[2147483648...];
+                    print(beyond.size);
+                }
+                """;
+        var output = temp.resolve("directional-tuple");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                1
+                1
+                tag
+                1
+                tag
+                1
+                2
+                2
+                0
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : new int[]{402, 472, 484})
+            assertTrue(map.contains("language/runtime/ceylon/language/Tuple.java\t" + line + "\t5"));
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var input = sourceMethod(program, app, fixture, " tagged(").invoke(null);
+            var vacant = sourceMethod(program, app, fixture, " vacant(").invoke(null);
+            var slots = app.fixedTuple();
+            var sequence = privateClass(program, slots.sequential());
+            var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
+            constructor.setAccessible(true);
+            var calls = new ArrayList<String>();
+            var failSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var sizeFailure = new IllegalStateException("size was read");
+            var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                assertEquals(slots.size(), method.getName());
+                calls.add(method.getName());
+                if (failSize.get()) throw sizeFailure;
+                return 0L;
+            });
+            var probed = constructor.newInstance(fieldValue(input, "prefix"), fieldValue(input, "nullable"), terminal);
+            calls.clear();
+            failSize.set(true);
+            for (var marker : List.of(" prefixBracket(", " prefixMethod(")) {
+                var prefix = sourceMethod(program, app, fixture, marker);
+                assertSame(vacant, prefix.invoke(null, probed, Long.MIN_VALUE));
+                assertTrue(calls.isEmpty());
+                var failed = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> prefix.invoke(null, probed, 1L));
+                assertSame(sizeFailure, failed.getCause());
+                assertEquals(List.of(slots.size()), calls);
+                calls.clear();
+            }
+            failSize.set(false);
+            for (var marker : List.of(" suffixBracket(", " suffixMethod(")) {
+                var suffix = sourceMethod(program, app, fixture, marker);
+                assertSame(vacant, suffix.invoke(null, probed, 2147483648L));
+                assertEquals(List.of(slots.size()), calls);
+                calls.clear();
+                var failed = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                        () -> suffix.invoke(null, probed, -2147483649L)).getCause();
+                assertEquals("ceylon.language.OverflowException", failed.getClass().getName());
+                assertEquals("-2147483649 cannot be safely converted into a 32-bit integer", failed.getMessage());
+                assertEquals(List.of(slots.size()), calls);
+                calls.clear();
+            }
+            var zero = sourceMethod(program, app, fixture, " zeroSuffix(").invoke(null, input);
+            assertSame(input.getClass(), zero.getClass());
+            assertNotSame(input, zero);
+            assertNotSame(fieldValue(input, "prefix"), fieldValue(zero, "prefix"));
+            assertArrayEquals((Object[]) fieldValue(input, "prefix"), (Object[]) fieldValue(zero, "prefix"));
+        }
+    }
+
+    @Test void directionalTupleSpansRejectUnprovedOwnersAndInventedPositions() throws Exception {
+        RejectionBatch.reject(temp.resolve("directional-tuple-owners"), List.of(
+                "Integer[] unused(Integer[] tail) => [1,*tail][0...];",
+                "Integer[] unused(Integer[] tail) => [1,*tail].spanTo(1);",
+                "void unused() { value xs = [1,2]; value retained = xs.spanFrom; }",
+                "void unused() { variable Integer[] saved = [1,2].spanFrom(0); print(saved.size); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
+        RejectionBatch.reject(temp.resolve("directional-tuple-positions"), List.of(
+                "String unused([String,Integer,Integer] xs) => xs[1...].first;",
+                "[Integer,Integer] unused([String,Integer,Integer] xs) => xs.spanFrom(1);",
+                "[Integer,Integer] unused([String,Integer,Integer] xs, Integer cut) => xs[cut...];"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
 
     @Test void closedTupleInclusiveSpansPreserveNativeCopyAndFailureOrder() throws Exception {
