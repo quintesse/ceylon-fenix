@@ -9,6 +9,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void tupleReversedResolvesToTheOriginalSequenceDefault() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-reversed.ceylon", "", """
+                [Integer?+] reverse([Integer,Integer?*] xs) => xs.reversed;
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var method = (Tree.MethodDeclaration) checked.units().getFirst().compilationUnit().getDeclarations().getFirst();
+        var member = (Tree.QualifiedMemberExpression) method.getSpecifierExpression().getExpression().getTerm();
+        var reversal = checked.executableSequences().reversal();
+        assertSame(reversal.sequenceReverse(), member.getDeclaration());
+        assertSame(reversal.slot().getRefinedDeclaration(), reversal.sequenceReverse().getRefinedDeclaration());
+        assertTrue(member.getTypeModel().isExactly(method.getType().getTypeModel()));
+    }
+
     @Test void closedTupleMeasureUsesTheNativeSlotAndWidenedResult() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-measure.ceylon", "", """
                 Integer?[] bracket([Integer?,Integer,Integer] xs, Integer start, Integer count) => xs[start:count];

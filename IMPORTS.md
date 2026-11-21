@@ -1541,3 +1541,15 @@ the verified Empty measure with bounds `0, 0`.
 Fenix copies its per-position nullability array alongside the
 values. The proven closed prefix bounds the narrowed array indexes.
 The original Ceylon resources and native reference blobs are unchanged.
+
+
+## M95 native Tuple reversal forwarder
+
+The pinned `language/runtime/ceylon/language/Tuple.java:1454` at
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`, forwards `getReversed`
+to the inherited Sequence implementation. Fenix's Tuple carrier
+inherits that verified default directly. The unchanged original
+`Sequence.ceylon` constructs `Reverse()` and implements its
+identity reversal, lookup and cursor. The generated Tuple carrier
+retains the original view's owner and deferred reads.

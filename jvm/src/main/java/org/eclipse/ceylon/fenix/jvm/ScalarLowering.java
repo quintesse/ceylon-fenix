@@ -196,6 +196,7 @@ final class ScalarLowering {
     private VerifiedSequences sequences;
     private boolean subsequenceViews;
     private boolean sequenceReversal;
+    private boolean tupleReversal;
     private final Parameter subsequenceOuter = new Parameter(SEQUENTIAL, "$outerSequence");
     private final Parameter reverseOuter = new Parameter(SEQUENTIAL, "$reverseOuter");
     private final Parameter subsequenceNullability = new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY);
@@ -720,6 +721,10 @@ final class ScalarLowering {
                 if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
                     var span = nativeTupleSlice(sequenceCandidate, member.getDeclaration());
                     if (span != null) tupleSlices.add(span);
+                    if (sequenceCandidate != null && member.getDeclaration() == sequenceCandidate.reversal().sequenceReverse()) {
+                        tupleReversal = true;
+                        selected.add(sequenceCandidate.reversal().slot());
+                    }
                     super.visitAny(n);
                     return;
                 }
@@ -866,7 +871,7 @@ final class ScalarLowering {
                             var shape = sequenceShape(type, sequenceCandidate);
                             return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
                         }, diagnostics);
-                if (tupleAppendEnabled()) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                if (tupleAppendEnabled() || tupleReversal) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
@@ -959,7 +964,7 @@ final class ScalarLowering {
                         type -> (selected.contains(collectRoot) || selected.contains(sort))
                                 && type.resolveAliases().getDeclaration() == originalIterable,
                         diagnostics);
-                if (tupleAppendEnabled()) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                if (tupleAppendEnabled() || tupleReversal) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 proof.trackViewCopies(copies);
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
@@ -971,7 +976,7 @@ final class ScalarLowering {
                 new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
-                            tupleUses.sequenceRest(), tupleUses.reads(), Set.of(), d -> false, true);
+                            tupleUses.sequenceRest(), tupleUses.reads(), Set.of(), d -> false, null, t -> false, true);
                     new SequenceViewUses(blocked, sequenceSlots, diagnostics).checkBlocked(checked.units(),
                             blockedTupleTerminals, leadingMembers, tupleConversionMembers);
                 }
@@ -1054,7 +1059,9 @@ final class ScalarLowering {
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
                 sequences.tails().rest(), reads,
                 Set.of(sequences.tupleSpan(), sequences.tupleSpanTo(), sequences.tupleSpanFrom(), sequences.tupleMeasure()),
-                declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(), false);
+                declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(),
+                tupleReversal ? sequences.reversal().slot() : null,
+                type -> boundedIntegerElement(checking.getSequentialElementType(type), checking), false);
     }
 
     private boolean boundedViewInput(Type type) {
@@ -6000,6 +6007,19 @@ final class ScalarLowering {
         var tuple = unit.getTupleDeclaration();
         var declaration = member.getDeclaration();
         var name = declaration.getName();
+        if (tupleReversal && declaration == sequences.reversal().sequenceReverse()) {
+            var input = member.getPrimary().getTypeModel();
+            var element = unit.getSequentialElementType(input);
+            var shape = tupleShape(member.getPrimary());
+            if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                    || !boundedIntegerElement(element, unit)
+                    || shape.terminal() != null && !boundedJoinShape(sequenceShape(shape.terminal()), unit)
+                    || !member.getTypeModel().isExactly(unit.getSequenceType(element)))
+                reject(member, "Fixed Tuple reversed requires a direct Integer or nullable Integer Tuple read");
+            // The native Tuple forwarder delegates to the original Sequence default.
+            return new MemberCall(SEQUENTIAL, expr(member.getPrimary()), memberBinding(sequences.reversal().slot()),
+                    List.of(), loc(member));
+        }
         if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
                 || !Set.of("first", "last", "size", "rest", "empty").contains(name)
                 || declaration != tuple.getMember(name, null, false))

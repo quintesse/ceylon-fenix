@@ -56,7 +56,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                         Tree.Assertion bounds, Set<Tree.Assertion> nullAssertions) {
         public boolean isSlot(Declaration declaration) { return declaration == rest || declaration == exceptLast; }
     }
-    public record Reversal(Value slot, Owner reverse, Function span, Tree.MethodDeclaration outerIndex,
+    public record Reversal(Value slot, Value sequenceReverse, Owner reverse, Function span, Tree.MethodDeclaration outerIndex,
                            Tree.MethodDefinition getElement, Tree.Assertion nullAssertion,
                            Tree.SpecifierStatement iterator, Tree.Variable cursorOwner,
                            Tree.ObjectExpression cursor, Tree.AttributeDeclaration cursorIndex,
@@ -435,10 +435,14 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var element = sequence.declaration().getTypeParameters().getFirst().getType();
         var sequenceReverse = (Value) declaration(body(sequence, "reversed"));
         var emptyReverse = (Tree.AttributeDeclaration) body(empty, "reversed");
+        var tuple = unit.getTupleDeclaration();
         require(nested.getContainer() == sequence.declaration()
                 && nested.getType().getSupertype(sequence.declaration()).isExactly(unit.getSequenceType(element))
                 && nested.getParameterList().getParameters().isEmpty()
                 && sequenceReverse.isDefault() && sequenceReverse.getType().isExactly(unit.getSequenceType(element))
+                && sequenceReverse.getRefinedDeclaration() == slot.getRefinedDeclaration()
+                && tuple.getDirectMember("reversed", null, false) == null
+                && tuple.getMember("reversed", null, false) == sequenceReverse
                 && emptyReverse.getDeclarationModel().getType().isExactly(unit.getEmptyType())
                 && emptyReverse.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.This);
         for (var owner : List.of(arraySequence, tails.subsequence()))
@@ -495,7 +499,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         require(target.getDeclaration() == getElementModel
                 && ((Tree.BaseMemberExpression) target.getPrimary()).getDeclaration() == cursorOwner.getDeclarationModel()
                 && ((Tree.BaseMemberExpression) decrement.getTerm()).getDeclaration() == index.getDeclarationModel());
-        return new Reversal(slot, reverse, spanModel, outerIndex, getElement, assertion, iterator, cursorOwner, cursor, index, next, choice);
+        return new Reversal(slot, sequenceReverse, reverse, spanModel, outerIndex, getElement, assertion, iterator, cursorOwner, cursor, index, next, choice);
     }
 
     private static Tails verifyTails(Owner sequence, Owner sequential, Owner empty) {

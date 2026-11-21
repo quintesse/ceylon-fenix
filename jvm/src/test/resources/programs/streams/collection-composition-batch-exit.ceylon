@@ -106,4 +106,9 @@ shared void run() {
     showSlice(measuredTuple[-1:3]);
     print(measuredTuple.measure(7,1).size);
     print(measuredTuple.measure(-1,-9223372036854775808).size);
+    value tuple = [0,1,*{2,3}.sequence()];
+    value reverse = tuple.reversed;
+    showSlice(reverse);
+    showSlice(reverse);
+    showSlice(reverse.reversed);
 }

@@ -16,6 +16,161 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void tupleReversalUsesOriginalViewAndDefersTerminalReads() throws Exception {
+        String fixture = """
+                [Integer,Integer?*] pack(Integer?[] terminal) => [0,*terminal];
+                [Integer?+] reverseTuple([Integer,Integer?*] items) => items.reversed;
+                [Integer?+] reverseView([Integer?+] items) => items.reversed;
+                Iterator<Integer?> openView([Integer?+] items) => items.iterator();
+                Integer? pullView(Iterator<Integer?> cursor) {
+                    if (!is Finished next = cursor.next()) { return next; }
+                    return -8;
+                }
+                [Integer?+] nullableTail(Integer? n) => {n}.sequence();
+                void showView([Integer?+] items) {
+                    print(items.first else -9);
+                    print(items.last else -9);
+                    print(items[1] else -9);
+                    print(items.size);
+                    for (item in items) { print(item else -9); }
+                }
+                shared void run() {
+                    value closed = [0,1].reversed;
+                    for (item in closed) { print(item); }
+                    value closedNullable = [0,null].reversed;
+                    showView(closedNullable);
+                    showView(reverseTuple(pack([])));
+                    value tail = nullableTail(2).append({null,3}.sequence());
+                    value reversed = reverseTuple(pack(tail));
+                    showView(reversed);
+                    showView(reversed);
+                    showView(reverseView(reversed));
+                }
+                """;
+        var output = temp.resolve("tuple-reversal");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        var app = ir[0];
+        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var pack = sourceMethod(program, app, fixture, " pack(");
+            var reverse = sourceMethod(program, app, fixture, " reverseTuple(");
+            var restore = sourceMethod(program, app, fixture, " reverseView(");
+            var open = sourceMethod(program, app, fixture, " openView(");
+            var pull = sourceMethod(program, app, fixture, " pullView(");
+            var trace = new ArrayList<String>();
+            var slots = app.fixedTuple();
+            var integer = loader.loadClass(compiled.mainClass() + "$$integerBox").getDeclaredConstructor(long.class);
+            integer.setAccessible(true);
+            var seven = integer.newInstance(7L);
+            var failure = new IllegalStateException("terminal size");
+            var throwsOnSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, slots.sequence())}, (proxy, method, args) -> {
+                if (method.getName().equals(slots.size())) {
+                    trace.add("size");
+                    if (throwsOnSize.get()) throw failure;
+                    return 2L;
+                }
+                if (method.getName().equals(slots.index())) {
+                    trace.add("index " + args[0]);
+                    return (long) args[0] == 1 ? seven : null;
+                }
+                if (method.getName().equals(slots.admitsNull())) return true;
+                if (method.getName().equals(slots.emptyRead())) return false;
+                throw new AssertionError(method);
+            });
+            var tuple = pack.invoke(null, terminal);
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            throwsOnSize.set(true);
+            var view = reverse.invoke(null, tuple);
+            assertNotSame(tuple, view);
+            assertSame(tuple, restore.invoke(null, view));
+            assertTrue(trace.isEmpty(), trace.toString());
+            var opening = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> open.invoke(null, view));
+            assertSame(failure, opening.getCause());
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            throwsOnSize.set(false);
+            var cursor = open.invoke(null, view);
+            var second = open.invoke(null, view);
+            assertNotSame(cursor, second);
+            assertEquals(List.of("size", "size"), trace);
+            assertEquals(7L, fieldValue(pull.invoke(null, cursor), "$value"));
+            assertNull(pull.invoke(null, cursor));
+            assertEquals(7L, fieldValue(pull.invoke(null, second), "$value"));
+            assertEquals(List.of("size", "size", "index 1", "index 0", "index 1"), trace);
+        }
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                1
+                0
+                -9
+                0
+                0
+                2
+                -9
+                0
+                0
+                0
+                -9
+                1
+                0
+                3
+                0
+                -9
+                4
+                3
+                -9
+                2
+                0
+                3
+                0
+                -9
+                4
+                3
+                -9
+                2
+                0
+                0
+                3
+                2
+                4
+                0
+                2
+                -9
+                3
+                """, run.output());
+    }
+
+    @Test void tupleReversalRejectsUnprovedTerminalsAndRestoredOwnerEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-reversal-owners"), List.of(
+                """
+                Integer firstReverse([Integer,Integer*] xs) => xs.reversed.first;
+                shared void run() { value range = 1..3; print(firstReverse([0,*range])); }
+                """,
+                """
+                Integer firstReverse([Integer,Integer*] xs) => xs.reversed.first;
+                shared void run() { print(firstReverse([0,*{1,2}.sequence().reversed])); }
+                """,
+                """
+                [Integer+] restore([Integer+] view) => view.reversed;
+                shared void run() {
+                    variable [Integer+] saved = restore([0,1].reversed);
+                    print(saved.size);
+                }
+                """,
+                """
+                Integer[] cut([Integer+] xs) => xs.reversed[0..1];
+                shared void run() { print(cut([0,1].reversed).size); }
+                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("requires a supported read"));
+    }
+
     private java.lang.reflect.Method sourceMethod(Class<?> program, ScalarIr.Application app,
             String fixture, String marker) {
         var line = fixture.lines().takeWhile(source -> !source.contains(marker)).count() + 1;

@@ -5420,3 +5420,31 @@ The wrapper log, timing, manifests, copied XML, test delta, staged
 CLI, disassembly and provenance are in `build/m94/`. Live module reports
 are under `build/test-results/test/` and `build/reports/tests/test/`.
 [M94 candidate](milestone-94-closed-tuple-measure.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M95 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **530.3977558 seconds**, 69.6022442 seconds
+below the limit. The three freshly executed tasks passed **502 tests**.
+CLI passed 52, JVM passed 295, and the checker passed 155, with zero
+failures, errors or skips.
+
+Three new checks cover the original Sequence declaration on Tuple,
+closed and open reversal, joined nullable tails, replay and owner
+identity, deferral at cursor opening and pulls, and rejection of
+unproved terminals and owner escapes. The existing package fixture
+adds an open Tuple reversal in all four forms. All preceding test
+identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`31974522325532b28ea3320354ca7fb457d3a9df8dc67ffafd681920b27f1ef7`.
+The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
+disassembly and provenance are in `build/m95/`. Live module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`.
+[M95 candidate](milestone-95-tuple-reversal.md#2026-11-21-frozen-candidate-and-completion)
