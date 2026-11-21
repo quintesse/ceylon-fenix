@@ -5826,3 +5826,31 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m104/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M104 frozen candidate](milestone-104-nullable-paired-inputs.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-22 M105 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **542.6845972 seconds**, 57.3154028 seconds
+below the limit. The three freshly executed tasks passed **528 tests**,
+including 53 CLI, 315 JVM and 160 checker cases, with zero failures,
+errors or skips. CLI compiler staging was current and the wrapper
+copied the updated CLI test resources.
+
+Two new tests cover lazy original `mapPairs` execution, argument
+and cursor order, independent replay, exhaustion and failure effects,
+and the checked call boundary. The pin and declaration-identity
+test covers the original wrapper, openings and Iterator refinement.
+All 526 predecessor test identifiers remain.
+
+Both 533-input manifests match SHA-256
+`c99c1c5b6f512d5ab94466f8168eb88cf9057fd8a8a41fd1e6bd87138f06f256`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m105/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M105 frozen candidate](milestone-105-lazy-map-pairs.md#2026-11-22-frozen-candidate-and-completion)

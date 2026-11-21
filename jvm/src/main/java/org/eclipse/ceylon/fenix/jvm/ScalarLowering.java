@@ -254,7 +254,7 @@ final class ScalarLowering {
     private final Set<Tree.QualifiedMemberExpression> chainQuerySites = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Reference CHAIN_STREAM = new Reference("$chainStream");
     private static final Reference CHAIN_CURSOR = new Reference("$chainCursor");
-    private final List<ObjectType> streamSliceObjects = new ArrayList<>();
+    private final List<ObjectType> streamObjects = new ArrayList<>();
     private final Map<Declaration, Parameter> verifiedCaptures = new IdentityHashMap<>();
     private final Map<Tree.Outer, Parameter> streamSliceOuter = new IdentityHashMap<>();
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
@@ -2524,7 +2524,14 @@ final class ScalarLowering {
                 if (libraryMetadata(candidate.declaration().getName())) {
                     candidate.method().getAnnotationList().visit(new Visitor() { @Override public void visitAny(Node n) { docs.add(n); super.visitAny(n); } });
                 }
-                syntax(candidate.method(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
+                var map = candidate.pairedMap();
+                if (map == null)
+                    syntax(candidate.method(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
+                else {
+                    syntax(map.next(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
+                    for (var opening : map.openings())
+                        syntax(opening, candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
+                }
                 if(!units.contains(candidate.unit())) units.add(candidate.unit());
             }
         }
@@ -2735,7 +2742,7 @@ final class ScalarLowering {
         lowerPairedApplications(lowered);
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
-        objects.addAll(streamSliceObjects);
+        objects.addAll(streamObjects);
         boolean hasChain = inheritedChain != null && members.contains(inheritedChain.root());
         if (hasChain) addChainOwner(objects);
         if (hasChain || !sequenceJoins.isEmpty()) addChainedCursor(objects);
@@ -3280,7 +3287,7 @@ final class ScalarLowering {
                         BodyKind.IMPLEMENTED, bind(open.getDeclarationModel())));
             }
             var captures = List.of(source, count);
-            streamSliceObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)),
+            streamObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)),
                     null, captures.stream().map(capture -> collectField(capture, loc(slice.wrapper()))).toList(), captures,
                     captures.stream().map(capture -> collectCapture(capture, slice.wrapper())).toList(),
                     methods, StreamAbsence.MAY_BE_EMPTY, loc(slice.wrapper())));
@@ -3312,7 +3319,7 @@ final class ScalarLowering {
             var next = new Function(memberBinding(model), pull.type(), List.of(), List.of(collectReturn(choice, cursor.next())),
                     loc(cursor.next()), BodyKind.IMPLEMENTED, bind(model));
             var at = loc(cursor.object());
-            streamSliceObjects.add(new ObjectType(type, false, false, null, List.of(references.get(originalIterator)), null,
+            streamObjects.add(new ObjectType(type, false, false, null, List.of(references.get(originalIterator)), null,
                     List.of(collectField(saved, at), collectField(count, at), counter), List.of(saved, count),
                     List.of(collectCapture(saved, cursor.object()), collectCapture(count, cursor.object()),
                             collectStore(counter.field(), initial, index)), List.of(next), StreamAbsence.NONE, at));
@@ -5916,6 +5923,8 @@ final class ScalarLowering {
             org.eclipse.ceylon.model.typechecker.model.Function function, boolean statement) {
         boolean effect = function.isDeclaredVoid();
         boolean fold = function.getName().equals("foldPairs");
+        var definition = required(pairedStreams.get(function));
+        boolean map = definition.pairedMap() != null;
         if (effect && !statement) reject(call, "eachPair requires statement position");
         var operation = pairedOperation(function);
         var application = required(target.getTarget());
@@ -5927,8 +5936,11 @@ final class ScalarLowering {
             reject(call, operation + " requires the exact positional stream and callback arguments");
         if (fold && !types.getFirst().isExactly(unit.getIntegerType()))
             reject(call, operation + " requires an exact Integer accumulator");
-        var left = pairedInput(types.get(fold ? 1 : 0));
-        var right = pairedInput(types.getLast());
+        if (map && (types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType()))
+                || types.subList(3, 5).stream().anyMatch(type -> !type.isExactly(unit.getNullType()))))
+            reject(call, "mapPairs requires exactly two possibly empty Integer streams and an Integer result");
+        var left = pairedInput(types.get(fold || map ? 1 : 0));
+        var right = pairedInput(types.get(fold || map ? 2 : 1));
         if (left == null || right == null || right == Kind.STRING
                 || left == Kind.STRING && (fold || right != Kind.INTEGER))
             reject(call, operation + " requires an admitted exact pair of stream element types");
@@ -5945,7 +5957,7 @@ final class ScalarLowering {
             consume(value, kind, argument);
             arguments.add(boundary(value, kind, argument));
         }
-        var key = new PairedApplication(pairedStreams.get(function), left, right);
+        var key = new PairedApplication(definition, left, right);
         var binding = pairedApplications.computeIfAbsent(key, ignored -> bind(function) + "$paired" + pairedApplications.size());
         return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
     }
@@ -5977,16 +5989,22 @@ final class ScalarLowering {
                 var declaration = definition.declaration();
                 var parameters = declaration.getTypeParameters();
                 var actuals = new IdentityHashMap<TypeParameter, Type>();
-                if (parameters.size() == 3) actuals.put(parameters.getFirst(), unit.getIntegerType());
-                actuals.put(parameters.get(parameters.size() - 2), pairedInputType(application.left()));
-                actuals.put(parameters.getLast(), pairedInputType(application.right()));
+                boolean map = definition.pairedMap() != null;
+                int firstInput = parameters.size() == 2 ? 0 : 1;
+                if (firstInput == 1) actuals.put(parameters.getFirst(), unit.getIntegerType());
+                actuals.put(parameters.get(firstInput), pairedInputType(application.left()));
+                actuals.put(parameters.get(firstInput + 1), pairedInputType(application.right()));
+                if (map) {
+                    actuals.put(parameters.get(3), unit.getNullType());
+                    actuals.put(parameters.get(4), unit.getNullType());
+                }
                 pairedActuals = actuals;
                 bindings = new IdentityHashMap<>(savedBindings);
                 bindings.put(declaration, entry.getValue());
                 bindingKinds = new IdentityHashMap<>();
                 captures = new IdentityHashMap<>();
                 try {
-                    lowered.add(function(definition.method()));
+                    lowered.add(map ? pairedMap(definition) : function(definition.method()));
                 } catch (Rejected ignored) { /* Keep checking the remaining applications. */ }
                 finally { loops.clear(); }
             }
@@ -5998,6 +6016,69 @@ final class ScalarLowering {
             bindings = savedBindings;
             bindingKinds = savedKinds;
             captures = savedCaptures;
+        }
+    }
+    private Function pairedMap(VerifiedLanguageFunction definition) {
+        var map = definition.pairedMap();
+        var method = definition.method();
+        var declaration = definition.declaration();
+        var captures = new ArrayList<Parameter>();
+        for (var parameter : declaration.getFirstParameterList().getParameters()) {
+            var kind = parameterKind(parameter, method);
+            bindingKinds.put(parameter.getModel(), kind);
+            captures.add(new Parameter(kind, bind(parameter.getModel())));
+        }
+        var iterable = required(references.get(originalIterable));
+        var iterator = required(references.get(originalIterator));
+        var wrapperType = new Reference(bind(declaration) + "$iterable");
+        var cursorType = new Reference(bind(declaration) + "$cursor");
+        addPairedMapCursor(map, captures, cursorType, iterator,
+                declaration.getFirstParameterList().getParameters().getLast().getModel());
+
+        var open = map.iterator().getDeclarationModel();
+        registerVerifiedRefinement(open);
+        var cursor = new ConstructExpr(iterator, cursorType.binding(),
+                captures.stream().map(capture -> sliceField(capture, map.cursor())).toList(), loc(map.cursor()));
+        var iteratorMethod = new Function(memberBinding(open), iterator, List.of(),
+                List.of(collectReturn(cursor, map.iteratorResult())), loc(map.iterator()), BodyKind.IMPLEMENTED, bind(open));
+        var wrapperAt = loc(map.wrapper());
+        streamObjects.add(new ObjectType(wrapperType, false, false, null, List.of(iterable), null,
+                captures.stream().map(capture -> collectField(capture, wrapperAt)).toList(), captures,
+                captures.stream().map(capture -> collectCapture(capture, map.wrapper())).toList(),
+                List.of(iteratorMethod), StreamAbsence.MAY_BE_EMPTY, wrapperAt));
+        var wrapper = new ConstructExpr(iterable, wrapperType.binding(),
+                captures.stream().<Expr>map(capture -> new LocalRead(capture.type(), capture.binding(), wrapperAt)).toList(), wrapperAt);
+        return new Function(bind(declaration), iterable, captures,
+                List.of(collectReturn(wrapper, map.wrapperResult())), loc(method));
+    }
+    private void addPairedMapCursor(VerifiedPairedMap map, List<Parameter> captures, Reference cursorType,
+            Reference iterator, Declaration callback) {
+        var savedOwner = owner;
+        owner = map.cursor().getAnonymousClass();
+        references.put(owner, cursorType);
+        try {
+            var at = loc(map.cursor());
+            var callbackCapture = captures.getLast();
+            var state = new ArrayList<State>();
+            var initialization = new ArrayList<Statement>();
+            state.add(collectField(callbackCapture, at));
+            initialization.add(collectCapture(callbackCapture, map.cursor()));
+            for (var opening : map.openings()) {
+                var initializer = opening.getSpecifierOrInitializerExpression().getExpression();
+                var value = expr(initializer);
+                consume(value, iterator, opening);
+                var saved = stored(opening.getDeclarationModel(), iterator, false, opening);
+                state.add(saved);
+                initialization.add(collectStore(saved.field(), value, opening));
+            }
+            registerVerifiedRefinement(map.next().getDeclarationModel());
+            verifiedCaptures.put(callback, callbackCapture);
+            var next = function(map.next());
+            streamObjects.add(new ObjectType(cursorType, false, false, null, List.of(iterator), null,
+                    state, captures, initialization, List.of(next), StreamAbsence.NONE, at));
+        } finally {
+            verifiedCaptures.remove(callback);
+            owner = savedOwner;
         }
     }
     private static String pairedOperation(org.eclipse.ceylon.model.typechecker.model.Function function) {

@@ -16,6 +16,62 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void mapPairsReplaysTheOriginalLazyBodyWithIndependentCursors() throws Exception {
+        var dependency = temp.resolve("map-pair-trace");
+        objects.helper.javac(dependency, "demo.StreamFailure", """
+                package demo;
+                public final class StreamFailure {
+                    public static long mode() { return Long.getLong("mode", 0); }
+                    public static void hit(String stage) {
+                        System.out.println(stage);
+                        if (stage.equals(System.getProperty("fail")))
+                            throw new IllegalStateException(stage, new ArithmeticException("cause"));
+                    }
+                }
+                """);
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs.ceylon"));
+        var result = objects.helper.compile(source, dependency);
+        var classes = objects.helper.classes(result);
+        var cp = classes + java.io.File.pathSeparator + dependency;
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of(
+                "left source", "right source", "mapper factory", "constructed",
+                "left open", "right open", "first opened", "left pull", "right pull", "mapper", "11",
+                "left open", "right open", "second opened", "left pull", "right pull", "mapper", "11",
+                "left pull", "right pull", "mapper", "22",
+                "left pull", "right pull", "true", "left pull", "true", "left pull", "true",
+                "left pull", "right pull", "mapper", "22", "left pull", "right pull", "true",
+                "left open", "right open", "left pull", "right pull", "mapper", "11",
+                "left pull", "right pull", "mapper", "22", "left pull", "right pull", "after pulls"),
+                run.output().lines().toList());
+        var empty = objects.helper.tool("java", "-Dmode=2", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(0, empty.exit(), empty.output());
+        assertEquals(List.of("left source", "right source", "mapper factory", "constructed", "left open", "right open",
+                "first opened", "left pull", "after pulls"), empty.output().lines().toList());
+
+        var effects = List.of("left source", "right source", "mapper factory", "constructed",
+                "left open", "right open", "first opened", "left pull", "right pull", "mapper");
+        assertStageFailures(result, cp, 1, effects, List.of(
+                "left source", "right source", "mapper factory", "left open", "right open", "left pull", "right pull", "mapper"));
+
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv")).stream()
+                .filter(line -> line.contains("/pairs.ceylon\t")).toList();
+        for (int line : List.of(45, 46, 48, 50, 53))
+            assertTrue(mappings.stream().anyMatch(entry -> entry.contains("/pairs.ceylon\t" + line + "\t")), mappings.toString());
+        assertTrue(mappings.stream().allMatch(line -> Integer.parseInt(line.split("\t")[2]) <= 62), mappings.toString());
+    }
+
+    @Test void mapPairsRequiresTheAdmittedScalarAndAbsenceApplication() throws Exception {
+        RejectionBatch.reject(temp.resolve("map-pair-rejections"), List.of(
+                "void bad() { mapPairs({1}, {2}, (Integer x, Integer y) => x+y); }",
+                "void bad({String*} left, {Integer*} right) { mapPairs(left, right, (String x, Integer y) => y); }",
+                "void bad({Integer*} left, {Integer*} right) { mapPairs(left, right, (Integer x, Integer y) => x==y); }",
+                "void bad() { value retained = mapPairs<Integer,Integer,Integer,Null,Null>; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && diagnostic.message().startsWith("mapPairs requires"));
+    }
+
     @Test void nullablePairedInputsKeepTheirExactSignaturesAndTreatNullAsData() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/nullable-pairs.ceylon"));
         var runtime = temp.resolve("language.jar");

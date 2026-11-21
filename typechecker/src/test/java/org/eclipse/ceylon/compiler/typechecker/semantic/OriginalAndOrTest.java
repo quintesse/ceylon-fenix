@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(21,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(22,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -35,6 +35,17 @@ class OriginalAndOrTest {
                         super.visit(n);
                     }
                 });
+                if (name.equals("mapPairs")) {
+                    var map = handle.pairedMap();
+                    assertNotNull(map);
+                    var conditions = ((Tree.IfStatement) map.next().getBlock().getStatements().getFirst())
+                            .getIfClause().getConditionList().getConditions();
+                    assertEquals(List.of(45, 46), map.openings().stream().map(open -> open.getToken().getLine()).toList());
+                    assertEquals(2, conditions.size());
+                    assertSame(tree.getUnit().getIteratorDeclaration().getDirectMember("next", null, false),
+                            map.next().getDeclarationModel().getRefinedDeclaration());
+                    continue;
+                }
                 if (VerifiedLanguageFunction.pairedStreamName(name)) {
                     var body = assertInstanceOf(Tree.MethodDefinition.class, handle.method()).getBlock();
                     var loop = assertInstanceOf(Tree.WhileStatement.class, body.getStatements().get(name.equals("foldPairs") ? 3 : 2));

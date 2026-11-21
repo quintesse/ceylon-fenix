@@ -43,12 +43,18 @@ public final class VerifiedLanguageFunction {
             new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)),
             new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)),
             new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
-            new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)));
+            new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)),
+            new Descriptor("mapPairs",RESOURCES.get(15)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
+    private final VerifiedPairedMap pairedMap;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
-        this.unit = unit; this.method = method;
+        this(unit, method, null);
     }
+    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method, VerifiedPairedMap pairedMap) {
+        this.unit = unit; this.method = method; this.pairedMap = pairedMap;
+    }
+    public VerifiedPairedMap pairedMap() { return pairedMap; }
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
         var selected = units.stream().filter(u -> u.sourceName().equals(descriptor.source())).toList();
         if (selected.size() != 1) throw new IllegalStateException("Expected sole pinned " + descriptor.name() + " unit");
@@ -58,6 +64,8 @@ public final class VerifiedLanguageFunction {
         if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
                 throw new IllegalStateException("Unexpected pinned paired stream owner");
+            if (descriptor.name().equals("mapPairs"))
+                return new VerifiedLanguageFunction(unit, block, VerifiedPairedMap.verify(block));
             verifyPairedStream(block, descriptor.name());
             return new VerifiedLanguageFunction(unit, block);
         }
@@ -131,7 +139,8 @@ public final class VerifiedLanguageFunction {
     }
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean pairedStreamName(String name) {
-        return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair") || name.equals("foldPairs");
+        return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair")
+                || name.equals("foldPairs") || name.equals("mapPairs");
     }
     private static void verifyPairedStream(Tree.MethodDefinition method, String name) {
         boolean effect = name.equals("eachPair");
