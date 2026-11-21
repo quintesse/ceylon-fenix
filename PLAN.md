@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M91 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M92 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -124,6 +124,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M89: fixed Tuple pairs of sequences | Closed after independent round 3 under a user-authorized M89 timing exception. Offline suite passed 484 fresh tests in 660.8066612 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m89--two-sequence-valued-tuple-positions) · [Review and closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) |
 | M90: ordinary and Empty sequence split | Closed after independent round 1. Offline suite passed 487 fresh tests in 533.1850627 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m90--ordinary-sequence-and-empty-split) · [Review and closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) |
 | M91: split at and around a saved join | Closed after independent round 1. Offline suite passed 490 fresh tests in 535.5787765 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m91--split-at-and-around-a-saved-join) · [Review and closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) |
+| M92: inclusive native span on a closed Tuple | Closed after independent round 1. Offline suite passed 493 fresh tests in 527.8028134 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-92-closed-tuple-inclusive-span.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -193,11 +194,13 @@ milestone. The M89–M91 first stage is closed. M89 closed under its timing
 exception, and its repeat later measured 537.945818 seconds. M90
 and M91 completed under the standard timing requirement. The stage
 program prints `1, 2, 3, 4, 1, 2, 3, 4, 4, 4, 0, 0` on separate lines
-in all four CLI package forms. M92 is next and will execute inclusive
-native spans on closed scalar Tuples.
+in all four CLI package forms. M92 closed the first native Tuple
+slice milestone. M93 is next and will execute the two directional
+forms while preserving the checked positional type of a literal suffix.
 [M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) ·
 [M90 closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
-[M91 closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure)
+[M91 closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
+[M92 closure](docs/history/milestone-92-closed-tuple-inclusive-span.md#2026-11-21-independent-review-round-1-and-closure)
 M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
 and prove that both halves retain their original owners and dispatch.
 M92–M97 extend that work to native Tuple slicing, preserving checked
@@ -209,7 +212,17 @@ linkage remain open.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M91
+## Latest completed milestone: M92
+
+Closed scalar Tuples execute native inclusive spans through brackets
+and direct calls. The first Integer bound is narrowed before size is
+read. Valid nonempty spans copy the prefix and its nullability metadata.
+Disjoint intervals give canonical Empty. Independent round one approved
+the frozen candidate after 493 fresh tests passed in 527.8028134 seconds.
+[M92 review and closure](docs/history/milestone-92-closed-tuple-inclusive-span.md#2026-11-21-independent-review-round-1-and-closure) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-21-m92-offline-completion)
+
+## Previous completed milestone: M91
 
 The original JoinedSequence split returns both captured references at
 the seam and reads only the left size once. Its lexical fallback uses

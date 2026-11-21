@@ -38,7 +38,8 @@ final class SequenceViewUses {
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
     record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
-                     Declaration sequenceRest, Set<Declaration> reads, Predicate<Declaration> append, boolean explicitRoots) {}
+                     Declaration sequenceRest, Set<Declaration> reads, Declaration span,
+                     Predicate<Declaration> append, boolean explicitRoots) {}
     private TupleUses tuples;
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
@@ -71,7 +72,7 @@ final class SequenceViewUses {
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
     private enum Flow {
-        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH;
+        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, TUPLE_SPANNED, PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH;
 
         boolean isPair() {
             return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT || this == PAIR_BOTH;
@@ -281,6 +282,13 @@ final class SequenceViewUses {
                     && parents.get(clause) instanceof Tree.LetExpression let
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
+                if (flow == Flow.TUPLE_SPANNED) {
+                    var slot = slot(member.getDeclaration());
+                    if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                            || !tuples.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null)
+                        reject(member);
+                    return;
+                }
                 if (flow.isPair()) {
                     var tuple = member.getUnit().getTupleDeclaration();
                     if (member.getMemberOperator() instanceof Tree.MemberOp && !member.getStaticMethodReference()
@@ -370,6 +378,9 @@ final class SequenceViewUses {
                             && viewCopies.input().test(value.getTypeModel()))
                         followJoinedSlice(index, call, slot);
                     else reject(index);
+                } else if (tuples != null && !tuples.explicitRoots() && tuples.exact().test(value.getTypeModel())
+                        && ScalarLowering.inclusiveTupleRange(index)) {
+                    follow(index, call, Flow.TUPLE_SPANNED);
                 } else if ((tuples != null || joined != null) && !(index.getElementOrRange() instanceof Tree.Element)) reject(index);
                 if (rangeIterator != null) {
                     rangeCollections = true;
@@ -380,7 +391,7 @@ final class SequenceViewUses {
             case Tree.Nonempty test when test.getTerm() == value && !flow.isPair() && supportsGuard(value, derived) -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, flow);
             case Tree.ListedArgument argument -> followArgument(argument, call, flow);
-            case Tree.SpreadArgument spread when !flow.isPair() && chain == null && (rangeIterator == null || derived)
+            case Tree.SpreadArgument spread when flow != Flow.TUPLE_SPANNED && !flow.isPair() && chain == null && (rangeIterator == null || derived)
                     && parents.get(spread) instanceof Tree.SequencedArgument arguments
                     && parents.get(arguments) instanceof Tree.Tuple tuple
                     && ScalarLowering.finalTupleSpread(arguments.getPositionalArguments()) -> {
@@ -415,6 +426,10 @@ final class SequenceViewUses {
             if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                 follow(member, call, (joined == null ? derived : policy.exact().test(member.getTypeModel()))
                         ? Flow.DERIVED : Flow.ORIGINAL);
+        } else if (joined == null && slot == policy.span() && policy.exact().test(value.getTypeModel())) {
+            var invocation = directInvocation(member);
+            if (invocation == null) reject(member);
+            else follow(invocation, call, Flow.TUPLE_SPANNED);
         } else if (policy.append().test(member.getDeclaration())) followInvocation(member, call);
         else if (!policy.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null) reject(member);
     }

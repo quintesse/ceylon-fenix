@@ -193,6 +193,7 @@ final class JavaEmitter {
             line("}", null);
         }
         if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
+        if (tuple.span() != null) closedTupleSpan(tuple, owner, sequence, empty, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -204,6 +205,32 @@ final class JavaEmitter {
         line("return index < prefix.length ? prefix[index++] : terminal." + tuple.next() + "();", null);
         line("}", null);
         line("}", null);
+    }
+    // The pinned native prefix branch, specialized to a proven Empty terminal.
+    private void closedTupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
+                                 String element, String arrays) {
+        var at = tuple.span();
+        var math = reference("java.lang.Math");
+        line("public " + sequence + " " + FIXED_TUPLE_SPAN + "(long from, long end) {", at);
+        checkedInt("first", "from", at);
+        line("long fromIndex = first;", at);
+        line("long toIndex = end;", at);
+        line("long lastIndex = " + tuple.size() + "() - 1;", at);
+        line("boolean reverse = toIndex < fromIndex;", at);
+        line("if (reverse) { long swap = fromIndex; fromIndex = toIndex; toIndex = swap; }", at);
+        line("if (toIndex < 0 || fromIndex > lastIndex) return " + empty + ";", at);
+        line("int start = (int) " + math + ".max(fromIndex, 0);", at);
+        line("int stop = (int) " + math + ".min(toIndex, lastIndex) + 1;", at);
+        line("if (!reverse) return new " + owner + "(" + arrays + ".copyOfRange(prefix, start, stop), "
+                + arrays + ".copyOfRange(nullable, start, stop));", at);
+        line(element + "[] values = new " + element + "[stop - start];", at);
+        line("boolean[] positions = new boolean[values.length];", at);
+        line("for (int source = stop - 1, target = 0; source >= start; source--, target++) {", at);
+        line("values[target] = prefix[source];", at);
+        line("positions[target] = nullable[source];", at);
+        line("}", at);
+        line("return new " + owner + "(values, positions);", at);
+        line("}", at);
     }
     // Pinned native Tuple.append, using private sequence slots and checked element nullability.
     private void tupleAppend(FixedTupleOwner tuple, String owner, String sequence, String iterator,

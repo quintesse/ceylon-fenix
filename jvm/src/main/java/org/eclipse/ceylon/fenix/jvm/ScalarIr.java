@@ -36,9 +36,11 @@ final class ScalarIr {
     record Reference(String binding) implements Kind {}
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
+    static final String FIXED_TUPLE_SPAN = "$tupleSpan";
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
                            String size, String emptyRead, String first, String last, String index,
-                           String open, String next, String admitsNull, String leading, String rest, String conversion, TupleAppend append) {}
+                           String open, String next, String admitsNull, String leading, String rest, String conversion, TupleAppend append,
+                           Location span) {}
     record TupleAppend(Reference capability, String binding, Reference finished) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }

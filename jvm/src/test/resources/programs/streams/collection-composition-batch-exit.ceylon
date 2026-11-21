@@ -90,4 +90,9 @@ shared void run() {
     print(emptySplit.first.size);
     print(emptySplit[1].size);
     joinedSplitStage();
+    value closedTuple = ["tag",1,2];
+    for (part in closedTuple[2..0]) {
+        if (is String part) { print(part); } else { print(part); }
+    }
+    print(closedTuple.span(7,9).size);
 }

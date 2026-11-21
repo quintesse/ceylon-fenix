@@ -4066,9 +4066,132 @@ shared void run(){
         ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
     }
 
+    @Test void closedTupleInclusiveSpansPreserveNativeCopyAndFailureOrder() throws Exception {
+        String fixture = """
+                [Integer,Integer,Integer] input() => [1,2,3];
+                [Integer?,Integer,Integer] nullableInput() => [null,2,3];
+                [] vacant() => [];
+                Integer[] bracket([Integer,Integer,Integer] xs, Integer low, Integer high) => xs[low..high];
+                Integer[] direct([Integer,Integer,Integer] xs, Integer low, Integer high) => xs.span(low,high);
+                Integer?[] nullableSpan([Integer?,Integer,Integer] xs) => xs[2..0];
+                [Integer,Integer,Integer] observe([Integer,Integer,Integer] xs) {
+                    print("receiver");
+                    return xs;
+                }
+                Integer bound(String name, Integer n) {
+                    print(name);
+                    return n;
+                }
+                void showSpan(Integer[] xs) { for (item in xs) { print(item); } }
+                shared void run() {
+                    value xs = input();
+                    showSpan(observe(xs)[bound("first",0)..bound("last",2147483648)]);
+                    showSpan(direct(xs,1,0));
+                    print(bracket(xs,7,9).size);
+                    value tag = ["tag",1,2];
+                    for (item in tag[2..0]) {
+                        if (is String item) { print(item); } else { print(item); }
+                    }
+                    for (item in tag[-2..0]) {
+                        if (is String item) { print(item); } else { print(item); }
+                    }
+                    value reversed = nullableSpan(nullableInput());
+                    print(reversed[0] else -1);
+                    print(reversed[2] else -1);
+                }
+                """;
+        var output = temp.resolve("closed-tuple-span");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                receiver
+                first
+                last
+                1
+                2
+                3
+                2
+                1
+                0
+                2
+                1
+                tag
+                tag
+                3
+                -1
+                """, run.output());
+        assertTrue(Files.readString(output.resolve("source-map.tsv"))
+                .contains("language/runtime/ceylon/language/Tuple.java\t402\t5"));
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var input = sourceMethod(program, app, fixture, " input(").invoke(null);
+            var nullableInput = sourceMethod(program, app, fixture, " nullableInput(").invoke(null);
+            var vacant = sourceMethod(program, app, fixture, " vacant(").invoke(null);
+            for (var method : List.of(sourceMethod(program, app, fixture, " bracket("),
+                    sourceMethod(program, app, fixture, " direct("))) {
+                var full = method.invoke(null, input, 0L, Long.MAX_VALUE);
+                assertNotSame(input, full);
+                assertSame(input.getClass(), full.getClass());
+                assertNotSame(fieldValue(input, "prefix"), fieldValue(full, "prefix"));
+                assertNotSame(fieldValue(input, "nullable"), fieldValue(full, "nullable"));
+                assertArrayEquals((Object[]) fieldValue(input, "prefix"), (Object[]) fieldValue(full, "prefix"));
+                assertSame(vacant, fieldValue(full, "terminal"));
+                assertSame(vacant, method.invoke(null, input, 7L, 9L));
+                assertSame(vacant, method.invoke(null, input, -2L, Long.MIN_VALUE));
+            }
+            var reversed = sourceMethod(program, app, fixture, " nullableSpan(").invoke(null, nullableInput);
+            assertArrayEquals(new boolean[]{true, false, false}, (boolean[]) fieldValue(nullableInput, "nullable"));
+            assertArrayEquals(new boolean[]{false, false, true}, (boolean[]) fieldValue(reversed, "nullable"));
+
+            // Inject a terminal that exposes the ordering of the native guards.
+            var slots = app.fixedTuple();
+            var sequence = privateClass(program, slots.sequential());
+            var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
+            constructor.setAccessible(true);
+            var calls = new ArrayList<String>();
+            var failSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var sizeFailure = new IllegalStateException("size was read");
+            var probe = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                assertEquals(slots.size(), method.getName());
+                calls.add(method.getName());
+                if (failSize.get()) throw sizeFailure;
+                return 0L;
+            });
+            var probed = constructor.newInstance(fieldValue(input, "prefix"), fieldValue(input, "nullable"), probe);
+            calls.clear();
+            failSize.set(true);
+            var bracket = sourceMethod(program, app, fixture, " bracket(");
+            var overflow = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, probed, 2147483648L, 0L)).getCause();
+            assertEquals("ceylon.language.OverflowException", overflow.getClass().getName());
+            assertEquals("2147483648 cannot be safely converted into a 32-bit integer", overflow.getMessage());
+            assertTrue(calls.isEmpty());
+            var sized = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, probed, 0L, 2147483648L)).getCause();
+            assertSame(sizeFailure, sized);
+            assertEquals(List.of(slots.size()), calls);
+        }
+    }
+
+    @Test void closedTupleSpanRejectsOpenTerminalsAndUnsupportedEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("native-tuple-span-uses"), List.of(
+                "Integer[] unused(Integer[] tail) => [1,*tail][0..1];",
+                "Integer[] unused(Integer[] tail) => [1,*tail].span(0,1);",
+                "void unused() { value xs = [1,2]; value retained = xs.span; }",
+                "void unused() { variable Integer[] xs = [1,2][0..1]; print(xs.size); }",
+                "void unused() { value pair = [{1}.sequence(),[]]; value sliced = pair[0..1]; }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
+    }
+
     @Test void sliceRejectionsAreLocatedAndPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("fixed-tuple-spans"), List.of(
-                "Integer[] unused(){value xs=[1,2]; return xs[0..1];}",
                 "Integer[] unused(){value xs=[1,2]; return xs[0:1];}"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Fixed Tuple indexes"));
         RejectionBatch.reject(temp.resolve("unsupported-slices"), List.of(

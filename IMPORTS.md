@@ -1489,3 +1489,22 @@ prefix and suffix operations dispatch virtually on the join.
 Partial results use the existing checked Subsequence and native
 List-copy path. The pinned Ceylon resource bytes and native runtime
 adaptations are unchanged.
+
+
+## M92 inclusive native span on a closed Tuple
+
+The JVM specializes the native prefix-copy branch of
+`language/runtime/ceylon/language/Tuple.java:402` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` and Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`. The checked Ceylon
+declaration requires both Integer bounds. The emitted body narrows
+the first bound before reading size, orders the signed bounds,
+checks disjointness and clips the interval. The result is canonical
+Empty or a new Tuple with a copied prefix and an Empty terminal.
+
+The existing overflow emitter follows the pinned `Util.toInt(long)`
+from `language/runtime/org/eclipse/ceylon/compiler/java/Util.java`,
+Git blob `21bf7eeaf4ff361e604fcb0d5c1a84b22ac63afc`. The adaptation
+copies or reverses Fenix's parallel nullability array alongside the
+prefix. The verified Empty terminal bounds the clipped casts to JVM
+array indexes. The pinned Ceylon sources are unchanged.

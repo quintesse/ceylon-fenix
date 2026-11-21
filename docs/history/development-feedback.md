@@ -5328,3 +5328,32 @@ CLI probes and standalone package results are in `build/m91/`.
 Live reports are under `build/test-results/test/` and
 `build/reports/tests/test/` in each module.
 [M91 candidate](milestone-91-joined-sequence-split.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M92 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **527.8028134 seconds**, 72.1971866 seconds
+below the limit. All three tasks executed freshly with **493 passing
+tests**. CLI passed 52, JVM passed 289, and the checker passed 152,
+with zero failures, errors or skips.
+
+Three new test methods cover the checked Sequential result, native
+first-bound narrowing before the size read, clipped bounds, copy and
+nullability order, canonical Empty and unsupported terminal and
+escape cases. The existing staged packaging case adds a tagged
+descending span and a direct disjoint span in all four forms. The
+former closed inclusive rejection is a positive execution case.
+All preceding test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`de63e0ed9768ec35b40f180adb28d53e53f731f4fa3a6c4d5bdbe6692c6f2606`.
+The wrapper log, timing, manifests, copied XML, test delta, provenance
+and staged process probes are in `build/m92/`. Live reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M92 candidate](milestone-92-closed-tuple-inclusive-span.md#2026-11-21-frozen-candidate-and-completion)

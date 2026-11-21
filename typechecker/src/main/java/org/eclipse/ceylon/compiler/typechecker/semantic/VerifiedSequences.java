@@ -15,7 +15,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins, SpanBody spanBody, Split split) {
+        VerifiedSequenceJoins joins, SpanBody spanBody, Split split, Function tupleSpan) {
     public record Split(Function root, Function sequential, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                         Tree.Tuple sequencePair) {
         public List<Function> declarations() {
@@ -246,7 +246,19 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
                 VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure, split),
-                spanBody, split);
+                spanBody, split, verifyTupleSpan(unit, span));
+    }
+
+    private static Function verifyTupleSpan(Unit unit, Slice span) {
+        var tuple = unit.getTupleDeclaration();
+        var member = (Function) tuple.getDirectMember("span", null, false);
+        require(member.isShared() && member.isActual() && member.isNative() && !member.isFormal()
+                && member.getRefinedDeclaration() == span.root() && member.getTypeParameters().isEmpty()
+                && member.getParameterLists().size() == 1 && member.getFirstParameterList().getParameters().size() == 2
+                && member.getType().isExactly(unit.getSequentialType(tuple.getTypeParameters().getFirst().getType())));
+        for (var bound : member.getFirstParameterList().getParameters())
+            require(!bound.isDefaulted() && !bound.isSequenced() && bound.getType().isExactly(unit.getIntegerType()));
+        return member;
     }
 
     private static Split verifySplit(Owner list, Owner sequential, Owner sequence, Owner empty, Owner arraySequence) {

@@ -9,6 +9,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void inclusiveTupleSpansKeepTheCheckedSequentialResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-span.ceylon", "", """
+                <String|Integer>[] bracket([String,Integer,Integer] xs, Integer low, Integer high) => xs[low..high];
+                Integer?[] direct([Integer?,Integer,Integer] xs, Integer low, Integer high) => xs.span(low,high);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var seq = checked.executableSequences();
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        var bracket = (Tree.MethodDeclaration) declarations.getFirst();
+        var direct = (Tree.MethodDeclaration) declarations.getLast();
+        var index = (Tree.IndexExpression) bracket.getSpecifierExpression().getExpression().getTerm();
+        assertTrue(index.getTypeModel().isExactly(bracket.getType().getTypeModel()));
+        var call = (Tree.InvocationExpression) direct.getSpecifierExpression().getExpression().getTerm();
+        assertTrue(call.getTypeModel().isExactly(direct.getType().getTypeModel()));
+        assertSame(seq.tupleSpan(), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+        assertSame(seq.span().root(), seq.tupleSpan().getRefinedDeclaration());
+        assertTrue(seq.tupleSpan().isNative());
+    }
+
     @Test void joinedSplitBindsTheCapturesAndLexicalDefault() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("joined-split.ceylon", "", """
                 Integer[][2] split(Integer[] xs, Integer index) => xs.slice(index);
