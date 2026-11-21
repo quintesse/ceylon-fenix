@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M89 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M90 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -122,6 +122,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M87: inclusive spans over saved sequence joins | Closed after independent round 1. Offline suite passed 479 fresh tests in 553.8965671 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m87--inclusive-two-ended-spans) · [Review and closure](docs/history/milestone-87-joined-sequence-spans.md#2026-11-20-independent-review-round-1) |
 | M88: directional spans and measures over saved sequence joins | Closed after independent round 1. Offline suite passed 481 fresh tests in 551.9353768 s | [Approved scope](specs/jvm-joined-sequence-slicing-proposal.md#m88--prefixes-suffixes-and-measured-slices) · [Review and closure](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-independent-review-round-1) |
 | M89: fixed Tuple pairs of sequences | Closed after independent round 3 under a user-authorized M89 timing exception. Offline suite passed 484 fresh tests in 660.8066612 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m89--two-sequence-valued-tuple-positions) · [Review and closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) |
+| M90: ordinary and Empty sequence split | Closed after independent round 1. Offline suite passed 487 fresh tests in 533.1850627 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m90--ordinary-sequence-and-empty-split) · [Review and closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -187,11 +188,12 @@ directories and JARs matched this oracle under `--limit-modules java.base`.
 
 The user approved the [M89–M99 overnight batch](specs/jvm-sequence-and-tuple-overnight-proposal.md)
 on 2026-11-20 with independent review and one local commit per successful
-milestone. M89 closed after independent round 3 under the user's
-M89-only timing exception. The corrected candidate passed 484 fresh
-tests in 660.8066612 seconds. M90 is next and requires the standard
-offline completion run under 600 seconds.
-[M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure)
+milestone. M89 and M90 are closed. M89 closed under its timing
+exception, and its repeat later measured 537.945818 seconds. M90
+completed under the standard timing requirement. M91 is next and
+will execute the original JoinedSequence split at and around its seam.
+[M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) ·
+[M90 closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure)
 M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
 and prove that both halves retain their original owners and dispatch.
 M92–M97 extend that work to native Tuple slicing, preserving checked
@@ -203,7 +205,17 @@ linkage remain open.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M89
+## Latest completed milestone: M90
+
+ArraySequence and Empty execute their original split bodies through
+the same typed helper. The two returned positions retain endpoint
+identities, and partial ArraySequence results have independent
+backings. The offline suite passed 487 fresh tests in 533.1850627
+seconds, and independent round one approved the frozen candidate.
+[M90 review and closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-21-m90-offline-completion)
+
+## Previous completed milestone: M89
 
 Fixed Tuple pairs now carry matching Integer or nullable Integer
 sequences through immutable locals and typed helpers. The checked

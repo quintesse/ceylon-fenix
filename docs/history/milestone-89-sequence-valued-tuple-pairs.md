@@ -1,5 +1,11 @@
 # M89 fixed Tuple pairs of sequences
 
+## 2026-11-21 measured repeat
+
+The background comparison completed after closure, with 484 fresh
+passing tests and exit 0 at 537.945818 seconds. The M88 control took
+532.7789021 seconds. See the [comparison evidence](development-feedback.md#2026-11-21-repeated-m88-and-m89-offline-comparison).
+
 ## Current checkpoint
 
 Independent round 2 returned **CHANGES REQUIRED** solely for the

@@ -174,6 +174,7 @@ final class ScalarLowering {
     private static final Reference ARRAY = new Reference("$array");
     private static final Reference SEQUENTIAL = new Reference("$sequential");
     private static final Reference SPANNING_SEQUENCE = new Reference("$spanningSequence");
+    private static final Reference SPLIT_SEQUENCE = new Reference("$splitSequence");
     private static final Reference VIEW_LIST_INPUT = new Reference("$viewListInput");
     private static final Reference NONEMPTY_SEQUENCE = new Reference("$nonemptySequence");
     private static final Reference REVERSE = new Reference("$reverse");
@@ -661,6 +662,7 @@ final class ScalarLowering {
         if (sequenceCandidate != null) {
             optional.add(collectRoot);
             optional.add(sequenceCandidate.reversal().slot());
+            optional.add(sequenceCandidate.split().root());
             optional.add(sequenceCandidate.tails().rest());
             optional.add(sequenceCandidate.tails().exceptLast());
             sequenceCandidate.viewNavigation().sublists().forEach(sublist -> optional.add(sublist.root()));
@@ -887,6 +889,10 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
+            if (selected.contains(sequences.split().root())) {
+                fixedTuples = true;
+                selected.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
+            }
             var tails = sequences.tails();
             var navigation = sequences.viewNavigation();
             var reversal = sequences.reversal();
@@ -1097,6 +1103,7 @@ final class ScalarLowering {
             sequenceSlots.put(slice.arraySequence(), slice.root());
             sequenceSlots.put(slice.empty(), slice.root());
         }
+        for (var member : candidate.split().declarations()) sequenceSlots.put(member, candidate.split().root());
         var lastIndex = candidate.lastIndex();
         for (var member : List.of(lastIndex.root(), lastIndex.sequence().getDeclarationModel(),
                 lastIndex.empty().getDeclarationModel())) sequenceSlots.put(member, lastIndex.root());
@@ -3256,10 +3263,15 @@ final class ScalarLowering {
             if (isolatedSequenceSpan())
                 objects.add(sequenceInterface(SPANNING_SEQUENCE, List.of(SEQUENTIAL),
                         List.of(abstractSequenceBounds(sequences.span().root(), at)), at));
+            var split = sequences.split().root();
+            boolean splitting = members.contains(split);
+            if (splitting)
+                objects.add(sequenceInterface(SPLIT_SEQUENCE, List.of(SEQUENTIAL),
+                        sequenceMembers(sequences.sequence(), slot -> slot == split), loc(sequences.split().sequence())));
             if (hasCommonNonemptySequence()) {
                 // The registered Sequence defaults exclude its generic span.
                 // View spans dispatch to older owners until reaching ArraySequence.
-                var defaults = sequenceMembers(sequences.sequence(), slot -> slot != sequences.span().root());
+                var defaults = sequenceMembers(sequences.sequence(), slot -> slot != sequences.span().root() && slot != split);
                 defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
                 if (sequenceLeading) defaults.add(sequenceLeading(sequences.sequence(), sequences.leading().sequence(), true));
                 if (sequenceTuple) defaults.add(sequenceTuple(sequences.sequence(), sequences.tupleConversion().sequence(), null));
@@ -3276,6 +3288,7 @@ final class ScalarLowering {
             if (sequenceLeading) empty.add(sequenceLeading(sequences.empty(), sequences.leading().empty(), false));
             for (var join : sequenceJoins) empty.add(emptySequenceJoin(join));
             var emptyInterfaces = new ArrayList<>(spanning(integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL)));
+            if (splitting) emptyInterfaces.add(SPLIT_SEQUENCE);
             for (var join : sequenceJoins) emptyInterfaces.add(joinCapability(join));
             if (!viewArrayCopies.isEmpty()) emptyInterfaces.add(VIEW_LIST_INPUT);
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
@@ -3299,8 +3312,9 @@ final class ScalarLowering {
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
             if (sequenceTuple)
                 arrayMembers.add(sequenceTuple(nativeSequence, sequences.tupleConversion().arraySequence(), field.field()));
-            var arrayInterfaces = spanning(List.of(!sequenceJoins.isEmpty() ? JOINABLE_NONEMPTY
-                    : hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL));
+            var arrayInterfaces = new ArrayList<>(spanning(List.of(!sequenceJoins.isEmpty() ? JOINABLE_NONEMPTY
+                    : hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL)));
+            if (splitting) arrayInterfaces.add(SPLIT_SEQUENCE);
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
                     StreamAbsence.NONEMPTY,loc(nativeSequence.syntax())));
@@ -3751,7 +3765,8 @@ final class ScalarLowering {
         var model = required(m.getDeclarationModel());
         boolean tupleSignature = hasTupleOwner(model.getType(), unit) || model.getParameterLists().stream()
                 .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasTupleOwner(p.getType(), unit));
-        if (tupleSignature && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
+        if (tupleSignature && !verifiedSequenceSplitPair(m)
+                && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
         validateTypeParameters(model, false, m);
@@ -4686,6 +4701,8 @@ final class ScalarLowering {
             if (hasTupleOwner(index.getPrimary().getTypeModel(), unit)) return tupleIndex(index);
             return index.getElementOrRange() instanceof Tree.ElementRange range ? sequenceRange(index, range) : sequenceIndex(index);
         }
+        if (t instanceof Tree.QualifiedMemberExpression member && sequenceSplitSlot(member.getDeclaration()))
+            reject(member, "Sequence split requires a direct call on an admitted sequence");
         if (t instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
             return tupleProperty(member);
         if (t instanceof Tree.WithinOp within) return within(within);
@@ -5344,10 +5361,30 @@ final class ScalarLowering {
         return null;
     }
 
+    private boolean sequenceSplitSlot(Declaration member) {
+        return sequences != null && sequenceSlots.get(member) == sequences.split().root();
+    }
+
+    private Expr sequenceSplit(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var input = member.getPrimary();
+        if (!boundedJoinShape(sequenceShape(input.getTypeModel()), unit)
+                || sequencePair(call.getTypeModel(), unit) == null || call.getNamedArgumentList() != null
+                || call.getPositionalArgumentList() == null
+                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
+                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Sequence split requires an admitted Integer or nullable Integer sequence or Empty and one Integer cut");
+        tupleShape(call);
+        var receiver = new CastExpr(SPLIT_SEQUENCE, receiver(member), loc(input));
+        var arguments = arguments(call);
+        consume(arguments.getFirst(), Kind.INTEGER, call);
+        return new MemberCall(FIXED_TUPLE, receiver, memberBinding(member.getDeclaration()), arguments, loc(call));
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
             return streamChain(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            if (sequenceSplitSlot(member.getDeclaration())) return sequenceSplit(c, member);
             var join = sequenceJoinSlot(sequences, member.getDeclaration());
             if (join != null) return sequenceJoinCall(c, member, join);
         }
@@ -5817,9 +5854,16 @@ final class ScalarLowering {
         }
         if (positions.isEmpty() || !type.isExactly(unit.getTupleType(positions, terminal, -1)))
             reject(site, "Tuple requires a checked nonempty prefix and an Empty, Sequence or Sequential terminal");
-        if (sequencePair(type, unit) == null)
+        if (sequencePair(type, unit) == null && !verifiedSequenceSplitPair(site))
             for (var position : positions) tuplePositionKind(position, site);
         return new TupleShape(positions, terminal);
+    }
+    private boolean verifiedSequenceSplitPair(Node site) {
+        if (sequences == null) return false;
+        var split = sequences.split();
+        // The pinned generic body carries the same two sequence references after erasure.
+        return site == split.sequence() || site == split.empty() || site == split.sequencePair()
+                || site == split.sequence().getSpecifierExpression();
     }
     private boolean tupleTransport(Type type, Unit checkingUnit) {
         var declaration = type.resolveAliases().getDeclaration();
@@ -5869,7 +5913,7 @@ final class ScalarLowering {
             throw unsupportedTupleReceiver(term);
         var arguments = tuple.getSequencedArgument().getPositionalArguments();
         boolean spread = finalTupleSpread(arguments);
-        boolean pair = sequencePair(term.getTypeModel(), unit) != null;
+        boolean pair = sequencePair(term.getTypeModel(), unit) != null || verifiedSequenceSplitPair(term);
         if (pair && spread) reject(term, "Sequence-valued Tuple pairs require two listed expressions");
         int length = arguments.size() - (spread ? 1 : 0);
         if (length > shape.positions().size() || !spread && (shape.terminal() != null || length != shape.positions().size()))

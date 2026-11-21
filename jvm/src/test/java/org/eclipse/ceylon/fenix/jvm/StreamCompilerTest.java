@@ -3072,6 +3072,151 @@ shared void run(){
     }
 
 
+    @Test void ordinarySequenceSplitExecutesOriginalBodiesInOrder() throws Exception {
+        String fixture = """
+                Integer[][2] split(Integer[] xs, Integer cut) => xs.slice(cut);
+                Integer[][2] splitExact([Integer+] xs, Integer cut) => xs.slice(cut);
+                Integer?[][2] splitNullable(Integer?[] xs, Integer cut) => xs.slice(cut);
+                [][2] splitEmpty(Integer cut) => [].slice(cut);
+                [Integer+] input() => {1,2,3,4}.sequence();
+                [] emptyInput() => [];
+                Integer[] observedReceiver(Integer[] xs) {
+                    print("receiver");
+                    return xs;
+                }
+                Integer observedCut(Integer cut) {
+                    print("cut");
+                    return cut;
+                }
+                Integer[][2] observedSplit(Integer[] xs, Integer cut) => observedReceiver(xs).slice(observedCut(cut));
+                void showSplitHalf(Integer[] xs) { for (item in xs) { print(item); } }
+                shared void run() {
+                    value halves = observedSplit(input(), 2);
+                    showSplitHalf(halves.first);
+                    showSplitHalf(halves[1]);
+                    value atMin = split(input(), -9223372036854775808);
+                    print(atMin[0].size);
+                    print(atMin[1].size);
+                    value nullable = splitNullable({null,8,9}.sequence(), 2);
+                    print(nullable.first.size);
+                    print(nullable.first[0] else -1);
+                    print(nullable[0][1] else -1);
+                    print(nullable[1][0] else -1);
+                    value vacant = splitEmpty(4);
+                    [] left = vacant.first;
+                    [] right = vacant[1];
+                    print(left.size);
+                    print(right.size);
+                }
+                """;
+        var output = temp.resolve("ordinary-split");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                receiver
+                cut
+                1
+                2
+                3
+                4
+                4
+                4
+                2
+                -1
+                8
+                9
+                0
+                0
+                """, run.output());
+        var sourceMap = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(sourceMap.contains("/Sequence.ceylon\t229\t"));
+        assertTrue(sourceMap.contains("/Empty.ceylon\t262\t"));
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var splitOwner = app.objects().stream().filter(o -> o.type().binding().equals("$splitSequence")).findFirst().orElseThrow();
+            var split = sourceMethod(program, app, fixture, " split(");
+            var exact = sourceMethod(program, app, fixture, " splitExact(");
+            var xs = sourceMethod(program, app, fixture, " input(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " emptyInput(").invoke(null);
+            var splitEmpty = sourceMethod(program, app, fixture, " splitEmpty(");
+            var atMid = split.invoke(null, xs, 2L);
+            var position = atMid.getClass().getDeclaredMethod(app.fixedTuple().index(), long.class);
+            position.setAccessible(true);
+            var backing = app.objects().stream().filter(o -> o.type().binding().equals("$arraySequence")).findFirst().orElseThrow()
+                    .state().getFirst().field();
+            for (var method : List.of(split, exact)) {
+                for (long bound : new long[]{-5L, 0L}) {
+                    var pair = method.invoke(null, xs, bound);
+                    assertSame(empty, position.invoke(pair, 0L));
+                    assertSame(xs, position.invoke(pair, 1L));
+                }
+                for (long bound : new long[]{4L, 12L, Long.MAX_VALUE}) {
+                    var pair = method.invoke(null, xs, bound);
+                    assertSame(xs, position.invoke(pair, 0L));
+                    assertSame(empty, position.invoke(pair, 1L));
+                }
+                var min = method.invoke(null, xs, Long.MIN_VALUE);
+                assertSame(xs, position.invoke(min, 0L));
+                assertSame(xs, position.invoke(min, 1L));
+                var second = method.invoke(null, xs, 2L);
+                assertNotSame(atMid, second);
+                for (long slot : new long[]{0L, 1L}) {
+                    var half = position.invoke(atMid, slot);
+                    assertEquals(xs.getClass(), half.getClass());
+                    assertNotSame(fieldValue(xs, backing), fieldValue(half, backing));
+                    assertNotSame(fieldValue(half, backing), fieldValue(position.invoke(second, slot), backing));
+                }
+            }
+            for (var pair : List.of(split.invoke(null, empty, Long.MIN_VALUE), splitEmpty.invoke(null, Long.MAX_VALUE))) {
+                assertSame(empty, position.invoke(pair, 0L));
+                assertSame(empty, position.invoke(pair, 1L));
+            }
+
+            var trace = new ArrayList<Long>();
+            var failure = new IllegalStateException("prefix failed");
+            var failPrefix = new java.util.concurrent.atomic.AtomicBoolean();
+            var splitInterface = privateClass(program, splitOwner.type());
+            var lookup = MethodHandles.privateLookupIn(splitInterface, MethodHandles.lookup());
+            var splitSlot = splitOwner.members().getFirst().binding();
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{splitInterface},
+                    (receiver, method, args) -> {
+                        if (method.getName().equals(splitSlot))
+                            return lookup.unreflectSpecial(method, splitInterface).bindTo(receiver).invokeWithArguments(args);
+                        trace.add((Long) args[0]);
+                        if (failPrefix.get() && trace.size() == 1) throw failure;
+                        return empty;
+                    });
+            var computed = split.invoke(null, proxy, 2L);
+            assertEquals(List.of(1L, 2L), trace);
+            assertSame(empty, position.invoke(computed, 0L));
+            assertSame(empty, position.invoke(computed, 1L));
+            trace.clear();
+            failPrefix.set(true);
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> split.invoke(null, proxy, 2L));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of(1L), trace);
+        }
+    }
+
+    @Test void ordinarySequenceSplitRejectsUnsupportedReceiversAndMethodValues() throws Exception {
+        RejectionBatch.reject(temp.resolve("split-boundaries"), List.of(
+                "void unused(List<Integer> items) { items.slice(0); }",
+                "void unused(Integer[] items) { value retained = items.slice; }",
+                "void unused() { [1,2].slice(0); }",
+                """
+                Integer[][2] split(Integer[] xs) => xs.slice(0);
+                void unused([Integer+] a, Integer[] b) { split(a.append(b)); }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void sequencePairsPreservePositionsAndOwnersThroughHelpers() throws Exception {
         String fixture = """
                 Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];

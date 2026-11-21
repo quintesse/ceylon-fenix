@@ -15,6 +15,7 @@ void showSlice(Integer[] xs) { for (x in xs) { print(x); } }
 Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];
 Integer[] headBox([Integer[],Integer[]] pair) => pair.first;
 Integer[] tailBox(Integer[][2] pair) => pair[1];
+Integer[][2] splitOrdinary(Integer[] xs, Integer index) => xs.slice(index);
 void joinedSlicingStage() {
     value left = {1,2}.sequence();
     value right = {3,4}.sequence();
@@ -65,4 +66,10 @@ shared void run() {
     value ordinaryPair = boxes([], {6}.sequence());
     print(headBox(ordinaryPair).size);
     showSlice(tailBox(ordinaryPair));
+    value materialSplit = splitOrdinary({1,2,3,4}.sequence(),2);
+    showSlice(materialSplit.first);
+    showSlice(materialSplit[1]);
+    value emptySplit = splitOrdinary([],0);
+    print(emptySplit.first.size);
+    print(emptySplit[1].size);
 }

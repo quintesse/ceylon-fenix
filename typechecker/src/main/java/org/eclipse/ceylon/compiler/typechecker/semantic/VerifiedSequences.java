@@ -15,7 +15,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins, SpanBody spanBody) {
+        VerifiedSequenceJoins joins, SpanBody spanBody, Split split) {
+    public record Split(Function root, Function sequential, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
+                        Tree.Tuple sequencePair) {
+        public List<Function> declarations() {
+            return List.of(root, sequential, sequence.getDeclarationModel(), empty.getDeclarationModel());
+        }
+    }
     public record TupleConversion(Function inherited, Function sequenceSlot, Function arrayOverride, Function tuple,
                                   Tree.Term sequence, Tree.Term arraySequence) {
         public Set<Declaration> declarations() {
@@ -120,13 +126,13 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "iterator","size","first","last","getFromFirst","each","count","any","every","find","findLast","reduce",
                 "spanFrom","spanTo","span","measure","collect","sort","tuple");
         var sequence = owner(units, pkg, "Sequence", "Sequence", "empty","sequence","shorterThan","longerThan","lastIndex",
-                "rest","exceptLast","reversed","getElement","span","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading","tuple");
+                "rest","exceptLast","reversed","getElement","span","spanFrom","spanTo","measure","sublist","sublistFrom","sublistTo","collect","sort","withLeading","tuple","slice");
         var sequential = owner(units, pkg, "Sequential", "Sequential", "initial", "terminal", "trimLeading", "trimTrailing", "trim");
         var empty = owner(units, pkg, "Empty", "Empty", "iterator","size","empty","first","last","getFromFirst",
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice");
         var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
         VerifiedStreamChain.verifyEmpty((Tree.MethodDeclaration) body(empty, "chain"), iterable);
         var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
@@ -238,7 +244,62 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 tails, viewNavigation, reversal, collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
-                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure), spanBody);
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure),
+                spanBody, verifySplit(list, sequential, sequence, empty, arraySequence));
+    }
+
+    private static Split verifySplit(Owner list, Owner sequential, Owner sequence, Owner empty, Owner arraySequence) {
+        var root = (Function) list.declaration().getDirectMember("slice", null, false);
+        var widened = (Function) sequential.declaration().getDirectMember("slice", null, false);
+        var full = (Tree.MethodDeclaration) body(sequence, "slice");
+        var vacant = (Tree.MethodDeclaration) body(empty, "slice");
+        var unit = root.getUnit();
+        for (var member : List.of(root, widened, full.getDeclarationModel(), vacant.getDeclarationModel())) {
+            require(member.getRefinedDeclaration() == root && member.isShared() && !member.isFormal()
+                    && member.isActual() == (member != root) && member.isDefault() == (member != vacant.getDeclarationModel())
+                    && member.getTypeParameters().isEmpty() && member.getParameterLists().size() == 1
+                    && member.getFirstParameterList().getParameters().size() == 1);
+            var index = member.getFirstParameterList().getParameters().getFirst();
+            require(index.getType().isExactly(unit.getIntegerType()) && !index.isDefaulted() && !index.isSequenced());
+        }
+        require(arraySequence.declaration().getDirectMember("slice", null, false) == null
+                && arraySequence.declaration().getMember("slice", null, false) == full.getDeclarationModel());
+        requireSplitType(root, list.declaration().getType());
+        requireSplitType(widened, unit.getSequentialType(sequential.declaration().getTypeParameters().getFirst().getType()));
+        requireSplitType(full.getDeclarationModel(), unit.getSequentialType(sequence.declaration().getTypeParameters().getFirst().getType()));
+        requireSplitType(vacant.getDeclarationModel(), unit.getEmptyType());
+
+        var pair = splitPair(full);
+        var prefix = (Tree.IndexExpression) splitPosition(pair, 0);
+        var suffix = (Tree.IndexExpression) splitPosition(pair, 1);
+        require(!prefix.getAssigned() && !suffix.getAssigned()
+                && prefix.getPrimary() instanceof Tree.This && suffix.getPrimary() instanceof Tree.This);
+        var to = (Tree.ElementRange) prefix.getElementOrRange();
+        var from = (Tree.ElementRange) suffix.getElementOrRange();
+        require(to.getLowerBound() == null && to.getLength() == null
+                && from.getUpperBound() == null && from.getLength() == null);
+        var difference = (Tree.DifferenceOp) to.getUpperBound().getTerm();
+        var index = full.getDeclarationModel().getFirstParameterList().getParameters().getFirst().getModel();
+        require(reads(difference.getLeftTerm(), index) && difference.getRightTerm() instanceof Tree.NaturalLiteral one
+                && one.getText().equals("1") && matchesEndpoint(from.getLowerBound(), index));
+        var emptyPair = splitPair(vacant);
+        require(splitPosition(emptyPair, 0) instanceof Tree.This && splitPosition(emptyPair, 1) instanceof Tree.This);
+        return new Split(root, widened, full, vacant, pair);
+    }
+
+    private static void requireSplitType(Function method, Type position) {
+        require(method.getType().isExactly(method.getUnit().getTupleType(List.of(position, position), null, -1)));
+    }
+
+    private static Tree.Tuple splitPair(Tree.MethodDeclaration method) {
+        var pair = (Tree.Tuple) method.getSpecifierExpression().getExpression().getTerm();
+        require(pair.getTypeModel().isExactly(method.getDeclarationModel().getType())
+                && pair.getSequencedArgument().getPositionalArguments().size() == 2);
+        return pair;
+    }
+
+    private static Tree.Term splitPosition(Tree.Tuple pair, int index) {
+        return ((Tree.ListedArgument) pair.getSequencedArgument().getPositionalArguments().get(index)).getExpression().getTerm();
     }
 
     private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,

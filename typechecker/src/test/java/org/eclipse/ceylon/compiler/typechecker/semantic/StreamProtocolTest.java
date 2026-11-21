@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void sequenceSplitBindsListRefinementsAndExactResults() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("slice.ceylon", "", """
+                List<Integer>[2] list(List<Integer> xs) => xs.slice(0);
+                Integer[][2] widened(Integer[] xs) => xs.slice(0);
+                Integer[][2] exactSequence([Integer+] xs) => xs.slice(0);
+                [][2] emptyOnly() => [].slice(0);
+                Integer?[][2] nullable(Integer?[] xs) => xs.slice(0);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var split = checked.executableSequences().split();
+        var slots = List.of(split.root(), split.sequential(), split.sequence().getDeclarationModel(),
+                split.empty().getDeclarationModel(), split.sequential());
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        for (int index = 0; index < slots.size(); index++) {
+            var method = (Tree.MethodDeclaration) declarations.get(index);
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertSame(slots.get(index), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+            assertSame(split.root(), slots.get(index).getRefinedDeclaration());
+            assertTrue(call.getTypeModel().isExactly(method.getType().getTypeModel()));
+        }
+    }
+
     @Test void sequencePairSpellingsRetainCheckedPositions() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("pairs.ceylon", "", """
                 Integer[][2] boxes(Integer[] left, Integer[] right) => [left,right];

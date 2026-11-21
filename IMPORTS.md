@@ -1456,3 +1456,21 @@ The existing private spanning capability carries the checked defaults
 and the inclusive override. Partial spans use the M86 views and bounded
 List-copy adaptation through M87. The ten compared Ceylon sources
 match their pinned Git blobs and the staged checker JAR byte for byte.
+
+
+## M90 ordinary and Empty sequence split
+
+The JVM executes the original `Sequence.slice` and `Empty.slice`
+bodies from `language/src/ceylon/language/` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The Sequence body
+virtually dispatches its two indexed ranges to the original
+`ArraySequence.spanTo` and `ArraySequence.spanFrom` overrides on an
+ArraySequence. The Empty implementation returns both references to
+its canonical receiver. The checked declarations refine the original
+`List.slice` slot. The JVM uses a private interface for these two
+physical implementations and stores the two results in the existing
+fixed Tuple prefix.
+
+The pinned Ceylon resource bytes and native runtime adaptations are
+unchanged. Partial ArraySequence results use the existing native
+Array range and copy operations.

@@ -5256,3 +5256,44 @@ candidate effects. M89 remains over the 600-second completion limit.
 Logs, timings and XML reports are in
 `build/m88-m89-comparison-20261120-235854/`. The M88 worktree was removed
 and its absence verified.
+
+## 2026-11-21 repeated M88 and M89 offline comparison
+
+The same offline preparation and wrapper command were repeated, M88
+first, with Temurin 25.0.4.1 and Gradle 9.2.1 on the same Windows host.
+M88 passed 481 fresh tests in 532.7789021 seconds. M89 passed 484 fresh
+tests in 537.945818 seconds. Both wrappers exited 0 with zero failures,
+errors and skips. This pair returned below 600 seconds without changing
+the compiler or test inputs. The cause of the earlier slowdown remains
+unconfirmed. The M89 process began before the closure commit and logged
+the new HEAD after exit. Closure preserved the tested inputs. The
+temporary M88 worktree was removed. Logs, timing and XML are in
+`build/m88-m89-comparison-20261121-003118/`.
+
+## 2026-11-21 M90 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **533.1850627 seconds**, 66.8149373 seconds
+below the limit. All three tasks executed freshly with **487 passing
+tests**. CLI passed 52, JVM passed 285, and the checker passed 150,
+with zero failures, errors or skips.
+
+Three new test methods cover the checked split slots, the physical
+ArraySequence and Empty implementations, virtual call order, owner
+identity, copies, nullable payloads and unsupported receivers and
+method values. The extended collection-composition fixture exercises
+the ordinary and Empty split through the same helper in all four CLI
+package forms. All existing test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`71d1a07bf03b89d73fcb8a78f43325d96aaa8a594479f7a8db74a228c6a7c928`.
+The wrapper log, timing, manifests, copied XML, test delta and public
+CLI probes are in `build/m90/`. Live reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.
+[M90 candidate](milestone-90-ordinary-sequence-split.md#2026-11-21-frozen-candidate-and-completion)
