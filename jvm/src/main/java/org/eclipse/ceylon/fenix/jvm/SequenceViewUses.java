@@ -39,7 +39,7 @@ final class SequenceViewUses {
     private final Predicate<Declaration> rangeSlices;
     record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
                      Declaration sequenceRest, Set<Declaration> reads, Map<Declaration, ScalarIr.TupleSlice> slices,
-                     Declaration terminalSpan, Declaration terminalMeasure,
+                     Declaration terminalSpan, Declaration terminalMeasure, Declaration split,
                      Predicate<Declaration> append, Declaration reversed, Predicate<Type> reverseInput,
                      boolean explicitRoots) {}
     private TupleUses tuples;
@@ -75,10 +75,10 @@ final class SequenceViewUses {
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
     private enum Flow {
         ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, TUPLE_SPANNED, TUPLE_REVERSED, TUPLE_RESTORED,
-        PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH;
+        PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH, TUPLE_SPLIT_PAIR;
 
         boolean isPair() {
-            return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT || this == PAIR_BOTH;
+            return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT || this == PAIR_BOTH || this == TUPLE_SPLIT_PAIR;
         }
 
         boolean isView() {
@@ -427,7 +427,8 @@ final class SequenceViewUses {
     }
 
     private void projectPair(Tree.Term projection, Call call, Flow flow, int position) {
-        if (flow == Flow.PAIR_BOTH || position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
+        if (flow == Flow.TUPLE_SPLIT_PAIR) follow(projection, call, Flow.TUPLE_SPANNED);
+        else if (flow == Flow.PAIR_BOTH || position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
             follow(projection, call, Flow.ORIGINAL);
     }
 
@@ -456,6 +457,13 @@ final class SequenceViewUses {
             if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                 follow(member, call, (joined == null ? derived : policy.exact().test(member.getTypeModel()))
                         ? Flow.DERIVED : Flow.ORIGINAL);
+        } else if (policy.split() != null && slot == policy.split()) {
+            var invocation = directInvocation(member);
+            if (invocation == null) reject(member);
+            else {
+                if (joined != null) joinedSlices.add(policy.terminalSpan());
+                follow(invocation, call, Flow.TUPLE_SPLIT_PAIR);
+            }
         } else if (policy.exact().test(value.getTypeModel()) && policy.slices().containsKey(slot)
                 && (joined == null || openTuple(value))) {
             var invocation = directInvocation(member);

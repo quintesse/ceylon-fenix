@@ -123,4 +123,10 @@ shared void run() {
     showSlice(openTuple[4:99]);
     showSlice(openTuple.measure(0,2));
     print(openTuple[0:0].size);
+    value tupleSplit = splitSequence(openTuple,2);
+    showSlice(tupleSplit.first);
+    showSlice(tupleSplit[1]);
+    value taggedSplit = ["tag",1,2].slice(1);
+    if (is String label = taggedSplit.first.first) { print(label); }
+    if (is Integer n = taggedSplit[1].first) { print(n); }
 }

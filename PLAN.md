@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M97 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M98 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -130,6 +130,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M95: native Tuple reversal | Closed after independent round 1. Offline suite passed 502 fresh tests in 530.3977558 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-95-tuple-reversal.md#2026-11-21-independent-review-round-1-and-closure) |
 | M96: native span across a Tuple terminal | Closed after independent round 1. Offline suite passed 505 fresh tests in 533.5184475 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-96-open-tuple-span.md#2026-11-21-independent-review-round-1-and-closure) |
 | M97: native measure across a Tuple terminal | Closed after independent round 1. Offline suite passed 508 fresh tests in 541.0312933 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) |
+| M98: split a physical Tuple | Closed after independent round 1. Offline suite passed 511 fresh tests in 532.845247 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -206,8 +207,9 @@ the original Sequence reversal view and dispatches native span and
 measure across ArraySequence and joined terminals. The stage program
 traverses the descending crossing span and returns the captured
 sequence at the measured join seam in all four package forms.
-M98 is next and will split a physical Tuple using the original
-Sequence pair expression.
+M98 extended the original Sequence pair expression to split
+physical Tuples. M99 is next and will bind both halves with one
+two-name immutable statement.
 [M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) ·
 [M90 closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M91 closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
@@ -216,7 +218,8 @@ Sequence pair expression.
 [M94 closure](docs/history/milestone-94-closed-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M95 closure](docs/history/milestone-95-tuple-reversal.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M96 closure](docs/history/milestone-96-open-tuple-span.md#2026-11-21-independent-review-round-1-and-closure) ·
-[M97 closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure)
+[M97 closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) ·
+[M98 closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure)
 M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
 and prove that both halves retain their original owners and dispatch.
 M92–M97 extend that work to native Tuple slicing, preserving checked
@@ -228,7 +231,17 @@ linkage remain open.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M97
+## Latest completed milestone: M98
+
+Tuples inherit the original Sequence split body and dispatch its two
+directions through the native Tuple guards. Typed helpers preserve
+the possible owners of both halves, including a closed tagged pair.
+Independent round one approved the frozen candidate after 511 fresh
+tests passed in 532.845247 seconds.
+[M98 review and closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-21-m98-offline-completion)
+
+## Previous completed milestone: M97
 
 Measured brackets and direct calls cross admitted Tuple terminals.
 Terminal-only cuts return the original terminal's result, crossing

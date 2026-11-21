@@ -130,6 +130,7 @@ final class JavaEmitter {
         var nonempty = type(tuple.sequence());
         var empty = singleton(tuple.empty());
         var interfaces = nonempty + (tuple.append() == null ? "" : ", " + type(tuple.append().capability()));
+        if (tuple.split() != null) interfaces += ", " + type(tuple.split().capability());
         line("private static final class " + owner + " implements " + interfaces + " {", null);
         line("private final " + element + "[] prefix;", null);
         line("private final boolean[] nullable;", null);
@@ -207,6 +208,13 @@ final class JavaEmitter {
             line("long size = " + tuple.size() + "();", at);
             line("return from >= size ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(from, size - 1);", at);
             line("}", at);
+        }
+        if (tuple.split() != null) {
+            var split = tuple.split();
+            line("public " + sequence + " " + split.prefix() + "(long to) { return "
+                    + TupleSlice.PREFIX.binding + "(to); }", TupleSlice.PREFIX.location);
+            line("public " + sequence + " " + split.suffix() + "(long from) { return "
+                    + TupleSlice.SUFFIX.binding + "(from); }", TupleSlice.SUFFIX.location);
         }
         if (tuple.slices().contains(TupleSlice.MEASURE)) tupleMeasure(tuple, owner, sequence, empty, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);

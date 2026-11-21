@@ -279,6 +279,9 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         }
         require(arraySequence.declaration().getDirectMember("slice", null, false) == null
                 && arraySequence.declaration().getMember("slice", null, false) == full.getDeclarationModel());
+        var tuple = unit.getTupleDeclaration();
+        require(tuple.getDirectMember("slice", null, false) == null
+                && tuple.getMember("slice", null, false) == full.getDeclarationModel());
         requireSplitType(root, list.declaration().getType());
         requireSplitType(widened, unit.getSequentialType(sequential.declaration().getTypeParameters().getFirst().getType()));
         requireSplitType(full.getDeclarationModel(), unit.getSequentialType(sequence.declaration().getTypeParameters().getFirst().getType()));

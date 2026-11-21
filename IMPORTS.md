@@ -1584,3 +1584,16 @@ nullability metadata and retains the returned terminal. A measure
 ending at the exact prefix boundary still performs a zero-length
 terminal measure. The pinned Ceylon resources and native references
 are unchanged.
+
+
+## M98 native Tuple split forwarder
+
+`language/runtime/ceylon/language/Tuple.java:1472` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`, forwards `slice` to
+the Sequence implementation. The generated Tuple inherits that
+verified default and implements its directional slots with the native
+Tuple guards. The original Sequence pair expression evaluates the
+prefix before the suffix. The Tuple halves retain their checked
+sequence element types, including the admitted closed String|Integer
+case. The pinned Ceylon library resources are unchanged.

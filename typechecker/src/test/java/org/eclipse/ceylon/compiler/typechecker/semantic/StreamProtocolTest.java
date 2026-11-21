@@ -9,6 +9,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void tupleSliceKeepsTheTaggedSequencePairType() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-split.ceylon", "", """
+                <String|Integer>[][2] split([String,Integer,Integer] xs) => xs.slice(1);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var method = (Tree.MethodDeclaration) checked.units().getFirst().compilationUnit().getDeclarations().getFirst();
+        var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+        assertTrue(call.getTypeModel().isExactly(method.getType().getTypeModel()));
+        var split = checked.executableSequences().split();
+        assertSame(split.sequence().getDeclarationModel(), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+    }
+
     @Test void variadicTupleMeasureKeepsItsSequentialResult() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-open-measure.ceylon", "", """
                 Integer?[] bracket([Integer,Integer?+] xs, Integer from, Integer length) => xs[from:length];

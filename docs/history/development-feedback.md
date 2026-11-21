@@ -5504,3 +5504,31 @@ The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
 disassembly and provenance are in `build/m97/`. Live module reports
 are under `build/test-results/test/` and `build/reports/tests/test/`.
 [M97 candidate](milestone-97-open-tuple-measure.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M98 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **532.845247 seconds**, 67.154753 seconds
+below the limit. The three freshly executed tasks passed **511 tests**.
+CLI passed 52, JVM passed 301, and the checker passed 158, with zero
+failures, errors or skips.
+
+Three new tests cover the inherited split slot, the tagged pair's
+checked type, physical half identity, prefix-before-suffix order,
+and owner restrictions through typed helpers. The stage fixture
+adds the Tuple split and both tagged reads in all four package
+forms. The former closed Integer Tuple split rejection is now a
+positive execution case. All preceding test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`f674c62a8616de2a11caab4eaa5ccbebda7e5a446d3c6a60a2ead28369790fa1`.
+The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
+disassembly and provenance are in `build/m98/`. Live module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`.
+[M98 candidate](milestone-98-tuple-split.md#2026-11-21-frozen-candidate-and-completion)
