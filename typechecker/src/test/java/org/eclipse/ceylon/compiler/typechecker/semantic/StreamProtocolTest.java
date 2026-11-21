@@ -2,6 +2,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import java.io.*;
 import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
@@ -9,6 +10,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void orderedCursorConditionBindingsStayInTheirSuccessBlock() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("ordered-scope.ceylon", "", """
+                void pair(Iterator<Integer> left, Iterator<Integer> right) {
+                    if (!is Finished x = left.next(), !is Finished y = right.next()) {
+                        print(x + y);
+                    } else { print(y); }
+                    while (!is Finished a = left.next(), !is Finished b = right.next()) {
+                        print(a + b);
+                    }
+                    print(a);
+                }
+                """)));
+        assertFalse(checked.successful(), checked.diagnostics().toString());
+        assertEquals(List.of(4, 8), checked.diagnostics().stream()
+                .filter(d -> d.origin() == Diagnostic.Origin.SEMANTIC)
+                .map(Diagnostic::line).toList(), checked.diagnostics().toString());
+    }
+
     @Test void immutableTupleLetKeepsCheckedPositionTypes() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-let.ceylon", "", """
                 shared void run() {

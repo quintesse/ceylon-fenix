@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M99 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M100 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -132,12 +132,21 @@ evidence are preserved. Historical pending statements do not override this table
 | M97: native measure across a Tuple terminal | Closed after independent round 1. Offline suite passed 508 fresh tests in 541.0312933 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) |
 | M98: split a physical Tuple | Closed after independent round 1. Offline suite passed 511 fresh tests in 532.845247 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) |
 | M99: bind both halves in an immutable Tuple let | Closed after independent round 1. Offline suite passed 516 fresh tests in 546.4485202 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-99-tuple-let.md#2026-11-21-independent-review-round-1-and-batch-closure) |
+| M100: ordered cursor conditions | Closed after independent round 1. The user accepted the diagnostic run with `--no-daemon`, which passed 519 fresh tests in 552.1561107 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
 [first JVM language-library batch](specs/jvm-language-library-first-batch.md).
 
 ## Batch status and open scope
+
+The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
+was approved on 2026-11-21. It starts with ordered cursor conditions and ends
+with an executable CLI program that queries, folds, maps, zips and binds
+pairs using original library bodies. M100 is closed. M101 next exercises
+the original `anyPair` and `everyPair` bodies with exact Integer inputs
+and binary Boolean callbacks.
+[M100 timing decision](docs/history/development-feedback.md#2026-11-21-m100-completion-decision)
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch
@@ -238,7 +247,17 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M99
+## Latest completed milestone: M100
+
+Two checked `!is Finished` Iterator bindings in an `if` or `while`
+pull left to right and expose each successful binding to the next clause
+or body. An exhausted left cursor skips the right pull. The warm
+prescribed run passed all 519 tests in 673.9435539 seconds. The user
+accepted the 552.1561107-second diagnostic run with `--no-daemon`
+for M100 closure after independent round 1 approval.
+[M100 review and closure](docs/history/milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure)
+
+## Previous completed milestone: M99
 
 A checked two-position Tuple let evaluates its RHS once and
 binds the two positions in order. Scalar position types and

@@ -40,7 +40,7 @@ final class ExpressionRegions {
     private List<Statement> statements(List<Statement> input) {
         return input.stream().map(s -> new Statement(s.operation(), s.binding(), s.type(),
                 s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
-                s.location(), capture(s.capture()),
+                s.location(), s.captures().stream().map(this::capture).toList(),
                 s.loop(), span(s.span()))).toList();
     }
     private IntegerSpan span(IntegerSpan span) {

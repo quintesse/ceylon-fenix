@@ -222,11 +222,12 @@ final class ScalarIr {
     }
     record IntegerSpan(Expr first, Expr last, boolean ascending, String binding) {}
     record Statement(String operation, String binding, Kind type, Expr expression,
-                     List<Statement> body, List<Statement> alternative, Location location, Capture capture, Loop loop,
+                     List<Statement> body, List<Statement> alternative, Location location, List<Capture> captures, Loop loop,
                      IntegerSpan span) {
         Statement(String operation, String binding, Kind type, Expr expression,
                   List<Statement> body, List<Statement> alternative, Location location, Capture capture, Loop loop) {
-            this(operation, binding, type, expression, body, alternative, location, capture, loop, null);
+            this(operation, binding, type, expression, body, alternative, location,
+                    capture == null ? List.of() : List.of(capture), loop, null);
         }
         Statement(String operation, String binding, Kind type, Expr expression,
                   List<Statement> body, List<Statement> alternative, Location location, Capture capture) {
@@ -236,7 +237,7 @@ final class ScalarIr {
                   List<Statement> body, List<Statement> alternative, Location location) {
             this(operation, binding, type, expression, body, alternative, location, null);
         }
-        Statement { body = List.copyOf(body); alternative = List.copyOf(alternative); }
+        Statement { body = List.copyOf(body); alternative = List.copyOf(alternative); captures = List.copyOf(captures); }
     }
     record Parameter(Kind type, String binding) {}
     enum BodyKind { ABSTRACT, IMPLEMENTED, OVERRIDABLE }

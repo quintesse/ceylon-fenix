@@ -5567,3 +5567,150 @@ line-by-line oracle. Archived evidence for both candidates is in
 `build/test-results/test/` and `build/reports/tests/test/`.
 [M99 candidate](milestone-99-tuple-let.md#2026-11-21-corrected-frozen-candidate-and-completion) ·
 [Stage runs](milestone-99-tuple-let.md#2026-11-21-overnight-stage-oracle)
+
+## 2026-11-21 M100 offline validation
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed this wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The initial wrapper exited 0 in **705.7185599 seconds**, above the
+600-second completion limit. All **519 tests** passed in fresh
+tasks, with 53 CLI, 306 JVM and 160 checker cases and zero
+failures, errors or skips. Three additions exercise ordered cursor
+pulls and failure order, rejection of a same-name non-protocol
+method, and condition binding scope. All predecessor cases ran.
+
+The first CLI suite started at +379.199 seconds compared with
++1.410 seconds in M99. CLI compilation and staging still had to run
+after both workers took JVM tests. Existing case durations also rose
+in aggregate across all three modules. The new cases account for
+3.625 seconds in JVM and 1.042 seconds in the checker. These are
+JUnit case times, which can overlap within the wrapper wall time.
+Detailed timings and task logs are in `build/m100/`.
+
+The two 527-input manifests match SHA-256
+`b553bbebf5ffadbd8aac82fe0ffbf32c7992b6798f3c5d5da19d392b59bcb6eb`.
+Live module reports are under `build/test-results/test/` and
+`build/reports/tests/test/`.
+[M100 candidate](milestone-100-ordered-cursor-conditions.md#2026-11-21-initial-frozen-candidate)
+
+### Warm retry on identical inputs
+
+The retry ran the same wrapper and passed all **519 tests** again
+with exit 0 in **673.9435539 seconds**. The CLI and JVM suites
+started within 1.6 seconds of launch. The run remained 73.9435539
+seconds over the limit. Compared with M99, inherited JUnit case
+time rose by 39.315 seconds for CLI, 179.739 seconds for JVM and
+43.460 seconds for the checker. The three new cases took 5.309
+seconds combined. The final JVM worker was active in the existing
+loop test's semantic bootstrap. A host sample found an empty disk
+queue and roughly 35 GB of available memory.
+
+All four manifests match the same 527 paths and SHA-256. See
+`build/m100-retry/` for the warm wrapper log, copied XML, timings
+and manifest evidence.
+[Open validation checkpoint](milestone-100-ordered-cursor-conditions.md#2026-11-21-warm-retry-and-open-checkpoint)
+
+### M100 report-only process accounting
+
+On 2026-11-21, Windows 11 with Temurin 25.0.4.1+1-LTS and Gradle 9.2.1
+ran the full fresh incremental suite using `scripts/measure-gradle.ps1
+-ReportPath build/m100-cpu/process-time.json`. The collector added
+`--no-daemon` to the standard arguments and captured the single-use daemon
+and descendants in a Windows Job Object. A child-process probe independently
+confirmed cumulative CPU accounting and preservation of a nonzero exit code.
+
+The wrapper exited 0 at **752.052 wall seconds**. The tree drained at
+752.115 seconds. It accumulated **2555.391 CPU core-seconds** across 1052
+processes, including 2194.672 user and 360.719 kernel core-seconds. All 519
+tests passed freshly (53 CLI, 306 JVM, 160 checker), with zero failures,
+errors or skips. All 527 previously frozen inputs still matched their hashes.
+The JSON, Gradle log and copied test reports are in `build/m100-cpu/`.
+This single diagnostic measurement does not establish normal CPU variation
+or isolate the effect of the single-use daemon. The existing completion
+limit remains in effect and M100 remains open.
+
+### 2026-11-21 quiet-host M99 and M100 CPU comparison
+
+After the user closed other applications and restarted ChatGPT, both checkouts
+were staged with `testClasses :cli:prepareParser` offline. The same report-only
+incremental collector ran M100 first, then M99 at `b7d0dc0`, with no suite
+overlap. The two runs used Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, two global
+workers and a single-use daemon. Staging time is outside the reported timings.
+
+| Inputs | Wrapper wall s | User CPU s | Kernel CPU s | Total CPU core-s | Processes | Fresh tests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| M99 | 613.678 | 1878.391 | 316.344 | 2194.734 | 1032 | 516 |
+| M100 | 627.535 | 1897.906 | 339.313 | 2237.219 | 1052 | 519 |
+
+Both wrappers exited 0 with zero test failures, errors or skips. All 527
+frozen M100 inputs matched their hashes before and after. M100 took 13.857
+seconds more wall time and 42.484 more CPU core-seconds than M99 in this pair.
+Compared with the earlier M100 collector run, quiet-host M100 used 124.517
+fewer wall seconds and 318.172 fewer CPU core-seconds. A single sequential
+pair does not isolate the cause of the gap or establish a CPU threshold.
+Reports, staging logs and test XML are in `build/quiet-comparison-20261121-125604/`.
+The temporary M99 checkout was removed. The 600-second completion requirement
+still applies and M100 remains open.
+
+### 2026-11-21 quiet-host comparison in reverse order
+
+The same staging and collector configuration ran M99 first and M100 second,
+sequentially. Both wrappers exited 0. All 527 frozen M100 inputs matched their
+hashes before and after. Tests ran freshly in all three modules.
+
+| Inputs | Wrapper wall s | User CPU s | Kernel CPU s | Total CPU core-s | Processes | Fresh tests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| M99 | 673.520 | 2136.078 | 394.188 | 2530.266 | 1032 | 516 |
+| M100 | 695.977 | 2205.141 | 385.500 | 2590.641 | 1052 | 519 |
+
+There were zero failures, errors or skips. Relative to the first pair, CPU
+rose 335.531 core-seconds (15.3%) for M99 and 353.422 core-seconds (15.8%)
+for M100. M100's CPU total exceeded M99's by 60.375 core-seconds (2.4%)
+in the reverse pair, compared with 42.484 (1.9%) in the first pair. These
+two comparisons cannot isolate order, host state or candidate cost.
+Raw reports, staging logs and test XML are in
+`build/quiet-reverse-20261121-210359/`. The temporary M99 checkout was removed.
+
+### 2026-11-21 quiet-host M98–M100 comparison
+
+The same staging and report-only collector configuration ran M98 at
+`7ec5b19`, M99 at `b7d0dc0`, and the frozen M100 candidate in that order,
+without overlap. All 527 frozen M100 inputs matched before and after.
+
+| Inputs | Wrapper wall s | User CPU s | Kernel CPU s | Total CPU core-s | Processes | Fresh tests |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| M98 | 534.585 | 1797.016 | 329.000 | 2126.016 | 1006 | 511 |
+| M99 | 546.565 | 1865.203 | 323.297 | 2188.500 | 1032 | 516 |
+| M100 | 552.156 | 1903.641 | 323.781 | 2227.422 | 1052 | 519 |
+
+All wrappers exited 0 with zero failures, errors or skips. M99 used 62.484
+more CPU core-seconds than M98 (2.9%), and M100 used 38.922 more than M99
+(1.8%). The same-revision CPU totals were within 0.5% of the first quiet
+pair, with shorter elapsed times. The diagnostic runs were all under 600
+seconds. The collector adds `--no-daemon`, so this comparison is distinct
+from the prescribed completion invocation. Raw reports, staging logs and
+test XML are in `build/quiet-three-20261121-215724/`. Both temporary
+checkouts were removed.
+
+### 2026-11-21 M100 completion decision
+
+The user accepted the under-budget diagnostic result for this milestone.
+With JDK 25.0.4.1+1-LTS and Gradle 9.2.1 on Windows 11, the diagnostic
+wrapper exited 0 in **552.1561107 seconds** using this invocation.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2 --no-daemon
+~~~
+
+All 519 fresh tests passed, including 53 CLI, 306 JVM and 160 checker
+tests, with zero failures, errors or skips. The prescribed runs remain
+recorded at 705.7185599 and 673.9435539 seconds. The M100 timing exception
+applies to this milestone only. Independent round 1 approved the
+unchanged 527-input manifest. The report and copied XML are in
+`build/quiet-three-20261121-215724/`.
+[M100 review and closure](milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure)

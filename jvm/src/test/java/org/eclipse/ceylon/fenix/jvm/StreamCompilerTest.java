@@ -16,6 +16,56 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void orderedCursorConditionsPullInOrderAndShortCircuit() throws Exception {
+        var dependency = temp.resolve("trace");
+        objects.helper.javac(dependency, "demo.CursorTrace", """
+                package demo;
+                public final class CursorTrace {
+                    public static long mode() { return Long.getLong("mode", 0); }
+                    public static void hit(String stage) {
+                        System.out.println(stage);
+                        if (stage.equals(System.getProperty("fail")))
+                            throw new IllegalStateException(stage, new ArithmeticException("cause"));
+                    }
+                }
+                """);
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/ordered-cursors.ceylon"));
+        var result = objects.helper.compile(source, dependency);
+        var cp = objects.helper.classes(result) + java.io.File.pathSeparator + dependency;
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("33",
+                "left open", "right open", "left pull", "right pull", "left pull", "right pull",
+                "left pull", "right pull", "33",
+                "left open", "right open", "left pull", "right pull", "left pull", "right pull",
+                "left pull", "33",
+                "left open", "right open", "left pull", "1", "right pull", "11",
+                "left open", "right open", "left pull", "1", "right pull", "unpaired",
+                "left open", "right open", "left pull", "unpaired"), run.output().lines().toList());
+
+        var stages = List.of("left open", "right open", "left pull", "right pull");
+        assertStageFailures(result, cp, 1, stages, stages);
+        assertStageFailures(result, cp, 2, List.of("left open", "right open", "left pull", "1", "right pull"), stages);
+
+        var exhausted = objects.helper.tool("java", "-Dmode=3", "-Dfail=right pull", "-cp", cp, result.mainClass());
+        assertEquals(0, exhausted.exit(), exhausted.output());
+        assertEquals(List.of("left open", "right open", "left pull", "0",
+                "left open", "right open", "left pull", "unpaired"), exhausted.output().lines().toList());
+    }
+
+    @Test void orderedCursorConditionsRequireTheAdmittedIteratorSlot() throws Exception {
+        var result = objects.rejected("""
+                class Impostor() { shared Integer|Finished next() => 1; }
+                shared void run() {
+                    value left = Impostor();
+                    value right = {2}.iterator();
+                    if (!is Finished x = left.next(), !is Finished y = right.next()) { print(x + y); }
+                }
+                """, Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 5
+                && d.message().contains("Ordered cursor bindings require direct Iterator.next()")), result.diagnostics().toString());
+    }
+
     @Test void tupleLetEvaluatesOnceAndBindsCheckedPositionsWithoutReadingHalves() throws Exception {
         String fixture = """
                 Integer[][2] split(Integer[] xs, Integer cut) {

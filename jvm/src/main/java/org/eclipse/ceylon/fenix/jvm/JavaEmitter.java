@@ -709,7 +709,7 @@ final class JavaEmitter {
                         + label(s.loop()) + "; }", s.location());
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
-                    var capture = s.capture();
+                    var capture = s.captures().getFirst();
                     captureSnapshot(capture,s.location());
                     line("if (condition(" + captureTest(capture) + ")) {", s.location());
                     capturedView(capture,capture.view(),s.location());
@@ -718,12 +718,34 @@ final class JavaEmitter {
                         line("else {", s.location()); capturedView(capture,capture.other(),s.location()); statements(s.alternative()); line("}", null);
                     }
                 }
+                case "ifOrdered" -> {
+                    String matched = s.captures().getFirst().binding() + "$matched";
+                    boolean hasAlternative = !s.alternative().isEmpty();
+                    if (hasAlternative) line("boolean " + matched + " = false;", s.location());
+                    line("{", s.location());
+                    for (var capture : s.captures()) {
+                        var location = capture.test().location();
+                        captureSnapshot(capture, location);
+                        line("if (condition(" + captureTest(capture) + ")) {", location);
+                        capturedView(capture, capture.view(), location);
+                    }
+                    if (hasAlternative) line(matched + " = true;", s.location());
+                    statements(s.body());
+                    for (var capture : s.captures()) line("}", null);
+                    line("}", null);
+                    if (hasAlternative) {
+                        line("if (condition(!" + matched + ")) {", s.location());
+                        statements(s.alternative()); line("}", null);
+                    }
+                }
                 case "whileExists" -> {
-                    var capture = s.capture();
                     line(label(s.loop()) + ": while (condition(true)) {", s.location());
-                    line(type(capture.value().type()) + " " + capture.binding() + " = " + expression(capture.value()) + ";", s.location());
-                    line("if (condition(!(" + (capture.test()==null?capture.binding()+" != null":expression(capture.test())) + "))) { break; }", s.location());
-                    capturedView(capture,capture.view(),s.location());
+                    for (var capture : s.captures()) {
+                        var location = capture.test() == null ? s.location() : capture.test().location();
+                        captureSnapshot(capture, location);
+                        line("if (condition(!(" + captureTest(capture) + "))) { break; }", location);
+                        capturedView(capture, capture.view(), location);
+                    }
                     statements(s.body()); line("}", null);
                 }
                 case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());

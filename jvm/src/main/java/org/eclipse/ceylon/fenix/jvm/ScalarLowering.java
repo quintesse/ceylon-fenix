@@ -63,6 +63,18 @@ final class ScalarLowering {
             selected.visit(new Visitor() {
                 private final Set<Node> tupleSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.IfStatement n) {
+                    admitOrderedCursors(n.getIfClause().getConditionList());
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.WhileStatement n) {
+                    admitOrderedCursors(n.getWhileClause().getConditionList());
+                    super.visit(n);
+                }
+                private void admitOrderedCursors(Tree.ConditionList list) {
+                    if (orderedCursors(list)) orderedCursorLists.add(list);
+                }
                 @Override public void visit(Tree.LetStatement n) {
                     var destructure = tupleLetDestructure(n);
                     if (destructure == null) {
@@ -158,7 +170,8 @@ final class ScalarLowering {
                             || n instanceof Tree.ObjectDefinition object
                                 && (object.getExtendedType() == null || !tree.getDeclarations().contains(object))
                             || n instanceof Tree.ExistsCondition e && e.getNot()
-                            || n instanceof Tree.ConditionList c && c.getConditions().size() != 1 && !orderedExists(c)) {
+                            || n instanceof Tree.ConditionList c && c.getConditions().size() != 1
+                                && !orderedExists(c) && !orderedCursorLists.contains(c)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
                                 "Unsupported JVM scalar syntax: " + n.getNodeType()));
                         return;
@@ -176,6 +189,13 @@ final class ScalarLowering {
         var conditions=list.getConditions();
         return conditions.size()==2 && conditions.getFirst() instanceof Tree.ExistsCondition exists
             && !exists.getNot() && conditions.getLast() instanceof Tree.BooleanCondition;
+    }
+    private static boolean orderedCursors(Tree.ConditionList list) {
+        var conditions = list.getConditions();
+        return conditions.size() == 2 && conditions.stream().allMatch(condition ->
+                condition instanceof Tree.IsCondition is && is.getNot()
+                && is.getVariable() instanceof Tree.Variable variable
+                && variable.getType() instanceof Tree.ValueModifier);
     }
 
     private ClassOrInterface originalIterator, originalIterable;
@@ -4170,6 +4190,12 @@ final class ScalarLowering {
         }
         if (s instanceof Tree.IfStatement i) {
             var c = i.getIfClause();
+            if (orderedCursors(c.getConditionList())) {
+                var snapshots = cursorCaptures(c.getConditionList());
+                var body = block(c.getBlock());
+                var alternative = i.getElseClause() == null ? List.<Statement>of() : block(i.getElseClause().getBlock());
+                return new Statement("ifOrdered", null, null, null, body, alternative, loc(s), snapshots, null, null);
+            }
             if(orderedExists(c.getConditionList())) {
                 if(i.getElseClause()!=null)reject(i,"Ordered exists and Boolean guards require a statement without else");
                 var list=c.getConditionList();
@@ -4197,6 +4223,11 @@ final class ScalarLowering {
             loops.push(target);
             try {
                 var c = w.getWhileClause();
+                if (orderedCursors(c.getConditionList())) {
+                    var snapshots = cursorCaptures(c.getConditionList());
+                    return new Statement("whileExists", null, null, null,
+                            block(c.getBlock()), List.of(), loc(s), snapshots, target, null);
+                }
                 var capture = capture(c.getConditionList());
                 return new Statement(capture == null ? "while" : "whileExists", null, null,
                         capture == null ? condition(c.getConditionList()) : null,
@@ -4290,7 +4321,7 @@ final class ScalarLowering {
                 body = block(clause.getBlock());
             } finally { loops.pop(); }
             var alternative = f.getElseClause() == null ? List.<Statement>of() : block(f.getElseClause().getBlock());
-            return new Statement("span", null, null, null, body, alternative, loc(s), null, target, span);
+            return new Statement("span", null, null, null, body, alternative, loc(s), List.of(), target, span);
         }
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
@@ -4358,34 +4389,60 @@ final class ScalarLowering {
             return result;
         }
         if(list.getConditions().getFirst() instanceof Tree.IsCondition is) {
-            if(!(is.getVariable() instanceof Tree.Variable))
-                reject(is,"Type guard requires a simple value binding");
-            var variable=(Tree.Variable)is.getVariable();
-            var expression=required(variable.getSpecifierExpression()).getExpression();
-            var value=expr(expression);
-            if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel()))
-                value = boundary(value, RANGE_OR_EMPTY, is);
-            var tested=is.getType().getTypeModel();
-            var name="$s"+nextSnapshot++;
-            var snapshot=new LocalRead(value.type(),name,loc(is));
-            var test=exactCaseTest(snapshot,expression.getTypeModel(),tested,is.getNot(),is);
-            Kind matching, complement;
-            if (value.type().equals(RANGE_OR_EMPTY)) {
-                boolean range = integerSpan.integerRange(tested);
-                matching = range ? IntegerSpanLowering.RANGE : SEQUENTIAL;
-                complement = range ? SEQUENTIAL : IntegerSpanLowering.RANGE;
-            } else {
-                matching = caseKind(tested, is);
-                complement = value.type() instanceof NextResult next ? next.element()
-                        : caseKind(expression.getTypeModel().minus(tested), is);
-            }
-            Kind present=is.getNot()?complement:matching;
-            Kind other=is.getNot()?matching:complement;
-            if(numeric(present))nativeViews.computeIfAbsent(present,k->Collections.newSetFromMap(new IdentityHashMap<>()));
-            var captured=new Capture(name,value,present,other,test);
-            view(variable,captured,present);captures.put(list,captured);return captured;
+            var captured = isCapture(is);
+            captures.put(list, captured);
+            return captured;
         }
         return list.getConditions().getFirst() instanceof Tree.ExistsCondition e ? existsCapture(e,list) : null;
+    }
+    private List<Capture> cursorCaptures(Tree.ConditionList list) {
+        var next = originalIterator == null ? null : originalIterator.getDirectMember("next", null, false);
+        var snapshots = new ArrayList<Capture>(2);
+        for (var condition : list.getConditions()) {
+            var is = (Tree.IsCondition) condition;
+            var variable = (Tree.Variable) is.getVariable();
+            var pull = ungroup(variable.getSpecifierExpression().getExpression());
+            if (is.getType().getTypeModel().getDeclaration() != unit.getLanguageModuleDeclaration("Finished")
+                    || !(pull instanceof Tree.InvocationExpression call)
+                    || !(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
+                    || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                    || call.getPositionalArgumentList() == null || call.getNamedArgumentList() != null
+                    || !call.getPositionalArgumentList().getPositionalArguments().isEmpty()
+                    || next == null || !memberRoots.containsKey(member.getDeclaration())
+                    || root(member.getDeclaration()) != next)
+                reject(is, "Ordered cursor bindings require direct Iterator.next() pulls and !is Finished");
+            snapshots.add(isCapture(is));
+        }
+        return snapshots;
+    }
+    private Capture isCapture(Tree.IsCondition is) {
+        if(!(is.getVariable() instanceof Tree.Variable))
+            reject(is,"Type guard requires a simple value binding");
+        var variable=(Tree.Variable)is.getVariable();
+        var expression=required(variable.getSpecifierExpression()).getExpression();
+        var value=expr(expression);
+        if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel()))
+            value = boundary(value, RANGE_OR_EMPTY, is);
+        var tested=is.getType().getTypeModel();
+        var name="$s"+nextSnapshot++;
+        var snapshot=new LocalRead(value.type(),name,loc(is));
+        var test=exactCaseTest(snapshot,expression.getTypeModel(),tested,is.getNot(),is);
+        Kind matching, complement;
+        if (value.type().equals(RANGE_OR_EMPTY)) {
+            boolean range = integerSpan.integerRange(tested);
+            matching = range ? IntegerSpanLowering.RANGE : SEQUENTIAL;
+            complement = range ? SEQUENTIAL : IntegerSpanLowering.RANGE;
+        } else {
+            matching = caseKind(tested, is);
+            complement = value.type() instanceof NextResult next ? next.element()
+                    : caseKind(expression.getTypeModel().minus(tested), is);
+        }
+        Kind present=is.getNot()?complement:matching;
+        Kind other=is.getNot()?matching:complement;
+        if(numeric(present))nativeViews.computeIfAbsent(present,k->Collections.newSetFromMap(new IdentityHashMap<>()));
+        var captured=new Capture(name,value,present,other,test);
+        view(variable,captured,present);
+        return captured;
     }
     private Capture existsCapture(Tree.ExistsCondition e,Tree.ConditionList list) {
         var captured=existsCapture(e);
