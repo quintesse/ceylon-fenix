@@ -10,6 +10,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void mapPairsChecksTheUnionOfBothInputAbsences() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("map-absence.ceylon", "", """
+                {Integer+} both({Integer+} left, {Integer+} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                {Integer*} leftMaybe({Integer*} left, {Integer+} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                {Integer*} rightMaybe({Integer+} left, {Integer*} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                {Integer*} bothMaybe({Integer*} left, {Integer*} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var absence = List.of(List.of(true, true), List.of(false, true), List.of(true, false), List.of(false, false));
+        for (int index = 0; index < absence.size(); index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            var target = (Tree.BaseMemberExpression) call.getPrimary();
+            var types = target.getTarget().getTypeArgumentList();
+            for (int side = 0; side < 2; side++)
+                assertTrue(types.get(side + 3).isExactly(absence.get(index).get(side) ? unit.getNothingType() : unit.getNullType()));
+            assertTrue(call.getTypeModel().isExactly(index == 0 ? unit.getNonemptyIterableType(unit.getIntegerType())
+                    : unit.getIterableType(unit.getIntegerType())));
+        }
+        var rejected = CeylonTypechecker.check(List.of(new SourceUnit("false-absence.ceylon", "", """
+                {Integer+} leftMaybe({Integer*} left, {Integer+} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                {Integer+} rightMaybe({Integer+} left, {Integer*} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);
+                """)));
+        assertFalse(rejected.successful(), rejected.diagnostics().toString());
+        assertEquals(List.of(1, 2), rejected.diagnostics().stream()
+                .filter(d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.column() > 0)
+                .map(Diagnostic::line).toList(), rejected.diagnostics().toString());
+    }
+
     @Test void orderedCursorConditionBindingsStayInTheirSuccessBlock() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("ordered-scope.ceylon", "", """
                 void pair(Iterator<Integer> left, Iterator<Integer> right) {

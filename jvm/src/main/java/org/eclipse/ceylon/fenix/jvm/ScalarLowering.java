@@ -1361,7 +1361,13 @@ final class ScalarLowering {
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
     private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
     private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
-    private record PairedApplication(VerifiedLanguageFunction owner, Kind left, Kind right) {}
+    private record PairedApplication(VerifiedLanguageFunction owner, Kind left, Kind right,
+                                     StreamAbsence leftAbsence, StreamAbsence rightAbsence) {
+        StreamAbsence mappedAbsence() {
+            return leftAbsence == StreamAbsence.NONEMPTY && rightAbsence == StreamAbsence.NONEMPTY
+                    ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY;
+        }
+    }
     private final Map<PairedApplication, String> pairedApplications = new LinkedHashMap<>();
     private Map<TypeParameter, Type> pairedActuals = Map.of();
     private Type pairedType(Type type) {
@@ -5936,14 +5942,23 @@ final class ScalarLowering {
             reject(call, operation + " requires the exact positional stream and callback arguments");
         if (fold && !types.getFirst().isExactly(unit.getIntegerType()))
             reject(call, operation + " requires an exact Integer accumulator");
-        if (map && (types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType()))
-                || types.subList(3, 5).stream().anyMatch(type -> !type.isExactly(unit.getNullType()))))
-            reject(call, "mapPairs requires exactly two possibly empty Integer streams and an Integer result");
+        if (map && types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType())))
+            reject(call, "mapPairs requires exactly two Integer streams and an Integer result");
         var left = pairedInput(types.get(fold || map ? 1 : 0));
         var right = pairedInput(types.get(fold || map ? 2 : 1));
         if (left == null || right == null || right == Kind.STRING
                 || left == Kind.STRING && (fold || right != Kind.INTEGER))
             reject(call, operation + " requires an admitted exact pair of stream element types");
+        var key = new PairedApplication(definition, left, right,
+                map ? mapInputAbsence(types.get(3), call) : StreamAbsence.NONE,
+                map ? mapInputAbsence(types.get(4), call) : StreamAbsence.NONE);
+        if (map) {
+            var element = unit.getIntegerType();
+            var result = key.mappedAbsence() == StreamAbsence.NONEMPTY
+                    ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
+            if (!call.getTypeModel().isExactly(result))
+                reject(call, "mapPairs requires the checked union of both input absences");
+        }
         var arguments = new ArrayList<Expr>(positional.size());
         for (int index = 0; index < positional.size(); index++) {
             var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
@@ -5957,7 +5972,6 @@ final class ScalarLowering {
             consume(value, kind, argument);
             arguments.add(boundary(value, kind, argument));
         }
-        var key = new PairedApplication(definition, left, right);
         var binding = pairedApplications.computeIfAbsent(key, ignored -> bind(function) + "$paired" + pairedApplications.size());
         return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
     }
@@ -5972,6 +5986,12 @@ final class ScalarLowering {
         if (kind == Kind.STRING) return unit.getStringType();
         if (kind.equals(optionalPrimitive(Kind.INTEGER))) return unit.getOptionalType(unit.getIntegerType());
         throw new IllegalStateException("Unrecognized paired stream element");
+    }
+    private StreamAbsence mapInputAbsence(Type type, Node site) {
+        if (type.isNothing()) return StreamAbsence.NONEMPTY;
+        if (type.isExactly(unit.getNullType())) return StreamAbsence.MAY_BE_EMPTY;
+        reject(site, "mapPairs requires an exact Null or Nothing input absence");
+        throw new AssertionError();
     }
     private void lowerPairedApplications(List<Function> lowered) {
         var savedUnit = unit;
@@ -5995,8 +6015,10 @@ final class ScalarLowering {
                 actuals.put(parameters.get(firstInput), pairedInputType(application.left()));
                 actuals.put(parameters.get(firstInput + 1), pairedInputType(application.right()));
                 if (map) {
-                    actuals.put(parameters.get(3), unit.getNullType());
-                    actuals.put(parameters.get(4), unit.getNullType());
+                    actuals.put(parameters.get(3), application.leftAbsence() == StreamAbsence.NONEMPTY
+                            ? unit.getNothingType() : unit.getNullType());
+                    actuals.put(parameters.get(4), application.rightAbsence() == StreamAbsence.NONEMPTY
+                            ? unit.getNothingType() : unit.getNullType());
                 }
                 pairedActuals = actuals;
                 bindings = new IdentityHashMap<>(savedBindings);
@@ -6004,7 +6026,7 @@ final class ScalarLowering {
                 bindingKinds = new IdentityHashMap<>();
                 captures = new IdentityHashMap<>();
                 try {
-                    lowered.add(map ? pairedMap(definition) : function(definition.method()));
+                    lowered.add(map ? pairedMap(definition, application.mappedAbsence()) : function(definition.method()));
                 } catch (Rejected ignored) { /* Keep checking the remaining applications. */ }
                 finally { loops.clear(); }
             }
@@ -6018,7 +6040,7 @@ final class ScalarLowering {
             captures = savedCaptures;
         }
     }
-    private Function pairedMap(VerifiedLanguageFunction definition) {
+    private Function pairedMap(VerifiedLanguageFunction definition, StreamAbsence absence) {
         var map = definition.pairedMap();
         var method = definition.method();
         var declaration = definition.declaration();
@@ -6045,7 +6067,7 @@ final class ScalarLowering {
         streamObjects.add(new ObjectType(wrapperType, false, false, null, List.of(iterable), null,
                 captures.stream().map(capture -> collectField(capture, wrapperAt)).toList(), captures,
                 captures.stream().map(capture -> collectCapture(capture, map.wrapper())).toList(),
-                List.of(iteratorMethod), StreamAbsence.MAY_BE_EMPTY, wrapperAt));
+                List.of(iteratorMethod), absence, wrapperAt));
         var wrapper = new ConstructExpr(iterable, wrapperType.binding(),
                 captures.stream().<Expr>map(capture -> new LocalRead(capture.type(), capture.binding(), wrapperAt)).toList(), wrapperAt);
         return new Function(bind(declaration), iterable, captures,

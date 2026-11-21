@@ -16,6 +16,38 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void mapPairsTransportsCheckedAbsenceWithoutOpeningEitherInput() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("map-pair-absence")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of(
+                "listed built", "forwarded", "map", "11", "map", "22",
+                "exact built", "left open", "right open", "left pull", "right pull", "map", "11", "left pull",
+                "left built", "left open", "right open", "left pull", "right pull", "map", "11", "left pull",
+                "right built", "left open", "right open", "left pull", "right pull",
+                "both built", "left open", "right open", "left pull", "right pull", "map", "11", "left pull"),
+                run.output().lines().toList());
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var owners = new HashSet<Class<?>>();
+            for (var maker : List.of("makeExact", "makeLeftMaybe", "makeRightMaybe", "makeBothMaybe")) {
+                var stream = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
+                var type = stream.getClass();
+                owners.add(type);
+                var marker = type.getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
+                marker.setAccessible(true);
+                assertEquals(!maker.equals("makeExact"), marker.invoke(stream), maker);
+            }
+            assertEquals(4, owners.size());
+        }
+    }
+
     @Test void mapPairsReplaysTheOriginalLazyBodyWithIndependentCursors() throws Exception {
         var dependency = temp.resolve("map-pair-trace");
         objects.helper.javac(dependency, "demo.StreamFailure", """
@@ -64,7 +96,7 @@ class StreamCompilerTest {
 
     @Test void mapPairsRequiresTheAdmittedScalarAndAbsenceApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("map-pair-rejections"), List.of(
-                "void bad() { mapPairs({1}, {2}, (Integer x, Integer y) => x+y); }",
+                "void bad() { mapPairs({1}, {2}, (Object x, Integer y) => y); }",
                 "void bad({String*} left, {Integer*} right) { mapPairs(left, right, (String x, Integer y) => y); }",
                 "void bad({Integer*} left, {Integer*} right) { mapPairs(left, right, (Integer x, Integer y) => x==y); }",
                 "void bad() { value retained = mapPairs<Integer,Integer,Integer,Null,Null>; }"),
