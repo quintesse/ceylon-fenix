@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M102 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M103 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -135,6 +135,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M100: ordered cursor conditions | Closed after independent round 1. The user accepted the diagnostic run with `--no-daemon`, which passed 519 fresh tests in 552.1561107 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-100-ordered-cursor-conditions.md#2026-11-21-independent-review-round-1-and-closure) |
 | M101: original paired predicates | Closed after independent round 1. Offline suite passed 521 fresh tests in 556.1514982 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-101-paired-predicates.md#2026-11-21-independent-review-round-1-and-closure) |
 | M102: original eachPair | Closed after independent round 1. Offline suite passed 523 fresh tests in 550.5064133 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-102-each-pair.md#2026-11-21-independent-review-round-1-and-closure) |
+| M103: original foldPairs | Closed after independent round 1. Offline suite passed 525 fresh tests in 554.8286725 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-103-fold-pairs.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -145,10 +146,10 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21. It starts with ordered cursor conditions and ends
 with an executable CLI program that queries, folds, maps, zips and binds
-pairs using original library bodies. M100–M102 are closed. M103
-next exercises the original `foldPairs` body with an Integer
-accumulator and an exact ternary callback.
-[M102 review and closure](docs/history/milestone-102-each-pair.md#2026-11-21-independent-review-round-1-and-closure)
+pairs using original library bodies. M100–M103 are closed. M104
+next exercises nullable Integer inputs and verifies that cursors
+transport null elements as data.
+[M103 review and closure](docs/history/milestone-103-fold-pairs.md#2026-11-21-independent-review-round-1-and-closure)
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch
@@ -249,7 +250,16 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M102
+## Latest completed milestone: M103
+
+The unchanged `foldPairs` body folds two exact Integer streams
+through a ternary Integer callback. It threads the accumulator
+in pair order and returns the seed unchanged when either side
+yields no pair. Independent round one approved the frozen candidate
+after 525 fresh tests passed in 554.8286725 seconds.
+[M103 review and closure](docs/history/milestone-103-fold-pairs.md#2026-11-21-independent-review-round-1-and-closure)
+
+## Previous completed milestone: M102
 
 The unchanged `eachPair` body visits two exact Integer streams in
 lockstep with a binary `void` callback. A throwing callback stops

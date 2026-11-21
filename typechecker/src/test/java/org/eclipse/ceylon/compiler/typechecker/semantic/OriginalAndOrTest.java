@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(20,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(21,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -37,12 +37,13 @@ class OriginalAndOrTest {
                 });
                 if (VerifiedLanguageFunction.pairedStreamName(name)) {
                     var body = assertInstanceOf(Tree.MethodDefinition.class, handle.method()).getBlock();
-                    var loop = assertInstanceOf(Tree.WhileStatement.class, body.getStatements().get(2));
+                    var loop = assertInstanceOf(Tree.WhileStatement.class, body.getStatements().get(name.equals("foldPairs") ? 3 : 2));
                     var conditions = loop.getWhileClause().getConditionList().getConditions();
                     assertEquals(switch (name) {
                         case "anyPair" -> 148;
                         case "everyPair" -> 117;
                         case "eachPair" -> 202;
+                        case "foldPairs" -> 182;
                         default -> throw new AssertionError(name);
                     }, loop.getToken().getLine());
                     assertEquals(2, conditions.size());
@@ -52,6 +53,13 @@ class OriginalAndOrTest {
                             handle.declaration().getFirstParameterList().getParameters().getLast().getModel());
                     assertEquals(name.equals("eachPair"), handle.declaration().isDeclaredVoid());
                     assertEquals(name.equals("eachPair"), callback.isDeclaredVoid());
+                    if (name.equals("foldPairs")) {
+                        var types = handle.declaration().getTypeParameters();
+                        assertEquals(List.of("Result", "First", "Second"), types.stream().map(t -> t.getName()).toList());
+                        assertSame(types.getFirst(), callback.getType().getDeclaration());
+                        assertEquals(types, callback.getFirstParameterList().getParameters().stream()
+                                .map(parameter -> parameter.getType().getDeclaration()).toList());
+                    }
                     var sibling = checked.executableLanguageFunctions().stream().filter(other ->
                             VerifiedLanguageFunction.pairedStreamName(other.declaration().getName()) && other != handle)
                             .findFirst().orElseThrow();

@@ -16,6 +16,58 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void foldPairsThreadsItsOriginalIntegerAccumulatorInOrder() throws Exception {
+        var dependency = temp.resolve("pair-mode");
+        objects.helper.javac(dependency, "demo.PairMode", """
+                package demo;
+                public final class PairMode {
+                    public static boolean fail() { return Boolean.getBoolean("fail"); }
+                }
+                """);
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/fold-pairs.ceylon"));
+        var result = objects.helper.compile(source, dependency);
+        var classes = objects.helper.classes(result);
+        var cp = classes + java.io.File.pathSeparator + dependency;
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("33",
+                "left argument", "right argument", "initial", "callback factory", "left open", "right open",
+                "left pull", "right pull", "7", "1", "10",
+                "left pull", "right pull", "720", "2", "20", "left pull", "right pull", "72040",
+                "left argument", "right argument", "initial", "callback factory", "left open", "right open",
+                "left pull", "7",
+                "left argument", "right argument", "initial", "callback factory", "left open", "right open",
+                "left pull", "right pull", "7", "1703"), run.output().lines().toList());
+
+        var failing = objects.helper.tool("java", "-Dfail=true", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(1, failing.exit(), failing.output());
+        var lines = failing.output().lines().toList();
+        var trace = List.of("left argument", "right argument", "initial", "callback factory", "left open", "right open",
+                "left pull", "right pull", "7", "1", "10");
+        assertEquals(trace, lines.subList(0, trace.size()), failing.output());
+        assertTrue(lines.get(trace.size()).contains("java.lang.ArithmeticException: / by zero"), failing.output());
+        assertFalse(lines.contains("after callback"), failing.output());
+
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv")).stream()
+                .filter(line -> line.contains("/pairs.ceylon\t")).toList();
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t182\t")), mappings.toString());
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t184\t")), mappings.toString());
+        assertTrue(mappings.stream().allMatch(line -> {
+            int original = Integer.parseInt(line.split("\t")[2]);
+            return original >= 157 && original <= 187;
+        }), mappings.toString());
+    }
+
+    @Test void foldPairsRequiresExactIntegerAccumulatorAndCallback() throws Exception {
+        RejectionBatch.reject(temp.resolve("fold-pair-rejections"), List.of(
+                "Integer? bad() => foldPairs<Integer?,Integer,Integer>({1}, {2}, null, (Integer? p, Integer x, Integer y) => p);",
+                "Integer bad() => foldPairs({\"x\"}, {2}, 0, (Integer p, String x, Integer y) => p+y);",
+                "Integer bad() => foldPairs<Integer,Integer,Integer>({1}, {2}, 0, (Object p, Integer x, Integer y) => x+y);",
+                "void bad() { value retained = foldPairs<Integer,Integer,Integer>; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && diagnostic.message().startsWith("foldPairs requires"));
+    }
+
     @Test void eachPairExecutesTheOriginalEffectBodyAndStopsOnFailure() throws Exception {
         var dependency = temp.resolve("pair-mode");
         objects.helper.javac(dependency, "demo.PairMode", """

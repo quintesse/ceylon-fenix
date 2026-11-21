@@ -43,7 +43,7 @@ public final class VerifiedLanguageFunction {
             new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)),
             new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)),
             new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
-            new Descriptor("eachPair",RESOURCES.get(15)));
+            new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
@@ -58,7 +58,7 @@ public final class VerifiedLanguageFunction {
         if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
                 throw new IllegalStateException("Unexpected pinned paired stream owner");
-            verifyPairedStream(block, descriptor.name().equals("eachPair"));
+            verifyPairedStream(block, descriptor.name());
             return new VerifiedLanguageFunction(unit, block);
         }
         if (streamName(descriptor.name())) {
@@ -131,30 +131,37 @@ public final class VerifiedLanguageFunction {
     }
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean pairedStreamName(String name) {
-        return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair");
+        return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair") || name.equals("foldPairs");
     }
-    private static void verifyPairedStream(Tree.MethodDefinition method, boolean effect) {
+    private static void verifyPairedStream(Tree.MethodDefinition method, String name) {
+        boolean effect = name.equals("eachPair");
+        boolean fold = name.equals("foldPairs");
+        int callbackArity = fold ? 3 : 2;
+        int firstStream = fold ? 1 : 0;
         var f = method.getDeclarationModel();
         var unit = f.getUnit();
         var types = f.getTypeParameters();
         var ps = f.getFirstParameterList().getParameters();
-        var result = effect ? unit.getAnythingType() : unit.getBooleanType();
-        if (!f.isShared() || f.isDeclaredVoid() != effect || !f.getType().isExactly(result)
-                || f.getParameterLists().size() != 1
-                || types.size() != 2 || types.stream().anyMatch(t -> t.isConstrained() || t.isDefaulted()
+        if (!f.isShared() || f.isDeclaredVoid() != effect || f.getParameterLists().size() != 1
+                || types.size() != callbackArity || types.stream().anyMatch(t -> t.isConstrained() || t.isDefaulted()
                         || t.isCovariant() || t.isContravariant() || t.isTypeConstructor())
-                || ps.size() != 3 || ps.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced())
-                || !ps.get(0).getType().isExactly(unit.getIterableType(types.get(0).getType()))
-                || !ps.get(1).getType().isExactly(unit.getIterableType(types.get(1).getType()))
+                || ps.size() != callbackArity + 1 || ps.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced()))
+            throw new IllegalStateException("Unexpected pinned paired stream signature");
+        var result = effect ? unit.getAnythingType() : fold ? types.getFirst().getType() : unit.getBooleanType();
+        if (!f.getType().isExactly(result)
+                || !ps.get(0).getType().isExactly(unit.getIterableType(types.get(firstStream).getType()))
+                || !ps.get(1).getType().isExactly(unit.getIterableType(types.get(firstStream + 1).getType()))
+                || fold && !ps.get(2).getType().isExactly(result)
                 || !(ps.getLast().getModel() instanceof Function callback)
                 || callback.isDeclaredVoid() != effect || !callback.getType().isExactly(result)
                 || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size() != 1)
             throw new IllegalStateException("Unexpected pinned paired stream signature");
         var inputs = callback.getFirstParameterList().getParameters();
-        if (inputs.size() != 2 || inputs.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced())
-                || !inputs.get(0).getType().isExactly(types.get(0).getType())
-                || !inputs.get(1).getType().isExactly(types.get(1).getType()))
+        if (inputs.size() != callbackArity || inputs.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced()))
             throw new IllegalStateException("Unexpected pinned paired callback inputs");
+        for (int i = 0; i < inputs.size(); i++)
+            if (!inputs.get(i).getType().isExactly(types.get(i).getType()))
+                throw new IllegalStateException("Unexpected pinned paired callback parameter order");
     }
     public static boolean arithmeticName(String name) { return name.equals("plus") || name.equals("times"); }
     public static boolean naturalOrderName(String name) {

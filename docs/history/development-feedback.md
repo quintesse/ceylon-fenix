@@ -5770,3 +5770,31 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m102/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M102 frozen candidate](milestone-102-each-pair.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M103 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **554.8286725 seconds**, 45.1713275 seconds
+below the limit. The three freshly executed tasks passed **525 tests**,
+including 53 CLI, 312 JVM and 160 checker cases, with zero failures,
+errors or skips. CLI compilation and staging were current before the
+timer started.
+
+Two test identifiers were added for the original `foldPairs` body,
+accumulator threading, argument and cursor order, preservation of
+the empty seed, callback failure, and the exact checked boundary.
+The pin and declaration-identity test now covers `foldPairs`.
+All predecessor test identifiers remain present.
+
+Both 530-input manifests match SHA-256
+`f595f9c2c2b78bf33f03be6683dc3819205a5ca8fe3616909f21570b1b946dc8`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m103/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M103 frozen candidate](milestone-103-fold-pairs.md#2026-11-21-frozen-candidate-and-completion)
