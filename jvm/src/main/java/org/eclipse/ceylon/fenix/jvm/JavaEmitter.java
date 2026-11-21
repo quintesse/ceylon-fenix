@@ -194,7 +194,7 @@ final class JavaEmitter {
         }
         if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
         if (tuple.slices().stream().anyMatch(slice -> slice != TupleSlice.MEASURE))
-            closedTupleSpan(tuple, owner, sequence, empty, element, array);
+            tupleSpan(tuple, owner, sequence, empty, element, array);
         if (tuple.slices().contains(TupleSlice.PREFIX)) {
             var at = TupleSlice.PREFIX.location;
             line("public " + sequence + " " + TupleSlice.PREFIX.binding + "(long to) {", at);
@@ -221,9 +221,9 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
     }
-    // The pinned native prefix branch, specialized to a proven Empty terminal.
-    private void closedTupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
-                                 String element, String arrays) {
+    // Pinned native Tuple.span, with an optional dispatch slot for the proven open terminal.
+    private void tupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
+                           String element, String arrays) {
         var at = TupleSlice.INCLUSIVE.location;
         var math = reference("java.lang.Math");
         line("public " + sequence + " " + TupleSlice.INCLUSIVE.binding + "(long from, long end) {", at);
@@ -234,8 +234,25 @@ final class JavaEmitter {
         line("boolean reverse = toIndex < fromIndex;", at);
         line("if (reverse) { long swap = fromIndex; fromIndex = toIndex; toIndex = swap; }", at);
         line("if (toIndex < 0 || fromIndex > lastIndex) return " + empty + ";", at);
-        line("int start = (int) " + math + ".max(fromIndex, 0);", at);
-        line("int stop = (int) " + math + ".min(toIndex, lastIndex) + 1;", at);
+        line("fromIndex = " + math + ".max(fromIndex, 0);", at);
+        line("toIndex = " + math + ".min(toIndex, lastIndex);", at);
+        if (tuple.terminalSpan() != null) {
+            var span = tuple.terminalSpan();
+            line("if (toIndex >= prefix.length && !terminal." + tuple.emptyRead() + "()) {", at);
+            line("var tail = (" + type(span.capability()) + ") terminal;", at);
+            line("long tailEnd = toIndex - prefix.length;", at);
+            line("if (fromIndex >= prefix.length) {", at);
+            line("long start = fromIndex - prefix.length;", at);
+            line("return reverse ? tail." + span.span() + "(tailEnd, start) : tail." + span.span() + "(start, tailEnd);", at);
+            line("}", at);
+            line(element + "[] values = " + arrays + ".copyOfRange(prefix, (int) fromIndex, prefix.length);", at);
+            line("boolean[] positions = " + arrays + ".copyOfRange(nullable, (int) fromIndex, prefix.length);", at);
+            line("var result = new " + owner + "(values, positions, tail." + span.span() + "(0, tailEnd));", at);
+            line("return reverse ? result." + span.reverse() + "() : result;", at);
+            line("}", at);
+        }
+        line("int start = (int) fromIndex;", at);
+        line("int stop = (int) toIndex + 1;", at);
         line("if (!reverse) return new " + owner + "(" + arrays + ".copyOfRange(prefix, start, stop), "
                 + arrays + ".copyOfRange(nullable, start, stop));", at);
         line(element + "[] values = new " + element + "[stop - start];", at);

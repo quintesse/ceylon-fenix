@@ -53,10 +53,11 @@ final class ScalarIr {
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
                            String size, String emptyRead, String first, String last, String index,
                            String open, String next, String admitsNull, String leading, String rest, String conversion, TupleAppend append,
-                           Set<TupleSlice> slices, String terminalMeasure) {
+                           Set<TupleSlice> slices, String terminalMeasure, TupleSpan terminalSpan) {
         FixedTupleOwner { slices = Set.copyOf(slices); }
     }
     record TupleAppend(Reference capability, String binding, Reference finished) {}
+    record TupleSpan(Reference capability, String span, String reverse) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.

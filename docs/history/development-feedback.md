@@ -5448,3 +5448,31 @@ The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
 disassembly and provenance are in `build/m95/`. Live module reports
 are under `build/test-results/test/` and `build/reports/tests/test/`.
 [M95 candidate](milestone-95-tuple-reversal.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M96 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **533.5184475 seconds**, 66.4815525 seconds
+below the limit. The three freshly executed tasks passed **505 tests**.
+CLI passed 52, JVM passed 297, and the checker passed 156, with zero
+failures, errors or skips.
+
+Three new tests cover open Tuple span dispatch, retained join captures,
+copy and failure order, native append-created joins and the checker's
+nonempty suffix. Existing rejection tests cover unproved or unsupported
+terminals where admitted-domain open cuts are now positive execution
+cases. The existing package fixture adds terminal-only and crossing
+spans in all four forms. All preceding test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`9db1040f6241448b0694f86dc6ddc16653479af76f47d23db21ae3d7dc9edd15`.
+The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
+disassembly and provenance are in `build/m96/`. Live module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`.
+[M96 candidate](milestone-96-open-tuple-span.md#2026-11-21-frozen-candidate-and-completion)

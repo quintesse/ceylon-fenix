@@ -1553,3 +1553,19 @@ inherits that verified default directly. The unchanged original
 `Sequence.ceylon` constructs `Reverse()` and implements its
 identity reversal, lookup and cursor. The generated Tuple carrier
 retains the original view's owner and deferred reads.
+
+
+## M96 native Tuple span across a terminal
+
+The JVM applies the open-terminal branches of
+`language/runtime/ceylon/language/Tuple.java:402` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`. The first-bound
+conversion and M93's directional guards remain in effect. A
+prefix-only result short-circuits the terminal emptiness test.
+A terminal-only cut forwards the relative bounds in the requested
+orientation. A crossing cut copies the prefix and per-position
+nullability metadata, sends ascending bounds to the original
+terminal span, and wraps the new Tuple in the original Reverse
+only for the descending case. The pinned Ceylon resources and
+native reference blobs are unchanged.

@@ -9,6 +9,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void variadicTupleSuffixKeepsItsNonemptyTerminalType() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-open-span.ceylon", "", """
+                [Integer+] suffix([Integer,Integer,Integer+] xs) => xs[2...];
+                [Integer,Integer+] crossing([Integer,Integer,Integer+] xs) => xs[1...];
+                Integer?[] direct([Integer?,Integer,Integer+] xs) => xs.spanFrom(2);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        for (var declaration : declarations) {
+            var method = (Tree.MethodDeclaration) declaration;
+            var result = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(method.getType().getTypeModel()));
+        }
+    }
+
     @Test void tupleReversedResolvesToTheOriginalSequenceDefault() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-reversed.ceylon", "", """
                 [Integer?+] reverse([Integer,Integer?*] xs) => xs.reversed;

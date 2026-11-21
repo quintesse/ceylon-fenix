@@ -111,4 +111,11 @@ shared void run() {
     showSlice(reverse);
     showSlice(reverse);
     showSlice(reverse.reversed);
+    value terminal = {2,3}.sequence().append({4,5}.sequence());
+    value openTuple = [0,1,*terminal];
+    showSlice(openTuple[2..3]);
+    showSlice(openTuple[5..4]);
+    showSlice(openTuple[1..3]);
+    showSlice(openTuple[3..1]);
+    print(openTuple[2...].first);
 }

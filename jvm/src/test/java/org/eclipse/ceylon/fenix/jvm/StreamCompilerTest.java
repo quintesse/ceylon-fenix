@@ -16,6 +16,179 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void openTupleSpansDispatchToTheTerminalAndReverseAfterCrossing() throws Exception {
+        String fixture = """
+                [Integer+] left() => {2,3}.sequence();
+                [Integer+] right() => {4,5}.sequence();
+                [Integer,Integer,Integer+] pack([Integer+] tail) => [0,1,*tail];
+                [Integer,Integer,Integer*] packMaybe(Integer[] tail) => [0,1,*tail];
+                [Integer,Integer] closed() => [6,7];
+                Integer[] full([Integer,Integer] items) => items[0..1];
+                Integer[] bracket([Integer,Integer,Integer+] items, Integer low, Integer high) => items[low..high];
+                Integer[] direct([Integer,Integer,Integer+] items, Integer low, Integer high) => items.span(low,high);
+                [Integer+] suffix([Integer,Integer,Integer+] items) => items[2...];
+                [Integer+] narrowerSuffix([Integer?,Integer,Integer+] items) => items[2...];
+                [Integer,Integer+] exact([Integer,Integer,Integer+] items) => items[1...];
+                Integer[] directSuffix([Integer,Integer,Integer+] items) => items.spanFrom(2);
+                Integer[] prefix([Integer,Integer,Integer+] items) => items[...3];
+                Integer[] directPrefix([Integer,Integer,Integer+] items) => items.spanTo(3);
+                Integer[] emptyTerminal(Integer[] tail) => packMaybe(tail)[1..7];
+                [Integer?+] nullableTail(Integer? n) => {n,3}.sequence();
+                void show(Integer[] items) { for (x in items) { print(x); } }
+                shared void run() {
+                    value joined = left().append(right());
+                    value xs = pack(joined);
+                    show(bracket(xs,2,3));
+                    show(direct(xs,5,4));
+                    show(bracket(xs,1,3));
+                    show(direct(xs,3,1));
+                    print(suffix(xs).first);
+                    print(exact(xs).first);
+                    print(narrowerSuffix([null,1,*left()]).first);
+                    show(directSuffix(xs));
+                    show(prefix(xs));
+                    show(directPrefix(xs));
+                    show(emptyTerminal([]));
+                    show(pack(left())[3..1]);
+                    value nullable = [0,1,*nullableTail(null)];
+                    for (x in nullable[3..1]) { print(x else -9); }
+                    show([1,2].append({3}.sequence()).spanFrom(1));
+                }
+                """;
+        var output = temp.resolve("open-tuple-span");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                2
+                3
+                5
+                4
+                1
+                2
+                3
+                3
+                2
+                1
+                2
+                1
+                2
+                2
+                3
+                4
+                5
+                0
+                1
+                2
+                3
+                0
+                1
+                2
+                3
+                1
+                3
+                2
+                1
+                3
+                -9
+                1
+                2
+                3
+                """, run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var pack = sourceMethod(program, app, fixture, " pack(");
+            var bracket = sourceMethod(program, app, fixture, " bracket(");
+            var direct = sourceMethod(program, app, fixture, " direct(");
+            var left = sourceMethod(program, app, fixture, " left(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " right(").invoke(null);
+            var joinedType = app.objects().stream().filter(t -> t.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var operand = privateClass(program, joinedType.state().getFirst().type());
+            var join = privateClass(program, joinedType.type()).getDeclaredConstructor(operand, operand);
+            join.setAccessible(true);
+            var tuple = pack.invoke(null, join.newInstance(left, right));
+            var closed = sourceMethod(program, app, fixture, " closed(").invoke(null);
+            var full = sourceMethod(program, app, fixture, " full(").invoke(null, closed);
+            assertNotSame(closed, full);
+            assertSame(fieldValue(closed, "terminal"), fieldValue(full, "terminal"));
+            assertNotSame(fieldValue(closed, "prefix"), fieldValue(full, "prefix"));
+            assertArrayEquals((Object[]) fieldValue(closed, "prefix"), (Object[]) fieldValue(full, "prefix"));
+            assertSame(left, bracket.invoke(null, tuple, 2L, 3L));
+            assertSame(right, direct.invoke(null, tuple, 4L, 5L));
+            var ascending = bracket.invoke(null, tuple, 1L, 3L);
+            assertSame(tuple.getClass(), ascending.getClass());
+            assertSame(left, fieldValue(ascending, "terminal"));
+            var descending = direct.invoke(null, tuple, 3L, 1L);
+            var reverseType = app.objects().stream().filter(t -> t.type().binding().equals("$reverse")).findFirst().orElseThrow();
+            assertSame(privateClass(program, reverseType.type()), descending.getClass());
+            var outer = fieldValue(descending, reverseType.state().getFirst().field());
+            assertSame(tuple.getClass(), outer.getClass());
+            assertSame(left, fieldValue(outer, "terminal"));
+            assertArrayEquals((Object[]) fieldValue(ascending, "prefix"), (Object[]) fieldValue(outer, "prefix"));
+            assertNotSame(fieldValue(ascending, "prefix"), fieldValue(outer, "prefix"));
+
+            var slots = app.fixedTuple();
+            var span = slots.terminalSpan();
+            var trace = new ArrayList<String>();
+            var failure = new IllegalStateException("terminal size failed");
+            var failSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, span.capability())}, (p, method, args) -> {
+                if (method.getName().equals(slots.size())) {
+                    trace.add("size");
+                    if (failSize.get()) throw failure;
+                    return 4L;
+                }
+                if (method.getName().equals(slots.emptyRead())) {
+                    trace.add("empty");
+                    return false;
+                }
+                if (method.getName().equals(span.span())) {
+                    trace.add(args[0] + ".." + args[1]);
+                    return left;
+                }
+                throw new AssertionError(method);
+            });
+            var instrumented = pack.invoke(null, proxy);
+            trace.clear();
+            bracket.invoke(null, instrumented, 0L, 1L);
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            assertSame(left, direct.invoke(null, instrumented, 5L, 4L));
+            assertEquals(List.of("size", "empty", "3..2"), trace);
+            trace.clear();
+            var crossing = direct.invoke(null, instrumented, 3L, 1L);
+            var crossingOwner = fieldValue(crossing, reverseType.state().getFirst().field());
+            assertSame(left, fieldValue(crossingOwner, "terminal"));
+            assertEquals(List.of("size", "empty", "0..1"), trace);
+            trace.clear();
+            failSize.set(true);
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, instrumented, 1L, 4L));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            var overflow = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, instrumented, 2147483648L, 4L));
+            assertEquals("ceylon.language.OverflowException", overflow.getCause().getClass().getName());
+            assertTrue(trace.isEmpty(), trace.toString());
+        }
+    }
+
+    @Test void openTupleSpanFollowsJoinCreatedByNativeAppend() throws Exception {
+        objects.execute("""
+                shared void run() {
+                    value source = [0,1,*{2,3}.sequence()];
+                    value extended = source.append({4,5}.sequence());
+                    for (item in extended[3..1]) { print(item); }
+                }
+                """, "3\n2\n1\n");
+    }
+
     @Test void tupleReversalUsesOriginalViewAndDefersTerminalReads() throws Exception {
         String fixture = """
                 [Integer,Integer?*] pack(Integer?[] terminal) => [0,*terminal];
@@ -3964,14 +4137,12 @@ shared void run(){
                 void unused([Integer+] xs, Integer[] ys) { packed(xs.reversed).append(ys); }
                 """,
                 "void unused(Integer[] xs) { value retained = [1,2].append<Integer>; }",
-                "void unused(Integer[] xs) { [1,2].append(xs).spanFrom(1); }",
                 """
                 [Integer+] wider([Integer+] x, Integer[] y) => x.append(y);
                 void unused([Integer+] xs) { wider(xs, [1,2]); }
                 """
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && (d.message().contains("Tuple append requires") || d.message().contains("fixed Tuple requires")
-                    || d.message().equals("Fixed Tuple span requires a closed scalar prefix and an Empty terminal")));
+                && (d.message().contains("Tuple append requires") || d.message().contains("fixed Tuple requires")));
     }
 
     @Test void tupleConversionUsesCheckedOwnerAndNativeCopyRules() throws Exception {
@@ -4456,8 +4627,8 @@ shared void run(){
 
     @Test void directionalTupleSpansRejectUnprovedOwnersAndInventedPositions() throws Exception {
         RejectionBatch.reject(temp.resolve("directional-tuple-owners"), List.of(
-                "Integer[] unused(Integer[] tail) => [1,*tail][0...];",
-                "Integer[] unused(Integer[] tail) => [1,*tail].spanTo(1);",
+                "Integer[] unused() { value tail = 2..3; return [1,*tail][0...]; }",
+                "Integer[] unused() { value tail = {2,3}.sequence().reversed; return [1,*tail].spanTo(1); }",
                 "void unused() { value xs = [1,2]; value retained = xs.spanFrom; }",
                 "void unused() { variable Integer[] saved = [1,2].spanFrom(0); print(saved.size); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
@@ -4584,8 +4755,9 @@ shared void run(){
 
     @Test void closedTupleSpanRejectsOpenTerminalsAndUnsupportedEscapes() throws Exception {
         RejectionBatch.reject(temp.resolve("native-tuple-span-uses"), List.of(
-                "Integer[] unused(Integer[] tail) => [1,*tail][0..1];",
-                "Integer[] unused(Integer[] tail) => [1,*tail].span(0,1);",
+                "Integer[] unused() { value tail = 2..3; return [1,*tail][0..1]; }",
+                "String[] unused(String[] tail) => [\"head\",*tail].span(0,1);",
+                "Integer[] unused() { value tail = {2,3,4}.sequence().rest; return [1,*tail].span(0,1); }",
                 "void unused() { value xs = [1,2]; value retained = xs.span; }",
                 "void unused() { variable Integer[] xs = [1,2][0..1]; print(xs.size); }",
                 "void unused() { value pair = [{1}.sequence(),[]]; value sliced = pair[0..1]; }"
