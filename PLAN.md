@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M93 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M94 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -126,6 +126,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M91: split at and around a saved join | Closed after independent round 1. Offline suite passed 490 fresh tests in 535.5787765 s | [Approved scope](specs/jvm-sequence-split-proposal.md#m91--split-at-and-around-a-saved-join) · [Review and closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) |
 | M92: inclusive native span on a closed Tuple | Closed after independent round 1. Offline suite passed 493 fresh tests in 527.8028134 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-92-closed-tuple-inclusive-span.md#2026-11-21-independent-review-round-1-and-closure) |
 | M93: directional native spans on a closed Tuple | Closed after independent round 1. Offline suite passed 496 fresh tests in 521.8362189 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-93-closed-tuple-directional-spans.md#2026-11-21-independent-review-round-1-and-closure) |
+| M94: native measure on a closed Tuple | Closed after independent round 1. Offline suite passed 499 fresh tests in 527.2148273 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-94-closed-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -195,14 +196,16 @@ milestone. The M89–M91 first stage is closed. M89 closed under its timing
 exception, and its repeat later measured 537.945818 seconds. M90
 and M91 completed under the standard timing requirement. The stage
 program prints `1, 2, 3, 4, 1, 2, 3, 4, 4, 4, 0, 0` on separate lines
-in all four CLI package forms. M92 and M93 closed inclusive and
-directional native spans on closed Tuples. M94 is next and will
-execute native measure on those same owners.
+in all four CLI package forms. The M92–M94 second stage is closed.
+Inclusive, directional and measured native slices now execute on
+closed scalar Tuples. M95 is next and will use the original
+Sequence reversal view on admitted closed and open Tuples.
 [M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) ·
 [M90 closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M91 closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M92 closure](docs/history/milestone-92-closed-tuple-inclusive-span.md#2026-11-21-independent-review-round-1-and-closure) ·
-[M93 closure](docs/history/milestone-93-closed-tuple-directional-spans.md#2026-11-21-independent-review-round-1-and-closure)
+[M93 closure](docs/history/milestone-93-closed-tuple-directional-spans.md#2026-11-21-independent-review-round-1-and-closure) ·
+[M94 closure](docs/history/milestone-94-closed-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure)
 M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
 and prove that both halves retain their original owners and dispatch.
 M92–M97 extend that work to native Tuple slicing, preserving checked
@@ -214,7 +217,18 @@ linkage remain open.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M93
+## Latest completed milestone: M94
+
+Closed scalar Tuples execute native measure through brackets and
+direct calls. Negative starts adjust length with signed Integer
+wraparound before the size read. A nonempty result copies its
+prefix and nullability metadata, and the exact prefix boundary
+dispatches Empty.measure. Independent round one approved the frozen
+candidate after 499 fresh tests passed in 527.2148273 seconds.
+[M94 review and closure](docs/history/milestone-94-closed-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-21-m94-offline-completion)
+
+## Previous completed milestone: M93
 
 Closed scalar Tuples execute the native prefix and suffix guards
 through brackets and direct calls. A literal suffix carries its

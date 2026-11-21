@@ -9,6 +9,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void closedTupleMeasureUsesTheNativeSlotAndWidenedResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-measure.ceylon", "", """
+                Integer?[] bracket([Integer?,Integer,Integer] xs, Integer start, Integer count) => xs[start:count];
+                Integer?[] direct([Integer?,Integer,Integer] xs) => xs.measure(0,2);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        var bracket = (Tree.MethodDeclaration) declarations.getFirst();
+        var index = (Tree.IndexExpression) bracket.getSpecifierExpression().getExpression().getTerm();
+        assertTrue(index.getTypeModel().isExactly(bracket.getType().getTypeModel()));
+        var direct = (Tree.MethodDeclaration) declarations.getLast();
+        var call = (Tree.InvocationExpression) direct.getSpecifierExpression().getExpression().getTerm();
+        assertTrue(call.getTypeModel().isExactly(direct.getType().getTypeModel()));
+        var sequences = checked.executableSequences();
+        assertSame(sequences.tupleMeasure(), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+        assertSame(sequences.measure().root(), sequences.tupleMeasure().getRefinedDeclaration());
+        assertTrue(sequences.tupleMeasure().isNative());
+    }
+
     @Test void onlyLiteralTupleSuffixBracketsRefinePositions() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-directional.ceylon", "", """
                 [Integer,Integer] literal([String,Integer,Integer] xs) => xs[1...];

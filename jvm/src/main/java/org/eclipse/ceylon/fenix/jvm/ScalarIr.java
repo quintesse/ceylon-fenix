@@ -36,14 +36,15 @@ final class ScalarIr {
     record Reference(String binding) implements Kind {}
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
-    enum TupleSpan {
-        INCLUSIVE("$tupleSpan", 402, 2), PREFIX("$tupleSpanTo", 472, 1), SUFFIX("$tupleSpanFrom", 484, 1);
+    enum TupleSlice {
+        INCLUSIVE("$tupleSpan", 402, 2), PREFIX("$tupleSpanTo", 472, 1), SUFFIX("$tupleSpanFrom", 484, 1),
+        MEASURE("$tupleMeasure", 352, 2);
 
         final String binding;
         final Location location;
         final int arity;
 
-        TupleSpan(String binding, int line, int arity) {
+        TupleSlice(String binding, int line, int arity) {
             this.binding = binding;
             this.location = new Location("language/runtime/ceylon/language/Tuple.java", line, 5);
             this.arity = arity;
@@ -52,8 +53,8 @@ final class ScalarIr {
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
                            String size, String emptyRead, String first, String last, String index,
                            String open, String next, String admitsNull, String leading, String rest, String conversion, TupleAppend append,
-                           Set<TupleSpan> spans) {
-        FixedTupleOwner { spans = Set.copyOf(spans); }
+                           Set<TupleSlice> slices, String terminalMeasure) {
+        FixedTupleOwner { slices = Set.copyOf(slices); }
     }
     record TupleAppend(Reference capability, String binding, Reference finished) {}
     // Logical applications are retained independently of their erased carriers.

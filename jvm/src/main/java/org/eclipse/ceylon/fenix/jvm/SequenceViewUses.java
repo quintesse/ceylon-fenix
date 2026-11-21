@@ -38,7 +38,7 @@ final class SequenceViewUses {
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
     record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
-                     Declaration sequenceRest, Set<Declaration> reads, Set<Declaration> spans,
+                     Declaration sequenceRest, Set<Declaration> reads, Set<Declaration> slices,
                      Predicate<Declaration> append, boolean explicitRoots) {}
     private TupleUses tuples;
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
@@ -379,7 +379,7 @@ final class SequenceViewUses {
                         followJoinedSlice(index, call, slot);
                     else reject(index);
                 } else if (tuples != null && !tuples.explicitRoots() && tuples.exact().test(value.getTypeModel())
-                        && ScalarLowering.tupleBracketSpan(index) != null) {
+                        && ScalarLowering.tupleBracketSlice(index) != null) {
                     var result = index.getTypeModel();
                     if (!result.isExactly(index.getUnit().getEmptyType()))
                         follow(index, call, tuples.exact().test(result) ? Flow.ORIGINAL : Flow.TUPLE_SPANNED);
@@ -428,7 +428,7 @@ final class SequenceViewUses {
             if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                 follow(member, call, (joined == null ? derived : policy.exact().test(member.getTypeModel()))
                         ? Flow.DERIVED : Flow.ORIGINAL);
-        } else if (joined == null && policy.spans().contains(slot) && policy.exact().test(value.getTypeModel())) {
+        } else if (joined == null && policy.slices().contains(slot) && policy.exact().test(value.getTypeModel())) {
             var invocation = directInvocation(member);
             if (invocation == null) reject(member);
             else follow(invocation, call, Flow.TUPLE_SPANNED);

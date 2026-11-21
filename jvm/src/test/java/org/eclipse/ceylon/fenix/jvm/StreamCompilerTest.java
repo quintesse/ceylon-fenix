@@ -4067,6 +4067,134 @@ shared void run(){
         ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
     }
 
+    @Test void closedTupleMeasurePreservesNativeWraparoundAndTerminalEffects() throws Exception {
+        String fixture = """
+                [Integer,Integer,Integer] input() => [7,8,9];
+                [Integer?,Integer,Integer] nullableInput() => [null,8,9];
+                [] vacant() => [];
+                Integer[] bracket([Integer,Integer,Integer] xs, Integer start, Integer count) => xs[start:count];
+                Integer[] direct([Integer,Integer,Integer] xs, Integer start, Integer count) => xs.measure(start,count);
+                Integer?[] nullableMeasure([Integer?,Integer,Integer] xs) => xs[0:2];
+                void showMeasure(Integer[] xs) { for (item in xs) { print(item); } }
+                shared void run() {
+                    value xs = input();
+                    showMeasure(bracket(xs,-1,3));
+                    showMeasure(bracket(xs,1,99));
+                    print(bracket(xs,7,1).size);
+                    showMeasure(direct(xs,-1,-9223372036854775808));
+                    print(direct(xs,2147483648,1).size);
+                    value nullable = nullableMeasure(nullableInput());
+                    print(nullable[0] else -1);
+                    print(nullable[1] else -1);
+                    value tagged = ["tag",8,9];
+                    for (part in tagged[0:2]) {
+                        if (is String part) { print(part); } else { print(part); }
+                    }
+                }
+                """;
+        var output = temp.resolve("closed-tuple-measure");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                7
+                8
+                8
+                9
+                0
+                7
+                8
+                9
+                0
+                -1
+                8
+                tag
+                8
+                """, run.output());
+        assertTrue(Files.readString(output.resolve("source-map.tsv"))
+                .contains("language/runtime/ceylon/language/Tuple.java\t352\t5"));
+        assertFalse(Files.readString(output.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("$tupleSpan("));
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var input = sourceMethod(program, app, fixture, " input(").invoke(null);
+            var nullable = sourceMethod(program, app, fixture, " nullableInput(").invoke(null);
+            var vacant = sourceMethod(program, app, fixture, " vacant(").invoke(null);
+            var measuredNullable = sourceMethod(program, app, fixture, " nullableMeasure(").invoke(null, nullable);
+            assertArrayEquals(new boolean[]{true, false}, (boolean[]) fieldValue(measuredNullable, "nullable"));
+            for (var marker : List.of(" bracket(", " direct(")) {
+                var method = sourceMethod(program, app, fixture, marker);
+                var full = method.invoke(null, input, -1L, Long.MIN_VALUE);
+                assertNotSame(input, full);
+                assertSame(input.getClass(), full.getClass());
+                assertSame(vacant, fieldValue(full, "terminal"));
+                assertNotSame(fieldValue(input, "prefix"), fieldValue(full, "prefix"));
+                assertNotSame(fieldValue(input, "nullable"), fieldValue(full, "nullable"));
+                assertArrayEquals((Object[]) fieldValue(input, "prefix"), (Object[]) fieldValue(full, "prefix"));
+                assertSame(vacant, method.invoke(null, input, 1L, 0L));
+                assertSame(vacant, method.invoke(null, input, Long.MAX_VALUE, 2L));
+            }
+
+            var slots = app.fixedTuple();
+            var sequence = privateClass(program, slots.sequential());
+            var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
+            constructor.setAccessible(true);
+            var calls = new ArrayList<String>();
+            var failSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var failMeasure = new java.util.concurrent.atomic.AtomicBoolean();
+            var sizeFailure = new IllegalStateException("size failed");
+            var measureFailure = new IllegalStateException("terminal measure failed");
+            var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
+                if (slots.size().equals(method.getName())) {
+                    calls.add("size");
+                    if (failSize.get()) throw sizeFailure;
+                    return 0L;
+                }
+                assertEquals(slots.terminalMeasure(), method.getName());
+                assertArrayEquals(new Object[]{0L, 0L}, args);
+                calls.add("measure");
+                if (failMeasure.get()) throw measureFailure;
+                return vacant;
+            });
+            var probed = constructor.newInstance(fieldValue(input, "prefix"), fieldValue(input, "nullable"), terminal);
+            var bracket = sourceMethod(program, app, fixture, " bracket(");
+            calls.clear();
+            bracket.invoke(null, probed, 0L, 2L);
+            assertEquals(List.of("size"), calls);
+            calls.clear();
+            var boundary = bracket.invoke(null, probed, 1L, 2L);
+            assertEquals(List.of("size", "measure"), calls);
+            assertSame(vacant, fieldValue(boundary, "terminal"));
+            calls.clear();
+            failMeasure.set(true);
+            var terminalFailed = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, probed, 0L, 3L));
+            assertSame(measureFailure, terminalFailed.getCause());
+            assertEquals(List.of("size", "measure"), calls);
+            calls.clear();
+            failSize.set(true);
+            var zeroLength = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> bracket.invoke(null, probed, Long.MAX_VALUE, 0L));
+            assertSame(sizeFailure, zeroLength.getCause());
+            assertEquals(List.of("size"), calls);
+        }
+    }
+
+    @Test void closedTupleMeasureRejectsUnprovedOwnersAndMutableResults() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-measure-boundaries"), List.of(
+                "Integer[] unused(Integer[] tail) => [1,*tail][0:1];",
+                "Integer[] unused(Integer[] tail) => [1,*tail].measure(0,1);",
+                "void unused() { value xs = [1,2]; value retained = xs.measure; }",
+                "void unused() { variable Integer[] xs = [1,2][0:1]; print(xs.size); }",
+                "Integer[][2] unused() { value xs = [1,2][0:1]; return xs.slice(0); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
+    }
+
     @Test void closedTupleDirectionalSpansPreserveTypedSuffixAndGuardOrder() throws Exception {
         String fixture = """
                 [String,Integer,Integer] tagged() => ["tag",1,2];
@@ -4310,9 +4438,6 @@ shared void run(){
     }
 
     @Test void sliceRejectionsAreLocatedAndPublishNoApplication() throws Exception {
-        RejectionBatch.reject(temp.resolve("fixed-tuple-spans"), List.of(
-                "Integer[] unused(){value xs=[1,2]; return xs[0:1];}"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Fixed Tuple indexes"));
         RejectionBatch.reject(temp.resolve("unsupported-slices"), List.of(
                 "Array<Integer> unused(Array<Integer> xs) => xs[1...];",
                 "Array<Integer> unused(Array<Integer> xs) => xs[0..1];",

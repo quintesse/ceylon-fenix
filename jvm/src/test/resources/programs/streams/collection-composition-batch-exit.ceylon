@@ -102,4 +102,8 @@ shared void run() {
         if (is String part) { print(part); } else { print(part); }
     }
     print(closedTuple.spanFrom(2147483648).size);
+    value measuredTuple = [7,8,9];
+    showSlice(measuredTuple[-1:3]);
+    print(measuredTuple.measure(7,1).size);
+    print(measuredTuple.measure(-1,-9223372036854775808).size);
 }

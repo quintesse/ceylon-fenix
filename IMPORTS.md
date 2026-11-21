@@ -1525,3 +1525,19 @@ The lowering proves the checker's positional result for a literal
 suffix bracket against the copied prefix. The other directional
 forms carry their checked Sequential result. The bundled Ceylon
 sources and runtime reference blobs are unchanged.
+
+
+## M94 native measure on a closed Tuple
+
+The JVM specializes `Tuple.measure` from
+`language/runtime/ceylon/language/Tuple.java:352` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`. The native prefix
+path uses signed 64-bit length adjustment before the size read
+and empty guards. It clips the copied prefix and follows the
+pinned crossing branch at the exact prefix boundary by calling
+the verified Empty measure with bounds `0, 0`.
+
+Fenix copies its per-position nullability array alongside the
+values. The proven closed prefix bounds the narrowed array indexes.
+The original Ceylon resources and native reference blobs are unchanged.

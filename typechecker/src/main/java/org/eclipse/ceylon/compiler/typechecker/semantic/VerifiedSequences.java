@@ -15,7 +15,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins, SpanBody spanBody, Split split, Function tupleSpan, Function tupleSpanFrom, Function tupleSpanTo) {
+        VerifiedSequenceJoins joins, SpanBody spanBody, Split split,
+        Function tupleSpan, Function tupleSpanFrom, Function tupleSpanTo, Function tupleMeasure) {
     public record Split(Function root, Function sequential, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                         Tree.Tuple sequencePair) {
         public List<Function> declarations() {
@@ -246,14 +247,15 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
                 VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure, split),
-                spanBody, split, verifyTupleSpan(unit, span, 2), verifyTupleSpan(unit, spanFrom, 1), verifyTupleSpan(unit, spanTo, 1));
+                spanBody, split, verifyTupleSlice(unit, span, 2), verifyTupleSlice(unit, spanFrom, 1), verifyTupleSlice(unit, spanTo, 1),
+                verifyTupleSlice(unit, measure, 2));
     }
 
-    private static Function verifyTupleSpan(Unit unit, Slice span, int arity) {
+    private static Function verifyTupleSlice(Unit unit, Slice slice, int arity) {
         var tuple = unit.getTupleDeclaration();
-        var member = (Function) tuple.getDirectMember(span.root().getName(), null, false);
+        var member = (Function) tuple.getDirectMember(slice.root().getName(), null, false);
         require(member.isShared() && member.isActual() && member.isNative() && !member.isFormal()
-                && member.getRefinedDeclaration() == span.root() && member.getTypeParameters().isEmpty()
+                && member.getRefinedDeclaration() == slice.root() && member.getTypeParameters().isEmpty()
                 && member.getParameterLists().size() == 1 && member.getFirstParameterList().getParameters().size() == arity
                 && member.getType().isExactly(unit.getSequentialType(tuple.getTypeParameters().getFirst().getType())));
         for (var bound : member.getFirstParameterList().getParameters())

@@ -5391,3 +5391,32 @@ The staged CLI probes and original-source checks are in `build/m93/`.
 Live module reports are under `build/test-results/test/` and
 `build/reports/tests/test/`.
 [M93 candidate](milestone-93-closed-tuple-directional-spans.md#2026-11-21-corrected-candidate-and-completion)
+
+## 2026-11-21 M94 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **527.2148273 seconds**, 72.7851727 seconds
+below the limit. The three freshly executed tasks passed **499 tests**.
+CLI passed 52, JVM passed 293, and the checker passed 154, with zero
+failures, errors or skips.
+
+Three new test methods cover the native Tuple measure slot, the
+checked Sequential result, order of length adjustment and size
+access, fresh copies, nullable elements, the terminal call and
+rejection boundaries. The staged package fixture adds measured
+Tuple output in all four forms. The former closed measured-bracket
+rejection is a positive execution case. All preceding test
+identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`5a904b210f1d97b4694b8dc6ef2a0d1eb9c9f7d9275859b9d95db20f5712e772`.
+The wrapper log, timing, manifests, copied XML, test delta, staged
+CLI, disassembly and provenance are in `build/m94/`. Live module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`.
+[M94 candidate](milestone-94-closed-tuple-measure.md#2026-11-21-frozen-candidate-and-completion)

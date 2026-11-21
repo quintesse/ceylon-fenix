@@ -215,7 +215,7 @@ final class ScalarLowering {
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
     private Set<Declaration> tupleConversionMembers = Set.of();
     private boolean sequenceTuple;
-    private final Set<TupleSpan> tupleSpans = EnumSet.noneOf(TupleSpan.class);
+    private final Set<TupleSlice> tupleSlices = EnumSet.noneOf(TupleSlice.class);
     private final Set<Tree.InvocationExpression> viewArrayCopies = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<VerifiedSequenceJoins.Slot> sequenceJoins = new LinkedHashSet<>();
     private static final Reference APPENDABLE_SEQUENCE = new Reference("$appendableSequence");
@@ -718,8 +718,8 @@ final class ScalarLowering {
                         || n instanceof Tree.Type type && hasTupleOwner(type.getTypeModel(), n.getUnit()))
                     fixedTuples = true;
                 if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
-                    var span = nativeTupleSpan(sequenceCandidate, member.getDeclaration());
-                    if (span != null) tupleSpans.add(span);
+                    var span = nativeTupleSlice(sequenceCandidate, member.getDeclaration());
+                    if (span != null) tupleSlices.add(span);
                     super.visitAny(n);
                     return;
                 }
@@ -788,8 +788,8 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.IndexExpression n) {
                 var type = n.getPrimary().getTypeModel();
-                var tupleSpan = tupleBracketSpan(n);
-                if (tupleSpan != null && hasTupleOwner(type, n.getUnit())) tupleSpans.add(tupleSpan);
+                var tupleSlice = tupleBracketSlice(n);
+                if (tupleSlice != null && hasTupleOwner(type, n.getUnit())) tupleSlices.add(tupleSlice);
                 if (sequenceShape(type, sequenceCandidate) != null || listType(type, sequenceCandidate)) {
                     var index = n.getElementOrRange();
                     var slice = index instanceof Tree.ElementRange range ? rangeSlice(range, sequenceCandidate) : null;
@@ -894,6 +894,7 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
+            if (tupleSlices.contains(TupleSlice.MEASURE)) selected.add(sequences.measure().root());
             if (selected.contains(sequences.split().root())) {
                 fixedTuples = true;
                 selected.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
@@ -1051,7 +1052,8 @@ final class ScalarLowering {
         return new SequenceViewUses.TupleUses(type -> hasTupleOwner(type, checking),
                 type -> sequencePair(type, checking) != null,
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
-                sequences.tails().rest(), reads, Set.of(sequences.tupleSpan(), sequences.tupleSpanTo(), sequences.tupleSpanFrom()),
+                sequences.tails().rest(), reads,
+                Set.of(sequences.tupleSpan(), sequences.tupleSpanTo(), sequences.tupleSpanFrom(), sequences.tupleMeasure()),
                 declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(), false);
     }
 
@@ -2660,7 +2662,8 @@ final class ScalarLowering {
                 sequenceReadBinding("first"), sequenceReadBinding("last"), sequenceReadBinding("getFromFirst"),
                 sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
                 SEQUENCE_ADMITS_NULL, sequenceLeading ? SEQUENCE_WITH_LEADING : null, tupleRestBinding(),
-                sequenceTuple ? SEQUENCE_TUPLE : null, append, tupleSpans);
+                sequenceTuple ? SEQUENCE_TUPLE : null, append, tupleSlices,
+                tupleSlices.contains(TupleSlice.MEASURE) ? memberBinding(sequences.measure().root()) : null);
     }
     private String tupleRestBinding() {
         var rest = sequences.tails().rest();
@@ -6024,14 +6027,14 @@ final class ScalarLowering {
     private Expr tupleCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
         var declaration = member.getDeclaration();
         var name = declaration.getName();
-        var span = nativeTupleSpan(sequences, declaration);
-        if (span != null) {
+        var slice = nativeTupleSlice(sequences, declaration);
+        if (slice != null) {
             if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
                     || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                    || call.getPositionalArgumentList().getPositionalArguments().size() != span.arity
+                    || call.getPositionalArgumentList().getPositionalArguments().size() != slice.arity
                     || !call.getPositionalArgumentList().getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance))
-                reject(call, "Fixed Tuple span requires a direct call with the checked Integer bounds");
-            return tupleSpan(span, member.getPrimary(), arguments(call), call);
+                reject(call, "Fixed Tuple slicing requires a direct call with the checked Integer bounds");
+            return tupleSlice(slice, member.getPrimary(), arguments(call), call);
         }
         if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
                 || !Set.of("iterator", "get", "getFromFirst").contains(name)
@@ -6050,13 +6053,14 @@ final class ScalarLowering {
         throw new AssertionError();
     }
     private Expr tupleIndex(Tree.IndexExpression index) {
-        var span = tupleBracketSpan(index);
-        if (span != null) {
+        var slice = tupleBracketSlice(index);
+        if (slice != null) {
             var range = (Tree.ElementRange) index.getElementOrRange();
             var bounds = new ArrayList<Expr>();
             if (range.getLowerBound() != null) bounds.add(expr(range.getLowerBound()));
             if (range.getUpperBound() != null) bounds.add(expr(range.getUpperBound()));
-            return tupleSpan(span, index.getPrimary(), bounds, index);
+            if (range.getLength() != null) bounds.add(expr(range.getLength()));
+            return tupleSlice(slice, index.getPrimary(), bounds, index);
         }
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
             reject(index, "Fixed Tuple indexes require a single Integer read");
@@ -6087,29 +6091,32 @@ final class ScalarLowering {
             reject(index, "Fixed Tuple index requires its checked positional type");
         return boundary(raw, tuplePositionKind(element, index), index);
     }
-    private static TupleSpan nativeTupleSpan(VerifiedSequences sequences, Declaration member) {
+    private static TupleSlice nativeTupleSlice(VerifiedSequences sequences, Declaration member) {
         if (sequences == null) return null;
-        if (member == sequences.tupleSpan()) return TupleSpan.INCLUSIVE;
-        if (member == sequences.tupleSpanTo()) return TupleSpan.PREFIX;
-        if (member == sequences.tupleSpanFrom()) return TupleSpan.SUFFIX;
+        if (member == sequences.tupleSpan()) return TupleSlice.INCLUSIVE;
+        if (member == sequences.tupleSpanTo()) return TupleSlice.PREFIX;
+        if (member == sequences.tupleSpanFrom()) return TupleSlice.SUFFIX;
+        if (member == sequences.tupleMeasure()) return TupleSlice.MEASURE;
         return null;
     }
-    static TupleSpan tupleBracketSpan(Tree.IndexExpression index) {
-        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.ElementRange range)
-                || range.getLength() != null) return null;
-        if (range.getLowerBound() == null) return range.getUpperBound() == null ? null : TupleSpan.PREFIX;
-        return range.getUpperBound() == null ? TupleSpan.SUFFIX : TupleSpan.INCLUSIVE;
+    static TupleSlice tupleBracketSlice(Tree.IndexExpression index) {
+        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.ElementRange range)) return null;
+        if (range.getLength() != null)
+            return range.getLowerBound() != null && range.getUpperBound() == null ? TupleSlice.MEASURE : null;
+        if (range.getLowerBound() == null) return range.getUpperBound() == null ? null : TupleSlice.PREFIX;
+        return range.getUpperBound() == null ? TupleSlice.SUFFIX : TupleSlice.INCLUSIVE;
     }
-    private Expr tupleSpan(TupleSpan span, Tree.Term receiver, List<Expr> bounds, Tree.Term site) {
+    private Expr tupleSlice(TupleSlice slice, Tree.Term receiver, List<Expr> bounds, Tree.Term site) {
         var type = receiver.getTypeModel();
         var shape = tupleShape(receiver);
         if (shape.terminal() != null || sequencePair(type, unit) != null)
-            reject(site, "Fixed Tuple span requires a closed scalar prefix and an Empty terminal");
+            reject(site, slice == TupleSlice.MEASURE ? "Fixed Tuple measure requires a closed scalar prefix and an Empty terminal"
+                    : "Fixed Tuple span requires a closed scalar prefix and an Empty terminal");
         for (var bound : bounds) consume(bound, Kind.INTEGER, site);
-        var result = new MemberCall(SEQUENTIAL, expr(receiver), span.binding, bounds, loc(site));
+        var result = new MemberCall(SEQUENTIAL, expr(receiver), slice.binding, bounds, loc(site));
         var checked = site.getTypeModel();
         if (checked.isExactly(unit.getSequentialType(unit.getSequentialElementType(type)))) return result;
-        if (span == TupleSpan.SUFFIX && site instanceof Tree.IndexExpression) {
+        if (slice == TupleSlice.SUFFIX && site instanceof Tree.IndexExpression) {
             var bound = bounds.getFirst();
             if (bound instanceof IntegerLiteral || bound instanceof UnaryExpr signed && signed.operand() instanceof IntegerLiteral) {
                 int length = shape.positions().size();
@@ -6119,7 +6126,7 @@ final class ScalarLowering {
                     return boundary(result, FIXED_TUPLE, site);
             }
         }
-        reject(site, "Fixed Tuple span requires its checked Sequential or literal suffix result");
+        reject(site, "Fixed Tuple slicing requires its checked Sequential or literal suffix result");
         throw new AssertionError();
     }
     private Expr sequenceIndex(Tree.IndexExpression index) {

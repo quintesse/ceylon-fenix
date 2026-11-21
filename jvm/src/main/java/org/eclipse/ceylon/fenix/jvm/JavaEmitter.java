@@ -193,20 +193,22 @@ final class JavaEmitter {
             line("}", null);
         }
         if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
-        if (!tuple.spans().isEmpty()) closedTupleSpan(tuple, owner, sequence, empty, element, array);
-        if (tuple.spans().contains(TupleSpan.PREFIX)) {
-            var at = TupleSpan.PREFIX.location;
-            line("public " + sequence + " " + TupleSpan.PREFIX.binding + "(long to) {", at);
-            line("return to < 0 ? " + empty + " : " + TupleSpan.INCLUSIVE.binding + "(0, to);", at);
+        if (tuple.slices().stream().anyMatch(slice -> slice != TupleSlice.MEASURE))
+            closedTupleSpan(tuple, owner, sequence, empty, element, array);
+        if (tuple.slices().contains(TupleSlice.PREFIX)) {
+            var at = TupleSlice.PREFIX.location;
+            line("public " + sequence + " " + TupleSlice.PREFIX.binding + "(long to) {", at);
+            line("return to < 0 ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(0, to);", at);
             line("}", at);
         }
-        if (tuple.spans().contains(TupleSpan.SUFFIX)) {
-            var at = TupleSpan.SUFFIX.location;
-            line("public " + sequence + " " + TupleSpan.SUFFIX.binding + "(long from) {", at);
+        if (tuple.slices().contains(TupleSlice.SUFFIX)) {
+            var at = TupleSlice.SUFFIX.location;
+            line("public " + sequence + " " + TupleSlice.SUFFIX.binding + "(long from) {", at);
             line("long size = " + tuple.size() + "();", at);
-            line("return from >= size ? " + empty + " : " + TupleSpan.INCLUSIVE.binding + "(from, size - 1);", at);
+            line("return from >= size ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(from, size - 1);", at);
             line("}", at);
         }
+        if (tuple.slices().contains(TupleSlice.MEASURE)) closedTupleMeasure(tuple, owner, sequence, empty, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -222,9 +224,9 @@ final class JavaEmitter {
     // The pinned native prefix branch, specialized to a proven Empty terminal.
     private void closedTupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
                                  String element, String arrays) {
-        var at = TupleSpan.INCLUSIVE.location;
+        var at = TupleSlice.INCLUSIVE.location;
         var math = reference("java.lang.Math");
-        line("public " + sequence + " " + TupleSpan.INCLUSIVE.binding + "(long from, long end) {", at);
+        line("public " + sequence + " " + TupleSlice.INCLUSIVE.binding + "(long from, long end) {", at);
         checkedInt("first", "from", at);
         line("long fromIndex = first;", at);
         line("long toIndex = end;", at);
@@ -243,6 +245,24 @@ final class JavaEmitter {
         line("positions[target] = nullable[source];", at);
         line("}", at);
         line("return new " + owner + "(values, positions);", at);
+        line("}", at);
+    }
+    // At the prefix boundary the pinned native branch still calls Empty.measure(0, 0).
+    private void closedTupleMeasure(FixedTupleOwner tuple, String owner, String sequence, String empty,
+                                    String element, String arrays) {
+        var at = TupleSlice.MEASURE.location;
+        line("public " + sequence + " " + TupleSlice.MEASURE.binding + "(long from, long length) {", at);
+        line("if (from < 0) { length = length + from; from = 0; }", at);
+        line("long lastIndex = " + tuple.size() + "() - 1;", at);
+        line("if (from > lastIndex || length <= 0) return " + empty + ";", at);
+        line("long count = length > lastIndex - from ? lastIndex - from + 1 : length;", at);
+        line("int start = (int) from;", at);
+        line("int stop = (int) (from + count);", at);
+        line(element + "[] values = " + arrays + ".copyOfRange(prefix, start, stop);", at);
+        line("boolean[] positions = " + arrays + ".copyOfRange(nullable, start, stop);", at);
+        line("if (stop < prefix.length) return new " + owner + "(values, positions);", at);
+        line(sequence + " tail = terminal." + tuple.terminalMeasure() + "(0, count - (prefix.length - start));", at);
+        line("return new " + owner + "(values, positions, tail);", at);
         line("}", at);
     }
     // Pinned native Tuple.append, using private sequence slots and checked element nullability.
