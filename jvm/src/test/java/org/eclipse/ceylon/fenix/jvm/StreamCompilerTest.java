@@ -16,6 +16,41 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void nullablePairedInputsKeepTheirExactSignaturesAndTreatNullAsData() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/nullable-pairs.ceylon"));
+        var runtime = temp.resolve("language.jar");
+        LanguageLibraryBuilder.buildWithBoxedInteger(runtime);
+        var expected = List.of("true", "-1", "10", "true", "false", "10", "-2", "20", "2", "true",
+                "left open", "right open", "left pull", "right pull", "-3", "-4",
+                "left pull", "right pull", "2", "2", "left pull", "false",
+                "a", "1", "b", "2", "true", "true", "7", "22", "21");
+        for (boolean linked : List.of(false, true)) {
+            var output = temp.resolve(linked ? "linked-pairs" : "embedded-pairs");
+            var options = new JvmCompileOptions(new EntryPoint("", "run"), output,
+                    org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.empty(), linked ? runtime : null);
+            var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("nullable-pairs.ceylon", "", source)), options,
+                    app -> {
+                        var predicates = app.functions().stream().filter(f -> f.location() != null
+                                && f.location().source().endsWith("/pairs.ceylon") && f.location().line() == 126).toList();
+                        assertEquals(5, predicates.size());
+                        assertEquals(5, predicates.stream().map(ScalarIr.Function::binding).distinct().count());
+                        var nullableInteger = new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER);
+                        var signatures = predicates.stream().map(f ->
+                                ((ScalarIr.Callable) f.parameters().getLast().type()).parameters().stream()
+                                        .map(ScalarIr.Logical::carrier).toList()).collect(java.util.stream.Collectors.toSet());
+                        assertEquals(Set.of(List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.INTEGER),
+                                List.of(nullableInteger, ScalarIr.Kind.INTEGER), List.of(ScalarIr.Kind.INTEGER, nullableInteger),
+                                List.of(nullableInteger, nullableInteger), List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER)), signatures);
+                        return new JavaEmitter().emit(app);
+                    }, stage -> {});
+            var cp = objects.helper.classes(result).toString();
+            if (linked) cp += java.io.File.pathSeparator + runtime;
+            var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+            assertEquals(0, run.exit(), run.output());
+            assertEquals(expected, run.output().lines().toList());
+        }
+    }
+
     @Test void foldPairsThreadsItsOriginalIntegerAccumulatorInOrder() throws Exception {
         var dependency = temp.resolve("pair-mode");
         objects.helper.javac(dependency, "demo.PairMode", """
@@ -108,7 +143,7 @@ class StreamCompilerTest {
 
     @Test void eachPairRequiresExactIntegerStreamsAndAnEffectCallback() throws Exception {
         RejectionBatch.reject(temp.resolve("each-pair-rejections"), List.of(
-                "void bad() { eachPair({\"x\"}, {2}, (String x, Integer y) => print(y)); }",
+                "void bad() { eachPair({2}, {\"x\"}, (Integer x, String y) => print(y)); }",
                 "void bad() { eachPair({1}, {2}, (Object x, Integer y) => print(y)); }",
                 "void bad() { eachPair({1}, {2}, (Integer x, Integer y) => x + y); }",
                 "void show(Integer x, Integer y) {} void bad() { value result = eachPair({1}, {2}, show); }",
@@ -144,7 +179,8 @@ class StreamCompilerTest {
 
     @Test void pairedPredicatesKeepExactIntegerAndCallbackBoundaries() throws Exception {
         RejectionBatch.reject(temp.resolve("paired-predicate-rejections"), List.of(
-                "Boolean bad() => anyPair({\"x\"}, {1}, (String x, Integer y) => true);",
+                "Boolean bad() => anyPair({1}, {\"x\"}, (Integer x, String y) => true);",
+                "Boolean bad() => anyPair({1,\"x\"}, {2}, (Integer|String x, Integer y) => y==2);",
                 "Boolean bad() => everyPair({1}, {1}, (Object x, Integer y) => true);",
                 "void bad() { value retained = anyPair<Integer,Integer>; }"
         ), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED

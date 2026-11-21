@@ -5798,3 +5798,31 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m103/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M103 frozen candidate](milestone-103-fold-pairs.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M104 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **539.9623149 seconds**, 60.0376851 seconds
+below the limit. The three freshly executed tasks passed **526 tests**,
+including 53 CLI, 313 JVM and 160 checker cases, with zero failures,
+errors or skips. CLI compilation and staging were current before the
+timer started.
+
+One new mixed-application test tracks exact ordered callback
+signatures, same-signature body reuse, null data, exhaustion and
+heterogeneous elements in embedded and linked runs. Existing pairing
+rejection cases now cover unsupported element combinations in the
+expanded domain. All predecessor test identifiers remain present.
+
+Both 531-input manifests match SHA-256
+`84cf106ec3e5695eba2d850cb765ac42f4e0893245e9bc52cfa664905d3c1e74`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m104/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M104 frozen candidate](milestone-104-nullable-paired-inputs.md#2026-11-21-frozen-candidate-and-completion)

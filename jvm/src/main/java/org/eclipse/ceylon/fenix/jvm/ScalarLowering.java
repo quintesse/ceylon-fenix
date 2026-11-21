@@ -1342,10 +1342,10 @@ final class ScalarLowering {
     private final Set<CheckedUnit> libraryUnits = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Tree.Declaration, VerifiedLanguageFunction> metadataOwners = new IdentityHashMap<>();
     private final Set<Tree.Declaration> metadataSites = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
+    private IdentityHashMap<Declaration, String> bindings = new IdentityHashMap<>();
     // Runtime null state is independent of the frontend's nominal String type.
-    private final IdentityHashMap<Declaration, Kind> bindingKinds = new IdentityHashMap<>();
-    private final IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
+    private IdentityHashMap<Declaration, Kind> bindingKinds = new IdentityHashMap<>();
+    private IdentityHashMap<Tree.ConditionList, Capture> captures = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, Reference> references = new IdentityHashMap<>();
     private final IdentityHashMap<Reference, Declaration> referenceModels = new IdentityHashMap<>();
     private final IdentityHashMap<Declaration, Tree.ObjectDefinition> singletons = new IdentityHashMap<>();
@@ -1359,8 +1359,10 @@ final class ScalarLowering {
     private ClassOrInterface originalComparable;
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
-    private final Set<Declaration> pairedStreams = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
     private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
+    private record PairedApplication(VerifiedLanguageFunction owner, Kind left, Kind right) {}
+    private final Map<PairedApplication, String> pairedApplications = new LinkedHashMap<>();
     private Map<TypeParameter, Type> pairedActuals = Map.of();
     private Type pairedType(Type type) {
         return pairedActuals.isEmpty() ? type : type.substitute(pairedActuals, null);
@@ -2094,7 +2096,7 @@ final class ScalarLowering {
         }
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
-        if (pairedStreams.contains(f))
+        if (pairedStreams.containsKey(f))
             reject(n, pairedOperation(f) + " requires a direct call");
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
@@ -2502,7 +2504,7 @@ final class ScalarLowering {
             if (selected[0]) {
                 libraryUnits.add(candidate.unit());
                 if (VerifiedLanguageFunction.pairedStreamName(candidate.declaration().getName())) {
-                    pairedStreams.add(candidate.declaration());
+                    pairedStreams.put(candidate.declaration(), candidate);
                     pairedUnits.add(candidate.unit());
                 }
                 var sites = new ArrayList<Tree.Declaration>();
@@ -2719,7 +2721,9 @@ final class ScalarLowering {
                 try {
                     if (d instanceof Tree.ObjectDefinition || d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition)
                         objects.add(objectType(d));
-                    else if (d instanceof Tree.AnyMethod m) lowered.add(function(m));
+                    else if (d instanceof Tree.AnyMethod m) {
+                        if (!pairedStreams.containsKey(m.getDeclarationModel())) lowered.add(function(m));
+                    }
                     else reject(d, "Only top-level functions and admitted reference declarations are executable");
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
                 finally { loops.clear(); }
@@ -2728,6 +2732,7 @@ final class ScalarLowering {
         if (entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
+        lowerPairedApplications(lowered);
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
         objects.addAll(streamSliceObjects);
@@ -3883,12 +3888,6 @@ final class ScalarLowering {
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
-        var savedPairedActuals = pairedActuals;
-        if (pairedStreams.contains(model)) {
-            var actuals = new IdentityHashMap<TypeParameter, Type>();
-            for (var type : model.getTypeParameters()) actuals.put(type, unit.getIntegerType());
-            pairedActuals = actuals;
-        }
         boolean savedReplacement=replacingNullElements;
         replacingNullElements=replacement(model);
         projectionVariable=projectionResult(model)?model.getTypeParameters().getFirst():null;
@@ -3898,7 +3897,6 @@ final class ScalarLowering {
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
             replacingNullElements=savedReplacement;
-            pairedActuals = savedPairedActuals;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -3927,7 +3925,7 @@ final class ScalarLowering {
     }
     private Function functionStage(Tree.AnyMethod m, int list) {
         var model = required(m.getDeclarationModel());
-        boolean paired = pairedStreams.contains(model);
+        boolean paired = pairedStreams.containsKey(model);
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
@@ -5857,7 +5855,7 @@ final class ScalarLowering {
         if (!print && !functions.contains(d)) reject(c, "Call target is outside the supplied scalar functions");
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
             reject(c, "Only positional required arguments are supported");
-        if (pairedStreams.contains(d))
+        if (pairedStreams.containsKey(d))
             return pairedStreamCall(c, member, (org.eclipse.ceylon.model.typechecker.model.Function) d, statement);
         var args = new ArrayList<Expr>();
         for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
@@ -5920,29 +5918,87 @@ final class ScalarLowering {
         boolean fold = function.getName().equals("foldPairs");
         if (effect && !statement) reject(call, "eachPair requires statement position");
         var operation = pairedOperation(function);
-        var callbackType = fold ? "Integer(Integer,Integer,Integer)" : effect ? "void(Integer,Integer)" : "Boolean(Integer,Integer)";
         var application = required(target.getTarget());
         var types = application.getTypeArgumentList();
         var parameters = function.getFirstParameterList().getParameters();
         var positional = call.getPositionalArgumentList().getPositionalArguments();
-        if (types.size() != function.getTypeParameters().size() || types.stream().anyMatch(type -> !type.isExactly(unit.getIntegerType()))
+        if (types.size() != function.getTypeParameters().size()
                 || positional.size() != parameters.size() || !positional.stream().allMatch(Tree.ListedArgument.class::isInstance))
-            reject(call, operation + " requires two exact Integer streams, "
-                    + (fold ? "an Integer initial value, " : "") + "and an exact " + callbackType + " callback");
+            reject(call, operation + " requires the exact positional stream and callback arguments");
+        if (fold && !types.getFirst().isExactly(unit.getIntegerType()))
+            reject(call, operation + " requires an exact Integer accumulator");
+        var left = pairedInput(types.get(fold ? 1 : 0));
+        var right = pairedInput(types.getLast());
+        if (left == null || right == null || right == Kind.STRING
+                || left == Kind.STRING && (fold || right != Kind.INTEGER))
+            reject(call, operation + " requires an admitted exact pair of stream element types");
         var arguments = new ArrayList<Expr>(positional.size());
         for (int index = 0; index < positional.size(); index++) {
             var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
             var parameter = parameters.get(index);
             var expected = application.getTypedParameter(parameter).getFullType();
             if (parameter == parameters.getLast() && !ungroup(argument).getTypeModel().isExactly(expected))
-                reject(argument, operation + " requires an exact " + callbackType + " callback");
+                reject(argument, operation + " requires the exact applied callback signature");
             exactStreams(argument, expected, argument);
             var value = expr(argument);
             var kind = appliedParameter(parameter, expected, argument);
             consume(value, kind, argument);
             arguments.add(boundary(value, kind, argument));
         }
-        return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), bind(function), arguments, loc(call));
+        var key = new PairedApplication(pairedStreams.get(function), left, right);
+        var binding = pairedApplications.computeIfAbsent(key, ignored -> bind(function) + "$paired" + pairedApplications.size());
+        return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
+    }
+    private Kind pairedInput(Type type) {
+        if (type.isExactly(unit.getIntegerType())) return Kind.INTEGER;
+        if (type.isExactly(unit.getOptionalType(unit.getIntegerType()))) return optionalPrimitive(Kind.INTEGER);
+        if (type.isExactly(unit.getStringType())) return Kind.STRING;
+        return null;
+    }
+    private Type pairedInputType(Kind kind) {
+        if (kind == Kind.INTEGER) return unit.getIntegerType();
+        if (kind == Kind.STRING) return unit.getStringType();
+        if (kind.equals(optionalPrimitive(Kind.INTEGER))) return unit.getOptionalType(unit.getIntegerType());
+        throw new IllegalStateException("Unrecognized paired stream element");
+    }
+    private void lowerPairedApplications(List<Function> lowered) {
+        var savedUnit = unit;
+        var savedSource = current;
+        var savedResult = functionResult;
+        var savedBindings = bindings;
+        var savedKinds = bindingKinds;
+        var savedCaptures = captures;
+        try {
+            for (var entry : pairedApplications.entrySet()) {
+                var application = entry.getKey();
+                var definition = application.owner();
+                current = definition.unit();
+                unit = current.compilationUnit().getUnit();
+                var declaration = definition.declaration();
+                var parameters = declaration.getTypeParameters();
+                var actuals = new IdentityHashMap<TypeParameter, Type>();
+                if (parameters.size() == 3) actuals.put(parameters.getFirst(), unit.getIntegerType());
+                actuals.put(parameters.get(parameters.size() - 2), pairedInputType(application.left()));
+                actuals.put(parameters.getLast(), pairedInputType(application.right()));
+                pairedActuals = actuals;
+                bindings = new IdentityHashMap<>(savedBindings);
+                bindings.put(declaration, entry.getValue());
+                bindingKinds = new IdentityHashMap<>();
+                captures = new IdentityHashMap<>();
+                try {
+                    lowered.add(function(definition.method()));
+                } catch (Rejected ignored) { /* Keep checking the remaining applications. */ }
+                finally { loops.clear(); }
+            }
+        } finally {
+            pairedActuals = Map.of();
+            unit = savedUnit;
+            current = savedSource;
+            functionResult = savedResult;
+            bindings = savedBindings;
+            bindingKinds = savedKinds;
+            captures = savedCaptures;
+        }
     }
     private static String pairedOperation(org.eclipse.ceylon.model.typechecker.model.Function function) {
         return switch (function.getName()) {
