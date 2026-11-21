@@ -42,7 +42,8 @@ public final class VerifiedLanguageFunction {
             new Descriptor("identity",RESOURCES.get(8)), new Descriptor("comparing",RESOURCES.get(9)),
             new Descriptor("plus",RESOURCES.get(10)),new Descriptor("times",RESOURCES.get(11)),
             new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)),
-            new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)));
+            new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
+            new Descriptor("eachPair",RESOURCES.get(15)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
@@ -54,10 +55,10 @@ public final class VerifiedLanguageFunction {
         var unit = selected.getFirst();
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
-        if (pairedPredicateName(descriptor.name())) {
+        if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
-                throw new IllegalStateException("Unexpected pinned paired predicate owner");
-            verifyPairedPredicate(block);
+                throw new IllegalStateException("Unexpected pinned paired stream owner");
+            verifyPairedStream(block, descriptor.name().equals("eachPair"));
             return new VerifiedLanguageFunction(unit, block);
         }
         if (streamName(descriptor.name())) {
@@ -129,27 +130,31 @@ public final class VerifiedLanguageFunction {
         return new VerifiedLanguageFunction(unit, method);
     }
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
-    public static boolean pairedPredicateName(String name) { return name.equals("anyPair") || name.equals("everyPair"); }
-    private static void verifyPairedPredicate(Tree.MethodDefinition method) {
+    public static boolean pairedStreamName(String name) {
+        return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair");
+    }
+    private static void verifyPairedStream(Tree.MethodDefinition method, boolean effect) {
         var f = method.getDeclarationModel();
         var unit = f.getUnit();
         var types = f.getTypeParameters();
         var ps = f.getFirstParameterList().getParameters();
-        if (!f.isShared() || !f.getType().isExactly(unit.getBooleanType()) || f.getParameterLists().size() != 1
+        var result = effect ? unit.getAnythingType() : unit.getBooleanType();
+        if (!f.isShared() || f.isDeclaredVoid() != effect || !f.getType().isExactly(result)
+                || f.getParameterLists().size() != 1
                 || types.size() != 2 || types.stream().anyMatch(t -> t.isConstrained() || t.isDefaulted()
                         || t.isCovariant() || t.isContravariant() || t.isTypeConstructor())
                 || ps.size() != 3 || ps.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced())
                 || !ps.get(0).getType().isExactly(unit.getIterableType(types.get(0).getType()))
                 || !ps.get(1).getType().isExactly(unit.getIterableType(types.get(1).getType()))
-                || !(ps.getLast().getModel() instanceof Function predicate)
-                || !predicate.getType().isExactly(unit.getBooleanType()) || !predicate.getTypeParameters().isEmpty()
-                || predicate.getParameterLists().size() != 1)
-            throw new IllegalStateException("Unexpected pinned paired predicate signature");
-        var inputs = predicate.getFirstParameterList().getParameters();
+                || !(ps.getLast().getModel() instanceof Function callback)
+                || callback.isDeclaredVoid() != effect || !callback.getType().isExactly(result)
+                || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size() != 1)
+            throw new IllegalStateException("Unexpected pinned paired stream signature");
+        var inputs = callback.getFirstParameterList().getParameters();
         if (inputs.size() != 2 || inputs.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced())
                 || !inputs.get(0).getType().isExactly(types.get(0).getType())
                 || !inputs.get(1).getType().isExactly(types.get(1).getType()))
-            throw new IllegalStateException("Unexpected pinned paired predicate inputs");
+            throw new IllegalStateException("Unexpected pinned paired callback inputs");
     }
     public static boolean arithmeticName(String name) { return name.equals("plus") || name.equals("times"); }
     public static boolean naturalOrderName(String name) {

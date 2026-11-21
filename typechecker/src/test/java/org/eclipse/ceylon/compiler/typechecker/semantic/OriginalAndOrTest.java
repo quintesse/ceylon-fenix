@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(19,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(20,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -35,16 +35,25 @@ class OriginalAndOrTest {
                         super.visit(n);
                     }
                 });
-                if (VerifiedLanguageFunction.pairedPredicateName(name)) {
+                if (VerifiedLanguageFunction.pairedStreamName(name)) {
                     var body = assertInstanceOf(Tree.MethodDefinition.class, handle.method()).getBlock();
                     var loop = assertInstanceOf(Tree.WhileStatement.class, body.getStatements().get(2));
                     var conditions = loop.getWhileClause().getConditionList().getConditions();
-                    assertEquals(name.equals("anyPair") ? 148 : 117, loop.getToken().getLine());
+                    assertEquals(switch (name) {
+                        case "anyPair" -> 148;
+                        case "everyPair" -> 117;
+                        case "eachPair" -> 202;
+                        default -> throw new AssertionError(name);
+                    }, loop.getToken().getLine());
                     assertEquals(2, conditions.size());
                     for (var condition : conditions)
                         assertTrue(assertInstanceOf(Tree.IsCondition.class, condition).getNot());
+                    var callback = assertInstanceOf(org.eclipse.ceylon.model.typechecker.model.Function.class,
+                            handle.declaration().getFirstParameterList().getParameters().getLast().getModel());
+                    assertEquals(name.equals("eachPair"), handle.declaration().isDeclaredVoid());
+                    assertEquals(name.equals("eachPair"), callback.isDeclaredVoid());
                     var sibling = checked.executableLanguageFunctions().stream().filter(other ->
-                            VerifiedLanguageFunction.pairedPredicateName(other.declaration().getName()) && other != handle)
+                            VerifiedLanguageFunction.pairedStreamName(other.declaration().getName()) && other != handle)
                             .findFirst().orElseThrow();
                     assertSame(handle.unit(), sibling.unit());
                     continue;

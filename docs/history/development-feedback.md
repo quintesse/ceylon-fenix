@@ -5742,3 +5742,31 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m101/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M101 frozen candidate](milestone-101-paired-predicates.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M102 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **550.5064133 seconds**, 49.4935867 seconds
+below the limit. The three freshly executed tasks passed **523 tests**,
+including 53 CLI, 310 JVM and 160 checker cases, with zero failures,
+errors or skips. CLI compilation and staging were current before the
+timer started.
+
+Two test identifiers were added for original `eachPair` execution,
+early failure, asymmetric and empty inputs, callback effects, and
+the exact checked call boundary. The pin and declaration-identity
+test now covers the selected `eachPair` owner. All predecessor
+test identifiers remain present.
+
+Both 529-input manifests match SHA-256
+`68a1febece1ac1a9296a2244e9b439a04b918c7137e8da90b7fc94a97d562179`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m102/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M102 frozen candidate](milestone-102-each-pair.md#2026-11-21-frozen-candidate-and-completion)

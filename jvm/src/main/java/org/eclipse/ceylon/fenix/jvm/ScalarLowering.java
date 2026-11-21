@@ -1359,7 +1359,7 @@ final class ScalarLowering {
     private ClassOrInterface originalComparable;
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
-    private final Set<Declaration> pairedPredicates = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> pairedStreams = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
     private Map<TypeParameter, Type> pairedActuals = Map.of();
     private Type pairedType(Type type) {
@@ -2094,7 +2094,8 @@ final class ScalarLowering {
         }
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
-        if (pairedPredicates.contains(f)) reject(n, "Paired predicates require a direct call");
+        if (pairedStreams.contains(f))
+            reject(n, f.isDeclaredVoid() ? "eachPair requires a direct call" : "Paired predicates require a direct call");
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
@@ -2444,7 +2445,7 @@ final class ScalarLowering {
     private static boolean libraryMetadata(String name) {
         return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
                 || VerifiedLanguageFunction.arithmeticName(name) || name.equals("comparing")
-                || VerifiedLanguageFunction.streamName(name) || VerifiedLanguageFunction.pairedPredicateName(name);
+                || VerifiedLanguageFunction.streamName(name) || VerifiedLanguageFunction.pairedStreamName(name);
     }
     private void selectNumeric(TypecheckResult checked, List<CheckedUnit> units) {
         Set<Declaration> demand=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2500,8 +2501,8 @@ final class ScalarLowering {
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
             if (selected[0]) {
                 libraryUnits.add(candidate.unit());
-                if (VerifiedLanguageFunction.pairedPredicateName(candidate.declaration().getName())) {
-                    pairedPredicates.add(candidate.declaration());
+                if (VerifiedLanguageFunction.pairedStreamName(candidate.declaration().getName())) {
+                    pairedStreams.add(candidate.declaration());
                     pairedUnits.add(candidate.unit());
                 }
                 var sites = new ArrayList<Tree.Declaration>();
@@ -3883,7 +3884,7 @@ final class ScalarLowering {
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
         var savedPairedActuals = pairedActuals;
-        if (pairedPredicates.contains(model)) {
+        if (pairedStreams.contains(model)) {
             var types = model.getTypeParameters();
             pairedActuals = Map.of(types.get(0), unit.getIntegerType(), types.get(1), unit.getIntegerType());
         }
@@ -3925,7 +3926,7 @@ final class ScalarLowering {
     }
     private Function functionStage(Tree.AnyMethod m, int list) {
         var model = required(m.getDeclarationModel());
-        boolean paired = pairedPredicates.contains(model);
+        boolean paired = pairedStreams.contains(model);
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
@@ -3942,7 +3943,7 @@ final class ScalarLowering {
             if(p instanceof Tree.FunctionalParameterDeclaration functional) {
                 var callback=(org.eclipse.ceylon.model.typechecker.model.Function)pm.getModel();
                 int arity = callback.getFirstParameterList().getParameters().size();
-                if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
+                if(callback.isDeclaredVoid() && !paired && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
                         || (paired || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2 : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
@@ -5853,8 +5854,8 @@ final class ScalarLowering {
         if (!print && !functions.contains(d)) reject(c, "Call target is outside the supplied scalar functions");
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
             reject(c, "Only positional required arguments are supported");
-        if (pairedPredicates.contains(d))
-            return pairedPredicateCall(c, member, (org.eclipse.ceylon.model.typechecker.model.Function) d);
+        if (pairedStreams.contains(d))
+            return pairedStreamCall(c, member, (org.eclipse.ceylon.model.typechecker.model.Function) d, statement);
         var args = new ArrayList<Expr>();
         for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
             if (!(a instanceof Tree.ListedArgument)) reject(a, "Only listed scalar arguments are supported");
@@ -5910,28 +5911,33 @@ final class ScalarLowering {
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
-    private Expr pairedPredicateCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target,
-            org.eclipse.ceylon.model.typechecker.model.Function function) {
+    private Expr pairedStreamCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target,
+            org.eclipse.ceylon.model.typechecker.model.Function function, boolean statement) {
+        boolean effect = function.isDeclaredVoid();
+        if (effect && !statement) reject(call, "eachPair requires statement position");
+        var operation = effect ? "eachPair" : "Paired predicates";
+        var callbackType = effect ? "void" : "Boolean";
         var application = required(target.getTarget());
         var types = application.getTypeArgumentList();
         var positional = call.getPositionalArgumentList().getPositionalArguments();
         if (types.size() != 2 || types.stream().anyMatch(type -> !type.isExactly(unit.getIntegerType()))
                 || positional.size() != 3 || !positional.stream().allMatch(Tree.ListedArgument.class::isInstance))
-            reject(call, "Paired predicates require two exact Integer streams and one binary Boolean callback");
+            reject(call, operation + " requires two exact Integer streams and one binary " + callbackType + " callback");
         var parameters = function.getFirstParameterList().getParameters();
         var arguments = new ArrayList<Expr>(positional.size());
         for (int index = 0; index < positional.size(); index++) {
             var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
-            var expected = application.getTypedParameter(parameters.get(index)).getFullType();
+            var parameter = parameters.get(index);
+            var expected = application.getTypedParameter(parameter).getFullType();
             if (index == 2 && !ungroup(argument).getTypeModel().isExactly(expected))
-                reject(argument, "Paired predicates require an exact Boolean(Integer,Integer) callback");
+                reject(argument, operation + " requires an exact " + callbackType + "(Integer,Integer) callback");
             exactStreams(argument, expected, argument);
             var value = expr(argument);
-            var kind = scalar(expected, argument);
+            var kind = appliedParameter(parameter, expected, argument);
             consume(value, kind, argument);
             arguments.add(boundary(value, kind, argument));
         }
-        return new DirectCall(Kind.BOOLEAN, bind(function), arguments, loc(call));
+        return new DirectCall(effect ? Kind.VOID : Kind.BOOLEAN, bind(function), arguments, loc(call));
     }
     private Expr tupleConversion(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
         var type = member.getPrimary().getTypeModel();

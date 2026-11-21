@@ -16,6 +16,57 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void eachPairExecutesTheOriginalEffectBodyAndStopsOnFailure() throws Exception {
+        var dependency = temp.resolve("pair-mode");
+        objects.helper.javac(dependency, "demo.PairMode", """
+                package demo;
+                public final class PairMode {
+                    public static boolean fail() { return Boolean.getBoolean("fail"); }
+                }
+                """);
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/each-pair.ceylon"));
+        var result = objects.helper.compile(source, dependency);
+        var classes = objects.helper.classes(result);
+        var cp = classes + java.io.File.pathSeparator + dependency;
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("11", "22",
+                "left argument", "right argument", "left open", "right open",
+                "left pull", "right pull", "11", "left pull", "right pull", "22", "left pull", "right pull",
+                "left open", "right open", "left pull", "right pull", "11", "left pull", "right pull", "22", "left pull",
+                "left open", "right open", "left pull",
+                "left open", "right open", "left pull", "right pull", "done"), run.output().lines().toList());
+
+        var failing = objects.helper.tool("java", "-Dfail=true", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        assertEquals(1, failing.exit(), failing.output());
+        var lines = failing.output().lines().toList();
+        var trace = List.of("left argument", "right argument", "left open", "right open", "left pull", "right pull", "11");
+        assertEquals(trace, lines.subList(0, trace.size()), failing.output());
+        assertTrue(lines.get(trace.size()).contains("java.lang.ArithmeticException: / by zero"), failing.output());
+        assertFalse(lines.contains("after callback"), failing.output());
+
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv")).stream()
+                .filter(line -> line.contains("/pairs.ceylon\t")).toList();
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t202\t")), mappings.toString());
+        assertTrue(mappings.stream().allMatch(line -> {
+            int original = Integer.parseInt(line.split("\t")[2]);
+            return original >= 189 && original <= 206;
+        }), mappings.toString());
+    }
+
+    @Test void eachPairRequiresExactIntegerStreamsAndAnEffectCallback() throws Exception {
+        RejectionBatch.reject(temp.resolve("each-pair-rejections"), List.of(
+                "void bad() { eachPair({\"x\"}, {2}, (String x, Integer y) => print(y)); }",
+                "void bad() { eachPair({1}, {2}, (Object x, Integer y) => print(y)); }",
+                "void bad() { eachPair({1}, {2}, (Integer x, Integer y) => x + y); }",
+                "void show(Integer x, Integer y) {} void bad() { value result = eachPair({1}, {2}, show); }",
+                "void bad() { value retained = eachPair<Integer,Integer>; }",
+                "void generic<T>(T item, void apply(T x, T y)) { apply(item, item); }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().startsWith("eachPair requires")
+                            || diagnostic.message().startsWith("Only required value parameters")));
+    }
+
     @Test void pairedPredicatesExecuteOriginalBodiesAndStopOnDecision() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/paired-predicates.ceylon"));
         var result = objects.helper.compile(source);
