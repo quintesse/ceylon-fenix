@@ -559,6 +559,9 @@ final class ScalarLowering {
             && !c.isAbstract() && !c.isAnonymous() && c.getTypeParameters().isEmpty() && !t.isSubtypeOf(((ClassOrInterface)unit.getLanguageModuleDeclaration("Finished")).getType())) return kind;
         reject(n,"Stream elements require an exact admitted scalar or concrete source reference");throw new AssertionError();
     }
+    private Kind streamElement(Type type, Node site) {
+        return streamPairPositions(type, unit) == null ? element(type, site) : FIXED_TUPLE;
+    }
     private void exactStreams(Tree.Term expression,Type expected,Node n) {
         exactStreams(expression,expected,n,false);
     }
@@ -659,7 +662,7 @@ final class ScalarLowering {
         if(!t.getVarianceOverrides().isEmpty() || args.size()!=(t.getDeclaration()==originalIterable?2:1)) reject(n,"Stream applications require exact unprojected arguments");
         if (!(sequences != null && t.getDeclaration() == originalIterator && args.getFirst().isNothing())
                 && (t.getDeclaration()!=originalIterable || projectionVariable==null || args.getFirst().resolveAliases().getDeclaration()!=projectionVariable))
-            element(args.getFirst(),n);
+            streamElement(args.getFirst(),n);
         if(t.getDeclaration()==originalIterable && !nonemptyStream(t) && !args.getLast().isExactly(unit.getNullType())
                 && !((owner==originalIterable || n instanceof Tree.QualifiedMemberExpression member
                         && member.getPrimary() instanceof Tree.Outer outer && streamSliceOuter.containsKey(outer))
@@ -670,6 +673,7 @@ final class ScalarLowering {
         var candidates=checked.executableStreamUnits();if(candidates.isEmpty())return;
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
+        var pairStreams = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
@@ -739,8 +743,11 @@ final class ScalarLowering {
         originalReduceAssertion=candidates.getLast().reduceAssertion();
         for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
+            private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
+                if (n instanceof Tree.Term term && !libraryUnits.contains(u) && pairStreamType(term.getTypeModel(), n.getUnit()))
+                    pairStreams.add(term);
                 if (n instanceof Tree.QualifiedMemberExpression member) {
                     var join = sequenceJoinSlot(sequenceCandidate, member.getDeclaration());
                     if (join != null) {
@@ -819,17 +826,32 @@ final class ScalarLowering {
             @Override public void visit(Tree.BaseType n) {
                 if(n.getDeclarationModel()==originalIterator)demand[0]=true;
                 if(n.getDeclarationModel()==originalIterable)demand[1]=true;
+                var arguments = n.getTypeArgumentList();
+                if (arguments != null && !arguments.getTypes().isEmpty() && pairStreamType(n.getTypeModel(), n.getUnit()))
+                    admitPairStreamLength(arguments.getTypes().getFirst());
                 if(arrayCandidate != null && n.getDeclarationModel() == arrayCandidate.declaration()) array = arrayCandidate;
                 if (sequenceCandidate != null && sequenceTypeOwner(sequenceCandidate, n.getDeclarationModel())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.SequenceEnumeration n) { demand[1]=true;super.visit(n); }
-            @Override public void visit(Tree.IterableType n) { demand[1]=true;super.visit(n); }
+            @Override public void visit(Tree.IterableType n) {
+                demand[1]=true;
+                if (n.getElementType() instanceof Tree.SequencedType element && pairStreamType(n.getTypeModel(), n.getUnit()))
+                    admitPairStreamLength(element.getType());
+                super.visit(n);
+            }
+            private void admitPairStreamLength(Tree.Type element) {
+                while (element instanceof Tree.GroupedType group) element = group.getType();
+                if (element instanceof Tree.SequenceType sequence && sequence.getLength() != null
+                        && streamPairPositions(sequence.getTypeModel(), sequence.getUnit()) != null)
+                    pairStreamLengths.add(sequence);
+            }
             @Override public void visit(Tree.SequenceType n) {
                 sequences = sequenceCandidate;
-                if (n.getLength() != null && sequencePair(n.getTypeModel(), n.getUnit()) == null)
+                if (n.getLength() != null && sequencePair(n.getTypeModel(), n.getUnit()) == null
+                        && !pairStreamLengths.contains(n))
                     diagnostics.add(diagnostic(u.sourceName(), n, Diagnostic.Origin.UNSUPPORTED,
-                            "Fixed-length Tuple syntax requires matching Integer, nullable Integer or String|Integer sequences, or Empty, in a pair"));
+                            "Fixed-length Tuple syntax requires an admitted pair stream element or a matching sequence-valued pair"));
                 super.visit(n);
             }
             @Override public void visit(Tree.TupleType n) {
@@ -889,6 +911,12 @@ final class ScalarLowering {
                 super.visit(measure);
             }
         });
+        if (!pairStreams.isEmpty()) {
+            var uses = new SequenceViewUses.PairStreamUses(type -> pairStreamType(type, originalIterable.getUnit()),
+                    originalIterable.getDirectMember("iterator", null, false),
+                    originalIterator.getDirectMember("next", null, false));
+            new SequenceViewUses(uses, diagnostics).check(checked.units(), pairStreams, Set.of(), Set.of());
+        }
         if (selected.contains(inheritedChain.root())) {
             libraryUnits.add(inheritedChain.cursor().unit());
             sequences = sequenceCandidate;
@@ -1687,7 +1715,7 @@ final class ScalarLowering {
             var cases=unionCases(t);var finished=unit.getLanguageModuleDeclaration("Finished");
             if(cases.stream().anyMatch(c->c.getDeclaration()==finished)) {
                 var payload=org.eclipse.ceylon.model.typechecker.model.ModelUtil.union(cases.stream().filter(c->c.getDeclaration()!=finished).toList(),unit);
-                return nextResult(element(payload,n));
+                return nextResult(streamElement(payload,n));
             }
             if(originalIterable!=null && cases.size()==2
                     && cases.stream().anyMatch(c->c.getDeclaration()==originalIterable.getTypeParameters().getFirst())
@@ -1784,7 +1812,10 @@ final class ScalarLowering {
             int count=t.getDeclaration()==originalIterable ? 1 : typeArguments.size();
             for (int i=0;i<count;i++) {
                 var argument = typeArguments.get(i);
-                arguments.add(sequences != null && t.getDeclaration()==originalIterator && argument.isNothing()
+                var positions = streamProtocol(t.getDeclaration()) ? streamPairPositions(argument, unit) : null;
+                if (positions != null)
+                    arguments.add(new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, n)).toList()));
+                else arguments.add(sequences != null && t.getDeclaration()==originalIterator && argument.isNothing()
                         ? new Logical(Kind.BOTTOM, List.of()) : closed(argument,n));
             }
             // Keep use-site projections in the logical identity, independently of
@@ -1953,10 +1984,14 @@ final class ScalarLowering {
         var result=n.getTypeModel().getSupertype(originalIterable);
         if(result==null || !result.getTypeArgumentList().getLast().isNothing())
             reject(n,"Listed literals require the checked nonempty Iterable type");
-        var payload=yieldedElement(normalizedStreamElement(result.getTypeArgumentList().getFirst()),n);
+        var element = normalizedStreamElement(result.getTypeArgumentList().getFirst());
+        var positions = streamPairPositions(element, unit);
+        var payload = positions == null ? yieldedElement(element,n) : FIXED_TUPLE;
         var yielded=new ArrayList<Expr>();
         for(var item:n.getSequencedArgument().getPositionalArguments()) {
             var expression=((Tree.ListedArgument)item).getExpression();
+            if (positions != null && !ungroup(expression).getTypeModel().isExactly(element))
+                reject(expression, "Listed pair elements require the exact checked positional types");
             var value=expr(expression);
             consume(value,payload,expression);
             yielded.add(boundary(value,nextResult(payload),expression));
@@ -4310,7 +4345,7 @@ final class ScalarLowering {
                     reject(input,"Traversal requires an exact admitted Iterable source");
                 boolean bottom = sequence != null && sequence.element().isNothing();
                 if (!bottom && !range) streamApplication(applied,input);
-                var payload = bottom ? Kind.BOTTOM : element(applied.getTypeArgumentList().getFirst(),input);
+                var payload = bottom ? Kind.BOTTOM : streamElement(applied.getTypeArgumentList().getFirst(),input);
                 if(numeric(payload))nativeViews.computeIfAbsent(payload,k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 var iteratorSlot = source.type().equals(ARRAY) ? ArrayOwner.ITERATOR
                         : range ? bind(integerSpan.iterator())
@@ -6231,6 +6266,32 @@ final class ScalarLowering {
     private static boolean hasTupleOwner(Type type, Unit unit) {
         return type != null && type.resolveAliases().getDeclaration() == unit.getTupleDeclaration();
     }
+    private static List<Type> streamPairPositions(Type type, Unit unit) {
+        if (!hasTupleOwner(type, unit)) return null;
+        var resolved = type.resolveAliases();
+        if (unit.isTupleLengthUnbounded(resolved)) return null;
+        var positions = unit.getTupleElementTypes(resolved);
+        if (positions.size() != 2 || !resolved.isExactly(unit.getTupleType(positions, null, -1))) return null;
+        var integer = unit.getIntegerType();
+        var optionalInteger = unit.getOptionalType(integer);
+        var first = positions.getFirst();
+        var last = positions.getLast();
+        return (first.isExactly(integer) || first.isExactly(optionalInteger) || first.isExactly(unit.getStringType()))
+                && (last.isExactly(integer) || last.isExactly(optionalInteger)) ? positions : null;
+    }
+    private static boolean pairStreamType(Type type, Unit unit) {
+        if (type == null) return false;
+        var resolved = type.resolveAliases();
+        var declaration = resolved.getDeclaration();
+        if (declaration != unit.getIterableDeclaration() && declaration != unit.getIteratorDeclaration()) return false;
+        var arguments = resolved.getTypeArgumentList();
+        return !arguments.isEmpty() && streamPairPositions(arguments.getFirst(), unit) != null;
+    }
+    static boolean listedPairElement(Tree.SequenceEnumeration stream, Tree.Term element) {
+        var type = stream.getTypeModel();
+        return isListed(stream) && pairStreamType(type, stream.getUnit())
+                && ungroup(element).getTypeModel().isExactly(type.getTypeArgumentList().getFirst());
+    }
     // The checker represents both source spellings using two Tuple cells ending in Empty.
     private static List<Type> sequencePair(Type type, Unit unit) {
         if (!hasTupleOwner(type, unit)) return null;
@@ -7273,6 +7334,7 @@ final class ScalarLowering {
             var seen = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
             for (var satisfied : streamProtocol(model)?List.<Type>of():model.getSatisfiedTypes()) {
                 var type = satisfied.resolveAliases();
+                if (pairStreamType(type, unit)) reject(syntax, "Fixed-pair producers require a listed stream");
                 var ref = references.get(type.getDeclaration());
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
                         ) reject(syntax, "Satisfaction requires admitted source interfaces");

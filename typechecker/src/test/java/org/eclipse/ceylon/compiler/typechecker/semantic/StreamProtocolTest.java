@@ -10,6 +10,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void fixedPairStreamTraversalKeepsTheOrderedPositionTypes() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("fixed-pair-stream.ceylon", "", """
+                {[String,Integer]+} forward({[String,Integer]+} pairs) => pairs;
+                shared void run() {
+                    for (pair in forward({["a",1],["b",2]})) {
+                        let ([word,n] = pair);
+                        print(word); print(n);
+                    }
+                }
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var method = (Tree.MethodDefinition) checked.units().getFirst().compilationUnit().getDeclarations().getLast();
+        var loop = (Tree.ForStatement) method.getBlock().getStatements().getFirst();
+        var clause = loop.getForClause();
+        var iterator = (Tree.ValueIterator) clause.getForIterator();
+        var unit = method.getUnit();
+        assertEquals(List.of(unit.getStringType(), unit.getIntegerType()),
+                unit.getTupleElementTypes(iterator.getVariable().getDeclarationModel().getType()));
+        var let = (Tree.LetStatement) clause.getBlock().getStatements().getFirst();
+        var tuple = (Tree.TuplePattern) ((Tree.Destructure) let.getVariables().getFirst()).getPattern();
+        assertEquals(List.of(unit.getStringType(), unit.getIntegerType()), tuple.getPatterns().stream()
+                .map(pattern -> ((Tree.VariablePattern) pattern).getVariable().getDeclarationModel().getType()).toList());
+    }
+
     @Test void mapPairsChecksTheUnionOfBothInputAbsences() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("map-absence.ceylon", "", """
                 {Integer+} both({Integer+} left, {Integer+} right) => mapPairs(left, right, (Integer x, Integer y) => x+y);

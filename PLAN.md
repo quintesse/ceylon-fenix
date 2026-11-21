@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M106 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M107 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -139,6 +139,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M104: nullable paired inputs | Closed after independent round 1. Offline suite passed 526 fresh tests in 539.9623149 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-104-nullable-paired-inputs.md#2026-11-21-independent-review-round-1-and-closure) |
 | M105: original lazy mapPairs | Closed after independent round 1. Offline suite passed 528 fresh tests in 542.6845972 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-105-lazy-map-pairs.md#2026-11-22-independent-review-round-1-and-closure) |
 | M106: checked mapPairs absence | Closed after independent round 1. Offline suite passed 530 fresh tests in 543.3880494 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-106-map-pairs-absence.md#2026-11-22-independent-review-round-1-and-closure) |
+| M107: streams of fixed pairs | Closed after independent round 2. Offline suite passed 533 fresh tests in 547.2774386 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-107-fixed-pair-streams.md#2026-11-22-independent-review-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -149,9 +150,9 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21. It starts with ordered cursor conditions and ends
 with an executable CLI program that queries, folds, maps, zips and binds
-pairs using original library bodies. M100–M106 are closed. M107
-next passes a listed stream of fixed pairs through a direct helper
-and traverses it with checked positional bindings.
+pairs using original library bodies. M100–M107 are closed. M108
+next executes original `zipPairs` through lazy `mapPairs` and
+traverses typed pairs with checked absence.
 [Eager stage checkpoint](docs/history/milestone-104-nullable-paired-inputs.md#2026-11-21-eager-stage-checkpoint)
 
 All eight milestones in M58–M65 are closed. The combined projection,
@@ -253,7 +254,16 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M106
+## Latest completed milestone: M107
+
+Listed streams of fixed pairs cross direct helpers and preserve
+checked positional types during traversal and `let` binding.
+Replay evaluates each pair's positions in source order. Independent
+round two approved the corrected shorthand admission after 533
+fresh tests passed in 547.2774386 seconds.
+[M107 review and closure](docs/history/milestone-107-fixed-pair-streams.md#2026-11-22-independent-review-round-2-and-closure)
+
+## Previous completed milestone: M106
 
 Original `mapPairs` retains the checked nonempty guarantee when
 both Integer inputs are nonempty. The result crosses a direct

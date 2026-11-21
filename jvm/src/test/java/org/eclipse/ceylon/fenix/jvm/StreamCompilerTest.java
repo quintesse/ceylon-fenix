@@ -16,6 +16,35 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void fixedPairStreamsKeepLazyCheckedPositionsAcrossDirectHelpers() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/fixed-pair-streams.ceylon"));
+        var compiled = objects.helper.compile(source);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("constructed", "label a", "100", "a", "1",
+                "replay", "label a", "100", "a", "1", "label b", "200", "b", "2",
+                "opened", "label a", "100", "a", "1",
+                "7", "7", "19", "13", "33"), run.output().lines().toList());
+    }
+
+    @Test void fixedPairStreamsRequireExactShapesAndTraversal() throws Exception {
+        RejectionBatch.reject(temp.resolve("fixed-pair-stream-rejections"), List.of(
+                "void bad({[String,Integer]*} pairs) { pairs.sequence(); }",
+                "void bad({[String,Integer]*} pairs) { value first = pairs.first; }",
+                "void bad({[Integer[],Integer[]]*} pairs) {}",
+                "void bad({[[Integer,Integer],Integer]*} pairs) {}",
+                "void bad({[Integer,Integer*]*} pairs) {}",
+                "void bad({[Integer|String,Integer]*} pairs) {}",
+                "void bad() { {[Integer?,Integer]*} widened = {[1,2]}; }",
+                "class Source() satisfies Iterator<[String,Integer]> { shared actual [String,Integer]|Finished next() => finished; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().contains("fixed-pair stream") || diagnostic.message().contains("Fixed-pair producers")
+                            || diagnostic.message().contains("Stream elements require")
+                            || diagnostic.message().contains("Fixed Tuple positions require")
+                            || diagnostic.message().contains("Stream transport requires")));
+    }
+
     @Test void mapPairsTransportsCheckedAbsenceWithoutOpeningEitherInput() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
         var ir = new ScalarIr.Application[1];

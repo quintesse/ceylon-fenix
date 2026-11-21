@@ -5880,3 +5880,37 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m106/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M106 frozen candidate](milestone-106-map-pairs-absence.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M107 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The initial run exited 1 in **549.9102478 seconds**, with 532 of
+533 tests passing. One predecessor test caught a standalone
+fixed-length Tuple shorthand accepted outside the new stream
+boundary. The correction limits the shorthand to the element
+syntax of a checked pair-stream application.
+
+The corrected wrapper exited 0 in **547.2774386 seconds**,
+52.7225614 seconds below the limit. The three freshly executed
+tasks passed **533 tests**, including 53 CLI, 318 JVM and 162
+checker cases, with zero failures, errors or skips. CLI staging
+and copied test resources were current.
+
+Three new tests cover checked position types, lazy listed pair
+streams, exact helper transport and widening, ordered replay,
+and rejection of unsupported shapes and consumers. All 530
+predecessor identifiers remain.
+
+Both corrected 535-input manifests match SHA-256
+`de63a0a63f7ac7b90f799a5a5f7a82c8d56938a8d80938317e2745ac5dd019b4`.
+The initial and corrected wrapper logs, copied XML, manifests
+and test deltas are in `build/m107/` and `build/m107-final/`.
+Live reports remain under each module's `build/test-results/test/`
+and `build/reports/tests/test/`.
+[M107 corrected candidate](milestone-107-fixed-pair-streams.md#2026-11-22-corrected-frozen-candidate-and-completion)
