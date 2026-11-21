@@ -1474,3 +1474,18 @@ fixed Tuple prefix.
 The pinned Ceylon resource bytes and native runtime adaptations are
 unchanged. Partial ArraySequence results use the existing native
 Array range and copy operations.
+
+
+## M91 split at and around a saved sequence join
+
+The JVM executes the original `JoinedSequence.slice` from
+`language/src/ceylon/language/Sequence.ceylon` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The checked seam branch
+reads the left size once and puts both captured references in the
+fixed Tuple carrier. The original lexical `super.slice` enters
+the existing private Sequence split interface. Its original indexed
+prefix and suffix operations dispatch virtually on the join.
+
+Partial results use the existing checked Subsequence and native
+List-copy path. The pinned Ceylon resource bytes and native runtime
+adaptations are unchanged.

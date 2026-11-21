@@ -5297,3 +5297,34 @@ The wrapper log, timing, manifests, copied XML, test delta and public
 CLI probes are in `build/m90/`. Live reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
 [M90 candidate](milestone-90-ordinary-sequence-split.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M91 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **535.5787765 seconds**, 64.4212235 seconds
+below the limit. All three tasks executed freshly with **490 passing
+tests**. CLI passed 52, JVM passed 287, and the checker passed 151,
+with zero failures, errors or skips.
+
+Three new test methods cover the joined split's checked branch and
+lexical target, single left-size read, identity, virtual fallback,
+fresh copies, nullable elements and the mutable escape boundaries for
+both positions. The collection-composition fixture includes the
+M89–M91 stage oracle in all four package forms. The former direct
+joined-split rejection is a positive JVM execution case. The retained
+split method still has its own rejection case. All existing test
+identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`2c1acdfb75a5abde7e10b528bf9c59c580b3b6eb26029ecdc6aa8265ec090ffb`.
+The wrapper log, timing, manifests, copied XML, test delta, staged
+CLI probes and standalone package results are in `build/m91/`.
+Live reports are under `build/test-results/test/` and
+`build/reports/tests/test/` in each module.
+[M91 candidate](milestone-91-joined-sequence-split.md#2026-11-21-frozen-candidate-and-completion)

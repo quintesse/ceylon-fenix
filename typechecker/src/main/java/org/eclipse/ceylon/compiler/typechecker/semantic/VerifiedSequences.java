@@ -237,6 +237,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var reversal = verifyReversal(sequence, sequential, empty, arraySequence, tails);
         var spanBody = verifySpanBody(sequence, arraySequence, array, span, viewNavigation.sublists().getFirst(), reversal);
         verifyDirectionalBodies(sequence, span, spanTo, spanFrom, measure);
+        var split = verifySplit(list, sequential, sequence, empty, arraySequence);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
                 backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
@@ -244,8 +245,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 tails, viewNavigation, reversal, collect,
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
-                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure),
-                spanBody, verifySplit(list, sequential, sequence, empty, arraySequence));
+                VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure, split),
+                spanBody, split);
     }
 
     private static Split verifySplit(Owner list, Owner sequential, Owner sequence, Owner empty, Owner arraySequence) {

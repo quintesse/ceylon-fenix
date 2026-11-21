@@ -9,6 +9,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void joinedSplitBindsTheCapturesAndLexicalDefault() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("joined-split.ceylon", "", """
+                Integer[][2] split(Integer[] xs, Integer index) => xs.slice(index);
+                Integer[][2] exact([Integer+] a, [Integer+] b) => a.append(b).slice(a.size);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var sequences = checked.executableSequences();
+        var joins = sequences.joins();
+        var split = joins.split();
+        assertSame(sequences.split().root(), split.method().getDeclaration().getRefinedDeclaration());
+        var condition = (Tree.BooleanCondition) split.choice().getIfClause().getConditionList().getConditions().getFirst();
+        var equal = (Tree.EqualOp) condition.getExpression().getTerm();
+        var size = (Tree.QualifiedMemberExpression) equal.getRightTerm();
+        assertSame(joins.firstCapture(), ((Tree.BaseMemberExpression) size.getPrimary()).getDeclaration());
+        var arguments = split.pair().getSequencedArgument().getPositionalArguments();
+        var captures = List.of(joins.firstCapture(), joins.secondCapture());
+        for (int index = 0; index < captures.size(); index++) {
+            var term = ((Tree.ListedArgument) arguments.get(index)).getExpression().getTerm();
+            assertSame(captures.get(index), ((Tree.BaseMemberExpression) term).getDeclaration());
+        }
+        var lexical = (Tree.QualifiedMemberExpression) split.fallback().getPrimary();
+        assertInstanceOf(Tree.Super.class, lexical.getPrimary());
+        assertSame(sequences.split().sequence().getDeclarationModel(), lexical.getDeclaration());
+    }
+
     @Test void sequenceSplitBindsListRefinementsAndExactResults() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("slice.ceylon", "", """
                 List<Integer>[2] list(List<Integer> xs) => xs.slice(0);

@@ -45,7 +45,7 @@ final class SequenceViewUses {
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
-                      TupleUses tuple, Declaration reversed, Set<Declaration> slices,
+                      TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
                       java.util.function.Function<Tree.ElementRange, Declaration> rangedSlot, ViewCopies copies) {}
     private JoinedUses joined;
     private final Set<Declaration> joinedSlices = new LinkedHashSet<>();
@@ -71,10 +71,10 @@ final class SequenceViewUses {
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
     private enum Flow {
-        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, PAIR, PAIR_LEFT, PAIR_RIGHT;
+        ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH;
 
         boolean isPair() {
-            return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT;
+            return this == PAIR || this == PAIR_LEFT || this == PAIR_RIGHT || this == PAIR_BOTH;
         }
 
         boolean isView() {
@@ -321,7 +321,7 @@ final class SequenceViewUses {
                         var view = slot == joined.reversed() ? member : directInvocation(member);
                         if (view == null || !viewCopies.input().test(value.getTypeModel())) reject(member);
                         else follow(view, call, slot == joined.reversed() ? flow.reversed() : Flow.VIEW);
-                    } else if (joined.slices().contains(slot)) {
+                    } else if (slot == joined.split() || joined.slices().contains(slot)) {
                         var invocation = directInvocation(member);
                         if (flow != Flow.ORIGINAL || invocation == null || !viewCopies.input().test(value.getTypeModel()))
                             reject(member);
@@ -398,13 +398,14 @@ final class SequenceViewUses {
     }
 
     private void projectPair(Tree.Term projection, Call call, Flow flow, int position) {
-        if (position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
+        if (flow == Flow.PAIR_BOTH || position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
             follow(projection, call, Flow.ORIGINAL);
     }
 
     private void followJoinedSlice(Tree.Term slice, Call call, Declaration slot) {
         joinedSlices.add(slot);
-        follow(slice, call, Flow.SPANNED);
+        // Prefix and suffix in split produce only Empty, ArraySequence or the remembered joins.
+        follow(slice, call, slot == joined.split() ? Flow.PAIR_BOTH : Flow.SPANNED);
     }
 
     private void followTupleMember(TupleUses policy, Tree.Term value, Call call, boolean derived,

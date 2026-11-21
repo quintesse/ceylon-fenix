@@ -3072,6 +3072,158 @@ shared void run(){
     }
 
 
+    @Test void joinedSplitPreservesSeamAndRedispatchesThroughTheOriginalDefault() throws Exception {
+        String fixture = """
+                Integer[][2] split(Integer[] xs, Integer index) => xs.slice(index);
+                Integer[][2] exactSplit([Integer+] xs, Integer index) => xs.slice(index);
+                Integer?[][2] nullableSplit(Integer?[] xs, Integer index) => xs.slice(index);
+                [Integer+] joinForSplit([Integer+] a, [Integer+] b) => a.append(b);
+                [Integer+] leftInput() => {1,2}.sequence();
+                [Integer+] rightInput() => {3,4}.sequence();
+                [] vacantInput() => [];
+                Integer[] splitHead(Integer[][2] pair) => pair.first;
+                Integer[] splitTail(Integer[][2] pair) => pair[1];
+                void showSplit(Integer[] xs) { for (item in xs) { print(item); } }
+                shared void run() {
+                    value joined = joinForSplit(leftInput(),rightInput());
+                    value seam = split(joined,2);
+                    showSplit(splitHead(seam));
+                    showSplit(splitTail(seam));
+                    value off = leftInput().append(rightInput()).slice(1);
+                    showSplit(off[0]);
+                    showSplit(off[1]);
+                    value nested = joinForSplit(joined,{5,6}.sequence());
+                    showSplit(splitHead(exactSplit(nested,4)));
+                    value nullable = nullableSplit({null,8}.sequence().append({9,null}.sequence()),1);
+                    print(nullable.first[0] else -1);
+                    print(nullable[1][0] else -1);
+                    print(nullable[1][1] else -1);
+                    print(nullable[1][2] else -1);
+                    print(split(split(joined,0)[1],2).first.size);
+                    print(split(leftInput(),1).first.size);
+                    print(split([],0)[1].size);
+                }
+                """;
+        var output = temp.resolve("joined-split");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                1
+                2
+                3
+                4
+                1
+                2
+                3
+                4
+                1
+                2
+                3
+                4
+                -1
+                8
+                9
+                -1
+                2
+                1
+                0
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : new int[]{229, 437, 438, 439, 444, 449})
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), Integer.toString(line));
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var join = sourceMethod(program, app, fixture, " joinForSplit(");
+            var split = sourceMethod(program, app, fixture, " split(");
+            var exact = sourceMethod(program, app, fixture, " exactSplit(");
+            var head = sourceMethod(program, app, fixture, " splitHead(");
+            var tail = sourceMethod(program, app, fixture, " splitTail(");
+            var left = sourceMethod(program, app, fixture, " leftInput(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " rightInput(").invoke(null);
+            var vacant = sourceMethod(program, app, fixture, " vacantInput(").invoke(null);
+            var joined = join.invoke(null, left, right);
+            var nested = join.invoke(null, joined, right);
+            var backing = app.objects().stream().filter(o -> o.type().binding().equals("$arraySequence")).findFirst().orElseThrow()
+                    .state().getFirst().field();
+            for (var method : List.of(split, exact)) {
+                var seam = method.invoke(null, joined, 2L);
+                assertSame(left, head.invoke(null, seam));
+                assertSame(right, tail.invoke(null, seam));
+                assertNotSame(seam, method.invoke(null, joined, 2L));
+                assertSame(joined, head.invoke(null, method.invoke(null, nested, 4L)));
+                var zero = method.invoke(null, joined, 0L);
+                assertSame(vacant, head.invoke(null, zero));
+                assertSame(joined, tail.invoke(null, zero));
+                var end = method.invoke(null, joined, 4L);
+                assertSame(joined, head.invoke(null, end));
+                assertSame(vacant, tail.invoke(null, end));
+                var min = method.invoke(null, joined, Long.MIN_VALUE);
+                assertSame(joined, head.invoke(null, min));
+                assertSame(joined, tail.invoke(null, min));
+                var off = method.invoke(null, joined, 1L);
+                var again = method.invoke(null, joined, 1L);
+                for (var project : List.of(head, tail)) {
+                    var partial = project.invoke(null, off);
+                    assertEquals(left.getClass(), partial.getClass());
+                    assertNotSame(fieldValue(left, backing), fieldValue(partial, backing));
+                    assertNotSame(fieldValue(right, backing), fieldValue(partial, backing));
+                    assertNotSame(fieldValue(partial, backing), fieldValue(project.invoke(null, again), backing));
+                }
+            }
+            var empty = split.invoke(null, vacant, 2L);
+            assertSame(vacant, head.invoke(null, empty));
+            assertSame(vacant, tail.invoke(null, empty));
+            assertSame(left, tail.invoke(null, split.invoke(null, left, 0L)));
+
+            var joinedType = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var capture = privateClass(program, joinedType.state().getFirst().type());
+            var constructor = privateClass(program, joinedType.type()).getDeclaredConstructor(capture, capture);
+            constructor.setAccessible(true);
+            var calls = new ArrayList<String>();
+            var sizeSlot = app.fixedTuple().size();
+            var leftProbe = spanOperand(loader, capture, sizeSlot, "left", calls, null);
+            var failure = new IllegalStateException("unexpected size read");
+            var rightProbe = spanOperand(loader, capture, sizeSlot, "right", calls, failure);
+            var probedSeam = split.invoke(null, constructor.newInstance(leftProbe, rightProbe), 2L);
+            assertSame(leftProbe, head.invoke(null, probedSeam));
+            assertSame(rightProbe, tail.invoke(null, probedSeam));
+            assertEquals(List.of("left"), calls);
+            calls.clear();
+            var failed = constructor.newInstance(spanOperand(loader, capture, sizeSlot, "left", calls, failure), rightProbe);
+            var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> split.invoke(null, failed, 2L));
+            assertSame(failure, thrown.getCause());
+            assertEquals(List.of("left"), calls);
+        }
+    }
+
+    @Test void joinedSplitProofRejectsMutableEscapesFromEitherPosition() throws Exception {
+        RejectionBatch.reject(temp.resolve("joined-split-escapes"), List.of(
+                """
+                Integer[][2] split(Integer[] xs, Integer index) => xs.slice(index);
+                Integer[] head(Integer[][2] pair) => pair[0];
+                void unused([Integer+] a, Integer[] b) {
+                    variable Integer[] escaped = head(split(a.append(b),4));
+                    print(escaped.size);
+                }
+                """,
+                """
+                Integer[][2] split(Integer[] xs, Integer index) => xs.slice(index);
+                Integer[] tail(Integer[][2] pair) => pair[1];
+                void unused([Integer+] a, Integer[] b) {
+                    variable Integer[] escaped = tail(split(a.append(b),0));
+                    print(escaped.size);
+                }
+                """
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("joined sequence requires"));
+    }
+
     @Test void ordinarySequenceSplitExecutesOriginalBodiesInOrder() throws Exception {
         String fixture = """
                 Integer[][2] split(Integer[] xs, Integer cut) => xs.slice(cut);
@@ -3210,10 +3362,7 @@ shared void run(){
                 "void unused(List<Integer> items) { items.slice(0); }",
                 "void unused(Integer[] items) { value retained = items.slice; }",
                 "void unused() { [1,2].slice(0); }",
-                """
-                Integer[][2] split(Integer[] xs) => xs.slice(0);
-                void unused([Integer+] a, Integer[] b) { split(a.append(b)); }
-                """
+                "void unused(Integer[] items) { items.reversed.slice(0); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
@@ -3407,7 +3556,7 @@ shared void run(){
                     print(saved.size);
                 }
                 """,
-                "void unused([Integer+] x, Integer[] y) { x.append(y).slice(1); }",
+                "void unused([Integer+] x, Integer[] y) { value retained = x.append(y).slice; }",
                 "Integer[] unused([Integer+] x, Integer[] y) => x.append(y).reversed[0..1];",
                 "Integer[](Integer,Integer) unused([Integer+] x, Integer[] y) => x.append(y).sublist;",
                 "Array<Integer> unused([Integer+] x, Integer[] y) => Array(x.append(y).reversed.reversed);",

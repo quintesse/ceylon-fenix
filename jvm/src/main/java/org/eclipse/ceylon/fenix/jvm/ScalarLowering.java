@@ -907,7 +907,7 @@ final class ScalarLowering {
                 var sliceSlots = new HashSet<Declaration>();
                 sequences.slices().forEach(slice -> sliceSlots.add(slice.root()));
                 var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null,
-                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots,
+                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots, sequences.split().root(),
                         range -> {
                             var slice = rangeSlice(range, sequenceCandidate);
                             return slice == null ? null : slice.root();
@@ -916,6 +916,8 @@ final class ScalarLowering {
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 joinedSliceSlots.addAll(proof.joinedSlices());
                 if (hasJoinedSlices()) {
+                    if (joinedSliceSlots.contains(sequences.split().root()))
+                        joinedSliceSlots.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
                     joinedSliceSlots.add(sequences.span().root());
                     selected.addAll(joinedSliceSlots);
                     selected.add(navigation.sublist());
@@ -1104,6 +1106,7 @@ final class ScalarLowering {
             sequenceSlots.put(slice.empty(), slice.root());
         }
         for (var member : candidate.split().declarations()) sequenceSlots.put(member, candidate.split().root());
+        sequenceSlots.put(candidate.joins().split().method().getDeclaration(), candidate.split().root());
         var lastIndex = candidate.lastIndex();
         for (var member : List.of(lastIndex.root(), lastIndex.sequence().getDeclarationModel(),
                 lastIndex.empty().getDeclarationModel())) sequenceSlots.put(member, lastIndex.root());
@@ -1172,7 +1175,7 @@ final class ScalarLowering {
             referenceModels.put(REVERSE, reverse.declaration());
         }
         if (hasJoinedSlices()) {
-            var joined = sequences.joins().span().owner();
+            var joined = sequences.joins().sliceOwner();
             sequenceOwners.add(joined);
             references.put(joined.declaration(), JOINED_SEQUENCE);
             referenceModels.put(JOINED_SEQUENCE, joined.declaration());
@@ -3370,15 +3373,16 @@ final class ScalarLowering {
         methods.add(sequenceNullabilityGetter(new BinaryExpr(Kind.BOOLEAN, BinaryOperator.OR, leftNull, rightNull, at), joins.joined()));
         var joinedInterfaces = new ArrayList<>(List.of(JOINABLE_NONEMPTY));
         if (hasJoinedSlices()) {
-            var span = joins.span();
-            var inherited = sequenceMembers(sequences.sequence(), joinedSliceSlots::contains);
+            var split = sequences.split().root();
+            var inherited = sequenceMembers(sequences.sequence(), slot -> slot != split && joinedSliceSlots.contains(slot));
             objects.add(sequenceInterface(JOINED_SPAN_DEFAULT, List.of(SPANNING_SEQUENCE, NONEMPTY_SEQUENCE), inherited,
                     loc(sequences.spanBody().method())));
             joinedInterfaces.add(JOINED_SPAN_DEFAULT);
+            if (joinedSliceSlots.contains(split)) joinedInterfaces.add(SPLIT_SEQUENCE);
             verifiedCaptures.put(joins.firstCapture(), new Parameter(SEQUENTIAL, left.binding()));
             verifiedCaptures.put(joins.secondCapture(), new Parameter(SEQUENTIAL, right.binding()));
             try {
-                methods.addAll(sequenceMembers(span.owner(), joinedSliceSlots::contains));
+                methods.addAll(sequenceMembers(joins.sliceOwner(), joinedSliceSlots::contains));
             } finally {
                 verifiedCaptures.remove(joins.firstCapture());
                 verifiedCaptures.remove(joins.secondCapture());
@@ -5103,6 +5107,11 @@ final class ScalarLowering {
             var carrier=references.get(unit.getLanguageModuleDeclaration("Comparison"));
             return new SelectExpr(carrier,test,yes,no,loc(n));
         }
+        if (insideJoinedSliceBody() && n == sequences.joins().split().choice()) {
+            consume(yes, FIXED_TUPLE, n);
+            consume(no, FIXED_TUPLE, n);
+            return new SelectExpr(FIXED_TUPLE, test, yes, no, loc(n));
+        }
         var transientCarrier=n instanceof Tree.IfExpression conditional?conditionalBooleanCarrier(conditional,semanticType,yes,no):null;
         var semantic = transientCarrier!=null?transientCarrier:scalar(semanticType, n);
         if ((insideArraySequenceBody() || insideSequenceViewBody() || insideJoinedSliceBody()) && semantic.equals(SEQUENTIAL)
@@ -5349,7 +5358,7 @@ final class ScalarLowering {
     }
 
     private boolean insideJoinedSliceBody() {
-        return hasJoinedSlices() && owner == sequences.joins().span().owner().declaration() && selectedSequenceBody();
+        return hasJoinedSlices() && owner == sequences.joins().sliceOwner().declaration() && selectedSequenceBody();
     }
 
     private Declaration joinedSliceFallback(Tree.InvocationExpression call) {
@@ -5383,6 +5392,8 @@ final class ScalarLowering {
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
             return streamChain(c, member);
+        if (insideJoinedSliceBody() && c == sequences.joins().split().fallback())
+            return new SuperCall(FIXED_TUPLE, SPLIT_SEQUENCE, memberBinding(sequences.split().root()), arguments(c), loc(c));
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (sequenceSplitSlot(member.getDeclaration())) return sequenceSplit(c, member);
             var join = sequenceJoinSlot(sequences, member.getDeclaration());
@@ -5861,9 +5872,10 @@ final class ScalarLowering {
     private boolean verifiedSequenceSplitPair(Node site) {
         if (sequences == null) return false;
         var split = sequences.split();
+        var joined = sequences.joins().split();
         // The pinned generic body carries the same two sequence references after erasure.
         return site == split.sequence() || site == split.empty() || site == split.sequencePair()
-                || site == split.sequence().getSpecifierExpression();
+                || site == split.sequence().getSpecifierExpression() || site == joined.method() || site == joined.pair();
     }
     private boolean tupleTransport(Type type, Unit checkingUnit) {
         var declaration = type.resolveAliases().getDeclaration();
