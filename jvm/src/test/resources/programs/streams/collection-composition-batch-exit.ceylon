@@ -118,4 +118,9 @@ shared void run() {
     showSlice(openTuple[1..3]);
     showSlice(openTuple[3..1]);
     print(openTuple[2...].first);
+    showSlice(openTuple[2:2]);
+    showSlice(openTuple[1:3]);
+    showSlice(openTuple[4:99]);
+    showSlice(openTuple.measure(0,2));
+    print(openTuple[0:0].size);
 }

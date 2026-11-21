@@ -1569,3 +1569,18 @@ nullability metadata, sends ascending bounds to the original
 terminal span, and wraps the new Tuple in the original Reverse
 only for the descending case. The pinned Ceylon resources and
 native reference blobs are unchanged.
+
+
+## M97 native Tuple measure across a terminal
+
+The JVM follows the open-terminal branches of
+`language/runtime/ceylon/language/Tuple.java:352` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`12a53ca022fd08f9b574e252becf02bd40eadf93`. The initial signed
+length adjustment, size read and clipping retain their native
+order. A terminal-only result dispatches directly to the original
+terminal, and a crossing result copies the prefix and its
+nullability metadata and retains the returned terminal. A measure
+ending at the exact prefix boundary still performs a zero-length
+terminal measure. The pinned Ceylon resources and native references
+are unchanged.

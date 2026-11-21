@@ -198,6 +198,7 @@ final class ScalarLowering {
     private boolean sequenceReversal;
     private boolean tupleReversal;
     private boolean openTupleSpans;
+    private boolean openTupleMeasures;
     private final Parameter subsequenceOuter = new Parameter(SEQUENTIAL, "$outerSequence");
     private final Parameter reverseOuter = new Parameter(SEQUENTIAL, "$reverseOuter");
     private final Parameter subsequenceNullability = new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY);
@@ -872,7 +873,8 @@ final class ScalarLowering {
                             var shape = sequenceShape(type, sequenceCandidate);
                             return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
                         }, diagnostics);
-                if (tupleAppendEnabled() || tupleReversal || openTupleSpans) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                if (tupleAppendEnabled() || tupleReversal || openTupleSpans || openTupleMeasures)
+                    proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
@@ -920,7 +922,7 @@ final class ScalarLowering {
                 var sliceSlots = new HashSet<Declaration>();
                 sequences.slices().forEach(slice -> sliceSlots.add(slice.root()));
                 var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null,
-                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots, sequences.span().root(), sequences.split().root(),
+                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots, sequences.split().root(),
                         range -> {
                             var slice = rangeSlice(range, sequenceCandidate);
                             return slice == null ? null : slice.root();
@@ -929,7 +931,10 @@ final class ScalarLowering {
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 joinedSliceSlots.addAll(proof.joinedSlices());
                 // Native Tuple.append can create a joined terminal through an ArraySequence operand.
-                if (openTupleSpans && tupleAppendEnabled()) joinedSliceSlots.add(sequences.span().root());
+                if (tupleAppendEnabled()) {
+                    if (openTupleSpans) joinedSliceSlots.add(sequences.span().root());
+                    if (openTupleMeasures) joinedSliceSlots.add(sequences.measure().root());
+                }
                 if (hasJoinedSlices()) {
                     if (joinedSliceSlots.contains(sequences.split().root()))
                         joinedSliceSlots.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
@@ -968,7 +973,8 @@ final class ScalarLowering {
                         type -> (selected.contains(collectRoot) || selected.contains(sort))
                                 && type.resolveAliases().getDeclaration() == originalIterable,
                         diagnostics);
-                if (tupleAppendEnabled() || tupleReversal || openTupleSpans) proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                if (tupleAppendEnabled() || tupleReversal || openTupleSpans || openTupleMeasures)
+                    proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 proof.trackViewCopies(copies);
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
@@ -980,7 +986,7 @@ final class ScalarLowering {
                 new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
-                            tupleUses.sequenceRest(), tupleUses.reads(), Set.of(), Set.of(), d -> false, null, t -> false, true);
+                            tupleUses.sequenceRest(), tupleUses.reads(), Map.of(), null, null, d -> false, null, t -> false, true);
                     new SequenceViewUses(blocked, sequenceSlots, diagnostics).checkBlocked(checked.units(),
                             blockedTupleTerminals, leadingMembers, tupleConversionMembers);
                 }
@@ -1062,8 +1068,9 @@ final class ScalarLowering {
                 type -> sequencePair(type, checking) != null,
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
                 sequences.tails().rest(), reads,
-                Set.of(sequences.tupleSpan(), sequences.tupleSpanTo(), sequences.tupleSpanFrom(), sequences.tupleMeasure()),
-                openTupleSpans ? Set.of(sequences.tupleSpan(), sequences.tupleSpanTo(), sequences.tupleSpanFrom()) : Set.of(),
+                Map.of(sequences.tupleSpan(), TupleSlice.INCLUSIVE, sequences.tupleSpanTo(), TupleSlice.PREFIX,
+                        sequences.tupleSpanFrom(), TupleSlice.SUFFIX, sequences.tupleMeasure(), TupleSlice.MEASURE),
+                sequences.span().root(), sequences.measure().root(),
                 declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(),
                 tupleReversal ? sequences.reversal().slot() : null,
                 type -> boundedIntegerElement(checking.getSequentialElementType(type), checking), false);
@@ -6135,19 +6142,19 @@ final class ScalarLowering {
     }
     private void demandTupleSlice(TupleSlice slice, Tree.Term receiver) {
         tupleSlices.add(slice);
-        if (slice != TupleSlice.MEASURE && receiver.getUnit().isTupleLengthUnbounded(receiver.getTypeModel()))
-            openTupleSpans = true;
+        if (receiver.getUnit().isTupleLengthUnbounded(receiver.getTypeModel())) {
+            if (slice == TupleSlice.MEASURE) openTupleMeasures = true;
+            else openTupleSpans = true;
+        }
     }
     private Expr tupleSlice(TupleSlice slice, Tree.Term receiver, List<Expr> bounds, Tree.Term site) {
         var type = receiver.getTypeModel();
         var shape = tupleShape(receiver);
         var terminal = shape.terminal();
         var element = unit.getSequentialElementType(type);
-        if (slice == TupleSlice.MEASURE && (terminal != null || sequencePair(type, unit) != null))
-            reject(site, "Fixed Tuple measure requires a closed scalar prefix and an Empty terminal");
-        if (slice != TupleSlice.MEASURE && (sequencePair(type, unit) != null
-                || terminal != null && (!boundedIntegerElement(element, unit) || !boundedJoinShape(sequenceShape(terminal), unit))))
-            reject(site, "Fixed Tuple span requires a closed scalar Tuple or an open Integer or nullable Integer Tuple");
+        if (sequencePair(type, unit) != null || terminal != null
+                && (!boundedIntegerElement(element, unit) || !boundedJoinShape(sequenceShape(terminal), unit)))
+            reject(site, "Fixed Tuple slicing requires a closed scalar Tuple or an open Integer or nullable Integer Tuple");
         for (var bound : bounds) consume(bound, Kind.INTEGER, site);
         var result = new MemberCall(SEQUENTIAL, expr(receiver), slice.binding, bounds, loc(site));
         var checked = site.getTypeModel();

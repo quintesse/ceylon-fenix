@@ -9,6 +9,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void variadicTupleMeasureKeepsItsSequentialResult() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-open-measure.ceylon", "", """
+                Integer?[] bracket([Integer,Integer?+] xs, Integer from, Integer length) => xs[from:length];
+                Integer?[] direct([Integer,Integer?+] xs, Integer from, Integer length) => xs.measure(from,length);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var declarations = checked.units().getFirst().compilationUnit().getDeclarations();
+        for (var declaration : declarations) {
+            var method = (Tree.MethodDeclaration) declaration;
+            var result = method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(result.getTypeModel().isExactly(method.getType().getTypeModel()));
+        }
+        var direct = (Tree.MethodDeclaration) declarations.getLast();
+        var call = (Tree.InvocationExpression) direct.getSpecifierExpression().getExpression().getTerm();
+        assertSame(checked.executableSequences().tupleMeasure(), ((Tree.QualifiedMemberExpression) call.getPrimary()).getDeclaration());
+    }
+
     @Test void variadicTupleSuffixKeepsItsNonemptyTerminalType() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-open-span.ceylon", "", """
                 [Integer+] suffix([Integer,Integer,Integer+] xs) => xs[2...];

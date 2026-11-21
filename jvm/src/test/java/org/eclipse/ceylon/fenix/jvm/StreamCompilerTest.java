@@ -16,6 +16,153 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void openTupleMeasureDispatchesAtAndAcrossThePrefixBoundary() throws Exception {
+        String fixture = """
+                [Integer+] left() => {2,3}.sequence();
+                [Integer+] right() => {4,5}.sequence();
+                [] vacant() => [];
+                [Integer,Integer,Integer+] pack([Integer+] tail) => [0,1,*tail];
+                [Integer,Integer,Integer*] packMaybe(Integer[] tail) => [0,1,*tail];
+                [Integer?+] nullableTail(Integer? item) => {item,3}.sequence();
+                Integer[] bracket([Integer,Integer,Integer+] xs, Integer from, Integer length) => xs[from:length];
+                Integer[] direct([Integer,Integer,Integer+] xs, Integer from, Integer length) => xs.measure(from,length);
+                void show(Integer[] xs) { for (item in xs) { print(item); } }
+                shared void run() {
+                    value xs = pack(left().append(right()));
+                    show(bracket(xs,2,2));
+                    show(direct(xs,1,3));
+                    show(bracket(xs,4,99));
+                    show(direct(xs,0,2));
+                    show(packMaybe([])[0:99]);
+                    show(pack(left())[3:1]);
+                    value nullable = [0,1,*nullableTail(null)];
+                    for (item in nullable[1:3]) { print(item else -9); }
+                    show(bracket(xs,-1,-9223372036854775808));
+                    print(direct(xs,2,0).size);
+                }
+                """;
+        var output = temp.resolve("open-tuple-measure");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                2
+                3
+                1
+                2
+                3
+                4
+                5
+                0
+                1
+                0
+                1
+                3
+                1
+                -9
+                3
+                0
+                1
+                2
+                3
+                4
+                5
+                0
+                """, run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var pack = sourceMethod(program, app, fixture, " pack(");
+            var bracket = sourceMethod(program, app, fixture, " bracket(");
+            var direct = sourceMethod(program, app, fixture, " direct(");
+            var left = sourceMethod(program, app, fixture, " left(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " right(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " vacant(").invoke(null);
+            var joinedType = app.objects().stream().filter(t -> t.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
+            var operand = privateClass(program, joinedType.state().getFirst().type());
+            var join = privateClass(program, joinedType.type()).getDeclaredConstructor(operand, operand);
+            join.setAccessible(true);
+            var tuple = pack.invoke(null, join.newInstance(left, right));
+            for (var measure : List.of(bracket, direct)) {
+                assertSame(left, measure.invoke(null, tuple, 2L, 2L));
+                assertSame(right, measure.invoke(null, tuple, 4L, 99L));
+                var crossing = measure.invoke(null, tuple, 1L, 3L);
+                assertSame(tuple.getClass(), crossing.getClass());
+                assertSame(left, fieldValue(crossing, "terminal"));
+                assertArrayEquals(new Object[]{((Object[]) fieldValue(tuple, "prefix"))[1]},
+                        (Object[]) fieldValue(crossing, "prefix"));
+            }
+
+            var partial = bracket.invoke(null, pack.invoke(null, left), 3L, 1L);
+            assertSame(left.getClass(), partial.getClass());
+            var backing = Arrays.stream(left.getClass().getDeclaredFields()).findFirst().orElseThrow();
+            backing.setAccessible(true);
+            assertNotSame(backing.get(left), backing.get(partial));
+            assertNotSame(fieldValue(backing.get(left), "elements"), fieldValue(backing.get(partial), "elements"));
+
+            var slots = app.fixedTuple();
+            var trace = new ArrayList<String>();
+            var failure = new IllegalStateException("original terminal failure");
+            var failSize = new java.util.concurrent.atomic.AtomicBoolean();
+            var failMeasure = new java.util.concurrent.atomic.AtomicBoolean();
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, slots.sequential())}, (p, method, args) -> {
+                if (method.getName().equals(slots.size())) {
+                    trace.add("size");
+                    if (failSize.get()) throw failure;
+                    return 4L;
+                }
+                if (method.getName().equals(slots.terminalMeasure())) {
+                    trace.add(args[0] + ":" + args[1]);
+                    if (failMeasure.get()) throw failure;
+                    return (long) args[1] == 0L ? empty : left;
+                }
+                throw new AssertionError(method);
+            });
+            var instrumented = pack.invoke(null, proxy);
+            trace.clear();
+            assertSame(empty, bracket.invoke(null, instrumented, 0L, 0L));
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            var interior = bracket.invoke(null, instrumented, 0L, 1L);
+            assertSame(empty, fieldValue(interior, "terminal"));
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            var boundary = bracket.invoke(null, instrumented, 0L, 2L);
+            assertNotSame(instrumented, boundary);
+            assertSame(empty, fieldValue(boundary, "terminal"));
+            assertNotSame(fieldValue(instrumented, "prefix"), fieldValue(boundary, "prefix"));
+            assertArrayEquals((Object[]) fieldValue(instrumented, "prefix"), (Object[]) fieldValue(boundary, "prefix"));
+            assertEquals(List.of("size", "0:0"), trace);
+            trace.clear();
+            failSize.set(true);
+            var sizeThrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> direct.invoke(null, instrumented, 0L, 0L));
+            assertSame(failure, sizeThrown.getCause());
+            assertEquals(List.of("size"), trace);
+            trace.clear();
+            failSize.set(false);
+            failMeasure.set(true);
+            var measureThrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> direct.invoke(null, instrumented, 1L, 3L));
+            assertSame(failure, measureThrown.getCause());
+            assertEquals(List.of("size", "0:2"), trace);
+        }
+    }
+
+    @Test void openTupleMeasureUsesJoinCreatedByNativeAppend() throws Exception {
+        objects.execute("""
+                shared void run() {
+                    value source = [0,1,*{2,3}.sequence()];
+                    value extended = source.append({4,5}.sequence());
+                    for (item in extended[1:3]) { print(item); }
+                }
+                """, "1\n2\n3\n");
+    }
+
     @Test void openTupleSpansDispatchToTheTerminalAndReverseAfterCrossing() throws Exception {
         String fixture = """
                 [Integer+] left() => {2,3}.sequence();
@@ -4513,12 +4660,17 @@ shared void run(){
 
     @Test void closedTupleMeasureRejectsUnprovedOwnersAndMutableResults() throws Exception {
         RejectionBatch.reject(temp.resolve("tuple-measure-boundaries"), List.of(
-                "Integer[] unused(Integer[] tail) => [1,*tail][0:1];",
-                "Integer[] unused(Integer[] tail) => [1,*tail].measure(0,1);",
+                "Integer[] unused() { value tail = 2..3; return [1,*tail][0:1]; }",
+                "Integer[] unused() { value tail = {2,3}.sequence().reversed; return [1,*tail].measure(0,1); }",
+                "String[] unused(String[] tail) => [\"head\",*tail].measure(0,1);",
                 "void unused() { value xs = [1,2]; value retained = xs.measure; }",
                 "void unused() { variable Integer[] xs = [1,2][0:1]; print(xs.size); }",
-                "Integer[][2] unused() { value xs = [1,2][0:1]; return xs.slice(0); }"
+                "Integer[][2] unused() { value xs = [1,2][0:1]; return xs.slice(0); }",
+                "Integer unused() { value xs = [1,*{2,3}.sequence()][1:2]; return [1,*xs].size; }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
+        RejectionBatch.reject(temp.resolve("tuple-measure-static-result"), List.of(
+                "[Integer+] unused([Integer,Integer+] xs, Integer length) => xs[0:length];"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
 
     @Test void closedTupleDirectionalSpansPreserveTypedSuffixAndGuardOrder() throws Exception {

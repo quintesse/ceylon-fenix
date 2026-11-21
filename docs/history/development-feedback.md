@@ -5476,3 +5476,31 @@ The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
 disassembly and provenance are in `build/m96/`. Live module reports
 are under `build/test-results/test/` and `build/reports/tests/test/`.
 [M96 candidate](milestone-96-open-tuple-span.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M97 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **541.0312933 seconds**, 58.9687067 seconds
+below the limit. The three freshly executed tasks passed **508 tests**.
+CLI passed 52, JVM passed 299, and the checker passed 157, with zero
+failures, errors or skips.
+
+Three new tests cover the checked Sequential result, join capture
+identity, crossing copy, zero-length boundary dispatch, nullable
+terminal values, fresh backing and element storage, and failure
+order. The stage package fixture includes the descending crossing
+span and measured terminal cuts in all four forms. All preceding
+test identifiers remain present.
+
+Both 524-input manifests match SHA-256
+`d25a02dd5c016f499bf5be53364907a751ff6c5818623f05790a9d79451f92eb`.
+The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
+disassembly and provenance are in `build/m97/`. Live module reports
+are under `build/test-results/test/` and `build/reports/tests/test/`.
+[M97 candidate](milestone-97-open-tuple-measure.md#2026-11-21-frozen-candidate-and-completion)

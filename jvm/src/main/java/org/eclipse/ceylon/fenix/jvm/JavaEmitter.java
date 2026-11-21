@@ -208,7 +208,7 @@ final class JavaEmitter {
             line("return from >= size ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(from, size - 1);", at);
             line("}", at);
         }
-        if (tuple.slices().contains(TupleSlice.MEASURE)) closedTupleMeasure(tuple, owner, sequence, empty, element, array);
+        if (tuple.slices().contains(TupleSlice.MEASURE)) tupleMeasure(tuple, owner, sequence, empty, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -264,20 +264,23 @@ final class JavaEmitter {
         line("return new " + owner + "(values, positions);", at);
         line("}", at);
     }
-    // At the prefix boundary the pinned native branch still calls Empty.measure(0, 0).
-    private void closedTupleMeasure(FixedTupleOwner tuple, String owner, String sequence, String empty,
-                                    String element, String arrays) {
+    // The crossing branch also runs at the prefix boundary, with a zero-length terminal measure.
+    private void tupleMeasure(FixedTupleOwner tuple, String owner, String sequence, String empty,
+                              String element, String arrays) {
         var at = TupleSlice.MEASURE.location;
         line("public " + sequence + " " + TupleSlice.MEASURE.binding + "(long from, long length) {", at);
         line("if (from < 0) { length = length + from; from = 0; }", at);
         line("long lastIndex = " + tuple.size() + "() - 1;", at);
         line("if (from > lastIndex || length <= 0) return " + empty + ";", at);
         line("long count = length > lastIndex - from ? lastIndex - from + 1 : length;", at);
-        line("int start = (int) from;", at);
-        line("int stop = (int) (from + count);", at);
+        line("long end = from + count;", at);
+        line("if (end >= prefix.length && from >= prefix.length) return terminal." + tuple.terminalMeasure()
+                + "(from - prefix.length, count);", at);
+        checkedInt("start", "from", at);
+        checkedInt("stop", reference("java.lang.Math") + ".min(end, prefix.length)", at);
         line(element + "[] values = " + arrays + ".copyOfRange(prefix, start, stop);", at);
         line("boolean[] positions = " + arrays + ".copyOfRange(nullable, start, stop);", at);
-        line("if (stop < prefix.length) return new " + owner + "(values, positions);", at);
+        line("if (end < prefix.length) return new " + owner + "(values, positions);", at);
         line(sequence + " tail = terminal." + tuple.terminalMeasure() + "(0, count - (prefix.length - start));", at);
         line("return new " + owner + "(values, positions, tail);", at);
         line("}", at);
@@ -407,10 +410,11 @@ final class JavaEmitter {
         line("}", null);
     }
     private void checkedInt(String result, String expression, Location at) {
-        line("long size = " + expression + ";", at);
-        line("int " + result + " = (int) size;", at);
-        line("if (" + result + " != size) throw new " + reference("ceylon.language.OverflowException")
-                + "(size + \" cannot be safely converted into a 32-bit integer\");", at);
+        var wide = result + "$wide";
+        line("long " + wide + " = " + expression + ";", at);
+        line("int " + result + " = (int) " + wide + ";", at);
+        line("if (" + result + " != " + wide + ") throw new " + reference("ceylon.language.OverflowException")
+                + "(" + wide + " + \" cannot be safely converted into a 32-bit integer\");", at);
     }
 
     private void arrayMethod(String owner, ArraySequenceBridge sequence, ArrayMethod method) {
