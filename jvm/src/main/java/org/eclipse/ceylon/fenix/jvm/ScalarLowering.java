@@ -33,7 +33,8 @@ final class ScalarLowering {
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
         "ForStatement", "ForClause", "ValueIterator", "RangeOp", "SegmentOp", "SequencedType",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
-        "LetExpression", "LetClause", "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
+        "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
+        "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "Throw", "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
@@ -61,6 +62,25 @@ final class ScalarLowering {
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
             selected.visit(new Visitor() {
                 private final Set<Node> tupleSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.LetStatement n) {
+                    var destructure = tupleLetDestructure(n);
+                    if (destructure == null) {
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
+                                "Unsupported JVM scalar syntax: " + n.getNodeType()));
+                        return;
+                    }
+                    tupleLets.add(destructure);
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.Destructure n) {
+                    if (!tupleLets.contains(n)) {
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
+                                "Unsupported JVM scalar syntax: " + n.getNodeType()));
+                        return;
+                    }
+                    super.visit(n);
+                }
                 @Override public void visit(Tree.ListedArgument n) {
                     var term = ungroup(n.getExpression());
                     if (term instanceof Tree.AssignOp) {
@@ -3993,7 +4013,10 @@ final class ScalarLowering {
     private List<Statement> block(Tree.Block block) {
         if (block.getImportList() != null) reject(block, "Block imports are unsupported");
         var result = new ArrayList<Statement>();
-        for (var s : block.getStatements()) result.add(statement(s));
+        for (var s : block.getStatements()) {
+            if (s instanceof Tree.LetStatement let) result.addAll(tupleLet(let));
+            else result.add(statement(s));
+        }
         return result;
     }
     private Statement statement(Tree.Statement s) {
@@ -5003,6 +5026,60 @@ final class ScalarLowering {
         try {
             return region(List.of(stmt("local",name,kind,value,List.of(),List.of(),variable)),expr(clause.getExpression()),expression);
         } finally { if(previous==null) bindingKinds.remove(model); else bindingKinds.put(model,previous); }
+    }
+    private static Tree.Destructure tupleLetDestructure(Tree.LetStatement let) {
+        if (let.getMainToken() == null || !"let".equals(let.getMainToken().getText()) || let.getVariables().size() != 1
+                || !(let.getVariables().getFirst() instanceof Tree.Destructure destructure)
+                || !(destructure.getPattern() instanceof Tree.TuplePattern)
+                || destructure.getSpecifierExpression() == null) return null;
+        return destructure;
+    }
+    static List<Tree.Variable> tupleLetBindings(Tree.LetStatement let) {
+        var destructure = tupleLetDestructure(let);
+        if (destructure == null) return List.of();
+        var tuple = (Tree.TuplePattern) destructure.getPattern();
+        if (tuple.getPatterns().size() != 2) return List.of();
+        var bindings = new ArrayList<Tree.Variable>(2);
+        for (var pattern : tuple.getPatterns()) {
+            if (!(pattern instanceof Tree.VariablePattern variable)) return List.of();
+            var binding = variable.getVariable();
+            if (!(binding.getType() instanceof Tree.ValueModifier type) || type.getMainToken() != null
+                    || binding.getIdentifier() == null || binding.getIdentifier().getText().equals("_")
+                    || binding.getDeclarationModel().isVariable() || !binding.getParameterLists().isEmpty()) return List.of();
+            bindings.add(binding);
+        }
+        return bindings;
+    }
+    private List<Statement> tupleLet(Tree.LetStatement let) {
+        var bindings = tupleLetBindings(let);
+        if (bindings.isEmpty()) reject(let, "Tuple let requires one pattern with two plain immutable names");
+        var destructure = tupleLetDestructure(let);
+        var rhs = destructure.getSpecifierExpression().getExpression();
+        var type = rhs.getTypeModel();
+        if (!hasTupleOwner(type, unit)) reject(rhs, "Tuple let requires a checked fixed pair");
+        var shape = tupleShape(rhs);
+        if (shape.terminal() != null || shape.positions().size() != 2)
+            reject(rhs, "Tuple let requires a checked fixed pair");
+        var value = expr(rhs);
+        consume(value, FIXED_TUPLE, rhs);
+        var temporary = "$s" + nextSnapshot++;
+        var statements = new ArrayList<Statement>(3);
+        statements.add(stmt("local", temporary, FIXED_TUPLE, value, List.of(), List.of(), rhs));
+        var saved = new LocalRead(FIXED_TUPLE, temporary, loc(let));
+        boolean sequencePositions = sequencePair(type, unit) != null;
+        for (int index = 0; index < bindings.size(); index++) {
+            var variable = bindings.get(index);
+            var declaration = variable.getDeclarationModel();
+            var position = declaration.getType();
+            if (!sameTuplePosition(position, shape.positions().get(index)))
+                reject(variable, "Tuple let requires the checked positional type of each binding");
+            var kind = sequencePositions ? SEQUENTIAL : tuplePositionKind(position, variable);
+            var read = tupleIndexedRead(saved, new IntegerLiteral(index, loc(variable)), variable);
+            bindingKinds.put(declaration, kind);
+            statements.add(stmt("local", bind(declaration), kind, boundary(read, kind, variable),
+                    List.of(), List.of(), variable));
+        }
+        return statements;
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         var type = declaration.getType();
@@ -6137,7 +6214,7 @@ final class ScalarLowering {
         var receiver = expr(index.getPrimary());
         var argument = expr(key);
         consume(argument, Kind.INTEGER, key);
-        var raw = new MemberCall(Kind.ERASED, receiver, sequenceReadBinding("getFromFirst"), List.of(argument), loc(index));
+        var raw = tupleIndexedRead(receiver, argument, index);
         var pair = sequencePair(index.getPrimary().getTypeModel(), unit);
         if (pair != null) {
             var position = sequencePairIndex(index);
@@ -6154,6 +6231,9 @@ final class ScalarLowering {
         if (!sameTuplePosition(index.getTypeModel(), element))
             reject(index, "Fixed Tuple index requires its checked positional type");
         return boundary(raw, tuplePositionKind(element, index), index);
+    }
+    private MemberCall tupleIndexedRead(Expr receiver, Expr index, Node site) {
+        return new MemberCall(Kind.ERASED, receiver, sequenceReadBinding("getFromFirst"), List.of(index), loc(site));
     }
     private static TupleSlice nativeTupleSlice(VerifiedSequences sequences, Declaration member) {
         if (sequences == null) return null;

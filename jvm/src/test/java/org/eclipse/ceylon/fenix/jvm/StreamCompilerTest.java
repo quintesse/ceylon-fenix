@@ -16,6 +16,120 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void tupleLetEvaluatesOnceAndBindsCheckedPositionsWithoutReadingHalves() throws Exception {
+        String fixture = """
+                Integer[][2] split(Integer[] xs, Integer cut) {
+                    print("rhs");
+                    return xs.slice(cut);
+                }
+                Integer[][2] pair(Integer[] first, Integer[] second) => [first,second];
+                Integer[] firstBinding(Integer[][2] p) { let ([a,b] = p); return a; }
+                Integer[] secondBinding(Integer[][2] p) { let ([a,b] = p); return b; }
+                void show(Integer[] xs) { for (x in xs) { print(x); } }
+                shared void run() {
+                    value terminal = {2,3}.sequence().append({4,5}.sequence());
+                    let ([before,after] = split([0,1,*terminal],2));
+                    show(before);
+                    show(after);
+                    let ([number,word] = [7,"tag"]);
+                    print(number+1);
+                    print(word);
+                    Integer? missing = null;
+                    let ([maybe,tail] = [missing,9]);
+                    print(maybe else -1);
+                    print(tail);
+                    value tagged = ["tag",1,2].slice(1);
+                    let ([head,rest] = tagged);
+                    if (is String label = head.first) { print(label); }
+                    if (is Integer n = rest.first) { print(n); }
+                }
+                """;
+        var output = temp.resolve("tuple-let");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                rhs
+                0
+                1
+                2
+                3
+                4
+                5
+                8
+                tag
+                -1
+                9
+                tag
+                1
+                """, run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var type = privateClass(program, app.fixedTuple().sequential());
+            var left = Proxy.newProxyInstance(loader, new Class<?>[]{type}, (p, method, args) -> { throw new AssertionError(method); });
+            var right = Proxy.newProxyInstance(loader, new Class<?>[]{type}, (p, method, args) -> { throw new AssertionError(method); });
+            var pair = sourceMethod(program, app, fixture, " pair(").invoke(null, left, right);
+            assertSame(left, sourceMethod(program, app, fixture, " firstBinding(").invoke(null, pair));
+            assertSame(right, sourceMethod(program, app, fixture, " secondBinding(").invoke(null, pair));
+        }
+    }
+
+    @Test void tupleLetStopsFollowingStatementsWhenTheRightHandSideThrows() throws Exception {
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", """
+                [Integer,String] make(Integer divisor) {
+                    print("rhs");
+                    return [1/divisor,"tag"];
+                }
+                shared void run() {
+                    print("before");
+                    let ([number,word] = make(0));
+                    print(word);
+                }
+                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-let-failure")));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(1, run.exit(), run.output());
+        assertTrue(run.output().startsWith("before\nrhs\n"), run.output());
+        assertTrue(run.output().contains("ArithmeticException"), run.output());
+        assertFalse(run.output().lines().anyMatch(line -> line.equals("tag")), run.output());
+    }
+
+    @Test void tupleLetKeepsOwnerEscapesAndOtherPatternsOutsideTheSubset() throws Exception {
+        RejectionBatch.reject(temp.resolve("tuple-let-boundaries"), List.of(
+                """
+                Integer[][2] split(Integer[] xs, Integer cut) => xs.slice(cut);
+                shared void run() {
+                    value inner = {1,2}.sequence().append({3,4}.sequence());
+                    value xs = inner.append({5,6}.sequence());
+                    let ([before,after] = split(xs,4));
+                    variable Integer[] escaped = before;
+                    print(escaped.size);
+                }
+                """,
+                """
+                Integer[][2] split(Integer[] xs) => xs.slice(1);
+                shared void run() {
+                    let ([before,after] = split([0,1]));
+                    print(after.slice(0).first.size);
+                }
+                """,
+                "void unused() { let ([[a,b],c] = [[1,2],3]); print(a); }",
+                "void unused() { let ([a,*rest] = [1,2]); print(a); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("tuple-expression-and-loop-patterns"), List.of(
+                "Integer unused() => let ([a,b] = [1,2]) a+b;",
+                "void unused() { for ([a,b] in {[1,2]}) { print(a); } }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("tuple-let-arity"), List.of(
+                "void unused() { let ([a,b,c] = [1,2]); print(a); }"
+        ), d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+    }
+
     @Test void tupleSplitUsesOriginalPairOrderAndPreservesPhysicalHalves() throws Exception {
         String fixture = """
                 [Integer+] left() => {2,3}.sequence();

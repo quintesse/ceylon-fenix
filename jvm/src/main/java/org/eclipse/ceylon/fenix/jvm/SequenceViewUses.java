@@ -427,9 +427,15 @@ final class SequenceViewUses {
     }
 
     private void projectPair(Tree.Term projection, Call call, Flow flow, int position) {
-        if (flow == Flow.TUPLE_SPLIT_PAIR) follow(projection, call, Flow.TUPLE_SPANNED);
-        else if (flow == Flow.PAIR_BOTH || position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
-            follow(projection, call, Flow.ORIGINAL);
+        var projected = pairPosition(flow, position);
+        if (projected != null) follow(projection, call, projected);
+    }
+
+    private Flow pairPosition(Flow flow, int position) {
+        if (flow == Flow.TUPLE_SPLIT_PAIR) return Flow.TUPLE_SPANNED;
+        if (flow == Flow.PAIR_BOTH || position == 0 && flow == Flow.PAIR_LEFT || position == 1 && flow == Flow.PAIR_RIGHT)
+            return Flow.ORIGINAL;
+        return null;
     }
 
     private void followJoinedSlice(Tree.Term slice, Call call, Declaration slot) {
@@ -493,6 +499,18 @@ final class SequenceViewUses {
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), flow) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, flow);
+            case Tree.Destructure destructure when parents.get(destructure) instanceof Tree.LetStatement let -> {
+                var bindings = ScalarLowering.tupleLetBindings(let);
+                if (bindings.isEmpty()) reject(destructure);
+                else if (flow.isPair()) {
+                    for (int index = 0; index < bindings.size(); index++) {
+                        var projected = pairPosition(flow, index);
+                        if (projected != null)
+                            followBinding(bindings.get(index).getDeclarationModel(), enclosingBody(let), call, projected);
+                    }
+                } else if (tuples == null || flow != Flow.ORIGINAL || !tuples.exact().test(specifier.getExpression().getTypeModel())
+                        || tuples.pair().test(specifier.getExpression().getTypeModel())) reject(destructure);
+            }
             case Tree.Variable variable when !flow.isPair() && sequenceGuard(variable)
                     && supportsGuard(specifier.getExpression(), flow == Flow.DERIVED) -> {
                 if (local(variable.getDeclarationModel(), flow) || flow != Flow.DERIVED && expandedLocal(variable.getDeclarationModel()))

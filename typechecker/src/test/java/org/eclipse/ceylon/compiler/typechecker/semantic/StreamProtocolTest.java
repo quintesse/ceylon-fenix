@@ -9,6 +9,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void immutableTupleLetKeepsCheckedPositionTypes() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-let.ceylon", "", """
+                shared void run() {
+                    let ([number,word] = [7,"tag"]);
+                    let ([maybe,items] = [null,{1,2}.sequence()]);
+                    print(number); print(word); print(maybe); print(items.first);
+                }
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var method = (Tree.MethodDefinition) checked.units().getFirst().compilationUnit().getDeclarations().getFirst();
+        var unit = method.getUnit();
+        var first = (Tree.LetStatement) method.getBlock().getStatements().getFirst();
+        var destructure = (Tree.Destructure) first.getVariables().getFirst();
+        var pattern = (Tree.TuplePattern) destructure.getPattern();
+        assertTrue(((Tree.VariablePattern) pattern.getPatterns().getFirst()).getVariable()
+                .getDeclarationModel().getType().isExactly(unit.getIntegerType()));
+        assertTrue(((Tree.VariablePattern) pattern.getPatterns().getLast()).getVariable()
+                .getDeclarationModel().getType().isExactly(unit.getStringType()));
+    }
+
     @Test void tupleSliceKeepsTheTaggedSequencePairType() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("tuple-split.ceylon", "", """
                 <String|Integer>[][2] split([String,Integer,Integer] xs) => xs.slice(1);

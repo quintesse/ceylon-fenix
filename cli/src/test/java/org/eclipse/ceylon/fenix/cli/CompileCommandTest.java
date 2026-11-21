@@ -648,7 +648,21 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("collection-composition-batch-exit");
     }
 
-    private void assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
+    @Test void sequenceAndTupleOvernightBatchExitRunsInClassesAndJars() throws Exception {
+        var expected = assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit");
+        Files.writeString(dir.resolve("linked-exit.mf"), """
+                Manifest-Version: 1.0
+                Main-Class: org.eclipse.ceylon.fenix.generated.Program
+                Class-Path: boxed.jar
+
+                """);
+        var jar = process("jar", List.of("--create", "--file", "linked-executable.jar", "--manifest",
+                "linked-exit.mf", "-C", "linked/classes", "."));
+        assertEquals(0, jar.exit, jar.err);
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "linked-executable.jar")));
+    }
+
+    private String assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         var resource = "/programs/streams/" + fixtureName;
         try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {
             fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
@@ -678,6 +692,7 @@ class CompileCommandTest {
         for (String application : List.of("linked/classes", "linked.jar"))
             assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
                     application + File.pathSeparator + "boxed.jar", mainClass)));
+        return expected;
     }
 
     private static void assertBatchExit(String expected, Run run) {

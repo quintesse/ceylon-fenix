@@ -1597,3 +1597,16 @@ Tuple guards. The original Sequence pair expression evaluates the
 prefix before the suffix. The Tuple halves retain their checked
 sequence element types, including the admitted closed String|Integer
 case. The pinned Ceylon library resources are unchanged.
+
+
+## M99 immutable Tuple pattern statement
+
+The evaluation order follows the pinned
+`compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/StatementTransformer.java`
+at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`8b489049642fba51a9bc442c744a4b5ea3f64442`. A single temporary
+receives the right-hand side, then `getFromFirst` reads positions
+0 and 1 for the two immutable locals. Fenix applies this to a
+checked fixed pair with plain names, using the existing Tuple
+storage and owner proof. No legacy backend source or Ceylon library
+source was changed or imported for this milestone.

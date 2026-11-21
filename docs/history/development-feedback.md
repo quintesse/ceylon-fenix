@@ -5532,3 +5532,38 @@ The wrapper log, timing, manifests, copied XML, test delta, staged CLI,
 disassembly and provenance are in `build/m98/`. Live module reports
 are under `build/test-results/test/` and `build/reports/tests/test/`.
 [M98 candidate](milestone-98-tuple-split.md#2026-11-21-frozen-candidate-and-completion)
+
+## 2026-11-21 M99 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first wrapper exited 1 in **543.4920889 seconds**. Of 516
+tests, 515 passed and one failed because deprecated destructuring
+syntax reached the checker. The correction restores the syntax
+boundary while admitting explicit Tuple `let` statements.
+Both first-candidate manifests match SHA-256
+`24d29590f6ec5df7efe3268f36e86b7813f8d34de2a115615fd842889d7cd142`.
+
+The corrected wrapper exited 0 in **546.4485202 seconds**,
+53.5514798 seconds below the limit. The three freshly executed
+tasks passed **516 tests**. CLI passed 53, JVM passed 304, and
+the checker passed 159, with zero failures, errors or skips.
+
+Five new tests cover checked positional bindings, one RHS
+evaluation, throwing RHS order, no consultation of bound halves,
+owner restrictions, excluded patterns and the exact overnight
+stage. All preceding test identifiers remain present.
+
+Both corrected 526-input manifests match SHA-256
+`2df6c7b2ddb3572a315b162881d0cdce4841d06a974edc8877fdac1391467c97`.
+The two extra inputs hold the exact approved stage program and its
+line-by-line oracle. Archived evidence for both candidates is in
+`build/m99/` and `build/m99-final/`. Live module reports are under
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M99 candidate](milestone-99-tuple-let.md#2026-11-21-corrected-frozen-candidate-and-completion) ·
+[Stage runs](milestone-99-tuple-let.md#2026-11-21-overnight-stage-oracle)

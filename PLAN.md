@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-21. **M1–M98 are completed and closed after independent review.
+Updated 2026-11-21. **M1–M99 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -131,6 +131,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M96: native span across a Tuple terminal | Closed after independent round 1. Offline suite passed 505 fresh tests in 533.5184475 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-96-open-tuple-span.md#2026-11-21-independent-review-round-1-and-closure) |
 | M97: native measure across a Tuple terminal | Closed after independent round 1. Offline suite passed 508 fresh tests in 541.0312933 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) |
 | M98: split a physical Tuple | Closed after independent round 1. Offline suite passed 511 fresh tests in 532.845247 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) |
+| M99: bind both halves in an immutable Tuple let | Closed after independent round 1. Offline suite passed 516 fresh tests in 546.4485202 s | [Approved scope](specs/jvm-sequence-and-tuple-overnight-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-99-tuple-let.md#2026-11-21-independent-review-round-1-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -207,9 +208,12 @@ the original Sequence reversal view and dispatches native span and
 measure across ArraySequence and joined terminals. The stage program
 traverses the descending crossing span and returns the captured
 sequence at the measured join seam in all four package forms.
-M98 extended the original Sequence pair expression to split
-physical Tuples. M99 is next and will bind both halves with one
-two-name immutable statement.
+The M98–M99 final stage is closed. A shared helper splits a
+prefixed Tuple and the caller binds both halves in one two-name
+immutable statement. The exact overnight program matched its
+12-line oracle in standalone and linked class directories and
+executable JARs. All eleven milestones are closed after independent
+review and one local commit per milestone.
 [M89 closure](docs/history/milestone-89-sequence-valued-tuple-pairs.md#2026-11-21-independent-review-round-3-and-closure) ·
 [M90 closure](docs/history/milestone-90-ordinary-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M91 closure](docs/history/milestone-91-joined-sequence-split.md#2026-11-21-independent-review-round-1-and-closure) ·
@@ -219,19 +223,32 @@ two-name immutable statement.
 [M95 closure](docs/history/milestone-95-tuple-reversal.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M96 closure](docs/history/milestone-96-open-tuple-span.md#2026-11-21-independent-review-round-1-and-closure) ·
 [M97 closure](docs/history/milestone-97-open-tuple-measure.md#2026-11-21-independent-review-round-1-and-closure) ·
-[M98 closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure)
+[M98 closure](docs/history/milestone-98-tuple-split.md#2026-11-21-independent-review-round-1-and-closure) ·
+[M99 and batch closure](docs/history/milestone-99-tuple-let.md#2026-11-21-independent-review-round-1-and-batch-closure) ·
+[Final stage oracle](docs/history/milestone-99-tuple-let.md#2026-11-21-overnight-stage-oracle)
 M89–M91 retain the [saved-sequence split scope](specs/jvm-sequence-split-proposal.md)
 and prove that both halves retain their original owners and dispatch.
 M92–M97 extend that work to native Tuple slicing, preserving checked
 positions and dispatch across the prefix and terminal. M98–M99 split a
 physical Tuple and bind both returned halves through a two-name `let`.
-Each milestone has its own executable result, timed fresh-suite completion
-and independent review. Broader Tuple append domains and standalone library
-linkage remain open.
+Each milestone has its own executable result, timed fresh-suite evidence
+and independent review. The next milestone needs a scope decision.
+Open candidates include broader Tuple append and collection dispatch,
+additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M98
+## Latest completed milestone: M99
+
+A checked two-position Tuple let evaluates its RHS once and
+binds the two positions in order. Scalar position types and
+possible sequence owners are preserved across the new names.
+Independent round one approved the corrected frozen candidate
+after 516 fresh tests passed in 546.4485202 seconds.
+[M99 and batch closure](docs/history/milestone-99-tuple-let.md#2026-11-21-independent-review-round-1-and-batch-closure) ·
+[Timed completion](docs/history/development-feedback.md#2026-11-21-m99-offline-completion)
+
+## Previous completed milestone: M98
 
 Tuples inherit the original Sequence split body and dispatch its two
 directions through the native Tuple guards. Typed helpers preserve
@@ -1406,6 +1423,7 @@ executable closure; no permanent library ABI or dependency-policy change is sele
 
 | Decision | Resolve when |
 | --- | --- |
+| Tuple and Sequence scope after M99 | The overnight batch is closed. Decide the next scope before extending Tuple append beyond admitted element domains, general collection dispatch, nested or variadic patterns, pattern loops and expressions, or standalone library compilation and its runtime ABI. |
 | Beyond M39 listed streams and replacement | [Closed 039](specs/039-listed-stream-defaults.md) covers exact two-case stream elements, listed literals in `{E*}` contexts and original null replacement. General nonempty streams, spread and tuple literals, wider unions, larger condition lists and nested generators have separate dependencies. |
 | Beyond M35 exact generic projections and length bounds | [Closed 035](specs/035-stream-map.md) admits one unary projection shape on the existing exact stream domain and adds two original length methods. Nonempty streams and other protocol results remain open. |
 | Beyond M34 lazy filter/comprehension capability | [Closed 034](specs/034-lazy-filter.md) admits one generator and an optional Boolean guard. Multiple generators, broader domains and full runtime remain open. |
