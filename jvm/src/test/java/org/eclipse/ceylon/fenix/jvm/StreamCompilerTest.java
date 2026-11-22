@@ -861,6 +861,41 @@ class StreamCompilerTest {
                             || diagnostic.message().startsWith("Fixed Tuple")));
     }
 
+    @Test void findPairExecutesOriginalSearchAndStopsAtMatchOrExhaustion() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/find-pair.ceylon"));
+        var compiled = objects.helper.compile(source);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("nullable listed", "2", "missing reading", "heterogeneous", "chosen", "2",
+                "early match", "left argument", "right argument", "left open", "right open",
+                "left pull", "right pull", "match predicate", "left pull", "right pull", "match predicate", "2", "missing reading",
+                "left shorter", "left open", "right open", "left pull", "right pull", "miss predicate", "left pull", "no pair",
+                "right shorter", "left open", "right open", "left pull", "right pull", "miss predicate", "left pull", "right pull", "no pair",
+                "left empty", "left open", "right open", "left pull", "no pair",
+                "right empty", "left open", "right open", "left pull", "right pull", "no pair",
+                "listed miss", "miss predicate", "miss predicate", "no pair", "canonical empty", "no pair"), run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(83, 84, 85, 86, 87, 88, 91))
+            assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/pairs.ceylon\t" + line + "\t")),
+                    "Missing original findPair line " + line);
+    }
+
+    @Test void findPairRequiresApprovedInputsAndDirectPredicates() throws Exception {
+        RejectionBatch.reject(temp.resolve("find-pair-rejections"), List.of(
+                "void bad() { findPair({1}, {10}, (Integer a, Integer b) => true); }",
+                "void bad() { findPair({1}, {\"label\"}, (Integer a, String b) => true); }",
+                """
+                void bad() {
+                    value predicate = (String label, Integer reading) => true;
+                    findPair({\"label\"}, {1}, predicate);
+                }
+                """,
+                "void bad() { value saved = findPair<String,Integer>; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && diagnostic.message().startsWith("findPair requires"));
+    }
+
     @Test void mapPairsTransportsCheckedAbsenceWithoutOpeningEitherInput() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
         var ir = new ScalarIr.Application[1];

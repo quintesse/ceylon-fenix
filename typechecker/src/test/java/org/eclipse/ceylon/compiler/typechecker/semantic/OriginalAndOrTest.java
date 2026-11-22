@@ -14,12 +14,13 @@ class OriginalAndOrTest {
         var sources = List.of(new SourceUnit("run.ceylon", "app",
                 "import ceylon.language {either=or, chain=comparing, same=identical, End=Finished, stop=finished, Order=Comparison, Ordering=Comparable, less=smaller, sameOrder=equal, more=larger} "
                 + "Comparison order(Comparison c)=>c.reversed; class X(){} Boolean p(X x)=>true; End end()=>stop;"
-                + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());chain<X>()(X(),X());}"));
+                + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());chain<X>()(X(),X());"
+                + "findPair({\"x\"},{1},(String label,Integer item)=>true);}"));
         for (boolean prepared : List.of(false,true)) {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(25,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(26,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -86,6 +87,7 @@ class OriginalAndOrTest {
                         case "everyPair" -> 117;
                         case "eachPair" -> 202;
                         case "foldPairs" -> 182;
+                        case "findPair" -> 85;
                         default -> throw new AssertionError(name);
                     }, loop.getToken().getLine());
                     assertEquals(2, conditions.size());
@@ -95,6 +97,25 @@ class OriginalAndOrTest {
                             handle.declaration().getFirstParameterList().getParameters().getLast().getModel());
                     assertEquals(name.equals("eachPair"), handle.declaration().isDeclaredVoid());
                     assertEquals(name.equals("eachPair"), callback.isDeclaredVoid());
+                    if (name.equals("findPair")) {
+                        var branch = assertInstanceOf(Tree.IfStatement.class,
+                                loop.getWhileClause().getBlock().getStatements().getFirst()).getIfClause();
+                        var condition = assertInstanceOf(Tree.BooleanCondition.class, branch.getConditionList().getConditions().getFirst());
+                        var call = assertInstanceOf(Tree.InvocationExpression.class, condition.getExpression().getTerm());
+                        assertSame(callback, assertInstanceOf(Tree.BaseMemberExpression.class, call.getPrimary()).getDeclaration());
+                        var matched = assertInstanceOf(Tree.Return.class, branch.getBlock().getStatements().getFirst());
+                        var tuple = assertInstanceOf(Tree.Tuple.class, matched.getExpression().getTerm());
+                        for (int i = 0; i < conditions.size(); i++) {
+                            var local = (Tree.Variable) ((Tree.IsCondition) conditions.get(i)).getVariable();
+                            var operand = (Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().get(i);
+                            var position = (Tree.ListedArgument) tuple.getSequencedArgument().getPositionalArguments().get(i);
+                            assertSame(local.getDeclarationModel(), ((Tree.BaseMemberExpression) operand.getExpression().getTerm()).getDeclaration());
+                            assertSame(local.getDeclarationModel(), ((Tree.BaseMemberExpression) position.getExpression().getTerm()).getDeclaration());
+                        }
+                        var exhausted = assertInstanceOf(Tree.Return.class, body.getStatements().getLast());
+                        assertSame(tree.getUnit().getNullValueDeclaration(),
+                                assertInstanceOf(Tree.BaseMemberExpression.class, exhausted.getExpression().getTerm()).getDeclaration());
+                    }
                     if (name.equals("foldPairs")) {
                         var types = handle.declaration().getTypeParameters();
                         assertEquals(List.of("Result", "First", "Second"), types.stream().map(t -> t.getName()).toList());
@@ -312,6 +333,8 @@ class OriginalAndOrTest {
                     if (mode.equals("doc")) text = text.replace("Given a stream of entries", "given a stream of entries");
                     if (mode.equals("body")) text = text.replace("Entry<Key,Item>.key", "Entry<Key,Item>.item");
                 }
+                if (descriptor.file().equals("pairs") && mode.equals("item"))
+                    text = new String(raw, StandardCharsets.UTF_8).replace("return [first,second]", "return [second,first]");
                 if(!mode.equals("swapped")) assertFalse(Arrays.equals(raw,text.getBytes(StandardCharsets.UTF_8)),descriptor.file()+" "+mode+" mutation must change bytes");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.file()+" "+mode);

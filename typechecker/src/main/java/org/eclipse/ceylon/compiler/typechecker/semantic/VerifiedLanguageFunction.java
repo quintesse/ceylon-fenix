@@ -47,7 +47,8 @@ public final class VerifiedLanguageFunction {
             new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
             new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)),
             new Descriptor("mapPairs",RESOURCES.get(15)),new Descriptor("zipPairs",RESOURCES.get(16)),
-            new Descriptor("zipEntries",RESOURCES.get(16)), new Descriptor("unzipEntries",RESOURCES.get(17)));
+            new Descriptor("zipEntries",RESOURCES.get(16)), new Descriptor("unzipEntries",RESOURCES.get(17)),
+            new Descriptor("findPair",RESOURCES.get(15)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private final VerifiedPairedMap pairedMap;
@@ -158,7 +159,8 @@ public final class VerifiedLanguageFunction {
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean pairedStreamName(String name) {
         return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair")
-                || name.equals("foldPairs") || name.equals("mapPairs") || name.equals("zipPairs") || name.equals("zipEntries");
+                || name.equals("foldPairs") || name.equals("mapPairs") || name.equals("zipPairs") || name.equals("zipEntries")
+                || name.equals("findPair");
     }
     private static void verifyPairedStream(Tree.MethodDefinition method, String name) {
         boolean effect = name.equals("eachPair");
@@ -175,7 +177,10 @@ public final class VerifiedLanguageFunction {
                 || ps.size() != callbackArity + 1 || ps.stream().anyMatch(p -> p.isDefaulted() || p.isSequenced()))
             throw new IllegalStateException("Unexpected pinned paired stream signature");
         var result = effect ? unit.getAnythingType() : fold ? types.getFirst().getType() : unit.getBooleanType();
-        if (!f.getType().isExactly(result)
+        var declaredResult = name.equals("findPair")
+                ? unit.getOptionalType(unit.getTupleType(types.stream().map(t -> t.getType()).toList(), null, -1))
+                : result;
+        if (!f.getType().isExactly(declaredResult)
                 || !ps.get(0).getType().isExactly(unit.getIterableType(types.get(firstStream).getType()))
                 || !ps.get(1).getType().isExactly(unit.getIterableType(types.get(firstStream + 1).getType()))
                 || fold && !ps.get(2).getType().isExactly(result)

@@ -6819,12 +6819,14 @@ final class ScalarLowering {
             org.eclipse.ceylon.model.typechecker.model.Function function, boolean statement) {
         boolean effect = function.isDeclaredVoid();
         boolean fold = function.getName().equals("foldPairs");
+        boolean search = function.getName().equals("findPair");
         var definition = required(pairedStreams.get(function));
         boolean map = definition.pairedMap() != null;
         var zipBody = definition.zip();
         boolean zip = zipBody != null;
         boolean zippedMap = map && activeZip != null && call == activeZip.map();
-        var result = zippedMap ? zipResult(activeZip) : zip ? zipResult(zipBody) : PairedResult.INTEGER;
+        var result = zippedMap ? zipResult(activeZip) : zip ? zipResult(zipBody)
+                : search ? PairedResult.TUPLE : PairedResult.INTEGER;
         if (effect && !statement) reject(call, "eachPair requires statement position");
         var operation = pairedOperation(function);
         var application = required(target.getTarget());
@@ -6843,11 +6845,14 @@ final class ScalarLowering {
         if (left == null || right == null || right == Kind.STRING
                 || left == Kind.STRING && (fold || right != Kind.INTEGER))
             reject(call, operation + " requires an admitted exact pair of stream element types");
-        if (result == PairedResult.TUPLE && ((left != Kind.INTEGER && left != Kind.STRING) || right != Kind.INTEGER))
+        if (!search && result == PairedResult.TUPLE && ((left != Kind.INTEGER && left != Kind.STRING) || right != Kind.INTEGER))
             reject(call, operation + " requires String/Integer or Integer/Integer inputs for zipped pairs");
         if (result == PairedResult.ENTRY && (left != Kind.STRING || right != Kind.INTEGER))
             reject(call, operation + " requires String keys and Integer items for zipped entries");
         var element = pairedResultType(result, left, right);
+        if (search && (!optionalFixedPair(element, unit)
+                || !specializedType(call.getTypeModel()).isExactly(unit.getOptionalType(element))))
+            reject(call, "findPair requires exact String/Integer or Integer/nullable Integer inputs and its checked optional pair result");
         if (zippedMap && !types.getFirst().isExactly(element))
             reject(call, "mapPairs requires the verified zip result");
         int absenceIndex = map ? 3 : 2;
@@ -6866,6 +6871,8 @@ final class ScalarLowering {
             var parameter = parameters.get(index);
             var expected = specializedType(application.getTypedParameter(parameter).getFullType());
             boolean callback = !zip && parameter == parameters.getLast();
+            if (search && callback && !directPairPredicate(ungroup(argument)))
+                reject(argument, "findPair requires an inline predicate or a direct top-level function reference");
             if (callback && !specializedType(ungroup(argument).getTypeModel()).isExactly(expected))
                 reject(argument, operation + " requires the exact applied callback signature");
             exactStreams(argument, expected, argument);
@@ -6881,6 +6888,12 @@ final class ScalarLowering {
             return bind(function) + "$paired" + pairedApplications.size();
         });
         return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
+    }
+    private static boolean directPairPredicate(Tree.Term term) {
+        return term instanceof Tree.FunctionArgument
+                || term instanceof Tree.BaseMemberExpression member
+                    && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function predicate
+                    && predicate.isToplevel();
     }
     private static PairedResult zipResult(VerifiedZip zip) {
         return zip.entries() ? PairedResult.ENTRY : PairedResult.TUPLE;

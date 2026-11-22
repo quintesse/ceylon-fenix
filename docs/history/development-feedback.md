@@ -6497,3 +6497,31 @@ Both 556-input manifests match SHA-256
 The wrapper timing, copied XML, input and test deltas, timing
 comparison and staged probes are in `build/m123/revised/`.
 [M123 corrected candidate](milestone-123-optional-fixed-pair.md#2026-11-22-corrected-frozen-candidate-and-completion)
+
+## 2026-11-22 M124 original findPair offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, the PowerShell stopwatch timed the wrapper
+through exit. Focused feedback prepared the CLI staging before
+the frozen candidate ran.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **589.7017522 seconds**, 10.2982478 seconds
+under the limit. All three tasks executed freshly and passed **569
+tests** with zero failures, errors or skips. CLI, JVM and checker
+totals were 57, 347 and 165. The two new JVM cases cover match,
+exhaustion, checked optional pair types and located rejections.
+The existing checker capability tests also cover the original
+declaration and ordered Tuple positions. No test identifiers were
+removed.
+
+Both JVM forks acquired workers first. CLI began at 259.283 seconds
+and ended last at 589.542 seconds. The 557-input before and after
+manifests match SHA-256
+`cb9cff795ecce85ff01b28547fd9e72039df484572c891c87157a6373a864893`.
+The wrapper timing, copied XML, coverage and input deltas, staged
+launch evidence and timing comparison are in `build/m124/`.
+[M124 frozen candidate](milestone-124-find-pair.md#2026-11-22-frozen-candidate-and-completion)
