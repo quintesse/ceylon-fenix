@@ -56,12 +56,56 @@ class StreamCompilerTest {
                     "Missing original Entry.ceylon line " + line);
     }
 
+    @Test void originalEntryPairPreservesExactPositionsAndEvaluatesReceiverOnce() throws Exception {
+        var compiled = objects.helper.compile("""
+                String->Integer receive(String key, Integer item) {
+                    print("receiver " + key);
+                    return key->item;
+                }
+                Integer->String? indexed(Integer key, String? item) => key->item;
+                void readIndexed(Integer->String? entry) {
+                    let ([index, text] = entry.pair);
+                    print(index + 10);
+                    print(text else "missing");
+                    print(entry.item else "absent item");
+                }
+                shared void run() {
+                    let ([label, number] = receive("seed", 7).pair);
+                    print(label);
+                    print(number);
+                    value second = receive("other", 8);
+                    let ([label2, number2] = second.pair);
+                    print(label2 + "!");
+                    print(number2 + 1);
+                    let ([left, right] = (20->30).pair);
+                    print(left + right);
+                    let ([position, text] = (3->"present").pair);
+                    print(position + 1);
+                    print(text + "!");
+                    readIndexed(indexed(0, null));
+                    readIndexed(Entry<Integer,String?>(1, "right"));
+                    readIndexed(Entry<Integer,String?>(2, null));
+                }
+                """);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("receiver seed", "seed", "7", "receiver other", "other!", "9", "50", "4", "present!",
+                "10", "missing", "absent item", "11", "right", "right", "12", "missing", "absent item"),
+                run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Entry.ceylon\t34\t")),
+                "Missing original Entry.pair tuple body");
+    }
+
     @Test void closedEntryRejectsUnsupportedShapesAndTransport() throws Exception {
         RejectionBatch.reject(temp.resolve("entry-boundaries"), List.of(
-                "void bad() { value entry = 1->7; }",
+                "void bad() { value entry = true->7; }",
                 "void bad() { value entry = \"seed\"->null; }",
                 "void bad() { variable String->Integer entry = \"seed\"->7; }",
                 "void bad() { Entry<Object,Integer> entry = \"seed\"->7; }",
+                "void bad() { Entry<Integer,String?> entry = 1->\"text\"; }",
+                "void bad() { print((\"seed\"->7).pair); }",
                 "void bad() { value entry = \"seed\"->7; print(entry.string); }",
                 "void bad() { value entries = {\"seed\"->7}; }",
                 "void bad() { value callback = Entry<String,Integer>; }",

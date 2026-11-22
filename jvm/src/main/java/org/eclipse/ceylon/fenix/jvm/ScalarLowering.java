@@ -18,9 +18,9 @@ import static org.eclipse.ceylon.fenix.jvm.IntegerMeasureLowering.RANGE_OR_EMPTY
 
 /** Positive syntax gate followed by declaration-identity-based typed admission/lowering. */
 final class ScalarLowering {
-    private static final Reference ENTRY = new Reference("$entry");
     private VerifiedEntry originalEntry;
-    private boolean entryUsed;
+    private final Map<Reference, Type> entryApplications = new LinkedHashMap<>();
+    private final Set<Reference> entryPairUses = new HashSet<>();
 
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
@@ -589,8 +589,8 @@ final class ScalarLowering {
             return;
         }
         if (originalIterator == null) return;
-        var actual=pairedType(expression.getTypeModel()).resolveAliases();
-        expected=pairedType(expected).resolveAliases();
+        var actual=specializedType(expression.getTypeModel()).resolveAliases();
+        expected=specializedType(expected).resolveAliases();
         if (hasTupleOwner(actual, expression.getUnit())) {
             if (tupleTransport(expected, expression.getUnit()) && actual.isSubtypeOf(expected)) {
                 if (hasTupleOwner(expected, expression.getUnit())) checkTupleTransport(actual, expected, n);
@@ -696,6 +696,7 @@ final class ScalarLowering {
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
         var pairStreams = new ArrayList<Tree.Term>();
+        var entryPairReads = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
@@ -804,6 +805,9 @@ final class ScalarLowering {
                 var tupleType = n instanceof Tree.Term term ? term.getTypeModel()
                         : n instanceof Tree.Type type ? type.getTypeModel() : null;
                 if (hasTupleOwner(tupleType, n.getUnit())) {
+                    if (originalEntry != null && n instanceof Tree.QualifiedMemberExpression member
+                            && member.getDeclaration() == originalEntry.pair().getDeclarationModel())
+                        entryPairReads.add(member);
                     fixedTuples = true;
                     if (n.getUnit().isTupleLengthUnbounded(tupleType)) openTupleInputs = true;
                 }
@@ -1104,7 +1108,7 @@ final class ScalarLowering {
             }
             if (fixedTuples) {
                 selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
-                new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
+                new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
                             tupleUses.sequenceRest(), tupleUses.reads(), Map.of(), null, null, null,
@@ -1442,15 +1446,15 @@ final class ScalarLowering {
     }
     private final Map<PairedApplication, String> pairedApplications = new LinkedHashMap<>();
     private final Deque<PairedApplication> pendingPairedApplications = new ArrayDeque<>();
-    private Map<TypeParameter, Type> pairedActuals = Map.of();
+    private Map<TypeParameter, Type> typeActuals = Map.of();
     private VerifiedZipPairs activeZip;
     private Tree.Return pairedCursorResult;
     private VerifiedAdjacentPairs inheritedPaired;
     private Tree.AttributeDeclaration emptyPaired;
     private final Set<Kind> adjacentPayloads = new LinkedHashSet<>();
     private Tree.IsCondition adjacentHead;
-    private Type pairedType(Type type) {
-        return pairedActuals.isEmpty() ? type : type.substitute(pairedActuals, null);
+    private Type specializedType(Type type) {
+        return typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
         if (pairedUnits.contains(unit)) {
@@ -1741,7 +1745,7 @@ final class ScalarLowering {
         return new UnionValue(Set.of(first,second),cases.size()!=union.size());
     }
     private Kind scalar(Type type, Node n) {
-        var t = pairedType(required(type)).resolveAliases();
+        var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
         if (hasEntryOwner(t)) return entryKind(t, n);
         if (hasTupleOwner(t, unit)) {
@@ -1846,9 +1850,9 @@ final class ScalarLowering {
                     && c.getType().isSubtypeOf(unit.getIdentifiableType());
     }
     private Logical closed(Type type, Node n) {
-        var t = pairedType(required(type)).resolveAliases();
+        var t = specializedType(required(type)).resolveAliases();
         var k = scalar(t, n);
-        if (k == ENTRY) reject(n, "Entry callable signatures require direct typed top-level helpers");
+        if (entryApplications.containsKey(k)) reject(n, "Entry callable signatures require direct typed top-level helpers");
         if (k == FIXED_TUPLE) reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
         if (sequence != null) {
@@ -2848,7 +2852,8 @@ final class ScalarLowering {
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
         objects.addAll(streamObjects);
-        if (entryUsed) objects.add(entryOwner());
+        for (var application : entryApplications.entrySet())
+            objects.add(entryOwner(application.getKey(), application.getValue()));
         boolean hasChain = inheritedChain != null && members.contains(inheritedChain.root());
         if (hasChain) addChainOwner(objects);
         if (hasChain || !sequenceJoins.isEmpty()) addChainedCursor(objects);
@@ -3491,10 +3496,10 @@ final class ScalarLowering {
         var savedOwner = owner;
         var savedResult = functionResult;
         var savedFormal = formalOwner;
-        var savedActuals = pairedActuals;
+        var savedActuals = typeActuals;
         owner = body.wrapper().getAnonymousClass();
         formalOwner = false;
-        pairedActuals = Map.of(originalIterable.getTypeParameters().getFirst(), pairedInputType(payload));
+        typeActuals = Map.of(originalIterable.getTypeParameters().getFirst(), pairedInputType(payload));
         references.put(owner, wrapper);
         streamSliceOuter.put(body.source(), source);
         try {
@@ -3517,7 +3522,7 @@ final class ScalarLowering {
             owner = savedOwner;
             formalOwner = savedFormal;
             functionResult = savedResult;
-            pairedActuals = savedActuals;
+            typeActuals = savedActuals;
         }
     }
 
@@ -4808,8 +4813,8 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
-        if (value.type() == ENTRY || expected == ENTRY) {
-            if (value.type() != expected) reject(n, "Entry requires an exact checked carrier");
+        if (entryApplications.containsKey(value.type()) || entryApplications.containsKey(expected)) {
+            if (!value.type().equals(expected)) reject(n, "Entry requires an exact checked carrier");
             return;
         }
         if(value.type()==Kind.NULL && expected==Kind.NULL)return;
@@ -6223,7 +6228,7 @@ final class ScalarLowering {
         if (effect && !statement) reject(call, "eachPair requires statement position");
         var operation = pairedOperation(function);
         var application = required(target.getTarget());
-        var types = application.getTypeArgumentList().stream().map(this::pairedType).toList();
+        var types = application.getTypeArgumentList().stream().map(this::specializedType).toList();
         var parameters = function.getFirstParameterList().getParameters();
         var positional = call.getPositionalArgumentList().getPositionalArguments();
         if (types.size() != function.getTypeParameters().size()
@@ -6251,16 +6256,16 @@ final class ScalarLowering {
         if (map || zip) {
             var result = key.mappedAbsence() == StreamAbsence.NONEMPTY
                     ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
-            if (!pairedType(call.getTypeModel()).isExactly(result))
+            if (!specializedType(call.getTypeModel()).isExactly(result))
                 reject(call, operation + " requires the checked union of both input absences");
         }
         var arguments = new ArrayList<Expr>(positional.size());
         for (int index = 0; index < positional.size(); index++) {
             var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
             var parameter = parameters.get(index);
-            var expected = pairedType(application.getTypedParameter(parameter).getFullType());
+            var expected = specializedType(application.getTypedParameter(parameter).getFullType());
             boolean callback = !zip && parameter == parameters.getLast();
-            if (callback && !pairedType(ungroup(argument).getTypeModel()).isExactly(expected))
+            if (callback && !specializedType(ungroup(argument).getTypeModel()).isExactly(expected))
                 reject(argument, operation + " requires the exact applied callback signature");
             exactStreams(argument, expected, argument);
             var value = expr(argument);
@@ -6279,7 +6284,7 @@ final class ScalarLowering {
                 : unit.getTupleType(positions.stream().map(this::pairedInputType).toList(), null, -1);
     }
     private Callable zipCallbackSignature(Type type, Node site) {
-        var applied = pairedType(type);
+        var applied = specializedType(type);
         var positions = required(streamPairPositions(unit.getCallableReturnType(applied), unit));
         var result = new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, site)).toList());
         return signature(result, unit.getCallableArgumentTypes(applied).stream().map(input -> closed(input, site)).toList(), site);
@@ -6331,7 +6336,7 @@ final class ScalarLowering {
                     actuals.put(parameters.get(absenceIndex + 1), application.rightAbsence() == StreamAbsence.NONEMPTY
                             ? unit.getNothingType() : unit.getNullType());
                 }
-                pairedActuals = actuals;
+                typeActuals = actuals;
                 bindings = new IdentityHashMap<>(savedBindings);
                 bindings.put(declaration, pairedApplications.get(application));
                 bindingKinds = new IdentityHashMap<>();
@@ -6342,7 +6347,7 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
         } finally {
-            pairedActuals = Map.of();
+            typeActuals = Map.of();
             activeZip = null;
             unit = savedUnit;
             current = savedSource;
@@ -6551,10 +6556,20 @@ final class ScalarLowering {
     }
 
     private Reference entryKind(Type type, Node site) {
-        if (!type.getVarianceOverrides().isEmpty() || !type.isExactly(unit.getEntryType(unit.getStringType(), unit.getIntegerType())))
-            reject(site, "Entry requires the exact checked String->Integer type");
-        entryUsed = true;
-        return ENTRY;
+        var arguments = type.getTypeArgumentList();
+        if (arguments.size() != 2 || !type.getVarianceOverrides().isEmpty())
+            reject(site, "Entry requires a closed checked key and item type");
+        var key = arguments.getFirst();
+        var item = arguments.getLast();
+        var string = unit.getStringType();
+        var integer = unit.getIntegerType();
+        if (!(key.isExactly(string) && item.isExactly(integer)
+                || key.isExactly(integer) && (item.isExactly(integer) || item.isExactly(string)
+                    || item.isExactly(unit.getOptionalType(string)))))
+            reject(site, "Entry requires String->Integer or an Integer key with an Integer, String or String? item");
+        var carrier = new Reference("$entry$" + scalar(key, site) + "$" + scalar(item, site));
+        entryApplications.putIfAbsent(carrier, type);
+        return carrier;
     }
 
     private Expr constructEntry(Tree.Term site, List<? extends Tree.Term> operands) {
@@ -6566,60 +6581,90 @@ final class ScalarLowering {
         for (int i = 0; i < operands.size(); i++) {
             var operand = operands.get(i);
             var parameter = parameters.get(i);
-            if (!operand.getTypeModel().resolveAliases().isExactly(parameter))
-                reject(operand, "Entry operands require the exact checked constructor parameter types");
+            var kind = scalar(parameter, operand);
+            var actual = operand.getTypeModel().resolveAliases();
+            if (!actual.isExactly(parameter) && !(kind == Kind.NULLABLE_STRING && actual.isSubtypeOf(parameter)))
+                reject(operand, "Entry operands require the checked constructor parameter types");
             var value = expr(operand);
-            consume(value, scalar(parameter, operand), operand);
-            arguments.add(value);
+            consume(value, kind, operand);
+            arguments.add(boundary(value, kind, operand));
         }
         return new ConstructExpr(carrier, carrier.binding(), arguments, loc(site));
     }
 
     private Expr entryRead(Tree.QualifiedMemberExpression member) {
         var receiverType = member.getPrimary().getTypeModel().resolveAliases();
-        entryKind(receiverType, member);
-        for (var field : originalEntry.fields()) {
-            var declaration = field.getDeclarationModel();
-            if (member.getDeclaration() == declaration && member.getMemberOperator() instanceof Tree.MemberOp
-                    && !member.getStaticMethodReference()) {
-                var result = receiverType.getTypedMember(declaration, List.of()).getType();
-                if (!member.getTypeModel().resolveAliases().isExactly(result))
-                    reject(member, "Entry member reads require the exact checked member type");
-                return new MemberCall(scalar(result, member), expr(member.getPrimary()), bind(declaration), List.of(), loc(member));
+        var carrier = entryKind(receiverType, member);
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
+            reject(member, "Entry requires direct member reads");
+        var declaration = member.getDeclaration();
+        boolean pair = declaration == originalEntry.pair().getDeclarationModel();
+        if (!pair && originalEntry.fields().stream().noneMatch(field -> field.getDeclarationModel() == declaration))
+            reject(member, "Entry supports direct key, item and pair reads");
+        var result = receiverType.getTypedMember((Value) declaration, List.of()).getType();
+        if (!member.getTypeModel().resolveAliases().isExactly(result))
+            reject(member, "Entry member reads require the exact checked member type");
+        if (pair) {
+            if (!result.isExactly(unit.getTupleType(receiverType.getTypeArgumentList(), null, -1)))
+                reject(member, "Entry.pair requires its exact checked key and item positions");
+            entryPairUses.add(carrier);
+        }
+        return new MemberCall(scalar(result, member), expr(member.getPrimary()), bind(declaration), List.of(), loc(member));
+    }
+
+    private ObjectType entryOwner(Reference carrier, Type applied) {
+        var savedSource = current;
+        var savedUnit = unit;
+        var savedActuals = typeActuals;
+        current = originalEntry.unit();
+        unit = current.compilationUnit().getUnit();
+        libraryUnits.add(current);
+        typeActuals = applied.getTypeArguments();
+        try {
+            var parameters = new ArrayList<Parameter>();
+            var state = new ArrayList<State>();
+            var initializer = new ArrayList<Statement>();
+            var fields = new IdentityHashMap<Declaration, State>();
+            var constructor = originalEntry.syntax().getParameterList().getParameters();
+            for (int i = 0; i < constructor.size(); i++) {
+                var field = originalEntry.fields().get(i);
+                var declaration = field.getDeclarationModel();
+                var binding = bind(declaration);
+                var kind = scalar(declaration.getType(), field);
+                var fieldLocation = loc(field.getIdentifier());
+                var parameterLocation = loc(constructor.get(i));
+                var fieldName = "$field" + binding;
+                parameters.add(new Parameter(kind, binding));
+                initializer.add(new Statement("store", fieldName, null,
+                        new LocalRead(kind, binding, parameterLocation), List.of(), List.of(), parameterLocation));
+                var read = new Statement("return", null, kind, new FieldRead(kind, fieldName, fieldLocation),
+                        List.of(), List.of(), fieldLocation);
+                var getter = new Function(binding, kind, List.of(), List.of(read), fieldLocation);
+                var saved = new State(fieldName, kind, false, fieldLocation, getter);
+                state.add(saved);
+                fields.put(declaration, saved);
             }
+            var members = entryPairUses.contains(carrier) ? List.of(entryPairGetter(fields)) : List.<Function>of();
+            return new ObjectType(carrier, false, false, null, List.of(), null, state, parameters, initializer,
+                    members, StreamAbsence.NONE, loc(originalEntry.syntax()));
+        } finally {
+            typeActuals = savedActuals;
+            current = savedSource;
+            unit = savedUnit;
         }
-        reject(member, "Entry supports direct key and item reads");
-        throw new AssertionError();
     }
 
-    private ObjectType entryOwner() {
-        var parameters = new ArrayList<Parameter>();
-        var state = new ArrayList<State>();
-        var initializer = new ArrayList<Statement>();
-        var kinds = List.of(Kind.STRING, Kind.INTEGER);
-        var constructor = originalEntry.syntax().getParameterList().getParameters();
-        for (int i = 0; i < kinds.size(); i++) {
-            var field = originalEntry.fields().get(i);
-            var binding = bind(field.getDeclarationModel());
-            var kind = kinds.get(i);
-            var fieldLocation = originalEntryLocation(field.getIdentifier());
-            var parameterLocation = originalEntryLocation(constructor.get(i));
-            var fieldName = "$field" + binding;
-            parameters.add(new Parameter(kind, binding));
-            initializer.add(new Statement("store", fieldName, null,
-                    new LocalRead(kind, binding, parameterLocation), List.of(), List.of(), parameterLocation));
-            var read = new Statement("return", null, kind, new FieldRead(kind, fieldName, fieldLocation),
-                    List.of(), List.of(), fieldLocation);
-            var getter = new Function(binding, kind, List.of(), List.of(read), fieldLocation);
-            state.add(new State(fieldName, kind, false, fieldLocation, getter));
-        }
-        return new ObjectType(ENTRY, false, false, null, List.of(), null, state, parameters, initializer,
-                List.of(), null, originalEntryLocation(originalEntry.syntax()));
-    }
-
-    private static Location originalEntryLocation(Node source) {
-        var token = source.getToken();
-        return new Location(VerifiedEntry.SOURCE, token.getLine(), token.getCharPositionInLine() + 1);
+    private Function entryPairGetter(Map<Declaration, State> fields) {
+        var pair = originalEntry.pair();
+        var body = originalEntry.pairBody();
+        var value = tupleValue(body, operand -> {
+            var read = (Tree.BaseMemberExpression) ungroup(operand);
+            var field = required(fields.get(read.getDeclaration()));
+            return new FieldRead(field.type(), field.field(), loc(read));
+        });
+        return new Function(bind(pair.getDeclarationModel()), FIXED_TUPLE, List.of(),
+                List.of(stmt("return", null, FIXED_TUPLE, value, List.of(), List.of(), body)),
+                loc(pair.getIdentifier()));
     }
 
     private static boolean hasTupleOwner(Type type, Unit unit) {
@@ -6694,7 +6739,7 @@ final class ScalarLowering {
         return tupleShape(term.getTypeModel(), term);
     }
     private TupleShape tupleShape(Type checked, Node site) {
-        var type = pairedType(checked).resolveAliases();
+        var type = specializedType(checked).resolveAliases();
         var positions = unit.getTupleElementTypes(type);
         Type terminal = null;
         if (unit.isTupleLengthUnbounded(type)) {
@@ -6742,8 +6787,8 @@ final class ScalarLowering {
     }
     private boolean sameTuplePosition(Type left, Type right) {
         // Inferred locals can normalize the singleton null type to Null.
-        left = pairedType(left);
-        right = pairedType(right);
+        left = specializedType(left);
+        right = specializedType(right);
         return left.isExactly(right) || !left.isNothing() && !right.isNothing()
                 && left.isSubtypeOf(unit.getNullType()) && right.isSubtypeOf(unit.getNullType());
     }
@@ -6757,6 +6802,9 @@ final class ScalarLowering {
     }
     // The checked use proof controls every escape from an exact producer.
     private Expr tupleValue(Tree.Term input) {
+        return tupleValue(input, this::expr);
+    }
+    private Expr tupleValue(Tree.Term input, java.util.function.Function<Tree.Term, Expr> lowerElement) {
         var term = ungroup(input);
         var shape = tupleShape(term);
         if (term instanceof Tree.BaseMemberExpression read && bindingKinds.get(read.getDeclaration()) == FIXED_TUPLE) {
@@ -6782,7 +6830,7 @@ final class ScalarLowering {
             var position = shape.positions().get(index);
             if (!sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
             nullable.add(new BooleanLiteral(admitsNull(position), loc(expression)));
-            prefix.add(tupleElement(expression, pair ? SEQUENTIAL : tuplePositionKind(position, expression)));
+            prefix.add(tupleElement(lowerElement.apply(expression), expression, pair ? SEQUENTIAL : tuplePositionKind(position, expression)));
         }
         Expr terminal = null;
         if (spread) {
@@ -6796,7 +6844,9 @@ final class ScalarLowering {
         return new TupleExpr(prefix, nullable, terminal, loc(term));
     }
     private Expr tupleElement(Tree.Term term, Kind kind) {
-        var value = expr(term);
+        return tupleElement(expr(term), term, kind);
+    }
+    private Expr tupleElement(Expr value, Tree.Term term, Kind kind) {
         consume(value, kind, term);
         value = convertResult(value, kind, term);
         return kind == Kind.INTEGER ? boundary(value, Kind.ERASED, term) : new CastExpr(Kind.ERASED, value, loc(term));

@@ -6044,3 +6044,30 @@ Wrapper timing, copied XML, test identifiers, input deltas and staged
 CLI captures are in `build/m111/round-2/`. The earlier validation is
 preserved in `build/m111/`.
 [M111 corrected frozen candidate](milestone-111-closed-entry.md#2026-11-22-corrected-frozen-candidate-and-completion)
+
+## 2026-11-22 M112 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **562.9216584 seconds**, 37.0783416 seconds
+below the limit. The three freshly executed tasks passed **547 tests**,
+including 55 CLI, 327 JVM and 165 checker cases, with zero failures,
+errors or skips. CLI staging and copied test resources were current.
+
+One JVM test covers the original Entry pair getter, single receiver
+evaluation, fixed-pair bindings and Integer-key entries with present
+and nullable items. The existing Entry boundary test covers checked
+widening and whole-pair stringification. All 546 predecessor tests
+remain.
+
+Both 542-input manifests match SHA-256
+`ed87a795b6ea1d9104c9fc978e2ee715ad41ddf0d8d92f38793ec1a237233e12`.
+Wrapper timing, copied XML, test identifiers, input deltas and staged
+CLI captures are in `build/m112/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M112 frozen candidate](milestone-112-entry-pair.md#2026-11-22-frozen-candidate-and-completion)
