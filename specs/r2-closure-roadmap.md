@@ -38,7 +38,7 @@ Use a regular invariant interface `Port<I,O>` with formal `O send(I input)` and 
 
 ### B. Reference variance in user-declared types
 
-M128.
+M128 closed after independent review. [Contract](128-reference-variance.md) · [Review and closure](../docs/history/milestone-128-reference-variance.md#2026-11-22-independent-review-round-1-and-closure).
 
 Exercise `Sink<in T>` and `Parcel<out T>`. A writer of Named is usable as a writer of Label and prints the supplied label. A parcel containing a Label is usable as a parcel of Named and returns that exact instance. Test a contravariant source class in an input-only position as well as the contravariant interface. Pass the values across helpers, locals and a one-edge interface hierarchy, and keep two visibly different instances so choosing the wrong receiver changes the output.
 

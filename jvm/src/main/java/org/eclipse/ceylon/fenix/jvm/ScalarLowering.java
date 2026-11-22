@@ -2616,17 +2616,17 @@ final class ScalarLowering {
         if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
         validateApplication(t, n);
     }
-    private void validateTypeParameters(org.eclipse.ceylon.model.typechecker.model.Generic declaration,
-            boolean sourceClass, Node n) {
+    private void validateTypeParameters(org.eclipse.ceylon.model.typechecker.model.Generic declaration, Node n) {
         if (declaration instanceof ClassOrInterface c && (selfProtocols.contains(c) || streamProtocol(c))) return;
         if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function f && (ordering(f) || projected(f) || numericFunction(f))) return;
         if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function f && replacement(f)) return;
+        var libraryOwner = declaration instanceof ClassOrInterface c && !sourceOwners.contains(c) ? c : null;
         for (var parameter : declaration.getTypeParameters()) {
             if (parameter.isDefaulted() || parameter.isConstrained() || parameter.isTypeConstructor())
                 reject(n, "Generic defaults, constraints and higher-kinded parameters are unsupported");
-            if (parameter.isContravariant() && !(declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function)
-                    || sourceClass && parameter.isCovariant())
-                reject(n, "Only invariant class/function parameters and invariant/out interface parameters are executable");
+            if (libraryOwner != null && (parameter.isContravariant()
+                    || parameter.isCovariant() && libraryOwner instanceof org.eclipse.ceylon.model.typechecker.model.Class))
+                reject(n, "Variance is unsupported on this library owner");
         }
     }
     private boolean booleanType(Type t) { return booleanType(t, unit); }
@@ -4617,7 +4617,7 @@ final class ScalarLowering {
                 && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
-        if (!verifiedZip) validateTypeParameters(model, false, m);
+        if (!verifiedZip) validateTypeParameters(model, m);
         if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
@@ -8785,7 +8785,7 @@ final class ScalarLowering {
             annotations(syntax, Set.of("shared"));
             var superclass = singleton == null ? null : singletonSuperclass(singleton);
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
-            validateTypeParameters(model, !formalOwner, syntax);
+            validateTypeParameters(model, syntax);
             var stream=originalIterable==null?null:model.getType().getSupertype(originalIterable);
             var streamAbsence=model==originalIterable?StreamAbsence.OPEN
                     :!formalOwner && nonemptyStream(stream)?StreamAbsence.NONEMPTY:StreamAbsence.NONE;

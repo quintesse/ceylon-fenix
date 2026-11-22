@@ -730,10 +730,8 @@ class GenericReferenceCompilerTest {
     }
 
     @Test void referenceInputAndCovariantResultsDispatchThroughInheritedAndRetainedSlots() throws Exception {
-        var fixtures = Path.of("src/test/resources/programs/reference-refinement");
-        var sources = new ArrayList<SourceUnit>();
-        for (String file : List.of("app/run.ceylon", "impl/Channel.ceylon", "other/Channel.ceylon", "api/Port.ceylon"))
-            sources.add(new SourceUnit(file, file.substring(0, file.indexOf('/')), Files.readString(fixtures.resolve(file))));
+        var sources = fixtureSources("reference-refinement",
+                "app/run.ceylon", "impl/Channel.ceylon", "other/Channel.ceylon", "api/Port.ceylon");
         Path output = temp.resolve("reference-refinement");
         var inventory = new ArrayList<ScalarIr.ObjectType>();
         var functions = new ArrayList<ScalarIr.Function>();
@@ -855,6 +853,14 @@ class GenericReferenceCompilerTest {
         return method.code().orElseThrow().elementStream().filter(instruction::isInstance).map(instruction::cast).toList();
     }
 
+    private static List<SourceUnit> fixtureSources(String fixture, String... files) throws Exception {
+        var root = Path.of("src/test/resources/programs", fixture);
+        var sources = new ArrayList<SourceUnit>();
+        for (String file : files)
+            sources.add(new SourceUnit(file, file.substring(0, file.indexOf('/')), Files.readString(root.resolve(file))));
+        return sources;
+    }
+
     @Test void referenceRefinementsRejectWrongInputsAndUnusedUnsupportedCarriers() throws Exception {
         String contract = """
             interface Port<T> { shared formal void send(T input); }
@@ -868,6 +874,142 @@ class GenericReferenceCompilerTest {
             class TextChannel() satisfies Port<String> { shared actual void send(String input) {} }
             shared void run() {}
             """, Diagnostic.Origin.UNSUPPORTED);
+    }
+
+    @Test void referenceVariancePreservesNestedViewsAndDispatchAcrossPackages() throws Exception {
+        var sources = fixtureSources("reference-variance",
+                "app/run.ceylon", "impl/Variance.ceylon", "other/Label.ceylon", "api/Variance.ceylon");
+        var inventory = new ArrayList<ScalarIr.ObjectType>();
+        var functions = new ArrayList<ScalarIr.Function>();
+        Path output = temp.resolve("reference-variance");
+        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+                app -> {
+                    inventory.addAll(app.objects());
+                    functions.addAll(app.functions());
+                    return new JavaEmitter().emit(app);
+                }, stage -> {});
+        assertTrue(result.successful(), result.diagnostics().toString());
+        var classes = objects.helper.classes(result);
+        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("""
+            wide: chosen
+            forward: chosen
+            class primary
+            class other
+            true
+            chosen
+            chosen
+            chosen
+            wide: chosen
+            nested sink: chosen
+            wide: chosen
+            """, execution.output());
+
+        var sink = fixtureOwner(inventory, "api/Variance.ceylon", 5);
+        var parcel = fixtureOwner(inventory, "api/Variance.ceylon", 13);
+        var named = fixtureOwner(inventory, "api/Variance.ceylon", 1);
+        var label = fixtureOwner(inventory, "impl/Variance.ceylon", 3);
+        var writer = fixtureOwner(inventory, "impl/Variance.ceylon", 5);
+        var receiver = fixtureOwner(inventory, "impl/Variance.ceylon", 11);
+        var box = fixtureOwner(inventory, "impl/Variance.ceylon", 17);
+        String prefix = result.mainClass() + "$";
+        String put = sink.members().getFirst().binding();
+        String putDescriptor = "(Ljava/lang/Object;)V";
+        fixtureMethod(classes, prefix + sink.type().binding(), put, putDescriptor);
+        var writerPut = fixtureMethod(classes, prefix + writer.type().binding(), put, putDescriptor);
+        var cast = instructions(writerPut, TypeCheckInstruction.class).getFirst();
+        assertEquals(Opcode.CHECKCAST, cast.opcode());
+        assertEquals((prefix + named.type().binding()).replace('.', '/'), cast.type().asInternalName());
+        var receiverPut = fixtureMethod(classes, prefix + receiver.type().binding(), put, putDescriptor);
+        assertTrue(instructions(receiverPut, TypeCheckInstruction.class).isEmpty());
+
+        String item = parcel.members().getFirst().binding();
+        fixtureMethod(classes, prefix + parcel.type().binding(), item, "()Ljava/lang/Object;");
+        fixtureMethod(classes, prefix + box.type().binding(), item, "()Ljava/lang/Object;");
+        var widen = functions.stream().filter(f -> f.location().source().equals("app/run.ceylon")
+                && f.location().line() == 6).findFirst().orElseThrow().binding();
+        var widenBox = functions.stream().filter(f -> f.location().source().equals("app/run.ceylon")
+                && f.location().line() == 10).findFirst().orElseThrow().binding();
+        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+            var itemClass = loader.loadClass(prefix + label.type().binding());
+            var boxClass = loader.loadClass(prefix + box.type().binding());
+            var parcelClass = loader.loadClass(prefix + parcel.type().binding());
+            var makeLabel = itemClass.getDeclaredConstructor(String.class);
+            var makeBox = boxClass.getDeclaredConstructor(Object.class);
+            var read = parcelClass.getDeclaredMethod(item);
+            var program = loader.loadClass(result.mainClass());
+            var widenView = program.getDeclaredMethod(widen, parcelClass);
+            var widenClass = program.getDeclaredMethod(widenBox, boxClass);
+            makeLabel.setAccessible(true);
+            makeBox.setAccessible(true);
+            read.setAccessible(true);
+            widenView.setAccessible(true);
+            widenClass.setAccessible(true);
+            var original = makeLabel.newInstance("identity");
+            var exact = makeBox.newInstance(original);
+            var broad = widenView.invoke(null, exact);
+            assertSame(exact, broad);
+            assertSame(original, read.invoke(broad));
+            var broadClass = widenClass.invoke(null, exact);
+            assertSame(exact, broadClass);
+            assertSame(original, read.invoke(broadClass));
+        }
+    }
+
+    private static ScalarIr.ObjectType fixtureOwner(List<ScalarIr.ObjectType> inventory, String file, int line) {
+        return inventory.stream().filter(o -> o.location().source().equals(file) && o.location().line() == line)
+                .findFirst().orElseThrow();
+    }
+
+    private static MethodModel fixtureMethod(Path classes, String owner, String name, String descriptor) throws Exception {
+        var model = ClassFile.of().parse(classes.resolve(owner.replace('.', '/') + ".class"));
+        return model.methods().stream().filter(m -> m.methodName().equalsString(name) && m.methodType().equalsString(descriptor))
+                .findFirst().orElseThrow();
+    }
+
+    @Test void referenceVarianceRejectsWrongDirectionsPositionsAndUnsupportedActuals() throws Exception {
+        var declarations = fixtureSources("reference-variance",
+                "api/Variance.ceylon", "impl/Variance.ceylon", "other/Label.ceylon");
+        String imports = """
+                import api { Named, Sink, Parcel }
+                import impl { Label, Receiver, Box }
+                import other { OtherLabel=Label }
+                """;
+        List<List<String>> cases = List.of(
+                List.of(
+                        "void wrong(Sink<Label> narrow) { Sink<Named> broad = narrow; }",
+                        "void wrong(Parcel<Named> broad) { Parcel<Label> narrow = broad; }",
+                        "void wrong(Box<Named> broad) { Box<Label> narrow = broad; }",
+                        "void wrong(Receiver<Label> narrow) { Receiver<Named> broad = narrow; }",
+                        "void wrong(Sink<Named> sink) { Sink<OtherLabel> foreign = sink; }",
+                        "interface Wrong<in T> { shared formal T item; }",
+                        "interface Wrong<out T> { shared formal void put(T item); }",
+                        "class Wrong<in T>(T item) { shared T get() => item; }",
+                        "class Wrong<out T>() { shared void put(T item) {} }",
+                        "interface Invariant<T> {} void wrong(Invariant<Label> a) { Invariant<Named> b = a; }"),
+                List.of(
+                        "void unused(Sink<Label?> item) {}",
+                        "void unused(Sink<Integer> item) {}"));
+        for (int group = 0; group < cases.size(); group++) {
+            var batch = new ArrayList<>(declarations);
+            batch.add(new SourceUnit("entry.ceylon", "entry", "shared void run() {}"));
+            var rejected = new ArrayList<SourceUnit>();
+            for (int i = 0; i < cases.get(group).size(); i++) {
+                String name = "bad" + i;
+                rejected.add(new SourceUnit(name + "/test.ceylon", name, imports + cases.get(group).get(i)));
+            }
+            batch.addAll(rejected);
+            Path output = temp.resolve("rejected-variance-" + group);
+            var result = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("entry", "run"), output));
+            assertFalse(result.successful());
+            assertTrue(result.artifacts().isEmpty());
+            assertFalse(Files.exists(output));
+            var origin = group == 0 ? Diagnostic.Origin.SEMANTIC : Diagnostic.Origin.UNSUPPORTED;
+            for (var source : rejected)
+                assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source.sourceName())
+                        && d.origin() == origin && d.line() > 0 && d.column() > 0), source.sourceName() + result.diagnostics());
+        }
     }
 
     @Test void aliasesSameSpelledTypesAndSourceOrdersKeepApplicationIdentity() throws Exception {

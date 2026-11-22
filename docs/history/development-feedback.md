@@ -6628,3 +6628,30 @@ Both corrected 565-input manifests match SHA-256
 The wrapper timing, copied XML, test and input deltas and both manifests
 are in `build/m127/revised/`.
 [M127 corrected candidate](milestone-127-reference-refinement-bridges.md#2026-11-22-corrected-frozen-candidate)
+
+## 2026-11-22 M128 declaration-site reference variance
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first invocation was interrupted after the scope was reconciled with the
+approved covariant class acceptance. It produced partial output and no wrapper
+completion record. Its input manifest and interruption record are in
+`build/m128/`.
+
+The revised frozen run exited 0 in **585.0646904 seconds**, 14.9353096 seconds
+under the limit. All three test tasks executed freshly and passed **577 tests**
+(57 CLI, 355 JVM and 165 checker), with zero failures, errors or skips. Two new
+JVM cases cover both variance directions on classes and interfaces, nested
+applications, virtual dispatch and identity, physical input/getter slots and
+individually located rejections. No test identifiers were removed.
+
+Both revised 569-input manifests match SHA-256
+`a82055eaf224945dfd21c046803701f686f096086d48e0830d0ac29dcdd40594`.
+The wrapper timing, copied XML, test and input deltas and both manifests
+are in `build/m128/revised/`.
+[M128 frozen candidate](milestone-128-reference-variance.md#2026-11-22-frozen-candidate)
