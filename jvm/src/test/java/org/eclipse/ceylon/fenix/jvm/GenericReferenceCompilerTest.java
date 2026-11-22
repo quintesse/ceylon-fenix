@@ -1,6 +1,7 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.MethodModel;
@@ -853,7 +854,7 @@ class GenericReferenceCompilerTest {
         return method.code().orElseThrow().elementStream().filter(instruction::isInstance).map(instruction::cast).toList();
     }
 
-    private static List<SourceUnit> fixtureSources(String fixture, String... files) throws Exception {
+    private static List<SourceUnit> fixtureSources(String fixture, String... files) throws IOException {
         var root = Path.of("src/test/resources/programs", fixture);
         var sources = new ArrayList<SourceUnit>();
         for (String file : files)
@@ -962,10 +963,12 @@ class GenericReferenceCompilerTest {
                 .findFirst().orElseThrow();
     }
 
-    private static MethodModel fixtureMethod(Path classes, String owner, String name, String descriptor) throws Exception {
+    private static MethodModel fixtureMethod(Path classes, String owner, String name, String descriptor) throws IOException {
         var model = ClassFile.of().parse(classes.resolve(owner.replace('.', '/') + ".class"));
-        return model.methods().stream().filter(m -> m.methodName().equalsString(name) && m.methodType().equalsString(descriptor))
-                .findFirst().orElseThrow();
+        var methods = model.methods().stream().filter(m -> m.methodName().equalsString(name)).toList();
+        assertEquals(1, methods.size(), owner + "." + name);
+        assertTrue(methods.getFirst().methodType().equalsString(descriptor), owner + "." + name);
+        return methods.getFirst();
     }
 
     @Test void referenceVarianceRejectsWrongDirectionsPositionsAndUnsupportedActuals() throws Exception {
@@ -976,8 +979,7 @@ class GenericReferenceCompilerTest {
                 import impl { Label, Receiver, Box }
                 import other { OtherLabel=Label }
                 """;
-        List<List<String>> cases = List.of(
-                List.of(
+        assertRejectedSources(declarations, imports, Diagnostic.Origin.SEMANTIC, List.of(
                         "void wrong(Sink<Label> narrow) { Sink<Named> broad = narrow; }",
                         "void wrong(Parcel<Named> broad) { Parcel<Label> narrow = broad; }",
                         "void wrong(Box<Named> broad) { Box<Label> narrow = broad; }",
@@ -987,29 +989,118 @@ class GenericReferenceCompilerTest {
                         "interface Wrong<out T> { shared formal void put(T item); }",
                         "class Wrong<in T>(T item) { shared T get() => item; }",
                         "class Wrong<out T>() { shared void put(T item) {} }",
-                        "interface Invariant<T> {} void wrong(Invariant<Label> a) { Invariant<Named> b = a; }"),
-                List.of(
+                        "interface Invariant<T> {} void wrong(Invariant<Label> a) { Invariant<Named> b = a; }"));
+        assertRejectedSources(declarations, imports, Diagnostic.Origin.UNSUPPORTED, List.of(
                         "void unused(Sink<Label?> item) {}",
                         "void unused(Sink<Integer> item) {}"));
-        for (int group = 0; group < cases.size(); group++) {
-            var batch = new ArrayList<>(declarations);
-            batch.add(new SourceUnit("entry.ceylon", "entry", "shared void run() {}"));
-            var rejected = new ArrayList<SourceUnit>();
-            for (int i = 0; i < cases.get(group).size(); i++) {
-                String name = "bad" + i;
-                rejected.add(new SourceUnit(name + "/test.ceylon", name, imports + cases.get(group).get(i)));
-            }
-            batch.addAll(rejected);
-            Path output = temp.resolve("rejected-variance-" + group);
-            var result = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("entry", "run"), output));
-            assertFalse(result.successful());
-            assertTrue(result.artifacts().isEmpty());
-            assertFalse(Files.exists(output));
-            var origin = group == 0 ? Diagnostic.Origin.SEMANTIC : Diagnostic.Origin.UNSUPPORTED;
-            for (var source : rejected)
-                assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source.sourceName())
-                        && d.origin() == origin && d.line() > 0 && d.column() > 0), source.sourceName() + result.diagnostics());
+    }
+
+    private void assertRejectedSources(List<SourceUnit> declarations, String imports, Diagnostic.Origin origin,
+                                       List<String> cases) throws IOException {
+        var batch = new ArrayList<>(declarations);
+        batch.add(new SourceUnit("entry.ceylon", "entry", "shared void run() {}"));
+        var rejected = new ArrayList<SourceUnit>();
+        for (int i = 0; i < cases.size(); i++) {
+            String name = "bad" + i;
+            rejected.add(new SourceUnit(name + "/test.ceylon", name, imports + cases.get(i)));
         }
+        batch.addAll(rejected);
+        Path output = temp.resolve("rejected-" + origin.name());
+        var result = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("entry", "run"), output));
+        assertFalse(result.successful());
+        assertTrue(result.artifacts().isEmpty());
+        assertFalse(Files.exists(output));
+        for (var source : rejected)
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source.sourceName())
+                    && d.origin() == origin && d.line() > 0 && d.column() > 0), source.sourceName() + result.diagnostics());
+    }
+
+    @Test void genericOwnerMethodsKeepOwnerAndMethodSubstitutionsDistinct() throws Exception {
+        var sources = fixtureSources("generic-owner-methods",
+                "app/run.ceylon", "impl/Chooser.ceylon", "other/Label.ceylon", "api/Pick.ceylon");
+        var inventory = new ArrayList<ScalarIr.ObjectType>();
+        Path output = temp.resolve("generic-owner-methods");
+        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+                app -> {
+                    inventory.addAll(app.objects());
+                    return new JavaEmitter().emit(app);
+                }, stage -> {});
+        assertTrue(result.successful(), result.diagnostics().toString());
+        var classes = objects.helper.classes(result);
+        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("""
+            chooser
+            true
+            chooser
+            true
+            chooser
+            true
+            chooser
+            true
+            receiver
+            retained
+            argument
+            chooser
+            true
+            chooser
+            true
+            fixed: owner
+            inferred
+            fixed: owner
+            explicit
+            fixed: owner
+            true
+            """, execution.output());
+
+        var pick = fixtureOwner(inventory, "api/Pick.ceylon", 5);
+        var named = fixtureOwner(inventory, "api/Pick.ceylon", 1);
+        var label = fixtureOwner(inventory, "api/Pick.ceylon", 3);
+        var chooser = fixtureOwner(inventory, "impl/Chooser.ceylon", 3);
+        var fixed = fixtureOwner(inventory, "impl/Chooser.ceylon", 12);
+        var original = pick.members().getFirst();
+        var actual = chooser.members().getFirst();
+        assertEquals(ScalarIr.Kind.ERASED, original.parameters().getFirst().type());
+        assertEquals(ScalarIr.Kind.ERASED, actual.parameters().getFirst().type());
+        var methodVariable = assertInstanceOf(ScalarIr.Variable.class, original.parameters().getLast().type());
+        assertEquals(methodVariable, original.result());
+        assertEquals(methodVariable, actual.parameters().getLast().type());
+        assertEquals(methodVariable, actual.result());
+
+        String binding = original.binding();
+        String prefix = result.mainClass() + "$";
+        String object = "Ljava/lang/Object;";
+        String descriptor = "(" + object + object + ")" + object;
+        fixtureMethod(classes, prefix + pick.type().binding(), binding, descriptor);
+        var implementation = fixtureMethod(classes, prefix + chooser.type().binding(), binding, descriptor);
+        assertTrue(instructions(implementation, TypeCheckInstruction.class).isEmpty());
+        var fixedImplementation = fixtureMethod(classes, prefix + fixed.type().binding(), binding, descriptor);
+        var casts = instructions(fixedImplementation, TypeCheckInstruction.class);
+        assertEquals(1, casts.size());
+        assertEquals(Opcode.CHECKCAST, casts.getFirst().opcode());
+        assertEquals((prefix + named.type().binding()).replace('.', '/'), casts.getFirst().type().asInternalName());
+        String labelType = "L" + (prefix + label.type().binding()).replace('.', '/') + ";";
+        var defaultMethod = fixtureMethod(classes, prefix + pick.type().binding(), pick.members().getLast().binding(),
+                "(" + object + labelType + ")" + labelType);
+        var target = instructions(defaultMethod, InvokeInstruction.class).stream()
+                .filter(call -> call.name().equalsString(binding)).findFirst().orElseThrow();
+        assertEquals(Opcode.INVOKEINTERFACE, target.opcode());
+        assertTrue(target.type().equalsString(descriptor));
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (String origin : List.of("impl/Chooser.ceylon\t8\t", "impl/Chooser.ceylon\t15\t", "api/Pick.ceylon\t7\t"))
+            assertTrue(map.contains(origin), map);
+    }
+
+    @Test void genericOwnerMethodsRejectWrongRefinementsAndUnsupportedMethodArguments() throws Exception {
+        var declarations = fixtureSources("generic-owner-methods", "api/Pick.ceylon", "impl/Chooser.ceylon");
+        String imports = "import api { Pick, Named, Label }\nimport impl { Fixed }\n";
+        assertRejectedSources(declarations, imports, Diagnostic.Origin.SEMANTIC, List.of(
+                "class Wrong<T>() satisfies Pick<T> { shared actual X use<X>(X item, T next) => item; }"));
+        assertRejectedSources(declarations, imports, Diagnostic.Origin.UNSUPPORTED, List.of(
+                "void bad(Pick<Named> pick, Label item) { value ignored = pick.use(item, 1); }",
+                "void bad(Fixed fixed, Label item) { value ignored = fixed.use<String>(item, \"text\"); }",
+                "interface Open<T> satisfies Pick<T> { shared default U forward<U>(T item, U next) => use<U>(item, next); }",
+                "interface Bounded<T> { shared formal U use<U>(T item, U next) given U satisfies Named; }"));
     }
 
     @Test void aliasesSameSpelledTypesAndSourceOrdersKeepApplicationIdentity() throws Exception {

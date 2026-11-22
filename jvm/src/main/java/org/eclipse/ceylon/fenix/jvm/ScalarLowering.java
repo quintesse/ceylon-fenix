@@ -476,15 +476,22 @@ final class ScalarLowering {
     /** The bounded opaque method capability, independent of its source name. */
     private boolean genericMember(org.eclipse.ceylon.model.typechecker.model.Function f) {
         return f.getContainer() instanceof ClassOrInterface c && f.isShared()
-            && (c.getTypeParameters().isEmpty() || c==originalIterable || sequenceOwner(c))
-            && f.getTypeParameters().size()==1 && f.getParameterLists().size()==1;
+            && f.getTypeParameters().size()==1 && f.getParameterLists().size()==1
+            && (c.getTypeParameters().isEmpty() || c==originalIterable || sequenceOwner(c) || ordinaryGenericOwnerMember(f));
+    }
+    private boolean ordinaryGenericOwnerMember(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (!(method.getContainer() instanceof ClassOrInterface owner) || !sourceOwners.contains(owner)
+                || !members.contains(method)) return false;
+        var slot = root(method);
+        return ordinarySourceSlot(slot) && (!owner.getTypeParameters().isEmpty()
+                || !((ClassOrInterface)slot.getContainer()).getTypeParameters().isEmpty());
     }
     private void memberPosition(Type type,org.eclipse.ceylon.model.typechecker.model.TypeParameter variable,Node site) {
         if(type.resolveAliases().getDeclaration()==variable)return;
         element(type,site);
     }
     private boolean projectionResult(org.eclipse.ceylon.model.typechecker.model.Function f) {
-        if(originalIterable==null || !genericMember(f))return false;
+        if(originalIterable==null || !genericMember(f) || ordinaryGenericOwnerMember(f))return false;
         var result=f.getType().resolveAliases();
         if(result.getDeclaration()!=originalIterable || !result.getVarianceOverrides().isEmpty())return false;
         var arguments=result.getTypeArgumentList();
@@ -512,12 +519,18 @@ final class ScalarLowering {
         if(reduction(f))return;
         if(f.getType().getDeclaration()!=t && !projection)
             reject(site,"Generic members require the exact method-parameter result or Iterable projection");
+        boolean genericOwner = ordinaryGenericOwnerMember(f);
         var parameters=f.getFirstParameterList().getParameters();
         if(projection && parameters.size()!=1)reject(site,"Generic stream projections require one unary callback");
         for(var p:parameters) {
             if(p.isDefaulted() || p.isSequenced())reject(site,"Generic member inputs must be required");
             var type=parameterType(p).resolveAliases();
-            if(type.getDeclaration()==unit.getCallableDeclaration()) {
+            if (genericOwner) {
+                var input = type.getDeclaration();
+                if (input != t && !(input instanceof TypeParameter parameter && parameter.getContainer() == f.getContainer())
+                        && !sourceReferenceCarrier(scalar(type, site)))
+                    reject(site, "Generic source owners require reference or declared type-parameter inputs");
+            } else if(type.getDeclaration()==unit.getCallableDeclaration()) {
                 if(p.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback
                     && (callback.isDeclaredVoid() || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1))
                     reject(site,"Generic member callbacks must be non-generic and non-void");
@@ -548,7 +561,10 @@ final class ScalarLowering {
         if(owner==originalIterable && libraryUnits.contains(current)
                 && f==originalMap
                 && actual.isUnion() && replacementElement(actual,site)!=null) return;
-        element(actual,site);
+        if (ordinaryGenericOwnerMember(f)) {
+            if (!sourceReferenceCarrier(scalar(actual, site)))
+                reject(site, "Generic source owners require closed source reference method arguments");
+        } else element(actual,site);
         if(open(closed(actual,site)) || actual.getDeclaration() instanceof TypeParameter)
             reject(site,"Generic member applications must be fully closed");
     }
@@ -8685,7 +8701,8 @@ final class ScalarLowering {
                 for (int i = 0; same && i < ap.size(); i++) {
                     same &= implementationReference.getTypedParameter(ap.get(i)).getFullType()
                             .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getFullType());
-                    if (same && !protocolMember(inherited) && !streamMember(inherited) && !genericMember(b)) {
+                    if (same && !protocolMember(inherited) && !streamMember(inherited)
+                            && (!genericMember(b) || ordinaryGenericOwnerMember(b))) {
                         var actual = scalar(ap.get(i).getType(), n);
                         var parent = scalar(bp.get(i).getType(), n);
                         if (!actual.equals(parent) && !(ordinarySourceSlot(root(b))

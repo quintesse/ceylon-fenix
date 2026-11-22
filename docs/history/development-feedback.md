@@ -6655,3 +6655,26 @@ Both revised 569-input manifests match SHA-256
 The wrapper timing, copied XML, test and input deltas and both manifests
 are in `build/m128/revised/`.
 [M128 frozen candidate](milestone-128-reference-variance.md#2026-11-22-frozen-candidate)
+
+## 2026-11-22 M129 method type parameters on generic source owners
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The frozen run exited 0 in **591.6140573 seconds**, 8.3859427 seconds under
+the limit. All three test tasks executed freshly and passed **579 tests**
+(57 CLI, 357 JVM and 165 checker), with zero failures, errors or skips.
+Two new JVM cases cover closed generic-owner method calls and identity,
+alpha-renamed refinement, separate owner and method substitutions, inherited
+default and retained dispatch, physical forwarding and located rejections.
+No test identifiers were removed.
+
+Both 573-input manifests match SHA-256
+`0c26bcc28a63ffea919bca577595c42a6f5fb6a3a42434fee790e59f70e5bc29`.
+The wrapper timing, copied XML and both manifests and deltas are in
+`build/m129/`.
+[M129 frozen candidate](milestone-129-generic-owner-methods.md#2026-11-22-frozen-candidate)

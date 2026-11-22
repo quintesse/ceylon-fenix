@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M128 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M129 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -161,22 +161,29 @@ evidence are preserved. Historical pending statements do not override this table
 | M126: original unzipPairs and fixed-pair batch capstone | Closed after independent round 1. Offline suite passed 573 fresh tests in 586.7772678 s. The capstone matched in all four launch modes | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Batch closure and reassessment](docs/history/milestone-126-unzip-pairs.md#2026-11-22-batch-closure-and-reassessment) |
 | M127: ordinary reference refinement bridges | Closed after independent round 2. Offline suite passed 575 fresh tests in 586.3579665 s | [Spec 127](specs/127-reference-refinement-bridges.md) · [Review and closure](docs/history/milestone-127-reference-refinement-bridges.md#2026-11-22-independent-review-round-2-and-closure) |
 | M128: declaration-site reference variance | Closed after independent round 1. Offline suite passed 577 fresh tests in 585.0646904 s | [Spec 128](specs/128-reference-variance.md) · [Review and closure](docs/history/milestone-128-reference-variance.md#2026-11-22-independent-review-round-1-and-closure) |
+| M129: method type parameters on generic owners | Closed after independent round 1. Offline suite passed 579 fresh tests in 591.6140573 s | [Spec 129](specs/129-generic-owner-methods.md) · [Review, closure and reassessment](docs/history/milestone-129-generic-owner-methods.md#2026-11-22-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
 [first JVM language-library batch](specs/jvm-language-library-first-batch.md).
 
-## Current implementation priority: first R2 batch
+## Current planning priority: remaining R2 gates
 
 On 2026-11-22 the user selected R2 closure as the planning priority, including
 R3 prerequisites where needed. The [gate audit and proposed roadmap](specs/r2-closure-roadmap.md)
 and [investigation evidence](docs/history/r2-closure-investigation.md) assess the
 current implementation against the original inheritance, generic dispatch,
-initialization and library-mode declaration gates. The user approved A–C as
-M127–M129, with independent review and one local commit per completed milestone.
-M127 and M128 are closed. Next implement method type parameters on ordinary
-generic owners (M129). Reassess D–G after this batch.
-R2 remains open.
+initialization and library-mode declaration gates. The approved A–C batch
+closed as M127–M129, with independent review and one local commit per
+milestone. Its application witnesses establish ordinary reference refinements,
+declaration-site variance and closed generic-owner method dispatch.
+
+R2 remains open. The next proposed checkpoint is one ordinary superclass
+edge with an effectful `super` argument, ordered parent/child initialization,
+virtual dispatch and failure cutoff. Additional generic/abstract edges,
+first-access value and object ownership, and the separately executable
+library-mode fixture remain open. The fresh M129 suite leaves 8.39 seconds
+of runtime headroom. See the [batch reassessment](docs/history/milestone-129-generic-owner-methods.md#2026-11-22-r2-batch-reassessment).
 
 ## Batch status and open scope
 

@@ -1,6 +1,6 @@
 # Closing R2 on the JVM
 
-Proposed 2026-11-22 at closed M126 (`b1e3d2e`). The user approved A–C as M127–M129, with independent review and one local closure commit per completed milestone. Reassess D–G after M129. R2 remains open. At M126, the three-package `Box<Label>` example already ran and produced genuine getter and method bridges in an application. The next milestone handles an ordinary source interface with a concrete **input** refinement and a narrower reference **result**. Both failed on semantically valid source at M126.
+Proposed 2026-11-22 at closed M126 (`b1e3d2e`). The user approved A–C as M127–M129, with independent review and one local closure commit per completed milestone. All three milestones are closed. R2 remains open. At M126, the three-package `Box<Label>` example already ran and produced getter and method bridges. A–C now cover concrete reference inputs and narrower results, ordinary source variance, and closed generic-owner method dispatch in application output.
 
 The target is the [original R2 exit](language-library-reuse-report.md#r2--inheritance-generic-reference-dispatch-and-initialization). The [investigation record](../docs/history/r2-closure-investigation.md) contains runnable probe inputs, output, pinned upstream fixtures and implementation anchors. The [fixed-pair snapshot proposal](jvm-fixed-pair-snapshots-proposal.md) is independent work on tuples and streams. Its provisional numbering is superseded by the approved R2 batch.
 
@@ -47,7 +47,7 @@ Exercise `Sink<in T>` and `Parcel<out T>`. A writer of Named is usable as a writ
 
 ### C. Method type parameters on ordinary generic owners
 
-M129.
+M129 closed after independent review. [Contract](129-generic-owner-methods.md) · [Review and closure](../docs/history/milestone-129-generic-owner-methods.md#2026-11-22-independent-review-round-1-and-closure).
 
 Use `Pick<T>.use<U>(T item,U next)` with an explicit `U` result and an alpha-renamed `Chooser<T>.use<X>` implementation. Invoke it through `Pick<Named>` with a Label actual for the method variable. Return the exact second argument. Repeat with a distinct reference actual and an inferred closed call. In a default member call the formal as `use<Label>(item,label)`, with the method actual explicitly closed. Forwarding an enclosing method's unresolved `U` as `use<U>` introduces open-to-open substitution that current `memberActuals` rejects; propose that increment separately if a closing fixture requires it. The simple direct witness typechecked. Owner and method parameters may have different logical types even when both erase to Object.
 
@@ -55,6 +55,19 @@ Use `Pick<T>.use<U>(T item,U next)` with an explicit `U` result and an alpha-ren
 - Verify closed reference dispatch with one required parameter list, direct and admitted retained member calls (evaluate the receiver only once). Exercise owner-T and method-U in both declarations and bodies. Incorrect alpha-renamed refinements keep their frontend error. Open polymorphic references and unrelated higher-kinded/reified operations still require located admission. If callable capture for a *new* form adds a dependency, ship the direct path first and make the retained witness a separate measured increment.
 
 ### Later milestones and dependencies
+
+The first post-batch checkpoint proposed for D is one ordinary concrete parent
+and child. Evaluate a `super` argument derived from an incoming constructor
+parameter before reading child state, then execute the base and child effects
+in order. Verify a virtual call through the base or an interface and confirm
+that an argument or initializer failure prevents later effects. Separate
+ordinary superclass metadata from singleton ownership and literal singleton
+arguments before extending the supported hierarchy. The generic and abstract
+edge proof follows within D. E and F still require first access, failure
+identity and loader ownership. G still requires a separately executable
+library-mode artifact and its pinned declaration/classfile comparison.
+The [batch reassessment](../docs/history/milestone-129-generic-owner-methods.md#2026-11-22-r2-batch-reassessment)
+records the remaining decisions.
 
 | Gate | Runnable result and proof | Implementation dependency / split trigger |
 | --- | --- | --- |
@@ -81,6 +94,6 @@ Two outputs are required from G. First, a reviewed signature map records logical
 
 ## Completion and handoff
 
-Begin with A's three-package witness, the two independent M126 refusals and the existing positive result-bridge case. Extend `GenericReferenceCompilerTest`, the existing object/interface/state families, and later `LanguageLibraryBuilderTest` and the real CLI/packaging family as the corresponding contracts change. Preserve full-batch diagnostics, including unused declarations/untaken paths, no output on failure, source locations, one-call model ownership and normal nonreplacing publication. Do not add milestone-gate runners. Use affected cases while editing. At each implementation completion, freeze inputs and follow the [development feedback guide](../docs/usage/development-feedback.md) for the single timed offline suite, independent review and dated evidence. Keep R2 open until all accepted rows have executable evidence and the pinned library comparison is reviewed.
+The first batch extended `GenericReferenceCompilerTest` and used its cross-package fixtures through the staged CLI. Extend the existing object/interface/state families, and later `LanguageLibraryBuilderTest` and the real CLI/packaging family as the corresponding contracts change. Preserve full-batch diagnostics, including unused declarations/untaken paths, no output on failure, source locations, one-call model ownership and normal nonreplacing publication. Do not add milestone-gate runners. Use affected cases while editing. At each implementation completion, freeze inputs and follow the [development feedback guide](../docs/usage/development-feedback.md) for the single timed offline suite, independent review and dated evidence. Keep R2 open until all accepted rows have executable evidence and the pinned library comparison is reviewed.
 
-A–C mainly extend existing type/dispatch and compiler-API tests. D changes shared constructor/graph machinery; E–F add runtime state, making failure and loader/concurrency probes more expensive. G has the largest packaging and architecture impact. M126's fresh suite passed 573 tests in 586.78 seconds, leaving 13.22 seconds against the 600-second limit. Combine compatible positive checks in existing fixtures, batch independent typed refusals when the prepass allows it, and reserve JVM processes for actual linkage, failure and ownership contracts. Measure elapsed cost as each feature lands. If required coverage pushes the suite past the limit, diagnose and leave completion open. [M126 measurements](../docs/history/development-feedback.md#2026-11-22-m126-original-unzippairs-and-packaged-capstone-completion)
+A–C extended existing type/dispatch and compiler-API tests. D changes shared constructor/graph machinery. E–F add runtime state and failure and loader/concurrency probes. G has the largest packaging and architecture impact. M129's fresh suite passed 579 tests in 591.61 seconds, leaving 8.39 seconds against the 600-second limit. Combine compatible positive checks in existing fixtures, batch independent typed refusals when the prepass allows it, and reserve JVM processes for actual linkage, failure and ownership contracts. Measure elapsed cost as each feature lands. If required coverage pushes the suite past the limit, diagnose and leave completion open. [M129 measurements](../docs/history/development-feedback.md#2026-11-22-m129-method-type-parameters-on-generic-source-owners)
