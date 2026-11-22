@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M124 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M125 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -157,6 +157,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M122: original unzipEntries and batch capstone | Closed after independent round 1. Offline suite passed 565 fresh tests in 584.0591633 s. The capstone matched in all four launch modes | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-122-unzip-entries.md#2026-11-22-independent-review-round-1-and-batch-closure) |
 | M123: optional fixed-pair transport | Closed after independent round 2. Offline suite passed 567 fresh tests in 582.4149462 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-123-optional-fixed-pair.md#2026-11-22-closure) |
 | M124: original findPair | Closed after independent round 1. Offline suite passed 569 fresh tests in 589.7017522 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Search checkpoint](docs/history/milestone-124-find-pair.md#2026-11-22-closure-and-search-checkpoint) |
+| M125: original map over fixed pairs | Closed after independent round 2. Offline suite passed 571 fresh tests in 585.9933992 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-125-fixed-pair-map.md#2026-11-22-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -190,9 +191,10 @@ The user approved the [M123–M126 fixed-pair search and projection batch](specs
 on 2026-11-22, including independent review and one local commit per
 successful milestone. M123 and M124 closed the optional transport and
 original search stage. The search result preserves the exact row
-positions and distinguishes absent rows from null readings. Next, M125
+positions and distinguishes absent rows from null readings. M125
 projects the two exact positions of `[String,Integer]` streams with
-original `Iterable.map`. Original `unzipPairs` follows in M126.
+original `Iterable.map` on verified default owners. Next, M126 executes
+original `unzipPairs` and runs the packaged batch program.
 The staged checker accepted the capstone and the JVM probe exposed the
 planned admission gaps. A prototype for separately compiled collection
 producers and consumers remains open.

@@ -1030,8 +1030,12 @@ final class ScalarLowering {
                 iteratorSlots.add(sequenceCandidate.empty().declaration().getDirectMember("iterator", null, false));
             var uses = new SequenceViewUses.BoundedStreamUses(type -> pairStreamType(type, checking)
                     || !adjacentPayloads.isEmpty() && type != null && type.isExactly(checking.getEmptyType()), iteratorSlots,
-                    originalIterator.getDirectMember("next", null, false), "A fixed-pair stream");
-            new SequenceViewUses(uses, diagnostics).check(checked.units(), pairStreams, Set.of(), Set.of());
+                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap), Set.of(),
+                    "A fixed-pair stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
+            var proof = new SequenceViewUses(uses, diagnostics);
+            if (selected.contains(originalMap))
+                proof.trackDefaultOwners(new SequenceViewUses.DefaultOwners(this::defaultPairMapProducer, this::pairMapReceiver));
+            proof.check(checked.units(), pairStreams, Set.of(), Set.of());
         }
         if (!entryStreams.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::entryStreamType,
@@ -6426,9 +6430,11 @@ final class ScalarLowering {
         if (originalUnzip != null && c.getPrimary() instanceof Tree.BaseMemberExpression target
                 && target.getDeclaration() == originalUnzip.declaration())
             return unzipCall(c, target);
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == originalMap
-                && entryStreamType(member.getPrimary().getTypeModel()))
-            return entryMap(c, member);
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == originalMap) {
+            var source = specializedType(member.getPrimary().getTypeModel());
+            if (entryStreamType(source)) return entryMap(c, member);
+            if (pairStreamType(source, unit)) return pairMap(c, member, source.resolveAliases());
+        }
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && singletonOwner(constructor.getDeclaration()))
             return constructIndexedSingleton(c);
         if (originalEntry != null && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
@@ -6912,8 +6918,11 @@ final class ScalarLowering {
     private Callable zipCallbackSignature(Type type, Node site) {
         var applied = specializedType(type);
         var positions = required(streamPairPositions(unit.getCallableReturnType(applied), unit));
-        var result = new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, site)).toList());
+        var result = fixedPairLogical(positions, site);
         return signature(result, unit.getCallableArgumentTypes(applied).stream().map(input -> closed(input, site)).toList(), site);
+    }
+    private Logical fixedPairLogical(List<Type> positions, Node site) {
+        return new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, site)).toList());
     }
     private Kind pairedInput(Type type) {
         if (type.isExactly(unit.getIntegerType())) return Kind.INTEGER;
@@ -7322,9 +7331,79 @@ final class ScalarLowering {
         if (!specializedType(call.getTypeModel()).isExactly(expected))
             reject(call, "Entry map requires the exact checked projection result and absence");
 
-        var owner = receiver(member);
         var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
         var projection = entryMemberArgument(argument, callback);
+        return mapProjectionCall(call, member, expected, projection);
+    }
+
+    private Expr pairMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Type source) {
+        var arguments = source.getTypeArgumentList();
+        var element = arguments.getFirst();
+        var absence = arguments.getLast();
+        var positions = projectablePairPositions(element, unit);
+        var positional = call.getPositionalArgumentList();
+        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty()
+                || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
+                || positions == null || !absence.isNothing() && !absence.isExactly(unit.getNullType())
+                || positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Fixed-pair map requires an exact [String,Integer] Iterable and one listed projection");
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
+        var formal = method.getFirstParameterList().getParameters().getFirst();
+        var callback = specializedType(member.getTarget().getTypedParameter(formal).getFullType());
+        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
+        var projection = pairMapArgument(argument, element, positions, callback);
+        var expected = originalIterable.appliedType(null, List.of(unit.getCallableReturnType(callback), absence));
+        if (!specializedType(call.getTypeModel()).isExactly(expected))
+            reject(call, "Fixed-pair map requires the exact checked projection result and absence");
+        return mapProjectionCall(call, member, expected, projection);
+    }
+
+    private Expr pairMapArgument(Tree.Term argument, Type element, List<Type> positions, Type callback) {
+        if (!(ungroup(argument) instanceof Tree.FunctionArgument lambda)
+                || lambda.getTypeParameterList() != null || lambda.getParameterLists().size() != 1
+                || lambda.getParameterLists().getFirst().getParameters().size() != 1
+                || !(lambda.getParameterLists().getFirst().getParameters().getFirst() instanceof Tree.ValueParameterDeclaration row)
+                || lambda.getExpression() == null
+                || !(ungroup(lambda.getExpression()) instanceof Tree.IndexExpression index)
+                || !(ungroup(index.getPrimary()) instanceof Tree.BaseMemberExpression receiver)
+                || receiver.getDeclaration() != row.getParameterModel().getModel())
+            throw unsupportedPairMapArgument(argument);
+        var typed = row.getTypedDeclaration();
+        var parameter = row.getParameterModel();
+        var position = sequencePairIndex(index);
+        if (typed.getType() instanceof Tree.ValueModifier || typed.getAnnotationList() != null
+                    && !typed.getAnnotationList().getAnnotations().isEmpty()
+                || parameter.isDefaulted() || parameter.isSequenced()
+                || !specializedType(parameter.getType()).isExactly(element)
+                || !specializedType(lambda.getTypeModel()).isExactly(callback)
+                || position < 0 || !specializedType(index.getTypeModel()).isExactly(positions.get(position)))
+            throw unsupportedPairMapArgument(argument);
+        var output = closed(positions.get(position), index);
+        if (!unit.getCallableReturnType(callback).isExactly(positions.get(position)))
+            throw unsupportedPairMapArgument(argument);
+        var signature = signature(output, List.of(fixedPairLogical(positions, row)), lambda);
+        var at = loc(index);
+        var input = new Parameter(FIXED_TUPLE, "$row");
+        var read = tupleIndexedRead(new LocalRead(input.type(), input.binding(), loc(receiver)), new IntegerLiteral(position, at), index);
+        var adapter = "$closure" + nextClosure++;
+        closures.add(new Closure(adapter, signature, List.of(),
+                new Function("$invoke", output.carrier(), List.of(input),
+                        List.of(collectReturn(boundary(read, output.carrier(), index), index)), loc(lambda)),
+                false, loc(lambda)));
+        return new ConstructExpr(signature, adapter, List.of(), loc(lambda));
+    }
+
+    private Rejected unsupportedPairMapArgument(Node argument) {
+        reject(argument, "Fixed-pair map requires an exact typed unary lambda reading its parameter at [0] or [1]");
+        throw new AssertionError();
+    }
+
+    private Expr mapProjectionCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Type expected, Expr projection) {
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
+        var parameter = method.getFirstParameterList().getParameters().getFirst();
+        var owner = receiver(member);
+        var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
         var adapted = boundary(projection, parameterKind(parameter, argument), argument);
         return new MemberCall(scalar(expected, call), owner, memberBinding(method), List.of(adapted), loc(call));
     }
@@ -7480,6 +7559,31 @@ final class ScalarLowering {
         if (declaration != unit.getIterableDeclaration() && declaration != unit.getIteratorDeclaration()) return false;
         var arguments = resolved.getTypeArgumentList();
         return !arguments.isEmpty() && streamPairPositions(arguments.getFirst(), unit) != null;
+    }
+    private static List<Type> projectablePairPositions(Type type, Unit unit) {
+        var positions = streamPairPositions(type, unit);
+        return positions != null && positions.getFirst().isExactly(unit.getStringType())
+                && positions.getLast().isExactly(unit.getIntegerType()) ? positions : null;
+    }
+    private Tree.Term pairMapReceiver(Tree.InvocationExpression call) {
+        if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member) || member.getDeclaration() != originalMap)
+            return null;
+        var receiver = member.getPrimary();
+        return projectablePairStream(receiver.getTypeModel(), call.getUnit()) ? receiver : null;
+    }
+    private static boolean projectablePairStream(Type type, Unit unit) {
+        if (type == null) return false;
+        var source = type.resolveAliases();
+        return source.getDeclaration() == unit.getIterableDeclaration()
+                && projectablePairPositions(source.getTypeArgumentList().getFirst(), unit) != null;
+    }
+    private boolean defaultPairMapProducer(Tree.Term term) {
+        if (!projectablePairStream(term.getTypeModel(), term.getUnit())) return false;
+        if (term instanceof Tree.SequenceEnumeration stream) return isListed(stream);
+        if (!(term instanceof Tree.InvocationExpression invocation)
+                || !(invocation.getPrimary() instanceof Tree.BaseMemberExpression member)) return false;
+        var verified = pairedStreams.get(member.getDeclaration());
+        return verified != null && verified.zip() != null && !verified.zip().entries();
     }
     static boolean listedPairElement(Tree.SequenceEnumeration stream, Tree.Term element) {
         var type = stream.getTypeModel();

@@ -57,6 +57,13 @@ final class SequenceViewUses {
     }
     private BoundedStreamUses boundedStream;
     private Predicate<Type> streamPairs;
+    record DefaultOwners(Predicate<Tree.Term> producer,
+                         java.util.function.Function<Tree.InvocationExpression, Tree.Term> receiver) {}
+    private DefaultOwners defaultOwners;
+    private final Map<Value, Tree.Term> ownerInitializers = new IdentityHashMap<>();
+    private final Map<Function, List<Tree.Term>> ownerReturns = new IdentityHashMap<>();
+    private final Map<Tree.InvocationExpression, Tree.Term> ownerReceivers = new java.util.LinkedHashMap<>();
+    private final Set<OwnerUse> activeOwners = new HashSet<>();
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
                       TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
                       java.util.function.Function<Tree.ElementRange, Declaration> rangedSlot, ViewCopies copies) {}
@@ -83,6 +90,7 @@ final class SequenceViewUses {
     private final Set<Use> active = new HashSet<>();
 
     private record Call(Function target, Tree.InvocationExpression invocation, Call caller) {}
+    private record OwnerUse(Tree.Term term, Call call) {}
     private enum Flow {
         ORIGINAL, DERIVED, VIEW, REVERSED_JOIN, SPANNED, TUPLE_SPANNED, TUPLE_REVERSED, TUPLE_RESTORED,
         PAIR, PAIR_LEFT, PAIR_RIGHT, PAIR_BOTH, TUPLE_SPLIT_PAIR;
@@ -192,11 +200,20 @@ final class SequenceViewUses {
         this.blockedTupleTerminals = blockedTupleTerminals;
     }
 
+    void trackDefaultOwners(DefaultOwners owners) {
+        defaultOwners = owners;
+    }
+
     void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers,
                Set<Declaration> conversionMembers) {
         producers.addAll(roots);
         index(units, leadingMembers, conversionMembers);
         for (var producer : producers) follow(producer, null, rootFlow(producer));
+        ownerReceivers.forEach((site, receiver) -> {
+            if (!defaultOwner(receiver, null))
+                diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
+                        "Fixed-pair projection requires a receiver using the original lazy Iterable.map default"));
+        });
     }
 
     void checkStreamPairs(List<CheckedUnit> units, List<Tree.Term> roots, Predicate<Type> pairs) {
@@ -235,6 +252,7 @@ final class SequenceViewUses {
             @Override public void visitAny(Node node) {
                 parents.put(node, parent);
                 sources.put(node, unit.sourceName());
+                if (defaultOwners != null) indexOwner(node);
                 if (node instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() != null) {
                     var declaration = member.getDeclaration();
                     references.computeIfAbsent(declaration, ignored -> new ArrayList<>()).add(member);
@@ -271,6 +289,81 @@ final class SequenceViewUses {
                 parent = outer;
             }
         });
+    }
+
+    private void indexOwner(Node node) {
+        switch (node) {
+            case Tree.AttributeDeclaration local
+                    when immutableLocal(local.getDeclarationModel())
+                        && local.getSpecifierOrInitializerExpression() instanceof Tree.SpecifierExpression specifier
+                        && !(specifier instanceof Tree.LazySpecifierExpression) ->
+                ownerInitializers.put(local.getDeclarationModel(), specifier.getExpression());
+            case Tree.Variable local
+                    when parents.get(local) instanceof Tree.LetClause && immutableLocal(local.getDeclarationModel())
+                        && local.getSpecifierExpression() != null ->
+                ownerInitializers.put(local.getDeclarationModel(), local.getSpecifierExpression().getExpression());
+            case Tree.Return returned when returned.getDeclaration() instanceof Function method && returned.getExpression() != null ->
+                ownerReturns.computeIfAbsent(method, ignored -> new ArrayList<>()).add(returned.getExpression());
+            case Tree.InvocationExpression invocation -> {
+                var receiver = defaultOwners.receiver().apply(invocation);
+                if (receiver != null) ownerReceivers.put(invocation, receiver);
+            }
+            default -> {}
+        }
+    }
+
+    private boolean defaultOwner(Tree.Term term, Call call) {
+        if (defaultOwners.producer().test(term)) return true;
+        var use = new OwnerUse(term, call);
+        if (!activeOwners.add(use)) return false;
+        try {
+            return switch (term) {
+                case Tree.Expression expression -> defaultOwner(expression.getTerm(), call);
+                case Tree.LetExpression let -> defaultOwner(let.getLetClause().getExpression(), call);
+                case Tree.BaseMemberExpression read
+                        when read.getDeclaration() instanceof Value value && immutableLocal(value) -> {
+                    var initializer = ownerInitializers.get(value);
+                    yield initializer != null ? defaultOwner(initializer, call) : defaultOwnerParameter(value, call);
+                }
+                case Tree.InvocationExpression invocation
+                        when invocation.getPrimary() instanceof Tree.BaseMemberExpression member
+                            && member.getDeclaration() instanceof Function target -> defaultOwnerReturn(target, invocation, call);
+                default -> false;
+            };
+        } finally {
+            activeOwners.remove(use);
+        }
+    }
+
+    private boolean defaultOwnerParameter(Value parameter, Call call) {
+        var formal = parameter.getInitializerParameter();
+        if (formal == null || !(formal.getDeclaration() instanceof Function target) || !helper(methods.get(target)))
+            return false;
+        int position = target.getFirstParameterList().getParameters().indexOf(formal);
+        if (position < 0) return false;
+        for (var context = call; context != null; context = context.caller())
+            if (context.target() == target)
+                return defaultOwnerArgument(context.invocation(), position, context.caller());
+        // A projection inside a helper must be safe for every direct caller.
+        return references.getOrDefault(target, List.of()).stream()
+                .allMatch(reference -> defaultOwnerArgument(directInvocation(reference), position, null));
+    }
+
+    private boolean defaultOwnerArgument(Tree.InvocationExpression invocation, int position, Call call) {
+        if (invocation == null || invocation.getPositionalArgumentList() == null) return false;
+        var arguments = invocation.getPositionalArgumentList().getPositionalArguments();
+        return position < arguments.size() && arguments.get(position) instanceof Tree.ListedArgument argument
+                && defaultOwner(argument.getExpression(), call);
+    }
+
+    private boolean defaultOwnerReturn(Function target, Tree.InvocationExpression invocation, Call caller) {
+        var method = methods.get(target);
+        if (!helper(method) || recursiveCall(target, caller)) return false;
+        var call = new Call(target, invocation, caller);
+        if (method instanceof Tree.MethodDeclaration expression && expression.getSpecifierExpression() != null)
+            return defaultOwner(expression.getSpecifierExpression().getExpression(), call);
+        var returns = ownerReturns.getOrDefault(target, List.of());
+        return !returns.isEmpty() && returns.stream().allMatch(result -> defaultOwner(result, call));
     }
 
     private boolean conversion(Tree.InvocationExpression invocation) {

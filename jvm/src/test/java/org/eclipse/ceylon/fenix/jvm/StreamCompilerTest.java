@@ -838,6 +838,81 @@ class StreamCompilerTest {
                             || diagnostic.message().contains("Stream transport requires")));
     }
 
+    @Test void originalMapProjectsFixedPairsLazilyThroughIndependentCursors() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/fixed-pair-map.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("fixed-pair-map")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("constructed", "opened",
+                "label pull first", "reading pull", "first", "label pull first", "reading pull", "1",
+                "label pull chosen", "reading pull", "chosen", "label pull chosen", "reading pull", "2",
+                "labels end", "readings end",
+                "replay labels", "label pull first", "reading pull", "first", "label pull chosen", "reading pull", "chosen",
+                "replay readings", "label pull first", "reading pull", "1", "label pull chosen", "reading pull", "2",
+                "possibly empty constructed", "no labels", "no readings", "no rows"), run.output().lines().toList());
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(mappings.contains("/Iterable.ceylon\t409\t"));
+        assertEquals(1, ir[0].producers().stream().filter(producer -> producer.location().source().endsWith("/Iterable.ceylon")
+                && producer.location().line() == 409 && producer.ownerCapture()
+                && producer.resultApplication().streamAbsence() == ScalarIr.StreamAbsence.OPEN).count());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            for (String maker : List.of("nonemptyView", "emptyView")) {
+                var view = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
+                var marker = view.getClass().getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
+                marker.setAccessible(true);
+                assertEquals(maker.equals("emptyView"), marker.invoke(view), maker);
+            }
+        }
+    }
+
+    @Test void originalFixedPairMapRejectsUncheckedCallbacksAndOwners() throws Exception {
+        RejectionBatch.reject(temp.resolve("fixed-pair-map-rejections"), List.of(
+                "void bad() { zipPairs({1},{2}).map(([Integer,Integer] row) => row[0]); }",
+                "void bad() { zipPairs({\"a\"},{1}).map(([String,Integer] row) => row[2]); }",
+                "void bad() { zipPairs({\"a\"},{1}).map(([String,Integer] row) => row[0] + \"!\"); }",
+                "void bad() { zipPairs({\"a\"},{1}).map<String?>(([String,Integer] row) => row[0]); }",
+                "void bad() { value project = zipPairs({\"a\"},{1}).map<String>; }",
+                """
+                void bad() {
+                    value project = ([String,Integer] row) => row[0];
+                    zipPairs({"a"},{1}).map(project);
+                }
+                """,
+                "void bad() { Singleton([\"a\",1]).map(([String,Integer] row) => row[0]); }",
+                """
+                {[String,Integer]*} none() => empty;
+                void bad() {
+                    value rows = none();
+                    rows.map(([String,Integer] row) => row[0]);
+                }
+                """,
+                """
+                {String*} project({[String,Integer]*} rows) => rows.map(([String,Integer] row) => row[0]);
+                {[String,Integer]*} keep({[String,Integer]*} rows) => rows;
+                void bad() { project(keep(empty)); }
+                """,
+                """
+                {[String,Integer]*} either(Boolean populated) {
+                    if (populated) { return zipPairs({"yes"}, {1}); }
+                    return empty;
+                }
+                void bad(Boolean populated) { either(populated).map(([String,Integer] row) => row[0]); }
+                """,
+                """
+                class Source() satisfies {[String,Integer]*} {
+                    shared actual Iterator<[String,Integer]> iterator() => emptyIterator;
+                    shared actual {Result*} map<Result>(Result collecting([String,Integer] row)) => [];
+                }
+                void bad() { {[String,Integer]*} saved = Source(); saved.map(([String,Integer] row) => row[0]); }
+                """),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void optionalFixedPairsKeepOuterAbsenceAndNullablePositionsDistinct() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/optional-fixed-pairs.ceylon"));
         var compiled = objects.helper.compile(source);

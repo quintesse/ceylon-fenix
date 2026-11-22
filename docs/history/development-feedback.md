@@ -6525,3 +6525,52 @@ manifests match SHA-256
 The wrapper timing, copied XML, coverage and input deltas, staged
 launch evidence and timing comparison are in `build/m124/`.
 [M124 frozen candidate](milestone-124-find-pair.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M125 original fixed-pair map offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through
+exit after focused checks prepared staging.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **588.0455463 seconds**, 11.9544537 seconds
+below the limit. All three tasks executed freshly and passed **571
+tests** with zero failures, errors or skips. CLI, JVM and checker
+totals were 57, 349 and 165. Two JVM cases add exact positional
+projection, interleaved cursor replay, absence and scope rejections.
+All prior identifiers remain.
+
+The CLI worker began at 258.234 seconds and ended last at 587.886
+seconds. Both 558-input manifests match SHA-256
+`1d0dcbfe58e739ef6d0ab07350506274a579079a19838117cb71bf606a340093`.
+Wrapper timing, XML copies, input and test deltas, staged provenance
+and timing comparison are in `build/m125/`.
+[M125 completion](milestone-125-fixed-pair-map.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M125 corrected fixed-pair map offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through
+exit after the focused tests and CLI staging passed.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **585.9933992 seconds**, 14.0066008 seconds
+under the limit. All three test tasks executed freshly and passed
+**571 tests** (57 CLI, 349 JVM and 165 checker), with zero failures,
+errors or skips. The positive test now retains canonical Empty
+traversal and nested default-owner transport. Its negative counterpart
+covers a possible Empty override reaching a projection through typed
+helper results and parameters. Test identifiers match the first run.
+
+CLI began at 256.697 seconds and ended last at 585.835 seconds.
+Both 558-input manifests match SHA-256
+`6e6ec4ca9eec40ae48aeaeb38aa257d974be6c890424d2172e8badb9fdbf2bb3`.
+The wrapper timing, copied XML, input and test deltas, comparison
+and staged probes are in `build/m125/revised/`.
+[M125 corrected candidate](milestone-125-fixed-pair-map.md#2026-11-22-corrected-frozen-candidate-and-completion)
