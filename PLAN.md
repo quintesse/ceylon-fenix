@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M119 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M120 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -152,6 +152,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M117: original Iterable.indexed default | Closed after independent round 2. Offline suite passed 557 fresh tests in 569.2024 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-117-iterable-indexed.md#2026-11-22-independent-review-round-2-and-closure) |
 | M118: original Empty and Singleton indexed | Closed after independent round 1. Offline suite passed 559 fresh tests in 581.2216282 s. The original producer stage matched in four launch modes | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-118-indexed-owners.md#2026-11-22-independent-review-round-1-and-closure) |
 | M119: original Entry member references | Closed after independent round 1. Offline suite passed 561 fresh tests in 583.5930979 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-119-entry-member-reference.md#2026-11-22-independent-review-round-1-and-closure) |
+| M120: original Entry map projection | Closed after independent round 2. Offline suite passed 563 fresh tests in 584.1131104 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-120-entry-map.md#2026-11-22-independent-review-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -169,13 +170,12 @@ class directories and executable JARs.
 [Batch closure](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-independent-review-round-1-and-batch-closure)
 
 The [M111–M122 Entry and indexed-stream batch](specs/jvm-entry-indexed-streams-proposal.md)
-was approved on 2026-11-22 and is closed through M119. The record and
+was approved on 2026-11-22 and is closed through M120. The record and
 consumer stage matched its ten-line oracle, and the original producer
 stage matched its 24-line oracle, in embedded and linked class
-directories and executable JARs. Next is M120, which applies closed
-unbound Entry member references through the original Iterable map
-default on bounded owners. Singleton's eager map remains outside
-that scope. The current suite has 16.41 seconds
+directories and executable JARs. Next is M121, which transports both
+original map projections as a typed fixed pair. Singleton's eager
+map remains outside the projection scope. The current suite has 15.89 seconds
 of timing headroom.
 [Record stage checkpoint](docs/history/milestone-114-keyed-traversal.md#2026-11-22-record-stage-checkpoint) ·
 [Original producer stage checkpoint](docs/history/milestone-118-indexed-owners.md#2026-11-22-original-producer-stage-checkpoint)

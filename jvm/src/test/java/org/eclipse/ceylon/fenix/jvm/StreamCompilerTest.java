@@ -384,6 +384,60 @@ class StreamCompilerTest {
                 """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void originalMapProjectsEntriesLazilyThroughIndependentCursors() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/entry-map.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-map")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("keys built", "keys open", "keys open", "keys opened", "keys pull", "11", "a",
+                "keys pull", "11", "a", "keys pull", "22", "b", "keys pull", "22", "b", "keys pull", "keys finished",
+                "items built", "items opened", "text left", "left", "missing", "text right", "right",
+                "text left", "left", "missing", "text right", "right", "1", "2", "empty built", "empty end",
+                "direct indexed", "direct", "missing", "tail", "saved indexed", "saved", "missing", "tail"),
+                run.output().lines().toList());
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (String original : List.of("Iterable.ceylon\t409\t", "Iterable.ceylon\t1263\t",
+                "zip.ceylon\t32\t", "pairs.ceylon\t50\t", "Entry.ceylon\t25\t", "Entry.ceylon\t28\t"))
+            assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
+        assertEquals(1, ir[0].producers().stream().filter(producer -> producer.location().source().endsWith("/Iterable.ceylon")
+                && producer.location().line() == 409 && producer.ownerCapture()
+                && producer.resultApplication().streamAbsence() == ScalarIr.StreamAbsence.OPEN).count());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            for (String maker : List.of("keys", "emptyKeys")) {
+                var view = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
+                var marker = view.getClass().getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
+                marker.setAccessible(true);
+                assertEquals(maker.equals("emptyKeys"), marker.invoke(view), maker);
+            }
+        }
+    }
+
+    @Test void originalEntryMapRequiresAnExactMemberAndAnAdmittedOwner() throws Exception {
+        String entrySource = """
+                class EntryCursor() satisfies Iterator<String->Integer> {
+                    shared actual <String->Integer>|Finished next() => finished;
+                }
+                class Source() satisfies {<String->Integer>*} {
+                    shared actual Iterator<String->Integer> iterator() => EntryCursor();
+                    shared actual {Result*} map<Result>(Result collecting(String->Integer entry)) => [];
+                }
+                {<String->Integer>*} keep({<String->Integer>*} source) => source;
+                void bad() { value mapped = keep(Source()).map(Entry<String,Integer>.key); }
+                """;
+        RejectionBatch.reject(temp.resolve("entry-map-boundaries"), List.of(
+                "void bad() { value mapped = {\"a\"->1}.map((String->Integer entry) => entry.key); }",
+                "void bad() { value mapped = {\"a\"->1}.map<String?>(Entry<String,Integer>.key); }",
+                "void bad() { value mapped = {0->\"text\"}.map(Entry<Integer,String?>.key); }",
+                "void bad() { value mapped = {\"a\"->1}.map; }",
+                "void bad() { {<String->Integer>+} source = Singleton(\"a\"->1); value mapped = source.map(Entry<String,Integer>.key); }",
+                entrySource), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void iterableIndexedKeepsIndependentCountersAndOriginalPullOrder() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/indexed-entries.ceylon"));
         var ir = new ScalarIr.Application[1];

@@ -6307,3 +6307,56 @@ Both 550-input manifests match SHA-256
 Wrapper timing, copied XML, input and test deltas, staged
 CLI launch evidence and adapter disassembly are in `build/m119/`.
 [M119 frozen candidate](milestone-119-entry-member-reference.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M120 original Entry map projection completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch measured the wrapper through
+exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **578.179413 seconds**, 21.820587 seconds
+below the limit. All participating test tasks executed freshly
+and passed **563 tests** including 57 CLI, 341 JVM and 165 checker
+cases. There were zero failures, errors or skips.
+
+The two added JVM cases check the original map on listed, zip and
+indexed Entry streams, with independent cursors and checked
+nullable results and absence. The negative case covers callable
+and receiver boundaries. All earlier test identifiers remain.
+
+Both 551-input manifests match SHA-256
+`f62e13198d64b8c8398426103112b2848405321fc4506836071e61233a1e0ebb`.
+Wrapper timing, copied XML, input and test deltas and checked
+fixture launch evidence are in `build/m120/`.
+[M120 frozen candidate](milestone-120-entry-map.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M120 nullable chain correction offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch measured the wrapper through
+exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **584.1131104 seconds**, 15.8868896 seconds
+below the limit. All participating test tasks executed freshly
+and passed **563 tests** including 57 CLI, 341 JVM and 165 checker
+cases. There were zero failures, errors or skips.
+
+The existing projection test now covers the direct and saved nullable
+indexed forms flagged in review. All first-candidate test identifiers
+remain. The two original review fixtures also passed the staged
+compiler and application run.
+
+Both 551-input manifests match SHA-256
+`2b74ea7fd16a666399559878d82fc10c19527fd1679d9f332131a72a29d2ce35`.
+Wrapper timing, copied XML, input and test deltas and staged probes
+are in `build/m120/revised/`. The first candidate evidence remains
+under `build/m120/`.
+[M120 corrected candidate](milestone-120-entry-map.md#2026-11-22-corrected-frozen-candidate-and-completion)

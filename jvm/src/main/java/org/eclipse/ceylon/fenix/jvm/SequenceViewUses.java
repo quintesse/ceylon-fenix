@@ -48,9 +48,10 @@ final class SequenceViewUses {
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
     record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next,
-                             Predicate<Tree.QualifiedMemberExpression> terminal, String diagnostic) {
+                             Predicate<Tree.QualifiedMemberExpression> terminal, Set<Declaration> terminalMethods,
+                             String diagnostic) {
         BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {
-            this(transport, iterators, next, member -> false,
+            this(transport, iterators, next, member -> false, Set.of(),
                     subject + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
         }
     }
@@ -308,7 +309,8 @@ final class SequenceViewUses {
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || invocation == null)
                         reject(member);
                     else if (boundedStream.iterators().contains(member.getDeclaration())) follow(invocation, call, flow);
-                    else if (member.getDeclaration() != boundedStream.next()) reject(member);
+                    else if (member.getDeclaration() != boundedStream.next()
+                            && !boundedStream.terminalMethods().contains(member.getDeclaration())) reject(member);
                     return;
                 }
                 if (flow == Flow.TUPLE_SPANNED || flow.isTupleReversal()) {

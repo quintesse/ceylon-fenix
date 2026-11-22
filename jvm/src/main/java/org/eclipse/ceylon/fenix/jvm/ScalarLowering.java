@@ -1009,13 +1009,15 @@ final class ScalarLowering {
         if (!entryStreams.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::entryStreamType,
                     Set.of(originalIterable.getDirectMember("iterator", null, false)),
-                    originalIterator.getDirectMember("next", null, false), "An Entry stream");
+                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
+                    "An Entry stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
         }
         if (!singletons.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::singletonTransport, Set.of(),
                     originalIterator.getDirectMember("next", null, false),
                     member -> indexedMember(member.getDeclaration()) && indexedApplication(member) != null,
+                    Set.of(),
                     "A Singleton indexed receiver requires direct indexed access, an immutable local or a direct typed helper");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), singletons, Set.of(), Set.of());
             libraryUnits.add(indexedOwners.singleton().unit());
@@ -6359,6 +6361,9 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == originalMap
+                && entryStreamType(member.getPrimary().getTypeModel()))
+            return entryMap(c, member);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && singletonOwner(constructor.getDeclaration()))
             return constructIndexedSingleton(c);
         if (originalEntry != null && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
@@ -7128,14 +7133,19 @@ final class ScalarLowering {
                 || !member.getStaticMethodReference() || !(member.getPrimary() instanceof Tree.BaseTypeExpression)
                 || !(member.getMemberOperator() instanceof Tree.MemberOp)
                 || !entryStoredMember(member.getDeclaration())
-                || member.getTarget() == null || member.getTarget().getDeclaration() != member.getDeclaration()
-                || !specializedType(member.getTypeModel()).isExactly(expected))
+                || member.getTarget() == null || member.getTarget().getDeclaration() != member.getDeclaration())
             reject(term, "Entry callback requires a directly supplied exact original Entry.key or Entry.item reference");
         var member = (Tree.QualifiedMemberExpression) term;
+        var actual = specializedType(member.getTypeModel());
+        var actualInput = entryMemberInput(actual);
+        var result = unit.getCallableReturnType(expected);
+        // The chained indexed literal can retain the singleton null spelling in its Entry item.
+        if (actualInput == null || !sameEntryType(actualInput, input)
+                || !sameEntryComponent(unit.getCallableReturnType(actual), result))
+            reject(member, "Entry callback requires the exact checked unary signature");
         var target = member.getTarget();
         var checkedQualifier = target.getQualifyingType();
         var qualifying = checkedQualifier == null ? null : specializedType(checkedQualifier).resolveAliases();
-        var result = unit.getCallableReturnType(expected);
         if (!admittedEntry(qualifying) || !sameEntryType(qualifying, input)
                 || !sameEntryComponent(result, specializedType(target.getType())))
             reject(member, "Entry callback requires the exact checked receiver and member result types");
@@ -7151,6 +7161,35 @@ final class ScalarLowering {
                         List.of(collectReturn(boundary(value, output, member), member)), loc(member)),
                 false, loc(member)));
         return new ConstructExpr(signature, adapter, List.of(), loc(member));
+    }
+
+    private Expr entryMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var source = specializedType(member.getPrimary().getTypeModel()).resolveAliases();
+        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty())
+            reject(member, "Entry projection requires an exact Iterable receiver");
+        var arguments = source.getTypeArgumentList();
+        var element = arguments.getFirst();
+        var absence = arguments.getLast();
+        var positional = call.getPositionalArgumentList();
+        if (!admittedEntry(element) || !absence.isNothing() && !absence.isExactly(unit.getNullType())
+                || positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Entry map requires an admitted Entry stream and one listed projection");
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
+        var parameter = method.getFirstParameterList().getParameters().getFirst();
+        var callback = specializedType(member.getTarget().getTypedParameter(parameter).getFullType());
+        var input = entryMemberInput(callback);
+        if (input == null || !sameEntryType(element, input))
+            reject(member, "Entry map requires an exact checked key or item projection");
+        var expected = originalIterable.appliedType(null, List.of(unit.getCallableReturnType(callback), absence));
+        if (!specializedType(call.getTypeModel()).isExactly(expected))
+            reject(call, "Entry map requires the exact checked projection result and absence");
+
+        var owner = receiver(member);
+        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
+        var projection = entryMemberArgument(argument, callback);
+        var adapted = boundary(projection, parameterKind(parameter, argument), argument);
+        return new MemberCall(scalar(expected, call), owner, memberBinding(method), List.of(adapted), loc(call));
     }
 
     private Expr constructEntry(Tree.Term site, List<? extends Tree.Term> operands) {
