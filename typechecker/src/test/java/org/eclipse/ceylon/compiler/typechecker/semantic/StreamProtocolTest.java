@@ -803,9 +803,15 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(28,iterable.owners().size());
+            assertEquals(29,iterable.owners().size());
             assertTrue(iterable.owners().contains(iterable.chain().method()));
             assertTrue(iterable.owners().contains(iterable.paired().getter()));
+            var indexed = iterable.indexed();
+            assertTrue(iterable.owners().contains(indexed.getter()));
+            assertSame(iterable.declaration().getDirectMember("indexed", null, false), indexed.root());
+            assertInstanceOf(Tree.PostfixIncrementOp.class, indexed.yielded().getLeftTerm());
+            assertSame(iterator.declaration().getDirectMember("next", null, false),
+                    ((Tree.QualifiedMemberExpression) indexed.pull().getPrimary()).getDeclaration());
             assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();

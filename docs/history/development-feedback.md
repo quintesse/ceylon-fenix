@@ -6203,3 +6203,54 @@ Wrapper timing, copied XML, input and test deltas and staged CLI and
 source-map captures are in `build/m116/`. Live reports remain under
 each module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M116 frozen candidate](milestone-116-zip-entries.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M117 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **573.8593382 seconds**, 26.1406618 seconds
+below the limit. The three freshly executed tasks passed **557 tests**,
+including 56 CLI, 336 JVM and 165 checker cases, with zero failures,
+errors or skips.
+
+Two new JVM tests cover the original indexed default, deferred and
+independent opening, null items, counter order after failed pulls and
+exhaustion, checked absence and unsupported use boundaries.
+All 555 predecessor test identifiers remain.
+
+Both 547-input manifests match SHA-256
+`bae0be116b2801f2a81415c117efe6a078226c0c8cc43b1415287b15924d4502`.
+Wrapper timing, copied XML, input and test deltas and staged CLI and
+source-map captures are in `build/m117/`. Live reports remain under
+each module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M117 frozen candidate](milestone-117-iterable-indexed.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M117 override correction offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **569.2024 seconds**, 30.7976 seconds below
+the limit. The three freshly executed tasks passed **557 tests**,
+including 56 CLI, 336 JVM and 165 checker cases, with zero failures,
+errors or skips.
+
+The existing indexed tests now check source override rejection
+through an Iterable alias and execution of an unrelated actual
+property named indexed. All first-candidate identifiers remain.
+
+Both 547-input manifests match SHA-256
+`19dcfa88cc75c6363f6ad01431502648da0b4e9a16f998d416881b42750678d6`.
+Wrapper timing, copied XML, input and test deltas and staged captures
+are in `build/m117/revised/`. The original completion evidence is
+preserved under `build/m117/`.
+[M117 corrected candidate](milestone-117-iterable-indexed.md#2026-11-22-corrected-frozen-candidate-and-completion)

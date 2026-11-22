@@ -310,6 +310,75 @@ class StreamCompilerTest {
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void iterableIndexedKeepsIndependentCountersAndOriginalPullOrder() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/indexed-entries.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("indexed-entries")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("homonym", "0", "left", "1", "missing", "2", "right", "0", "text",
+                "0", "direct", "1", "missing", "0", "widened", "1", "missing", "built", "open", "open", "opened",
+                "pull", "0", "left", "pull", "0", "left",
+                "pull", "1", "missing", "pull", "2", "right", "pull",
+                "pull", "1", "missing", "pull", "2", "right", "pull",
+                "built empty", "open empty", "pull", "empty end"), run.output().lines().toList());
+
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(1259, 1261, 1262, 1263, 1264))
+            assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Iterable.ceylon\t" + line + "\t")),
+                    "Missing original indexed source line " + line);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var view = sourceMethod(program, ir[0], source, " failing(").invoke(null);
+            var cursor = sourceMethod(program, ir[0], source, " open(").invoke(null, view);
+            var pull = sourceMethod(program, ir[0], source, " pull(");
+            var counter = Arrays.stream(cursor.getClass().getDeclaredFields())
+                    .filter(field -> field.getType() == long.class).findFirst().orElseThrow();
+            counter.setAccessible(true);
+            assertEquals(0, counter.getLong(cursor));
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> pull.invoke(null, cursor));
+            assertInstanceOf(ArithmeticException.class, failure.getCause());
+            assertEquals(0, counter.getLong(cursor));
+            var entry = pull.invoke(null, cursor);
+            assertEquals(0L, sourceMethod(program, ir[0], source, " entryIndex(").invoke(null, entry));
+            assertEquals(21L, sourceMethod(program, ir[0], source, " entryItem(").invoke(null, entry));
+            assertEquals(1, counter.getLong(cursor));
+            var finished = pull.invoke(null, cursor);
+            assertSame(finished, pull.invoke(null, cursor));
+            assertEquals(1, counter.getLong(cursor));
+        }
+    }
+
+    @Test void iterableIndexedRequiresTheAdmittedDefaultAndExactElement() throws Exception {
+        RejectionBatch.reject(temp.resolve("indexed-boundaries"), List.of(
+                "void bad() { value entries = {true}.indexed; }",
+                "void bad({Integer?*} source) { value entries = source.indexed; }",
+                "void bad() { print([].indexed.empty); }",
+                "void bad() { value entries = Singleton(\"text\").indexed; }",
+                "void bad({String*} source) { source.indexed.sequence(); }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+        String override = """
+                import ceylon.language { emptyEntries=empty }
+                class Override() satisfies {Integer*} {
+                    shared actual Iterator<Integer> iterator() => {17}.iterator();
+                    shared actual {<Integer->Integer>*} indexed => emptyEntries;
+                }
+                void dump({Integer*} source) {
+                    for (key->item in source.indexed) { print(key); print(item); }
+                    else { print("complete"); }
+                }
+                shared void run() { dump(Override()); }
+                """;
+        RejectionBatch.reject(temp.resolve("indexed-source-overrides"), List.of(
+                override, override.replace("indexed => emptyEntries", "indexed = emptyEntries")),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && diagnostic.message().equals("Source-defined Iterable.indexed refinements are unsupported"));
+    }
+
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
         var compiled = objects.helper.compile("""
                 String named(String label) { print("name " + label); return label; }
