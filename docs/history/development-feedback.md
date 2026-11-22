@@ -6281,3 +6281,29 @@ Both 550-input manifests match SHA-256
 Wrapper timing, copied XML, input and test deltas and staged
 launch evidence are in `build/m118/`.
 [M118 frozen candidate](milestone-118-indexed-owners.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M119 original Entry member reference completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch measured the wrapper through
+exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **583.5930979 seconds**, 16.4069021 seconds
+below the limit. All participating test tasks executed freshly and
+passed **561 tests** including 57 CLI, 339 JVM and 165 checker cases.
+There were zero failures, errors or skips.
+
+The two added JVM cases check original Entry member references
+through exact helpers, multiple receivers, nullable results, and
+the higher-order and variance boundaries. All earlier test
+identifiers remain.
+
+Both 550-input manifests match SHA-256
+`919af270cab669269d5e72b2dd69832324f61a7cd3d7cf21e8a5ab0329a3fde7`.
+Wrapper timing, copied XML, input and test deltas, staged
+CLI launch evidence and adapter disassembly are in `build/m119/`.
+[M119 frozen candidate](milestone-119-entry-member-reference.md#2026-11-22-frozen-candidate-and-completion)

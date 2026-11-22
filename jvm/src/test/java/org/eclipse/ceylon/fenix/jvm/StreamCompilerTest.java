@@ -310,6 +310,80 @@ class StreamCompilerTest {
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void originalEntryMemberReferencesReadTheInvocationReceiver() throws Exception {
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("entry-member.ceylon", "", """
+                import ceylon.language { Record=Entry }
+                String->Integer record(String key, Integer item) {
+                    print("build " + key);
+                    return key->item;
+                }
+                String keys(String->Integer left, String->Integer right, String read(String->Integer entry)) {
+                    print(read(left));
+                    return read(right);
+                }
+                Integer items(String->Integer left, String->Integer right, Integer(String->Integer) read) {
+                    print((read)(left));
+                    return (read)(right);
+                }
+                String? nullableItems(Integer->String? left, Integer->String? right, String? read(Integer->String? entry)) {
+                    print(read(left) else "missing");
+                    return read(right);
+                }
+                shared void run() {
+                    value first = record("one", 11);
+                    value second = record("two", 22);
+                    print(keys(first, second, Record<String,Integer>.key));
+                    print(items(second, first, (Record<String,Integer>.item)));
+                    print(nullableItems(Record<Integer,String?>(0, null), Record<Integer,String?>(1, "present"),
+                        Record<Integer,String?>.item) else "unexpected");
+                }
+                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-member-callback")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("build one", "build two", "one", "two", "22", "11", "missing", "present"),
+                run.output().lines().toList());
+
+        assertEquals(3, ir[0].closures().size());
+        assertEquals(List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER, ScalarIr.Kind.NULLABLE_STRING),
+                ir[0].closures().stream().map(adapter -> adapter.body().result()).toList());
+        for (var adapter : ir[0].closures()) {
+            assertTrue(adapter.captures().isEmpty());
+            var parameter = adapter.body().parameters().getFirst();
+            assertEquals(1, adapter.body().parameters().size());
+            var read = assertInstanceOf(ScalarIr.MemberCall.class, adapter.body().body().getFirst().expression());
+            var receiver = assertInstanceOf(ScalarIr.LocalRead.class, read.receiver());
+            assertEquals(parameter.binding(), receiver.binding());
+            assertTrue(ir[0].objects().stream().filter(owner -> owner.type().equals(receiver.type()))
+                    .flatMap(owner -> owner.state().stream()).anyMatch(field -> field.getter().binding().equals(read.binding())));
+        }
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(25, 28))
+            assertTrue(mappings.contains("/Entry.ceylon\t" + line + "\t"), "Missing original Entry field mapping");
+    }
+
+    @Test void originalEntryMemberReferencesRequireDirectExactOriginAndUse() throws Exception {
+        String helper = "String apply(String->Integer x, String read(String->Integer entry)) => read(x); ";
+        RejectionBatch.reject(temp.resolve("entry-member-callback-boundaries"), List.of(
+                helper + "String own(String->Integer x) => x.key; void bad() { print(apply(\"a\"->1, own)); }",
+                helper + "void bad() { print(apply(\"a\"->1, (String->Integer x) => x.key)); }",
+                helper + "String bad(String->Integer x, String read(String->Integer entry)) => apply(x, read);",
+                "String bad(String->Integer x, String read(String->Integer entry)) { value saved=read; return saved(x); }",
+                helper + "void bad() { value saved=apply; }",
+                "void bad() { value saved=Entry<String,Integer>.key; }",
+                """
+                class Other(shared String key) {}
+                String apply(Other x, String read(Other entry)) => read(x);
+                void bad() { print(apply(Other("text"), Other.key)); }
+                """,
+                """
+                Integer apply(Integer->String x, Integer read(Integer->String entry)) => read(x);
+                void bad() { print(apply(0->"text", Entry<Integer,String?>.key)); }
+                """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void iterableIndexedKeepsIndependentCountersAndOriginalPullOrder() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/indexed-entries.ceylon"));
         var ir = new ScalarIr.Application[1];
