@@ -35,6 +35,7 @@ final class ScalarIr {
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
+    static final OptionalReference OPTIONAL_FIXED_TUPLE = new OptionalReference(FIXED_TUPLE);
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
     enum TupleSlice {
         INCLUSIVE("$tupleSpan", 402, 2), PREFIX("$tupleSpanTo", 472, 1), SUFFIX("$tupleSpanFrom", 484, 1),

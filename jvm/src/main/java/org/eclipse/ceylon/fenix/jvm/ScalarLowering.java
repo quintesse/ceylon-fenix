@@ -577,6 +577,8 @@ final class ScalarLowering {
         if(t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p
             && streamProtocol((Declaration)p.getContainer())) return Kind.ERASED;
         var kind=scalar(t,n);
+        if (kind.equals(OPTIONAL_FIXED_TUPLE))
+            reject(n, "Optional fixed Tuple values require direct typed helpers or immutable locals");
         if(kind instanceof OptionalValue optional && optional.present()!=Kind.ERASED
                 || kind instanceof UnionValue || kind instanceof DefaultedElement || kind==Kind.NULL) return kind;
         if((owner==originalIterable && libraryUnits.contains(current) || selectedSequenceBody()) && openStreamPresent(t)) return kind;
@@ -600,9 +602,21 @@ final class ScalarLowering {
                 reject(n, "Entry transport requires exactly matching checked types");
             return;
         }
-        if (originalIterator == null) return;
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
+        var optionalSource = optionalTuplePresent(actual, unit);
+        var optionalTarget = optionalTuplePresent(expected, unit);
+        if (optionalSource != null || optionalTarget != null) {
+            if (!optionalFixedPair(optionalTarget, unit))
+                reject(n, "Optional fixed Tuple transport requires [String,Integer]? or [Integer,Integer?]?");
+            // The nullable reference carrier is shared by both pairs. Its Java
+            // type cannot prove the checked positions across the boundary.
+            if (!actual.isExactly(expected) && !actual.isExactly(optionalTarget)
+                    && (actual.isNothing() || !actual.isSubtypeOf(unit.getNullType())))
+                reject(n, "Optional fixed Tuple transport requires exactly matching checked positional types");
+            return;
+        }
+        if (originalIterator == null) return;
         if (hasTupleOwner(actual, expression.getUnit())) {
             var projected = projectedStreamPair(actual, unit);
             var target = projectedStreamPair(expected, unit);
@@ -863,6 +877,8 @@ final class ScalarLowering {
                         entryPairReads.add(member);
                     fixedTuples = true;
                     if (n.getUnit().isTupleLengthUnbounded(tupleType)) openTupleInputs = true;
+                } else if (optionalFixedPair(optionalTuplePresent(tupleType, n.getUnit()), n.getUnit())) {
+                    fixedTuples = true;
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
                     var span = nativeTupleSlice(sequenceCandidate, member.getDeclaration());
@@ -1273,7 +1289,7 @@ final class ScalarLowering {
             var member = tuple.getMember(name, null, false);
             if (member != null) reads.add(sequenceSlots.getOrDefault(member, member));
         }
-        return new SequenceViewUses.TupleUses(type -> hasTupleOwner(type, checking),
+        return new SequenceViewUses.TupleUses(type -> fixedTupleTransportType(type, checking),
                 type -> sequencePair(type, checking) != null,
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
                 sequences.tails().rest(), reads,
@@ -1882,6 +1898,11 @@ final class ScalarLowering {
             if(t.isExactly(unit.getOptionalType(unit.getBooleanType())))return optionalPrimitive(Kind.BOOLEAN);
             if(cases.size()==2 && cases.stream().anyMatch(c->c.isSubtypeOf(unit.getNullType()))) {
                 var present=cases.stream().filter(c->!c.isSubtypeOf(unit.getNullType())).findFirst().orElseThrow();
+                if (hasTupleOwner(present, unit)) {
+                    if (!optionalFixedPair(present, unit))
+                        reject(n, "Optional fixed Tuple transport requires [String,Integer]? or [Integer,Integer?]?");
+                    return OPTIONAL_FIXED_TUPLE;
+                }
                 if(present.isExactly(unit.getBooleanType()))return optionalPrimitive(Kind.BOOLEAN);
                 if(present.isExactly(unit.getIntegerType()))return optionalPrimitive(Kind.INTEGER);
                 if(language(present.getDeclaration(),"Byte"))return optionalPrimitive(Kind.BYTE);
@@ -2002,7 +2023,8 @@ final class ScalarLowering {
         var t = specializedType(required(type)).resolveAliases();
         var k = scalar(t, n);
         if (entryApplications.containsKey(k)) reject(n, "Entry callable signatures require direct typed top-level helpers");
-        if (k == FIXED_TUPLE) reject(n, "Fixed Tuple callable signatures require direct typed helpers");
+        if (k == FIXED_TUPLE || k.equals(OPTIONAL_FIXED_TUPLE))
+            reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
         if (sequence != null) {
             return closedSequence(sequence, n);
@@ -4574,8 +4596,8 @@ final class ScalarLowering {
                 .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasEntryOwner(p.getType()));
         if (entrySignature && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Entry signatures require direct typed top-level helpers");
-        boolean tupleSignature = hasTupleOwner(model.getType(), unit) || model.getParameterLists().stream()
-                .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasTupleOwner(p.getType(), unit));
+        boolean tupleSignature = fixedTupleTransportType(model.getType(), unit) || model.getParameterLists().stream()
+                .flatMap(list -> list.getParameters().stream()).anyMatch(p -> fixedTupleTransportType(p.getType(), unit));
         if (tupleSignature && !verifiedSequenceSplitPair(m)
                 && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
@@ -4886,7 +4908,7 @@ final class ScalarLowering {
             var initializer = a.getSpecifierOrInitializerExpression().getExpression();
             if (hasEntryOwner(d.getType()) && d.isVariable())
                 reject(a, "Entry storage requires an immutable local");
-            if (hasTupleOwner(d.getType(), unit) && d.isVariable())
+            if (fixedTupleTransportType(d.getType(), unit) && d.isVariable())
                 reject(a, "Fixed Tuple storage requires an immutable local");
             var init = expr(initializer);
             Kind k = localKind(d, a.getType(), initializer, init, a);
@@ -5215,9 +5237,16 @@ final class ScalarLowering {
         if (e.getNot() || !(e.getVariable() instanceof Tree.Variable))
             reject(e, "Requires one positive exists binding");
         var variable = (Tree.Variable)e.getVariable();
-        var value = expr(required(variable.getSpecifierExpression()).getExpression());
+        var input = required(variable.getSpecifierExpression()).getExpression();
+        var value = expr(input);
         Kind present;
-        if(value.type() instanceof OptionalReference optional)present=optional.element();
+        if (value.type().equals(OPTIONAL_FIXED_TUPLE)) {
+            var checked = optionalTuplePresent(specializedType(input.getTypeModel()), unit);
+            if (checked == null || !specializedType(variable.getDeclarationModel().getType()).isExactly(checked))
+                reject(variable, "Exists binding must narrow to its exact checked fixed Tuple");
+            present = FIXED_TUPLE;
+        }
+        else if(value.type() instanceof OptionalReference optional)present=optional.element();
         else if(value.type() instanceof UnionValue union && union.nullable())present=new UnionValue(union.cases(),false);
         else if(value.type() instanceof OptionalValue optional)present=optional.present();
         else if(value.type()==Kind.STRING || value.type()==Kind.NULLABLE_STRING)present=Kind.STRING;
@@ -5230,7 +5259,8 @@ final class ScalarLowering {
         Capture captured;
         if (!(present instanceof ReductionValue) && !scalar(variable.getDeclarationModel().getType(),variable).equals(present))
             reject(variable,"Exists binding must narrow to its exact present type");
-        if(value.type() instanceof OptionalValue || value.type() instanceof UnionValue || value.type() instanceof ReductionValue) {
+        if(value.type() instanceof OptionalValue || value.type() instanceof UnionValue || value.type() instanceof ReductionValue
+                || value.type().equals(OPTIONAL_FIXED_TUPLE)) {
             captured=new Capture(name,value,present,Kind.NULL,new PresentExpr(new LocalRead(value.type(),name,loc(e)),loc(e)));
         } else captured=new Capture(name,value,present);
         view(variable, captured, present);
@@ -7394,6 +7424,29 @@ final class ScalarLowering {
     private static boolean hasTupleOwner(Type type, Unit unit) {
         return type != null && type.resolveAliases().getDeclaration() == unit.getTupleDeclaration();
     }
+    static Type optionalTuplePresent(Type type, Unit unit) {
+        if (type == null) return null;
+        var resolved = type.resolveAliases();
+        if (!resolved.isUnion()) return null;
+        var cases = resolved.getCaseTypes();
+        if (cases.size() != 2) return null;
+        var first = cases.getFirst();
+        var second = cases.getLast();
+        if (hasTupleOwner(first, unit) && second.isSubtypeOf(unit.getNullType())) return first;
+        return hasTupleOwner(second, unit) && first.isSubtypeOf(unit.getNullType()) ? second : null;
+    }
+    private static boolean optionalFixedPair(Type present, Unit unit) {
+        var positions = streamPairPositions(present, unit);
+        if (positions == null) return false;
+        var first = positions.getFirst();
+        var second = positions.getLast();
+        var integer = unit.getIntegerType();
+        return first.isExactly(unit.getStringType()) && second.isExactly(integer)
+                || first.isExactly(integer) && second.isExactly(unit.getOptionalType(integer));
+    }
+    private static boolean fixedTupleTransportType(Type type, Unit unit) {
+        return hasTupleOwner(type, unit) || optionalFixedPair(optionalTuplePresent(type, unit), unit);
+    }
     private static List<Type> streamPairPositions(Type type, Unit unit) {
         if (!hasTupleOwner(type, unit)) return null;
         var resolved = type.resolveAliases();
@@ -7534,7 +7587,7 @@ final class ScalarLowering {
     }
     private boolean tupleTransport(Type type, Unit checkingUnit) {
         var declaration = type.resolveAliases().getDeclaration();
-        return hasTupleOwner(type, checkingUnit) || declaration == originalIterable
+        return fixedTupleTransportType(type, checkingUnit) || declaration == originalIterable
                 || sequences != null && (declaration == sequences.sequence().declaration()
                         || declaration == sequences.sequential().declaration());
     }
@@ -8339,7 +8392,7 @@ final class ScalarLowering {
     }
     private Kind propertyScalar(Value value,Node site) {
         if (hasEntryOwner(value.getType())) reject(site, "Entry values cannot be object state or properties");
-        if (hasTupleOwner(value.getType(), unit)) reject(site, "Fixed Tuple values cannot be object state or properties");
+        if (fixedTupleTransportType(value.getType(), unit)) reject(site, "Fixed Tuple values cannot be object state or properties");
         return elementAccess(value) ? scalar(value.getType(),site) : stateScalar(value.getType(),site);
     }
     private boolean stringRefinement(Declaration declaration, Unit declarationUnit) {

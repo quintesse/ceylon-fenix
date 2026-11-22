@@ -838,6 +838,29 @@ class StreamCompilerTest {
                             || diagnostic.message().contains("Stream transport requires")));
     }
 
+    @Test void optionalFixedPairsKeepOuterAbsenceAndNullablePositionsDistinct() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/optional-fixed-pairs.ceylon"));
+        var compiled = objects.helper.compile(source);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("label evaluated", "chosen", "2", "reading evaluated", "2", "missing reading", "no pair"),
+                run.output().lines().toList());
+    }
+
+    @Test void optionalFixedPairsRequireExactTypedLocalAndHelperBoundaries() throws Exception {
+        RejectionBatch.reject(temp.resolve("optional-fixed-pair-rejections"), List.of(
+                "[Integer,Integer]? bad([Integer,Integer]? row) => row;",
+                "[Integer,Integer?]? keep([Integer,Integer?]? row) => row; void bad() { keep([1,2]); }",
+                "class Bad([String,Integer]? row) {}",
+                "void bad() { variable [String,Integer]? row = null; }",
+                "[String,Integer]? keep([String,Integer]? row) => row; void bad() { value saved = keep; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().startsWith("Optional fixed Tuple transport requires")
+                            || diagnostic.message().startsWith("A fixed Tuple requires")
+                            || diagnostic.message().startsWith("Fixed Tuple")));
+    }
+
     @Test void mapPairsTransportsCheckedAbsenceWithoutOpeningEitherInput() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
         var ir = new ScalarIr.Application[1];

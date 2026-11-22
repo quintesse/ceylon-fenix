@@ -559,6 +559,20 @@ final class SequenceViewUses {
                 else if ((tuples == null && flow != Flow.DERIVED && !optionalRange.test(specifier.getExpression().getTypeModel()))
                         || !variable.getDeclarationModel().getType().isSubtypeOf(variable.getUnit().getEmptyType())) reject(variable);
             }
+            case Tree.Variable variable when tuples != null && flow == Flow.ORIGINAL
+                    && parents.get(variable) instanceof Tree.ExistsCondition condition
+                    && condition.getVariable() == variable -> {
+                var present = ScalarLowering.optionalTuplePresent(specifier.getExpression().getTypeModel(), variable.getUnit());
+                if (condition.getNot() || present == null || !variable.getDeclarationModel().getType().isExactly(present)
+                        || !local(variable.getDeclarationModel(), flow)) reject(variable);
+                else followBinding(variable.getDeclarationModel(), enclosingBody(variable), call, flow);
+            }
+            case Tree.Variable variable when tuples != null && flow == Flow.ORIGINAL
+                    && parents.get(variable) instanceof Tree.ElseClause alternative && alternative.getVariable() == variable
+                    && ScalarLowering.optionalTuplePresent(specifier.getExpression().getTypeModel(), variable.getUnit()) != null
+                    && variable.getDeclarationModel().getType().isExactly(variable.getUnit().getNullType()) -> {
+                // This synthetic complement contains only outer null.
+            }
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call, flow);
             case null, default -> {
                 if (flow.isPair()) rejectPair(specifier);

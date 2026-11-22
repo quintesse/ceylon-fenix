@@ -6412,3 +6412,88 @@ Both 555-input manifests match SHA-256
 Wrapper timing, copied XML, the input and test deltas and the
 standalone capstone launches are in `build/m122/`.
 [M122 frozen candidate](milestone-122-unzip-entries.md#2026-11-22-frozen-candidate-and-completion)
+
+
+## 2026-11-22 M123 optional fixed-pair first offline run
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **626.3307130 seconds**, 26.3307130 seconds
+above the limit. All three tasks executed freshly and passed **567
+tests** (57 CLI, 345 JVM and 165 checker), with zero failures, errors
+or skips. The two added JVM tests cover exact optional Tuple transport,
+one evaluation, positive exists, flat let and located scope rejections.
+All previous test identifiers remain.
+
+The CLI test worker started at 295.965 seconds while changed compile
+and staging inputs delayed CLI readiness and the two JVM forks
+occupied the worker cap. M122 started CLI at 1.400 seconds. CLI case
+totals were 330.204 seconds for M123 and 331.058 seconds for M122.
+JVM ended at 451.901 seconds and the checker ended at 566.476 seconds.
+The CLI task finished last. The two new cases ran in 2.202 seconds.
+
+The 556 before and after input manifests match SHA-256
+`976ec25ddae20c303361704d0f092fad03a584167d2bbfc86f9c6c7f9fcf68d4`.
+The wrapper log, XML copies, test delta and timing comparison are
+in `build/m123/`. Live reports are under each module's
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M123 first frozen run](milestone-123-optional-fixed-pair.md#2026-11-22-first-frozen-suite-run)
+
+## 2026-11-22 M123 optional fixed-pair offline completion
+
+On the same Windows 11 Pro 10.0.26200 amd64 host with
+Temurin 25.0.4.1+1-LTS and Gradle 9.2.1, a PowerShell stopwatch
+timed the same command through exit after CLI staging was current.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **586.0201267 seconds**, 13.9798733 seconds
+below the limit. All participating test tasks executed freshly and
+passed **567 tests** with zero failures, errors or skips. The tasks
+ran 57 CLI, 345 JVM and 165 checker tests. The coverage delta remains
+two added JVM cases with no removals.
+
+CLI began at 1.362 seconds, ended at 334.345 seconds and used
+332.971 summed case seconds. JVM finished last at 585.684 seconds.
+The retry confirms the effect of the first run's late CLI start.
+All four before and after manifests match across both runs.
+The 556-input manifest SHA-256 is
+`976ec25ddae20c303361704d0f092fad03a584167d2bbfc86f9c6c7f9fcf68d4`.
+Wrapper timing, XML, coverage deltas and timing comparison are in
+`build/m123/retry/`.
+[M123 completion](milestone-123-optional-fixed-pair.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M123 corrected optional fixed-pair offline completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch recorded the wrapper through
+exit after the focused cases and CLI staging passed.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **582.4149462 seconds**, 17.5850538 seconds
+under the limit. All three test tasks executed freshly. All **567
+tests** passed with zero failures, errors or skips (57 CLI, 345 JVM
+and 165 checker). Test identifiers match the first candidate. The
+positive fixture now exercises the typed Null view in the absence
+branch and reuses it through the exact helper.
+
+CLI worker acquisition followed both JVM forks even though staging
+was current. CLI began at 252.547 seconds and ended last at 582.241
+seconds. The earlier over-budget run also started both JVM forks first,
+but CLI did not start until 295.965 seconds.
+
+Both 556-input manifests match SHA-256
+`78b5763c63addd93806b0b44f6822e47316dbd1c4b9c2e6226ea03e5fcbf1f48`.
+The wrapper timing, copied XML, input and test deltas, timing
+comparison and staged probes are in `build/m123/revised/`.
+[M123 corrected candidate](milestone-123-optional-fixed-pair.md#2026-11-22-corrected-frozen-candidate-and-completion)
