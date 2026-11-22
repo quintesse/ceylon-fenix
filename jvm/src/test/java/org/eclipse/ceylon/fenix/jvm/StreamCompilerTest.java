@@ -16,6 +16,60 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void closedEntryConstructionAndReadsPreserveOperandOrder() throws Exception {
+        var main = new SourceUnit("run.ceylon", "", """
+                import ceylon.language { Entry }
+                String named(String key) { print("key " + key); return key; }
+                Integer counted(Integer item) { print(item); return item; }
+                String->Integer keep(String->Integer entry) => entry;
+                void read(String->Integer entry) {
+                    print(entry.key);
+                    print(entry.item);
+                }
+                shared void run() {
+                    value direct = "seed"->7;
+                    read(keep(direct));
+                    value operator = named("operator")->counted(21);
+                    value explicit = Entry<String,Integer>(named("explicit"), counted(32));
+                    read(keep(operator));
+                    read(explicit);
+                    read(make(named("helper"), counted(43)));
+                    read(Entry("inferred", 65));
+                    print((named("receiver")->counted(54)).item);
+                }
+                """);
+        var maker = new SourceUnit("maker.ceylon", "", """
+                import ceylon.language { Record=Entry }
+                Record<String,Integer> make(String key, Integer item) => Record<String,Integer>(key, item);
+                """);
+        var compiled = CeylonJvmCompiler.compile(List.of(main, maker),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("closed-entry")));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("seed", "7", "key operator", "21", "key explicit", "32", "operator", "21",
+                "explicit", "32", "key helper", "43", "helper", "43", "inferred", "65", "key receiver", "54", "54"),
+                run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(20, 25, 28))
+            assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Entry.ceylon\t" + line + "\t")),
+                    "Missing original Entry.ceylon line " + line);
+    }
+
+    @Test void closedEntryRejectsUnsupportedShapesAndTransport() throws Exception {
+        RejectionBatch.reject(temp.resolve("entry-boundaries"), List.of(
+                "void bad() { value entry = 1->7; }",
+                "void bad() { value entry = \"seed\"->null; }",
+                "void bad() { variable String->Integer entry = \"seed\"->7; }",
+                "void bad() { Entry<Object,Integer> entry = \"seed\"->7; }",
+                "void bad() { value entry = \"seed\"->7; print(entry.string); }",
+                "void bad() { value entries = {\"seed\"->7}; }",
+                "void bad() { value callback = Entry<String,Integer>; }",
+                "class Bad(shared String->Integer entry) {}",
+                "String->Integer make(String key, Integer item) => key->item; void bad() { value callback = make; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
         var compiled = objects.helper.compile("""
                 String named(String label) { print("name " + label); return label; }

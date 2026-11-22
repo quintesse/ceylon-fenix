@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M110 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M111 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -143,6 +143,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M108: original zipPairs | Closed after independent round 1. Offline suite passed 536 fresh tests in 550.3641983 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-108-zip-pairs.md#2026-11-22-independent-review-round-1-and-closure) |
 | M109: original Iterable.paired | Closed after independent round 1. Offline suite passed 539 fresh tests in 546.3620343 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-109-iterable-paired.md#2026-11-22-independent-review-round-1-and-closure) |
 | M110: fixed-pair traversal bindings | Closed after independent round 1. Offline suite passed 543 fresh tests in 560.0748526 s. The staged batch oracle matched in four launch configurations | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and batch closure](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-independent-review-round-1-and-batch-closure) |
+| M111: closed Entry construction and reads | Closed after independent round 2. Offline suite passed 546 fresh tests in 563.6548422 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-111-closed-entry.md#2026-11-22-independent-review-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -159,7 +160,14 @@ class directories and executable JARs.
 [Lazy stage checkpoint](docs/history/milestone-108-zip-pairs.md#2026-11-22-lazy-stage-checkpoint) ·
 [Batch closure](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-independent-review-round-1-and-batch-closure)
 
-The next scope decision remains open. Broader Tuple operations and
+The [M111–M122 Entry and indexed-stream batch](specs/jvm-entry-indexed-streams-proposal.md)
+was approved on 2026-11-22 and is closed through M111. Next is M112,
+which executes the original `Entry.pair` getter and binds its checked
+positions. Its acceptance also covers the Integer key and nullable
+scalar item shapes needed by the indexed stream.
+The batch exit program constructs, zips, indexes and projects keyed
+records through original library paths.
+Broader Tuple operations and
 fixed, nested or rest patterns need their own position and owner
 proofs. A separately compiled collection producer and consumer
 need a concrete probe to establish the carrier, member-slot and
@@ -265,7 +273,16 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M110
+## Latest completed milestone: M111
+
+The JVM constructs closed `String->Integer` entries with `->` and the
+original positional constructor. Exact typed helpers carry the result
+and `key` and `item` return the original stored values. Independent round
+two approved plain and aliased imports after 546 fresh tests passed in
+563.6548422 seconds.
+[M111 review and closure](docs/history/milestone-111-closed-entry.md#2026-11-22-independent-review-round-2-and-closure)
+
+## Previous completed milestone: M110
 
 A direct traversal binds the two checked positions from one saved
 pair and uses the ordinary loop targets. Independent round one

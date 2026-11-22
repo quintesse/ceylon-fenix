@@ -640,6 +640,19 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("stream-chain");
     }
 
+    @Test void entryNullKeyGetsLocatedCheckerDiagnostic() throws Exception {
+        fixture("""
+                shared void run() {
+                    value entry = null->7;
+                }
+                """);
+        var rejected = compile();
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:2:19: error: .*operand expression must not be an optional type.*"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("app")));
+    }
+
     @Test void joinedSequencesRunInClassesAndJars() throws Exception {
         assertStreamExitRunsInClassesAndJars("joined-sequence");
     }

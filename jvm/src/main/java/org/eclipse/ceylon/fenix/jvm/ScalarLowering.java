@@ -18,10 +18,14 @@ import static org.eclipse.ceylon.fenix.jvm.IntegerMeasureLowering.RANGE_OR_EMPTY
 
 /** Positive syntax gate followed by declaration-identity-based typed admission/lowering. */
 final class ScalarLowering {
+    private static final Reference ENTRY = new Reference("$entry");
+    private VerifiedEntry originalEntry;
+    private boolean entryUsed;
+
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
         "SequenceEnumeration", "SequencedArgument", "Comprehension", "ForComprehensionClause", "IfComprehensionClause", "ExpressionComprehensionClause",
-        "UnionType", "IterableType", "SequenceType", "TupleType", "Tuple", "Nonempty", "NonemptyCondition",
+        "UnionType", "IterableType", "SequenceType", "TupleType", "Tuple", "EntryType", "EntryOp", "Nonempty", "NonemptyCondition",
         "IsCondition", "IsOp", "InitializerParameter", "ObjectDefinition", "CaseTypes", "ExtendedType", "ExtendedTypeExpression",
         "FunctionType", "FunctionArgument", "FunctionModifier", "ClassDefinition", "InterfaceDefinition", "ClassBody", "InterfaceBody", "SatisfiedTypes", "This",
         "CompilationUnit", "ImportList", "Import", "ImportPath", "ImportMemberOrTypeList",
@@ -577,7 +581,14 @@ final class ScalarLowering {
         exactStreams(expression,expected,n,false);
     }
     private void exactStreams(Tree.Term expression,Type expected,Node n,boolean nonemptyOnly) {
-        if(originalIterator==null || expression.getTypeModel()==null || expected==null)return;
+        var sourceType = expression.getTypeModel();
+        if (sourceType == null || expected == null) return;
+        if (hasEntryOwner(sourceType) || hasEntryOwner(expected)) {
+            if (!sourceType.resolveAliases().isExactly(expected.resolveAliases()))
+                reject(n, "Entry transport requires exactly matching checked types");
+            return;
+        }
+        if (originalIterator == null) return;
         var actual=pairedType(expression.getTypeModel()).resolveAliases();
         expected=pairedType(expected).resolveAliases();
         if (hasTupleOwner(actual, expression.getUnit())) {
@@ -1599,7 +1610,7 @@ final class ScalarLowering {
         if(n==null) return null;
         var t = n.getToken();
         String source = current.sourceName();
-        boolean pinned = source.equals(VerifiedComparableUnit.SOURCE) || source.equals(VerifiedComparisonUnit.SOURCE) || source.equals(VerifiedFinishedUnit.SOURCE)
+        boolean pinned = source.equals(VerifiedEntry.SOURCE) || source.equals(VerifiedComparableUnit.SOURCE) || source.equals(VerifiedComparisonUnit.SOURCE) || source.equals(VerifiedFinishedUnit.SOURCE)
                 || VerifiedLanguageFunction.DESCRIPTORS.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedNumericUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
@@ -1732,6 +1743,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = pairedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (hasEntryOwner(t)) return entryKind(t, n);
         if (hasTupleOwner(t, unit)) {
             tupleShape(t, n);
             return FIXED_TUPLE;
@@ -1836,6 +1848,7 @@ final class ScalarLowering {
     private Logical closed(Type type, Node n) {
         var t = pairedType(required(type)).resolveAliases();
         var k = scalar(t, n);
+        if (k == ENTRY) reject(n, "Entry callable signatures require direct typed top-level helpers");
         if (k == FIXED_TUPLE) reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
         if (sequence != null) {
@@ -2436,6 +2449,7 @@ final class ScalarLowering {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
         return (linkedFinished != null && d == classNameHeader)
+                || originalEntry != null && d == originalEntry.declaration()
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
                 || javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
@@ -2561,6 +2575,7 @@ final class ScalarLowering {
         return lower(checked, entry, null);
     }
     Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
+        originalEntry = checked.executableEntry();
         classNameHeader = checked.classNameHeader();
         if (runtime != null) {
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
@@ -2833,6 +2848,7 @@ final class ScalarLowering {
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
         objects.addAll(streamObjects);
+        if (entryUsed) objects.add(entryOwner());
         boolean hasChain = inheritedChain != null && members.contains(inheritedChain.root());
         if (hasChain) addChainOwner(objects);
         if (hasChain || !sequenceJoins.isEmpty()) addChainedCursor(objects);
@@ -4104,6 +4120,10 @@ final class ScalarLowering {
                 || owner != null && m.getTypeParameterList() != null && !genericMember(m.getDeclarationModel()))
             reject(m, "Function requires an explicit admitted result, required lists, no constraints, and no generic/curried members");
         var model = required(m.getDeclarationModel());
+        boolean entrySignature = hasEntryOwner(model.getType()) || model.getParameterLists().stream()
+                .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasEntryOwner(p.getType()));
+        if (entrySignature && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
+            reject(m, "Entry signatures require direct typed top-level helpers");
         boolean tupleSignature = hasTupleOwner(model.getType(), unit) || model.getParameterLists().stream()
                 .flatMap(list -> list.getParameters().stream()).anyMatch(p -> hasTupleOwner(p.getType(), unit));
         if (tupleSignature && !verifiedSequenceSplitPair(m)
@@ -4410,6 +4430,8 @@ final class ScalarLowering {
                     || a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
                 reject(a, "Locals must have eager scalar initializers");
             var initializer = a.getSpecifierOrInitializerExpression().getExpression();
+            if (hasEntryOwner(d.getType()) && d.isVariable())
+                reject(a, "Entry storage requires an immutable local");
             if (hasTupleOwner(d.getType(), unit) && d.isVariable())
                 reject(a, "Fixed Tuple storage requires an immutable local");
             var init = expr(initializer);
@@ -4786,6 +4808,10 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if (value.type() == ENTRY || expected == ENTRY) {
+            if (value.type() != expected) reject(n, "Entry requires an exact checked carrier");
+            return;
+        }
         if(value.type()==Kind.NULL && expected==Kind.NULL)return;
         if (selectedSequenceBody() && value.type() == Kind.NULL && expected == Kind.ERASED) return;
         if(expected instanceof UnionValue union && unionContains(union,value.type()))return;
@@ -5081,6 +5107,10 @@ final class ScalarLowering {
             return sliceField(reverseOuter, outer);
         if (t instanceof Tree.Outer outer && insideSubsequenceBody())
             return sliceField(subsequenceOuter, outer);
+        if (t instanceof Tree.EntryOp entry)
+            return constructEntry(entry, List.of(entry.getLeftTerm(), entry.getRightTerm()));
+        if (t instanceof Tree.QualifiedMemberExpression member && hasEntryOwner(member.getPrimary().getTypeModel()))
+            return entryRead(member);
         if (t instanceof Tree.LetExpression let) return let(let);
         if (t instanceof Tree.QualifiedMemberExpression member && adjacentMember(member.getDeclaration()))
             return adjacentRead(member);
@@ -5868,6 +5898,15 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (originalEntry != null && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                && constructor.getDeclaration() == originalEntry.declaration()) {
+            var positional = c.getPositionalArgumentList();
+            if (c.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 2
+                    || !positional.getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance))
+                reject(c, "Entry requires two listed positional arguments");
+            return constructEntry(c, positional.getPositionalArguments().stream().map(Tree.ListedArgument.class::cast)
+                    .map(Tree.ListedArgument::getExpression).toList());
+        }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
             return streamChain(c, member);
         if (insideJoinedSliceBody() && c == sequences.joins().split().fallback())
@@ -6507,6 +6546,82 @@ final class ScalarLowering {
             return false;
         }
     }
+    private boolean hasEntryOwner(Type type) {
+        return originalEntry != null && type != null && type.resolveAliases().getDeclaration() == originalEntry.declaration();
+    }
+
+    private Reference entryKind(Type type, Node site) {
+        if (!type.getVarianceOverrides().isEmpty() || !type.isExactly(unit.getEntryType(unit.getStringType(), unit.getIntegerType())))
+            reject(site, "Entry requires the exact checked String->Integer type");
+        entryUsed = true;
+        return ENTRY;
+    }
+
+    private Expr constructEntry(Tree.Term site, List<? extends Tree.Term> operands) {
+        var type = site.getTypeModel().resolveAliases();
+        if (!hasEntryOwner(type)) reject(site, "Entry construction requires the original checked Entry owner");
+        var carrier = entryKind(type, site);
+        var parameters = type.getTypeArgumentList();
+        var arguments = new ArrayList<Expr>();
+        for (int i = 0; i < operands.size(); i++) {
+            var operand = operands.get(i);
+            var parameter = parameters.get(i);
+            if (!operand.getTypeModel().resolveAliases().isExactly(parameter))
+                reject(operand, "Entry operands require the exact checked constructor parameter types");
+            var value = expr(operand);
+            consume(value, scalar(parameter, operand), operand);
+            arguments.add(value);
+        }
+        return new ConstructExpr(carrier, carrier.binding(), arguments, loc(site));
+    }
+
+    private Expr entryRead(Tree.QualifiedMemberExpression member) {
+        var receiverType = member.getPrimary().getTypeModel().resolveAliases();
+        entryKind(receiverType, member);
+        for (var field : originalEntry.fields()) {
+            var declaration = field.getDeclarationModel();
+            if (member.getDeclaration() == declaration && member.getMemberOperator() instanceof Tree.MemberOp
+                    && !member.getStaticMethodReference()) {
+                var result = receiverType.getTypedMember(declaration, List.of()).getType();
+                if (!member.getTypeModel().resolveAliases().isExactly(result))
+                    reject(member, "Entry member reads require the exact checked member type");
+                return new MemberCall(scalar(result, member), expr(member.getPrimary()), bind(declaration), List.of(), loc(member));
+            }
+        }
+        reject(member, "Entry supports direct key and item reads");
+        throw new AssertionError();
+    }
+
+    private ObjectType entryOwner() {
+        var parameters = new ArrayList<Parameter>();
+        var state = new ArrayList<State>();
+        var initializer = new ArrayList<Statement>();
+        var kinds = List.of(Kind.STRING, Kind.INTEGER);
+        var constructor = originalEntry.syntax().getParameterList().getParameters();
+        for (int i = 0; i < kinds.size(); i++) {
+            var field = originalEntry.fields().get(i);
+            var binding = bind(field.getDeclarationModel());
+            var kind = kinds.get(i);
+            var fieldLocation = originalEntryLocation(field.getIdentifier());
+            var parameterLocation = originalEntryLocation(constructor.get(i));
+            var fieldName = "$field" + binding;
+            parameters.add(new Parameter(kind, binding));
+            initializer.add(new Statement("store", fieldName, null,
+                    new LocalRead(kind, binding, parameterLocation), List.of(), List.of(), parameterLocation));
+            var read = new Statement("return", null, kind, new FieldRead(kind, fieldName, fieldLocation),
+                    List.of(), List.of(), fieldLocation);
+            var getter = new Function(binding, kind, List.of(), List.of(read), fieldLocation);
+            state.add(new State(fieldName, kind, false, fieldLocation, getter));
+        }
+        return new ObjectType(ENTRY, false, false, null, List.of(), null, state, parameters, initializer,
+                List.of(), null, originalEntryLocation(originalEntry.syntax()));
+    }
+
+    private static Location originalEntryLocation(Node source) {
+        var token = source.getToken();
+        return new Location(VerifiedEntry.SOURCE, token.getLine(), token.getCharPositionInLine() + 1);
+    }
+
     private static boolean hasTupleOwner(Type type, Unit unit) {
         return type != null && type.resolveAliases().getDeclaration() == unit.getTupleDeclaration();
     }
@@ -7400,6 +7515,7 @@ final class ScalarLowering {
         return kind;
     }
     private Kind propertyScalar(Value value,Node site) {
+        if (hasEntryOwner(value.getType())) reject(site, "Entry values cannot be object state or properties");
         if (hasTupleOwner(value.getType(), unit)) reject(site, "Fixed Tuple values cannot be object state or properties");
         return elementAccess(value) ? scalar(value.getType(),site) : stateScalar(value.getType(),site);
     }

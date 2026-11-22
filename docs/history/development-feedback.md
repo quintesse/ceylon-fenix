@@ -5992,3 +5992,55 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m110/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M110 frozen candidate](milestone-110-fixed-pair-traversal.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M111 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **561.5557141 seconds**, 38.4442859 seconds
+below the limit. The three freshly executed tasks passed **546 tests**,
+including 55 CLI, 326 JVM and 165 checker cases, with zero failures,
+errors or skips. CLI staging and copied test resources were current.
+
+Three new tests cover Entry construction, exact helper transport,
+direct reads, operand effects, supported-shape boundaries and the
+staged CLI null-key diagnostic. The existing bootstrap tests cover the
+verified original Entry declaration and resource corruption. All 543
+predecessor identifiers remain.
+
+Both 542-input manifests match SHA-256
+`8bcbea862da6b848a5ab08c053b5d8ac1c0bbae7eae60a69ee981fc880502129`.
+The wrapper log, copied XML, input and test deltas and staged provenance
+are in `build/m111/`. Live reports remain under each module's
+`build/test-results/test/` and `build/reports/tests/test/`.
+[M111 frozen candidate](milestone-111-closed-entry.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M111 import correction offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **563.6548422 seconds**, 36.3451578 seconds
+below the limit. The three freshly executed tasks passed **546 tests**,
+including 55 CLI, 326 JVM and 165 checker cases, with zero failures,
+errors or skips. CLI staging and copied test resources were current.
+
+The existing positive Entry case gained plain and aliased import
+coverage in one compiled application. The revised suite retains the
+same test identifiers as the first validated M111 candidate.
+
+Both 542-input manifests match SHA-256
+`37a2adffefff486cb82ef4fb8870a903f76a3a0e8b2b25aa2d6e8879297400db`.
+Wrapper timing, copied XML, test identifiers, input deltas and staged
+CLI captures are in `build/m111/round-2/`. The earlier validation is
+preserved in `build/m111/`.
+[M111 corrected frozen candidate](milestone-111-closed-entry.md#2026-11-22-corrected-frozen-candidate-and-completion)
