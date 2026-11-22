@@ -16,6 +16,67 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
+        var compiled = objects.helper.compile("""
+                String named(String label) { print("name " + label); return label; }
+                Integer counted(Integer n) { print(n); return n; }
+                {[String,Integer]*} keep({[String,Integer]*} pairs) => pairs;
+                shared void run() {
+                    value outside = "outer";
+                    value saved = keep({[named("a"),counted(1)],[named("b"),counted(2)],[named("c"),counted(3)]});
+                    print("built");
+                    for ([label,n] in saved) {
+                        print(label);
+                        if (n==1) { continue; }
+                        print(n*10);
+                    } else { print(outside); }
+                    print("break");
+                    for ([label,n] in saved) {
+                        print(label);
+                        break;
+                    } else { print("unexpected else"); }
+                    print(outside);
+                    for ([label,n] in keep(empty)) { print("unexpected pair"); }
+                    else { print("empty else"); }
+
+                    value adjacent = {1,2,3}.paired;
+                    for ([head,tip] in adjacent) { print(tip-head); }
+                    else { print("paired else"); }
+                    value iterator = adjacent.iterator();
+                    while (!is Finished pair = iterator.next()) {
+                        let ([head,tip] = pair);
+                        print(tip-head);
+                    }
+                    {Integer?*} nullable = {null,2};
+                    for ([head,tip] in nullable.paired) {
+                        print(head else -1);
+                        print(tip else -1);
+                    }
+                }
+                """);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("built", "name a", "1", "a", "name b", "2", "b", "20", "name c", "3", "c", "30",
+                "outer", "break", "name a", "1", "a", "outer", "empty else", "1", "1", "paired else",
+                "1", "1", "-1", "2"), run.output().lines().toList());
+    }
+
+    @Test void forPairSeparatesCheckerArityAndJvmPatternBoundaries() throws Exception {
+        RejectionBatch.reject(temp.resolve("for-pair-checker"), List.of(
+                "void bad() { for ([a,b,c] in {[1,2]}) { print(a); } }",
+                "void bad() { for ([a,b] in {[1,2]}) { print(a); } else { print(a); } }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.SEMANTIC);
+        RejectionBatch.reject(temp.resolve("for-pair-boundaries"), List.of(
+                "void bad() { for ([[a,b],c] in {[[1,2],3]}) { print(a); } }",
+                "void bad() { for ([a,*rest] in {[1,2]}) { print(a); } }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+        RejectionBatch.reject(temp.resolve("for-pair-elements"), List.of(
+                "void bad() { for ([a,b,c] in {[1,2,3]}) { print(a); } }",
+                "void bad() { for ([a,b] in {[true,false]}) { print(a); } }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void iterablePairedSeedsEachCursorAndReusesItsOriginalStateTransition() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/adjacent-pairs.ceylon"));
         var ir = new ScalarIr.Application[1];
@@ -561,7 +622,7 @@ class StreamCompilerTest {
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("tuple-expression-and-loop-patterns"), List.of(
                 "Integer unused() => let ([a,b] = [1,2]) a+b;",
-                "void unused() { for ([a,b] in {[1,2]}) { print(a); } }"
+                "void unused() { for ([a,*rest] in {[1,2]}) { print(a); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
         RejectionBatch.reject(temp.resolve("tuple-let-arity"), List.of(
                 "void unused() { let ([a,b,c] = [1,2]); print(a); }"

@@ -10,6 +10,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void forPairCarriesTheCheckedTypeOfEachPositionalBinding() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("for-pair.ceylon", "", """
+                shared void run() {
+                    for ([label,n] in zipPairs({"a"}, {1})) { print(label); print(n); }
+                    {Integer?*} numbers = {null,2};
+                    for ([head,tip] in numbers.paired) { print(head); print(tip); }
+                }
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var loops = ((Tree.MethodDefinition) tree.getDeclarations().getFirst()).getBlock().getStatements()
+                .stream().filter(Tree.ForStatement.class::isInstance).map(Tree.ForStatement.class::cast).toList();
+        var nullable = unit.getOptionalType(unit.getIntegerType());
+        var expected = List.of(List.of(unit.getStringType(), unit.getIntegerType()), List.of(nullable, nullable));
+        assertEquals(expected.size(), loops.size());
+        for (int index = 0; index < loops.size(); index++) {
+            var iterator = (Tree.PatternIterator) loops.get(index).getForClause().getForIterator();
+            var pattern = (Tree.TuplePattern) iterator.getPattern();
+            var positions = pattern.getPatterns().stream().map(Tree.VariablePattern.class::cast)
+                    .map(Tree.VariablePattern::getVariable).map(Tree.Variable::getDeclarationModel).toList();
+            assertEquals(2, positions.size());
+            for (int position = 0; position < positions.size(); position++) {
+                assertFalse(positions.get(position).isVariable());
+                assertTrue(positions.get(position).getType().isExactly(expected.get(index).get(position)));
+            }
+        }
+    }
+
     @Test void iterablePairedChecksTwoExactPositionsAndPossiblyEmptyResults() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("adjacent.ceylon", "", """
                 {[Integer,Integer]*} integers({Integer+} input) => input.paired;

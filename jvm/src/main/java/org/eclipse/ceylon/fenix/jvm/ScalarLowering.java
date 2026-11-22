@@ -31,7 +31,7 @@ final class ScalarLowering {
         "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration", "FunctionalParameterDeclaration",
         "AttributeDeclaration", "AttributeGetterDefinition", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
-        "ForStatement", "ForClause", "ValueIterator", "RangeOp", "SegmentOp", "SequencedType",
+        "ForStatement", "ForClause", "ValueIterator", "PatternIterator", "RangeOp", "SegmentOp", "SequencedType",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
@@ -157,6 +157,17 @@ final class ScalarLowering {
                     var iterator = clause == null ? null : clause.getForIterator();
                     var specifier = iterator == null ? null : iterator.getSpecifierExpression();
                     var input = specifier == null ? null : ungroup(specifier.getExpression());
+                    if (iterator instanceof Tree.PatternIterator pattern) {
+                        // Let the checker diagnose a valid pattern with the wrong arity for its input.
+                        if (!(pattern.getPattern() instanceof Tree.TuplePattern tuple)
+                                || tuple.getPatterns().stream().anyMatch(child -> plainTupleBinding(child) == null)) {
+                            diagnostics.add(diagnostic(sourceName, pattern, Diagnostic.Origin.UNSUPPORTED,
+                                    "Tuple traversal requires two plain immutable names"));
+                            return;
+                        }
+                        super.visit(n);
+                        return;
+                    }
                     if (!(iterator instanceof Tree.ValueIterator)
                             || input instanceof Tree.RangeOp && n.getElseClause() != null) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
@@ -899,7 +910,9 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.ForStatement n) {
-                var expression = n.getForClause().getForIterator().getSpecifierExpression().getExpression();
+                var iterator = n.getForClause().getForIterator();
+                if (iterator instanceof Tree.PatternIterator) fixedTuples = true;
+                var expression = iterator.getSpecifierExpression().getExpression();
                 var input = ungroup(expression);
                 if (input instanceof Tree.RangeOp) {
                     directRanges.add(input);
@@ -4480,14 +4493,16 @@ final class ScalarLowering {
         }
         if (s instanceof Tree.ForStatement f) {
             var clause = required(f.getForClause());
-            var iterator = (Tree.ValueIterator)required(clause.getForIterator());
+            var iterator = required(clause.getForIterator());
+            var single = iterator instanceof Tree.ValueIterator value ? value.getVariable() : null;
             var input = ungroup(required(iterator.getSpecifierExpression()).getExpression());
             if (input instanceof Tree.BaseMemberExpression read && bindingKinds.get(read.getDeclaration()) instanceof CallbackPack) {
+                if (single == null) reject(iterator, "Callback traversal requires one immutable binding");
                 var d=read.getDeclaration();
                 if (!(bindingKinds.get(d) instanceof CallbackPack) || frames.peek()!=packBody)
                     reject(input,"Loop requires the retained factory's own listed callback parameter");
                 var pack=(CallbackPack)bindingKinds.get(d);
-                var variable=required(iterator.getVariable()); annotations(variable,false);
+                var variable=required(single); annotations(variable,false);
                 var declaration=required(variable.getDeclarationModel());
                 if (declaration.isVariable() || !closed(declaration.getType(),variable).equals(new Logical(pack.element(),List.of())))
                     reject(variable,"Callback iterator requires its exact immutable element signature");
@@ -4511,29 +4526,47 @@ final class ScalarLowering {
                     reject(input,"Traversal requires an exact admitted Iterable source");
                 boolean bottom = sequence != null && sequence.element().isNothing();
                 if (!bottom && !range) streamApplication(applied,input);
-                var payload = bottom ? Kind.BOTTOM : streamElement(applied.getTypeArgumentList().getFirst(),input);
+                var element = applied.getTypeArgumentList().getFirst();
+                var payload = bottom ? Kind.BOTTOM : streamElement(element,input);
                 if(numeric(payload))nativeViews.computeIfAbsent(payload,k->Collections.newSetFromMap(new IdentityHashMap<>()));
                 var iteratorSlot = source.type().equals(ARRAY) ? ArrayOwner.ITERATOR
                         : range ? bind(integerSpan.iterator())
                         : memberBinding(originalIterable.getDirectMember("iterator", null, false));
                 var iteratorValue=new MemberCall(references.get(originalIterator),source,iteratorSlot,List.of(),loc(input));
-                var variable=iterator.getVariable();annotations(variable,false);var declaration=variable.getDeclarationModel();
-                if(declaration.isVariable() || !declaration.getType().isExactly(applied.getTypeArgumentList().getFirst())) reject(variable,"Stream loop requires its exact immutable element");
-                bindingKinds.put(declaration,payload);bind(declaration);
+                String binding;
+                var body = new ArrayList<Statement>();
+                if (single != null) {
+                    annotations(single, false);
+                    var declaration = single.getDeclarationModel();
+                    if (declaration.isVariable() || !declaration.getType().isExactly(element))
+                        reject(single, "Stream loop requires its exact immutable element");
+                    bindingKinds.put(declaration, payload);
+                    binding = bind(declaration);
+                } else {
+                    var pattern = ((Tree.PatternIterator) iterator).getPattern();
+                    var bindings = plainPairBindings(pattern);
+                    var positions = streamPairPositions(element, unit);
+                    if (bindings.isEmpty() || positions == null || payload != FIXED_TUPLE)
+                        reject(pattern, "Tuple traversal requires two plain immutable names and an exact fixed-pair stream");
+                    binding = "$s" + nextSnapshot++;
+                    addTupleBindings(body, bindings, positions, new LocalRead(FIXED_TUPLE, binding, loc(pattern)),
+                            false, "Tuple traversal");
+                }
                 var target=new Loop(nextLoop++);target.tracksExhaustion=true;target.next=memberBinding(originalIterator.getDirectMember("next",null,false));target.finished=finishedSingleton(f);
-                loops.push(target);List<Statement> body;
-                try {body=block(clause.getBlock());}finally{loops.pop();}
+                loops.push(target);
+                try {body.addAll(block(clause.getBlock()));}finally{loops.pop();}
                 var alternative=f.getElseClause()==null?List.<Statement>of():block(f.getElseClause().getBlock());
-                return new Statement("stream",bind(declaration),payload,iteratorValue,body,alternative,loc(f),null,target);
+                return new Statement("stream",binding,payload,iteratorValue,body,alternative,loc(f),null,target);
             }
             if (!(input instanceof Tree.RangeOp)) reject(f,"Only direct integer ranges or listed callback traversal are executable");
+            if (single == null) reject(iterator, "Tuple traversal requires an exact fixed-pair stream");
             var range = (Tree.RangeOp)input;
             var type = required(range.getTypeModel()).resolveAliases();
             if (required(type.getDeclaration()) != unit.getRangeDeclaration()
                     || type.getTypeArgumentList().size() != 1
                     || !required(type.getTypeArgumentList().getFirst()).isExactly(unit.getIntegerType()))
                 reject(range, "Executable span requires genuine Range<Integer>");
-            var variable = required(iterator.getVariable());
+            var variable = required(single);
             annotations(variable, false);
             var declaration = required(variable.getDeclarationModel());
             if (declaration.isVariable()) reject(variable, "Range iterator must be immutable");
@@ -5344,19 +5377,22 @@ final class ScalarLowering {
     }
     static List<Tree.Variable> tupleLetBindings(Tree.LetStatement let) {
         var destructure = tupleLetDestructure(let);
-        if (destructure == null) return List.of();
-        var tuple = (Tree.TuplePattern) destructure.getPattern();
-        if (tuple.getPatterns().size() != 2) return List.of();
-        var bindings = new ArrayList<Tree.Variable>(2);
-        for (var pattern : tuple.getPatterns()) {
-            if (!(pattern instanceof Tree.VariablePattern variable)) return List.of();
-            var binding = variable.getVariable();
-            if (!(binding.getType() instanceof Tree.ValueModifier type) || type.getMainToken() != null
-                    || binding.getIdentifier() == null || binding.getIdentifier().getText().equals("_")
-                    || binding.getDeclarationModel().isVariable() || !binding.getParameterLists().isEmpty()) return List.of();
-            bindings.add(binding);
-        }
-        return bindings;
+        return destructure == null ? List.of() : plainPairBindings(destructure.getPattern());
+    }
+    private static List<Tree.Variable> plainPairBindings(Tree.Pattern pattern) {
+        if (!(pattern instanceof Tree.TuplePattern tuple) || tuple.getPatterns().size() != 2) return List.of();
+        var first = plainTupleBinding(tuple.getPatterns().getFirst());
+        var last = plainTupleBinding(tuple.getPatterns().getLast());
+        return first == null || last == null ? List.of() : List.of(first, last);
+    }
+    private static Tree.Variable plainTupleBinding(Tree.Pattern pattern) {
+        if (!(pattern instanceof Tree.VariablePattern variable)) return null;
+        var binding = variable.getVariable();
+        if (!(binding.getType() instanceof Tree.ValueModifier type) || type.getMainToken() != null
+                || binding.getIdentifier() == null || binding.getIdentifier().getText().equals("_")
+                || !binding.getParameterLists().isEmpty()
+                || binding.getDeclarationModel() != null && binding.getDeclarationModel().isVariable()) return null;
+        return binding;
     }
     private List<Statement> tupleLet(Tree.LetStatement let) {
         var bindings = tupleLetBindings(let);
@@ -5374,20 +5410,24 @@ final class ScalarLowering {
         var statements = new ArrayList<Statement>(3);
         statements.add(stmt("local", temporary, FIXED_TUPLE, value, List.of(), List.of(), rhs));
         var saved = new LocalRead(FIXED_TUPLE, temporary, loc(let));
-        boolean sequencePositions = sequencePair(type, unit) != null;
+        addTupleBindings(statements, bindings, shape.positions(), saved, sequencePair(type, unit) != null, "Tuple let");
+        return statements;
+    }
+    private void addTupleBindings(List<Statement> statements, List<Tree.Variable> bindings, List<Type> positions,
+            Expr saved, boolean sequencePositions, String operation) {
         for (int index = 0; index < bindings.size(); index++) {
             var variable = bindings.get(index);
+            annotations(variable, false);
             var declaration = variable.getDeclarationModel();
             var position = declaration.getType();
-            if (!sameTuplePosition(position, shape.positions().get(index)))
-                reject(variable, "Tuple let requires the checked positional type of each binding");
+            if (!sameTuplePosition(position, positions.get(index)))
+                reject(variable, operation + " requires the checked positional type of each binding");
             var kind = sequencePositions ? SEQUENTIAL : tuplePositionKind(position, variable);
             var read = tupleIndexedRead(saved, new IntegerLiteral(index, loc(variable)), variable);
             bindingKinds.put(declaration, kind);
             statements.add(stmt("local", bind(declaration), kind, boundary(read, kind, variable),
                     List.of(), List.of(), variable));
         }
-        return statements;
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         var type = declaration.getType();

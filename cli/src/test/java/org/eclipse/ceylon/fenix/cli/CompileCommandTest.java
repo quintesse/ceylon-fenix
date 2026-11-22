@@ -649,7 +649,17 @@ class CompileCommandTest {
     }
 
     @Test void sequenceAndTupleOvernightBatchExitRunsInClassesAndJars() throws Exception {
-        var expected = assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit");
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit"));
+    }
+
+    @Test void pairedStreamBatchExitRunsInClassesAndExecutableJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("paired-stream-batch-exit"));
+        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        for (String original : List.of("pairs.ceylon\t", "zip.ceylon\t56\t", "Iterable.ceylon\t1313\t"))
+            assertTrue(mappings.contains("/" + original), mappings);
+    }
+
+    private void assertLinkedExecutableJar(String expected) throws Exception {
         Files.writeString(dir.resolve("linked-exit.mf"), """
                 Manifest-Version: 1.0
                 Main-Class: org.eclipse.ceylon.fenix.generated.Program

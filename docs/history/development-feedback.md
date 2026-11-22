@@ -5966,3 +5966,29 @@ The wrapper log, copied XML, input and test deltas, and staged
 provenance are in `build/m109/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M109 frozen candidate](milestone-109-iterable-paired.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M110 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **560.0748526 seconds**, 39.9251474 seconds
+below the limit. The three freshly executed tasks passed **543 tests**,
+including 54 CLI, 324 JVM and 165 checker cases, with zero failures,
+errors or skips. CLI staging and copied test resources were current.
+
+Four new tests cover exact checked pair bindings, ordered projection
+and loop control, located arity and pattern rejections, and the approved
+ten-line batch oracle in staged embedded and linked class directories
+and executable JARs. All 539 predecessor identifiers remain.
+
+Both 541-input manifests match SHA-256
+`0ddc115a19d63184d49eca52451842fe5a3089f2c94194db04d3c4fb626b61bb`.
+The wrapper log, copied XML, input and test deltas, and staged
+provenance are in `build/m110/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M110 frozen candidate](milestone-110-fixed-pair-traversal.md#2026-11-22-frozen-candidate-and-completion)
