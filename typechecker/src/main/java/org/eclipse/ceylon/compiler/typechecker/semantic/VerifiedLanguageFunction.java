@@ -45,29 +45,30 @@ public final class VerifiedLanguageFunction {
             new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)),
             new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
             new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)),
-            new Descriptor("mapPairs",RESOURCES.get(15)),new Descriptor("zipPairs",RESOURCES.get(16)));
+            new Descriptor("mapPairs",RESOURCES.get(15)),new Descriptor("zipPairs",RESOURCES.get(16)),
+            new Descriptor("zipEntries",RESOURCES.get(16)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private final VerifiedPairedMap pairedMap;
-    private final VerifiedZipPairs zipPairs;
+    private final VerifiedZip zip;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
         this(unit, method, null, null);
     }
-    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method, VerifiedPairedMap pairedMap, VerifiedZipPairs zipPairs) {
-        this.unit = unit; this.method = method; this.pairedMap = pairedMap; this.zipPairs = zipPairs;
+    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method, VerifiedPairedMap pairedMap, VerifiedZip zip) {
+        this.unit = unit; this.method = method; this.pairedMap = pairedMap; this.zip = zip;
     }
     public VerifiedPairedMap pairedMap() { return pairedMap; }
-    public VerifiedZipPairs zipPairs() { return zipPairs; }
+    public VerifiedZip zip() { return zip; }
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
         var selected = units.stream().filter(u -> u.sourceName().equals(descriptor.source())).toList();
         if (selected.size() != 1) throw new IllegalStateException("Expected sole pinned " + descriptor.name() + " unit");
         var unit = selected.getFirst();
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
-        if (descriptor.name().equals("zipPairs")) {
+        if (descriptor.name().equals("zipPairs") || descriptor.name().equals("zipEntries")) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDeclaration expression))
-                throw new IllegalStateException("Unexpected pinned zipPairs owner");
-            return new VerifiedLanguageFunction(unit, expression, null, VerifiedZipPairs.verify(expression));
+                throw new IllegalStateException("Unexpected pinned zip owner");
+            return new VerifiedLanguageFunction(unit, expression, null, VerifiedZip.verify(expression, descriptor.name().equals("zipEntries")));
         }
         if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
@@ -148,7 +149,7 @@ public final class VerifiedLanguageFunction {
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean pairedStreamName(String name) {
         return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair")
-                || name.equals("foldPairs") || name.equals("mapPairs") || name.equals("zipPairs");
+                || name.equals("foldPairs") || name.equals("mapPairs") || name.equals("zipPairs") || name.equals("zipEntries");
     }
     private static void verifyPairedStream(Tree.MethodDefinition method, String name) {
         boolean effect = name.equals("eachPair");

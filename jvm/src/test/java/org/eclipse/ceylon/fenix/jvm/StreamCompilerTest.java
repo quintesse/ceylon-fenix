@@ -450,16 +450,58 @@ class StreamCompilerTest {
         }
     }
 
+    @Test void zipEntriesUsesOriginalMapPairsAndOrderedShortestInputTraversal() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-entries.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("zip-entry-streams")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of(
+                "built", "keys open", "items open", "keys pull", "items pull", "a", "1",
+                "keys pull", "items pull", "b", "2", "keys pull", "left end",
+                "replay", "keys open", "items open", "keys pull", "items pull", "a", "1",
+                "keys pull", "items pull", "b", "2", "keys pull", "left end",
+                "right short", "keys open", "items open", "keys pull", "items pull", "a", "1",
+                "keys pull", "items pull", "b", "2", "keys pull", "items pull", "right end",
+                "left empty", "items open", "empty left end", "right empty", "keys open", "keys pull",
+                "empty right end", "both empty", "both end", "d", "4"), run.output().lines().toList());
+
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/zip.ceylon\t32\t34")), mappings.toString());
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t50\t")), mappings.toString());
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var stream = sourceMethod(program, ir[0], source, " make(").invoke(null);
+            var open = sourceMethod(program, ir[0], source, " open(");
+            var pull = sourceMethod(program, ir[0], source, " pull(");
+            var first = open.invoke(null, stream);
+            var second = open.invoke(null, stream);
+            assertNotSame(first, second);
+            var a = pull.invoke(null, first);
+            var replay = pull.invoke(null, second);
+            assertNotSame(a, replay);
+            assertEquals(a.getClass(), replay.getClass());
+            var b = pull.invoke(null, first);
+            assertNotSame(b, pull.invoke(null, second));
+            assertSame(pull.invoke(null, first), pull.invoke(null, second));
+        }
+    }
+
     @Test void zipPairsAdmitsOnlyTheVerifiedTupleCallbackAndOrderedDomains() throws Exception {
         RejectionBatch.reject(temp.resolve("zip-pair-rejections"), List.of(
                 "void bad() { zipPairs({1}, {\"a\"}); }",
                 "void bad({Integer?*} left) { zipPairs(left, {1}); }",
                 "void bad() { mapPairs({\"a\"}, {1}, (String x, Integer y) => [x,y]); }",
-                "void bad() { zipEntries({\"a\"}, {1}); }",
+                "void bad() { zipEntries({1}, {2}); }",
+                "void bad() { mapPairs({\"a\"}, {1}, Entry<String,Integer>); }",
                 "void bad() { zip({\"a\"}, {[1,2]}); }"),
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
                         && (diagnostic.message().startsWith("zipPairs requires") || diagnostic.message().startsWith("mapPairs requires")
-                            || diagnostic.message().equals("Entry callable signatures require direct typed top-level helpers")
+                            || diagnostic.message().startsWith("zipEntries requires")
                             || diagnostic.message().startsWith("Stream elements require an exact admitted scalar")));
     }
 

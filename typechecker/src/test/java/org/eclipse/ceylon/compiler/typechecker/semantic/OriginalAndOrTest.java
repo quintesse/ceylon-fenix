@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(23,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(24,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -35,13 +35,20 @@ class OriginalAndOrTest {
                         super.visit(n);
                     }
                 });
-                if (name.equals("zipPairs")) {
-                    var zip = handle.zipPairs();
+                if (name.equals("zipPairs") || name.equals("zipEntries")) {
+                    var zip = handle.zip();
                     assertNotNull(zip);
                     var map = checked.executableLanguageFunctions().stream()
                             .filter(other -> other.pairedMap() != null).findFirst().orElseThrow();
                     assertSame(map.declaration(), ((Tree.BaseMemberExpression) zip.map().getPrimary()).getDeclaration());
-                    assertInstanceOf(Tree.Tuple.class, zip.callback().getExpression().getTerm());
+                    assertEquals(name.equals("zipEntries"), zip.entries());
+                    if (zip.entries()) {
+                        var constructor = assertInstanceOf(Tree.BaseTypeExpression.class, zip.callback());
+                        assertSame(tree.getUnit().getEntryDeclaration(), constructor.getDeclaration());
+                    } else {
+                        var lambda = assertInstanceOf(Tree.FunctionArgument.class, zip.callback());
+                        assertInstanceOf(Tree.Tuple.class, lambda.getExpression().getTerm());
+                    }
                     continue;
                 }
                 if (name.equals("mapPairs")) {

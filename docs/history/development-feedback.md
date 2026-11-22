@@ -6176,3 +6176,30 @@ Wrapper timing, copied XML, input and test deltas, stage commands and
 adapter disassembly are in `build/m115/`. Live reports remain under
 each module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M115 frozen candidate](milestone-115-entry-constructor-callback.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M116 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **573.7757824 seconds**, 26.2242176 seconds
+below the limit. The three freshly executed tasks passed **555 tests**,
+including 56 CLI, 334 JVM and 165 checker cases, with zero failures,
+errors or skips.
+
+One new JVM case covers original `zipEntries` through `mapPairs`,
+ordered cursor effects, both asymmetric lengths, typed empty inputs,
+checked Entry replay and coexistence with Tuple zip. Existing tests
+cover all four checked absence combinations and preserve unsupported
+callback and domain diagnostics. All 554 predecessor identifiers remain.
+
+Both 545-input manifests match SHA-256
+`2084ad664434ff1d09bb1c89125173101323e77eda82af4b26b0719c274044dd`.
+Wrapper timing, copied XML, input and test deltas and staged CLI and
+source-map captures are in `build/m116/`. Live reports remain under
+each module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M116 frozen candidate](milestone-116-zip-entries.md#2026-11-22-frozen-candidate-and-completion)

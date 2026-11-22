@@ -72,6 +72,10 @@ class StreamProtocolTest {
                 {[String,Integer]+} exact({String+} left, {Integer+} right) => zipPairs(left, right);
                 {[String,Integer]*} maybe({String*} left, {Integer+} right) => zipPairs(left, right);
                 {[Integer,Integer]+} numbers({Integer+} left, {Integer+} right) => zipPairs(left, right);
+                {<String->Integer>+} records({String+} keys, {Integer+} items) => zipEntries(keys, items);
+                {<String->Integer>*} maybeKeys({String*} keys, {Integer+} items) => zipEntries(keys, items);
+                {<String->Integer>*} maybeItems({String+} keys, {Integer*} items) => zipEntries(keys, items);
+                {<String->Integer>*} maybeBoth({String*} keys, {Integer*} items) => zipEntries(keys, items);
                 """)));
         assertTrue(checked.successful(), checked.diagnostics().toString());
         var tree = checked.units().getFirst().compilationUnit();
@@ -81,9 +85,13 @@ class StreamProtocolTest {
             var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
             assertTrue(call.getTypeModel().isExactly(method.getType().getTypeModel()));
             var iterable = call.getTypeModel().getSupertype(unit.getIterableDeclaration()).getTypeArgumentList();
-            assertEquals(List.of(index == 2 ? unit.getIntegerType() : unit.getStringType(), unit.getIntegerType()),
-                    unit.getTupleElementTypes(iterable.getFirst()));
-            assertTrue(iterable.getLast().isExactly(index == 1 ? unit.getNullType() : unit.getNothingType()));
+            if (index < 3) {
+                assertEquals(List.of(index == 2 ? unit.getIntegerType() : unit.getStringType(), unit.getIntegerType()),
+                        unit.getTupleElementTypes(iterable.getFirst()));
+            } else {
+                assertTrue(iterable.getFirst().isExactly(unit.getEntryType(unit.getStringType(), unit.getIntegerType())));
+            }
+            assertTrue(iterable.getLast().isExactly(index == 1 || index >= 4 ? unit.getNullType() : unit.getNothingType()));
         }
     }
 

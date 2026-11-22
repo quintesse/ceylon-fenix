@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M115 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M116 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -148,6 +148,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M113: listed Entry streams | Closed after independent round 1. Offline suite passed 549 fresh tests in 561.5062366 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-113-listed-entry-streams.md#2026-11-22-independent-review-round-1-and-closure) |
 | M114: keyed Entry traversal | Closed after independent round 1. Offline suite passed 552 fresh tests in 567.8693159 s. The record and consumer stage matched in four launch modes | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-114-keyed-traversal.md#2026-11-22-independent-review-round-1-and-closure) |
 | M115: original Entry constructor callback | Closed after independent round 1. Offline suite passed 554 fresh tests in 578.8888542 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-115-entry-constructor-callback.md#2026-11-22-independent-review-round-1-and-closure) |
+| M116: original zipEntries | Closed after independent round 1. Offline suite passed 555 fresh tests in 573.7757824 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-116-zip-entries.md#2026-11-22-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -165,11 +166,11 @@ class directories and executable JARs.
 [Batch closure](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-independent-review-round-1-and-batch-closure)
 
 The [M111–M122 Entry and indexed-stream batch](specs/jvm-entry-indexed-streams-proposal.md)
-was approved on 2026-11-22 and is closed through M115. The record and
+was approved on 2026-11-22 and is closed through M116. The record and
 consumer stage matched its ten-line oracle in embedded and linked
-class directories and executable JARs. Next is M116, which executes
-original `zipEntries` through original `mapPairs` and the closed
-constructor adapter.
+class directories and executable JARs. Next is M117, which executes
+the original default `Iterable.indexed` getter with a fresh counter
+for each cursor and checked nullable items.
 [Record stage checkpoint](docs/history/milestone-114-keyed-traversal.md#2026-11-22-record-stage-checkpoint)
 The batch exit program constructs, zips, indexes and projects keyed
 records through original library paths.
@@ -279,7 +280,16 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M115
+## Latest completed milestone: M116
+
+Original `zipEntries` calls original `mapPairs` with the closed
+Entry constructor adapter. Its result keeps the checked absence
+and opens fresh cursors for each traversal. Independent round one
+approved the frozen candidate after 555 fresh tests passed in
+573.7757824 seconds.
+[M116 review and closure](docs/history/milestone-116-zip-entries.md#2026-11-22-independent-review-round-1-and-closure)
+
+## Previous completed milestone: M115
 
 A direct typed helper invokes the original closed Entry constructor
 through an adapter with String and Integer inputs. Independent round
