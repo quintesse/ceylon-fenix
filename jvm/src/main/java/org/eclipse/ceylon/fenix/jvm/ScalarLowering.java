@@ -710,6 +710,7 @@ final class ScalarLowering {
         var pairStreams = new ArrayList<Tree.Term>();
         var entryStreams = new ArrayList<Tree.Term>();
         var entryPairReads = new ArrayList<Tree.Term>();
+        var singletons = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
@@ -723,6 +724,7 @@ final class ScalarLowering {
         inheritedChain = candidates.getLast().chain();
         inheritedPaired = candidates.getLast().paired();
         inheritedIndexed = candidates.getLast().indexed();
+        indexedOwners = sequenceCandidate == null ? null : sequenceCandidate.indexed();
         emptyPaired = sequenceCandidate == null ? null : sequenceCandidate.emptyPaired();
         if (sequenceCandidate != null)
             emptyChain = sequenceCandidate.empty().declaration().getDirectMember("chain", null, false);
@@ -790,6 +792,16 @@ final class ScalarLowering {
                 if (n instanceof Tree.Term term && !libraryUnits.contains(u)) {
                     if (pairStreamType(term.getTypeModel(), n.getUnit())) pairStreams.add(term);
                     if (entryStreamType(term.getTypeModel())) entryStreams.add(term);
+                    if (term instanceof Tree.InvocationExpression call
+                            && call.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                            && singletonOwner(constructor.getDeclaration())) {
+                        var payload = singletonPayload(term.getTypeModel(), n.getUnit());
+                        if (payload != null) {
+                            singletons.add(term);
+                            singletonPayloads.add(payload);
+                            demand[1] = true;
+                        }
+                    }
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member) {
                     var join = sequenceJoinSlot(sequenceCandidate, member.getDeclaration());
@@ -808,6 +820,10 @@ final class ScalarLowering {
                     if (application != null) {
                         indexedApplications.add(application);
                         selected.add(inheritedIndexed.root());
+                        demand[1] = true;
+                    } else if (directEmptyIndexed(member)) {
+                        sequences = sequenceCandidate;
+                        emptyIndexed = true;
                         demand[1] = true;
                     }
                 }
@@ -994,6 +1010,14 @@ final class ScalarLowering {
                     Set.of(originalIterable.getDirectMember("iterator", null, false)),
                     originalIterator.getDirectMember("next", null, false), "An Entry stream");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
+        }
+        if (!singletons.isEmpty()) {
+            var uses = new SequenceViewUses.BoundedStreamUses(this::singletonTransport, Set.of(),
+                    originalIterator.getDirectMember("next", null, false),
+                    member -> indexedMember(member.getDeclaration()) && indexedApplication(member) != null,
+                    "A Singleton indexed receiver requires direct indexed access, an immutable local or a direct typed helper");
+            new SequenceViewUses(uses, diagnostics).check(checked.units(), singletons, Set.of(), Set.of());
+            libraryUnits.add(indexedOwners.singleton().unit());
         }
         if (selected.contains(inheritedChain.root())) {
             libraryUnits.add(inheritedChain.cursor().unit());
@@ -1488,6 +1512,9 @@ final class ScalarLowering {
     private record IndexedApplication(Kind element, StreamAbsence absence) {}
     private VerifiedIndexed inheritedIndexed;
     private final Set<IndexedApplication> indexedApplications = new LinkedHashSet<>();
+    private VerifiedIndexedOwners indexedOwners;
+    private boolean emptyIndexed;
+    private final Set<Kind> singletonPayloads = new LinkedHashSet<>();
     private VerifiedAdjacentPairs inheritedPaired;
     private Tree.AttributeDeclaration emptyPaired;
     private final Set<Kind> adjacentPayloads = new LinkedHashSet<>();
@@ -1788,6 +1815,11 @@ final class ScalarLowering {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
         if (hasEntryOwner(t)) return entryKind(t, n);
+        if (singletonOwner(d)) {
+            if (!singletonPayloads.contains(singletonPayload(t, n.getUnit())))
+                reject(n, "Singleton requires a constructed exact Integer, String or String? item");
+            return references.get(originalIterable);
+        }
         if (hasTupleOwner(t, unit)) {
             tupleShape(t, n);
             return FIXED_TUPLE;
@@ -2104,7 +2136,7 @@ final class ScalarLowering {
             ? required(variables.get(projectionVariable)) : element(type,site);
     }
     private Expr listed(Tree.SequenceEnumeration n,Frame frame) {
-        var result=n.getTypeModel().getSupertype(originalIterable);
+        var result=specializedType(n.getTypeModel()).getSupertype(originalIterable);
         if(result==null || !result.getTypeArgumentList().getLast().isNothing())
             reject(n,"Listed literals require the checked nonempty Iterable type");
         var element = normalizedStreamElement(result.getTypeArgumentList().getFirst());
@@ -2115,7 +2147,7 @@ final class ScalarLowering {
         var yielded=new ArrayList<Expr>();
         for(var item:n.getSequencedArgument().getPositionalArguments()) {
             var expression=((Tree.ListedArgument)item).getExpression();
-            if ((positions != null || entry) && !ungroup(expression).getTypeModel().isExactly(element))
+            if ((positions != null || entry) && !specializedType(ungroup(expression).getTypeModel()).isExactly(element))
                 reject(expression, entry ? "Listed Entry elements require the exact checked key and item types"
                         : "Listed pair elements require the exact checked positional types");
             var value=expr(expression);
@@ -2523,6 +2555,7 @@ final class ScalarLowering {
             return false;
         return (linkedFinished != null && d == classNameHeader)
                 || originalEntry != null && d == originalEntry.declaration()
+                || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
                 || javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
@@ -2920,6 +2953,7 @@ final class ScalarLowering {
         lowerPairedApplications(lowered);
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
+        if (!singletonPayloads.isEmpty()) addIndexedSingletons();
         objects.addAll(streamObjects);
         for (var application : entryApplications.entrySet())
             objects.add(entryOwner(application.getKey(), application.getValue()));
@@ -3519,21 +3553,58 @@ final class ScalarLowering {
                 && member.getRefinedDeclaration() == inheritedIndexed.root();
     }
 
+    private boolean singletonOwner(Declaration declaration) {
+        return indexedOwners != null && declaration == indexedOwners.singleton().declaration();
+    }
+
+    private Kind indexedPayload(Type type, Unit checking) {
+        if (type.isExactly(checking.getStringType())) return Kind.STRING;
+        if (nullableString(type, checking)) return Kind.NULLABLE_STRING;
+        if (type.isExactly(checking.getIntegerType())) return Kind.INTEGER;
+        return null;
+    }
+
+    private Kind singletonPayload(Type type, Unit checking) {
+        if (type == null) return null;
+        var exact = type.resolveAliases();
+        return singletonOwner(exact.getDeclaration()) && exact.getVarianceOverrides().isEmpty()
+                ? indexedPayload(exact.getTypeArgumentList().getFirst(), checking) : null;
+    }
+
+    private boolean singletonTransport(Type type) {
+        if (type == null) return false;
+        var exact = type.resolveAliases();
+        var checking = originalIterable.getUnit();
+        if (singletonPayload(exact, checking) != null) return true;
+        if (exact.getDeclaration() != originalIterable || !exact.getVarianceOverrides().isEmpty()) return false;
+        var arguments = exact.getTypeArgumentList();
+        return indexedPayload(arguments.getFirst(), checking) != null
+                && (arguments.getLast().isNothing() || arguments.getLast().isExactly(checking.getNullType()));
+    }
+
+    private boolean directEmptyIndexed(Tree.QualifiedMemberExpression member) {
+        var checked = member.getPrimary().getTypeModel();
+        return indexedOwners != null && member.getDeclaration() == indexedOwners.empty().getDeclarationModel()
+                && checked != null && checked.isExactly(member.getUnit().getEmptyType());
+    }
+
     private IndexedApplication indexedApplication(Tree.QualifiedMemberExpression member) {
         var checked = member.getPrimary().getTypeModel();
-        if (member.getDeclaration() != inheritedIndexed.root() || checked == null) return null;
+        if (checked == null) return null;
         var source = checked.resolveAliases();
-        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty()) return null;
+        if (indexedOwners != null && member.getDeclaration() == indexedOwners.indexed().getDeclaration()) {
+            var payload = singletonPayload(source, member.getUnit());
+            return payload == null ? null : new IndexedApplication(payload, StreamAbsence.NONEMPTY);
+        }
+        if (member.getDeclaration() != inheritedIndexed.root() || source.getDeclaration() != originalIterable
+                || !source.getVarianceOverrides().isEmpty()) return null;
         var types = source.getTypeArgumentList();
         var checking = member.getUnit();
         var element = types.getFirst();
         var absence = types.getLast();
         if (!absence.isNothing() && !absence.isExactly(checking.getNullType())) return null;
-        Kind kind;
-        if (element.isExactly(checking.getStringType())) kind = Kind.STRING;
-        else if (nullableString(element, checking)) kind = Kind.NULLABLE_STRING;
-        else if (element.isExactly(checking.getIntegerType())) kind = Kind.INTEGER;
-        else return null;
+        var kind = indexedPayload(element, checking);
+        if (kind == null) return null;
         return new IndexedApplication(kind, absence.isNothing() ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY);
     }
 
@@ -3547,10 +3618,16 @@ final class ScalarLowering {
     }
 
     private Expr indexedRead(Tree.QualifiedMemberExpression member) {
+        if (directEmptyIndexed(member)) {
+            if (!member.getTypeModel().isExactly(unit.getEmptyType()))
+                reject(member, "Empty.indexed requires the checked Empty result");
+            var target = new CastExpr(EMPTY_SEQUENCE, receiver(member), loc(member));
+            return new MemberCall(SEQUENTIAL, target, emptyIndexedSlot(), List.of(), loc(member));
+        }
         var application = indexedApplication(member);
         if (application == null)
-            reject(member, "Iterable.indexed requires a direct exact Iterable of Integer, String or String?");
-        var source = member.getPrimary().getTypeModel().resolveAliases();
+            reject(member, "Iterable.indexed requires a direct exact Iterable or Singleton of Integer, String or String?");
+        var source = member.getPrimary().getTypeModel().getSupertype(originalIterable);
         var element = unit.getEntryType(unit.getIntegerType(), source.getTypeArgumentList().getFirst());
         var expected = application.absence() == StreamAbsence.NONEMPTY
                 ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
@@ -3568,6 +3645,110 @@ final class ScalarLowering {
         addIndexedWrapper(body, application, wrapper, source);
         return new Function(indexedSlot(application), iterable, List.of(), List.of(collectReturn(result, body.wrapper())),
                 loc(body.getter()), BodyKind.OVERRIDABLE, bind(body.root()));
+    }
+
+    private String emptyIndexedSlot() {
+        return memberBinding(inheritedIndexed.root()) + "$empty";
+    }
+
+    private Function emptyIndexedGetter(String slot, Kind result) {
+        var getter = indexedOwners.empty();
+        var term = getter.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        return new Function(slot, result, List.of(), List.of(collectReturn(new ThisExpr(EMPTY_SEQUENCE, loc(term)), term)),
+                loc(getter), BodyKind.IMPLEMENTED, bind(getter.getDeclarationModel()));
+    }
+
+    private Reference indexedSingleton(Kind payload) {
+        return new Reference("$indexedSingleton$" + payload);
+    }
+
+    private Expr constructIndexedSingleton(Tree.InvocationExpression call) {
+        var payload = singletonPayload(call.getTypeModel(), call.getUnit());
+        var positional = call.getPositionalArgumentList();
+        if (payload == null || call.getNamedArgumentList() != null || positional == null
+                || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Singleton indexed receivers require one listed Integer, String or String? item");
+        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
+        var item = expr(argument);
+        consume(item, payload, argument);
+        return new ConstructExpr(references.get(originalIterable), indexedSingleton(payload).binding(),
+                List.of(boundary(item, payload, argument)), loc(call));
+    }
+
+    private void addIndexedSingletons() {
+        var body = indexedOwners;
+        var savedSource = current;
+        var savedUnit = unit;
+        var savedActuals = typeActuals;
+        current = body.singleton().unit();
+        unit = current.compilationUnit().getUnit();
+        var iterable = references.get(originalIterable);
+        var source = body.singleton().syntax();
+        try {
+            for (var payload : singletonPayloads) {
+                var type = indexedSingleton(payload);
+                var captured = new Parameter(payload, bind(body.captured()));
+                var methods = new ArrayList<Function>();
+                methods.add(singletonIterator(type, captured, body.cursor()));
+                for (var application : indexedApplications) {
+                    if (application.element() != payload) continue;
+                    typeActuals = Map.of(body.element(), indexedElement(application));
+                    methods.add(singletonIndexed(application, captured));
+                }
+                var parameter = body.parameter();
+                streamObjects.add(new ObjectType(type, false, false, null, List.of(iterable), null,
+                        List.of(collectField(captured, loc(parameter))), List.of(captured),
+                        List.of(collectCapture(captured, parameter)), methods, StreamAbsence.NONEMPTY, loc(source)));
+            }
+        } finally {
+            typeActuals = savedActuals;
+            unit = savedUnit;
+            current = savedSource;
+        }
+    }
+
+    private Function singletonIndexed(IndexedApplication application, Parameter captured) {
+        var body = indexedOwners;
+        var model = body.indexed().getDeclaration();
+        var site = body.result();
+        var copy = stmt("local", captured.binding(), captured.type(), sliceField(captured, body.parameter()),
+                List.of(), List.of(), body.parameter());
+        bindingKinds.put(body.captured(), captured.type());
+        try {
+            var result = enumeration(site);
+            return new Function(indexedSlot(application), result.type(), List.of(),
+                    List.of(copy, collectReturn(result, site)), loc(body.indexed()), BodyKind.IMPLEMENTED, bind(model));
+        } finally {
+            bindingKinds.remove(body.captured());
+        }
+    }
+
+    private Function singletonIterator(Reference type, Parameter captured, VerifiedIndexedOwners.Cursor body) {
+        var cursor = new Reference(type.binding() + "$cursor");
+        var iterator = references.get(originalIterator);
+        var done = new State(bind(body.done().getDeclarationModel()), Kind.BOOLEAN, true, loc(body.done()), null);
+        var result = nextResult(captured.type());
+        var test = new FieldRead(Kind.BOOLEAN, done.field(), loc(body.condition()));
+        var finish = boundary(expr(body.exhausted().getExpression()), result, body.exhausted());
+        var advance = collectStore(done.field(), expr(body.advance().getSpecifierExpression().getExpression()), body.advance());
+        var item = boundary(sliceField(captured, body.item()), result, body.item());
+        var branch = stmt("if", null, null, test, List.of(collectReturn(finish, body.exhausted())),
+                List.of(advance, collectReturn(item, body.item())), body.test());
+        var nextModel = body.next().getDeclarationModel();
+        registerVerifiedRefinement(nextModel);
+        var next = new Function(memberBinding(nextModel), result, List.of(), List.of(branch), loc(body.next()),
+                BodyKind.IMPLEMENTED, bind(nextModel));
+        var initial = expr(body.done().getSpecifierOrInitializerExpression().getExpression());
+        streamObjects.add(new ObjectType(cursor, false, false, null, List.of(iterator), null,
+                List.of(collectField(captured, loc(body.object())), done), List.of(captured),
+                List.of(collectCapture(captured, body.object()), collectStore(done.field(), initial, body.done())),
+                List.of(next), StreamAbsence.NONE, loc(body.object())));
+        var opened = new ConstructExpr(iterator, cursor.binding(), List.of(sliceField(captured, body.iterator())), loc(body.object()));
+        var iteratorModel = body.iterator().getDeclarationModel();
+        registerVerifiedRefinement(iteratorModel);
+        return new Function(memberBinding(iteratorModel), iterator, List.of(), List.of(collectReturn(opened, body.object())),
+                loc(body.iterator()), BodyKind.IMPLEMENTED, bind(iteratorModel));
     }
 
     private void addIndexedWrapper(VerifiedIndexed body, IndexedApplication application, Reference wrapper, Parameter source) {
@@ -3843,6 +4024,10 @@ final class ScalarLowering {
             current = sequences.empty().unit();
             unit = current.compilationUnit().getUnit();
             for (var payload : adjacentPayloads) empty.add(emptyAdjacentGetter(payload));
+            if (emptyIndexed) empty.add(emptyIndexedGetter(emptyIndexedSlot(), SEQUENTIAL));
+            for (var application : indexedApplications)
+                if (application.absence() == StreamAbsence.MAY_BE_EMPTY)
+                    empty.add(emptyIndexedGetter(indexedSlot(application), references.get(originalIterable)));
             current = savedEmptySource;
             unit = savedEmptyUnit;
             if (sequenceLeading) empty.add(sequenceLeading(sequences.empty(), sequences.leading().empty(), false));
@@ -6140,6 +6325,8 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && singletonOwner(constructor.getDeclaration()))
+            return constructIndexedSingleton(c);
         if (originalEntry != null && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
                 && constructor.getDeclaration() == originalEntry.declaration()) {
             var positional = c.getPositionalArgumentList();

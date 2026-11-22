@@ -47,7 +47,13 @@ final class SequenceViewUses {
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
-    record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {}
+    record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next,
+                             Predicate<Tree.QualifiedMemberExpression> terminal, String diagnostic) {
+        BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {
+            this(transport, iterators, next, member -> false,
+                    subject + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
+        }
+    }
     private BoundedStreamUses boundedStream;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
                       TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
@@ -297,6 +303,7 @@ final class SequenceViewUses {
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 if (boundedStream != null) {
+                    if (boundedStream.terminal().test(member)) return;
                     var invocation = directInvocation(member);
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || invocation == null)
                         reject(member);
@@ -394,6 +401,10 @@ final class SequenceViewUses {
                 // Reversal, tails and sublists are checked separately as view producers.
             }
             case Tree.IndexExpression index when chain == null && index.getPrimary() == value && !index.getAssigned() -> {
+                if (boundedStream != null) {
+                    reject(index);
+                    return;
+                }
                 if (flow.isPair()) {
                     var position = ScalarLowering.sequencePairIndex(index);
                     if (position < 0) reject(index);
@@ -691,7 +702,7 @@ final class SequenceViewUses {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                     chain != null ? "An Iterable.chain result requires traversal, a supported direct query, iterator(), another direct chain, or a direct typed helper"
-                    : boundedStream != null ? boundedStream.subject() + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper"
+                    : boundedStream != null ? boundedStream.diagnostic()
                     : joined != null ? "A joined sequence requires a supported read, traversal, direct join or direct typed helper"
                     : tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
                     : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"

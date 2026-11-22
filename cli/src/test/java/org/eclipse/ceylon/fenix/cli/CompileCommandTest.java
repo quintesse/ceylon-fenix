@@ -678,6 +678,14 @@ class CompileCommandTest {
         assertTrue(mappings.contains("/Entry.ceylon\t34\t32"), mappings);
     }
 
+    @Test void originalEntryProducersRunInClassesAndExecutableJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("indexed-producer-stage-exit"));
+        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        for (String original : List.of("Entry.ceylon\t20\t", "zip.ceylon\t32\t34", "pairs.ceylon\t50\t",
+                "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t"))
+            assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
+    }
+
     private void assertLinkedExecutableJar(String expected) throws Exception {
         Files.writeString(dir.resolve("linked-exit.mf"), """
                 Manifest-Version: 1.0

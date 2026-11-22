@@ -16,7 +16,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins, SpanBody spanBody, Split split,
+        VerifiedSequenceJoins joins, SpanBody spanBody, Split split, VerifiedIndexedOwners indexed,
         Function tupleSpan, Function tupleSpanFrom, Function tupleSpanTo, Function tupleMeasure) {
     public record Split(Function root, Function sequential, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                         Tree.Tuple sequencePair) {
@@ -116,7 +116,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"),
         new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"),
         new Pin("Integer",17980,"c76d6697c08e19a8844fa13b570808f03e3c82a66529f35b930f5764ba273f4b"),
-        new Pin("Tuple",6689,"e5a4d7eb5f893c0626e243531c6770edfb4c5532084f1765c124a1d3315f0735"));
+        new Pin("Tuple",6689,"e5a4d7eb5f893c0626e243531c6770edfb4c5532084f1765c124a1d3315f0735"),
+        new Pin("Singleton",8032,"9ad8644ef76c735bcf5d0dbe0263551eeae6508b86d6ce8a2c9d10d4861141b3"));
 
     public record Owner(CheckedUnit unit, Tree.Declaration syntax, ClassOrInterface declaration,
                         List<Tree.Statement> bodies) {
@@ -134,7 +135,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice","paired");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice","paired","indexed");
+        var singleton = owner(units, pkg, "Singleton", "Singleton", "iterator", "indexed");
         var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
         VerifiedStreamChain.verifyEmpty((Tree.MethodDeclaration) body(empty, "chain"), iterable);
         var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
@@ -249,7 +251,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
                 VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure, split),
-                spanBody, split, verifyTupleSlice(unit, span, 2), verifyTupleSlice(unit, spanFrom, 1), verifyTupleSlice(unit, spanTo, 1),
+                spanBody, split, VerifiedIndexedOwners.verify(empty, singleton, iterable),
+                verifyTupleSlice(unit, span, 2), verifyTupleSlice(unit, spanFrom, 1), verifyTupleSlice(unit, spanTo, 1),
                 verifyTupleSlice(unit, measure, 2));
     }
 

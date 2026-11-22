@@ -1,0 +1,24 @@
+adapter
+7
+a
+10
+b
+20
+zip end
+a
+10
+b
+20
+zip replay end
+0
+left
+1
+missing
+true
+empty end
+singleton input
+singleton ready
+0
+missing
+0
+missing

@@ -6254,3 +6254,30 @@ Wrapper timing, copied XML, input and test deltas and staged captures
 are in `build/m117/revised/`. The original completion evidence is
 preserved under `build/m117/`.
 [M117 corrected candidate](milestone-117-iterable-indexed.md#2026-11-22-corrected-frozen-candidate-and-completion)
+
+## 2026-11-22 M118 Empty and Singleton indexed completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch measured the wrapper through
+exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **581.2216282 seconds**, 18.7783718 seconds
+below the limit. All participating test tasks executed freshly and
+passed **559 tests** including 57 CLI, 337 JVM and 165 checker cases.
+There were zero failures, errors or skips.
+
+The two added identifiers cover the original Empty and Singleton
+indexed dispatch, including receiver identity and nullable replay,
+and the M115–M118 stage oracle with embedded and linked classes and
+executable JARs. The existing unsupported boundaries now exercise
+element domains outside the new Singleton scope.
+
+Both 550-input manifests match SHA-256
+`293b4b00331ee64c5abe9024fdcc7e0334668eaae9dfdc9e1e46a89b633797ea`.
+Wrapper timing, copied XML, input and test deltas and staged
+launch evidence are in `build/m118/`.
+[M118 frozen candidate](milestone-118-indexed-owners.md#2026-11-22-frozen-candidate-and-completion)

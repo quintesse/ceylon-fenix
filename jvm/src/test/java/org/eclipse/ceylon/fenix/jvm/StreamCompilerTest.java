@@ -357,8 +357,8 @@ class StreamCompilerTest {
         RejectionBatch.reject(temp.resolve("indexed-boundaries"), List.of(
                 "void bad() { value entries = {true}.indexed; }",
                 "void bad({Integer?*} source) { value entries = source.indexed; }",
-                "void bad() { print([].indexed.empty); }",
-                "void bad() { value entries = Singleton(\"text\").indexed; }",
+                "void bad() { value entries = Singleton<Integer?>(null).indexed; }",
+                "void bad() { value entries = Singleton(true).indexed; }",
                 "void bad({String*} source) { source.indexed.sequence(); }"),
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
         String override = """
@@ -377,6 +377,67 @@ class StreamCompilerTest {
                 override, override.replace("indexed => emptyEntries", "indexed = emptyEntries")),
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
                         && diagnostic.message().equals("Source-defined Iterable.indexed refinements are unsupported"));
+    }
+
+    @Test void indexedDispatchRunsTheOriginalEmptyAndSingletonOwners() throws Exception {
+        String source = """
+                import ceylon.language { One=Singleton }
+                String? item(String label, String? result) { print(label); return result; }
+                {String?*} widen({String?*} input) => input;
+                {<Integer->String?>*} indexed({String?*} input) => input.indexed;
+                {String?*} emptyOwner() => [];
+                [] directEmpty() => [].indexed;
+                shared void run() {
+                    print([].indexed.empty);
+                    value direct = One<String?>(item("direct input", "tag"));
+                    value directView = direct.indexed;
+                    print("direct ready");
+                    for (index->entry in directView) { print(index); print(entry else "missing"); }
+                    for (index->entry in directView) { print(index); print(entry else "missing"); }
+                    value widened = widen(One<String?>(item("null input", null)));
+                    value widenedView = indexed(widened);
+                    print("widened ready");
+                    value left = widenedView.iterator();
+                    value right = widenedView.iterator();
+                    if (!is Finished e = left.next()) { print(e.key); print(e.item else "missing"); }
+                    if (!is Finished e = right.next()) { print(e.key); print(e.item else "missing"); }
+                    if (is Finished e = left.next()) { print("finished"); }
+                    for (index->entry in indexed(widen([]))) { print(index); }
+                    else { print("empty"); }
+                    for (index->entry in One(42).indexed) { print(index); print(entry); }
+                    {String+} present = One("word");
+                    for (index->entry in present.indexed) { print(index); print(entry); }
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("indexed-owners")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("true", "direct input", "direct ready", "0", "tag", "0", "tag",
+                "null input", "widened ready", "0", "missing", "0", "missing", "finished", "empty", "0", "42", "0", "word"),
+                run.output().lines().toList());
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (String original : List.of("Empty.ceylon\t89\t", "Singleton.ceylon\t14\t",
+                "Singleton.ceylon\t60\t", "Singleton.ceylon\t209\t"))
+            assertTrue(mappings.contains("/" + original), mappings);
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var empty = sourceMethod(program, ir[0], source, " emptyOwner(").invoke(null);
+            assertSame(empty, sourceMethod(program, ir[0], source, " directEmpty(").invoke(null));
+            assertSame(empty, sourceMethod(program, ir[0], source, " indexed(").invoke(null, empty));
+        }
+        RejectionBatch.reject(temp.resolve("singleton-owner-boundaries"), List.of(
+                """
+                {String*} asIterable({String*} source) => source;
+                void bad() {
+                    value singleton = asIterable(Singleton("item"));
+                    for (mapped in singleton.map((String s) => s)) { print(mapped); }
+                }
+                """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                && diagnostic.message().startsWith("A Singleton indexed receiver requires direct indexed access"));
     }
 
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
