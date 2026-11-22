@@ -604,6 +604,15 @@ final class ScalarLowering {
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
         if (hasTupleOwner(actual, expression.getUnit())) {
+            var projected = projectedStreamPair(actual, unit);
+            var target = projectedStreamPair(expected, unit);
+            if (projected != null || target != null) {
+                if (projected == null || target == null
+                        || !sameProjectedStream(projected.getFirst(), target.getFirst())
+                        || !sameProjectedStream(projected.getLast(), target.getLast()))
+                    reject(n, "Projected-stream Tuple transport requires exact positional elements and absence");
+                return;
+            }
             if (tupleTransport(expected, expression.getUnit()) && actual.isSubtypeOf(expected)) {
                 if (hasTupleOwner(expected, expression.getUnit())) checkTupleTransport(actual, expected, n);
                 return;
@@ -711,6 +720,7 @@ final class ScalarLowering {
         var pairStreams = new ArrayList<Tree.Term>();
         var entryStreams = new ArrayList<Tree.Term>();
         var entryPairReads = new ArrayList<Tree.Term>();
+        var projectedPairs = new ArrayList<Tree.Term>();
         var singletons = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
@@ -793,6 +803,7 @@ final class ScalarLowering {
                 if (n instanceof Tree.Term term && !libraryUnits.contains(u)) {
                     if (pairStreamType(term.getTypeModel(), n.getUnit())) pairStreams.add(term);
                     if (entryStreamType(term.getTypeModel())) entryStreams.add(term);
+                    if (projectedStreamPair(term.getTypeModel(), n.getUnit()) != null) projectedPairs.add(term);
                     if (term instanceof Tree.InvocationExpression call
                             && call.getPrimary() instanceof Tree.BaseTypeExpression constructor
                             && singletonOwner(constructor.getDeclaration())) {
@@ -1012,6 +1023,13 @@ final class ScalarLowering {
                     originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
                     "An Entry stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
+        }
+        if (!projectedPairs.isEmpty()) {
+            var uses = new SequenceViewUses.BoundedStreamUses(type -> projectedStreamKind(type, originalIterable.getUnit()) != null,
+                    Set.of(originalIterable.getDirectMember("iterator", null, false)),
+                    originalIterator.getDirectMember("next", null, false), "A projected stream in a Tuple");
+            new SequenceViewUses(uses, diagnostics).checkStreamPairs(checked.units(), projectedPairs,
+                    type -> projectedStreamPair(type, originalIterable.getUnit()) != null);
         }
         if (!singletons.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::singletonTransport, Set.of(),
@@ -5003,7 +5021,7 @@ final class ScalarLowering {
                         var positions = streamPairPositions(element, unit);
                         if (bindings.isEmpty() || positions == null || payload != FIXED_TUPLE)
                             reject(pattern, "Tuple traversal requires two plain immutable names and an exact fixed-pair stream");
-                        addTupleBindings(body, bindings, positions, saved, false, "Tuple traversal");
+                        addTupleBindings(body, bindings, positions, saved, null, "Tuple traversal");
                     }
                 }
                 var target=new Loop(nextLoop++);target.tracksExhaustion=true;target.next=memberBinding(originalIterator.getDirectMember("next",null,false));target.finished=finishedSingleton(f);
@@ -5903,19 +5921,24 @@ final class ScalarLowering {
         var statements = new ArrayList<Statement>(3);
         statements.add(stmt("local", temporary, FIXED_TUPLE, value, List.of(), List.of(), rhs));
         var saved = new LocalRead(FIXED_TUPLE, temporary, loc(let));
-        addTupleBindings(statements, bindings, shape.positions(), saved, sequencePair(type, unit) != null, "Tuple let");
+        var projected = projectedStreamPair(type, unit) != null;
+        var reference = projected ? references.get(originalIterable) : sequencePair(type, unit) != null ? SEQUENTIAL : null;
+        addTupleBindings(statements, bindings, shape.positions(), saved, reference, "Tuple let");
         return statements;
     }
     private void addTupleBindings(List<Statement> statements, List<Tree.Variable> bindings, List<Type> positions,
-            Expr saved, boolean sequencePositions, String operation) {
+            Expr saved, Reference reference, String operation) {
         for (int index = 0; index < bindings.size(); index++) {
             var variable = bindings.get(index);
             annotations(variable, false);
             var declaration = variable.getDeclarationModel();
             var position = declaration.getType();
-            if (!sameTuplePosition(position, positions.get(index)))
+            var declared = positions.get(index);
+            boolean same = reference != null && reference.equals(references.get(originalIterable))
+                    ? sameProjectedStream(position, declared) : sameTuplePosition(position, declared);
+            if (!same)
                 reject(variable, operation + " requires the checked positional type of each binding");
-            var kind = sequencePositions ? SEQUENTIAL : tuplePositionKind(position, variable);
+            var kind = reference == null ? tuplePositionKind(position, variable) : reference;
             var read = tupleIndexedRead(saved, new IntegerLiteral(index, loc(variable)), variable);
             bindingKinds.put(declaration, kind);
             statements.add(stmt("local", bind(declaration), kind, boundary(read, kind, variable),
@@ -7354,6 +7377,50 @@ final class ScalarLowering {
                 && element.getCaseTypes().stream().anyMatch(part -> part.isExactly(unit.getIntegerType()))
                 && element.getCaseTypes().stream().anyMatch(part -> part.isExactly(unit.getStringType()));
     }
+    private List<Type> projectedStreamPair(Type type, Unit checking) {
+        if (originalIterable == null || !hasTupleOwner(type, checking) || checking.isTupleLengthUnbounded(type)) return null;
+        var exact = type.resolveAliases();
+        var positions = checking.getTupleElementTypes(exact);
+        if (positions.size() != 2 || !exact.isExactly(checking.getTupleType(positions, null, -1))) return null;
+        var keys = positions.getFirst().resolveAliases();
+        var items = positions.getLast().resolveAliases();
+        return keys.getDeclaration() == originalIterable && items.getDeclaration() == originalIterable
+                && projectedStreamKind(keys, checking) == Kind.INTEGER
+                && projectedStreamKind(items, checking) == Kind.NULLABLE_STRING ? positions : null;
+    }
+    private Kind projectedStreamKind(Type type, Unit checking) {
+        if (type == null) return null;
+        var exact = type.resolveAliases();
+        var declaration = exact.getDeclaration();
+        if (declaration != originalIterable && declaration != originalIterator || !exact.getVarianceOverrides().isEmpty())
+            return null;
+        var arguments = exact.getTypeArgumentList();
+        if (declaration == originalIterable) {
+            var absence = arguments.getLast();
+            if (!absence.isNothing() && !absence.isExactly(checking.getNullType())) return null;
+        }
+        var payload = arguments.getFirst();
+        if (payload.isExactly(checking.getIntegerType())) return Kind.INTEGER;
+        return nullableString(payload, checking) ? Kind.NULLABLE_STRING : null;
+    }
+    private boolean sameProjectedStream(Type source, Type expected) {
+        var actual = specializedType(source).resolveAliases();
+        var target = specializedType(expected).resolveAliases();
+        if (actual.getDeclaration() != originalIterable || target.getDeclaration() != originalIterable) return false;
+        var payload = projectedStreamKind(actual, unit);
+        return payload != null && payload == projectedStreamKind(target, unit)
+                && actual.getTypeArgumentList().getLast().isExactly(target.getTypeArgumentList().getLast());
+    }
+    private boolean projectedStreamOperand(Tree.Term expression, int index) {
+        if (!(ungroup(expression) instanceof Tree.InvocationExpression call)
+                || !(call.getPrimary() instanceof Tree.QualifiedMemberExpression map)
+                || map.getDeclaration() != originalMap || !entryStreamType(specializedType(map.getPrimary().getTypeModel()))
+                || call.getPositionalArgumentList() == null) return false;
+        var inputs = call.getPositionalArgumentList().getPositionalArguments();
+        return inputs.size() == 1 && inputs.getFirst() instanceof Tree.ListedArgument input
+                && ungroup(input.getExpression()) instanceof Tree.QualifiedMemberExpression accessor
+                && accessor.getDeclaration() == originalEntry.fields().get(index).getDeclarationModel();
+    }
     static int sequencePairIndex(Tree.IndexExpression index) {
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element element)) return -1;
         var term = ungroup(element.getExpression());
@@ -7382,7 +7449,7 @@ final class ScalarLowering {
         }
         if (positions.isEmpty() || !type.isExactly(unit.getTupleType(positions, terminal, -1)))
             reject(site, "Tuple requires a checked nonempty prefix and an Empty, Sequence or Sequential terminal");
-        if (sequencePair(type, unit) == null && !verifiedSequenceSplitPair(site))
+        if (sequencePair(type, unit) == null && projectedStreamPair(type, unit) == null && !verifiedSequenceSplitPair(site))
             for (var position : positions) tuplePositionKind(position, site);
         return new TupleShape(positions, terminal);
     }
@@ -7448,7 +7515,9 @@ final class ScalarLowering {
         var arguments = tuple.getSequencedArgument().getPositionalArguments();
         boolean spread = finalTupleSpread(arguments);
         boolean pair = sequencePair(term.getTypeModel(), unit) != null || verifiedSequenceSplitPair(term);
+        boolean projected = projectedStreamPair(specializedType(term.getTypeModel()), unit) != null;
         if (pair && spread) reject(term, "Sequence-valued Tuple pairs require two listed expressions");
+        if (projected && spread) reject(term, "Projected-stream Tuple pairs require two listed expressions");
         int length = arguments.size() - (spread ? 1 : 0);
         if (length > shape.positions().size() || !spread && (shape.terminal() != null || length != shape.positions().size()))
             throw unsupportedTupleReceiver(term);
@@ -7458,9 +7527,12 @@ final class ScalarLowering {
             if (!(arguments.get(index) instanceof Tree.ListedArgument listed)) throw unsupportedTupleReceiver(term);
             var expression = listed.getExpression();
             var position = shape.positions().get(index);
-            if (!sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
+            if (projected && (!sameProjectedStream(expression.getTypeModel(), position) || !projectedStreamOperand(expression, index)))
+                reject(expression, "Projected-stream Tuple positions require direct original Entry key and item maps");
+            if (!projected && !sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
             nullable.add(new BooleanLiteral(admitsNull(position), loc(expression)));
-            prefix.add(tupleElement(lowerElement.apply(expression), expression, pair ? SEQUENTIAL : tuplePositionKind(position, expression)));
+            var kind = projected ? references.get(originalIterable) : pair ? SEQUENTIAL : tuplePositionKind(position, expression);
+            prefix.add(tupleElement(lowerElement.apply(expression), expression, kind));
         }
         Expr terminal = null;
         if (spread) {

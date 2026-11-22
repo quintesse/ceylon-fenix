@@ -438,6 +438,42 @@ class StreamCompilerTest {
                 entrySource), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void projectedStreamPairKeepsTwoIndependentLazyViewsAndCheckedPositions() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/projected-stream-pair.ceylon"));
+        var compiled = objects.helper.compile(source);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("project", "pair constructed", "pair bound", "open", "open", "both open",
+                "pull", "0", "pull", "left", "pull", "1", "pull", "missing",
+                "pull", "2", "pull", "pull", "right", "pull",
+                "items replay", "open", "pull", "left", "pull", "missing", "pull", "right", "pull",
+                "mixed constructed", "empty open", "empty pull", "empty done", "saved", "missing",
+                "0", "1", "literal", "missing"),
+                run.output().lines().toList());
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (String original : List.of("Iterable.ceylon\t409\t", "Iterable.ceylon\t1263\t",
+                "Entry.ceylon\t25\t", "Entry.ceylon\t28\t"))
+            assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
+    }
+
+    @Test void projectedStreamPairRejectsUncheckedPositionsAndEscapes() throws Exception {
+        String helper = """
+                [{Integer+},{String?+}] make({<Integer->String?>+} source)
+                    => [source.map(Entry<Integer,String?>.key), source.map(Entry<Integer,String?>.item)];
+                """;
+        RejectionBatch.reject(temp.resolve("projected-stream-pair-boundaries"), List.of(
+                "[{Integer+},{String?+}] bad() => [{1}, {null, \"item\"}];",
+                helper + "void bad() { value pair = make({\"item\",null}.indexed); print(pair.first.size); }",
+                helper + "void bad() { let ([keys,items] = make({\"item\",null}.indexed)); print(keys.size); }",
+                helper + "void bad() { let ([keys,items] = make({\"item\",null}.indexed)); items.sequence(); }",
+                "[{Integer*},{String?+}] bad([{Integer+},{String?+}] pair) => pair;",
+                """
+                [{Integer+},{String?+}] bad({<Integer->Integer>+} counts, {<Integer->String?>+} items)
+                    => [counts.map(Entry<Integer,Integer>.item), items.map(Entry<Integer,String?>.item)];
+                """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void iterableIndexedKeepsIndependentCountersAndOriginalPullOrder() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/indexed-entries.ceylon"));
         var ir = new ScalarIr.Application[1];

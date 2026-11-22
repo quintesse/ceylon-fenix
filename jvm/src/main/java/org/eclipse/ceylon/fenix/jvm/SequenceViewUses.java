@@ -56,6 +56,7 @@ final class SequenceViewUses {
         }
     }
     private BoundedStreamUses boundedStream;
+    private Predicate<Type> streamPairs;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
                       TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
                       java.util.function.Function<Tree.ElementRange, Declaration> rangedSlot, ViewCopies copies) {}
@@ -198,6 +199,11 @@ final class SequenceViewUses {
         for (var producer : producers) follow(producer, null, rootFlow(producer));
     }
 
+    void checkStreamPairs(List<CheckedUnit> units, List<Tree.Term> roots, Predicate<Type> pairs) {
+        streamPairs = pairs;
+        check(units, roots, Set.of(), Set.of());
+    }
+
     void checkBlocked(List<CheckedUnit> units, BlockedTupleTerminals blocked, Set<Declaration> leadingMembers,
                       Set<Declaration> conversionMembers) {
         index(units, leadingMembers, conversionMembers);
@@ -205,6 +211,7 @@ final class SequenceViewUses {
     }
 
     private Flow rootFlow(Tree.Term producer) {
+        if (streamPairs != null && streamPairs.test(producer.getTypeModel())) return Flow.PAIR_BOTH;
         if (tuples != null && tuples.pair().test(producer.getTypeModel())) return Flow.PAIR;
         if (producer instanceof Tree.InvocationExpression invocation && conversion(invocation)) return Flow.DERIVED;
         if (viewCopies != null && joined == null) {
@@ -304,6 +311,10 @@ final class SequenceViewUses {
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
                 if (boundedStream != null) {
+                    if (flow.isPair()) {
+                        rejectPair(member);
+                        return;
+                    }
                     if (boundedStream.terminal().test(member)) return;
                     var invocation = directInvocation(member);
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || invocation == null)
@@ -575,6 +586,7 @@ final class SequenceViewUses {
     }
 
     private boolean transport(Type type, Flow flow) {
+        if (flow.isPair() && streamPairs != null) return streamPairs.test(type);
         if (flow.isPair()) return (joined == null ? tuples : joined.tuple()).pair().test(type);
         if (rangeIterator != null || joined != null) return transportFor(flow).test(type);
         return sequenceType.test(type) || iterableType.test(type);
@@ -714,6 +726,7 @@ final class SequenceViewUses {
     private void rejectPair(Node site) {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
-                    "A sequence-valued Tuple pair requires a positional read, immutable local or direct typed helper"));
+                    streamPairs != null ? "A projected-stream Tuple requires a two-name let, immutable local or direct typed helper"
+                            : "A sequence-valued Tuple pair requires a positional read, immutable local or direct typed helper"));
     }
 }

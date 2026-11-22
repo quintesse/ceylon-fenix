@@ -6360,3 +6360,29 @@ Wrapper timing, copied XML, input and test deltas and staged probes
 are in `build/m120/revised/`. The first candidate evidence remains
 under `build/m120/`.
 [M120 corrected candidate](milestone-120-entry-map.md#2026-11-22-corrected-frozen-candidate-and-completion)
+
+## 2026-11-22 M121 projected-stream Tuple completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch measured the wrapper through
+exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **587.7186552 seconds**, 12.2813448 seconds
+below the limit. All participating test tasks executed freshly
+and passed **565 tests** including 57 CLI, 343 JVM and 165 checker
+cases. There were zero failures, errors or skips.
+
+The two added JVM cases cover exact pair transport, lazy two-name
+binding, independent cursors and checked mixed absence and nullable
+spelling. They also validate rejection of forged operands and
+unsupported escapes. All earlier test identifiers remain.
+
+Both 552-input manifests match SHA-256
+`7d776b82400709235575dea49de7569563ef54e228fa2a684dddb431b6046ad1`.
+Wrapper timing, copied XML, the input and test deltas and staged
+launch evidence are in `build/m121/`.
+[M121 frozen candidate](milestone-121-projected-stream-pair.md#2026-11-22-frozen-candidate-and-completion)
