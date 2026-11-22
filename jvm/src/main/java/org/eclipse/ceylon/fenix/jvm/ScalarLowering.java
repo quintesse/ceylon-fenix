@@ -1683,6 +1683,7 @@ final class ScalarLowering {
     private final Set<Tree.Declaration> comparableOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
+    private final Set<Declaration> sourceOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
     private final List<Callable> signatures = new ArrayList<>();
     private final List<Closure> closures = new ArrayList<>();
@@ -2422,7 +2423,9 @@ final class ScalarLowering {
             var k = signature.parameters().get(i).carrier();
             parameters.add(new Parameter(k, "$arg" + i));
             var input=new LocalRead(k, "$arg" + i, loc(n));
-            args.add(boundary(input,receiver==null ? parameterKind(f.getFirstParameterList().getParameters().get(i),n) : parameterKind(((org.eclipse.ceylon.model.typechecker.model.Function)root(f)).getFirstParameterList().getParameters().get(i),n),n));
+            var physical = receiver == null ? parameterKind(f.getFirstParameterList().getParameters().get(i), n)
+                    : memberParameterKind(f, i, n);
+            args.add(boundary(input, physical, n));
         }
         if (sequences != null && reduction(f)) args.add(reductionNullability((Tree.StaticMemberOrTypeExpression)n));
         if (sequenceMethod(f) || selectionMethod(f)) args.add(sequenceNullability((Tree.StaticMemberOrTypeExpression)n));
@@ -2923,6 +2926,7 @@ final class ScalarLowering {
                     : linkedFinished != null && model == linkedFinished.singleton().getAnonymousClass() ? LanguageRuntime.SINGLETON
                     : "$t" + references.size());
             references.put(model, ref); referenceModels.put(ref, model);
+            if (!libraryUnits.contains(u)) sourceOwners.add(model);
             for (var member : model.getMembers()) {
                 if(streamProtocol(model) && streamBodies.get(model).stream().noneMatch(streamOwner->streamOwner.getDeclarationModel()==member)) continue;
                 members.add(member);
@@ -4635,7 +4639,9 @@ final class ScalarLowering {
         if (slot == sequenceSlot || sequenceListResultSlot(slot) || sequenceSortSlot(slot)) return SEQUENTIAL;
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
-        return projectionResult(slot) || replacement(slot) ? required(references.get(originalIterable)) : scalar(slot.getType(),site);
+        if (projectionResult(slot) || replacement(slot)) return required(references.get(originalIterable));
+        var declaration = ordinarySourceSlot(slot) ? method : slot;
+        return scalar(declaration.getType(), site);
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), n);
@@ -4655,6 +4661,7 @@ final class ScalarLowering {
     }
     private Function functionStage(Tree.AnyMethod m, int list) {
         var model = required(m.getDeclarationModel());
+        var slot = owner == null ? null : root(model);
         boolean paired = pairedStreams.containsKey(model);
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
@@ -4695,9 +4702,16 @@ final class ScalarLowering {
             bindingKinds.put(pm.getModel(), kind);
             if (entryConstructor) entryConstructorParameters.add(pm.getModel());
             if (entryMember) entryMemberParameters.add(pm.getModel());
-            if(owner!=null && streamDispatch(model) && root(model)!=model) {
-                var rootParameter=((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size());
-                var physical=parameterKind(rootParameter,p);
+            if (slot != null && slot != model && ordinarySourceSlot(slot)
+                    && sourceReferenceCarrier(kind) && memberParameterKind(model, parameters.size(), p) == Kind.ERASED) {
+                // The checked refinement fixes an owner parameter to this source reference.
+                // Keep one erased dispatch entry and recover its input before the actual body.
+                var input = bind(pm.getModel()) + "$input";
+                parameters.add(new Parameter(Kind.ERASED, input));
+                var value = boundary(new LocalRead(Kind.ERASED, input, loc(p)), kind, p);
+                recovery.add(stmt("local", bind(pm.getModel()), kind, value, List.of(), List.of(), p));
+            } else if(owner!=null && streamDispatch(model) && slot!=model) {
+                var physical = memberParameterKind(model, parameters.size(), p);
                 if(!physical.equals(kind)) {
                     var input=bind(pm.getModel())+"$input";parameters.add(new Parameter(physical,input));
                     recovery.add(stmt("local",bind(pm.getModel()),kind,boundary(new LocalRead(physical,input,loc(p)),kind,p,true),List.of(),List.of(),p));
@@ -8307,6 +8321,16 @@ final class ScalarLowering {
         var result = root(parent); memberRoots.put(d, result); return result;
     }
     private String memberBinding(Declaration d) { return bind(root(d)); }
+    private boolean ordinarySourceSlot(Declaration slot) {
+        return sourceOwners.contains(slot.getContainer()) && !protocolMember(slot);
+    }
+    private boolean sourceReferenceCarrier(Kind kind) {
+        return kind instanceof Reference ref && sourceOwners.contains(referenceModels.get(ref));
+    }
+    private Kind memberParameterKind(org.eclipse.ceylon.model.typechecker.model.Function method, int index, Node site) {
+        var slot = (org.eclipse.ceylon.model.typechecker.model.Function)root(method);
+        return parameterKind(slot.getFirstParameterList().getParameters().get(index), site);
+    }
     private Expr self(Node n) {
         if (owner == null) { reject(n, "Unbound instance member"); throw new AssertionError(); }
         if (!frames.isEmpty()) closed(((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
@@ -8339,7 +8363,8 @@ final class ScalarLowering {
         if (slot == objectString && (!(receiver.type() instanceof Reference ref)
                 || !stringReceivers.contains(referenceModels.get(ref))))
             reject(n, "Object.string requires an executable refinement on the receiver");
-        var physical = coalesced(slot) ? references.get(originalIterable) : scalar(slot.getType(), n);
+        var physical = coalesced(slot) ? references.get(originalIterable)
+                : scalar((ordinarySourceSlot(slot) ? (Value)d : slot).getType(), n);
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && (ref.binding().equals(LanguageRuntime.FINISHED) || ref.binding().equals(LanguageRuntime.SINGLETON))
                 ? "getString" : bind(slot);
@@ -8559,6 +8584,9 @@ final class ScalarLowering {
             if(!declared.isExactly(applied)) exactStreams(argument.getExpression(),applied,argument,true);
             var k=parameterKind(parameter,call);
             consume(args.get(i),k,call);
+            if (parameter.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
+                    && members.contains(method) && ordinarySourceSlot(root(method)))
+                k = memberParameterKind(method, i, call);
             args.set(i,boundary(args.get(i),k,call));
         }
     }
@@ -8609,6 +8637,13 @@ final class ScalarLowering {
         return new Function(memberBinding(value),resultCarrier(value,functionResult,getter),List.of(),block(getter.getBlock()),
             loc(getter),value.isDefault()?BodyKind.OVERRIDABLE:BodyKind.IMPLEMENTED,bind(value));
     }
+    private boolean referenceResultRefinement(Type actual, Type inherited, Declaration slot, Node site) {
+        if (!ordinarySourceSlot(slot) || !actual.isSubtypeOf(inherited) || actual.isNothing()) return false;
+        var from = scalar(actual, site);
+        var to = scalar(inherited, site);
+        return sourceReferenceCarrier(from) && sourceReferenceCarrier(to)
+                && ancestry(referenceModels.get((Reference)from)).contains(referenceModels.get((Reference)to));
+    }
     private void signatureCompatible(Declaration implementation, Node n) {
         var container = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)implementation.getContainer();
         if (!implementation.isActual()) return;
@@ -8630,11 +8665,14 @@ final class ScalarLowering {
                 reject(n, "Refinement of inherited runtime members is unsupported");
             var implementationReference = container.getType().getTypedReference(implementation, implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function f ? f.getTypeParameters().stream().map(p->p.getType()).toList():List.of());
             var inheritedReference = container.getType().getTypedReference(inherited, implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function a && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function b && a.getTypeParameters().size()==b.getTypeParameters().size() ? a.getTypeParameters().stream().map(p->p.getType()).toList():List.of());
+            var actualResult = implementationReference.getType();
+            var inheritedResult = inheritedReference.getType();
             boolean same = false;
             if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function a
                     && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function b) {
                 same = a.isDeclaredVoid() == b.isDeclaredVoid()
-                        && (a.isDeclaredVoid() || implementationReference.getType().isExactly(inheritedReference.getType()));
+                        && (a.isDeclaredVoid() || actualResult.isExactly(inheritedResult)
+                            || referenceResultRefinement(actualResult, inheritedResult, root(inherited), n));
                 if (!same && sequenceMethod(a) && sequenceMethod(b)) {
                     var from = sequenceShape(implementationReference.getType());
                     var to = sequenceShape(inheritedReference.getType());
@@ -8647,14 +8685,20 @@ final class ScalarLowering {
                 for (int i = 0; same && i < ap.size(); i++) {
                     same &= implementationReference.getTypedParameter(ap.get(i)).getFullType()
                             .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getFullType());
-                    if (same && !protocolMember(inherited) && !streamMember(inherited) && !(inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f)) && !scalar(ap.get(i).getType(), n).equals(scalar(bp.get(i).getType(), n)))
-                        reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
+                    if (same && !protocolMember(inherited) && !streamMember(inherited) && !genericMember(b)) {
+                        var actual = scalar(ap.get(i).getType(), n);
+                        var parent = scalar(bp.get(i).getType(), n);
+                        if (!actual.equals(parent) && !(ordinarySourceSlot(root(b))
+                                && parent == Kind.ERASED && sourceReferenceCarrier(actual)))
+                            reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
+                    }
                 }
             } else if (implementation instanceof org.eclipse.ceylon.model.typechecker.model.Value a
                     && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Value b) {
-                same = implementationReference.getType().isExactly(inheritedReference.getType());
+                same = actualResult.isExactly(inheritedResult) || !a.isVariable() && !b.isVariable()
+                        && referenceResultRefinement(actualResult, inheritedResult, root(inherited), n);
             }
-            if (!same) reject(n, "Refinement signatures must be equal after parent substitution");
+            if (!same) reject(n, "Refinement requires exact applied inputs and an admitted applied result");
         }
     }
     private ObjectType enumerationType(Tree.ClassDefinition syntax) {

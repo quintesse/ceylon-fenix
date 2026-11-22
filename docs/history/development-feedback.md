@@ -6599,3 +6599,32 @@ The wrapper timing, copied XML, matching manifests, input and test
 deltas, staged provenance and all four standalone capstone launches
 are in `build/m126/`.
 [M126 frozen candidate](milestone-126-unzip-pairs.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M127 ordinary reference refinement bridges
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first frozen run exited 1 in 537.8123856 seconds. It ran 57 CLI and
+353 JVM tests with one existing projection failure in each module. The
+checker task was not scheduled after the failures. The [correction record](milestone-127-reference-refinement-bridges.md#2026-11-22-initial-frozen-suite-and-corrected-result-selection)
+describes the carrier precedence fix and focused replay. The first run's
+log, timings, XML and matching manifests are in `build/m127/`.
+
+The corrected frozen run exited 0 in **586.3579665 seconds**, 13.6420335
+seconds under the limit. All three test tasks executed freshly and passed
+**575 tests** (57 CLI, 353 JVM and 165 checker), with zero failures, errors
+or skips. The two new JVM cases verify ordinary input and result bridges,
+evaluation order and failure, retained calls, classfile forwarding,
+source mapping and located rejections. All former test identifiers remain.
+The former `Sink<Text>` rejection vector now tests `Sink<Text?>`.
+
+Both corrected 565-input manifests match SHA-256
+`4dc5ac3140536635a4a2a0f4ad02c29b59837db13ecf14b16545edb0a5b67034`.
+The wrapper timing, copied XML, test and input deltas and both manifests
+are in `build/m127/revised/`.
+[M127 corrected candidate](milestone-127-reference-refinement-bridges.md#2026-11-22-corrected-frozen-candidate)

@@ -1,5 +1,17 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.Opcode;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
+import java.lang.reflect.AccessFlag;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -561,7 +573,7 @@ class GenericReferenceCompilerTest {
                 "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Itrue known(T other)=>true;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
                 "class Token(){} interface Narrow<in T> given T satisfies Narrow<T>{shared formal Token relation(T other); shared default \\Ifalse known(T other)=>false;} class NarrowRank() satisfies Narrow<NarrowRank>{shared actual Token relation(NarrowRank other)=>Token();}",
                 "interface Other<in T> given T satisfies Comparable<T> {shared formal Comparison compare(T other);}",
-                "interface Sink<T> {shared formal String receive(T x);} class Text(){} class Printer() satisfies Sink<Text>{shared actual String receive(Text x)=>\"x\";}",
+                "interface Sink<T> {shared formal String receive(T x);} class Text(){} class Printer() satisfies Sink<Text?>{shared actual String receive(Text? x)=>\"x\";}",
                 "Boolean bad()=> \"A\" < \"B\";")) {
             String pkg = "bad" + index++;
             badSources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, (bad.startsWith("import ")?bad+rank:rank+bad)));
@@ -715,6 +727,147 @@ class GenericReferenceCompilerTest {
             interface Named {shared formal String name;} class Label(shared actual String name) satisfies Named {}
             class Box<T>(shared T item) {} shared void run(){Box<Label> a=Box<Label>(Label("x")); Box<Named> b=a;}
             """, Diagnostic.Origin.SEMANTIC);
+    }
+
+    @Test void referenceInputAndCovariantResultsDispatchThroughInheritedAndRetainedSlots() throws Exception {
+        var fixtures = Path.of("src/test/resources/programs/reference-refinement");
+        var sources = new ArrayList<SourceUnit>();
+        for (String file : List.of("app/run.ceylon", "impl/Channel.ceylon", "other/Channel.ceylon", "api/Port.ceylon"))
+            sources.add(new SourceUnit(file, file.substring(0, file.indexOf('/')), Files.readString(fixtures.resolve(file))));
+        Path output = temp.resolve("reference-refinement");
+        var inventory = new ArrayList<ScalarIr.ObjectType>();
+        var functions = new ArrayList<ScalarIr.Function>();
+        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+                app -> {
+                    inventory.addAll(app.objects());
+                    functions.addAll(app.functions());
+                    return new JavaEmitter().emit(app);
+                }, stage -> {});
+        assertTrue(result.successful(), result.diagnostics().toString());
+        var classes = objects.helper.classes(result);
+        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("""
+            receiver
+            argument
+            send
+            label input
+            receiver
+            held
+            send
+            input
+            send
+            input
+            held
+            receiver
+            retained
+            send
+            label input
+            send
+            true
+            send
+            input
+            send
+            input
+            label held
+            label held
+            held
+            held
+            other
+            other
+            """, execution.output());
+
+        var port = inventory.stream().filter(o -> o.location().source().equals("api/Port.ceylon")
+                && o.location().line() == 3).findFirst().orElseThrow();
+        var label = inventory.stream().filter(o -> o.location().source().equals("impl/Channel.ceylon")
+                && o.location().line() == 3).findFirst().orElseThrow();
+        var channel = inventory.stream().filter(o -> o.location().source().equals("impl/Channel.ceylon")
+                && o.location().line() == 7).findFirst().orElseThrow();
+        var portName = result.mainClass().replace('.', '/') + "$" + port.type().binding();
+        var labelName = result.mainClass().replace('.', '/') + "$" + label.type().binding();
+        var channelName = result.mainClass().replace('.', '/') + "$" + channel.type().binding();
+        var root = ClassFile.of().parse(classes.resolve(portName + ".class"));
+        var actual = ClassFile.of().parse(classes.resolve(channelName + ".class"));
+        String erased = "Ljava/lang/Object;";
+        String concrete = "L" + labelName + ";";
+        for (var slot : port.members()) {
+            String parameters = slot.parameters().isEmpty() ? "()" : "(" + erased + ")";
+            assertTrue(root.methods().stream().anyMatch(m -> m.methodName().equalsString(slot.binding())
+                    && m.methodType().equalsString(parameters + erased)));
+            var implementation = actual.methods().stream().filter(m -> m.methodName().equalsString(slot.binding())
+                    && m.methodType().equalsString(parameters + concrete)).findFirst().orElseThrow();
+            var bridge = actual.methods().stream().filter(m -> m.methodName().equalsString(slot.binding())
+                    && m.methodType().equalsString(parameters + erased)).findFirst().orElseThrow();
+            assertTrue(bridge.flags().has(AccessFlag.BRIDGE));
+            assertTrue(bridge.flags().has(AccessFlag.SYNTHETIC));
+            var target = instructions(bridge, InvokeInstruction.class).getFirst();
+            assertEquals(channelName, target.owner().asInternalName());
+            assertTrue(target.name().equalsString(slot.binding()));
+            assertTrue(target.type().equalsString(parameters + concrete));
+            var checks = instructions(implementation, TypeCheckInstruction.class);
+            assertEquals(slot.parameters().size(), checks.size());
+            if (!checks.isEmpty()) {
+                assertEquals(Opcode.CHECKCAST, checks.getFirst().opcode());
+                assertEquals(labelName, checks.getFirst().type().asInternalName());
+            }
+        }
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (String origin : List.of("impl/Channel.ceylon\t8\t", "impl/Channel.ceylon\t9\t",
+                "impl/Channel.ceylon\t13\t", "api/Port.ceylon\t9\t"))
+            assertTrue(map.contains(origin), map);
+
+        var fail = functions.getLast().binding();
+        var send = port.members().stream().filter(m -> !m.parameters().isEmpty()).findFirst().orElseThrow().binding();
+        var item = port.members().stream().filter(m -> m.parameters().isEmpty()).findFirst().orElseThrow().binding();
+        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+            var labelClass = loader.loadClass(labelName.replace('/', '.'));
+            var channelClass = loader.loadClass(channelName.replace('/', '.'));
+            var portClass = loader.loadClass(portName.replace('/', '.'));
+            var labelConstructor = labelClass.getDeclaredConstructor(String.class);
+            var channelConstructor = channelClass.getDeclaredConstructor(labelClass);
+            labelConstructor.setAccessible(true);
+            channelConstructor.setAccessible(true);
+            var stored = labelConstructor.newInstance("stored");
+            var input = labelConstructor.newInstance("input");
+            var receiver = channelConstructor.newInstance(stored);
+            var sendMethod = portClass.getDeclaredMethod(send, Object.class);
+            var itemMethod = portClass.getDeclaredMethod(item);
+            sendMethod.setAccessible(true);
+            itemMethod.setAccessible(true);
+            var failureEntry = loader.loadClass(result.mainClass()).getDeclaredMethod(fail);
+            failureEntry.setAccessible(true);
+            var saved = System.out;
+            var bytes = new ByteArrayOutputStream();
+            try (var capture = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+                System.setOut(capture);
+                assertSame(input, sendMethod.invoke(receiver, input));
+                assertSame(stored, itemMethod.invoke(receiver));
+                var failure = assertThrows(InvocationTargetException.class, () -> failureEntry.invoke(null));
+                assertInstanceOf(ArithmeticException.class, failure.getCause());
+            } finally {
+                System.setOut(saved);
+            }
+            assertEquals("send\nreceiver\nargument\nsend\n", bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
+        }
+    }
+
+    private static <T> List<T> instructions(MethodModel method, Class<T> instruction) {
+        return method.code().orElseThrow().elementStream().filter(instruction::isInstance).map(instruction::cast).toList();
+    }
+
+    @Test void referenceRefinementsRejectWrongInputsAndUnusedUnsupportedCarriers() throws Exception {
+        String contract = """
+            interface Port<T> { shared formal void send(T input); }
+            class Label() {}
+            """;
+        objects.rejected(contract + """
+            class Wrong() satisfies Port<Label> { shared actual void send(String input) {} }
+            shared void run() {}
+            """, Diagnostic.Origin.SEMANTIC);
+        objects.rejected(contract + """
+            class TextChannel() satisfies Port<String> { shared actual void send(String input) {} }
+            shared void run() {}
+            """, Diagnostic.Origin.UNSUPPORTED);
     }
 
     @Test void aliasesSameSpelledTypesAndSourceOrdersKeepApplicationIdentity() throws Exception {
