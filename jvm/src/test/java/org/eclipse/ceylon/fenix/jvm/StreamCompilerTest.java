@@ -197,6 +197,62 @@ class StreamCompilerTest {
                             || diagnostic.message().contains("Stream transport")));
     }
 
+    @Test void forEntryBindsExactValuesAndUsesOrdinaryLoopControl() throws Exception {
+        var compiled = objects.helper.compile("""
+                String named(String name) { print("key " + name); return name; }
+                Integer counted(Integer number) { print("item"); return number; }
+                Integer->String? indexed(Integer key, String? item) => key->item;
+                {<String->Integer>*} keep({<String->Integer>*} entries) => entries;
+                shared void run() {
+                    value outerKey = "outer";
+                    value outerItem = 99;
+                    value saved = keep({named("a")->counted(1), named("b")->counted(2), named("c")->counted(3)});
+                    print("built");
+                    for (key->item in saved) {
+                        print(key + "!");
+                        if (item == 1) { continue; }
+                        print(item * 10);
+                    } else { print("exhausted"); }
+                    for (key->item in saved) {
+                        print(key);
+                        print(item);
+                        break;
+                    } else { print("unexpected else"); }
+                    print(outerKey);
+                    print(outerItem);
+                    for (key->item in keep(empty)) { print(key); print(item); }
+                    else { print("empty"); }
+                    for (key->item in {indexed(0, null), indexed(1, "right")}) {
+                        print(key + 10);
+                        if (exists item) { print(item + "!"); }
+                        else { print("missing"); }
+                    }
+                }
+                """);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("built", "key a", "item", "a!", "key b", "item", "b!", "20",
+                "key c", "item", "c!", "30", "exhausted", "key a", "item", "a", "1",
+                "outer", "99", "empty", "10", "missing", "11", "right!"), run.output().lines().toList());
+    }
+
+    @Test void forEntrySeparatesCheckerAndJvmBoundaries() throws Exception {
+        RejectionBatch.reject(temp.resolve("for-entry-checker"), List.of(
+                "void bad() { for (Integer key->item in {\"seed\"->7}) { print(key); } }",
+                "void bad() { for (key->item in {\"seed\"->7}) { key = \"change\"; } }",
+                "void bad() { for (key->item in {\"seed\"->7}) { print(item); } else { print(key); } }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.SEMANTIC);
+        RejectionBatch.reject(temp.resolve("for-entry-typed-boundary"), List.of(
+                "void bad() { for (String key->item in {\"seed\"->7}) { print(item); } }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && diagnostic.message().contains("Entry traversal requires two plain immutable names"));
+        RejectionBatch.reject(temp.resolve("for-entry-syntax-boundaries"), List.of(
+                "void bad() { for ([first,second]->item in {[1,2]->7}) { print(item); } }",
+                "void bad() { let (key->item = \"seed\"->7); print(item); }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
         var compiled = objects.helper.compile("""
                 String named(String label) { print("name " + label); return label; }

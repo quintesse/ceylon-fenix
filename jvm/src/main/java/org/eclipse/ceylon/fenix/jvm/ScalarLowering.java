@@ -66,6 +66,7 @@ final class ScalarLowering {
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
             selected.visit(new Visitor() {
                 private final Set<Node> tupleSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Tree.KeyValuePattern> keyedLoops = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
                 @Override public void visit(Tree.IfStatement n) {
@@ -162,9 +163,16 @@ final class ScalarLowering {
                     var specifier = iterator == null ? null : iterator.getSpecifierExpression();
                     var input = specifier == null ? null : ungroup(specifier.getExpression());
                     if (iterator instanceof Tree.PatternIterator pattern) {
-                        // Let the checker diagnose a valid pattern with the wrong arity for its input.
-                        if (!(pattern.getPattern() instanceof Tree.TuplePattern tuple)
-                                || tuple.getPatterns().stream().anyMatch(child -> plainTupleBinding(child) == null)) {
+                        // Let the checker diagnose an incompatible annotation or pattern arity.
+                        if (pattern.getPattern() instanceof Tree.KeyValuePattern keyed) {
+                            if (entryPatternBindings(keyed, false).isEmpty()) {
+                                diagnostics.add(diagnostic(sourceName, pattern, Diagnostic.Origin.UNSUPPORTED,
+                                        "Entry traversal requires two simple immutable names"));
+                                return;
+                            }
+                            keyedLoops.add(keyed);
+                        } else if (!(pattern.getPattern() instanceof Tree.TuplePattern tuple)
+                                || tuple.getPatterns().stream().anyMatch(child -> plainPatternBinding(child) == null)) {
                             diagnostics.add(diagnostic(sourceName, pattern, Diagnostic.Origin.UNSUPPORTED,
                                     "Tuple traversal requires two plain immutable names"));
                             return;
@@ -181,7 +189,8 @@ final class ScalarLowering {
                     super.visit(n);
                 }
                 @Override public void visitAny(Node n) {
-                    if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n) && !tupleSpreads.contains(n)
+                    if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
+                                && !tupleSpreads.contains(n) && !keyedLoops.contains(n)
                             || n instanceof Tree.ObjectDefinition object
                                 && (object.getExtendedType() == null || !tree.getDeclarations().contains(object))
                             || n instanceof Tree.ExistsCondition e && e.getNot()
@@ -930,7 +939,8 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.ForStatement n) {
                 var iterator = n.getForClause().getForIterator();
-                if (iterator instanceof Tree.PatternIterator) fixedTuples = true;
+                if (iterator instanceof Tree.PatternIterator pattern && pattern.getPattern() instanceof Tree.TuplePattern)
+                    fixedTuples = true;
                 var expression = iterator.getSpecifierExpression().getExpression();
                 var input = ungroup(expression);
                 if (input instanceof Tree.RangeOp) {
@@ -4586,13 +4596,17 @@ final class ScalarLowering {
                     binding = bind(declaration);
                 } else {
                     var pattern = ((Tree.PatternIterator) iterator).getPattern();
-                    var bindings = plainPairBindings(pattern);
-                    var positions = streamPairPositions(element, unit);
-                    if (bindings.isEmpty() || positions == null || payload != FIXED_TUPLE)
-                        reject(pattern, "Tuple traversal requires two plain immutable names and an exact fixed-pair stream");
                     binding = "$s" + nextSnapshot++;
-                    addTupleBindings(body, bindings, positions, new LocalRead(FIXED_TUPLE, binding, loc(pattern)),
-                            false, "Tuple traversal");
+                    var saved = new LocalRead(payload, binding, loc(pattern));
+                    if (pattern instanceof Tree.KeyValuePattern keyed) {
+                        addEntryBindings(body, keyed, element, saved);
+                    } else {
+                        var bindings = plainPairBindings(pattern);
+                        var positions = streamPairPositions(element, unit);
+                        if (bindings.isEmpty() || positions == null || payload != FIXED_TUPLE)
+                            reject(pattern, "Tuple traversal requires two plain immutable names and an exact fixed-pair stream");
+                        addTupleBindings(body, bindings, positions, saved, false, "Tuple traversal");
+                    }
                 }
                 var target=new Loop(nextLoop++);target.tracksExhaustion=true;target.next=memberBinding(originalIterator.getDirectMember("next",null,false));target.finished=finishedSingleton(f);
                 loops.push(target);
@@ -5432,18 +5446,42 @@ final class ScalarLowering {
     }
     private static List<Tree.Variable> plainPairBindings(Tree.Pattern pattern) {
         if (!(pattern instanceof Tree.TuplePattern tuple) || tuple.getPatterns().size() != 2) return List.of();
-        var first = plainTupleBinding(tuple.getPatterns().getFirst());
-        var last = plainTupleBinding(tuple.getPatterns().getLast());
+        var first = plainPatternBinding(tuple.getPatterns().getFirst());
+        var last = plainPatternBinding(tuple.getPatterns().getLast());
         return first == null || last == null ? List.of() : List.of(first, last);
     }
-    private static Tree.Variable plainTupleBinding(Tree.Pattern pattern) {
+    private static List<Tree.Variable> entryPatternBindings(Tree.KeyValuePattern pattern, boolean inferredOnly) {
+        var key = inferredOnly ? plainPatternBinding(pattern.getKey()) : immutablePatternBinding(pattern.getKey());
+        var item = inferredOnly ? plainPatternBinding(pattern.getValue()) : immutablePatternBinding(pattern.getValue());
+        return key == null || item == null ? List.of() : List.of(key, item);
+    }
+    private static Tree.Variable plainPatternBinding(Tree.Pattern pattern) {
+        var binding = immutablePatternBinding(pattern);
+        return binding != null && binding.getType() instanceof Tree.ValueModifier type && type.getMainToken() == null
+                ? binding : null;
+    }
+    private static Tree.Variable immutablePatternBinding(Tree.Pattern pattern) {
         if (!(pattern instanceof Tree.VariablePattern variable)) return null;
         var binding = variable.getVariable();
-        if (!(binding.getType() instanceof Tree.ValueModifier type) || type.getMainToken() != null
+        if (binding.getType() == null || binding.getType() instanceof Tree.SequencedType
                 || binding.getIdentifier() == null || binding.getIdentifier().getText().equals("_")
                 || !binding.getParameterLists().isEmpty()
                 || binding.getDeclarationModel() != null && binding.getDeclarationModel().isVariable()) return null;
         return binding;
+    }
+    private void addEntryBindings(List<Statement> statements, Tree.KeyValuePattern pattern, Type type, Expr saved) {
+        var bindings = entryPatternBindings(pattern, true);
+        if (bindings.isEmpty() || !hasEntryOwner(type) || !entryApplications.containsKey(saved.type()))
+            reject(pattern, "Entry traversal requires two plain immutable names and an exact Entry stream");
+        for (int i = 0; i < bindings.size(); i++) {
+            var variable = bindings.get(i);
+            annotations(variable, false);
+            var declaration = variable.getDeclarationModel();
+            var field = originalEntry.fields().get(i).getDeclarationModel();
+            var read = entryMemberRead(type.resolveAliases(), field, declaration.getType(), saved, variable);
+            bindingKinds.put(declaration, read.type());
+            statements.add(stmt("local", bind(declaration), read.type(), read, List.of(), List.of(), variable));
+        }
     }
     private List<Statement> tupleLet(Tree.LetStatement let) {
         var bindings = tupleLetBindings(let);
@@ -6626,15 +6664,21 @@ final class ScalarLowering {
         boolean pair = declaration == originalEntry.pair().getDeclarationModel();
         if (!pair && originalEntry.fields().stream().noneMatch(field -> field.getDeclarationModel() == declaration))
             reject(member, "Entry supports direct key, item and pair reads");
-        var result = receiverType.getTypedMember((Value) declaration, List.of()).getType();
-        if (!member.getTypeModel().resolveAliases().isExactly(result))
-            reject(member, "Entry member reads require the exact checked member type");
-        if (pair) {
+        var receiver = expr(member.getPrimary());
+        consume(receiver, carrier, member);
+        return entryMemberRead(receiverType, (Value) declaration, member.getTypeModel(), receiver, member);
+    }
+
+    private Expr entryMemberRead(Type receiverType, Value declaration, Type checked, Expr receiver, Node site) {
+        var result = receiverType.getTypedMember(declaration, List.of()).getType();
+        if (!checked.resolveAliases().isExactly(result))
+            reject(site, "Entry member reads require the exact checked member type");
+        if (declaration == originalEntry.pair().getDeclarationModel()) {
             if (!result.isExactly(unit.getTupleType(receiverType.getTypeArgumentList(), null, -1)))
-                reject(member, "Entry.pair requires its exact checked key and item positions");
-            entryPairUses.add(carrier);
+                reject(site, "Entry.pair requires its exact checked key and item positions");
+            entryPairUses.add((Reference) receiver.type());
         }
-        return new MemberCall(scalar(result, member), expr(member.getPrimary()), bind(declaration), List.of(), loc(member));
+        return new MemberCall(scalar(result, site), receiver, bind(declaration), List.of(), loc(site));
     }
 
     private ObjectType entryOwner(Reference carrier, Type applied) {

@@ -672,6 +672,12 @@ class CompileCommandTest {
             assertTrue(mappings.contains("/" + original), mappings);
     }
 
+    @Test void entryRecordStageExitRunsInClassesAndExecutableJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-record-stage-exit"));
+        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(mappings.contains("/Entry.ceylon\t34\t32"), mappings);
+    }
+
     private void assertLinkedExecutableJar(String expected) throws Exception {
         Files.writeString(dir.resolve("linked-exit.mf"), """
                 Manifest-Version: 1.0

@@ -6123,3 +6123,30 @@ The wrapper log, copied XML, input and test deltas and negative
 probe are in `build/m113/revised/`. The initial wrapper captures
 remain under `build/m113/`.
 [M113 revised frozen candidate](milestone-113-listed-entry-streams.md#2026-11-22-revised-frozen-candidate-and-completion)
+
+## 2026-11-22 M114 offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **567.8693159 seconds**, 32.1306841 seconds
+below the limit. The three freshly executed tasks passed **552 tests**,
+including 56 CLI, 331 JVM and 165 checker cases, with zero failures,
+errors or skips.
+
+Three tests cover the stage output, ordered Entry projection, scope,
+loop control, nullable items and located checker and JVM boundaries.
+The CLI coverage compiles and launches the stage program in class
+directories and JARs with embedded and linked runtime configurations.
+All 549 predecessor identifiers remain.
+
+Both 544-input manifests match SHA-256
+`84be70ae2ec3bd4cec25ec5ca74ef012ffc4d179b24b1546cb326e996e5ce932`.
+The wrapper log, copied XML, input and test deltas and staged
+evidence are in `build/m114/`. Live reports remain under each
+module's `build/test-results/test/` and `build/reports/tests/test/`.
+[M114 frozen candidate](milestone-114-keyed-traversal.md#2026-11-22-frozen-candidate-and-completion)
