@@ -253,6 +253,63 @@ class StreamCompilerTest {
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void originalEntryConstructorCallbackUsesTheExistingCarrierAndExactArguments() throws Exception {
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("entry-callback.ceylon", "", """
+                import ceylon.language { Record=Entry }
+                String named(String key) { print("key " + key); return key; }
+                Integer counted(Integer item) { print(item); return item; }
+                String->Integer apply(String->Integer make(String key, Integer item), String key, Integer item) {
+                    print("helper");
+                    return make(named(key), counted(item));
+                }
+                Record<String,Integer> applyValue(Record<String,Integer>(String,Integer) make, String key, Integer item)
+                    => (make)(key, item);
+                shared void run() {
+                    value first = apply(Record<String,Integer>, named("seed"), counted(7));
+                    value second = applyValue((Record<String,Integer>), "other", 8);
+                    value direct = Record<String,Integer>("direct", 9);
+                    print(first.key);
+                    print(first.item);
+                    print(second.key);
+                    print(second.item);
+                    print(direct.key);
+                    print(direct.item);
+                }
+                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-callback")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("key seed", "7", "helper", "key seed", "7", "seed", "7", "other", "8", "direct", "9"),
+                run.output().lines().toList());
+
+        assertEquals(2, ir[0].closures().size());
+        for (var adapter : ir[0].closures()) {
+            assertTrue(adapter.captures().isEmpty());
+            assertEquals(List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER),
+                    adapter.body().parameters().stream().map(ScalarIr.Parameter::type).toList());
+            var construction = assertInstanceOf(ScalarIr.ConstructExpr.class, adapter.body().body().getFirst().expression());
+            assertEquals(adapter.signature().result().carrier(), construction.type());
+            assertTrue(ir[0].objects().stream().anyMatch(owner -> owner.type().equals(construction.type())
+                    && owner.type().binding().equals(construction.binding())));
+        }
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Entry.ceylon\t20\t31")));
+    }
+
+    @Test void originalEntryConstructorCallbackRequiresDirectOriginationAndUse() throws Exception {
+        String helper = "String->Integer apply(String->Integer make(String k,Integer n), String k,Integer n) => make(k,n); ";
+        RejectionBatch.reject(temp.resolve("entry-callback-boundaries"), List.of(
+                helper + "String->Integer hand(String k,Integer n) => k->n; void bad() { value e=apply(hand,\"a\",1); }",
+                helper + "void bad() { value e=apply((String k,Integer n) => k->n,\"a\",1); }",
+                "String->Integer bad(String->Integer make(String k,Integer n), String k,Integer n) { value saved=make; return saved(k,n); }",
+                helper + "String->Integer bad(String->Integer make(String k,Integer n), String k,Integer n) => apply(make,k,n);",
+                helper + "void bad() { value saved = apply; }",
+                "Integer->String? bad(Integer->String? make(Integer k,String? item)) => make(0,null);"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
         var compiled = objects.helper.compile("""
                 String named(String label) { print("name " + label); return label; }

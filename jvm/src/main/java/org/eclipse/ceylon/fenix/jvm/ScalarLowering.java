@@ -21,6 +21,7 @@ final class ScalarLowering {
     private VerifiedEntry originalEntry;
     private final Map<Reference, Type> entryApplications = new LinkedHashMap<>();
     private final Set<Reference> entryPairUses = new HashSet<>();
+    private final Set<Declaration> entryConstructorParameters = Collections.newSetFromMap(new IdentityHashMap<>());
 
     // Concrete syntax classes only: unknown future grammar nodes fail closed.
     private static final Set<String> SYNTAX = Set.of(
@@ -1843,8 +1844,28 @@ final class ScalarLowering {
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
     }
+    private boolean entryConstructorParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter) {
+        return originalEntry != null && !parameter.isDefaulted() && !parameter.isSequenced()
+                && parameter.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function owner
+                && owner.isToplevel() && functions.contains(owner) && owner.getTypeParameters().isEmpty()
+                && owner.getParameterLists().size() == 1 && entryConstructorType(parameterType(parameter));
+    }
+    private boolean entryConstructorType(Type type) {
+        var callable = type.resolveAliases();
+        if (callable.getDeclaration() != unit.getCallableDeclaration() || !callable.getVarianceOverrides().isEmpty()) return false;
+        var result = unit.getCallableReturnType(callable);
+        return hasEntryOwner(result) && result.isExactly(unit.getEntryType(unit.getStringType(), unit.getIntegerType()))
+                && unit.getCallableTuple(callable).isExactly(unit.getTupleType(List.of(unit.getStringType(), unit.getIntegerType()), null, -1));
+    }
+    private Callable entryConstructorSignature(Type type, Node site) {
+        var result = unit.getCallableReturnType(type);
+        return signature(new Logical(entryKind(result, site), List.of()),
+                unit.getCallableArgumentTypes(type).stream().map(input -> closed(input, site)).toList(), site);
+    }
+
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (entryConstructorParameter(p)) return entryConstructorSignature(parameterType(p), n);
         if (sequenceSliceSlot(p.getDeclaration()) || sequenceQuerySlot(p.getDeclaration())) return Kind.INTEGER;
         if (p.isSequenced() && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f && comparing(f)) return callbackPack(f,n);
         if (p.getType().resolveAliases().isExactly(unit.getIdentifiableType())) {
@@ -4208,11 +4229,12 @@ final class ScalarLowering {
         var parameters = new ArrayList<Parameter>();
         var recovery = new ArrayList<Statement>();
         for (var p : m.getParameterLists().get(list).getParameters()) {
+            var pm = required(p.getParameterModel());
+            boolean entryConstructor = entryConstructorParameter(pm);
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
-                    && (paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
+                    && (entryConstructor || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
-            var pm = required(p.getParameterModel());
             if (pm.isDefaulted() && !binarySet(model) || pm.isSequenced() && !(list==0 && comparing(model))) reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
             annotations(td, false);
@@ -4221,7 +4243,7 @@ final class ScalarLowering {
                 int arity = callback.getFirstParameterList().getParameters().size();
                 if(callback.isDeclaredVoid() && !paired && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
                         || (paired ? arity != model.getTypeParameters().size()
-                            : sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2
+                            : entryConstructor || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2
                             : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
@@ -4238,6 +4260,7 @@ final class ScalarLowering {
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
             var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
             bindingKinds.put(pm.getModel(), kind);
+            if (entryConstructor) entryConstructorParameters.add(pm.getModel());
             if(owner!=null && streamDispatch(model) && root(model)!=model) {
                 var rootParameter=((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size());
                 var physical=parameterKind(rootParameter,p);
@@ -5270,6 +5293,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            if (entryConstructorParameters.contains(d))
+                reject(m, "Entry constructor callbacks require direct invocation in their helper");
             var capture = verifiedCaptures.get(d);
             if (capture != null) return sliceField(capture, m);
             if (sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()) return emptySequence(m);
@@ -6072,7 +6097,9 @@ final class ScalarLowering {
         boolean direct = functions.contains(directTarget) || members.contains(directTarget)
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
         if (!direct) {
-            var callee = expr(c.getPrimary());
+            var term = ungroup(c.getPrimary());
+            var callee = term instanceof Tree.BaseMemberExpression callback && entryConstructorParameters.contains(callback.getDeclaration())
+                    ? localRead(callback.getDeclaration(), callback) : expr(c.getPrimary());
             if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type();
             if (emptyCollectValues.contains(signature)) {
@@ -6214,19 +6241,24 @@ final class ScalarLowering {
         if (!print && !functions.contains(d)) reject(c, "Call target is outside the supplied scalar functions");
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
             reject(c, "Only positional required arguments are supported");
-        if (pairedStreams.containsKey(d))
-            return pairedStreamCall(c, member, (org.eclipse.ceylon.model.typechecker.model.Function) d, statement);
+        var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
+        if (pairedStreams.containsKey(d)) return pairedStreamCall(c, member, function, statement);
+        var formals = function.getFirstParameterList().getParameters();
         var args = new ArrayList<Expr>();
         for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
             if (!(a instanceof Tree.ListedArgument)) reject(a, "Only listed scalar arguments are supported");
-            args.add(expr(((Tree.ListedArgument)a).getExpression()));
+            var expression = ((Tree.ListedArgument)a).getExpression();
+            int index = args.size();
+            if (!print && index < formals.size() && entryConstructorParameter(formals.get(index))) {
+                var expected = member.getTarget().getTypedParameter(formals.get(index)).getFullType();
+                args.add(entryConstructorArgument(expression, expected));
+            } else args.add(expr(expression));
         }
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
             nonNull(args.getFirst(), c); scalarValue(args.getFirst(), c);
             return new PrintExpr(args.getFirst().type()==Kind.BYTE?nativeOperation("toString",args.getFirst(),List.of(),Kind.STRING,c):args.getFirst(), loc(c));
         }
-        var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
         if (!function.getTypeParameters().isEmpty())
             for (var argument : required(member.getTarget()).getTypeArgumentList()) if(!numericFunction(function) || !nativeType(argument)) validateGenericArgument(argument, c);
         orderingActual(function, required(member.getTarget()).getTypeArgumentList(), c);
@@ -6235,7 +6267,6 @@ final class ScalarLowering {
             for(var a:c.getPositionalArgumentList().getPositionalArguments())
                 if(!((Tree.ListedArgument)a).getExpression().getTypeModel().isExactly(actual)) reject(a,"Ordering arguments require the exact concrete self type");
         }
-        var formals = function.getFirstParameterList().getParameters();
         if (comparing(function)) {
             var actuals=member.getTarget().getTypeArgumentList();
             if (actuals.size()!=1) reject(c,"Listed factory requires a closed value type");
@@ -6263,7 +6294,9 @@ final class ScalarLowering {
                     reject(argument, "Identity argument lacks checked Identifiable subtype proof");
             }
             exactStreams(((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression(),applied.getTypedParameter(p).getFullType(),c);
-            consume(args.get(i), parameter == Identity.IDENTIFIABLE ? parameter : appliedParameter(p,applied.getTypedParameter(p).getFullType(),c), c);
+            var expected = parameter == Identity.IDENTIFIABLE || entryConstructorParameter(p)
+                    ? parameter : appliedParameter(p, applied.getTypedParameter(p).getFullType(), c);
+            consume(args.get(i), expected, c);
             args.set(i, boundary(args.get(i), parameter, c));
         }
         Kind result = functionResult(function, 1, c);
@@ -6633,6 +6666,37 @@ final class ScalarLowering {
         var carrier = new Reference("$entry$" + scalar(key, site) + "$" + scalar(item, site));
         entryApplications.putIfAbsent(carrier, type);
         return carrier;
+    }
+
+    private Expr entryConstructorArgument(Tree.Term argument, Type expected) {
+        var term = ungroup(argument);
+        if (!(term instanceof Tree.BaseTypeExpression constructor)
+                || constructor.getDeclaration() != originalEntry.declaration()
+                || !(constructor.getTypeArguments() instanceof Tree.TypeArgumentList)
+                || !(constructor.getTarget() instanceof Type application) || !hasEntryOwner(application)
+                || !entryConstructorType(expected) || !constructor.getTypeModel().isExactly(expected)
+                || !application.getFullType().isExactly(expected))
+            reject(term, "Entry callback requires the directly supplied original Entry<String,Integer> constructor");
+
+        var constructor = (Tree.BaseTypeExpression)term;
+        var application = (Type)constructor.getTarget();
+        var callback = entryConstructorSignature(expected, term);
+        var carrier = entryKind(application, term);
+        var parameters = new ArrayList<Parameter>();
+        var arguments = new ArrayList<Expr>();
+        for (var parameter : originalEntry.declaration().getParameterList().getParameters()) {
+            var kind = scalar(application.getTypedParameter(parameter).getType(), term);
+            var name = bind(parameter.getModel());
+            parameters.add(new Parameter(kind, name));
+            arguments.add(new LocalRead(kind, name, loc(term)));
+        }
+        var result = new ConstructExpr(carrier, carrier.binding(), arguments, loc(term));
+        var adapter = "$closure" + nextClosure++;
+        closures.add(new Closure(adapter, callback, List.of(),
+                new Function("$invoke", carrier, parameters,
+                        List.of(stmt("return", null, carrier, result, List.of(), List.of(), term)), loc(term)),
+                false, loc(term)));
+        return new ConstructExpr(callback, adapter, List.of(), loc(term));
     }
 
     private Expr constructEntry(Tree.Term site, List<? extends Tree.Term> operands) {
