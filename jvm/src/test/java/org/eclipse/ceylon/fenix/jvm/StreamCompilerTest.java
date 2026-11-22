@@ -107,11 +107,94 @@ class StreamCompilerTest {
                 "void bad() { Entry<Integer,String?> entry = 1->\"text\"; }",
                 "void bad() { print((\"seed\"->7).pair); }",
                 "void bad() { value entry = \"seed\"->7; print(entry.string); }",
-                "void bad() { value entries = {\"seed\"->7}; }",
+                "void bad() { value entries = {\"seed\"->7}; print(entries.size); }",
                 "void bad() { value callback = Entry<String,Integer>; }",
                 "class Bad(shared String->Integer entry) {}",
                 "String->Integer make(String key, Integer item) => key->item; void bad() { value callback = make; }"),
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
+    @Test void listedEntryStreamsKeepCheckedElementsAndReplayEachCursor() throws Exception {
+        var compiled = objects.helper.compile("""
+                String named(String key) { print("key " + key); return key; }
+                Integer counted(Integer item) { print("item"); return item; }
+                String? text(String? item) { print("pull text"); return item; }
+                {<String->Integer>+} listed() => {named("a")->counted(1), named("b")->counted(2)};
+                {<String->Integer>+} keepNonempty({<String->Integer>+} entries) => entries;
+                {<String->Integer>*} keep({<String->Integer>*} entries) => entries;
+                {<String->Integer>+} savedEntry(String->Integer entry) => {entry};
+                {<Integer->String?>+} indexed() => {0->text(null), 1->text("right")};
+                {<Integer->String?>*} keepIndexed({<Integer->String?>*} entries) => entries;
+                shared void run() {
+                    value exact = keepNonempty(listed());
+                    value saved = keep(exact);
+                    print("constructed");
+                    for (entry in exact) {
+                        print(entry.key);
+                        print(entry.item);
+                        break;
+                    }
+                    print("replay");
+                    for (entry in saved) {
+                        print(entry.key);
+                        print(entry.item);
+                    } else { print("exhausted"); }
+                    for (entry in keep(empty)) { print(entry.item); }
+                    else { print("empty"); }
+                    value prior = named("saved")->counted(9);
+                    value cached = savedEntry(prior);
+                    print("saved");
+                    for (entry in cached) { print(entry.item); }
+                    for (entry in cached) {
+                        let ([label, number] = entry.pair);
+                        print(label);
+                        print(number);
+                    }
+
+                    value records = keepIndexed(indexed());
+                    value first = records.iterator();
+                    value second = records.iterator();
+                    print("opened");
+                    if (!is Finished left = first.next()) {
+                        print(left.key);
+                        print(left.item else "missing");
+                    }
+                    if (!is Finished right = second.next()) {
+                        print(right.key);
+                        print(right.item else "missing");
+                    }
+                    while (!is Finished entry = first.next()) {
+                        print(entry.key);
+                        print(entry.item else "missing");
+                    }
+                    while (!is Finished entry = second.next()) {
+                        print(entry.key);
+                        print(entry.item else "missing");
+                    }
+                    if (is Finished end = second.next()) { print("finished"); }
+                }
+                """);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("constructed", "key a", "item", "a", "1", "replay", "key a", "item", "a", "1",
+                "key b", "item", "b", "2", "exhausted", "empty", "key saved", "item", "saved", "9", "saved", "9",
+                "opened", "pull text", "0", "missing", "pull text", "0", "missing",
+                "pull text", "1", "right", "pull text", "1", "right", "finished"), run.output().lines().toList());
+    }
+
+    @Test void listedEntryStreamsRejectNewOwnersAndInexactTransport() throws Exception {
+        RejectionBatch.reject(temp.resolve("entry-stream-boundaries"), List.of(
+                "void bad({<String->Integer>*} entries) { entries.sequence(); }",
+                "void bad({<String->Integer>*} entries) { value first = entries.first; }",
+                "void bad() { {<Integer->String?>*} widened = {0->\"present\"}; }",
+                "void bad() { value mixed = {1->\"present\", Entry<Integer,String?>(2,null)}; }",
+                "void bad({Integer*} inputs) { value generated = {for (i in inputs) \"key\"->i}; }",
+                "class Source() satisfies Iterator<String->Integer> { shared actual <String->Integer>|Finished next() => finished; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().contains("Entry stream") || diagnostic.message().contains("Entry producers")
+                            || diagnostic.message().contains("Listed Entry") || diagnostic.message().contains("Stream elements")
+                            || diagnostic.message().contains("Stream transport")));
     }
 
     @Test void forPairBindsInOrderAndUsesOrdinaryLoopControl() throws Exception {
@@ -263,7 +346,7 @@ class StreamCompilerTest {
                 "void bad() { zip({\"a\"}, {[1,2]}); }"),
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
                         && (diagnostic.message().startsWith("zipPairs requires") || diagnostic.message().startsWith("mapPairs requires")
-                            || diagnostic.message().startsWith("Unsupported JVM scalar type: String->Integer")
+                            || diagnostic.message().equals("Entry callable signatures require direct typed top-level helpers")
                             || diagnostic.message().startsWith("Stream elements require an exact admitted scalar")));
     }
 

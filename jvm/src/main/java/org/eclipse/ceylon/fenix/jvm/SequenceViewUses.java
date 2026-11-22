@@ -47,8 +47,8 @@ final class SequenceViewUses {
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
-    record PairStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next) {}
-    private PairStreamUses pairStreams;
+    record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {}
+    private BoundedStreamUses boundedStream;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
                       TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
                       java.util.function.Function<Tree.ElementRange, Declaration> rangedSlot, ViewCopies copies) {}
@@ -165,9 +165,9 @@ final class SequenceViewUses {
         this.chain = chain;
     }
 
-    SequenceViewUses(PairStreamUses pairs, List<Diagnostic> diagnostics) {
-        this(d -> false, d -> false, null, Set.of(), null, Map.of(), pairs.transport(), pairs.transport(), diagnostics);
-        pairStreams = pairs;
+    SequenceViewUses(BoundedStreamUses stream, List<Diagnostic> diagnostics) {
+        this(d -> false, d -> false, null, Set.of(), null, Map.of(), stream.transport(), stream.transport(), diagnostics);
+        boundedStream = stream;
     }
 
     SequenceViewUses(JoinedUses joined, Map<Declaration, Declaration> slots, List<Diagnostic> diagnostics) {
@@ -296,12 +296,12 @@ final class SequenceViewUses {
                     && parents.get(clause) instanceof Tree.LetExpression let
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
-                if (pairStreams != null) {
+                if (boundedStream != null) {
                     var invocation = directInvocation(member);
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || invocation == null)
                         reject(member);
-                    else if (pairStreams.iterators().contains(member.getDeclaration())) follow(invocation, call, flow);
-                    else if (member.getDeclaration() != pairStreams.next()) reject(member);
+                    else if (boundedStream.iterators().contains(member.getDeclaration())) follow(invocation, call, flow);
+                    else if (member.getDeclaration() != boundedStream.next()) reject(member);
                     return;
                 }
                 if (flow == Flow.TUPLE_SPANNED || flow.isTupleReversal()) {
@@ -424,7 +424,7 @@ final class SequenceViewUses {
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, flow);
             case Tree.ListedArgument argument -> followArgument(argument, call, flow);
             case Tree.SpreadArgument spread when flow != Flow.TUPLE_SPANNED && !flow.isTupleReversal()
-                    && !flow.isPair() && chain == null && pairStreams == null && (rangeIterator == null || derived)
+                    && !flow.isPair() && chain == null && boundedStream == null && (rangeIterator == null || derived)
                     && parents.get(spread) instanceof Tree.SequencedArgument arguments
                     && parents.get(arguments) instanceof Tree.Tuple tuple
                     && ScalarLowering.finalTupleSpread(arguments.getPositionalArguments()) -> {
@@ -507,7 +507,7 @@ final class SequenceViewUses {
         var use = parents.get(specifier);
         switch (use) {
             case Tree.ForIterator iterator when !flow.isPair() && iterator.getSpecifierExpression() == specifier
-                    && (rangeIterator == null && tuples == null && joined == null && pairStreams == null
+                    && (rangeIterator == null && tuples == null && joined == null && boundedStream == null
                         || parents.get(iterator) instanceof Tree.ForClause) -> {
                 if (chain != null && parents.get(iterator) instanceof Tree.ForComprehensionClause)
                     chain.comprehensionSources().add(specifier.getExpression());
@@ -691,7 +691,7 @@ final class SequenceViewUses {
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                     chain != null ? "An Iterable.chain result requires traversal, a supported direct query, iterator(), another direct chain, or a direct typed helper"
-                    : pairStreams != null ? "A fixed-pair stream requires ordinary traversal, direct iteration, an immutable local or a direct typed helper"
+                    : boundedStream != null ? boundedStream.subject() + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper"
                     : joined != null ? "A joined sequence requires a supported read, traversal, direct join or direct typed helper"
                     : tuples != null ? "A fixed Tuple requires a supported read, traversal, or direct typed helper"
                     : rangeIterator == null ? "A sequence view requires a supported read, traversal, or direct typed helper"

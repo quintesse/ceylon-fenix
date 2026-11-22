@@ -6071,3 +6071,55 @@ Wrapper timing, copied XML, test identifiers, input deltas and staged
 CLI captures are in `build/m112/`. Live reports remain under each
 module's `build/test-results/test/` and `build/reports/tests/test/`.
 [M112 frozen candidate](milestone-112-entry-pair.md#2026-11-22-frozen-candidate-and-completion)
+
+## 2026-11-22 M113 initial offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 1 in **560.1408324 seconds**. The three freshly
+executed tasks covered **549 tests**, including 55 CLI, 329 JVM and
+165 checker cases. One JVM assertion failed, with zero errors or
+skips. Two new JVM cases extend the previous 547 test identifiers.
+
+The prior `zipEntries` negative input still produced a located JVM
+diagnostic and no output. The diagnostic moved from entry-element
+admission to the callable boundary once listed Entry streams were
+admitted. The expected diagnostic was updated while retaining the
+original case and checking location and absent output.
+
+Both initial 542-input manifests match SHA-256
+`775c2f8ebd59528841ea66ca4af1123fb0b666acb7ca559e9be9aa92cd778b3a`.
+The wrapper log, copied failure XML, input delta and staged results
+are in `build/m113/`.
+[M113 correction](milestone-113-listed-entry-streams.md#2026-11-22-initial-completion-and-diagnostic-correction)
+
+## 2026-11-22 M113 revised offline completion
+
+On Windows 11 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **561.5062366 seconds**, 38.4937634 seconds
+below the limit. The three freshly executed tasks passed **549 tests**,
+including 55 CLI, 329 JVM and 165 checker cases, with zero failures,
+errors or skips. CLI staging and copied test resources were current.
+
+Two new JVM cases cover listed Entry streams, checked absence and
+element types, independent cursor replay, effects, nullable items,
+and scoped stream producers and uses. The extended suite retains
+all 547 predecessor identifiers.
+
+Both 542-input manifests match SHA-256
+`af1ae69189b4398dd0c91ebd6eb470d9428e60ca1e9b038ccd5eafd59bf0629b`.
+The wrapper log, copied XML, input and test deltas and negative
+probe are in `build/m113/revised/`. The initial wrapper captures
+remain under `build/m113/`.
+[M113 revised frozen candidate](milestone-113-listed-entry-streams.md#2026-11-22-revised-frozen-candidate-and-completion)

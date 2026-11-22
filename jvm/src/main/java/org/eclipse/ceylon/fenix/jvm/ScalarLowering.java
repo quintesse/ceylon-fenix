@@ -575,6 +575,7 @@ final class ScalarLowering {
         reject(n,"Stream elements require an exact admitted scalar or concrete source reference");throw new AssertionError();
     }
     private Kind streamElement(Type type, Node site) {
+        if (hasEntryOwner(type)) return entryKind(type.resolveAliases(), site);
         return streamPairPositions(type, unit) == null ? element(type, site) : FIXED_TUPLE;
     }
     private void exactStreams(Tree.Term expression,Type expected,Node n) {
@@ -696,6 +697,7 @@ final class ScalarLowering {
         originalIterator=candidates.getFirst().declaration();originalIterable=candidates.getLast().declaration();
         boolean[] demand={false,false};
         var pairStreams = new ArrayList<Tree.Term>();
+        var entryStreams = new ArrayList<Tree.Term>();
         var entryPairReads = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
@@ -772,8 +774,10 @@ final class ScalarLowering {
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visitAny(Node n) {
-                if (n instanceof Tree.Term term && !libraryUnits.contains(u) && pairStreamType(term.getTypeModel(), n.getUnit()))
-                    pairStreams.add(term);
+                if (n instanceof Tree.Term term && !libraryUnits.contains(u)) {
+                    if (pairStreamType(term.getTypeModel(), n.getUnit())) pairStreams.add(term);
+                    if (entryStreamType(term.getTypeModel())) entryStreams.add(term);
+                }
                 if (n instanceof Tree.QualifiedMemberExpression member) {
                     var join = sequenceJoinSlot(sequenceCandidate, member.getDeclaration());
                     if (join != null) {
@@ -958,10 +962,16 @@ final class ScalarLowering {
             iteratorSlots.add(originalIterable.getDirectMember("iterator", null, false));
             if (!adjacentPayloads.isEmpty() && emptyPaired != null)
                 iteratorSlots.add(sequenceCandidate.empty().declaration().getDirectMember("iterator", null, false));
-            var uses = new SequenceViewUses.PairStreamUses(type -> pairStreamType(type, checking)
+            var uses = new SequenceViewUses.BoundedStreamUses(type -> pairStreamType(type, checking)
                     || !adjacentPayloads.isEmpty() && type != null && type.isExactly(checking.getEmptyType()), iteratorSlots,
-                    originalIterator.getDirectMember("next", null, false));
+                    originalIterator.getDirectMember("next", null, false), "A fixed-pair stream");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), pairStreams, Set.of(), Set.of());
+        }
+        if (!entryStreams.isEmpty()) {
+            var uses = new SequenceViewUses.BoundedStreamUses(this::entryStreamType,
+                    Set.of(originalIterable.getDirectMember("iterator", null, false)),
+                    originalIterator.getDirectMember("next", null, false), "An Entry stream");
+            new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
         }
         if (selected.contains(inheritedChain.root())) {
             libraryUnits.add(inheritedChain.cursor().unit());
@@ -1577,6 +1587,7 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
     private int nextClosure;
     private static final class Frame {
+        Reference listedEntryPayload;
         final Set<Declaration> outer = Collections.newSetFromMap(new IdentityHashMap<>());
         final IdentityHashMap<Declaration, Parameter> captured = new IdentityHashMap<>();
         final List<Declaration> captureOrder = new ArrayList<>();
@@ -1981,7 +1992,8 @@ final class ScalarLowering {
                     ? parameterType(f.getInitializerParameter())
                     : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType();
             var k = required(bindingKinds.get(d));
-            if (!(k instanceof CallbackPack) && !provenListCarrier(capturedType, k) && !emptyCollectValues.contains(k))
+            if (!(k instanceof CallbackPack) && !k.equals(frame.listedEntryPayload)
+                    && !provenListCarrier(capturedType, k) && !emptyCollectValues.contains(k))
                 closed(capturedType, n);
             if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType())
                 reject(n, "Unchecked nullable capture is unsupported");
@@ -2043,12 +2055,15 @@ final class ScalarLowering {
             reject(n,"Listed literals require the checked nonempty Iterable type");
         var element = normalizedStreamElement(result.getTypeArgumentList().getFirst());
         var positions = streamPairPositions(element, unit);
-        var payload = positions == null ? yieldedElement(element,n) : FIXED_TUPLE;
+        boolean entry = hasEntryOwner(element);
+        var payload = positions != null ? FIXED_TUPLE : entry ? entryKind(element, n) : yieldedElement(element, n);
+        if (entry) frame.listedEntryPayload = (Reference) payload;
         var yielded=new ArrayList<Expr>();
         for(var item:n.getSequencedArgument().getPositionalArguments()) {
             var expression=((Tree.ListedArgument)item).getExpression();
-            if (positions != null && !ungroup(expression).getTypeModel().isExactly(element))
-                reject(expression, "Listed pair elements require the exact checked positional types");
+            if ((positions != null || entry) && !ungroup(expression).getTypeModel().isExactly(element))
+                reject(expression, entry ? "Listed Entry elements require the exact checked key and item types"
+                        : "Listed pair elements require the exact checked positional types");
             var value=expr(expression);
             consume(value,payload,expression);
             yielded.add(boundary(value,nextResult(payload),expression));
@@ -4814,7 +4829,8 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (entryApplications.containsKey(value.type()) || entryApplications.containsKey(expected)) {
-            if (!value.type().equals(expected)) reject(n, "Entry requires an exact checked carrier");
+            var payload = expected instanceof NextResult next ? next.element() : expected;
+            if (!value.type().equals(payload)) reject(n, "Entry requires an exact checked carrier");
             return;
         }
         if(value.type()==Kind.NULL && expected==Kind.NULL)return;
@@ -6555,6 +6571,15 @@ final class ScalarLowering {
         return originalEntry != null && type != null && type.resolveAliases().getDeclaration() == originalEntry.declaration();
     }
 
+    private boolean entryStreamType(Type type) {
+        if (originalEntry == null || type == null) return false;
+        var stream = type.resolveAliases();
+        var declaration = stream.getDeclaration();
+        if (declaration != originalIterable && declaration != originalIterator) return false;
+        var arguments = stream.getTypeArgumentList();
+        return !arguments.isEmpty() && hasEntryOwner(arguments.getFirst());
+    }
+
     private Reference entryKind(Type type, Node site) {
         var arguments = type.getTypeArgumentList();
         if (arguments.size() != 2 || !type.getVarianceOverrides().isEmpty())
@@ -7749,6 +7774,7 @@ final class ScalarLowering {
             for (var satisfied : streamProtocol(model)?List.<Type>of():model.getSatisfiedTypes()) {
                 var type = satisfied.resolveAliases();
                 if (pairStreamType(type, unit)) reject(syntax, "Fixed-pair producers require a listed stream");
+                if (entryStreamType(type)) reject(syntax, "Entry producers require a listed stream");
                 var ref = references.get(type.getDeclaration());
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
                         ) reject(syntax, "Satisfaction requires admitted source interfaces");
