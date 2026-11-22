@@ -1390,14 +1390,17 @@ final class ScalarLowering {
     private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
     private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
     private record PairedApplication(VerifiedLanguageFunction owner, Kind left, Kind right,
-                                     StreamAbsence leftAbsence, StreamAbsence rightAbsence) {
+                                     StreamAbsence leftAbsence, StreamAbsence rightAbsence, List<Kind> pairResult) {
         StreamAbsence mappedAbsence() {
             return leftAbsence == StreamAbsence.NONEMPTY && rightAbsence == StreamAbsence.NONEMPTY
                     ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY;
         }
     }
     private final Map<PairedApplication, String> pairedApplications = new LinkedHashMap<>();
+    private final Deque<PairedApplication> pendingPairedApplications = new ArrayDeque<>();
     private Map<TypeParameter, Type> pairedActuals = Map.of();
+    private VerifiedZipPairs activeZip;
+    private Tree.Return pairedCursorResult;
     private Type pairedType(Type type) {
         return pairedActuals.isEmpty() ? type : type.substitute(pairedActuals, null);
     }
@@ -2080,7 +2083,8 @@ final class ScalarLowering {
                 && context.parameters().stream().allMatch(input -> input.carrier() == Kind.BOTTOM)
                 && emptyInputCallback(checked, context.parameters().size());
         Callable inferredSignature = null;
-        if (impossibleInput) inferredSignature = nothingInputSignature(checked, n);
+        if (activeZip != null && n == activeZip.callback()) inferredSignature = zipCallbackSignature(checked, n);
+        else if (impossibleInput) inferredSignature = nothingInputSignature(checked, n);
         else if (!nullableStreamContext || !nullableStreamResult(context.result().carrier())
                 || !unit.getCallableReturnType(checked).isExactly(unit.getNullType()))
             inferredSignature = (Callable) scalar(checked, n);
@@ -2530,6 +2534,7 @@ final class ScalarLowering {
         binaryUnit=checked.executableNumericUnits().stream().filter(u->u.declaration().getName().equals("Binary")).findFirst().orElseThrow();
         originalBinary=binaryUnit.declaration();
         var units = new ArrayList<>(checked.units());
+        Set<Declaration> demandedFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
             for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
@@ -2543,6 +2548,13 @@ final class ScalarLowering {
                 }
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
             if (selected[0]) {
+                demandedFunctions.add(candidate.declaration());
+                if (candidate.zipPairs() != null)
+                    demandedFunctions.add(((Tree.BaseMemberExpression) candidate.zipPairs().map().getPrimary()).getDeclaration());
+            }
+        }
+        for (var candidate : checked.executableLanguageFunctions()) {
+            if (demandedFunctions.contains(candidate.declaration())) {
                 libraryUnits.add(candidate.unit());
                 if (VerifiedLanguageFunction.pairedStreamName(candidate.declaration().getName())) {
                     pairedStreams.put(candidate.declaration(), candidate);
@@ -3918,8 +3930,10 @@ final class ScalarLowering {
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
         boolean inferredReverseIndex = insideReverseBody() && m == sequences.reversal().outerIndex();
+        var paired = pairedStreams.get(m.getDeclarationModel());
+        boolean verifiedZip = paired != null && paired.zipPairs() != null;
         if (m.getTypeConstraintList() != null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel())
-                && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) || m.getParameterLists().isEmpty()
+                && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) && !verifiedZip || m.getParameterLists().isEmpty()
                 || owner != null && m.getParameterLists().size() != 1
                 || m.getType() instanceof Tree.FunctionModifier && !inferredReverseIndex
                 || owner != null && m.getTypeParameterList() != null && !genericMember(m.getDeclarationModel()))
@@ -3931,7 +3945,7 @@ final class ScalarLowering {
                 && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
-        validateTypeParameters(model, false, m);
+        if (!verifiedZip) validateTypeParameters(model, false, m);
         if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
@@ -4247,7 +4261,7 @@ final class ScalarLowering {
         if (s instanceof Tree.Return r) {
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
-            if (!originalSequenceReturn && r.getExpression() != null
+            if (!originalSequenceReturn && r != pairedCursorResult && r.getExpression() != null
                     && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
                 exactStreams(r.getExpression(),typed.getType(),r);
             var value = r.getExpression() == null ? null : expr(r.getExpression());
@@ -4601,7 +4615,8 @@ final class ScalarLowering {
             return;
         }
         if(expected instanceof NextResult result) {
-            if(value.type().equals(expected) || value.type() instanceof Reference r && ancestry(referenceModels.get(r)).contains(unit.getLanguageModuleDeclaration("Finished"))) return;
+            if (value.type().equals(expected) || value.type() instanceof Reference r && referenceModels.containsKey(r)
+                    && ancestry(referenceModels.get(r)).contains(unit.getLanguageModuleDeclaration("Finished"))) return;
             consume(value,result.element(),n);return;
         }
         if(expected instanceof OptionalReference optional && (value.type()==Kind.NULL || value.type().equals(optional.element()) || value.type().equals(expected))) return;
@@ -5966,10 +5981,12 @@ final class ScalarLowering {
         boolean fold = function.getName().equals("foldPairs");
         var definition = required(pairedStreams.get(function));
         boolean map = definition.pairedMap() != null;
+        boolean zip = definition.zipPairs() != null;
+        boolean zippedMap = map && activeZip != null && call == activeZip.map();
         if (effect && !statement) reject(call, "eachPair requires statement position");
         var operation = pairedOperation(function);
         var application = required(target.getTarget());
-        var types = application.getTypeArgumentList();
+        var types = application.getTypeArgumentList().stream().map(this::pairedType).toList();
         var parameters = function.getFirstParameterList().getParameters();
         var positional = call.getPositionalArgumentList().getPositionalArguments();
         if (types.size() != function.getTypeParameters().size()
@@ -5977,38 +5994,58 @@ final class ScalarLowering {
             reject(call, operation + " requires the exact positional stream and callback arguments");
         if (fold && !types.getFirst().isExactly(unit.getIntegerType()))
             reject(call, operation + " requires an exact Integer accumulator");
-        if (map && types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType())))
+        if (map && !zippedMap && types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType())))
             reject(call, "mapPairs requires exactly two Integer streams and an Integer result");
         var left = pairedInput(types.get(fold || map ? 1 : 0));
         var right = pairedInput(types.get(fold || map ? 2 : 1));
         if (left == null || right == null || right == Kind.STRING
                 || left == Kind.STRING && (fold || right != Kind.INTEGER))
             reject(call, operation + " requires an admitted exact pair of stream element types");
+        var pairResult = zip || zippedMap ? List.of(left, right) : List.<Kind>of();
+        if (!pairResult.isEmpty() && ((left != Kind.INTEGER && left != Kind.STRING) || right != Kind.INTEGER))
+            reject(call, operation + " requires String/Integer or Integer/Integer inputs for zipped pairs");
+        var element = pairedResultType(pairResult);
+        if (zippedMap && !types.getFirst().isExactly(element))
+            reject(call, "mapPairs requires the verified zipped pair result");
+        int absenceIndex = map ? 3 : 2;
         var key = new PairedApplication(definition, left, right,
-                map ? mapInputAbsence(types.get(3), call) : StreamAbsence.NONE,
-                map ? mapInputAbsence(types.get(4), call) : StreamAbsence.NONE);
-        if (map) {
-            var element = unit.getIntegerType();
+                map || zip ? mapInputAbsence(types.get(absenceIndex), call) : StreamAbsence.NONE,
+                map || zip ? mapInputAbsence(types.get(absenceIndex + 1), call) : StreamAbsence.NONE, pairResult);
+        if (map || zip) {
             var result = key.mappedAbsence() == StreamAbsence.NONEMPTY
                     ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
-            if (!call.getTypeModel().isExactly(result))
-                reject(call, "mapPairs requires the checked union of both input absences");
+            if (!pairedType(call.getTypeModel()).isExactly(result))
+                reject(call, operation + " requires the checked union of both input absences");
         }
         var arguments = new ArrayList<Expr>(positional.size());
         for (int index = 0; index < positional.size(); index++) {
             var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
             var parameter = parameters.get(index);
-            var expected = application.getTypedParameter(parameter).getFullType();
-            if (parameter == parameters.getLast() && !ungroup(argument).getTypeModel().isExactly(expected))
+            var expected = pairedType(application.getTypedParameter(parameter).getFullType());
+            boolean callback = !zip && parameter == parameters.getLast();
+            if (callback && !pairedType(ungroup(argument).getTypeModel()).isExactly(expected))
                 reject(argument, operation + " requires the exact applied callback signature");
             exactStreams(argument, expected, argument);
             var value = expr(argument);
-            var kind = appliedParameter(parameter, expected, argument);
+            var kind = callback && zippedMap ? zipCallbackSignature(expected, argument) : appliedParameter(parameter, expected, argument);
             consume(value, kind, argument);
             arguments.add(boundary(value, kind, argument));
         }
-        var binding = pairedApplications.computeIfAbsent(key, ignored -> bind(function) + "$paired" + pairedApplications.size());
+        var binding = pairedApplications.computeIfAbsent(key, added -> {
+            pendingPairedApplications.addLast(added);
+            return bind(function) + "$paired" + pairedApplications.size();
+        });
         return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
+    }
+    private Type pairedResultType(List<Kind> positions) {
+        return positions.isEmpty() ? unit.getIntegerType()
+                : unit.getTupleType(positions.stream().map(this::pairedInputType).toList(), null, -1);
+    }
+    private Callable zipCallbackSignature(Type type, Node site) {
+        var applied = pairedType(type);
+        var positions = required(streamPairPositions(unit.getCallableReturnType(applied), unit));
+        var result = new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, site)).toList());
+        return signature(result, unit.getCallableArgumentTypes(applied).stream().map(input -> closed(input, site)).toList(), site);
     }
     private Kind pairedInput(Type type) {
         if (type.isExactly(unit.getIntegerType())) return Kind.INTEGER;
@@ -6036,8 +6073,8 @@ final class ScalarLowering {
         var savedKinds = bindingKinds;
         var savedCaptures = captures;
         try {
-            for (var entry : pairedApplications.entrySet()) {
-                var application = entry.getKey();
+            while (!pendingPairedApplications.isEmpty()) {
+                var application = pendingPairedApplications.removeFirst();
                 var definition = application.owner();
                 current = definition.unit();
                 unit = current.compilationUnit().getUnit();
@@ -6045,28 +6082,31 @@ final class ScalarLowering {
                 var parameters = declaration.getTypeParameters();
                 var actuals = new IdentityHashMap<TypeParameter, Type>();
                 boolean map = definition.pairedMap() != null;
-                int firstInput = parameters.size() == 2 ? 0 : 1;
-                if (firstInput == 1) actuals.put(parameters.getFirst(), unit.getIntegerType());
+                activeZip = definition.zipPairs();
+                int firstInput = map || parameters.size() == 3 ? 1 : 0;
+                if (firstInput == 1) actuals.put(parameters.getFirst(), pairedResultType(application.pairResult()));
                 actuals.put(parameters.get(firstInput), pairedInputType(application.left()));
                 actuals.put(parameters.get(firstInput + 1), pairedInputType(application.right()));
-                if (map) {
-                    actuals.put(parameters.get(3), application.leftAbsence() == StreamAbsence.NONEMPTY
+                if (map || activeZip != null) {
+                    int absenceIndex = firstInput + 2;
+                    actuals.put(parameters.get(absenceIndex), application.leftAbsence() == StreamAbsence.NONEMPTY
                             ? unit.getNothingType() : unit.getNullType());
-                    actuals.put(parameters.get(4), application.rightAbsence() == StreamAbsence.NONEMPTY
+                    actuals.put(parameters.get(absenceIndex + 1), application.rightAbsence() == StreamAbsence.NONEMPTY
                             ? unit.getNothingType() : unit.getNullType());
                 }
                 pairedActuals = actuals;
                 bindings = new IdentityHashMap<>(savedBindings);
-                bindings.put(declaration, entry.getValue());
+                bindings.put(declaration, pairedApplications.get(application));
                 bindingKinds = new IdentityHashMap<>();
                 captures = new IdentityHashMap<>();
                 try {
-                    lowered.add(map ? pairedMap(definition, application.mappedAbsence()) : function(definition.method()));
+                    lowered.add(map ? pairedMap(definition, application) : function(definition.method()));
                 } catch (Rejected ignored) { /* Keep checking the remaining applications. */ }
                 finally { loops.clear(); }
             }
         } finally {
             pairedActuals = Map.of();
+            activeZip = null;
             unit = savedUnit;
             current = savedSource;
             functionResult = savedResult;
@@ -6075,13 +6115,15 @@ final class ScalarLowering {
             captures = savedCaptures;
         }
     }
-    private Function pairedMap(VerifiedLanguageFunction definition, StreamAbsence absence) {
+    private Function pairedMap(VerifiedLanguageFunction definition, PairedApplication application) {
         var map = definition.pairedMap();
         var method = definition.method();
         var declaration = definition.declaration();
         var captures = new ArrayList<Parameter>();
-        for (var parameter : declaration.getFirstParameterList().getParameters()) {
-            var kind = parameterKind(parameter, method);
+        var parameters = declaration.getFirstParameterList().getParameters();
+        for (var parameter : parameters) {
+            var kind = parameter == parameters.getLast() && !application.pairResult().isEmpty()
+                    ? zipCallbackSignature(parameterType(parameter), method) : parameterKind(parameter, method);
             bindingKinds.put(parameter.getModel(), kind);
             captures.add(new Parameter(kind, bind(parameter.getModel())));
         }
@@ -6102,7 +6144,7 @@ final class ScalarLowering {
         streamObjects.add(new ObjectType(wrapperType, false, false, null, List.of(iterable), null,
                 captures.stream().map(capture -> collectField(capture, wrapperAt)).toList(), captures,
                 captures.stream().map(capture -> collectCapture(capture, map.wrapper())).toList(),
-                List.of(iteratorMethod), absence, wrapperAt));
+                List.of(iteratorMethod), application.mappedAbsence(), wrapperAt));
         var wrapper = new ConstructExpr(iterable, wrapperType.binding(),
                 captures.stream().<Expr>map(capture -> new LocalRead(capture.type(), capture.binding(), wrapperAt)).toList(), wrapperAt);
         return new Function(bind(declaration), iterable, captures,
@@ -6111,6 +6153,7 @@ final class ScalarLowering {
     private void addPairedMapCursor(VerifiedPairedMap map, List<Parameter> captures, Reference cursorType,
             Reference iterator, Declaration callback) {
         var savedOwner = owner;
+        var savedPairResult = pairedCursorResult;
         owner = map.cursor().getAnonymousClass();
         references.put(owner, cursorType);
         try {
@@ -6130,11 +6173,14 @@ final class ScalarLowering {
             }
             registerVerifiedRefinement(map.next().getDeclarationModel());
             verifiedCaptures.put(callback, callbackCapture);
+            if (((Callable) callbackCapture.type()).result().carrier() == FIXED_TUPLE)
+                pairedCursorResult = map.mappedResult();
             var next = function(map.next());
             streamObjects.add(new ObjectType(cursorType, false, false, null, List.of(iterator), null,
                     state, captures, initialization, List.of(next), StreamAbsence.NONE, at));
         } finally {
             verifiedCaptures.remove(callback);
+            pairedCursorResult = savedPairResult;
             owner = savedOwner;
         }
     }
@@ -6335,7 +6381,7 @@ final class ScalarLowering {
         return tupleShape(term.getTypeModel(), term);
     }
     private TupleShape tupleShape(Type checked, Node site) {
-        var type = checked.resolveAliases();
+        var type = pairedType(checked).resolveAliases();
         var positions = unit.getTupleElementTypes(type);
         Type terminal = null;
         if (unit.isTupleLengthUnbounded(type)) {
@@ -6383,6 +6429,8 @@ final class ScalarLowering {
     }
     private boolean sameTuplePosition(Type left, Type right) {
         // Inferred locals can normalize the singleton null type to Null.
+        left = pairedType(left);
+        right = pairedType(right);
         return left.isExactly(right) || !left.isNothing() && !right.isNothing()
                 && left.isSubtypeOf(unit.getNullType()) && right.isSubtypeOf(unit.getNullType());
     }

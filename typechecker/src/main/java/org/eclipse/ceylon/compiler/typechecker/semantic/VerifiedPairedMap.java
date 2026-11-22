@@ -10,7 +10,7 @@ import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 /** Checked wrapper, cursor, and captures from the pinned original mapPairs body. */
 public record VerifiedPairedMap(Tree.ObjectDefinition wrapper, Tree.Return wrapperResult,
         Tree.MethodDefinition iterator, Tree.ObjectDefinition cursor, Tree.Return iteratorResult,
-        List<Tree.AttributeDeclaration> openings, Tree.MethodDefinition next) {
+        List<Tree.AttributeDeclaration> openings, Tree.MethodDefinition next, Tree.Return mappedResult) {
     public VerifiedPairedMap {
         openings = List.copyOf(openings);
     }
@@ -99,7 +99,7 @@ public record VerifiedPairedMap(Tree.ObjectDefinition wrapper, Tree.Return wrapp
         require(reads(end.getExpression().getTerm(), unit.getLanguageModuleDeclaration("finished")));
         var string = (Tree.SpecifierStatement) cursorBody.getLast();
         require(string.getDeclaration().getRefinedDeclaration() == unit.getObjectDeclaration().getDirectMember("string", null, false));
-        return new VerifiedPairedMap(wrapper, wrapperResult, iterator, cursor, iteratorResult, openings, next);
+        return new VerifiedPairedMap(wrapper, wrapperResult, iterator, cursor, iteratorResult, openings, next, returned);
     }
 
     private static boolean refines(Tree.MethodDefinition method, Declaration original) {

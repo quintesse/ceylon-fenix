@@ -29,7 +29,8 @@ public final class VerifiedLanguageFunction {
             new Resource("any",887,"58a0624d9a6f9f2bc952d9c9f9c426298f81e175851d3d27983812b6efa0822f"),
             new Resource("every",893,"035e29a07dfdb4134e52c9d8792a1244658c0ba04a1eeebf2eade3df20324c69"),
             new Resource("count",812,"cc021bfa471fc26a134f228694de9cc2882336733120d38749c009366cbfda9f"),
-            new Resource("pairs",8034,"731d5406f9aa8f17502c13dd89f9bcf254dde2c7a6387a9ce90a0f414449dce3"));
+            new Resource("pairs",8034,"731d5406f9aa8f17502c13dd89f9bcf254dde2c7a6387a9ce90a0f414449dce3"),
+            new Resource("zip",3201,"c663c4316301463392a4766d2d992e63ef4a09404efceea35fce4e20f69310fb"));
     public record Descriptor(String name, Resource resource) {
         public String source() { return resource.source(); }
     }
@@ -44,28 +45,35 @@ public final class VerifiedLanguageFunction {
             new Descriptor("any",RESOURCES.get(12)),new Descriptor("every",RESOURCES.get(13)),new Descriptor("count",RESOURCES.get(14)),
             new Descriptor("anyPair",RESOURCES.get(15)),new Descriptor("everyPair",RESOURCES.get(15)),
             new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)),
-            new Descriptor("mapPairs",RESOURCES.get(15)));
+            new Descriptor("mapPairs",RESOURCES.get(15)),new Descriptor("zipPairs",RESOURCES.get(16)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private final VerifiedPairedMap pairedMap;
+    private final VerifiedZipPairs zipPairs;
     private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method) {
-        this(unit, method, null);
+        this(unit, method, null, null);
     }
-    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method, VerifiedPairedMap pairedMap) {
-        this.unit = unit; this.method = method; this.pairedMap = pairedMap;
+    private VerifiedLanguageFunction(CheckedUnit unit, Tree.AnyMethod method, VerifiedPairedMap pairedMap, VerifiedZipPairs zipPairs) {
+        this.unit = unit; this.method = method; this.pairedMap = pairedMap; this.zipPairs = zipPairs;
     }
     public VerifiedPairedMap pairedMap() { return pairedMap; }
+    public VerifiedZipPairs zipPairs() { return zipPairs; }
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
         var selected = units.stream().filter(u -> u.sourceName().equals(descriptor.source())).toList();
         if (selected.size() != 1) throw new IllegalStateException("Expected sole pinned " + descriptor.name() + " unit");
         var unit = selected.getFirst();
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
+        if (descriptor.name().equals("zipPairs")) {
+            if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDeclaration expression))
+                throw new IllegalStateException("Unexpected pinned zipPairs owner");
+            return new VerifiedLanguageFunction(unit, expression, null, VerifiedZipPairs.verify(expression));
+        }
         if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))
                 throw new IllegalStateException("Unexpected pinned paired stream owner");
             if (descriptor.name().equals("mapPairs"))
-                return new VerifiedLanguageFunction(unit, block, VerifiedPairedMap.verify(block));
+                return new VerifiedLanguageFunction(unit, block, VerifiedPairedMap.verify(block), null);
             verifyPairedStream(block, descriptor.name());
             return new VerifiedLanguageFunction(unit, block);
         }
@@ -140,7 +148,7 @@ public final class VerifiedLanguageFunction {
     public static boolean streamName(String name) { return List.of("any","every","count").contains(name); }
     public static boolean pairedStreamName(String name) {
         return name.equals("anyPair") || name.equals("everyPair") || name.equals("eachPair")
-                || name.equals("foldPairs") || name.equals("mapPairs");
+                || name.equals("foldPairs") || name.equals("mapPairs") || name.equals("zipPairs");
     }
     private static void verifyPairedStream(Tree.MethodDefinition method, String name) {
         boolean effect = name.equals("eachPair");

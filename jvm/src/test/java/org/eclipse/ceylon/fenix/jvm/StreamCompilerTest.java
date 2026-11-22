@@ -16,6 +16,53 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void zipPairsUsesOriginalMapPairsForFreshTypedPairsAndReplay() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-pairs.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("zip-pair-streams")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("zipped", "source a", "a", "1", "source b", "b", "2",
+                "replay", "source a", "a", "1", "source b", "b", "2", "11", "22", "10", "40",
+                "empty left", "empty right"), run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/zip.ceylon\t56\t")), mappings.toString());
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t50\t")), mappings.toString());
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var stream = sourceMethod(program, ir[0], source, " make(").invoke(null);
+            var open = sourceMethod(program, ir[0], source, " open(");
+            var pull = sourceMethod(program, ir[0], source, " pull(");
+            var first = open.invoke(null, stream);
+            var second = open.invoke(null, stream);
+            assertNotSame(first, second);
+            var a = pull.invoke(null, first);
+            var b = pull.invoke(null, first);
+            var replay = pull.invoke(null, second);
+            assertNotSame(a, b);
+            assertNotSame(a, replay);
+            assertNotSame(b, pull.invoke(null, second));
+            assertSame(pull.invoke(null, first), pull.invoke(null, second));
+        }
+    }
+
+    @Test void zipPairsAdmitsOnlyTheVerifiedTupleCallbackAndOrderedDomains() throws Exception {
+        RejectionBatch.reject(temp.resolve("zip-pair-rejections"), List.of(
+                "void bad() { zipPairs({1}, {\"a\"}); }",
+                "void bad({Integer?*} left) { zipPairs(left, {1}); }",
+                "void bad() { mapPairs({\"a\"}, {1}, (String x, Integer y) => [x,y]); }",
+                "void bad() { zipEntries({\"a\"}, {1}); }",
+                "void bad() { zip({\"a\"}, {[1,2]}); }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().startsWith("zipPairs requires") || diagnostic.message().startsWith("mapPairs requires")
+                            || diagnostic.message().startsWith("Unsupported JVM scalar type: String->Integer")
+                            || diagnostic.message().startsWith("Stream elements require an exact admitted scalar")));
+    }
+
     @Test void fixedPairStreamsKeepLazyCheckedPositionsAcrossDirectHelpers() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/fixed-pair-streams.ceylon"));
         var compiled = objects.helper.compile(source);

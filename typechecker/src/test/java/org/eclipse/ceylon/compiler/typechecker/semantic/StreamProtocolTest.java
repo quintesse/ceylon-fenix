@@ -10,6 +10,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void zipPairsKeepsTheCheckedPairAndAbsenceTypes() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("zip-shape.ceylon", "", """
+                {[String,Integer]+} exact({String+} left, {Integer+} right) => zipPairs(left, right);
+                {[String,Integer]*} maybe({String*} left, {Integer+} right) => zipPairs(left, right);
+                {[Integer,Integer]+} numbers({Integer+} left, {Integer+} right) => zipPairs(left, right);
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        for (int index = 0; index < tree.getDeclarations().size(); index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertTrue(call.getTypeModel().isExactly(method.getType().getTypeModel()));
+            var iterable = call.getTypeModel().getSupertype(unit.getIterableDeclaration()).getTypeArgumentList();
+            assertEquals(List.of(index == 2 ? unit.getIntegerType() : unit.getStringType(), unit.getIntegerType()),
+                    unit.getTupleElementTypes(iterable.getFirst()));
+            assertTrue(iterable.getLast().isExactly(index == 1 ? unit.getNullType() : unit.getNothingType()));
+        }
+    }
+
     @Test void fixedPairStreamTraversalKeepsTheOrderedPositionTypes() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("fixed-pair-stream.ceylon", "", """
                 {[String,Integer]+} forward({[String,Integer]+} pairs) => pairs;
