@@ -449,11 +449,16 @@ class StreamCompilerTest {
                 "pull", "2", "pull", "pull", "right", "pull",
                 "items replay", "open", "pull", "left", "pull", "missing", "pull", "right", "pull",
                 "mixed constructed", "empty open", "empty pull", "empty done", "saved", "missing",
-                "0", "1", "literal", "missing"),
+                "0", "1", "literal", "missing",
+                "unzip argument", "unzip built", "unzip keys first", "open", "pull", "0", "pull", "1", "pull", "2", "pull",
+                "unzip keys replay", "open", "pull", "0", "pull", "1", "pull", "2", "pull",
+                "unzip items first", "open", "pull", "left", "pull", "missing", "pull", "right", "pull",
+                "unzip empty built", "empty open", "empty pull", "unzip no keys", "empty open", "empty pull", "unzip no items",
+                "0", "1", "chained", "missing"),
                 run.output().lines().toList());
         var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
         for (String original : List.of("Iterable.ceylon\t409\t", "Iterable.ceylon\t1263\t",
-                "Entry.ceylon\t25\t", "Entry.ceylon\t28\t"))
+                "Entry.ceylon\t25\t", "Entry.ceylon\t28\t", "unzip.ceylon\t62\t", "unzip.ceylon\t63\t"))
             assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
     }
 
@@ -471,7 +476,12 @@ class StreamCompilerTest {
                 """
                 [{Integer+},{String?+}] bad({<Integer->Integer>+} counts, {<Integer->String?>+} items)
                     => [counts.map(Entry<Integer,Integer>.item), items.map(Entry<Integer,String?>.item)];
-                """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+                """,
+                "void bad() { value projected = unzipEntries({\"a\"->1}); }",
+                "void bad() { value projected = unzipEntries({0->\"text\"}); }",
+                "void bad() { value project = unzipEntries<Integer,String?,Nothing>; }",
+                "void bad() { value projected = unzipEntries(Singleton(Entry<Integer,String?>(0,null))); }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
     @Test void iterableIndexedKeepsIndependentCountersAndOriginalPullOrder() throws Exception {

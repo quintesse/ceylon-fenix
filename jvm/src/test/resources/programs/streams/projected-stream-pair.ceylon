@@ -41,6 +41,10 @@ class NoText() satisfies {String?*} {
     {"literal", null}.indexed.map(Entry<Integer,String?>.key),
     {"literal", null}.indexed.map(Entry<Integer,String?>.item)
 ];
+{<Integer->String?>+} unzipSource() {
+    print("unzip argument");
+    return index(TextSource());
+}
 
 shared void run() {
     value pair = forward(project(index(TextSource())));
@@ -70,4 +74,26 @@ shared void run() {
     let ([literalKeys, literalItems] = literal());
     for (key in literalKeys) { print(key); }
     for (item in literalItems) { print(item else "missing"); }
+
+    [{Integer+},{String?+}] original = unzipEntries(unzipSource());
+    print("unzip built");
+    let ([firstKeys, firstItems] = original);
+    print("unzip keys first");
+    for (key in firstKeys) { print(key); }
+    print("unzip keys replay");
+    for (key in firstKeys) { print(key); }
+    print("unzip items first");
+    for (item in firstItems) { print(item else "missing"); }
+
+    [{Integer*},{String?*}] empty = unzipEntries(maybeIndex(NoText()));
+    print("unzip empty built");
+    let ([noKeys, noItems] = empty);
+    for (key in noKeys) { print(key); }
+    else { print("unzip no keys"); }
+    for (item in noItems) { print(item else "missing"); }
+    else { print("unzip no items"); }
+
+    let ([chainedKeys, chainedItems] = unzipEntries({"chained", null}.indexed));
+    for (key in chainedKeys) { print(key); }
+    for (item in chainedItems) { print(item else "missing"); }
 }

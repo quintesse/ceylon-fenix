@@ -679,10 +679,15 @@ class CompileCommandTest {
     }
 
     @Test void originalEntryProducersRunInClassesAndExecutableJars() throws Exception {
-        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("indexed-producer-stage-exit"));
+        var stage = streamFixture("indexed-producer-stage-exit", ".ceylon").replace("shared void run()", "void producerStage()");
+        var batch = streamFixture("entry-indexed-batch-exit", ".ceylon").replace("shared void run()", "void entryBatch()");
+        var source = stage + "\n" + batch + "\nshared void run() { producerStage(); entryBatch(); }\n";
+        var expected = streamFixture("indexed-producer-stage-exit", ".txt") + streamFixture("entry-indexed-batch-exit", ".txt");
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars(source, expected));
         var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
         for (String original : List.of("Entry.ceylon\t20\t", "zip.ceylon\t32\t34", "pairs.ceylon\t50\t",
-                "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t"))
+                "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t",
+                "Entry.ceylon\t34\t", "Iterable.ceylon\t409\t", "unzip.ceylon\t62\t", "unzip.ceylon\t63\t"))
             assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
     }
 
@@ -700,14 +705,17 @@ class CompileCommandTest {
     }
 
     private String assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
-        var resource = "/programs/streams/" + fixtureName;
-        try (var input = getClass().getResourceAsStream(resource + ".ceylon")) {
-            fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        return assertStreamExitRunsInClassesAndJars(streamFixture(fixtureName, ".ceylon"), streamFixture(fixtureName, ".txt"));
+    }
+
+    private String streamFixture(String name, String extension) throws IOException {
+        try (var input = getClass().getResourceAsStream("/programs/streams/" + name + extension)) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        String expected;
-        try (var input = getClass().getResourceAsStream(resource + ".txt")) {
-            expected = new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        }
+    }
+
+    private String assertStreamExitRunsInClassesAndJars(String source, String expected) throws Exception {
+        fixture(source);
         String mainClass = "org.eclipse.ceylon.fenix.generated.Program";
         var compiled = compile();
         assertEquals(0, compiled.exit, compiled.err);

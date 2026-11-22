@@ -1,6 +1,12 @@
-# Proposed M111–M122 Entry and indexed-stream batch
+# M111–M122 Entry and indexed-stream batch
 
 Proposed and approved 2026-11-22 from M110, `d024c538a96061f562b1ed84ea9982922b5d8894`. Approval covers in-scope implementation, independent review and one local closure commit per successful milestone.
+
+Closed 2026-11-22 after independent review of all twelve milestones.
+The standalone capstone matched its 12-line oracle in embedded and
+linked class directories and executable JARs. The final completion
+run passed 565 tests in 584.0591633 seconds.
+[Batch closure and reassessment](../docs/history/milestone-122-unzip-entries.md#2026-11-22-independent-review-round-1-and-batch-closure)
 
 ## Goal and route
 

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M121 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M122 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -154,6 +154,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M119: original Entry member references | Closed after independent round 1. Offline suite passed 561 fresh tests in 583.5930979 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-119-entry-member-reference.md#2026-11-22-independent-review-round-1-and-closure) |
 | M120: original Entry map projection | Closed after independent round 2. Offline suite passed 563 fresh tests in 584.1131104 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-120-entry-map.md#2026-11-22-independent-review-round-2-and-closure) |
 | M121: typed Tuple transport for both Entry projections | Closed after independent round 1. Offline suite passed 565 fresh tests in 587.7186552 s | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-121-projected-stream-pair.md#2026-11-22-independent-review-round-1-and-closure) |
+| M122: original unzipEntries and batch capstone | Closed after independent round 1. Offline suite passed 565 fresh tests in 584.0591633 s. The capstone matched in all four launch modes | [Approved scope](specs/jvm-entry-indexed-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-122-unzip-entries.md#2026-11-22-independent-review-round-1-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -171,24 +172,21 @@ class directories and executable JARs.
 [Batch closure](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-independent-review-round-1-and-batch-closure)
 
 The [M111–M122 Entry and indexed-stream batch](specs/jvm-entry-indexed-streams-proposal.md)
-was approved on 2026-11-22 and is closed through M121. The record and
-consumer stage matched its ten-line oracle, and the original producer
-stage matched its 24-line oracle, in embedded and linked class
-directories and executable JARs. Next is M122, which runs the
-original unzipEntries body and the complete batch program.
-Singleton's eager map remains outside the projection scope.
-The current suite has 12.28 seconds
-of timing headroom.
+was approved and closed on 2026-11-22 with twelve independently
+reviewed milestones and one local closure commit each. The record and
+consumer stage, original producer stage and complete batch program
+matched their 10-, 24- and 12-line oracles in embedded and linked class
+directories and executable JARs. The accepted suite leaves 15.94
+seconds of timing headroom.
 [Record stage checkpoint](docs/history/milestone-114-keyed-traversal.md#2026-11-22-record-stage-checkpoint) ·
-[Original producer stage checkpoint](docs/history/milestone-118-indexed-owners.md#2026-11-22-original-producer-stage-checkpoint)
-The batch exit program constructs, zips, indexes and projects keyed
-records through original library paths.
-Broader Tuple operations and
-fixed, nested or rest patterns need their own position and owner
-proofs. A separately compiled collection producer and consumer
-need a concrete probe to establish the carrier, member-slot and
-metadata agreement for a shared ABI.
-[Batch reassessment](docs/history/milestone-110-fixed-pair-traversal.md#2026-11-22-batch-reassessment)
+[Original producer stage checkpoint](docs/history/milestone-118-indexed-owners.md#2026-11-22-original-producer-stage-checkpoint) ·
+[Batch reassessment](docs/history/milestone-122-unzip-entries.md#2026-11-22-batch-reassessment)
+
+The capstone executes original Entry, zipEntries, indexed and
+unzipEntries paths within the approved element and owner domains.
+Optional pair search and a prototype for separately compiled
+collection producers and consumers remain open. A subsequent batch
+requires a scope decision.
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch

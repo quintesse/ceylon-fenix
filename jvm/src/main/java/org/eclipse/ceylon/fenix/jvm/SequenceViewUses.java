@@ -49,9 +49,9 @@ final class SequenceViewUses {
     private ChainUses chain;
     record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next,
                              Predicate<Tree.QualifiedMemberExpression> terminal, Set<Declaration> terminalMethods,
-                             String diagnostic) {
+                             Set<Declaration> terminalFunctions, String diagnostic) {
         BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {
-            this(transport, iterators, next, member -> false, Set.of(),
+            this(transport, iterators, next, member -> false, Set.of(), Set.of(),
                     subject + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
         }
     }
@@ -651,14 +651,16 @@ final class SequenceViewUses {
         if (parents.get(argument) instanceof Tree.PositionalArgumentList arguments
                 && parents.get(arguments) instanceof Tree.InvocationExpression invocation
                 && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
-                && member.getDeclaration() instanceof Function target && helper(methods.get(target))
-                && !recursiveCall(target, caller)) {
-            int index = arguments.getPositionalArguments().indexOf(argument);
-            var parameters = target.getFirstParameterList().getParameters();
-            if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
-                    && local(parameter, flow)) {
-                followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
-                return;
+                && member.getDeclaration() instanceof Function target) {
+            if (boundedStream != null && boundedStream.terminalFunctions().contains(target)) return;
+            if (helper(methods.get(target)) && !recursiveCall(target, caller)) {
+                int index = arguments.getPositionalArguments().indexOf(argument);
+                var parameters = target.getFirstParameterList().getParameters();
+                if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
+                        && local(parameter, flow)) {
+                    followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
+                    return;
+                }
             }
         }
         if (flow.isPair()) rejectPair(argument);

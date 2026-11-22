@@ -19,7 +19,7 @@ class OriginalAndOrTest {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(24,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(25,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -48,6 +48,21 @@ class OriginalAndOrTest {
                     } else {
                         var lambda = assertInstanceOf(Tree.FunctionArgument.class, zip.callback());
                         assertInstanceOf(Tree.Tuple.class, lambda.getExpression().getTerm());
+                    }
+                    continue;
+                }
+                if (name.equals("unzipEntries")) {
+                    var unzip = handle.unzip();
+                    assertNotNull(unzip);
+                    var projections = unzip.result().getSequencedArgument().getPositionalArguments();
+                    for (int i = 0; i < projections.size(); i++) {
+                        var call = (Tree.InvocationExpression) ((Tree.ListedArgument) projections.get(i)).getExpression().getTerm();
+                        var map = (Tree.QualifiedMemberExpression) call.getPrimary();
+                        assertSame(tree.getUnit().getIterableDeclaration().getDirectMember("map", null, false), map.getDeclaration());
+                        var callback = (Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst();
+                        var member = (Tree.QualifiedMemberExpression) callback.getExpression().getTerm();
+                        assertSame(tree.getUnit().getEntryDeclaration().getDirectMember(i == 0 ? "key" : "item", null, false),
+                                member.getDeclaration());
                     }
                     continue;
                 }
@@ -293,6 +308,10 @@ class OriginalAndOrTest {
                 if(mode.equals("sibling"))text=descriptor.file().startsWith("by")?text.replace("=> x.key <=> y.key", "=> y.key <=> y.key").replace("=> y.key <=> x.key", "=> x.key <=> x.key"):descriptor.file().equals("functions")?text.replace("noop", "noOp"):text+" ";
                 if(mode.equals("item"))text=descriptor.file().startsWith("by")?text.replace("=> x.item <=> y.item", "=> y.item <=> y.item").replace("=> y.item <=> x.item", "=> x.item <=> x.item"):text+" ";
                 if(mode.equals("body"))text=descriptor.file().equals("identical")?text.replace("===","!=="):descriptor.file().equals("not")?text.replace("!p(val)"," p(val)"):descriptor.file().equals("and")?text.replace("&&","||"):(VerifiedLanguageFunction.naturalOrderName(descriptor.file()) || descriptor.file().startsWith("by"))?text.replace("<=>",">=<").replace("!=","=="):descriptor.file().equals("functions")?text.replace("=> argument", "=> identity(argument)"):descriptor.file().equals("comparing")?text.replace("!=", "=="):descriptor.file().equals("plus")?text.replace("x+y","y+x"):descriptor.file().equals("times")?text.replace("x*y","y*x"):VerifiedLanguageFunction.streamName(descriptor.file()) || descriptor.file().equals("pairs")?text.replace("return true", "return false").replace("count++", "count--"):descriptor.file().equals("zip")?text.replace("[first,second]", "[second,first]"):text.replace("||","&&");
+                if (descriptor.file().equals("unzip")) {
+                    if (mode.equals("doc")) text = text.replace("Given a stream of entries", "given a stream of entries");
+                    if (mode.equals("body")) text = text.replace("Entry<Key,Item>.key", "Entry<Key,Item>.item");
+                }
                 if(!mode.equals("swapped")) assertFalse(Arrays.equals(raw,text.getBytes(StandardCharsets.UTF_8)),descriptor.file()+" "+mode+" mutation must change bytes");
                 return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
             }),descriptor.file()+" "+mode);
