@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M108 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M109 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -141,6 +141,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M106: checked mapPairs absence | Closed after independent round 1. Offline suite passed 530 fresh tests in 543.3880494 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-106-map-pairs-absence.md#2026-11-22-independent-review-round-1-and-closure) |
 | M107: streams of fixed pairs | Closed after independent round 2. Offline suite passed 533 fresh tests in 547.2774386 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-107-fixed-pair-streams.md#2026-11-22-independent-review-round-2-and-closure) |
 | M108: original zipPairs | Closed after independent round 1. Offline suite passed 536 fresh tests in 550.3641983 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-108-zip-pairs.md#2026-11-22-independent-review-round-1-and-closure) |
+| M109: original Iterable.paired | Closed after independent round 1. Offline suite passed 539 fresh tests in 546.3620343 s | [Approved scope](specs/jvm-paired-streams-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-109-iterable-paired.md#2026-11-22-independent-review-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -151,9 +152,9 @@ provides roadmap R1–R5. The user approved M40 and M41 together within the
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21. It starts with ordered cursor conditions and ends
 with an executable CLI program that queries, folds, maps, zips and binds
-pairs using original library bodies. M100–M108 are closed. M109
-next executes original `Iterable.paired` and verifies when its
-cursor pulls the first element and advances between adjacent pairs.
+pairs using original library bodies. M100–M109 are closed. M110
+next binds two immutable names directly in traversal and runs the
+combined paired-stream oracle through the staged CLI.
 [Eager stage checkpoint](docs/history/milestone-104-nullable-paired-inputs.md#2026-11-21-eager-stage-checkpoint) ·
 [Lazy stage checkpoint](docs/history/milestone-108-zip-pairs.md#2026-11-22-lazy-stage-checkpoint)
 
@@ -256,7 +257,15 @@ additional pattern forms, and standalone language library linkage.
 [Split investigation](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-next-batch-investigation) ·
 [Tuple probe](docs/history/milestone-88-joined-directional-slices.md#2026-11-20-overnight-batch-probe)
 
-## Latest completed milestone: M108
+## Latest completed milestone: M109
+
+Original `Iterable.paired` seeds each new cursor and yields adjacent
+Integer or nullable Integer pairs. The canonical Empty override returns
+itself even through a widened receiver. Independent round one approved
+the candidate after 539 fresh tests passed in 546.3620343 seconds.
+[M109 review and closure](docs/history/milestone-109-iterable-paired.md#2026-11-22-independent-review-round-1-and-closure)
+
+## Previous completed milestone: M108
 
 Original `zipPairs` supplies its typed Tuple callback to original
 `mapPairs`. The result preserves checked absence and yields fresh

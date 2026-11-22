@@ -10,6 +10,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    @Test void iterablePairedChecksTwoExactPositionsAndPossiblyEmptyResults() {
+        var checked = CeylonTypechecker.check(List.of(new SourceUnit("adjacent.ceylon", "", """
+                {[Integer,Integer]*} integers({Integer+} input) => input.paired;
+                {[Integer?,Integer?]*} nullable({Integer?*} input) => input.paired;
+                [] canonical() => empty.paired;
+                """)));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var tree = checked.units().getFirst().compilationUnit();
+        var unit = tree.getUnit();
+        var iterable = checked.executableStreamUnits().getLast().paired();
+        var empty = checked.executableSequences().emptyPaired();
+        for (int index = 0; index < tree.getDeclarations().size(); index++) {
+            var method = (Tree.MethodDeclaration) tree.getDeclarations().get(index);
+            var access = (Tree.QualifiedMemberExpression) method.getSpecifierExpression().getExpression().getTerm();
+            assertSame(index == 2 ? empty.getDeclarationModel() : iterable.root(), access.getDeclaration());
+            assertTrue(access.getTypeModel().isExactly(method.getType().getTypeModel()));
+            if (index == 2) continue;
+            var arguments = access.getTypeModel().getTypeArgumentList();
+            var slot = index == 0 ? unit.getIntegerType() : unit.getOptionalType(unit.getIntegerType());
+            assertEquals(List.of(slot, slot), unit.getTupleElementTypes(arguments.getFirst()));
+            assertTrue(arguments.getLast().isExactly(unit.getNullType()));
+        }
+        var falsePromise = CeylonTypechecker.check(List.of(new SourceUnit("false-promise.ceylon", "", """
+                {[Integer,Integer]+} bad({Integer+} input) => input.paired;
+                """)));
+        assertFalse(falsePromise.successful());
+    }
+
     @Test void zipPairsKeepsTheCheckedPairAndAbsenceTypes() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("zip-shape.ceylon", "", """
                 {[String,Integer]+} exact({String+} left, {Integer+} right) => zipPairs(left, right);
@@ -738,8 +766,9 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(27,iterable.owners().size());
+            assertEquals(28,iterable.owners().size());
             assertTrue(iterable.owners().contains(iterable.chain().method()));
+            assertTrue(iterable.owners().contains(iterable.paired().getter()));
             assertTrue(iterable.syntax().getInterfaceBody().getStatements().size()>40);
             var element=iterable.declaration().getTypeParameters().getFirst();
             var absent=iterable.declaration().getTypeParameters().getLast();

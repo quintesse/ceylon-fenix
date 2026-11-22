@@ -16,6 +16,51 @@ class StreamCompilerTest {
     ReferenceObjectCompilerTest objects;
     @BeforeEach void setup(){objects=new ReferenceObjectCompilerTest();objects.temp=temp;objects.setup();}
 
+    @Test void iterablePairedSeedsEachCursorAndReusesItsOriginalStateTransition() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/adjacent-pairs.ceylon"));
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("adjacent-pairs")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("built", "open source", "source", "first opened", "open source", "source", "second opened",
+                "source", "12", "source", "23", "source", "12", "source", "finished", "source", "finished",
+                "source", "23", "direct", "12", "23", "nullable", "-1", "2", "2", "-1", "single", "empty",
+                "after exhaustion", "raw 1", "raw 2", "finished", "raw 3", "12", "raw 4", "finished",
+                "after empty seed", "raw 1", "finished", "finished"), run.output().lines().toList());
+        var mappings = Files.readAllLines(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(1306, 1308, 1310, 1311, 1312, 1313))
+            assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Iterable.ceylon\t" + line + "\t")),
+                    "Missing original Iterable.ceylon line " + line);
+        assertTrue(mappings.stream().anyMatch(line -> line.contains("/Empty.ceylon\t98\t")), "Missing original Empty.paired");
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var empty = sourceMethod(program, ir[0], source, " emptyValue(").invoke(null);
+            assertSame(empty, sourceMethod(program, ir[0], source, " exactEmpty(").invoke(null));
+            assertSame(empty, sourceMethod(program, ir[0], source, " widenedEmpty(").invoke(null));
+            for (var entry : List.of(" failOpen(", " failSeed(")) {
+                var method = sourceMethod(program, ir[0], source, entry);
+                var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(null));
+                assertInstanceOf(ArithmeticException.class, failure.getCause());
+            }
+        }
+    }
+
+    @Test void iterablePairedRequiresControlledElementsOwnersAndTraversal() throws Exception {
+        RejectionBatch.reject(temp.resolve("adjacent-rejections"), List.of(
+                "void bad() { value ignored = {\"a\",\"b\"}.paired; }",
+                "Integer bad({Integer*} source) => source.paired.size;",
+                "Boolean bad() { value copied = empty.paired; return copied.empty; }",
+                "void bad() { for (pair in Singleton(1).paired) {} }",
+                "class Values() satisfies {Integer*} { shared actual Iterator<Integer> iterator() => {1}.iterator(); shared actual {Integer[2]*} paired => {[1,2]}; }"),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED
+                        && (diagnostic.message().contains("Iterable.paired") || diagnostic.message().contains("fixed-pair stream")
+                            || diagnostic.message().equals("Unsupported JVM scalar expression: QualifiedMemberExpression")));
+    }
+
     @Test void zipPairsUsesOriginalMapPairsForFreshTypedPairsAndReplay() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-pairs.ceylon"));
         var ir = new ScalarIr.Application[1];

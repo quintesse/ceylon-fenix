@@ -10,7 +10,8 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner sequential, Owner empty,
         Owner list, Owner emptyObject, Owner emptyIterator, Tree.AttributeDeclaration backing,
         Tree.Assertion nonemptyAssertion, Set<Tree.Assertion> nullAssertions, Function arraySequenceMethod,
-        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Slice spanFrom, Slice spanTo, Slice span, Slice measure,
+        Tree.MethodDeclaration listGet, Tree.MethodDeclaration emptySelect, Tree.AttributeDeclaration emptyPaired,
+        Slice spanFrom, Slice spanTo, Slice span, Slice measure,
         LastIndex lastIndex, Window initial, Window terminal, PositionQuery defines, PositionQuery getFromLast,
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
@@ -133,7 +134,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice","paired");
         var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
         VerifiedStreamChain.verifyEmpty((Tree.MethodDeclaration) body(empty, "chain"), iterable);
         var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
@@ -240,7 +241,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         verifyDirectionalBodies(sequence, span, spanTo, spanFrom, measure);
         var split = verifySplit(list, sequential, sequence, empty, arraySequence);
         return new VerifiedSequences(arraySequence, sequence, sequential, empty, list, emptyObject, emptyIterator,
-                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect, spanFrom, spanTo, span, measure,
+                backing, assertion, Set.copyOf(nullAssertions), arraySequenceMethod, get, emptySelect,
+                VerifiedAdjacentPairs.verifyEmpty((Tree.AttributeDeclaration) body(empty, "paired"), iterable), spanFrom, spanTo, span, measure,
                 lastIndex, initial, terminal, defines, getFromLast, firstIndexWhere, lastIndexWhere, indexesWhere,
                 trimLeading, trimTrailing, trim, verifySort(arraySequence, sequence, empty, array, backing),
                 tails, viewNavigation, reversal, collect,

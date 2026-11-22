@@ -685,6 +685,8 @@ final class ScalarLowering {
         inheritedCollect = candidates.getLast().collect();
         iterableSlices = candidates.getLast().slices();
         inheritedChain = candidates.getLast().chain();
+        inheritedPaired = candidates.getLast().paired();
+        emptyPaired = sequenceCandidate == null ? null : sequenceCandidate.emptyPaired();
         if (sequenceCandidate != null)
             emptyChain = sequenceCandidate.empty().declaration().getDirectMember("chain", null, false);
         if (sequenceCandidate != null) {
@@ -708,6 +710,7 @@ final class ScalarLowering {
         optional.add(listGet);
         optional.add(select);
         optional.add(inheritedChain.root());
+        optional.add(inheritedPaired.root());
         iterableSlices.forEach(slice -> optional.add(slice.root()));
         if (sequenceCandidate != null) {
             optional.add(collectRoot);
@@ -759,6 +762,16 @@ final class ScalarLowering {
                 if (n instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration())) {
                     selected.add(inheritedChain.root());
                     demand[1] = true;
+                }
+                if (n instanceof Tree.QualifiedMemberExpression member && adjacentMember(member.getDeclaration())) {
+                    var kind = adjacentPayload(member, n.getUnit());
+                    if (kind != null) {
+                        adjacentPayloads.add(kind);
+                        selected.add(inheritedPaired.root());
+                        fixedTuples = true;
+                        demand[1] = true;
+                        if (emptyPaired != null && member.getDeclaration() == emptyPaired.getDeclarationModel()) pairStreams.add(member);
+                    }
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
                     sequenceLeading = true;
@@ -912,8 +925,13 @@ final class ScalarLowering {
             }
         });
         if (!pairStreams.isEmpty()) {
-            var uses = new SequenceViewUses.PairStreamUses(type -> pairStreamType(type, originalIterable.getUnit()),
-                    originalIterable.getDirectMember("iterator", null, false),
+            var checking = originalIterable.getUnit();
+            var iteratorSlots = new HashSet<Declaration>();
+            iteratorSlots.add(originalIterable.getDirectMember("iterator", null, false));
+            if (!adjacentPayloads.isEmpty() && emptyPaired != null)
+                iteratorSlots.add(sequenceCandidate.empty().declaration().getDirectMember("iterator", null, false));
+            var uses = new SequenceViewUses.PairStreamUses(type -> pairStreamType(type, checking)
+                    || !adjacentPayloads.isEmpty() && type != null && type.isExactly(checking.getEmptyType()), iteratorSlots,
                     originalIterator.getDirectMember("next", null, false));
             new SequenceViewUses(uses, diagnostics).check(checked.units(), pairStreams, Set.of(), Set.of());
         }
@@ -1130,7 +1148,9 @@ final class ScalarLowering {
             for(var member:candidate.owners()) member.visit(new Visitor(){@Override public void visit(Tree.Declaration d){streamMetadata.add(d);super.visit(d);}});
             libraryUnits.add(candidate.unit());units.add(candidate.unit());
             for(var member:streamBodies.get(candidate.declaration()))
-                if (member != inheritedChain.method())
+                if (member == inheritedPaired.getter()) {
+                    syntax(inheritedPaired.next(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), candidate.metadata(), diagnostics);
+                } else if (member != inheritedChain.method())
                     syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
         }
         if (sequences != null) registerSequenceOwners(selected);
@@ -1401,6 +1421,10 @@ final class ScalarLowering {
     private Map<TypeParameter, Type> pairedActuals = Map.of();
     private VerifiedZipPairs activeZip;
     private Tree.Return pairedCursorResult;
+    private VerifiedAdjacentPairs inheritedPaired;
+    private Tree.AttributeDeclaration emptyPaired;
+    private final Set<Kind> adjacentPayloads = new LinkedHashSet<>();
+    private Tree.IsCondition adjacentHead;
     private Type pairedType(Type type) {
         return pairedActuals.isEmpty() ? type : type.substitute(pairedActuals, null);
     }
@@ -3386,6 +3410,127 @@ final class ScalarLowering {
         members.add(declaration);
         memberRoots.put(declaration, declaration.getRefinedDeclaration());
     }
+
+    private boolean adjacentMember(Declaration member) {
+        return inheritedPaired != null && (member == inheritedPaired.root()
+                || emptyPaired != null && member == emptyPaired.getDeclarationModel());
+    }
+
+    private Kind adjacentPayload(Tree.QualifiedMemberExpression member, Unit checking) {
+        var sourceType = member.getPrimary().getTypeModel();
+        if (sourceType == null) return null;
+        var source = sourceType.resolveAliases();
+        if (emptyPaired != null && member.getDeclaration() == emptyPaired.getDeclarationModel()) {
+            var empty = (Value) checking.getLanguageModuleDeclaration("empty");
+            return source.isExactly(checking.getEmptyType()) || source.isExactly(empty.getType()) ? Kind.INTEGER : null;
+        }
+        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty()) return null;
+        var arguments = source.getTypeArgumentList();
+        if (!arguments.getLast().isExactly(checking.getNullType())
+                && !arguments.getLast().isExactly(checking.getNothingType())) return null;
+        var element = arguments.getFirst();
+        if (element.isExactly(checking.getIntegerType())) return Kind.INTEGER;
+        return element.isExactly(checking.getOptionalType(checking.getIntegerType())) ? optionalPrimitive(Kind.INTEGER) : null;
+    }
+
+    private String adjacentSlot(Kind payload) {
+        return memberBinding(inheritedPaired.root()) + (payload == Kind.INTEGER ? "$integer" : "$nullableInteger");
+    }
+
+    private Expr adjacentRead(Tree.QualifiedMemberExpression member) {
+        var payload = adjacentPayload(member, unit);
+        if (payload == null) reject(member, "Iterable.paired requires a direct exact Integer or Integer? stream or canonical Empty");
+        var source = receiver(member);
+        var iterable = references.get(originalIterable);
+        var result = new MemberCall(iterable, source, adjacentSlot(payload), List.of(), loc(member));
+        return boundary(result, scalar(member.getTypeModel(), member), member);
+    }
+
+    private Function adjacentGetter(Kind payload) {
+        var body = inheritedPaired;
+        var iterable = references.get(originalIterable);
+        var wrapper = new Reference(adjacentSlot(payload) + "$stream");
+        var source = new Parameter(iterable, "$source");
+        var result = new ConstructExpr(iterable, wrapper.binding(), List.of(self(body.getter())), loc(body.wrapper()));
+        addAdjacentWrapper(body, payload, wrapper, source);
+        return new Function(adjacentSlot(payload), iterable, List.of(), List.of(collectReturn(result, body.wrapper())),
+                loc(body.getter()), BodyKind.OVERRIDABLE, bind(body.root()));
+    }
+
+    private void addAdjacentWrapper(VerifiedAdjacentPairs body, Kind payload, Reference wrapper, Parameter source) {
+        var iterator = references.get(originalIterator);
+        var savedOwner = owner;
+        var savedResult = functionResult;
+        var savedFormal = formalOwner;
+        var savedActuals = pairedActuals;
+        owner = body.wrapper().getAnonymousClass();
+        formalOwner = false;
+        pairedActuals = Map.of(originalIterable.getTypeParameters().getFirst(), pairedInputType(payload));
+        references.put(owner, wrapper);
+        streamSliceOuter.put(body.source(), source);
+        try {
+            var upstream = body.upstream().getDeclarationModel();
+            var saved = new Parameter(iterator, bind(upstream));
+            bindingKinds.put(upstream, iterator);
+            var opening = expr(body.upstream().getSpecifierExpression().getExpression());
+            var initialize = stmt("local", saved.binding(), iterator, opening, List.of(), List.of(), body.upstream());
+            var cursor = addAdjacentCursor(body, wrapper, upstream, saved);
+            var result = new ConstructExpr(iterator, cursor.binding(), List.of(localRead(upstream, body.upstream())), loc(body.cursor()));
+            var open = body.iterator().getDeclaration();
+            registerVerifiedRefinement(open);
+            var method = new Function(memberBinding(open), iterator, List.of(),
+                    List.of(initialize, collectReturn(result, body.cursor())), loc(body.iterator()), BodyKind.IMPLEMENTED, bind(open));
+            streamObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)), null,
+                    List.of(collectField(source, loc(body.wrapper()))), List.of(source), List.of(collectCapture(source, body.wrapper())),
+                    List.of(method), StreamAbsence.MAY_BE_EMPTY, loc(body.wrapper())));
+        } finally {
+            streamSliceOuter.remove(body.source());
+            owner = savedOwner;
+            formalOwner = savedFormal;
+            functionResult = savedResult;
+            pairedActuals = savedActuals;
+        }
+    }
+
+    private Reference addAdjacentCursor(VerifiedAdjacentPairs body, Reference wrapper, Declaration upstream, Parameter capture) {
+        var savedOwner = owner;
+        var savedHead = adjacentHead;
+        var savedPairResult = pairedCursorResult;
+        var cursor = new Reference(wrapper.binding() + "$cursor");
+        owner = body.cursor().getAnonymousClass();
+        references.put(owner, cursor);
+        verifiedCaptures.put(upstream, capture);
+        adjacentHead = body.head();
+        pairedCursorResult = body.pair();
+        try {
+            var previous = body.previous();
+            var model = previous.getDeclarationModel();
+            var state = stored(model, scalar(model.getType(), previous), true, previous);
+            var value = expr(previous.getSpecifierOrInitializerExpression().getExpression());
+            consume(value, state.type(), previous);
+            var seed = collectStore(state.field(), boundary(value, state.type(), previous), previous);
+            registerVerifiedRefinement(body.next().getDeclarationModel());
+            var next = function(body.next());
+            var at = loc(body.cursor());
+            streamObjects.add(new ObjectType(cursor, false, false, null, List.of(references.get(originalIterator)), null,
+                    List.of(collectField(capture, at), state), List.of(capture),
+                    List.of(collectCapture(capture, body.cursor()), seed), List.of(next), StreamAbsence.NONE, at));
+            return cursor;
+        } finally {
+            verifiedCaptures.remove(upstream);
+            pairedCursorResult = savedPairResult;
+            adjacentHead = savedHead;
+            owner = savedOwner;
+        }
+    }
+
+    private Function emptyAdjacentGetter(Kind payload) {
+        var term = emptyPaired.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        var result = new ThisExpr(EMPTY_SEQUENCE, loc(term));
+        return new Function(adjacentSlot(payload), references.get(originalIterable), List.of(),
+                List.of(collectReturn(result, term)), loc(emptyPaired), BodyKind.IMPLEMENTED, bind(emptyPaired.getDeclarationModel()));
+    }
+
     private Expr sliceField(Parameter capture, Node site) {
         return new FieldRead(capture.type(), capture.binding(), loc(site));
     }
@@ -3458,6 +3603,13 @@ final class ScalarLowering {
             if (!sequenceJoins.isEmpty()) addJoinedSequence(objects);
 
             var empty = sequenceMembers(sequences.empty());
+            var savedEmptyUnit = unit;
+            var savedEmptySource = current;
+            current = sequences.empty().unit();
+            unit = current.compilationUnit().getUnit();
+            for (var payload : adjacentPayloads) empty.add(emptyAdjacentGetter(payload));
+            current = savedEmptySource;
+            unit = savedEmptyUnit;
             if (sequenceLeading) empty.add(sequenceLeading(sequences.empty(), sequences.leading().empty(), false));
             for (var join : sequenceJoins) empty.add(emptySequenceJoin(join));
             var emptyInterfaces = new ArrayList<>(spanning(integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL)));
@@ -4492,6 +4644,10 @@ final class ScalarLowering {
         var snapshots = new ArrayList<Capture>(2);
         for (var condition : list.getConditions()) {
             var is = (Tree.IsCondition) condition;
+            if (is == adjacentHead) {
+                snapshots.add(isCapture(is));
+                continue;
+            }
             var variable = (Tree.Variable) is.getVariable();
             var pull = ungroup(variable.getSpecifierExpression().getExpression());
             if (is.getType().getTypeModel().getDeclaration() != unit.getLanguageModuleDeclaration("Finished")
@@ -4893,6 +5049,8 @@ final class ScalarLowering {
         if (t instanceof Tree.Outer outer && insideSubsequenceBody())
             return sliceField(subsequenceOuter, outer);
         if (t instanceof Tree.LetExpression let) return let(let);
+        if (t instanceof Tree.QualifiedMemberExpression member && adjacentMember(member.getDeclaration()))
+            return adjacentRead(member);
         if (t instanceof Tree.OfOp of) {
             if(!(owner instanceof ClassOrInterface c) || !numericProtocols.contains(c)
                     || !(ungroup(of.getTerm()) instanceof Tree.This)
@@ -7246,6 +7404,8 @@ final class ScalarLowering {
             reject(n, "Source-defined Iterable.collect refinements are unsupported");
         if (inheritedChain != null && implementation.getRefinedDeclaration() == inheritedChain.root())
             reject(n, "Source-defined Iterable.chain refinements are unsupported");
+        if (inheritedPaired != null && implementation.getRefinedDeclaration() == inheritedPaired.root())
+            reject(n, "Source-defined Iterable.paired refinements are unsupported");
         if (iterableSliceSlot(implementation.getRefinedDeclaration()))
             reject(n, "Source-defined Iterable.take and skip refinements are unsupported");
         if (equalityRefinement(implementation)) return;
@@ -7480,6 +7640,8 @@ final class ScalarLowering {
                         lowered.add(iterableCollect(inheritedCollect));
                     } else if (inheritedChain != null && declaration == inheritedChain.method()) {
                         lowered.add(iterableChain());
+                    } else if (inheritedPaired != null && declaration == inheritedPaired.getter()) {
+                        for (var payload : adjacentPayloads) lowered.add(adjacentGetter(payload));
                     } else if (iterableSliceSlot(member)) {
                         lowered.add(iterableSlice(iterableSlices.stream().filter(slice -> slice.root() == member).findFirst().orElseThrow()));
                     } else if (declaration instanceof Tree.AnyMethod method) {

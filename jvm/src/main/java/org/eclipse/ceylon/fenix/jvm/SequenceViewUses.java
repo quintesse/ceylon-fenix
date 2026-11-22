@@ -47,7 +47,7 @@ final class SequenceViewUses {
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
                      Set<Tree.QualifiedMemberExpression> querySites) {}
     private ChainUses chain;
-    record PairStreamUses(Predicate<Type> transport, Declaration iterator, Declaration next) {}
+    record PairStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next) {}
     private PairStreamUses pairStreams;
     record JoinedUses(Predicate<Declaration> method, Set<Declaration> reads, Predicate<Type> transport,
                       TupleUses tuple, Declaration reversed, Set<Declaration> slices, Declaration split,
@@ -300,7 +300,7 @@ final class SequenceViewUses {
                     var invocation = directInvocation(member);
                     if (!(member.getMemberOperator() instanceof Tree.MemberOp) || invocation == null)
                         reject(member);
-                    else if (member.getDeclaration() == pairStreams.iterator()) follow(invocation, call, flow);
+                    else if (pairStreams.iterators().contains(member.getDeclaration())) follow(invocation, call, flow);
                     else if (member.getDeclaration() != pairStreams.next()) reject(member);
                     return;
                 }
