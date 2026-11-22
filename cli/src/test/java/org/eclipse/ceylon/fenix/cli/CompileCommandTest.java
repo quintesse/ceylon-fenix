@@ -681,13 +681,16 @@ class CompileCommandTest {
     @Test void originalEntryProducersRunInClassesAndExecutableJars() throws Exception {
         var stage = streamFixture("indexed-producer-stage-exit", ".ceylon").replace("shared void run()", "void producerStage()");
         var batch = streamFixture("entry-indexed-batch-exit", ".ceylon").replace("shared void run()", "void entryBatch()");
-        var source = stage + "\n" + batch + "\nshared void run() { producerStage(); entryBatch(); }\n";
-        var expected = streamFixture("indexed-producer-stage-exit", ".txt") + streamFixture("entry-indexed-batch-exit", ".txt");
+        var pairs = streamFixture("fixed-pair-projection-batch-exit", ".ceylon").replace("shared void run()", "void pairBatch()");
+        var source = stage + "\n" + batch + "\n" + pairs + "\nshared void run() { producerStage(); entryBatch(); pairBatch(); }\n";
+        var expected = streamFixture("indexed-producer-stage-exit", ".txt") + streamFixture("entry-indexed-batch-exit", ".txt")
+                + streamFixture("fixed-pair-projection-batch-exit", ".txt");
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars(source, expected));
         var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
         for (String original : List.of("Entry.ceylon\t20\t", "zip.ceylon\t32\t34", "pairs.ceylon\t50\t",
                 "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t",
-                "Entry.ceylon\t34\t", "Iterable.ceylon\t409\t", "unzip.ceylon\t62\t", "unzip.ceylon\t63\t"))
+                "Entry.ceylon\t34\t", "Iterable.ceylon\t409\t", "unzip.ceylon\t62\t", "unzip.ceylon\t63\t",
+                "unzip.ceylon\t44\t", "unzip.ceylon\t45\t", "pairs.ceylon\t88\t"))
             assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
     }
 

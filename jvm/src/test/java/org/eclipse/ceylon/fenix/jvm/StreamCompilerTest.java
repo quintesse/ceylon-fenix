@@ -913,6 +913,53 @@ class StreamCompilerTest {
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void originalUnzipPairsReplaysColumnsIndependentlyWithCheckedAbsence() throws Exception {
+        var source = Files.readString(Path.of("src/test/resources/programs/streams/unzip-pairs.ceylon"));
+        var compiled = objects.helper.compile(source);
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("argument", "ready",
+                "labels first", "label first", "reading pull", "first", "label chosen", "reading pull", "chosen",
+                "labels replay", "label first", "reading pull", "first", "label chosen", "reading pull", "chosen",
+                "readings first", "label first", "reading pull", "1", "label chosen", "reading pull", "2",
+                "empty ready", "no labels", "no readings", "listed", "7"), run.output().lines().toList());
+        var mappings = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (String original : List.of("Iterable.ceylon\t409\t", "unzip.ceylon\t30\t", "unzip.ceylon\t44\t", "unzip.ceylon\t45\t"))
+            assertTrue(mappings.contains("/" + original), () -> "Missing original mapping for " + original);
+    }
+
+    @Test void originalUnzipPairsRejectsUncheckedOwnersShapesAndEscapes() throws Exception {
+        RejectionBatch.reject(temp.resolve("unzip-pairs-rejections"), List.of(
+                "void bad() { unzipPairs(zipPairs({1},{2})); }",
+                "void bad() { value saved = unzipPairs<String,Integer,Null>; }",
+                "void bad() { unzipPairs<String,Integer,Null>(empty); }",
+                """
+                {[String,Integer]*} none() => empty;
+                void bad() { value rows = none(); unzipPairs(rows); }
+                """,
+                """
+                void bad() {
+                    let ([labels, readings] = unzipPairs(zipPairs({"a"},{1})));
+                    {String*} widened = labels;
+                }
+                """,
+                """
+                void consume({String*} input) {}
+                void bad() {
+                    let ([labels, readings] = unzipPairs(zipPairs({"a"},{1})));
+                    consume(labels);
+                }
+                """,
+                """
+                [{String+},{Integer+}] bad() {
+                    value rows = zipPairs({"a"},{1});
+                    return [rows.map(([String,Integer] row) => row[0]), rows.map(([String,Integer] row) => row[1])];
+                }
+                """),
+                diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void optionalFixedPairsKeepOuterAbsenceAndNullablePositionsDistinct() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/optional-fixed-pairs.ceylon"));
         var compiled = objects.helper.compile(source);

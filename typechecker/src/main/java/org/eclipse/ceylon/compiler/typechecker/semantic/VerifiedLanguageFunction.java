@@ -48,7 +48,7 @@ public final class VerifiedLanguageFunction {
             new Descriptor("eachPair",RESOURCES.get(15)),new Descriptor("foldPairs",RESOURCES.get(15)),
             new Descriptor("mapPairs",RESOURCES.get(15)),new Descriptor("zipPairs",RESOURCES.get(16)),
             new Descriptor("zipEntries",RESOURCES.get(16)), new Descriptor("unzipEntries",RESOURCES.get(17)),
-            new Descriptor("findPair",RESOURCES.get(15)));
+            new Descriptor("findPair",RESOURCES.get(15)), new Descriptor("unzipPairs",RESOURCES.get(17)));
     private final CheckedUnit unit;
     private final Tree.AnyMethod method;
     private final VerifiedPairedMap pairedMap;
@@ -75,10 +75,11 @@ public final class VerifiedLanguageFunction {
                 throw new IllegalStateException("Unexpected pinned zip owner");
             return new VerifiedLanguageFunction(unit, expression, null, VerifiedZip.verify(expression, descriptor.name().equals("zipEntries")), null);
         }
-        if (descriptor.name().equals("unzipEntries")) {
+        if (descriptor.name().equals("unzipEntries") || descriptor.name().equals("unzipPairs")) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDeclaration expression))
-                throw new IllegalStateException("Unexpected pinned unzipEntries owner");
-            return new VerifiedLanguageFunction(unit, expression, null, null, VerifiedUnzip.verify(expression));
+                throw new IllegalStateException("Unexpected pinned " + descriptor.name() + " owner");
+            return new VerifiedLanguageFunction(unit, expression, null, null,
+                    VerifiedUnzip.verify(expression, descriptor.name().equals("unzipEntries")));
         }
         if (pairedStreamName(descriptor.name())) {
             if (matches.size() != 1 || !(matches.getFirst() instanceof Tree.MethodDefinition block))

@@ -15,12 +15,12 @@ class OriginalAndOrTest {
                 "import ceylon.language {either=or, chain=comparing, same=identical, End=Finished, stop=finished, Order=Comparison, Ordering=Comparable, less=smaller, sameOrder=equal, more=larger} "
                 + "Comparison order(Comparison c)=>c.reversed; class X(){} Boolean p(X x)=>true; End end()=>stop;"
                 + "shared void run(){and<X>(p,p);either(p,p);same(X(),X());chain<X>()(X(),X());"
-                + "findPair({\"x\"},{1},(String label,Integer item)=>true);}"));
+                + "findPair({\"x\"},{1},(String label,Integer item)=>true);unzipPairs({[\"x\",1]});}"));
         for (boolean prepared : List.of(false,true)) {
             var checked = prepared ? CeylonTypechecker.checkPrepared(sources,
                     PreparedJavaDependencies.prepare(JavaDependencyInputs.empty(),sources)) : CeylonTypechecker.check(sources);
             assertTrue(checked.successful(),checked.diagnostics().toString());
-            assertEquals(1,checked.units().size());assertEquals(26,checked.executableLanguageFunctions().size());
+            assertEquals(1,checked.units().size());assertEquals(27,checked.executableLanguageFunctions().size());
             for (var handle : checked.executableLanguageFunctions()) {
                 String name=handle.declaration().getName();
                 assertNotSame(previous.put(name,handle.declaration()),handle.declaration());
@@ -52,18 +52,28 @@ class OriginalAndOrTest {
                     }
                     continue;
                 }
-                if (name.equals("unzipEntries")) {
+                if (name.equals("unzipEntries") || name.equals("unzipPairs")) {
                     var unzip = handle.unzip();
                     assertNotNull(unzip);
+                    assertEquals(name.equals("unzipEntries"), unzip.entries());
                     var projections = unzip.result().getSequencedArgument().getPositionalArguments();
                     for (int i = 0; i < projections.size(); i++) {
                         var call = (Tree.InvocationExpression) ((Tree.ListedArgument) projections.get(i)).getExpression().getTerm();
                         var map = (Tree.QualifiedMemberExpression) call.getPrimary();
                         assertSame(tree.getUnit().getIterableDeclaration().getDirectMember("map", null, false), map.getDeclaration());
                         var callback = (Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst();
-                        var member = (Tree.QualifiedMemberExpression) callback.getExpression().getTerm();
-                        assertSame(tree.getUnit().getEntryDeclaration().getDirectMember(i == 0 ? "key" : "item", null, false),
-                                member.getDeclaration());
+                        if (unzip.entries()) {
+                            var member = assertInstanceOf(Tree.QualifiedMemberExpression.class, callback.getExpression().getTerm());
+                            assertSame(tree.getUnit().getEntryDeclaration().getDirectMember(i == 0 ? "key" : "item", null, false),
+                                    member.getDeclaration());
+                        } else {
+                            var lambda = assertInstanceOf(Tree.FunctionArgument.class, callback.getExpression().getTerm());
+                            var parameter = lambda.getParameterLists().getFirst().getParameters().getFirst().getParameterModel();
+                            var index = assertInstanceOf(Tree.IndexExpression.class, lambda.getExpression().getTerm());
+                            assertSame(parameter.getModel(), assertInstanceOf(Tree.BaseMemberExpression.class, index.getPrimary()).getDeclaration());
+                            var key = assertInstanceOf(Tree.Element.class, index.getElementOrRange());
+                            assertEquals(Integer.toString(i), assertInstanceOf(Tree.NaturalLiteral.class, key.getExpression().getTerm()).getText());
+                        }
                     }
                     continue;
                 }
@@ -332,6 +342,7 @@ class OriginalAndOrTest {
                 if (descriptor.file().equals("unzip")) {
                     if (mode.equals("doc")) text = text.replace("Given a stream of entries", "given a stream of entries");
                     if (mode.equals("body")) text = text.replace("Entry<Key,Item>.key", "Entry<Key,Item>.item");
+                    if (mode.equals("item")) text = new String(raw, StandardCharsets.UTF_8).replace("=> pair[1]", "=> pair[0]");
                 }
                 if (descriptor.file().equals("pairs") && mode.equals("item"))
                     text = new String(raw, StandardCharsets.UTF_8).replace("return [first,second]", "return [second,first]");

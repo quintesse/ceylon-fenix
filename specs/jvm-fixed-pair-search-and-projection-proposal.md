@@ -3,6 +3,10 @@
 Proposed 2026-11-22 against M122 at `acef1277dc4cdfd76bea1e234ceac7083252412d`.
 The user approved the batch on 2026-11-22, including in-scope implementation,
 independent review and one local closure commit per successful milestone.
+The four milestones closed on 2026-11-22. The standalone capstone
+matched the six-line oracle in all four launch modes. The final
+offline suite passed 573 fresh tests in 586.7772678 seconds.
+[Batch closure and reassessment](../docs/history/milestone-126-unzip-pairs.md#2026-11-22-batch-closure-and-reassessment)
 
 ## Goal and route
 

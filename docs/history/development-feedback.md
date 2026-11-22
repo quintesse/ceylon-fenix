@@ -6574,3 +6574,28 @@ Both 558-input manifests match SHA-256
 The wrapper timing, copied XML, input and test deltas, comparison
 and staged probes are in `build/m125/revised/`.
 [M125 corrected candidate](milestone-125-fixed-pair-map.md#2026-11-22-corrected-frozen-candidate-and-completion)
+
+## 2026-11-22 M126 original unzipPairs and packaged capstone completion
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS
+and Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through
+exit after the focused checks and CLI staging passed.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The wrapper exited 0 in **586.7772678 seconds**, 13.2227322 seconds
+under the limit. All three tasks executed freshly and passed **573
+tests** (57 CLI, 351 JVM and 165 checker), with zero failures, errors
+or skips. Two added JVM cases cover original unzip projection,
+cursor replay, exact absence and located rejections. The existing
+checker identity and CLI package cases also exercise the new original
+body. All previous test identifiers and package oracles remain.
+
+Both 561-input manifests match SHA-256
+`1899687d1de5db235296a2dbe1e9f14548a40d58fb45a1eccb5c471a049e6810`.
+The wrapper timing, copied XML, matching manifests, input and test
+deltas, staged provenance and all four standalone capstone launches
+are in `build/m126/`.
+[M126 frozen candidate](milestone-126-unzip-pairs.md#2026-11-22-frozen-candidate-and-completion)

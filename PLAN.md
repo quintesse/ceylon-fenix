@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-22. **M1–M125 are completed and closed after independent review.
+Updated 2026-11-22. **M1–M126 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -158,6 +158,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M123: optional fixed-pair transport | Closed after independent round 2. Offline suite passed 567 fresh tests in 582.4149462 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-123-optional-fixed-pair.md#2026-11-22-closure) |
 | M124: original findPair | Closed after independent round 1. Offline suite passed 569 fresh tests in 589.7017522 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Search checkpoint](docs/history/milestone-124-find-pair.md#2026-11-22-closure-and-search-checkpoint) |
 | M125: original map over fixed pairs | Closed after independent round 2. Offline suite passed 571 fresh tests in 585.9933992 s | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Review and closure](docs/history/milestone-125-fixed-pair-map.md#2026-11-22-closure) |
+| M126: original unzipPairs and fixed-pair batch capstone | Closed after independent round 1. Offline suite passed 573 fresh tests in 586.7772678 s. The capstone matched in all four launch modes | [Approved scope](specs/jvm-fixed-pair-search-and-projection-proposal.md#milestones-and-acceptance) · [Batch closure and reassessment](docs/history/milestone-126-unzip-pairs.md#2026-11-22-batch-closure-and-reassessment) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -187,17 +188,16 @@ seconds of timing headroom.
 
 The capstone executes original Entry, zipEntries, indexed and
 unzipEntries paths within the approved element and owner domains.
-The user approved the [M123–M126 fixed-pair search and projection batch](specs/jvm-fixed-pair-search-and-projection-proposal.md)
-on 2026-11-22, including independent review and one local commit per
-successful milestone. M123 and M124 closed the optional transport and
-original search stage. The search result preserves the exact row
-positions and distinguishes absent rows from null readings. M125
-projects the two exact positions of `[String,Integer]` streams with
-original `Iterable.map` on verified default owners. Next, M126 executes
-original `unzipPairs` and runs the packaged batch program.
-The staged checker accepted the capstone and the JVM probe exposed the
-planned admission gaps. A prototype for separately compiled collection
-producers and consumers remains open.
+The [M123–M126 fixed-pair search and projection batch](specs/jvm-fixed-pair-search-and-projection-proposal.md)
+closed on 2026-11-22 with four independently reviewed milestones and
+one local closure commit each. The packaged capstone executes original
+`zipPairs`, `unzipPairs`, both `Iterable.map` projections and
+`findPair`. It matched its six-line oracle in embedded and explicitly
+linked class directories and executable JARs. The maintained suite has
+13.22 seconds of timing headroom at closure.
+Pair materialization and a separate-compilation prototype for collection
+producers and consumers remain open.
+[Batch closure and reassessment](docs/history/milestone-126-unzip-pairs.md#2026-11-22-batch-closure-and-reassessment)
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch

@@ -735,6 +735,7 @@ final class ScalarLowering {
         var entryStreams = new ArrayList<Tree.Term>();
         var entryPairReads = new ArrayList<Tree.Term>();
         var projectedPairs = new ArrayList<Tree.Term>();
+        var projectedFixedPairs = new ArrayList<Tree.Term>();
         var singletons = new ArrayList<Tree.Term>();
         var rangeCandidate = checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
@@ -817,7 +818,11 @@ final class ScalarLowering {
                 if (n instanceof Tree.Term term && !libraryUnits.contains(u)) {
                     if (pairStreamType(term.getTypeModel(), n.getUnit())) pairStreams.add(term);
                     if (entryStreamType(term.getTypeModel())) entryStreams.add(term);
-                    if (projectedStreamPair(term.getTypeModel(), n.getUnit()) != null) projectedPairs.add(term);
+                    var projected = projectedStreamPair(term.getTypeModel(), n.getUnit());
+                    if (projected != null) {
+                        var roots = fixedPairProjection(projected, n.getUnit()) ? projectedFixedPairs : projectedPairs;
+                        roots.add(term);
+                    }
                     if (term instanceof Tree.InvocationExpression call
                             && call.getPrimary() instanceof Tree.BaseTypeExpression constructor
                             && singletonOwner(constructor.getDeclaration())) {
@@ -1022,7 +1027,7 @@ final class ScalarLowering {
                 super.visit(measure);
             }
         });
-        if (!pairStreams.isEmpty()) {
+        if (!pairStreams.isEmpty() || originalUnzipPairs != null) {
             var checking = originalIterable.getUnit();
             var iteratorSlots = new HashSet<Declaration>();
             iteratorSlots.add(originalIterable.getDirectMember("iterator", null, false));
@@ -1030,28 +1035,24 @@ final class ScalarLowering {
                 iteratorSlots.add(sequenceCandidate.empty().declaration().getDirectMember("iterator", null, false));
             var uses = new SequenceViewUses.BoundedStreamUses(type -> pairStreamType(type, checking)
                     || !adjacentPayloads.isEmpty() && type != null && type.isExactly(checking.getEmptyType()), iteratorSlots,
-                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap), Set.of(),
-                    "A fixed-pair stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
+                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
+                    originalUnzipPairs == null ? Set.of() : Set.of(originalUnzipPairs.declaration()),
+                    "A fixed-pair stream requires ordinary traversal, direct iteration or projection, an immutable local or a direct typed helper");
             var proof = new SequenceViewUses(uses, diagnostics);
-            if (selected.contains(originalMap))
-                proof.trackDefaultOwners(new SequenceViewUses.DefaultOwners(this::defaultPairMapProducer, this::pairMapReceiver));
+            if (selected.contains(originalMap) || originalUnzipPairs != null)
+                proof.trackDefaultOwners(new SequenceViewUses.DefaultOwners(this::defaultPairMapProducer, this::pairProjectionReceiver));
             proof.check(checked.units(), pairStreams, Set.of(), Set.of());
         }
         if (!entryStreams.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::entryStreamType,
                     Set.of(originalIterable.getDirectMember("iterator", null, false)),
                     originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
-                    originalUnzip == null ? Set.of() : Set.of(originalUnzip.declaration()),
+                    originalUnzipEntries == null ? Set.of() : Set.of(originalUnzipEntries.declaration()),
                     "An Entry stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
         }
-        if (!projectedPairs.isEmpty()) {
-            var uses = new SequenceViewUses.BoundedStreamUses(type -> projectedStreamKind(type, originalIterable.getUnit()) != null,
-                    Set.of(originalIterable.getDirectMember("iterator", null, false)),
-                    originalIterator.getDirectMember("next", null, false), "A projected stream in a Tuple");
-            new SequenceViewUses(uses, diagnostics).checkStreamPairs(checked.units(), projectedPairs,
-                    type -> projectedStreamPair(type, originalIterable.getUnit()) != null);
-        }
+        if (!projectedPairs.isEmpty()) checkProjectedPairs(checked.units(), projectedPairs, false);
+        if (!projectedFixedPairs.isEmpty()) checkProjectedPairs(checked.units(), projectedFixedPairs, true);
         if (!singletons.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::singletonTransport, Set.of(),
                     originalIterator.getDirectMember("next", null, false),
@@ -1550,8 +1551,11 @@ final class ScalarLowering {
     private final Deque<PairedApplication> pendingPairedApplications = new ArrayDeque<>();
     private Map<TypeParameter, Type> typeActuals = Map.of();
     private VerifiedZip activeZip;
-    private VerifiedLanguageFunction originalUnzip;
-    private final Map<StreamAbsence, String> unzipApplications = new LinkedHashMap<>();
+    private VerifiedLanguageFunction originalUnzipEntries;
+    private VerifiedLanguageFunction originalUnzipPairs;
+    private record UnzipApplication(VerifiedLanguageFunction owner, StreamAbsence absence) {}
+    private final Map<UnzipApplication, String> unzipApplications = new LinkedHashMap<>();
+    private Tree.Tuple activeUnzipResult;
     private Tree.Return pairedCursorResult;
     private record IndexedApplication(Kind element, StreamAbsence absence) {}
     private VerifiedIndexed inheritedIndexed;
@@ -1567,7 +1571,8 @@ final class ScalarLowering {
         return typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
-        if (pairedUnits.contains(unit) || originalUnzip != null && originalUnzip.unit() == unit) {
+        if (pairedUnits.contains(unit) || originalUnzipEntries != null && originalUnzipEntries.unit() == unit
+                || originalUnzipPairs != null && originalUnzipPairs.unit() == unit) {
             for (var declaration : declarations(unit)) declaration.visit(visitor);
         } else unit.compilationUnit().visit(visitor);
     }
@@ -2377,8 +2382,7 @@ final class ScalarLowering {
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
         if (pairedStreams.containsKey(f))
             reject(n, pairedOperation(f) + " requires a direct call");
-        if (originalUnzip != null && f == originalUnzip.declaration())
-            reject(n, "unzipEntries requires a direct call");
+        if (unzipOwner(f) != null) reject(n, f.getName() + " requires a direct call");
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
@@ -2731,7 +2735,7 @@ final class ScalarLowering {
         return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
                 || VerifiedLanguageFunction.arithmeticName(name) || name.equals("comparing")
                 || VerifiedLanguageFunction.streamName(name) || VerifiedLanguageFunction.pairedStreamName(name)
-                || name.equals("unzipEntries");
+                || name.equals("unzipEntries") || name.equals("unzipPairs");
     }
     private void selectNumeric(TypecheckResult checked, List<CheckedUnit> units) {
         Set<Declaration> demand=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2800,7 +2804,10 @@ final class ScalarLowering {
                     pairedStreams.put(candidate.declaration(), candidate);
                     pairedUnits.add(candidate.unit());
                 }
-                if (candidate.unzip() != null) originalUnzip = candidate;
+                if (candidate.unzip() != null) {
+                    if (candidate.unzip().entries()) originalUnzipEntries = candidate;
+                    else originalUnzipPairs = candidate;
+                }
                 var sites = new ArrayList<Tree.Declaration>();
                 sites.add(candidate.method());
                 for (var list : candidate.method().getParameterLists()) for(var parameter:list.getParameters())
@@ -3023,8 +3030,8 @@ final class ScalarLowering {
                     if (d instanceof Tree.ObjectDefinition || d instanceof Tree.ClassDefinition || d instanceof Tree.InterfaceDefinition)
                         objects.add(objectType(d));
                     else if (d instanceof Tree.AnyMethod m) {
-                        if (!pairedStreams.containsKey(m.getDeclarationModel())
-                                && (originalUnzip == null || m != originalUnzip.method())) lowered.add(function(m));
+                        if (!pairedStreams.containsKey(m.getDeclarationModel()) && unzipOwner(m.getDeclarationModel()) == null)
+                            lowered.add(function(m));
                     }
                     else reject(d, "Only top-level functions and admitted reference declarations are executable");
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
@@ -6427,9 +6434,10 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
-        if (originalUnzip != null && c.getPrimary() instanceof Tree.BaseMemberExpression target
-                && target.getDeclaration() == originalUnzip.declaration())
-            return unzipCall(c, target);
+        if (c.getPrimary() instanceof Tree.BaseMemberExpression target) {
+            var unzip = unzipOwner(target.getDeclaration());
+            if (unzip != null) return unzipCall(c, target, unzip);
+        }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == originalMap) {
             var source = specializedType(member.getPrimary().getTypeModel());
             if (entryStreamType(source)) return entryMap(c, member);
@@ -6762,30 +6770,41 @@ final class ScalarLowering {
         var raw = new DirectCall(result, bind(d), args, loc(c));
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
-    private Expr unzipCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target) {
+    private VerifiedLanguageFunction unzipOwner(Declaration declaration) {
+        if (originalUnzipEntries != null && declaration == originalUnzipEntries.declaration()) return originalUnzipEntries;
+        return originalUnzipPairs != null && declaration == originalUnzipPairs.declaration() ? originalUnzipPairs : null;
+    }
+
+    private Expr unzipCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target, VerifiedLanguageFunction definition) {
+        var operation = definition.declaration().getName();
+        boolean entries = definition.unzip().entries();
         var positional = call.getPositionalArgumentList();
         if (positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
                 || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "unzipEntries requires one listed Entry stream");
+            reject(call, operation + " requires one listed stream argument");
         var types = target.getTarget().getTypeArgumentList();
-        if (types.size() != 3 || !types.getFirst().isExactly(unit.getIntegerType())
-                || !nullableString(types.get(1), unit))
-            reject(call, "unzipEntries requires Integer keys and nullable String items");
+        if (types.size() != 3 || !(entries
+                ? types.getFirst().isExactly(unit.getIntegerType()) && nullableString(types.get(1), unit)
+                : types.getFirst().isExactly(unit.getStringType()) && types.get(1).isExactly(unit.getIntegerType())))
+            reject(call, entries ? "unzipEntries requires Integer keys and nullable String items"
+                    : "unzipPairs requires exact [String,Integer] elements");
         var absent = types.getLast();
         if (!absent.isNothing() && !absent.isExactly(unit.getNullType()))
-            reject(call, "unzipEntries requires an exact Null or Nothing absence");
+            reject(call, operation + " requires an exact Null or Nothing absence");
         var positions = projectedStreamPair(call.getTypeModel(), unit);
-        if (positions == null || positions.stream().anyMatch(position -> !position.resolveAliases()
+        if (positions == null || fixedPairProjection(positions, unit) == entries || positions.stream().anyMatch(position -> !position.resolveAliases()
                 .getTypeArgumentList().getLast().isExactly(absent)))
-            reject(call, "unzipEntries requires the exact checked projection positions and absence");
+            reject(call, operation + " requires the exact checked projection positions and absence");
         var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
-        var expected = originalIterable.appliedType(null, List.of(unit.getEntryType(types.getFirst(), types.get(1)), absent));
+        var row = entries ? unit.getEntryType(types.getFirst(), types.get(1)) : unit.getTupleType(types.subList(0, 2), null, -1);
+        var expected = originalIterable.appliedType(null, List.of(row, absent));
         exactStreams(argument, expected, argument);
         var source = expr(argument);
         var iterable = references.get(originalIterable);
         consume(source, iterable, argument);
         var absence = absent.isNothing() ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY;
-        var binding = unzipApplications.computeIfAbsent(absence, key -> bind(originalUnzip.declaration()) + "$unzip$" + key);
+        var application = new UnzipApplication(definition, absence);
+        var binding = unzipApplications.computeIfAbsent(application, key -> bind(definition.declaration()) + "$unzip$" + key.absence());
         return new DirectCall(FIXED_TUPLE, binding, List.of(boundary(source, iterable, argument)), loc(call));
     }
 
@@ -6794,28 +6813,32 @@ final class ScalarLowering {
         var savedSource = current;
         var savedUnit = unit;
         var savedActuals = typeActuals;
-        var method = originalUnzip.method();
-        var declaration = originalUnzip.declaration();
-        var types = declaration.getTypeParameters();
-        var parameterModel = declaration.getFirstParameterList().getParameters().getFirst().getModel();
-        var parameter = new Parameter(references.get(originalIterable), bind(parameterModel));
-        current = originalUnzip.unit();
-        unit = current.compilationUnit().getUnit();
-        bindingKinds.put(parameterModel, parameter.type());
         try {
             for (var application : unzipApplications.entrySet()) {
-                typeActuals = Map.of(types.getFirst(), unit.getIntegerType(),
-                        types.get(1), unit.getOptionalType(unit.getStringType()),
-                        types.getLast(), application.getKey() == StreamAbsence.NONEMPTY ? unit.getNothingType() : unit.getNullType());
+                var key = application.getKey();
+                var definition = key.owner();
+                current = definition.unit();
+                unit = current.compilationUnit().getUnit();
+                var declaration = definition.declaration();
+                var types = declaration.getTypeParameters();
+                var parameterModel = declaration.getFirstParameterList().getParameters().getFirst().getModel();
+                var parameter = new Parameter(references.get(originalIterable), bind(parameterModel));
+                boolean entries = definition.unzip().entries();
+                typeActuals = Map.of(types.getFirst(), entries ? unit.getIntegerType() : unit.getStringType(),
+                        types.get(1), entries ? unit.getOptionalType(unit.getStringType()) : unit.getIntegerType(),
+                        types.getLast(), key.absence() == StreamAbsence.NONEMPTY ? unit.getNothingType() : unit.getNullType());
+                activeUnzipResult = definition.unzip().result();
+                bindingKinds.put(parameterModel, parameter.type());
                 try {
-                    var result = originalUnzip.unzip().result();
+                    var result = activeUnzipResult;
                     var value = tupleValue(result);
                     lowered.add(new Function(application.getValue(), FIXED_TUPLE, List.of(parameter),
-                            List.of(collectReturn(value, result)), loc(method), BodyKind.IMPLEMENTED, bind(declaration)));
+                            List.of(collectReturn(value, result)), loc(definition.method()), BodyKind.IMPLEMENTED, bind(declaration)));
                 } catch (Rejected ignored) { /* Keep checking the other specialization. */ }
+                finally { bindingKinds.remove(parameterModel); }
             }
         } finally {
-            bindingKinds.remove(parameterModel);
+            activeUnzipResult = null;
             typeActuals = savedActuals;
             current = savedSource;
             unit = savedUnit;
@@ -7565,7 +7588,16 @@ final class ScalarLowering {
         return positions != null && positions.getFirst().isExactly(unit.getStringType())
                 && positions.getLast().isExactly(unit.getIntegerType()) ? positions : null;
     }
-    private Tree.Term pairMapReceiver(Tree.InvocationExpression call) {
+    private Tree.Term pairProjectionReceiver(Tree.InvocationExpression call) {
+        if (originalUnzipPairs != null && call.getPrimary() instanceof Tree.BaseMemberExpression target
+                && target.getDeclaration() == originalUnzipPairs.declaration() && call.getPositionalArgumentList() != null) {
+            var arguments = call.getPositionalArgumentList().getPositionalArguments();
+            var types = target.getTarget().getTypeArgumentList();
+            if (types.size() == 3 && types.getFirst().isExactly(call.getUnit().getStringType())
+                    && types.get(1).isExactly(call.getUnit().getIntegerType())
+                    && arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument listed)
+                return listed.getExpression();
+        }
         if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member) || member.getDeclaration() != originalMap)
             return null;
         var receiver = member.getPrimary();
@@ -7623,11 +7655,34 @@ final class ScalarLowering {
         var exact = type.resolveAliases();
         var positions = checking.getTupleElementTypes(exact);
         if (positions.size() != 2 || !exact.isExactly(checking.getTupleType(positions, null, -1))) return null;
-        var keys = positions.getFirst().resolveAliases();
-        var items = positions.getLast().resolveAliases();
-        return keys.getDeclaration() == originalIterable && items.getDeclaration() == originalIterable
-                && projectedStreamKind(keys, checking) == Kind.INTEGER
-                && projectedStreamKind(items, checking) == Kind.NULLABLE_STRING ? positions : null;
+        var first = positions.getFirst().resolveAliases();
+        var second = positions.getLast().resolveAliases();
+        if (first.getDeclaration() != originalIterable || second.getDeclaration() != originalIterable) return null;
+        var left = projectedStreamKind(first, checking);
+        var right = projectedStreamKind(second, checking);
+        if (left == Kind.INTEGER && right == Kind.NULLABLE_STRING) return positions;
+        return left == Kind.STRING && right == Kind.INTEGER
+                && first.getTypeArgumentList().getLast().isExactly(second.getTypeArgumentList().getLast()) ? positions : null;
+    }
+    private boolean fixedPairProjection(List<Type> positions, Unit checking) {
+        return projectedStreamKind(positions.getFirst(), checking) == Kind.STRING;
+    }
+    private void checkProjectedPairs(List<CheckedUnit> units, List<Tree.Term> roots, boolean fixedPairs) {
+        var checking = originalIterable.getUnit();
+        var search = checking.getLanguageModuleDeclaration("findPair");
+        var uses = new SequenceViewUses.BoundedStreamUses(type -> {
+            var payload = projectedStreamKind(type, checking);
+            return payload == Kind.INTEGER || (fixedPairs ? payload == Kind.STRING : payload == Kind.NULLABLE_STRING);
+        }, Set.of(originalIterable.getDirectMember("iterator", null, false)),
+                originalIterator.getDirectMember("next", null, false), member -> false, Set.of(),
+                fixedPairs && pairedStreams.containsKey(search) ? Set.of(search) : Set.of(),
+                "A projected stream in a Tuple requires traversal, direct iteration or a direct typed helper");
+        var proof = new SequenceViewUses(uses, diagnostics);
+        if (fixedPairs) proof.requireExactStreamTransport();
+        proof.checkStreamPairs(units, roots, type -> {
+            var positions = projectedStreamPair(type, checking);
+            return positions != null && fixedPairProjection(positions, checking) == fixedPairs;
+        });
     }
     private Kind projectedStreamKind(Type type, Unit checking) {
         if (type == null) return null;
@@ -7642,6 +7697,7 @@ final class ScalarLowering {
         }
         var payload = arguments.getFirst();
         if (payload.isExactly(checking.getIntegerType())) return Kind.INTEGER;
+        if (payload.isExactly(checking.getStringType())) return Kind.STRING;
         return nullableString(payload, checking) ? Kind.NULLABLE_STRING : null;
     }
     private boolean sameProjectedStream(Type source, Type expected) {
@@ -7756,7 +7812,8 @@ final class ScalarLowering {
         var arguments = tuple.getSequencedArgument().getPositionalArguments();
         boolean spread = finalTupleSpread(arguments);
         boolean pair = sequencePair(term.getTypeModel(), unit) != null || verifiedSequenceSplitPair(term);
-        boolean projected = projectedStreamPair(specializedType(term.getTypeModel()), unit) != null;
+        var projectedPositions = projectedStreamPair(specializedType(term.getTypeModel()), unit);
+        boolean projected = projectedPositions != null;
         if (pair && spread) reject(term, "Sequence-valued Tuple pairs require two listed expressions");
         if (projected && spread) reject(term, "Projected-stream Tuple pairs require two listed expressions");
         int length = arguments.size() - (spread ? 1 : 0);
@@ -7768,8 +7825,14 @@ final class ScalarLowering {
             if (!(arguments.get(index) instanceof Tree.ListedArgument listed)) throw unsupportedTupleReceiver(term);
             var expression = listed.getExpression();
             var position = shape.positions().get(index);
-            if (projected && (!sameProjectedStream(expression.getTypeModel(), position) || !projectedStreamOperand(expression, index)))
-                reject(expression, "Projected-stream Tuple positions require direct original Entry key and item maps");
+            if (projected && !sameProjectedStream(expression.getTypeModel(), position))
+                reject(expression, "Projected-stream Tuple requires exact checked positions");
+            if (projected && tuple != activeUnzipResult) {
+                if (fixedPairProjection(projectedPositions, unit))
+                    reject(expression, "Fixed-pair projected Tuple construction requires original unzipPairs");
+                if (!projectedStreamOperand(expression, index))
+                    reject(expression, "Projected-stream Tuple positions require direct original Entry key and item maps");
+            }
             if (!projected && !sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
             nullable.add(new BooleanLiteral(admitsNull(position), loc(expression)));
             var kind = projected ? references.get(originalIterable) : pair ? SEQUENTIAL : tuplePositionKind(position, expression);

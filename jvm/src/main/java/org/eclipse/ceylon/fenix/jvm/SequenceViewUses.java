@@ -57,6 +57,7 @@ final class SequenceViewUses {
     }
     private BoundedStreamUses boundedStream;
     private Predicate<Type> streamPairs;
+    private boolean exactStreamTransport;
     record DefaultOwners(Predicate<Tree.Term> producer,
                          java.util.function.Function<Tree.InvocationExpression, Tree.Term> receiver) {}
     private DefaultOwners defaultOwners;
@@ -202,6 +203,10 @@ final class SequenceViewUses {
 
     void trackDefaultOwners(DefaultOwners owners) {
         defaultOwners = owners;
+    }
+
+    void requireExactStreamTransport() {
+        exactStreamTransport = true;
     }
 
     void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers,
@@ -630,7 +635,8 @@ final class SequenceViewUses {
                     chain.comprehensionSources().add(specifier.getExpression());
             }
             case Tree.AttributeDeclaration attribute
-                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), flow) ->
+                    when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), flow)
+                        && exactStreamTransport(specifier.getExpression(), attribute.getDeclarationModel().getType(), flow) ->
                     followBinding(attribute.getDeclarationModel(), enclosingBody(attribute), call, flow);
             case Tree.Destructure destructure when parents.get(destructure) instanceof Tree.LetStatement let -> {
                 var bindings = ScalarLowering.tupleLetBindings(let);
@@ -699,6 +705,10 @@ final class SequenceViewUses {
         return sequenceType.test(type) || iterableType.test(type);
     }
 
+    private boolean exactStreamTransport(Tree.Term source, Type expected, Flow flow) {
+        return !exactStreamTransport || flow.isPair() || source.getTypeModel().resolveAliases().isExactly(expected.resolveAliases());
+    }
+
     private Predicate<Type> transportFor(Flow flow) {
         return flow == Flow.DERIVED || flow == Flow.TUPLE_SPANNED || flow.isTupleReversal() ? iterableType : sequenceType;
     }
@@ -764,7 +774,7 @@ final class SequenceViewUses {
                 int index = arguments.getPositionalArguments().indexOf(argument);
                 var parameters = target.getFirstParameterList().getParameters();
                 if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
-                        && local(parameter, flow)) {
+                        && local(parameter, flow) && exactStreamTransport(argument.getExpression(), parameter.getType(), flow)) {
                     followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
                     return;
                 }
@@ -794,6 +804,14 @@ final class SequenceViewUses {
             return;
         }
         var target = method.getDeclarationModel();
+        if (exactStreamTransport && !flow.isPair()) {
+            var result = site instanceof Tree.Return returned ? returned.getExpression()
+                    : ((Tree.SpecifierOrInitializerExpression) site).getExpression();
+            if (!exactStreamTransport(result, target.getType(), flow)) {
+                reject(site);
+                return;
+            }
+        }
         // A view received as an argument can return only to that same call.
         // A view created within a helper may return from any direct call to it.
         if (call != null && call.target() == target) {
