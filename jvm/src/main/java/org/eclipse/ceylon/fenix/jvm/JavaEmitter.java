@@ -1,6 +1,7 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Java text is emitted exclusively from admitted typed operations. */
@@ -41,6 +42,19 @@ final class JavaEmitter {
                     @Override public java.lang.String getString() { return %s; }
                 }
                 """.formatted(new JavaEmitter().expression(getter)));
+    }
+    static Output emitInitializationError(VerifiedInitializationError error) {
+        var emitter = new JavaEmitter();
+        emitter.line("/* Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others", null);
+        emitter.line(" * SPDX-License-Identifier: Apache-2.0 */", null);
+        emitter.line("package ceylon.language;", null);
+        emitter.line("public class InitializationError extends " + LanguageRuntime.ASSERTION_ERROR + " {", null);
+        emitter.line("    public InitializationError(java.lang.String description) {", null);
+        emitter.line("        super(description);", new Location(VerifiedInitializationError.SOURCE,
+                error.delegationLine(), error.delegationColumn()));
+        emitter.line("    }", null);
+        emitter.line("}", null);
+        return new Output(emitter.text.toString(), emitter.map.toString());
     }
     Output emit(Application app) {
         line("package org.eclipse.ceylon.fenix.generated;", null);
@@ -123,9 +137,75 @@ final class JavaEmitter {
             }
         }
         for (var f : app.functions()) function(f, true, false);
+        if (app.usesFirstAccess()) firstAccess();
+        for (var value : app.values()) topLevelValue(value);
         line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
         line("}", null);
         return new Output(text.toString(), map.toString(), referencedTypes);
+    }
+    private void topLevelValue(TopLevelValue value) {
+        var initializer = value.initializer();
+        if (!value.stored()) {
+            function(initializer, true, false);
+            return;
+        }
+        var accessor = initializer.binding();
+        var cell = accessor + "$cell";
+        var initialize = accessor + "$initialize";
+        var boxed = switch (initializer.result()) {
+            case Scalar.BYTE -> reference("java.lang.Byte");
+            case Scalar.FLOAT -> reference("java.lang.Double");
+            case Scalar.INTEGER -> reference("java.lang.Long");
+            case Scalar.BOOLEAN -> reference("java.lang.Boolean");
+            default -> type(initializer.result());
+        };
+        line("private static final " + FIRST_ACCESS + "<" + boxed + "> " + cell + " = new " + FIRST_ACCESS
+                + "<>(" + quote(value.name()) + ", Program::" + initialize + ");", initializer.location());
+        line("private static " + type(initializer.result()) + " " + accessor + "() { return " + cell + ".get(); }",
+                initializer.location());
+        function(new Function(initialize, initializer.result(), initializer.parameters(), initializer.body(),
+                initializer.location(), initializer.bodyKind(), initializer.implementation()), true, false);
+    }
+    private void firstAccess() {
+        var error = reference(LanguageRuntime.INITIALIZATION_ERROR);
+        var string = reference("java.lang.String");
+        var throwable = reference("java.lang.Throwable");
+        var supplier = reference("java.util.function.Supplier");
+        """
+                private static final class %s<T> {
+                    private static final int UNINITIALIZED = 0, INITIALIZING = 1, INITIALIZED = 2, FAILED = 3;
+                    private final %s description;
+                    private final %s<T> initialize;
+                    private int state = UNINITIALIZED;
+                    private T value;
+                    private %s failure;
+                    private %s(%s description, %s<T> initialize) {
+                        this.description = description;
+                        this.initialize = initialize;
+                    }
+                    private synchronized T get() {
+                        if (state == INITIALIZED) return value;
+                        if (state == FAILED) return rethrow(failure);
+                        if (state == INITIALIZING)
+                            throw new %s("Cyclic initialization trying to read the value of '" + description + "' before it was set");
+                        state = INITIALIZING;
+                        try {
+                            value = initialize.get();
+                            state = INITIALIZED;
+                            return value;
+                        } catch (%s thrown) {
+                            failure = thrown;
+                            state = FAILED;
+                            throw thrown;
+                        }
+                    }
+                    // Preserve the original throwable at a generated accessor that declares no throws clause.
+                    @java.lang.SuppressWarnings("unchecked")
+                    private static <T, E extends %s> T rethrow(%s failure) throws E {
+                        throw (E) failure;
+                    }
+                }""".formatted(FIRST_ACCESS, string, supplier, throwable, FIRST_ACCESS, string, supplier,
+                error, throwable, throwable, throwable).lines().forEach(source -> line(source, null));
     }
     // Adapted from the pinned native Tuple and TupleIterator. Only physical
     // Tuple storage is flattened. The terminal sequence is retained.

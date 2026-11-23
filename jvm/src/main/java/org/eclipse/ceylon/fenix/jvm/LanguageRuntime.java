@@ -16,6 +16,8 @@ final class LanguageRuntime {
     static final String SINGLETON = "ceylon.language.finished_";
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
+    static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
+    static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
     private static final String LICENSE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";

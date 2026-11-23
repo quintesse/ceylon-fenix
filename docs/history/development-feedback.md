@@ -6882,3 +6882,41 @@ before the closure note. The logs, stopwatch results, copied JUnit XML,
 input and test deltas and manifests are in `build/m131/`. The live reports
 are under each module's `build/reports/tests/test/`.
 [Independent review and closure](milestone-131-generic-abstract-superclass-construction.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M132 first access for immutable top-level values
+
+On Windows 11 amd64 build 26200 with Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell timed the wrapper from the repository root through exit.
+The JVM task used its configured three-fork cap. CLI and checker used one
+fork each. The global worker limit was four.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper exited 0 in **372.1229007 seconds**, 257.8770993 seconds under
+the 630-second limit. All **584 tests** ran freshly, including 59 CLI,
+360 JVM and 165 checker tests, with zero failures, errors or skips. All
+581 test identifiers from M131 were retained. The newly added cases are
+
+- `CompileCommandTest.topLevelFirstAccessAcrossFilesAndDefiningLoaders()`
+- `InstanceStateCompilerTest.topLevelValueRefusalsPrecedeEmission()`
+- `JavaInteropCompilerTest.firstAccessReservesItsBinariesAndSharesTheNativeAssertionOwner()`
+
+The existing bootstrap tests also verify the pinned source location and
+rejection of changed `InitializationError.ceylon` bytes.
+
+The implementation baseline was `16c2b1c999cd4a2c43fb19c53ae3c95707ce1400`.
+The before and after manifests contain the same 586 inputs and share SHA-256
+`12954319730e5580031c61a38e436f23a9e45f16991e758689741a2d30135d91`.
+The approved specification before adding its closure note had SHA-256
+`b9ab6cec474c08170984382a667593f47d02b8d349d8953abd020c0d3e57adc6`.
+The reviewed provenance inventory had SHA-256
+`f57b9b8423058b7050641c506d8cca7c89848dd24b992a2925a6883507cd3468`.
+The staged fixtures retain their reviewed bytes, including one CRLF
+terminator at the end of each of the three Ceylon files. The staged whitespace
+check treated CRLF as a line ending.
+The command, timing, logs, XML reports, manifests and coverage deltas are
+in `build/m132/`. The live HTML reports are under each module's
+`build/reports/tests/test/`.
+[Independent review and closure](milestone-132-first-access-top-level-values.md#2026-11-23-independent-review-and-closure)

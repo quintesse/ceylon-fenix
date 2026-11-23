@@ -21,6 +21,8 @@ class BootstrapTest {
             assertSame(unit.getEntryDeclaration(), model.entry().declaration());
             assertEquals(java.util.List.of("key", "item"), model.entry().fields().stream()
                     .map(field -> field.getDeclarationModel().getName()).toList());
+            assertEquals(21, model.initializationError().delegationLine());
+            assertEquals(17, model.initializationError().delegationColumn());
             assertTrue(unit.getIntegerType().isSubtypeOf(unit.getObjectType()));
             assertFalse(unit.getStringType().isSubtypeOf(unit.getIntegerType()));
             assertTrue(unit.getNothingType().isSubtypeOf(unit.getStringType()));
@@ -31,8 +33,9 @@ class BootstrapTest {
 
     @Test void missingCorruptDuplicateAndUnreadableResourcesFail() {
         var loader = getClass().getClassLoader();
-        for (int mode = 0; mode < 5; mode++) {
+        for (int mode = 0; mode < 6; mode++) {
             final int failure = mode;
+            var pinned = failure == 4 ? VerifiedEntry.SOURCE : failure == 5 ? VerifiedInitializationError.SOURCE : null;
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (name.endsWith("sources.txt") && failure == 2)
                     return new ByteArrayInputStream("duplicate\nduplicate\n".getBytes(StandardCharsets.UTF_8));
@@ -41,14 +44,14 @@ class BootstrapTest {
                     if (failure == 1) return new ByteArrayInputStream("shared class {".getBytes(StandardCharsets.UTF_8));
                     if (failure == 3) throw new java.io.IOException("injected read failure");
                 }
-                if (failure == 4 && name.equals(VerifiedEntry.SOURCE))
+                if (name.equals(pinned))
                     return new ByteArrayInputStream(new byte[] {0});
                 return loader.getResourceAsStream(name);
             }));
             assertTrue(error.getMessage().contains("bootstrap") || error.getMessage().contains("Bundled"));
             if (failure == 1) assertFalse(error.diagnostics().isEmpty());
-            if (failure == 4) assertTrue(error.getCause().getCause().getMessage()
-                    .equals("Pinned bootstrap resource mismatch: " + VerifiedEntry.SOURCE));
+            if (pinned != null) assertEquals("Pinned bootstrap resource mismatch: " + pinned,
+                    error.getCause().getCause().getMessage());
         }
     }
 

@@ -84,12 +84,20 @@ public final class CeylonJvmCompiler {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
         for (var closure : application.closures())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
+        var firstAccess = application.usesFirstAccess();
+        if (firstAccess) {
+            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
+            dependencies.rejectBinaryCollision(LanguageRuntime.INITIALIZATION_ERROR);
+        }
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         var numericOwners = NativeNumbers.embeddedOwners(runtime);
         var stageNumbers = generated.referencedTypes().stream().anyMatch(numericOwners::contains);
-        if (stageNumbers)
-            for (var owner : numericOwners.stream().sorted().toList()) dependencies.rejectBinaryCollision(owner);
+        var nativeOwners = new TreeSet<String>();
+        if (stageNumbers) nativeOwners.addAll(numericOwners);
+        if (firstAccess && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
+            nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
+        for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
         dependencies.recheck();
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
@@ -103,13 +111,23 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if (stageNumbers) {
-                javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), numericOwners));
+            if (stageNumbers || firstAccess) {
+                javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
                 var origins = new StringBuilder();
                 for (var name : List.of("Integer", "Float", "Byte")) {
                     var owner = "ceylon.language." + name;
-                    if (numericOwners.contains(owner))
+                    if (nativeOwners.contains(owner))
                         origins.append(owner).append("\tlanguage/runtime/ceylon/language/").append(name).append(".java\n");
+                }
+                if (firstAccess) {
+                    var error = JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError()));
+                    var file = stage.resolve("src/ceylon/language/InitializationError.java");
+                    Files.createDirectories(file.getParent());
+                    Files.writeString(file, error.source(), StandardCharsets.UTF_8);
+                    javaSources.add(file);
+                    Files.writeString(stage.resolve("initialization-error-source-map.tsv"), error.sourceMap(), StandardCharsets.UTF_8);
+                    origins.append(LanguageRuntime.INITIALIZATION_ERROR).append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
+                    origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
                 }
                 Files.writeString(stage.resolve("native-origins.tsv"), origins, StandardCharsets.UTF_8);
             }

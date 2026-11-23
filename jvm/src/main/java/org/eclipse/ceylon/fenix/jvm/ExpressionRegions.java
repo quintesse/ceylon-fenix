@@ -24,6 +24,8 @@ final class ExpressionRegions {
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(),
                         o.streamAbsence(), o.location(), o.singleton())).toList(),
+                app.values().stream().map(value -> new TopLevelValue(value.name(), function(value.initializer()),
+                        value.stored())).toList(),
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
                         function(c.body()), c.ownerCapture(), c.location())).toList(),
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),

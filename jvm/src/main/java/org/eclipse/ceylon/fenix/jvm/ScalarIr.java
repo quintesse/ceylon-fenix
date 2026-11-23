@@ -100,6 +100,8 @@ final class ScalarIr {
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
+    static final String FIRST_ACCESS = "$FirstAccess";
+    record TopLevelValue(String name, Function initializer, boolean stored) {}
     record SuperInvocation(List<Expr> arguments, List<Statement> prelude, Location location) {
         SuperInvocation { arguments = List.copyOf(arguments); prelude = List.copyOf(prelude); }
     }
@@ -276,15 +278,17 @@ final class ScalarIr {
         static final String TO_TUPLE = "$toTuple";
         static final String COPY_VIEW = "$copyView";
     }
-    record Application(List<Function> functions, String entry, List<ObjectType> objects,
+    record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
+            values = List.copyOf(values);
             signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers);
             listedProducers=List.copyOf(listedProducers); }
+        boolean usesFirstAccess() { return values.stream().anyMatch(TopLevelValue::stored); }
     }
 }

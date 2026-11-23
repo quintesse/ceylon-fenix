@@ -1726,6 +1726,8 @@ final class ScalarLowering {
     private int nextBinding;
     private int nextSnapshot;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean loweringTopLevelValue;
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
     private Unit unit;
@@ -1754,6 +1756,7 @@ final class ScalarLowering {
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedArray.SOURCE.equals(source)
                 || VerifiedSpan.SOURCE.equals(source) || VerifiedMeasure.SOURCE.equals(source)
+                || VerifiedInitializationError.SOURCE.equals(source)
                 || VerifiedSequences.PINS.stream().anyMatch(p -> p.source().equals(source))
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
@@ -2662,7 +2665,8 @@ final class ScalarLowering {
                 || originalEntry != null && d == originalEntry.declaration()
                 || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
-                || javaBindings.isOwner(d) || functions.contains(d) || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
+                || javaBindings.isOwner(d) || functions.contains(d) || topLevelValues.contains(d)
+                || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -2921,6 +2925,10 @@ final class ScalarLowering {
                 var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
                 for (int i = 0; i < model.getTypeParameters().size(); i++)
                     variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
+            } else if (!libraryUnits.contains(u) && d instanceof Tree.AttributeDeclaration attribute) {
+                var model = required(attribute.getDeclarationModel());
+                topLevelValues.add(model);
+                bind(model);
             }
         for (var u : units) for (var d : declarations(u)) {
             ClassOrInterface model;
@@ -3020,6 +3028,7 @@ final class ScalarLowering {
         String entryBinding = null;
         var objects = new ArrayList<ObjectType>();
         var lowered = new ArrayList<Function>();
+        var values = new ArrayList<TopLevelValue>();
         for (var u : units) {
             if (linkedFinished != null && u == linkedFinished.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
@@ -3055,7 +3064,8 @@ final class ScalarLowering {
                     else if (d instanceof Tree.AnyMethod m) {
                         if (!pairedStreams.containsKey(m.getDeclarationModel()) && unzipOwner(m.getDeclarationModel()) == null)
                             lowered.add(function(m));
-                    }
+                    } else if (d instanceof Tree.AttributeDeclaration attribute && topLevelValues.contains(attribute.getDeclarationModel()))
+                        values.add(topLevelValue(attribute));
                     else reject(d, "Only top-level functions and admitted reference declarations are executable");
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
                 finally { loops.clear(); }
@@ -3084,7 +3094,7 @@ final class ScalarLowering {
             }
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, signatures, closures,
+        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner()));
     }
     private FixedTupleOwner fixedTupleOwner() {
@@ -5793,6 +5803,8 @@ final class ScalarLowering {
                 self(t); return new FieldRead(required(bindingKinds.get(d)), storage.get(d), loc(t));
             }
             if (functions.contains(d) && d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, null, t);
+            if (topLevelValues.contains(d))
+                return new DirectCall(scalar(((Value)d).getType(), t), bind(d), List.of(), loc(t));
             if (members.contains(d) || (objectString != null && d == objectString))
                 return property(d, self(t), t, t.getTypeModel());
             if(nativeNumbers!=null && d==nativeNumbers.infinity()) return new FloatLiteral(Double.POSITIVE_INFINITY,loc(t));
@@ -6190,7 +6202,7 @@ final class ScalarLowering {
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
             return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
-        if (incomingSuperParameters != null && n instanceof Tree.IfExpression
+        if ((incomingSuperParameters != null || loweringTopLevelValue) && n instanceof Tree.IfExpression
                 && sourceReferenceCarrier(semantic) && sourceReferenceCarrier(yes.type()) && sourceReferenceCarrier(no.type())) {
             consume(yes, semantic, n);
             consume(no, semantic, n);
@@ -8666,6 +8678,28 @@ final class ScalarLowering {
         return new Function(memberBinding(value), result, List.of(),
                 List.of(stmt("return", null, result, convertMemberResult(expression,kind,value,n), List.of(), List.of(), specifier.getExpression())),
                 loc(n), value.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(value));
+    }
+    private TopLevelValue topLevelValue(Tree.AttributeDeclaration attribute) {
+        var value = attribute.getDeclarationModel();
+        var specifier = attribute.getSpecifierOrInitializerExpression();
+        if (value.isVariable() || value.isLate() || value.getSetter() != null || specifier == null)
+            reject(attribute, "Top-level values require an immutable declaration with an initializer or expression getter");
+        annotations(attribute, Set.of("shared"));
+        var kind = scalar(value.getType(), attribute);
+        var source = specifier.getExpression();
+        exactStreams(source, value.getType(), attribute);
+        Expr result;
+        loweringTopLevelValue = true;
+        try {
+            result = expr(source);
+        } finally {
+            loweringTopLevelValue = false;
+        }
+        consume(result, kind, source);
+        var body = List.of(stmt("return", null, kind, boundary(result, kind, source), List.of(), List.of(), source));
+        return new TopLevelValue(value.getName(),
+                new Function(bind(value), kind, List.of(), body, loc(attribute)),
+                !(specifier instanceof Tree.LazySpecifierExpression));
     }
     private Function blockGetter(Tree.AttributeGetterDefinition getter) {
         var value=getter.getDeclarationModel();

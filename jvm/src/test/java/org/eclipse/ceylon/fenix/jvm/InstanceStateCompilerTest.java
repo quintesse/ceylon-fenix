@@ -243,6 +243,21 @@ class InstanceStateCompilerTest {
                 "class C<T>(T item){shared void unused(){if(false){print(item);}}} shared void run(){}"),
                 d -> d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("stringification"));
     }
+    @Test void topLevelValueRefusalsPrecedeEmission() throws Exception {
+        RejectionBatch.reject(temp.resolve("top-level-values"), List.of(
+                "shared variable Integer writable = 0;",
+                "shared late String delayed;",
+                "shared String byBlock { return \"x\"; }",
+                "shared Object opaque = 1;",
+                "shared String unused = className(null);"),
+                d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+                    case "case0/test.ceylon", "case1/test.ceylon" -> d.message().contains("immutable declaration");
+                    case "case2/test.ceylon" -> d.message().contains("Only top-level functions");
+                    case "case3/test.ceylon" -> d.message().contains("Unsupported JVM scalar type");
+                    case "case4/test.ceylon" -> d.message().contains("className requires an explicit language runtime");
+                    default -> false;
+                });
+    }
     @Test void constructorParameterSlotsCountNumericWidth() throws Exception {
         String parameters=String.join(",",java.util.stream.IntStream.range(0,127).mapToObj(i->"Float p"+i).toList());
         String arguments=String.join(",",java.util.Collections.nCopies(127,"1.0"));

@@ -219,6 +219,37 @@ class JavaInteropCompilerTest {
             shared void run(){print(Numbers.twice(21));}
             """);
     }
+    @Test void firstAccessReservesItsBinariesAndSharesTheNativeAssertionOwner() throws Exception {
+        var dependency = temp.resolve("first-access-helper");
+        var helper = CeylonJvmCompiler.MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS;
+        javac(dependency, helper, """
+                package org.eclipse.ceylon.fenix.generated;
+                public final class Program$$FirstAccess {}
+                """);
+        var computed = classes(compile("Integer computed => 42; shared void run() { print(computed); }", dependency));
+        assertFalse(Files.exists(computed.resolve("ceylon/language")));
+        assertFalse(Files.exists(computed.resolve(helper.replace('.', '/') + ".class")));
+        String source = "Integer stored = 2^3; shared void run() { print(stored); }";
+        var collision = assertThrows(DependencyInputException.class, () -> compile(source, dependency));
+        assertTrue(collision.diagnostics().getFirst().message().contains(helper));
+        for (String name : List.of("InitializationError", "AssertionError")) {
+            var forged = temp.resolve("forged-" + name);
+            javac(forged, "ceylon.language." + name, "package ceylon.language; public class " + name + " {}");
+            var reserved = assertThrows(DependencyInputException.class, () -> compile(source, forged));
+            assertTrue(reserved.diagnostics().getFirst().message().contains("Reserved binary package: ceylon.language"));
+        }
+        try (var files = Files.list(temp)) {
+            assertEquals(1, files.filter(path -> path.getFileName().toString().startsWith("app")).count());
+        }
+
+        var compiled = compile(source);
+        var classes = classes(compiled);
+        for (String name : List.of("InitializationError", "AssertionError", "Integer"))
+            assertTrue(Files.isRegularFile(classes.resolve("ceylon/language/" + name + ".class")));
+        var run = tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("8\n", run.output());
+    }
     @Test void defaultPackageHelperCannotObstructOwnerPackage() throws Exception {
         packagePrefixHelper("demo");
     }

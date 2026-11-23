@@ -912,6 +912,20 @@ language NOTICE file. Existing Apache/LICENSE and ANTLR notice files remain.
 | language/runtime/ceylon/language/Exception.java | 199bb45a07493f066c1413b910f1a231cac8b0cef03d609fe12fb991f22b50e6 | bounded RuntimeException hierarchy/message/rendering counterpart |
 | language/src/ceylon/language/OverflowException.ceylon | 3bd2a82009ff4634dfda9d9ccda176bd5610cc45a2164428f085527052c58f17 | bounded subclass relationship, no source body credit |
 
+First access for stored top-level declarations translates the complete
+one-String constructor of
+`language/src/ceylon/language/InitializationError.ceylon` from Eclipse Ceylon
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. The unchanged
+953-byte bootstrap source has SHA-256
+`453405c9407afc2942e9a54286bac086b5e52d66a6b60ff0606dc8f66fbc50c4`.
+The bootstrap verifies the bytes, checked String parameter, superclass
+identity and delegation before the JVM backend translates
+`super(description)`. The generated constructor maps to the original
+extends invocation. The output includes the Apache 2.0 license and
+records both language error origins. Standalone and Finished-only
+applications stage the pinned adapted native `AssertionError.java`
+listed above. The boxed Integer runtime already owns that class.
+
 `numeric/retention.json` enumerates all **71 exact original class/method/parameter
 descriptors**, their normalized-text original body SHA-256 and whether the selected
 body is unchanged. **67 bodies are unchanged**. Only four bodies are adapted:

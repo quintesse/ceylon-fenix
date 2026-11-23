@@ -24,6 +24,8 @@ public final class TypecheckResult {
     private final VerifiedSpan span;
     private final Function classNameHeader;
     private final VerifiedEntry entry;
+    private final VerifiedInitializationError initializationError;
+    public VerifiedInitializationError executableInitializationError() { return initializationError; }
     public VerifiedEntry executableEntry() { return entry; }
     public Function classNameHeader() { return classNameHeader; }
     public List<VerifiedStreamUnit> executableStreamUnits() { return streams; }
@@ -43,10 +45,10 @@ public final class TypecheckResult {
     public VerifiedComparisonUnit executableComparisonUnit() { return comparison; }
     public VerifiedComparableUnit executableComparableUnit() { return comparable; }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
-        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null, null, List.of(), null, List.of(), null, null, null, null, null);
+        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null, null, List.of(), null, List.of(), null, null, null, null, null, null);
     }
     TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted,
-            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry) {
+            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError) {
         this.units = List.copyOf(units); this.diagnostics = List.copyOf(diagnostics);
         this.analysisCompleted = analysisCompleted; this.javaBindings = Objects.requireNonNull(javaBindings);
         this.executable = List.copyOf(executable);
@@ -56,6 +58,7 @@ public final class TypecheckResult {
         this.span = span;
         this.classNameHeader = classNameHeader;
         this.entry = entry;
+        this.initializationError = initializationError;
     }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted) {
         this(units, diagnostics, analysisCompleted, JavaBindings.empty());
