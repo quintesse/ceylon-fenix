@@ -41,7 +41,7 @@ final class SequenceViewUses {
                      Declaration sequenceRest, Set<Declaration> reads, Map<Declaration, ScalarIr.TupleSlice> slices,
                      Declaration terminalSpan, Declaration terminalMeasure, Declaration split,
                      Predicate<Declaration> append, Declaration reversed, Predicate<Type> reverseInput,
-                     boolean explicitRoots) {}
+                     Predicate<Tree.InvocationExpression> variadicSpread, boolean explicitRoots) {}
     private TupleUses tuples;
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
@@ -545,6 +545,10 @@ final class SequenceViewUses {
             case Tree.Nonempty test when test.getTerm() == value && !flow.isPair() && supportsGuard(value, derived) -> {}
             case Tree.SpecifierOrInitializerExpression specifier -> followSpecifier(specifier, call, flow);
             case Tree.ListedArgument argument -> followArgument(argument, call, flow);
+            case Tree.SpreadArgument spread when tuples != null && (flow == Flow.ORIGINAL || flow == Flow.DERIVED)
+                    && parents.get(spread) instanceof Tree.PositionalArgumentList arguments
+                    && parents.get(arguments) instanceof Tree.InvocationExpression invocation
+                    && tuples.variadicSpread().test(invocation) -> followVariadicSpread(spread, invocation, call, flow);
             case Tree.SpreadArgument spread when flow != Flow.TUPLE_SPANNED && !flow.isTupleReversal()
                     && !flow.isPair() && chain == null && boundedStream == null && (rangeIterator == null || derived)
                     && parents.get(spread) instanceof Tree.SequencedArgument arguments
@@ -782,6 +786,19 @@ final class SequenceViewUses {
         }
         if (flow.isPair()) rejectPair(argument);
         else reject(argument);
+    }
+
+    private void followVariadicSpread(Tree.SpreadArgument spread, Tree.InvocationExpression invocation, Call caller, Flow flow) {
+        var target = (Function)((Tree.BaseMemberExpression)invocation.getPrimary()).getDeclaration();
+        var method = methods.get(target);
+        var formal = target.getFirstParameterList().getParameters().getLast().getModel();
+        if (!helper(method) || recursiveCall(target, caller) || !(formal instanceof Value parameter) || !local(parameter, flow)) {
+            reject(spread);
+            return;
+        }
+        // A listed prefix changes positions. The formal's Sequence type controls exact shape checks,
+        // and the flow carries the source's transport restrictions through the call.
+        followBinding(parameter, method, new Call(target, invocation, caller), flow);
     }
 
     private boolean recursiveCall(Function target, Call caller) {

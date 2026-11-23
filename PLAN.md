@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M145 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M146 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -178,6 +178,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M143: listed Integer variadic calls | Closed after independent round 1. Offline suite passed 610 fresh tests in 436.262913 s | [Spec 143](specs/143-listed-integer-variadic-calls.md) · [Review and batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) |
 | M144: listed nonempty Integer variadic calls | Closed after independent round 1. Offline suite passed 612 fresh tests in 535.562701 s | [Spec 144](specs/144-listed-nonempty-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-144-listed-nonempty-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
 | M145: final spreads in Integer variadic calls | Closed after independent round 1. Offline suite passed 614 fresh tests in 536.4170897 s | [Spec 145](specs/145-final-spread-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-145-final-spread-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
+| M146: nonempty spreads and variadic batch exit | Closed after independent round 1. Offline suite passed 616 fresh tests in 537.5309298 s | [Spec 146](specs/146-nonempty-spread-and-variadic-batch-exit.md) · [Review and batch closure](docs/history/milestone-146-nonempty-spread-and-variadic-batch-exit.md#2026-11-23-independent-review-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -244,19 +245,21 @@ functions support [positional defaults](specs/141-positional-default-arguments.m
 [named specified arguments](specs/142-named-specified-arguments.md), and
 [listed Integer variadics](specs/143-listed-integer-variadic-calls.md).
 The combined program matched a 32-line oracle in five embedded and
-boxed-linked Java launches. Member and constructor defaults, defaulted and
-variadic callable values, spreads into nonempty tails, additional tail
-element types, and a library calling convention remain open.
+boxed-linked Java launches at the M143 checkpoint.
 [Batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) ·
 [R3 reassessment](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-batch-reassessment)
 
-The approved M144–M146 batch is in progress.
+The approved M144–M146 batch is closed after independent review and one
+local commit per milestone.
 [M144](specs/144-listed-nonempty-integer-variadic-calls.md) established listed
 `Integer+` calls with typed first access and repeated traversal.
 [M145](specs/145-final-spread-integer-variadic-calls.md) added one final
 spread of a saved `Integer[]` into the admitted `Integer*` call form.
-Both milestones closed after independent review. The packaged batch
-witness is next in M146.
+[M146](specs/146-nonempty-spread-and-variadic-batch-exit.md) added final
+spreads into `Integer+` and extended the packaged witness to 93 lines
+across five embedded and boxed-linked launches.
+[Batch closure](docs/history/milestone-146-nonempty-spread-and-variadic-batch-exit.md#2026-11-23-independent-review-and-batch-closure) ·
+[R3 reassessment](docs/history/milestone-146-nonempty-spread-and-variadic-batch-exit.md#2026-11-23-batch-reassessment)
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

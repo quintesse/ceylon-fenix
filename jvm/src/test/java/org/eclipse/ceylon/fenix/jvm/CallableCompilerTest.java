@@ -344,24 +344,46 @@ class CallableCompilerTest {
                 "void f(Integer* values) {} shared void run() { f(*(1..2)); }",
                 "void f(Integer* values) {} shared void run() { value tuple = [1, 2]; f(*tuple); }",
                 "void f(Integer* values) {} shared void run() { f(*{1, 2}.sequence()); }",
+                "void f(Integer* values) {} shared void run() { [Integer+] values = {1, 2}.sequence(); f(*values); }",
                 "void f(Integer* values) {} shared void run() { f(*[]); }")) {
             var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
             assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
                     && d.message().equals("Variadic spread requires a checked Integer[] operand")),
                     result.diagnostics().toString());
         }
-        for (String source : List.of(
-                "void f(Integer+ values) {} shared void run() { [Integer+] values = {1, 2}.sequence(); f(*values); }",
-                "Integer f(Integer n) => n; shared void run() { value retained = f; retained(*[1]); }")) {
-            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.message().equals("SpreadArgument requires a direct Integer* variadic call")),
-                    result.diagnostics().toString());
-        }
+        var retained = objects.rejected(
+                "Integer f(Integer n) => n; shared void run() { value retained = f; retained(*[1]); }",
+                Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(retained.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.message().equals("SpreadArgument requires a direct Integer variadic call")), retained.diagnostics().toString());
         var result = objects.rejected(
                 "void f(Integer n, Integer* values) {} shared void run() { f(*[1, 2]); }", Diagnostic.Origin.UNSUPPORTED);
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
                 && d.message().equals("Listed variadic calls require all fixed arguments")), result.diagnostics().toString());
+    }
+    @Test void nonemptyVariadicSpreadKeepsLocatedPossiblyEmptyTailDiagnostic() throws Exception {
+        var result = objects.rejected("""
+            Integer first(Integer seed, Integer+ values) => values.first;
+            shared void run() {
+                Integer[] maybe = [];
+                print(first(1, *maybe));
+            }
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
+                && d.sourceName().equals("bad.ceylon") && d.line() == 4 && d.column() == 20
+                && d.message().contains("'Integer[]' is not assignable to '[Integer+]'")), result.diagnostics().toString());
+    }
+    @Test void nonemptyVariadicSpreadPreservesTupleUseChecks() throws Exception {
+        var result = objects.rejected("""
+            Integer[] trim(Integer+ values) => values.exceptLast;
+            shared void run() {
+                [Integer+] saved = [2, 3];
+                for (n in trim(1, *saved)) { print(n); }
+            }
+            """, Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.sourceName().equals("bad.ceylon") && d.line() == 1 && d.column() == 36
+                && d.message().contains("A fixed Tuple requires a supported read")), result.diagnostics().toString());
     }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""

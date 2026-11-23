@@ -7377,3 +7377,43 @@ inputs from baseline `ba7e9c479eeb8bd906f5ef2e97f2243afcfe7301`.
 Logs, timing, archived XML, manifests and deltas are under `build/m145/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-23 M146 nonempty spreads and variadic batch exit
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **616 fresh tests** (66 CLI, 385 JVM and 165
+checker) in **537.5309298 seconds**, 92.4690702 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 614 M145 test
+identifiers remain. The coverage delta was two tests.
+
+- `CallableCompilerTest.nonemptyVariadicSpreadKeepsLocatedPossiblyEmptyTailDiagnostic()`
+  checks the semantic diagnostic for an `Integer[]` spread as the only
+  nonempty tail argument.
+- `CallableCompilerTest.nonemptyVariadicSpreadPreservesTupleUseChecks()`
+  checks that the Tuple-use proof reaches the callee and rejects an
+  unsupported member read after mixed packing.
+
+The existing direct-call argument family now verifies a 93-line trace
+in five real Java launches. Its original 32 lines are still present.
+The JVM spread boundary test retains the exact `Integer[]` admission
+for `Integer*`.
+
+Both 613-input manifests match SHA-256
+`f1dc072bd0b999b647c8be529dd9bdd4d644b575b035573604c9a47ea754096d`.
+The specification has SHA-256
+`06fc62975b9e8b1c61e38bd82fdf783638ca05dca30fe157ba33e3b7171143de`.
+The scalar lowerer, sequence use proof, callable test family and two
+packaged program fixtures differ from baseline
+`de89a695763191f21446c084990c4724f82b2759`.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m146/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

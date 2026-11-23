@@ -193,6 +193,14 @@ after the fixed arguments and any listed tail elements. A spread without
 a listed tail passes the saved sequence directly, including an empty
 sequence. [Spec 145](../../specs/145-final-spread-integer-variadic-calls.md)
 
+For a trailing `Integer+` parameter, the final spread can supply a
+checked `[Integer+]` such as `[Integer+] sure = [2, 3];`.
+`head(*sure)` returns `2`, and `head(4, *sure)` returns `4`. A listed
+tail element also permits a final spread of a checked `Integer[]`,
+including a saved empty sequence. A call with only a possibly empty
+spread in the tail produces a located checker error.
+[Spec 146](../../specs/146-nonempty-spread-and-variadic-batch-exit.md)
+
 ## Original predicates and text transport
 
 The maintained caller combines generic boxes, callbacks, retained captures,
