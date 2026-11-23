@@ -7131,3 +7131,36 @@ The logs, timing, archived XML, manifests and deltas are under `build/m138/`.
 Live HTML and XML reports are under each module's `build/reports/tests/test/`
 and `build/test-results/test/`, respectively.
 [Independent review and closure](milestone-138-inline-nullable-entry-map.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M139 finalizers on typed catches
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **425.8180039 seconds**, 204.1819961 seconds
+under the 630-second limit. All **600 tests** ran freshly (64 CLI, 371 JVM,
+165 checker), with zero failures, errors or skips. All M138 test identifiers
+remain. The following cases cover the new cleanup behavior and boundaries:
+
+- `JvmCompilerTest.typedCatchSupportsFallthroughAndRethrowsTheOriginalInstance()`
+- `JavaInteropCompilerTest.typedCatchPropagatesTheOriginalUnmatchedJavaFailure()`
+- `JvmCompilerTest.unsupportedExceptionShapesStopBeforeEmissionAndPublication()`
+
+Baseline `502d9310ef100ea82bd26cd5fae2826ce3d87d3b` and the candidate
+differ in four frozen inputs: the lowering, emitter and two test families.
+Both 609-input manifests have SHA-256
+`ffe8090a9b5ee0ff23324bd9c03c17e61b4ba8b1a2b35b88ee2f6e73a1602373`.
+The specification and usage guide have SHA-256
+`d47385dc93682b9385df967cb9c77e1f458ed65875d8424fc5059120460336bc` and
+`e8399999d3fb697697acc267c0cd221a52d7b9b5e62bccf24215078a6efe0e15`.
+
+The logs, timing, archived XML, manifests and deltas are under `build/m139/`.
+Live HTML and XML reports are under each module's `build/reports/tests/test/`
+and `build/test-results/test/`, respectively.
+[Independent review and closure](milestone-139-typed-catch-finally.md#2026-11-23-independent-review-and-closure)

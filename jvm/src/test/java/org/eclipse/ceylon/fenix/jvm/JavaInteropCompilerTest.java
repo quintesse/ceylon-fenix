@@ -461,9 +461,15 @@ class JavaInteropCompilerTest {
                 package demo;
                 public final class Fault {
                     private static final IllegalStateException ORIGINAL = new IllegalStateException("original");
+                    private static final IllegalStateException CLEANUP = new IllegalStateException("cleanup");
                     private static final java.util.List<String> EFFECTS = new java.util.ArrayList<>();
+                    private static boolean failDuringCleanup;
                     public static void mark(String label) { EFFECTS.add(label); }
                     public static void fail() { throw ORIGINAL; }
+                    public static void cleanup() {
+                        mark("cleanup");
+                        if (failDuringCleanup) throw CLEANUP;
+                    }
                 }
                 """);
         var compiled = compile("""
@@ -475,6 +481,8 @@ class JavaInteropCompilerTest {
                         Fault.mark("after failure");
                     } catch (OverflowException caught) {
                         Fault.mark("handler");
+                    } finally {
+                        Fault.cleanup();
                     }
                     Fault.mark("after handler");
                 }
@@ -486,10 +494,16 @@ class JavaInteropCompilerTest {
             var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> entry.invoke(null, (Object) new String[0]));
             var original = utility.getDeclaredField("ORIGINAL");
             var effects = utility.getDeclaredField("EFFECTS");
-            assertTrue(original.trySetAccessible());
-            assertTrue(effects.trySetAccessible());
+            var cleanup = utility.getDeclaredField("CLEANUP");
+            var failDuringCleanup = utility.getDeclaredField("failDuringCleanup");
+            for (var field : List.of(original, effects, cleanup, failDuringCleanup)) assertTrue(field.trySetAccessible());
             assertSame(original.get(null), failure.getCause());
-            assertEquals(List.of("before"), effects.get(null));
+            assertEquals(List.of("before", "cleanup"), effects.get(null));
+            failDuringCleanup.setBoolean(null, true);
+            var cleanupFailure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> entry.invoke(null, (Object) new String[0]));
+            assertSame(cleanup.get(null), cleanupFailure.getCause());
+            assertEquals(0, cleanupFailure.getCause().getSuppressed().length);
+            assertEquals(List.of("before", "cleanup", "before", "cleanup"), effects.get(null));
         }
     }
     @Test void textCallsSurviveAllGeneratedTypeAndPackageCaptures() throws Exception {

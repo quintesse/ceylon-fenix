@@ -965,6 +965,11 @@ final class JavaEmitter {
                     statements(s.body());
                     line("} catch (" + type(handler.type()) + " " + handler.binding() + ") {", handler.location());
                     statements(handler.body());
+                    if (s.alternative().size() == 2) {
+                        var finalizer = s.alternative().getLast();
+                        line("} finally {", finalizer.location());
+                        statements(finalizer.body());
+                    }
                     line("}", null);
                 }
                 case "eval" -> line(e + ";", s.location());

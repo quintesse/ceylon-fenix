@@ -42,7 +42,7 @@ final class ScalarLowering {
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
-        "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "Throw",
+        "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "FinallyClause", "Throw",
         "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
@@ -73,10 +73,10 @@ final class ScalarLowering {
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
                 @Override public void visit(Tree.TryCatchStatement n) {
-                    if (n.getTryClause().getResourceList() != null || n.getFinallyClause() != null || n.getCatchClauses().size() != 1
+                    if (n.getTryClause().getResourceList() != null || n.getCatchClauses().size() != 1
                             || n.getCatchClauses().getFirst().getCatchVariable().getVariable() == null) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
-                                "Try requires one explicit catch binding and no resources or finally clause"));
+                                "Try requires one explicit catch binding and no resources"));
                         return;
                     }
                     super.visit(n);
@@ -1736,6 +1736,8 @@ final class ScalarLowering {
     private boolean initializerContext;
     private Kind functionResult;
     private final Deque<Loop> loops = new ArrayDeque<>();
+    private record Cleanup(Frame frame, Loop enclosingLoop, boolean catchesOverflow) {}
+    private Cleanup cleanup;
     private int nextLoop;
     private int nextBinding;
     private int nextSnapshot;
@@ -4893,6 +4895,9 @@ final class ScalarLowering {
         }
         return result;
     }
+    private Cleanup activeCleanup() {
+        return cleanup != null && cleanup.frame() == frames.peek() ? cleanup : null;
+    }
     private Statement tryStatement(Tree.TryCatchStatement attempt) {
         var handler = attempt.getCatchClauses().getFirst();
         var variable = handler.getCatchVariable().getVariable();
@@ -4901,14 +4906,32 @@ final class ScalarLowering {
                 || !variable.getParameterLists().isEmpty()
                 || !overflowType(model.getType()))
             reject(variable, "Catch requires an explicit ceylon.language OverflowException type in an application");
-        var protectedBlock = block(attempt.getTryClause().getBlock());
+        var savedCleanup = cleanup;
+        // An exact handler inside the finalizer contains explicit OverflowException throws from its try block.
+        if (activeCleanup() != null)
+            cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), true);
+        List<Statement> protectedBlock;
+        try {
+            protectedBlock = block(attempt.getTryClause().getBlock());
+        } finally {
+            cleanup = savedCleanup;
+        }
+        Statement caught;
         bindingKinds.put(model, OverflowFailure.INSTANCE);
         try {
-            var caught = stmt("catch", bind(model), OverflowFailure.INSTANCE, null,
+            caught = stmt("catch", bind(model), OverflowFailure.INSTANCE, null,
                     block(handler.getBlock()), List.of(), handler);
-            return stmt("try", null, null, null, protectedBlock, List.of(caught), attempt);
         } finally {
             bindingKinds.remove(model);
+        }
+        var finalizer = attempt.getFinallyClause();
+        if (finalizer == null) return stmt("try", null, null, null, protectedBlock, List.of(caught), attempt);
+        cleanup = new Cleanup(frames.peek(), loops.peek(), false);
+        try {
+            var finalized = stmt("finally", null, null, null, block(finalizer.getBlock()), List.of(), finalizer);
+            return stmt("try", null, null, null, protectedBlock, List.of(caught, finalized), attempt);
+        } finally {
+            cleanup = savedCleanup;
         }
     }
     private Statement throwStatement(Tree.Throw thr) {
@@ -4928,6 +4951,9 @@ final class ScalarLowering {
         }
         if (sourceLibrary || libraryUnits.contains(current) || expression == null || !overflowType(expression.getTypeModel()))
             reject(thr, "Explicit throw requires a ceylon.language OverflowException operand in an application");
+        var finalizer = activeCleanup();
+        if (finalizer != null && !finalizer.catchesOverflow())
+            reject(thr, "Explicit throw cannot leave a finally block");
         var value = expr(expression);
         consume(value, OverflowFailure.INSTANCE, thr);
         return stmt("throwExplicit", null, null, value, List.of(), List.of(), thr);
@@ -5012,6 +5038,9 @@ final class ScalarLowering {
         if (s instanceof Tree.Break || s instanceof Tree.Continue) {
             // Invalid contexts must already have been diagnosed by ControlFlowVisitor.
             if (loops.isEmpty()) throw new IllegalStateException("Transfer without checked source loop");
+            var finalizer = activeCleanup();
+            if (finalizer != null && loops.peek() == finalizer.enclosingLoop())
+                reject(s, "Loop transfer cannot leave a finally block");
             return new Statement(s instanceof Tree.Break ? "break" : "continue", null, null, null,
                     List.of(), List.of(), loc(s), null, loops.peek());
         }
@@ -5058,6 +5087,7 @@ final class ScalarLowering {
             return stmt("local", bind(d), k, convertResult(init,k,a), List.of(), List.of(), a);
         }
         if (s instanceof Tree.Return r) {
+            if (activeCleanup() != null) reject(r, "Return cannot leave a finally block");
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
             if (!originalSequenceReturn && r != pairedCursorResult && r.getExpression() != null

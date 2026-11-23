@@ -73,18 +73,34 @@ class JvmCompilerTest {
                         try { throw saved; } catch (Failure first) {
                             print(first === saved);
                             throw first;
+                        } finally {
+                            print("rethrow cleanup");
                         }
                     } catch (Failure last) {
                         print(last === saved);
+                    } finally {
+                        try { throw saved; } catch (Failure local) { print(local === saved); }
+                        print("matched cleanup");
+                    }
+                    try { print("fallthrough"); } catch (Failure ignored) { print("wrong"); }
+                    finally {
+                        value label = () { return "normal cleanup"; };
+                        print(label());
+                        for (index in 0..2) {
+                            if (index == 0) { continue; }
+                            print(index);
+                            break;
+                        }
                     }
                     print("done");
                 }
                 """);
         var options = options("run");
         var compiled = CeylonJvmCompiler.compile(List.of(witness), options);
-        assertEquals("message\nnormal\ntrue\ntrue\ndone\n", run(compiled));
+        assertEquals("message\nnormal\ntrue\nrethrow cleanup\ntrue\ntrue\nmatched cleanup\nfallthrough\nnormal cleanup\n1\ndone\n",
+                run(compiled));
         var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
-        for (String position : List.of("7\t15", "7\t30", "9\t13", "11\t7"))
+        for (String position : List.of("7\t15", "7\t30", "9\t13", "10\t11", "11\t13", "13\t7", "15\t7", "20\t5"))
             assertTrue(map.contains("\toverflow-oracle.ceylon\t" + position + "\n"), map);
     }
 
@@ -93,8 +109,16 @@ class JvmCompilerTest {
                 "try { print(1); } catch (Exception failure) {}",
                 "try { print(1); } catch (value failure) {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
-                "try { print(1); } catch (OverflowException failure) {} finally {}",
+                "try { print(1); } finally {}",
+                "try { print(1); } catch (Exception failure) {} finally {}",
+                "try { print(1); } catch (OverflowException first) {} catch (Exception second) {} finally {}",
+                "try { print(1); } catch (OverflowException failure) {} finally { return; }",
+                "try { print(1); } catch (OverflowException failure) {} finally { throw OverflowException(\"escaping\"); }",
+                "try { print(1); } catch (OverflowException failure) {} finally { try { throw OverflowException(\"inner\"); } catch (OverflowException inner) { throw inner; } }",
+                "while (true) { try {} catch (OverflowException failure) {} finally { break; } }",
+                "while (true) { try {} catch (OverflowException failure) {} finally { continue; } }",
                 "try (value resource = nothing) {} catch (OverflowException failure) {}",
+                "try (value resource = nothing) {} catch (OverflowException failure) {} finally {}",
                 "throw;",
                 "value failure = OverflowException();",
                 "value failure = OverflowException { message = \"named\"; };",

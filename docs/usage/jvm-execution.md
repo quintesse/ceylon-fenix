@@ -528,8 +528,14 @@ String argument and throw that instance. An immutable local, a required function
 parameter or a catch binding can carry the exception. A plain `try` with one
 `catch (OverflowException failure)` receives the same instance, so `===` and
 rethrow preserve identity. A nonmatching failure propagates to the caller.
-Use a checked import alias to spell the same catch type. Resources, `finally`,
-multiple catches, other catch types and bare throw are outside this scope.
+Use a checked import alias to spell the same catch type. An optional `finally`
+block runs once as control leaves the protected block or its handler, including
+when an unmatched or rethrown exception propagates. Code called by the cleanup
+can fail and propagate its own exception. Returns in a nested lambda, control
+targeting an inner loop and explicit throws caught inside the cleanup are
+supported. Resources, multiple catches, other catch types, bare throw and direct
+control transfers out of the cleanup are outside this scope.
+[Cleanup scope](../../specs/139-typed-catch-finally.md)
 
 The application uses the exception and its superclass from a verified boxed
 Integer runtime when supplied. In embedded and Finished-only modes, the compiler
