@@ -8,6 +8,12 @@ void classify(Comparison c) {
     case (equal) { print("same"); }
     case (larger) { print("up"); }
 }
+String mark(String text) { print("arm " + text); return text; }
+String direction(Comparison c) =>
+    switch (read(c))
+    case (low) mark("below")
+    case (equal) mark("equal")
+    case (larger) mark("above");
 shared void run() {
     print(reverse(smaller).string);
     print(reverse(larger).string);
@@ -18,4 +24,7 @@ shared void run() {
     classify(low);
     classify(equal);
     classify(larger);
+    print(direction(low));
+    print(direction(equal));
+    print(direction(larger));
 }

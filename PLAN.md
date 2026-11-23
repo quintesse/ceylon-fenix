@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M147 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M148 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -180,6 +180,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M145: final spreads in Integer variadic calls | Closed after independent round 1. Offline suite passed 614 fresh tests in 536.4170897 s | [Spec 145](specs/145-final-spread-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-145-final-spread-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
 | M146: nonempty spreads and variadic batch exit | Closed after independent round 1. Offline suite passed 616 fresh tests in 537.5309298 s | [Spec 146](specs/146-nonempty-spread-and-variadic-batch-exit.md) · [Review and batch closure](docs/history/milestone-146-nonempty-spread-and-variadic-batch-exit.md#2026-11-23-independent-review-and-batch-closure) |
 | M147: exhaustive singleton switch statements | Closed after independent round 1. Offline suite passed 618 fresh tests in 452.3430082 s | [Spec 147](specs/147-exhaustive-singleton-switch-statements.md) · [Review and closure](docs/history/milestone-147-exhaustive-singleton-switch-statements.md#2026-11-24-independent-review-and-closure) |
+| M148: exhaustive singleton switch expressions | Closed after independent round 1. Offline suite passed 620 fresh tests in 449.3500735 s | [Spec 148](specs/148-exhaustive-singleton-switch-expressions.md) · [Review and closure](docs/history/milestone-148-exhaustive-singleton-switch-expressions.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -219,12 +220,14 @@ language library remain open.
 
 ## Batch status and open scope
 
-The approved M147–M151 overnight batch is closed through
-[M147](specs/147-exhaustive-singleton-switch-statements.md), which supports
+The approved M147–M151 overnight batch is closed through M148.
+[M147](specs/147-exhaustive-singleton-switch-statements.md) supports
 exhaustive switch statements on already supported source enumerations and the
-original Comparison. The next action is M148. Switch expressions, richer
-case and selector forms, and broader original-source reuse remain open at
-this checkpoint.
+original Comparison. [M148](specs/148-exhaustive-singleton-switch-expressions.md)
+extends the same cases to non-null Integer, Boolean and String results.
+The next action is M149.
+Richer case and selector forms, wider result carriers and broader
+original-source reuse remain open at this checkpoint.
 
 The approved M135–M137 R3 batch is closed after independent review and one
 local commit per milestone. [M135](specs/135-shared-integer-capture.md) adds

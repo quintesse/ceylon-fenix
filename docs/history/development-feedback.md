@@ -7455,3 +7455,42 @@ packaged fixtures differ from baseline `27a4f9ebe120c6b94035e219ee5731918f76c3e0
 Logs, timing, archived XML, manifests and deltas are under `build/m147/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-24 M148 exhaustive singleton switch expressions
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **620 fresh tests** (66 CLI, 389 JVM and 165
+checker) in **449.3500735 seconds**, 180.6499265 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 618 M147 test
+identifiers remain. The coverage delta was two tests.
+
+- `ConditionalExpressionCompilerTest.singletonSwitchExpressionsPreserveNarrowingAndEvaluationOrder()`
+  checks the three result carriers, source-enum narrowing and let scopes,
+  argument order, short-circuiting and exception cutoff.
+- `ConditionalExpressionCompilerTest.singletonSwitchExpressionsRejectUnsupportedCasesAndResultsBeforePublication()`
+  checks the missing and duplicate case diagnostics, excluded case forms,
+  explicit selector bindings and excluded result carriers.
+
+The existing text-nullability test now checks an unchecked Java String
+result in a switch arm. The Comparison CLI witness matches 21 lines in
+class-directory and executable-JAR launches, including nine lines for
+selector, chosen expression and result.
+
+Both 613-input manifests match SHA-256
+`962997d5c268b5305d84a226ef92f9d5a1c2e6e50ee06fcfa3082bccd0d1c70f`.
+The specification has SHA-256
+`c369dfe5268ca7dab9143e63d858d8e8563ae531f832b136d134d0177753a98e`.
+The scalar lowerer, Java emitter, conditional expression test family and two
+packaged fixtures differ from baseline `de93bf5264a345826d25e6b499bc968343f31dcb`.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m148/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

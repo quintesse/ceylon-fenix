@@ -957,6 +957,8 @@ final class JavaEmitter {
                 case "assignIntegerCell" -> line(s.binding() + "[0] = " + e + ";", s.location());
                 case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
                 case "throw" -> line("throw " + e + ";",s.location());
+                case "unreachable" -> line("throw new " + reference("java.lang.AssertionError")
+                        + "(\"Unreachable exhaustive switch fallthrough\");", s.location());
                 // Keep the synthetic nonvoid epilogue reachable for javac as with source returns.
                 case "throwExplicit" -> line("if (" + conditionName() + "(true)) { throw " + e + "; }", s.location());
                 case "try" -> {

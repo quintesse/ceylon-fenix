@@ -107,7 +107,7 @@ current compiler behavior.
 | ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md), [147](../../specs/147-exhaustive-singleton-switch-statements.md) | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
-| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md) | Lazy scalar/text conditional expressions, text defaulting and branch-local narrowing |
+| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md) | Lazy scalar/text conditional expressions, exhaustive singleton switch expressions, text defaulting and branch-local narrowing |
 | GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
@@ -336,6 +336,13 @@ The selector runs once and the matching singleton selects one arm by identity.
 The packaged Comparison fixture also runs `switch (read(c))` with an imported
 case alias, printing `read` before each of `down`, `same` and `up`.
 [Spec 147](../../specs/147-exhaustive-singleton-switch-statements.md)
+
+The same exhaustive singleton cases can supply the value of a switch
+expression with a non-null Integer, Boolean or String result. The selected
+arm evaluates in place, so argument ordering and short-circuit behavior
+are preserved. The packaged Comparison fixture prints the selector,
+selected arm and result as three separate lines for each case.
+[Spec 148](../../specs/148-exhaustive-singleton-switch-expressions.md)
 
 ## Original Comparable defaults
 

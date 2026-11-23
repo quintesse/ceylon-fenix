@@ -42,7 +42,7 @@ final class ScalarLowering {
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
-        "SwitchStatement", "SwitchClause", "Switched", "SwitchCaseList", "CaseClause", "MatchCase", "MatchList",
+        "SwitchStatement", "SwitchExpression", "SwitchClause", "Switched", "SwitchCaseList", "CaseClause", "MatchCase", "MatchList",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
         "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "FinallyClause", "Throw",
         "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
@@ -89,29 +89,34 @@ final class ScalarLowering {
                     super.visit(n);
                 }
                 @Override public void visit(Tree.SwitchStatement n) {
-                    var switched = n.getSwitchClause().getSwitched();
+                    if (admitSingletonSwitch(n.getSwitchClause(), n.getSwitchCaseList())) super.visit(n);
+                }
+                @Override public void visit(Tree.SwitchExpression n) {
+                    if (admitSingletonSwitch(n.getSwitchClause(), n.getSwitchCaseList())) super.visit(n);
+                }
+                private boolean admitSingletonSwitch(Tree.SwitchClause clause, Tree.SwitchCaseList cases) {
+                    var switched = clause.getSwitched();
                     if (switched != null && switched.getVariable() != null) {
                         diagnostics.add(diagnostic(sourceName, switched.getVariable(), Diagnostic.Origin.UNSUPPORTED,
-                                "Switch statement requires a selector expression without a new binding"));
-                        return;
+                                "Switch requires a selector expression without a new binding"));
+                        return false;
                     }
-                    var cases = n.getSwitchCaseList();
                     if (cases.getElseClause() != null) {
                         diagnostics.add(diagnostic(sourceName, cases.getElseClause(), Diagnostic.Origin.UNSUPPORTED,
-                                "Switch statement requires exhaustive singleton cases without else"));
-                        return;
+                                "Switch requires exhaustive singleton cases without else"));
+                        return false;
                     }
                     for (var arm : cases.getCaseClauses()) {
                         var member = switchCaseMember(arm);
                         if (member == null) {
                             diagnostics.add(diagnostic(sourceName, arm, Diagnostic.Origin.UNSUPPORTED,
                                     "Switch arm requires one named singleton case"));
-                            return;
+                            return false;
                         }
                         if (member instanceof Tree.QualifiedMemberExpression qualified)
                             switchQualifiers.add((Tree.Package) qualified.getPrimary());
                     }
-                    super.visit(n);
+                    return true;
                 }
                 @Override public void visit(Tree.WhileStatement n) {
                     admitOrderedCursors(n.getWhileClause().getConditionList());
@@ -5105,7 +5110,43 @@ final class ScalarLowering {
     }
 
     private Statement switchStatement(Tree.SwitchStatement statement) {
-        var selector = statement.getSwitchClause().getSwitched().getExpression();
+        var choice = singletonSwitch(statement.getSwitchClause(), statement.getSwitchCaseList());
+        var branches = switchBranches(choice, List.of(), arm -> block(arm.getBlock()));
+        return stmt("scope", null, null, null, List.of(choice.snapshot(), branches), List.of(), statement);
+    }
+
+    private Expr switchExpression(Tree.SwitchExpression expression) {
+        var choice = singletonSwitch(expression.getSwitchClause(), expression.getSwitchCaseList());
+        var type = required(expression.getTypeModel()).resolveAliases();
+        Kind carrier;
+        if (type.isExactly(unit.getIntegerType())) carrier = Kind.INTEGER;
+        else if (type.isExactly(unit.getStringType())) carrier = Kind.STRING;
+        else if (booleanType(type)) carrier = Kind.BOOLEAN;
+        else {
+            reject(expression, "Switch expression requires a non-null Integer, Boolean or String result");
+            throw new AssertionError();
+        }
+
+        var result = "$s" + nextSnapshot++;
+        var declaration = stmt("declare", result, carrier, null, List.of(), List.of(), expression);
+        // Every checked instance matches a case. Keep the invariant explicit for
+        // Java's definite assignment analysis of the result local.
+        var unreachable = stmt("unreachable", null, null, null, List.of(), List.of(), expression);
+        var branches = switchBranches(choice, List.of(unreachable), arm -> {
+            var branch = required(arm.getExpression());
+            var value = expr(branch);
+            if (value.type() != carrier)
+                reject(branch, "Switch arm requires the same non-null result carrier as the switch expression");
+            return List.of(stmt("assign", result, null, value, List.of(), List.of(), branch));
+        });
+        return region(List.of(choice.snapshot(), declaration, branches), new LocalRead(carrier, result, loc(expression)), expression);
+    }
+
+    private record SingletonSwitch(Statement snapshot, LocalRead saved, List<SingletonArm> arms) {}
+    private record SingletonArm(Tree.CaseClause clause, Reference carrier, IdentityExpr test) {}
+
+    private SingletonSwitch singletonSwitch(Tree.SwitchClause clause, Tree.SwitchCaseList cases) {
+        var selector = clause.getSwitched().getExpression();
         var type = required(selector.getTypeModel()).resolveAliases();
         var declaration = type.getDeclaration();
         var enumeration = enumerations.get(declaration);
@@ -5122,8 +5163,8 @@ final class ScalarLowering {
         consume(value, carrier, selector);
         var snapshot = "$s" + nextSnapshot++;
         var saved = new LocalRead(carrier, snapshot, loc(selector));
-        var arms = new ArrayList<Statement>();
-        for (var arm : statement.getSwitchCaseList().getCaseClauses()) {
+        var arms = new ArrayList<SingletonArm>();
+        for (var arm : cases.getCaseClauses()) {
             var member = required(switchCaseMember(arm));
             var singleton = singletons.get(member.getDeclaration());
             if (singleton == null || singleton.getAnonymousClass().getExtendedType().getDeclaration() != declaration
@@ -5132,23 +5173,34 @@ final class ScalarLowering {
 
             var caseCarrier = required(references.get(singleton.getAnonymousClass()));
             var test = new IdentityExpr(saved, new SingletonRead(caseCarrier, loc(member)), loc(member));
-            var body = switchArm(arm, saved, caseCarrier);
-            arms.add(stmt("if", null, null, test, body, List.of(), arm));
+            arms.add(new SingletonArm(arm, caseCarrier, test));
         }
-        if (!remaining.isEmpty()) reject(statement.getSwitchClause(), "Switch requires every checked singleton case of the selector base");
-
-        List<Statement> next = List.of();
-        for (var arm : arms.reversed()) {
-            next = List.of(new Statement(arm.operation(), null, null, arm.expression(), arm.body(), next, arm.location()));
-        }
+        if (!remaining.isEmpty()) reject(clause, "Switch requires every checked singleton case of the selector base");
         var local = stmt("local", snapshot, carrier, value, List.of(), List.of(), selector);
-        return stmt("scope", null, null, null, List.of(local, next.getFirst()), List.of(), statement);
+        return new SingletonSwitch(local, saved, arms);
     }
 
-    private List<Statement> switchArm(Tree.CaseClause arm, LocalRead saved, Reference caseCarrier) {
+    private Statement switchBranches(SingletonSwitch choice, List<Statement> fallback,
+            java.util.function.Function<Tree.CaseClause, List<Statement>> lowerBody) {
+        var bodies = new ArrayList<List<Statement>>();
+        for (var arm : choice.arms()) {
+            bodies.add(switchArm(arm, choice.saved(), lowerBody));
+        }
+        var next = fallback;
+        for (int index = choice.arms().size() - 1; index >= 0; index--) {
+            var arm = choice.arms().get(index);
+            next = List.of(stmt("if", null, null, arm.test(), bodies.get(index), next, arm.clause()));
+        }
+        return next.getFirst();
+    }
+
+    private List<Statement> switchArm(SingletonArm selected, LocalRead saved,
+            java.util.function.Function<Tree.CaseClause, List<Statement>> lowerBody) {
+        var arm = selected.clause();
+        var caseCarrier = selected.carrier();
         var variable = ((Tree.MatchCase) arm.getCaseItem()).getVariable();
         // A bare selector name may receive an implicit, checked view within the arm.
-        if (variable == null || variable.getDeclarationModel().isDropped()) return block(arm.getBlock());
+        if (variable == null || variable.getDeclarationModel().isDropped()) return lowerBody.apply(arm);
         var binding = variable.getDeclarationModel();
         if (!(variable.getType() instanceof Tree.SyntheticVariable)
                 || binding.getType().resolveAliases().getDeclaration() != referenceModels.get(caseCarrier))
@@ -5160,7 +5212,7 @@ final class ScalarLowering {
         var body = new ArrayList<Statement>();
         body.add(local);
         try {
-            body.addAll(block(arm.getBlock()));
+            body.addAll(lowerBody.apply(arm));
         } finally {
             bindingKinds.remove(binding);
         }
@@ -6018,6 +6070,7 @@ final class ScalarLowering {
         if (t instanceof Tree.SequenceEnumeration sequence) return enumeration(sequence);
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
+        if (t instanceof Tree.SwitchExpression choice) return switchExpression(choice);
         if (t instanceof Tree.DefaultOp d) return defaulting(d);
         if (t instanceof Tree.ThenOp then) {
             var test = expr(then.getLeftTerm());

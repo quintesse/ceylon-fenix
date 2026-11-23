@@ -114,6 +114,71 @@ class ConditionalExpressionCompilerTest {
             """, "receiver\nmember argument\n12\ncallable\nindirect argument\n22\n");
     }
 
+    @Test void singletonSwitchExpressionsPreserveNarrowingAndEvaluationOrder() throws Exception {
+        objects.execute("""
+            abstract class Signal() of red | green {}
+            object red extends Signal() { shared String label() => "stop"; }
+            object green extends Signal() { shared String label() => "go"; }
+            String label(Signal s) => switch (s)
+                case (red) let (text = s.label()) text
+                case (package.green) let (text = s.label()) text;
+            Signal read(Signal s) { print("select"); return s; }
+            Signal failSelector() { print("selector failed"); throw OverflowException("selector"); }
+            Integer failArm() { print("arm failed"); throw OverflowException("arm"); }
+            Integer mark(String tag, Integer n) { print(tag); return n; }
+            Integer sum(Integer a, Integer b, Integer c) { print("callee"); return a+b+c; }
+            shared void run() {
+                print(label(red)); print(label(green));
+                print(sum(mark("before", 1),
+                    switch (read(green)) case (red) failArm() case (green) mark("chosen", 2),
+                    mark("after", 3)));
+                print(switch (read(red)) case (red) true case (green) false);
+                print(false && (switch (read(green)) case (red) true case (green) false));
+                try {
+                    print(sum(mark("before failure", 1),
+                        switch (read(red)) case (red) failArm() case (green) mark("BAD", 2),
+                        mark("BAD", 3)));
+                } catch (OverflowException failure) { print("caught arm"); }
+                try {
+                    print(switch (failSelector()) case (red) mark("BAD", 1) case (green) mark("BAD", 2));
+                } catch (OverflowException failure) { print("caught selector"); }
+            }
+            """, "stop\ngo\nbefore\nselect\nchosen\nafter\ncallee\n6\nselect\ntrue\nfalse\nbefore failure\nselect\narm failed\ncaught arm\nselector failed\ncaught selector\n");
+    }
+
+    @Test void singletonSwitchExpressionsRejectUnsupportedCasesAndResultsBeforePublication() throws Exception {
+        String header = "import ceylon.language { low=smaller }\n";
+        var missing = objects.rejected(header + """
+            String label(Comparison c) => switch (c) case (low) "down" case (equal) "same";
+            shared void run() {}
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(missing.diagnostics().stream().anyMatch(d -> d.line() == 2 && d.column() > 0
+                && d.message().contains("case types must cover all cases")), missing.diagnostics().toString());
+        var duplicate = objects.rejected(header + """
+            String label(Comparison c) =>
+                switch (c) case (low) "down" case (equal) "same" case (larger) "up" case (smaller) "duplicate";
+            shared void run() {}
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(duplicate.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                && d.message().contains("disjoint")), duplicate.diagnostics().toString());
+
+        var rejected = List.of(
+                Map.entry("switch (c) case (low | equal) 0 case (larger) 1", "one named singleton"),
+                Map.entry("switch (c) case (low) 0 else 1", "without else"),
+                Map.entry("switch (c) case (is Comparison) 0", "one named singleton"),
+                Map.entry("switch (value chosen = c) case (low) 0 case (equal) 1 case (larger) 2", "without a new binding"),
+                Map.entry("switch (c) case (low) 0 case (equal) 1 case (larger) \"up\"", "non-null Integer, Boolean or String"),
+                Map.entry("switch (c) case (low) null case (equal) \"same\" case (larger) \"up\"", "non-null Integer, Boolean or String"),
+                Map.entry("switch (c) case (low) low case (equal) equal case (larger) larger", "non-null Integer, Boolean or String"),
+                Map.entry("switch (c) case (low) 1.0 case (equal) 2.0 case (larger) 3.0", "non-null Integer, Boolean or String"));
+        for (var example : rejected) {
+            var result = objects.rejected(header + "void label(Comparison c) { value result =\n"
+                    + example.getKey() + "; }\nshared void run() {}", Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                    && d.message().contains(example.getValue())), example.getKey() + result.diagnostics());
+        }
+    }
+
     @Test void snapshotsDefaultsAndPrimitivePairsAreLazy() throws Exception {
         objects.execute("""
             String? read(String? s){print("read");return s;}
@@ -150,7 +215,8 @@ class ConditionalExpressionCompilerTest {
                 String? fallback=Raw.absent() else Raw.absent();print(fallback else "nullable");}
             """, "read\nnull\nread\ninferred\nread\nread\nnullable\n", dependency);
         for (var body : List.of("String s=if(true) then Raw.absent() else \"x\";",
-                "String? s=true then Raw.absent();", "print(true then Raw.absent() else \"x\");")) {
+                "String? s=true then Raw.absent();", "print(true then Raw.absent() else \"x\");",
+                "String s=switch (1<=>2) case (smaller) Raw.absent() case (equal) \"same\" case (larger) \"up\";")) {
             var result = objects.helper.compile("import demo {Raw} shared void run(){"+body+"}", dependency);
             org.junit.jupiter.api.Assertions.assertFalse(result.successful(), result.diagnostics().toString());
             org.junit.jupiter.api.Assertions.assertTrue(result.artifacts().isEmpty());
