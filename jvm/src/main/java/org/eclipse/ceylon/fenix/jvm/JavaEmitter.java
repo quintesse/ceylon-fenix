@@ -83,10 +83,14 @@ final class JavaEmitter {
         for (var producer : app.listedProducers()) listedProducer(producer);
         if (app.array() != null) array(app.array());
         if (app.fixedTuple() != null) fixedTuple(app.fixedTuple());
+        var extended = new HashSet<Reference>();
+        for (var object : app.objects()) if (object.superclass() != null) extended.add(object.superclass());
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
-            line("private static " + (object.formal() ? "interface " : object.enumerated() ? "abstract class " : "final class ") + name
+            var declaration = object.formal() ? "interface " : object.enumerated() ? "abstract class "
+                    : extended.contains(object.type()) ? "class " : "final class ";
+            line("private static " + declaration + name
                     + (object.superclass() == null ? "" : " extends " + type(object.superclass()))
                     + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ") + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
             if (!object.formal()) {
@@ -94,7 +98,12 @@ final class JavaEmitter {
                     line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
                 line("private " + name + "(" + String.join(", ", object.parameters().stream()
                         .map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", object.location());
-                if (object.superArgument() != null) line("super(" + expression(object.superArgument()) + ");", object.superArgument().location());
+                if (object.superInvocation() != null) {
+                    var invocation = object.superInvocation();
+                    statements(invocation.prelude());
+                    var arguments = invocation.arguments().stream().map(arg -> mapped(arg, expression(arg))).toList();
+                    line("super(" + String.join(", ", arguments) + ");", invocation.location());
+                }
                 statements(object.initializer());
                 line("}", null);
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);

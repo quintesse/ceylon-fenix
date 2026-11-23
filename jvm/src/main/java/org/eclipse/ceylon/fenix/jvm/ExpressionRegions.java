@@ -5,6 +5,7 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Ordered, invocation-owned expression sequencing, independent of frontend models. */
 final class ExpressionRegions {
+    private record Operands(List<Statement> prelude, List<Expr> values) {}
     private int next;
     private String temporary() { return "$e" + next++; }
     private Expr read(Kind kind, String name, Location location) {
@@ -19,7 +20,7 @@ final class ExpressionRegions {
     }
     Application lower(Application app) {
         return new Application(app.functions().stream().map(this::function).toList(), app.entry(),
-                app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.enumerated(), o.superclass(), o.interfaces(), o.superArgument(),
+                app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.enumerated(), o.superclass(), o.interfaces(), superInvocation(o.superInvocation()),
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(),
                         o.streamAbsence(), o.location(), o.singleton())).toList(),
@@ -33,6 +34,11 @@ final class ExpressionRegions {
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
                     p.values().stream().map(value -> wrap(region(value))).toList(),p.location())).toList(), app.array(), app.fixedTuple());
+    }
+    private SuperInvocation superInvocation(SuperInvocation invocation) {
+        if (invocation == null) return null;
+        var operands = sequenced(invocation.arguments().stream().map(this::region).toList());
+        return new SuperInvocation(operands.values(), operands.prelude(), invocation.location());
     }
     private Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
@@ -117,6 +123,10 @@ final class ExpressionRegions {
         return sequenced(inputs.stream().map(this::region).toList(), rebuild);
     }
     private Region sequenced(List<Region> operands, java.util.function.Function<List<Expr>, Expr> rebuild) {
+        var sequenced = sequenced(operands);
+        return new Region(sequenced.prelude(), rebuild.apply(sequenced.values()));
+    }
+    private Operands sequenced(List<Region> operands) {
         var prelude = new ArrayList<Statement>();
         var values = new ArrayList<Expr>();
         for (int i = 0; i < operands.size(); i++) {
@@ -130,7 +140,7 @@ final class ExpressionRegions {
             }
             values.add(value);
         }
-        return new Region(prelude, rebuild.apply(values));
+        return new Operands(prelude, values);
     }
     private Region select(Expr e, Region condition, Region yes, Region no) {
         var name = temporary();

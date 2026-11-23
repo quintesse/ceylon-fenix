@@ -6678,3 +6678,92 @@ Both 573-input manifests match SHA-256
 The wrapper timing, copied XML and both manifests and deltas are in
 `build/m129/`.
 [M129 frozen candidate](milestone-129-generic-owner-methods.md#2026-11-22-frozen-candidate)
+
+## 2026-11-23 M130 ordinary superclass construction and dispatch
+
+On Windows 11 Pro 10.0.26200 amd64 with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, a PowerShell stopwatch timed the wrapper through exit.
+On 2026-11-23 the user raised the completion limit to 630 seconds.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+~~~
+
+The first frozen run exited 0 in **732.0211771 seconds**. All three test
+tasks executed freshly and passed **580 tests** (57 CLI, 358 JVM and 165
+checker) with zero failures, errors or skips. It exceeded the completion
+limit by 102.0211771 seconds. The additional JVM case covers ordinary
+superclass argument order, state, dispatch and failure cutoff. The existing
+object family also checks that an ordinary child reserves no holder name.
+All previous test identifiers remain.
+
+Both 575-input manifests match SHA-256
+`22a0ac611ac57d790d33df5999b38e3d258a1239a13be24c185ab3cd2507f7dd`.
+The timing, copied XML and both manifests and deltas are under
+`build/m130/attempt-1-over-budget/`. The new case took 1.559 seconds.
+Compared with M129, total XML suite durations rose from 684.20 to 944.43
+seconds for JVM, 325.52 to 347.86 seconds for CLI, and 110.42 to 126.75
+seconds for the unchanged checker tests. These sums include time spent
+concurrently. The timing increase also affected tests that stop before
+JVM lowering. An idle CPU sample showed no competing CPU-intensive process.
+
+A matched JFR probe compiled a 113 KiB stream workload with a source
+String refinement, alternating baseline and candidate JVMs. Median lowering
+took 193.877 and 196.166 ms in the first pair and 186.604 and 189.290 ms
+in the reverse-order pair, respectively. Median emission stayed between
+7.587 and 8.777 ms. The unchanged frontend varied from 4302.596 to
+4503.495 ms. The probe did not reproduce the full-suite slowdown or isolate
+its cause. Sources, logs and recordings are under `build/m130/diagnostic/`.
+The retry uses the same frozen candidate and completion command.
+
+The unchanged retry exited 0 in **742.9069179 seconds**, with the same
+580 fresh passes and matching 575-input manifests. It exceeded the limit
+by 112.9069179 seconds. The first CLI suite started 393.61 seconds into
+the wrapper, versus 384.01 seconds on the first attempt and 265.93 seconds
+on M129. The new witness took 1.596 seconds and the strengthened collision
+case took 10.313 seconds, versus 5.595 seconds for that case in M129.
+The summed JVM, CLI and checker suite durations were 955.58, 349.15 and
+127.42 seconds. In 30 passive samples the largest non-Java process
+increment was 6.203 core-seconds over 25 seconds. No external stall was
+identified. The retry evidence is under `build/m130/attempt-2-over-budget/`.
+
+A third run of the same command on the same 575 frozen inputs exited 0
+in **727.3629889 seconds**, exceeding the limit by 97.3629889 seconds.
+The three tasks freshly passed **580 tests** (57 CLI, 358 JVM and 165
+checker) with zero failures, errors or skips. The test identifier delta
+still contains just the M130 constructor case and no removals. The
+matching manifests, stopwatch output and copied XML are under
+`build/m130/attempt-3/`.
+
+### 2026-11-23 M129 baseline timing control
+
+The investigator staged `d0d420b` offline in a detached worktree and ran
+the same timed command with up-to-date build outputs. The control freshly
+passed all **579 tests in 731.9125121 seconds**, with exit 0, the original
+test identifiers and the exact accepted 573-input manifest. This is
+140.2984548 seconds slower than M129's accepted run and 0.108665 seconds
+faster than M130's first attempt. The control's CLI task began running tests
+383.313 seconds into the wrapper, compared with 265.93 seconds in the
+accepted M129 run. The JVM tests finished at 564.587 seconds, compared
+with 421.87 seconds historically and 564.04 seconds on M130's first
+attempt. Of 357 existing JVM cases, 351 took longer than in the accepted
+M129 run. The median duration ratio was 1.395.
+
+A separate four-case two-worker M129/M130/M130/M129 comparison passed all
+16 executions. Mean wrapper time was 30.439 seconds for M129 and 29.778
+seconds for M130. The unchanged baseline reproduces the full slowdown
+under current conditions. The underlying OS, CPU or I/O mechanism remains
+unidentified. Redistributing the measured test durations across two workers
+would still exceed 630 seconds. Control logs and XML are in
+`build/m129-control/build/m129/`. The focused comparison is under
+`build/m130/diagnostic/gradle-abba/`.
+
+### 2026-11-23 M130 qualifying completion run
+
+The fourth run used the same offline command, Windows and JDK environment,
+and exact 575-input manifest as the previous M130 attempts. The wrapper
+exited 0 in **610.7852431 seconds**, 19.2147569 seconds under the limit.
+All **580 tests** ran freshly (57 CLI, 358 JVM and 165 checker) and passed
+with no errors or skips. The M130 constructor case remains the only test
+identifier added since M129. The logs, copied XML, stopwatch results and
+matching manifests are in `build/m130/attempt-4/`.

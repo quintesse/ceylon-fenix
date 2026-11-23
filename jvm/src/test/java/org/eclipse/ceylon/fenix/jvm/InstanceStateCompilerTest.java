@@ -1,5 +1,11 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -77,6 +83,52 @@ class InstanceStateCompilerTest {
         }
     }
 
+    @Test void superclassConstructionOrdersStateDispatchAndFailure() throws Exception {
+        var root = Path.of(getClass().getResource("/programs/ordinary-superclass").toURI());
+        var source = new SourceUnit("app/run.ceylon", "app", Files.readString(root.resolve("app/run.ceylon")));
+        var triggerFunctions = new ArrayList<ScalarIr.Function>();
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("ordinary-superclass")),
+                app -> {
+                    app.functions().stream()
+                            .filter(f -> f.result() == ScalarIr.Kind.VOID && f.parameters().size() == 1)
+                            .forEach(triggerFunctions::add);
+                    return new JavaEmitter().emit(app);
+                }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(Files.readString(root.resolve("expected.txt")).replace("\r\n", "\n"), run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (String point : List.of("34\t24", "35\t28", "35\t61", "25\t17", "37\t17"))
+            assertTrue(map.contains("app/run.ceylon\t" + point + "\n"), point + "\n" + map);
+
+        assertEquals(1, triggerFunctions.size());
+        var prefix = "call-left\ncall-right\ncall-pick\nsuper-left\n";
+        var parent = prefix + "super-right\nparent-enter\nparent-store\n";
+        var failureTraces = List.of(prefix, parent, parent + "parent-done\nchild-enter\nchild-store\n");
+        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(result.mainClass());
+            var trigger = program.getDeclaredMethod(triggerFunctions.getFirst().binding(), long.class);
+            trigger.setAccessible(true);
+            for (int i = 0; i < failureTraces.size(); i++) {
+                long stage = i + 1;
+                var bytes = new ByteArrayOutputStream();
+                var saved = System.out;
+                try (var capture = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+                    System.setOut(capture);
+                    var failure = assertThrows(InvocationTargetException.class, () -> trigger.invoke(null, stage));
+                    var cause = assertInstanceOf(ArithmeticException.class, failure.getCause());
+                    assertEquals("/ by zero", cause.getMessage());
+                } finally {
+                    System.setOut(saved);
+                }
+                assertEquals(failureTraces.get(i), bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"),
+                        "failure stage " + stage);
+            }
+        }
+    }
+
     @Test void stringRefinementsPreserveConstructorStateAndGetterEffects() throws Exception {
         objects.execute("""
             String mark(String label) { print(label); return label; }
@@ -147,8 +199,14 @@ class InstanceStateCompilerTest {
     @Test void frontendRejectsForwardStateAndEscapingUninitializedThis() throws Exception {
         RejectionBatch.reject(temp.resolve("frontend"), List.of(
                 "class C(){print(n);Integer n=1;} shared void run(){}",
-                "void take(C c){}class C(){take(this);} shared void run(){}"),
-                d -> d.origin()==Diagnostic.Origin.SEMANTIC);
+                "void take(C c){}class C(){take(this);} shared void run(){}",
+                """
+                class Parent(shared Integer count) {}
+                class Child() extends Parent(count) {}
+                shared void run() {}
+                """),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC && (!d.sourceName().startsWith("case2/")
+                        || d.line() == 2 && d.column() == 30 && d.message().contains("inherited member may not be used in extends clause")));
     }
     @Test void untakenInitializerAndMemberEachRejectOpaquePrinting() throws Exception {
         // Separate sources ensure neither branch can hide the other regression.

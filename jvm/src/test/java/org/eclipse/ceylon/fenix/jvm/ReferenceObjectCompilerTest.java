@@ -84,7 +84,7 @@ class ReferenceObjectCompilerTest {
         assertEquals(1, base.members().size()); var formal = base.members().getFirst();
         assertEquals(BodyKind.ABSTRACT, formal.bodyKind()); assertEquals(base.type(), formal.result());
         var cases = app.objects().stream().filter(o -> o.superclass() != null).toList();
-        assertEquals(List.of("equal", "smaller", "larger"), cases.stream().map(o -> o.superArgument().value()).toList());
+        assertEquals(List.of("equal", "smaller", "larger"), cases.stream().map(o -> ((StringLiteral)o.superInvocation().arguments().getFirst()).value()).toList());
         for (int i = 0; i < 3; i++) {
             var c = cases.get(i); var getter = c.members().getFirst();
             assertEquals(formal.binding(), getter.binding()); assertTrue(c.initializer().isEmpty());
@@ -382,8 +382,10 @@ class ReferenceObjectCompilerTest {
                         "Unsupported JVM scalar syntax"),
                 Map.entry("abstract class Signal() of stop {print(1);} object stop extends Signal(){} shared void run(){}",
                         "Enumerated bases require an empty abstract class"),
-                Map.entry("class Base() {} class Derived() extends Base() {} shared void run(){}",
-                        "no inheritance"),
+                Map.entry("class Base<T>() {} class Derived() extends Base<String>() {} shared void run(){}",
+                        "Inheritance requires ordinary nongeneric concrete source classes"),
+                Map.entry("abstract class Base() {} class Derived() extends Base() {} shared void run(){}",
+                        "Inheritance requires ordinary nongeneric concrete source classes"),
                 Map.entry("class Plain() {} shared void run(){print(Plain().string);}",
                         "requires an executable refinement"),
                 Map.entry(shape + "Signal get()=>stop; shared void run(){print(get().string);}",
@@ -727,6 +729,19 @@ class ReferenceObjectCompilerTest {
                         app -> {fail("Collision reached emission"); return null;}, stage -> fail("Collision reached publication")));
                 assertTrue(failure.getMessage().contains("Program$"+nested),failure.toString());
                 assertFalse(Files.exists(output));
+            }
+            if (nested.endsWith("$holder")) {
+                var ordinary = execute("""
+                    class Base() { shared Integer count => 1; }
+                    class Derived() extends Base() {}
+                    shared void run() { Base item = Derived(); print(item.count); }
+                    """, "1\n", root);
+                var classes = helper.classes(ordinary);
+                var generated = classes.resolve("org/eclipse/ceylon/fenix/generated");
+                try (var files = Files.list(generated)) {
+                    assertEquals(List.of("Program$$t0.class", "Program$$t1.class", "Program.class"),
+                            files.map(p -> p.getFileName().toString()).sorted().toList());
+                }
             }
             Files.delete(temp.resolve("dependency.jar"));
         }

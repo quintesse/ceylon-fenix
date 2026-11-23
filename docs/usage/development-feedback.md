@@ -46,7 +46,7 @@ measuring performance.
 Time the entire wrapper invocation with a PowerShell stopwatch, including staging,
 child programs and reports. Record environment, command, seconds, exit, totals and
 report paths in [the feedback history](../history/development-feedback.md).
-The full maintained suite must finish in **less than 600 seconds** on the normal
+The full maintained suite must finish in **less than 630 seconds** on the normal
 JDK 25 development machine. Diagnose/revise an over-budget run; if necessary
 behavior blocks the budget, report its measured cost and leave completion open.
 
@@ -58,7 +58,7 @@ require this single completion command:
 ~~~
 
 After `clean`, `check` executes every participating test task freshly. Count this
-entire invocation against the same 600-second limit. A successful run completes
+entire invocation against the same 630-second limit. A successful run completes
 suite validation for these inputs. Changes to
 grammar/tree generation also demonstrate regeneration and rejection of invalid
 generator inputs. Check Sync cleanup when changing distribution wiring.

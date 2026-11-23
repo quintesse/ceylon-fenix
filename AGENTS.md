@@ -80,7 +80,7 @@ project test tasks to overlap within two global Gradle workers. Per-task test
 fork limits stay in effect and JUnit thread concurrency stays disabled. All
 participating test tasks must execute freshly, including real CLI and packaged
 program runs. Time the wrapper through exit. Completion requires less than
-600 seconds on the normal JDK 25 development machine. Record command,
+630 seconds on the normal JDK 25 development machine. Record command,
 environment, elapsed time, exit, test totals and coverage changes in
 docs/history/development-feedback.md. If necessary coverage remains over budget,
 report its measured cost and leave the plan open. Historical M1–M19 acceptance,

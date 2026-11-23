@@ -100,15 +100,18 @@ final class ScalarIr {
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
+    record SuperInvocation(List<Expr> arguments, List<Statement> prelude, Location location) {
+        SuperInvocation { arguments = List.copyOf(arguments); prelude = List.copyOf(prelude); }
+    }
     record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
-                      List<Reference> interfaces, StringLiteral superArgument,
+                      List<Reference> interfaces, SuperInvocation superInvocation,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
                       StreamAbsence streamAbsence, Location location, boolean singleton) {
         ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
-                   List<Reference> interfaces, StringLiteral superArgument, List<State> state, List<Parameter> parameters,
+                   List<Reference> interfaces, SuperInvocation superInvocation, List<State> state, List<Parameter> parameters,
                    List<Statement> initializer, List<Function> members, StreamAbsence streamAbsence, Location location) {
-            this(type, formal, enumerated, superclass, interfaces, superArgument, state, parameters, initializer,
-                    members, streamAbsence, location, superclass != null);
+            this(type, formal, enumerated, superclass, interfaces, superInvocation, state, parameters, initializer,
+                    members, streamAbsence, location, false);
         }
         String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }

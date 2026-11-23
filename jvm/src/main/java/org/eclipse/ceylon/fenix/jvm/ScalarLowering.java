@@ -1700,6 +1700,7 @@ final class ScalarLowering {
     private final Set<Declaration> members = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, Declaration> memberRoots = new IdentityHashMap<>();
     private final Set<Declaration> sourceOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<Declaration> incomingSuperParameters;
     private final IdentityHashMap<Declaration, String> storage = new IdentityHashMap<>();
     private final List<Callable> signatures = new ArrayList<>();
     private final List<Closure> closures = new ArrayList<>();
@@ -2988,9 +2989,11 @@ final class ScalarLowering {
                 if (model == sequences.emptyIterator().declaration()) directParents.add(originalIterator);
             } else if(!streamProtocol(model) && (array == null || model != array.declaration()))
                 model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
-            if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass && klass.isAnonymous()
-                    && enumerations.containsKey(klass.getExtendedType().getDeclaration()))
-                directParents.add(klass.getExtendedType().getDeclaration());
+            if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass) {
+                var base = klass.getExtendedType().getDeclaration();
+                if (klass.isAnonymous() && enumerations.containsKey(base)
+                        || ordinaryClass(klass) && ordinaryClass(base)) directParents.add(base);
+            }
             parents.put(declaration, List.copyOf(directParents));
         }
         for (var enumeration : enumerations.keySet()) {
@@ -2998,8 +3001,8 @@ final class ScalarLowering {
             if (cases != null && !cases.isEmpty() && cases.stream().allMatch(c -> stringReceivers.contains(c.getDeclaration())))
                 stringReceivers.add(enumeration);
         }
-        for (var declaration : references.keySet())
-            if (parents.get(declaration).stream().anyMatch(stringReceivers::contains)) stringReceivers.add(declaration);
+        if (!stringReceivers.isEmpty()) for (var declaration : references.keySet())
+            if (ancestry(declaration).stream().anyMatch(stringReceivers::contains)) stringReceivers.add(declaration);
         // Dispatch families follow frontend refinement identity; implementation bodies
         // retain their own declaration identity, including class overrides of defaults.
         registerSequenceMembers();
@@ -4612,7 +4615,8 @@ final class ScalarLowering {
                 loc(spec),BodyKind.IMPLEMENTED,bind(method));
     }
     private Function function(Tree.AnyMethod m) {
-        annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual"));
+        annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual")
+                : ordinaryClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         boolean inferredReverseIndex = insideReverseBody() && m == sequences.reversal().outerIndex();
         var paired = pairedStreams.get(m.getDeclarationModel());
         boolean verifiedZip = paired != null && paired.zip() != null;
@@ -5768,6 +5772,7 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            if (incomingSuperParameters != null && incomingSuperParameters.contains(d)) return localRead(d, m);
             if (entryConstructorParameters.contains(d))
                 reject(m, "Entry constructor callbacks require direct invocation in their helper");
             if (entryMemberParameters.contains(d))
@@ -6183,6 +6188,12 @@ final class ScalarLowering {
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
             return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
+        if (incomingSuperParameters != null && n instanceof Tree.IfExpression
+                && sourceReferenceCarrier(semantic) && sourceReferenceCarrier(yes.type()) && sourceReferenceCarrier(no.type())) {
+            consume(yes, semantic, n);
+            consume(no, semantic, n);
+            return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
+        }
         Kind kind;
         if(transientCarrier!=null || n instanceof Tree.IfExpression && semantic instanceof UnionValue) {
             consume(yes,semantic,n);consume(no,semantic,n);
@@ -8348,6 +8359,7 @@ final class ScalarLowering {
         return parameterKind(slot.getFirstParameterList().getParameters().get(index), site);
     }
     private Expr self(Node n) {
+        if (incomingSuperParameters != null) reject(n, "Superclass arguments cannot access the uninitialized receiver");
         if (owner == null) { reject(n, "Unbound instance member"); throw new AssertionError(); }
         if (!frames.isEmpty()) closed(((org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner).getType(), n);
         for (var frame : frames) frame.owner = true;
@@ -8590,7 +8602,7 @@ final class ScalarLowering {
             if (parameter.isDefaulted() || parameter.isSequenced())
                 reject(call, "Defaulted and sequenced parameters are unsupported");
         if (args.size() != parameters.size()) throw new IllegalStateException("Invalid checked source arity");
-        var target=required(((Tree.StaticMemberOrTypeExpression)call.getPrimary()).getTarget());
+        var target=required(((Tree.MemberOrTypeExpression)call.getPrimary()).getTarget());
         for (int i = 0; i < args.size(); i++) {
             var parameter=parameters.get(i);
             var argument=(Tree.ListedArgument)call.getPositionalArgumentList().getPositionalArguments().get(i);
@@ -8646,7 +8658,7 @@ final class ScalarLowering {
     }
     private Function blockGetter(Tree.AttributeGetterDefinition getter) {
         var value=getter.getDeclarationModel();
-        annotations(getter,formalOwner ? Set.of("shared","default","actual") : Set.of("shared","actual"));
+        annotations(getter, formalOwner || ordinaryClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         if(!(elementAccess(value) || coalesced(value)) || !value.isShared() || value.isVariable())
             reject(getter,"Block getters require a read-only exact Iterable element refinement");
         functionResult=scalar(value.getType(),getter);
@@ -8770,6 +8782,32 @@ final class ScalarLowering {
         return new ObjectType(required(references.get(model)), false, true, null, List.of(), null, state, parameters,
                 initializer, methods, StreamAbsence.NONE, loc(syntax));
     }
+    private boolean ordinaryClass(Declaration declaration) {
+        return declaration instanceof org.eclipse.ceylon.model.typechecker.model.Class klass
+                && sourceOwners.contains(klass) && !klass.isAbstract() && !klass.isAnonymous()
+                && klass.getTypeParameters().isEmpty() && !enumerations.containsKey(klass);
+    }
+    private Reference ordinarySuperclass(Tree.ClassDefinition syntax) {
+        var extended = syntax.getExtendedType();
+        var base = syntax.getDeclarationModel().getExtendedType().getDeclaration();
+        var invocation = extended.getInvocationExpression();
+        if (!ordinaryClass(owner) || !ordinaryClass(base)
+                || invocation == null || !(invocation.getPrimary() instanceof Tree.ExtendedTypeExpression primary)
+                || primary.getDeclaration() != base
+                || ((org.eclipse.ceylon.model.typechecker.model.Class)base).getParameterList() == null)
+            reject(extended, "Inheritance requires ordinary nongeneric concrete source classes with positional initializers");
+        return required(references.get(base));
+    }
+    private SuperInvocation superInvocation(Reference superclass, Tree.InvocationExpression invocation,
+            Set<Declaration> incoming) {
+        var base = (org.eclipse.ceylon.model.typechecker.model.Class)referenceModels.get(superclass);
+        incomingSuperParameters = incoming;
+        try {
+            var args = arguments(invocation);
+            consumeArguments(args, base.getParameterList().getParameters(), invocation);
+            return new SuperInvocation(args, List.of(), loc(invocation));
+        } finally { incomingSuperParameters = null; }
+    }
     private Reference singletonSuperclass(Tree.ObjectDefinition syntax) {
         var model = syntax.getAnonymousClass();
         var extended = syntax.getExtendedType();
@@ -8800,7 +8838,10 @@ final class ScalarLowering {
         try {
             if (enumerations.containsKey(owner)) return enumerationType(enumerations.get(owner));
             annotations(syntax, Set.of("shared"));
-            var superclass = singleton == null ? null : singletonSuperclass(singleton);
+            Reference superclass = null;
+            if (singleton != null) superclass = singletonSuperclass(singleton);
+            else if (syntax instanceof Tree.ClassDefinition klass && klass.getExtendedType() != null)
+                superclass = ordinarySuperclass(klass);
             var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             validateTypeParameters(model, syntax);
             var stream=originalIterable==null?null:model.getType().getSupertype(originalIterable);
@@ -8815,6 +8856,7 @@ final class ScalarLowering {
                 reject(syntax, "Executable interfaces require at most one source-interface parent");
             var interfaces = new ArrayList<Reference>();
             var seen = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+            if (superclass != null) seen.addAll(ancestry(referenceModels.get(superclass)));
             for (var satisfied : streamProtocol(model)?List.<Type>of():model.getSatisfiedTypes()) {
                 var type = satisfied.resolveAliases();
                 if (pairStreamType(type, unit)) reject(syntax, "Fixed-pair producers require a listed stream");
@@ -8838,14 +8880,19 @@ final class ScalarLowering {
             var state = new ArrayList<State>();
             var parameters = new ArrayList<Parameter>();
             var initializer = new ArrayList<Statement>();
+            SuperInvocation superInvocation = null;
             if (singleton != null) {
                 body = singleton.getClassBody();
+                var invocation = singleton.getExtendedType().getInvocationExpression();
+                superInvocation = superInvocation(superclass, invocation, Set.of());
             } else if (syntax instanceof Tree.ClassDefinition klass) {
                 var cm = klass.getDeclarationModel();
-                if (cm.isAbstract() || klass.getExtendedType() != null || klass.getCaseTypes() != null
+                if (cm.isAbstract() || klass.getCaseTypes() != null
                         || klass.getTypeConstraintList() != null || klass.getParameterList() == null)
-                    reject(klass, "Concrete objects require one positional initializer and no inheritance");
+                    reject(klass, "Concrete objects require one positional initializer");
                 body = klass.getClassBody();
+                var incoming = superclass == null ? Set.<Declaration>of()
+                        : Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
                 for (var p : klass.getParameterList().getParameters()) {
                     if (!(p instanceof Tree.ValueParameterDeclaration)) reject(p, "State requires inline typed immutable constructor parameters");
                     var pm = required(p.getParameterModel());
@@ -8859,10 +8906,13 @@ final class ScalarLowering {
                     var stored = stored(pm.getModel(), kind, false, p);
                     state.add(stored);
                     var parameter = new Parameter(kind, bind(pm.getModel())); parameters.add(parameter);
+                    if (superclass != null) incoming.add(pm.getModel());
                     initializer.add(stmt("store", stored.field(), null, new LocalRead(kind, parameter.binding(), loc(p)), List.of(), List.of(), p));
                 }
                 if(parameters.stream().mapToInt(p -> numeric(p.type())?2:1).sum()>254)
                     reject(klass.getParameterList(),"Constructor exceeds JVM parameter-slot limit (254 explicit slots)");
+                if (superclass != null)
+                    superInvocation = superInvocation(superclass, klass.getExtendedType().getInvocationExpression(), incoming);
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
                 if (iface.getCaseTypes() != null && !numericProtocols.contains(model) || iface.getTypeConstraintList() != null && !selfProtocols.contains(model) && !streamProtocol(model) || iface.getDynamic())
@@ -8927,10 +8977,12 @@ final class ScalarLowering {
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {
                         lowered.add(blockGetter(getter));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
-                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual") : Set.of("shared", "actual", "variable"));
+                        var specifier = attribute.getSpecifierOrInitializerExpression();
+                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual")
+                                : ordinaryClass(owner) && specifier instanceof Tree.LazySpecifierExpression
+                                    ? Set.of("shared", "default", "actual") : Set.of("shared", "actual", "variable"));
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
-                        var specifier = attribute.getSpecifierOrInitializerExpression();
                         var kind = propertyScalar(value,attribute);
                         if (singleton != null && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                                 && !enumerationRefinement(value))
@@ -8953,13 +9005,8 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
             if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
-            StringLiteral superArgument = null;
-            if (singleton != null) {
-                var args = singleton.getExtendedType().getInvocationExpression().getPositionalArgumentList().getPositionalArguments();
-                if (!args.isEmpty()) superArgument = (StringLiteral)expr(((Tree.ListedArgument)args.getFirst()).getExpression());
-            }
-            return new ObjectType(required(references.get(owner)), formalOwner, false, superclass, interfaces, superArgument,
-                    state, parameters, initializer, lowered, streamAbsence, loc(syntax));
+            return new ObjectType(required(references.get(owner)), formalOwner, false, superclass, interfaces, superInvocation,
+                    state, parameters, initializer, lowered, streamAbsence, loc(syntax), singleton != null);
         } finally { owner = null; formalOwner = false; }
     }
 
