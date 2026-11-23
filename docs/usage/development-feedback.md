@@ -50,6 +50,25 @@ The full maintained suite must finish in **less than 630 seconds** on the normal
 JDK 25 development machine. Diagnose/revise an over-budget run; if necessary
 behavior blocks the budget, report its measured cost and leave completion open.
 
+### Report-only CPU accounting on Windows
+
+Use the collector for a diagnostic run in a PowerShell child process. Leave
+other Gradle suite invocations idle while it runs.
+
+~~~powershell
+powershell.exe -NoProfile -File scripts/measure-gradle.ps1 -ReportPath build/gradle-process-time.json
+~~~
+
+The default `Incremental` mode runs the fresh offline suite above. `-Mode Clean`
+selects the clean command below. Both add `--no-daemon` so Gradle runs within
+the measured Windows Job Object, including any single-use daemon, test workers
+and short-lived child processes. The JSON records the exit code, wrapper elapsed
+time, elapsed time through process-tree exit, and user and kernel CPU time.
+Total CPU is measured in core-seconds and can exceed wall time. The script
+returns Gradle's exit code. This diagnostic invocation supplies CPU data alongside
+the existing completion procedure. The documented commands, time limit and
+per-test deadlines still apply.
+
 Production build/generator changes affecting generated or distribution outputs
 require this single completion command:
 
