@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M136 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M137 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -169,6 +169,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M134: entryless source libraries and reference bridges | Closed after independent round 2. Offline suite passed 592 fresh tests in 383.3113049 s | [Spec 134](specs/134-source-libraries-and-reference-bridges.md) · [Review and closure](docs/history/milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-independent-review-round-2-and-closure) |
 | M135: shared mutable Integer capture | Closed after independent round 1. Offline suite passed 594 fresh tests in 476.1413498 s | [Spec 135](specs/135-shared-integer-capture.md) · [Review and closure](docs/history/milestone-135-shared-integer-capture.md#2026-11-23-independent-review-and-closure) |
 | M136: typed catch and explicit throw | Closed after independent round 1. Offline suite passed 598 fresh tests in 393.3071584 s | [Spec 136](specs/136-typed-catch-and-throw.md) · [Review and closure](docs/history/milestone-136-typed-catch-and-throw.md#2026-11-23-independent-review-and-closure) |
+| M137: shared capture and typed failure in original lazy map | Closed after independent round 1. Offline suite passed 599 fresh tests in 499.1767099 s | [Spec 137](specs/137-lazy-map-capture-and-throw.md) · [Review and closure](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -208,14 +209,19 @@ language library remain open.
 
 ## Batch status and open scope
 
-The user approved M135–M137 as the next R3 batch on 2026-11-23. The
-batch exercises a stateful callback through the original lazy `Iterable.map`
-and recovers from an exception raised during traversal.
-[M135 shared mutable Integer capture](specs/135-shared-integer-capture.md)
-and [M136 typed throw and catch](specs/136-typed-catch-and-throw.md) are closed.
-Next, [M137 lazy map traversal](specs/137-lazy-map-capture-and-throw.md) combines
-both on an existing stream domain and verifies packaged execution. Defaulted
-and variadic calls, resource handling and broader stream domains remain open.
+The approved M135–M137 R3 batch is closed after independent review and one
+local commit per milestone. [M135](specs/135-shared-integer-capture.md) adds
+shared mutable Integer capture. [M136](specs/136-typed-catch-and-throw.md)
+adds typed throw and catch. [M137](specs/137-lazy-map-capture-and-throw.md)
+runs both through the original lazy `Iterable.map` body with a six-line
+trace in embedded and boxed-linked class directories and JARs.
+[Batch closure](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure)
+
+Select a bounded follow-on scope before implementing the remaining R3 work.
+Broader capture, defaulted and variadic calls, general exceptions, resource
+lifetime and the combined record and nullable-element traversal witness remain
+open. The library closure and ABI remain separate roadmap work.
+[R3 reassessment](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-r3-reassessment)
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

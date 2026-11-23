@@ -665,6 +665,14 @@ class CompileCommandTest {
         assertStreamExitRunsInClassesAndJars("collection-composition-batch-exit");
     }
 
+    @Test void lazyMapRetainsCallbackEffectsBeforeTypedFailureInClassesAndJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("lazy-map-capture-and-throw"));
+        for (var output : List.of("app", "linked")) {
+            var mappings = Files.readString(dir.resolve(output).resolve("source-map.tsv"));
+            assertTrue(mappings.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t409\t37\n"), mappings);
+        }
+    }
+
     @Test void sequenceAndTupleOvernightBatchExitRunsInClassesAndJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit"));
     }

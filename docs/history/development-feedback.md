@@ -7071,3 +7071,33 @@ The logs, timing, archived XML, manifests and test deltas are under
 `build/m136/`. Live HTML and XML reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`, respectively.
 [Independent review and closure](milestone-136-typed-catch-and-throw.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M137 shared capture and typed failure in original lazy map
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **499.1767099 seconds**, 130.8232901 seconds
+under the 630-second limit. All **599 tests** ran freshly (63 CLI, 371 JVM,
+165 checker), with zero failures, errors or skips. The suite retained all
+598 M136 test identifiers and added
+`CompileCommandTest.lazyMapRetainsCallbackEffectsBeforeTypedFailureInClassesAndJars()`.
+
+Baseline `16ab12bce85b46defe0507fee7590005786f5cc6` and the candidate
+differ in three frozen inputs: the CLI test family and the two new stream
+fixtures. The before and after manifests agree on all 607 inputs with
+SHA-256 `a55834068725cf0a49641f87c95f014596ba7a178ba9ebdb670ccb8d77c14f5f`.
+The candidate's specification and usage guide have SHA-256
+`b4d4cbfe78ee7f04156c58e7765b4df40578485b5bc8c9cf0c8d6c1747f91109` and
+`cbdd960dea4771d712590a1f00c8fc357840a3ebee12888ec2966c0d43c0b33b`.
+
+The logs, timing, archived XML, manifests and test deltas are under
+`build/m137/`. Live HTML and XML reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`, respectively.
+[Independent review and batch closure](milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure)

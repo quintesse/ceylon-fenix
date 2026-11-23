@@ -722,6 +722,13 @@ retained signatures support storage, argument passing, return and capture.
 For a nullable mapped result, a direct or retained call can use an inline
 mapper that always returns null, such as `stream.map<String?>((Integer n)=>null)`.
 
+The [stateful map witness](../../specs/137-lazy-map-capture-and-throw.md)
+updates a captured local Integer before calling a helper that throws on the
+second input. The typed handler around traversal sees both completed updates.
+The first mapped result is yielded, and traversal stops before pulling the
+third input. The same trace runs from class directories and JARs in embedded
+and boxed-linked mode.
+
 A shared member on an admitted nongeneric class or interface can also declare
 an exact result `{T*}` and one required callback `T(E)` with closed E. A bounded
 comprehension can yield its own opaque T. Formal, default and actual methods use
