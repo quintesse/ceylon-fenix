@@ -7101,3 +7101,33 @@ The logs, timing, archived XML, manifests and test deltas are under
 `build/m137/`. Live HTML and XML reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`, respectively.
 [Independent review and batch closure](milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure)
+
+## 2026-11-23 M138 inline callback for original nullable Entry map
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **423.6164251 seconds**, 206.3835749 seconds
+under the 630-second limit. All **600 tests** ran freshly (64 CLI, 371 JVM,
+165 checker), with zero failures, errors or skips. The suite retained all
+599 M137 test identifiers and added
+`CompileCommandTest.lazyEntryMapRetainsNullableItemsAndSharedCallbackStateInClassesAndJars()`.
+The existing JVM Entry map admission test adds five negative cases.
+
+Baseline `42f30bfa049fdab9a8f992b0fc5d9a65a77d5f4e` and the candidate
+differ in five frozen inputs: the lowering, two test families and two stream
+fixtures. Both 609-input manifests have SHA-256
+`d0e1d5a43b416593da9555f3ac223a20f422effb8458785ec88dc8aab1fa50f6`.
+The specification has SHA-256
+`857b59ec66860d725f62e184f4dce0367c4dce35f59f379fe78253a727a2fce8`.
+
+The logs, timing, archived XML, manifests and deltas are under `build/m138/`.
+Live HTML and XML reports are under each module's `build/reports/tests/test/`
+and `build/test-results/test/`, respectively.
+[Independent review and closure](milestone-138-inline-nullable-entry-map.md#2026-11-23-independent-review-and-closure)

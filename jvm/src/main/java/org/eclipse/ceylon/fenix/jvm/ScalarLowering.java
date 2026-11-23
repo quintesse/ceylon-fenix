@@ -2361,6 +2361,9 @@ final class ScalarLowering {
     }
     private Expr lambda(Tree.FunctionArgument n) { return lambda(n,null,false); }
     private Expr lambda(Tree.FunctionArgument n,Callable context,boolean nullableStreamContext) {
+        return lambda(n, context, nullableStreamContext, null);
+    }
+    private Expr lambda(Tree.FunctionArgument n, Callable context, boolean nullableStreamContext, Type entryInput) {
         if (n.getParameterLists().size() != 1 || n.getTypeParameterList() != null) reject(n, "Lambda requires one required non-generic list");
         var checked=n.getTypeModel();
         if(context==null && unit.getCallableReturnType(checked).isSubtypeOf(unit.getNullType()))
@@ -2371,7 +2374,8 @@ final class ScalarLowering {
                 && context.parameters().stream().allMatch(input -> input.carrier() == Kind.BOTTOM)
                 && emptyInputCallback(checked, context.parameters().size());
         Callable inferredSignature = null;
-        if (activeZip != null && n == activeZip.callback()) inferredSignature = zipCallbackSignature(checked, n);
+        if (entryInput != null) inferredSignature = entryMemberSignature(checked, entryInput, n);
+        else if (activeZip != null && n == activeZip.callback()) inferredSignature = zipCallbackSignature(checked, n);
         else if (impossibleInput) inferredSignature = nothingInputSignature(checked, n);
         else if (!nullableStreamContext || !nullableStreamResult(context.result().carrier())
                 || !unit.getCallableReturnType(checked).isExactly(unit.getNullType()))
@@ -2402,7 +2406,9 @@ final class ScalarLowering {
                 if (pm.isDefaulted() || pm.isSequenced()) reject(p, "Lambda parameters must be required");
                 var input = signature.parameters().get(parameters.size()).carrier();
                 // The verified Empty predicate signature already represents its uninhabited input.
-                var k = input == Kind.BOTTOM && pm.getType().isNothing() ? input : closed(pm.getType(), p).carrier();
+                Kind k;
+                if (entryInput != null) k = entryKind(specializedType(pm.getType()).resolveAliases(), p);
+                else k = input == Kind.BOTTOM && pm.getType().isNothing() ? input : closed(pm.getType(), p).carrier();
                 bindingKinds.put(pm.getModel(), k); parameters.add(new Parameter(k, bind(pm.getModel())));
             }
             List<Statement> body;
@@ -7499,8 +7505,22 @@ final class ScalarLowering {
             reject(call, "Entry map requires the exact checked projection result and absence");
 
         var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
-        var projection = entryMemberArgument(argument, callback);
+        var projection = entryMapArgument(argument, callback, input);
         return mapProjectionCall(call, member, expected, projection);
+    }
+
+    private Expr entryMapArgument(Tree.Term argument, Type callback, Type input) {
+        if (ungroup(argument) instanceof Tree.FunctionArgument lambda
+                && sameEntryType(input, unit.getEntryType(unit.getIntegerType(), unit.getOptionalType(unit.getStringType())))
+                && nullableString(unit.getCallableReturnType(callback), unit)) {
+            var actual = specializedType(lambda.getTypeModel());
+            var actualInput = entryMemberInput(actual);
+            if (actualInput == null || !sameEntryType(actualInput, input)
+                    || !sameEntryComponent(unit.getCallableReturnType(actual), unit.getCallableReturnType(callback)))
+                reject(lambda, "Inline Entry map requires the exact checked Entry<Integer,String?> to String? signature");
+            return lambda(lambda, entryMemberSignature(callback, input, lambda), false, actualInput);
+        }
+        return entryMemberArgument(argument, callback);
     }
 
     private Expr pairMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Type source) {

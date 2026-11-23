@@ -424,6 +424,11 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                 """;
         RejectionBatch.reject(temp.resolve("entry-map-boundaries"), List.of(
                 "void bad() { value mapped = {\"a\"->1}.map((String->Integer entry) => entry.key); }",
+                "void bad() { {String?*} items = {null,\"text\"}; value mapped = items.indexed.map((Entry<Integer,String?> row) => row.key); }",
+                "void bad() { {String?*} items = {null,\"text\"}; value mapped = items.indexed.map<String?>((Entry<Integer,String?> row) => row.item else \"fallback\"); }",
+                "void bad() { {String?*} items = {null,\"text\"}; value mapped = items.indexed.map<String?>((Entry<Integer,Object?> row) => \"text\"); }",
+                "String? project(Entry<Integer,String?> row) => row.item; void bad() { {String?*} items = {null,\"text\"}; value mapped = items.indexed.map(project); }",
+                "void bad() { value saved = (Entry<Integer,String?> row) => row.item; {String?*} items = {null,\"text\"}; value mapped = items.indexed.map(saved); }",
                 "void bad() { value mapped = {\"a\"->1}.map<String?>(Entry<String,Integer>.key); }",
                 "void bad() { value mapped = {0->\"text\"}.map(Entry<Integer,String?>.key); }",
                 "void bad() { value mapped = {\"a\"->1}.map; }",
