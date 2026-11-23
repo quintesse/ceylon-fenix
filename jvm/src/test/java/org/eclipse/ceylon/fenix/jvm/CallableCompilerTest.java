@@ -97,6 +97,92 @@ class CallableCompilerTest {
                 "Integer f(Integer n = 1)(Integer other) => n + other; shared void run() {}"))
             objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
     }
+    @Test void namedArgumentsEvaluateInWrittenOrderBeforeOmittedDefaults() throws Exception {
+        objects.execute("""
+            Integer mark(String label, Integer n) { print(label); return n; }
+            Integer fail(String label) { print(label); throw OverflowException(label); }
+            Integer required(Integer left, Integer right) => left * 10 + right;
+            Integer report(Integer first, Integer middle = mark("middle default", first + 1),
+                    Integer last = mark("last default", middle + 1)) {
+                print("body");
+                return first * 100 + middle * 10 + last;
+            }
+            void stop(Integer first, Integer second = fail("default failure"),
+                    Integer later = mark("unreachable default", second)) {
+                print("unreachable body");
+            }
+            shared void run() {
+                print(required { right = mark("required right", 2); left = mark("required left", 1); });
+                print(report { last = mark("supplied last", 9); first = mark("supplied first", 3); });
+                print(report { last = mark("full last", 3); middle = mark("full middle", 2);
+                    first = mark("full first", 1); });
+                try {
+                    report { last = fail("argument failure"); first = mark("unreachable argument", 7); };
+                } catch (OverflowException e) { print("caught argument"); }
+                try {
+                    stop { first = mark("before default failure", 7); };
+                } catch (OverflowException e) { print("caught default"); }
+            }
+            """, """
+            required right
+            required left
+            12
+            supplied last
+            supplied first
+            middle default
+            body
+            349
+            full last
+            full middle
+            full first
+            body
+            123
+            argument failure
+            caught argument
+            before default failure
+            default failure
+            caught default
+            """);
+    }
+    @Test void namedArgumentsKeepCheckerDiagnosticsForDuplicatesAndMissingInputs() throws Exception {
+        for (var example : List.of(
+                List.of("left = 1; left = 2; right = 3;", "duplicate argument for parameter: 'left'"),
+                List.of("right = 3;", "missing named argument to required parameter 'Integer left'"))) {
+            var result = objects.rejected("""
+                Integer joined(Integer left, Integer right) => left * 10 + right;
+                shared void run() { print(joined { %s }); }
+                """.formatted(example.getFirst()), Diagnostic.Origin.SEMANTIC);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
+                    && d.sourceName().equals("bad.ceylon") && d.line() == 2 && d.column() > 0
+                    && d.message().contains(example.getLast())), result.diagnostics().toString());
+        }
+    }
+    @Test void namedArgumentsRejectOtherTargetsAndArgumentForms() throws Exception {
+        for (String source : List.of(
+                "shared void run() { print { val = 1; }; }",
+                "class C(Integer n) {} shared void run() { C { n = 1; }; }",
+                "class C() { shared Integer f(Integer n) => n; } shared void run() { C().f { n = 1; }; }",
+                "T f<T>(T n) => n; shared void run() { f { n = 1; }; }",
+                "Integer f(Integer n) => n; shared void run() { f { 1; }; }",
+                "Integer f(Integer n) => n; shared void run() { Integer n = 1; f { n; }; }",
+                "Integer f(Integer n) => n; shared void run() { f { Integer n = 1; }; }",
+                "void f({Integer*} inputs) {} shared void run() { f { 1, 2 }; }"))
+            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+    }
+    @Test void namedArgumentsRejectImplicitEmptyIterableInputs() throws Exception {
+        for (var example : List.of(
+                List.of("Integer label, {Integer*} inputs", "label = 1;"),
+                List.of("{Integer*} inputs", ""))) {
+            var result = objects.rejected("""
+                void consume(%s) {}
+                shared void run() { consume { %s }; }
+                """.formatted(example.getFirst(), example.getLast()), Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.sourceName().equals("bad.ceylon") && d.line() == 2 && d.column() > 0
+                    && d.message().equals("Call requires an explicit argument for parameter 'inputs'")),
+                    result.diagnostics().toString());
+        }
+    }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""
             Integer(Integer) offset(Integer n)=>(Integer x)=>n+x;

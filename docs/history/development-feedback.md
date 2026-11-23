@@ -7226,3 +7226,46 @@ The specification has SHA-256
 The logs, timing, archived XML, manifests and deltas are under `build/m141/`.
 Live HTML and XML reports are under each module's `build/reports/tests/test/`
 and `build/test-results/test/`, respectively.
+
+## 2026-11-23 M142 named specified arguments
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The initial candidate ran 606 fresh tests (65 CLI, 376 JVM, 165 checker)
+in 535.1742047 seconds. Exit was 0 with zero failures, errors or skips.
+The 611-input manifests match SHA-256
+`0dfb4f4994482cf06271fcaa9301184d5f8ddf2dacf012141d8de4b6207593dd`.
+Independent review found a checked implicit empty Iterable case that
+needed a located admission diagnostic.
+
+The repaired candidate ran **607 fresh tests** (65 CLI, 377 JVM, 165
+checker) in **524.3044654 seconds**, 105.6955346 seconds under the limit.
+Exit was 0 with zero failures, errors or skips. The suite retained all
+603 M141 test identifiers and added four cases in `CallableCompilerTest`.
+
+- `namedArgumentsEvaluateInWrittenOrderBeforeOmittedDefaults()` verifies
+  effect order, formal binding, earlier omission and exception cutoff.
+- `namedArgumentsKeepCheckerDiagnosticsForDuplicatesAndMissingInputs()`
+  verifies located checker errors.
+- `namedArgumentsRejectOtherTargetsAndArgumentForms()` checks the subset
+  boundaries, including a named shorthand without a specifier.
+- `namedArgumentsRejectImplicitEmptyIterableInputs()` checks located
+  backend rejection for the two implicitly empty argument-list shapes.
+
+Both final 611-input manifests match SHA-256
+`44a7cc11d0ddc62e7fe15c0ff0024c5dc6054db81796fefa178a28bd5abacf3f`.
+The final specification has SHA-256
+`4b8d124011a22e883ef0a9c921a663d260c8faa37a41d1a601b076b415e9a1e0`.
+Only the scalar lowerer and JVM callable test family differ from the
+frozen inputs of baseline `d9c400e7b314e4861a2661f655ecfcd160e02b08`.
+
+The logs, timing, archived XML, manifests and deltas are in `build/m142/`
+and `build/m142-round2/`. Live reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`.

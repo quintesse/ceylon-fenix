@@ -34,7 +34,8 @@ final class ScalarLowering {
         "ImportMember", "ImportType", "ImportWildcard", "Alias", "Identifier", "MethodDefinition", "MethodDeclaration",
         "AnnotationList", "Annotation", "BaseMemberExpression", "InferredTypeArguments", "TypeArgumentList",
         "TypeParameterList", "TypeParameterDeclaration", "TypeVariance", "TypeConstraintList", "TypeConstraint",
-        "PositionalArgumentList", "ListedArgument", "ParameterList", "ValueParameterDeclaration", "FunctionalParameterDeclaration",
+        "PositionalArgumentList", "ListedArgument", "NamedArgumentList", "SpecifiedArgument",
+        "ParameterList", "ValueParameterDeclaration", "FunctionalParameterDeclaration",
         "AttributeDeclaration", "AttributeGetterDefinition", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
         "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
         "ForStatement", "ForClause", "ValueIterator", "PatternIterator", "RangeOp", "SegmentOp", "SequencedType",
@@ -114,6 +115,14 @@ final class ScalarLowering {
                     var term = ungroup(n.getExpression());
                     if (term instanceof Tree.AssignOp) {
                         diagnostics.add(diagnostic(sourceName,term,Diagnostic.Origin.UNSUPPORTED,"Positional arguments cannot be assignments"));
+                        return;
+                    }
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.SpecifiedArgument n) {
+                    if (!metadata.contains(n) && (n.getIdentifier() == null || n.getSpecifierExpression() == null)) {
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
+                                "Named arguments require an explicit name and expression"));
                         return;
                     }
                     super.visit(n);
@@ -1742,7 +1751,7 @@ final class ScalarLowering {
     private int nextBinding;
     private int nextSnapshot;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<Declaration> positionalDefaults = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> ordinaryApplicationFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Function> defaultExpressions = new ArrayList<>();
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean loweringTopLevelValue;
@@ -2974,9 +2983,8 @@ final class ScalarLowering {
                 if (!sourceLibrary && !libraryUnits.contains(u) && model.isToplevel()
                         && model.getTypeParameters().isEmpty() && model.getParameterLists().size() == 1) {
                     var formals = model.getFirstParameterList().getParameters();
-                    if (formals.stream().noneMatch(p -> p.isSequenced())
-                            && formals.stream().anyMatch(p -> p.isDefaulted()))
-                        positionalDefaults.add(model);
+                    if (formals.stream().noneMatch(p -> p.isSequenced()))
+                        ordinaryApplicationFunctions.add(model);
                 }
                 for (int i = 0; i < model.getTypeParameters().size(); i++)
                     variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
@@ -4762,7 +4770,7 @@ final class ScalarLowering {
                     && (entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
-            if (pm.isDefaulted() && !binarySet(model) && !positionalDefaults.contains(model)
+            if (pm.isDefaulted() && !binarySet(model) && !ordinaryApplicationFunctions.contains(model)
                     || pm.isSequenced() && !(list == 0 && comparing(model)))
                 reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
@@ -4788,7 +4796,7 @@ final class ScalarLowering {
                     && (streamDispatch(model) || sequenceCallbackSlot(sequenceSlots.get(model))) && root(model) != model
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
             var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
-            if (pm.isDefaulted() && positionalDefaults.contains(model))
+            if (pm.isDefaulted() && ordinaryApplicationFunctions.contains(model))
                 defaultExpressions.add(lowerDefault(p, td, kind, parameters));
             bindingKinds.put(pm.getModel(), kind);
             if (entryConstructor) entryConstructorParameters.add(pm.getModel());
@@ -6642,6 +6650,8 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
+            return namedApplicationCall(c, statement);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && overflowDeclaration(constructor.getDeclaration()))
             return overflowConstructor(c);
         if (c.getPrimary() instanceof Tree.BaseMemberExpression target) {
@@ -6924,11 +6934,7 @@ final class ScalarLowering {
             var expression = ((Tree.ListedArgument)a).getExpression();
             int index = args.size();
             var formal = !print && index < formals.size() ? formals.get(index) : null;
-            if (formal != null && entryConstructorParameter(formal))
-                args.add(entryConstructorArgument(expression, member.getTarget().getTypedParameter(formal).getFullType()));
-            else if (formal != null && entryMemberParameter(formal))
-                args.add(entryMemberArgument(expression, member.getTarget().getTypedParameter(formal).getFullType()));
-            else args.add(expr(expression));
+            args.add(directArgument(expression, formal, member));
         }
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
@@ -6958,48 +6964,100 @@ final class ScalarLowering {
             var raw=new DirectCall(functionResult(function,1,c),bind(d),List.of(new PackExpr(pack,args,loc(c))),loc(c));
             return adapt(raw,c.getTypeModel(),c);
         }
-        boolean defaulted = positionalDefaults.contains(d);
+        boolean defaulted = ordinaryApplicationFunctions.contains(d);
         if (args.size() != formals.size()
                 && (!defaulted || args.size() > formals.size()
                     || formals.subList(args.size(), formals.size()).stream().anyMatch(p -> !p.isDefaulted())))
             reject(c, "Function requires exact required arity");
-        var applied = required(member.getTarget());
         for (int i = 0; i < args.size(); i++) {
             var p = formals.get(i);
             if (p.isDefaulted() && !defaulted || p.isSequenced()) reject(c, "Defaulted and sequenced parameters are unsupported");
-            var parameter = parameterKind(p, c);
-            if (parameter == Identity.IDENTIFIABLE) {
-                var argument = ((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression();
-                if (!argument.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
-                    reject(argument, "Identity argument lacks checked Identifiable subtype proof");
-            }
-            exactStreams(((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression(),applied.getTypedParameter(p).getFullType(),c);
-            var expected = parameter == Identity.IDENTIFIABLE || parameter == OverflowFailure.INSTANCE
-                    || entryConstructorParameter(p) || entryMemberParameter(p)
-                    ? parameter : appliedParameter(p, applied.getTypedParameter(p).getFullType(), c);
-            consume(args.get(i), expected, c);
-            args.set(i, boundary(args.get(i), parameter, c));
+            var expression = ((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression();
+            args.set(i, checkDirectArgument(args.get(i), expression, p, member, c));
         }
         Kind result = functionResult(function, 1, c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
-        Expr raw = args.size() == formals.size() ? new DirectCall(result, bind(d), args, loc(c))
-                : completePositionalCall(c, result, d, formals, args);
+        Expr raw;
+        if (args.size() == formals.size()) {
+            raw = new DirectCall(result, bind(d), args, loc(c));
+        } else {
+            var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+            for (int i = 0; i < args.size(); i++) supplied.put(formals.get(i), args.get(i));
+            raw = completeCall(c, result, d, formals, supplied);
+        }
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
     }
-    private Expr completePositionalCall(Tree.InvocationExpression call, Kind result, Declaration target,
-            List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals, List<Expr> supplied) {
-        var prelude = new ArrayList<Statement>();
-        var arguments = new ArrayList<Expr>();
-        // Complete each supplied expression and each required default before proceeding to the next slot.
-        for (var formal : formals) {
-            int i = arguments.size();
-            var value = i < supplied.size() ? supplied.get(i)
-                    : new DirectCall(parameterKind(formal, call), defaultBinding(formal), arguments, loc(call));
-            var snapshot = "$s" + nextSnapshot++;
-            prelude.add(new Statement("local", snapshot, value.type(), value, List.of(), List.of(), value.location()));
-            arguments.add(new LocalRead(value.type(), snapshot, value.location()));
+    private Expr directArgument(Tree.Expression expression, org.eclipse.ceylon.model.typechecker.model.Parameter formal,
+            Tree.BaseMemberExpression member) {
+        if (formal != null && entryConstructorParameter(formal))
+            return entryConstructorArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
+        if (formal != null && entryMemberParameter(formal))
+            return entryMemberArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
+        return expr(expression);
+    }
+    private Expr checkDirectArgument(Expr value, Tree.Expression expression,
+            org.eclipse.ceylon.model.typechecker.model.Parameter formal, Tree.BaseMemberExpression member, Node site) {
+        var parameter = parameterKind(formal, site);
+        if (parameter == Identity.IDENTIFIABLE && !expression.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
+            reject(expression, "Identity argument lacks checked Identifiable subtype proof");
+        var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
+        exactStreams(expression, applied, site);
+        var expected = parameter == Identity.IDENTIFIABLE || parameter == OverflowFailure.INSTANCE
+                || entryConstructorParameter(formal) || entryMemberParameter(formal)
+                ? parameter : appliedParameter(formal, applied, site);
+        consume(value, expected, site);
+        return boundary(value, parameter, site);
+    }
+    private Expr namedApplicationCall(Tree.InvocationExpression call, boolean statement) {
+        if (!(call.getPrimary() instanceof Tree.BaseMemberExpression member)
+                || !ordinaryApplicationFunctions.contains(member.getDeclaration()))
+            reject(call, "Named arguments require a direct ordinary top-level application function");
+        var member = (Tree.BaseMemberExpression)call.getPrimary();
+        var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
+        var named = call.getNamedArgumentList();
+        if (named.getSequencedArgument() != null)
+            reject(named.getSequencedArgument(), "Named calls require specified arguments only");
+        var formals = function.getFirstParameterList().getParameters();
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : named.getNamedArguments()) {
+            if (!(argument instanceof Tree.SpecifiedArgument))
+                reject(argument, "Named calls require specified arguments only");
+            var formal = argument.getParameter();
+            if (!formals.contains(formal) || supplied.containsKey(formal))
+                throw new IllegalStateException("Invalid named argument binding after successful checking");
+            var expression = ((Tree.SpecifiedArgument)argument).getSpecifierExpression().getExpression();
+            var value = directArgument(expression, formal, member);
+            supplied.put(formal, checkDirectArgument(value, expression, formal, member, argument));
         }
-        return region(prelude, new DirectCall(result, bind(target), arguments, loc(call)), call);
+        Kind result = functionResult(function, 1, call);
+        if (!statement && result == Kind.VOID) reject(call, "Void call is only supported as a statement");
+        var raw = completeCall(call, result, function, formals, supplied);
+        return function.isDeclaredVoid() || statement ? raw : adapt(raw, call.getTypeModel(), call);
+    }
+    private Expr completeCall(Tree.InvocationExpression call, Kind result, Declaration target,
+            List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
+            LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied) {
+        var prelude = new ArrayList<Statement>();
+        // Insertion order follows the written arguments. Formal order governs only the defaults and final call.
+        supplied.replaceAll((formal, value) -> snapshotArgument(value, prelude));
+        var arguments = new ArrayList<Expr>();
+        for (var formal : formals) {
+            var value = supplied.get(formal);
+            if (value == null) {
+                if (!formal.isDefaulted())
+                    reject(call, "Call requires an explicit argument for parameter '" + formal.getName() + "'");
+                value = snapshotArgument(new DirectCall(parameterKind(formal, call), defaultBinding(formal),
+                        arguments, loc(call)), prelude);
+            }
+            arguments.add(value);
+        }
+        var direct = new DirectCall(result, bind(target), arguments, loc(call));
+        return prelude.isEmpty() ? direct : region(prelude, direct, call);
+    }
+    private Expr snapshotArgument(Expr value, List<Statement> prelude) {
+        var snapshot = "$s" + nextSnapshot++;
+        prelude.add(new Statement("local", snapshot, value.type(), value, List.of(), List.of(), value.location()));
+        return new LocalRead(value.type(), snapshot, value.location());
     }
     private VerifiedLanguageFunction unzipOwner(Declaration declaration) {
         if (originalUnzipEntries != null && declaration == originalUnzipEntries.declaration()) return originalUnzipEntries;

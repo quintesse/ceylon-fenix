@@ -113,7 +113,7 @@ current compiler behavior.
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
 | LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
 | JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — [136](../../specs/136-typed-catch-and-throw.md) | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
-| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md), [141](../../specs/141-positional-default-arguments.md) | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state and ordered positional defaults |
+| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md), [141](../../specs/141-positional-default-arguments.md), [142](../../specs/142-named-specified-arguments.md) | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state, positional defaults and ordered named arguments |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
 | OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
 
@@ -154,6 +154,17 @@ to right, evaluates omitted defaults in formal order and then enters the
 body. Each default can read earlier parameter values. An explicit argument
 bypasses its default. A failure propagates before later expressions or the
 body execute. [Spec 141](../../specs/141-positional-default-arguments.md)
+
+## Direct calls with named arguments
+
+The same top-level application functions accept named specified arguments,
+including fully supplied calls and required-only declarations. Write
+`total { n = 4; }` or `total { limit = 8; n = 4; }`. The call evaluates
+supplied expressions in written order, evaluates omitted defaults in
+parameter order, then enters the body. Named arguments use the same
+argument types as positional calls. Duplicate names and missing required
+arguments produce source checker diagnostics.
+[Spec 142](../../specs/142-named-specified-arguments.md)
 
 ## Original predicates and text transport
 
