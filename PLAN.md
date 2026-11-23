@@ -225,13 +225,12 @@ producers and consumers remain open.
 [Batch closure and reassessment](docs/history/milestone-126-unzip-pairs.md#2026-11-22-batch-closure-and-reassessment)
 
 The [fixed-pair snapshot proposal](specs/jvm-fixed-pair-snapshots-proposal.md)
-is pending approval. It extends the existing zipped row stream through
+is deferred while R2 is the priority. It extends the existing zipped row stream through
 Array and Sequence snapshots, original navigation and query bodies, and
 packaged unzip of a saved snapshot. The staged checker accepted the
 capstone. The JVM baseline rejected its new paths with located diagnostics.
-This remains an unapproved candidate. Its provisional M127–M137 numbering has
-been superseded by the approved R2 batch. Separate compilation remains an open
-architectural checkpoint.
+Recheck its scope and prerequisites after R2 before seeking approval.
+Separate compilation remains an open architectural checkpoint.
 
 All eight milestones in M58–M65 are closed. The combined projection,
 navigation and sort program matched its 17-line oracle in four launch
