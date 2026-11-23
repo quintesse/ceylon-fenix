@@ -7193,3 +7193,36 @@ The logs, timing, archived XML, manifests and deltas are under `build/m140/`.
 Live HTML and XML reports are under each module's `build/reports/tests/test/`
 and `build/test-results/test/`, respectively.
 [Independent review and batch closure](milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure)
+
+## 2026-11-23 M141 positional default arguments
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the fork caps of three for
+JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **529.1360963 seconds**, 100.8639037 seconds
+under the 630-second limit. All **603 tests** ran freshly (65 CLI, 373 JVM,
+165 checker), with zero failures, errors or skips. The suite retained all
+601 M140 test identifiers and added two cases in `CallableCompilerTest`.
+
+- `positionalDefaultsUseEarlierValuesAndStopAtFirstFailure()` verifies
+  supplied and omitted argument order, bypass, propagation and admitted carriers.
+- `positionalDefaultsRejectOtherDeclarationAndReferenceForms()` verifies
+  rejection of references, nullable defaults, members, constructors,
+  generics and currying.
+
+The candidate changes two frozen inputs from baseline
+`162b1d44652e91258b0014f1d02af44607f514a7`, the scalar lowerer and the JVM
+callable test family. Both 611-input manifests have SHA-256
+`d32d16f13c0547e8ea2fe3d2ba483ac3ad96c1258a55786a5160bb374cfb8553`.
+The specification has SHA-256
+`05c9e4c54e0ba75641d2b5e5d0e2b1b420db29a566df3b0b024936080e4e0536`.
+
+The logs, timing, archived XML, manifests and deltas are under `build/m141/`.
+Live HTML and XML reports are under each module's `build/reports/tests/test/`
+and `build/test-results/test/`, respectively.

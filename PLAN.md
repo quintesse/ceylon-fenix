@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M140 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M141 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -173,6 +173,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M138: inline nullable Entry callback in original lazy map | Closed after independent round 1. Offline suite passed 600 fresh tests in 423.6164251 s | [Spec 138](specs/138-inline-nullable-entry-map.md) · [Review and closure](docs/history/milestone-138-inline-nullable-entry-map.md#2026-11-23-independent-review-and-closure) |
 | M139: finalizers on typed catches | Closed after independent round 1. Offline suite passed 600 fresh tests in 425.8180039 s | [Spec 139](specs/139-typed-catch-finally.md) · [Review and closure](docs/history/milestone-139-typed-catch-finally.md#2026-11-23-independent-review-and-closure) |
 | M140: lazy Entry map with shared capture and cleanup | Closed after independent round 1. Offline suite passed 601 fresh tests in 434.2957049 s | [Spec 140](specs/140-lazy-entry-map-capture-and-cleanup.md) · [Review and closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) |
+| M141: positional default arguments | Closed after independent round 1. Offline suite passed 603 fresh tests in 529.1360963 s | [Spec 141](specs/141-positional-default-arguments.md) · [Review and closure](docs/history/milestone-141-positional-default-arguments.md#2026-11-23-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -232,6 +233,13 @@ resource lifetime, the reference conversion audit, and the library closure
 and ABI remain open.
 [Batch closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) ·
 [R3 reassessment](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-r3-reassessment)
+
+The approved M141–M143 call-argument batch has closed
+[M141](specs/141-positional-default-arguments.md) for direct positional
+defaults on ordinary top-level application functions. Continue with M142
+named arguments, then M143 listed variadics. Member and constructor
+defaults, defaults through callable values, and a library default ABI
+remain open.
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

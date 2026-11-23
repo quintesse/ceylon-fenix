@@ -113,7 +113,7 @@ current compiler behavior.
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
 | LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
 | JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — [136](../../specs/136-typed-catch-and-throw.md) | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
-| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md) | Required callables, bound references, transitive capture, shared local Integer mutation and live owner state |
+| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md), [141](../../specs/141-positional-default-arguments.md) | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state and ordered positional defaults |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
 | OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
 
@@ -142,6 +142,18 @@ Other mutable local types and late declarations remain outside capture support.
 Public setters, inherited object shapes, defaulted and sequenced callable
 arguments, and arbitrary callable storage remain open. Opaque generic values
 cannot acquire scalar operations merely because their actual argument is String.
+
+## Direct positional calls with defaults
+
+In applications, ordinary non-generic top-level functions with one parameter
+list can use trailing defaults for `Integer`, `Float`, `Byte`, `Boolean`
+and non-null `String` value parameters. For example, calling
+`total(4)` for `Integer total(Integer n, Integer limit = n + 1) => limit;`
+returns `5`. The call evaluates the supplied positional arguments from left
+to right, evaluates omitted defaults in formal order and then enters the
+body. Each default can read earlier parameter values. An explicit argument
+bypasses its default. A failure propagates before later expressions or the
+body execute. [Spec 141](../../specs/141-positional-default-arguments.md)
 
 ## Original predicates and text transport
 
@@ -554,7 +566,8 @@ JVM widening. Named Float scale still requires a Float argument.
 Binary supports complement, AND/OR, named xor, shifts, indexed bits, clear and flip.
 An omitted set bit evaluates the original true default, including retained source,
 view and native methods. A retained set also converts to a full-arity required
-callback. Other defaulted callables/default arguments remain outside admission.
+callback. Ordinary application functions have their own
+[direct positional default rules](#direct-positional-calls-with-defaults).
 
 Byte uses a signed JVM byte payload with low-eight-bit construction via `Byte(n)`
 or `n.byte`. Its string, templates and print are unsigned; signed, unsigned and

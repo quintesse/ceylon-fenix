@@ -26,6 +26,77 @@ class CallableCompilerTest {
                 Step c=Counter();value g=c.next;print(g(1));print(g(1));variable Integer(Integer) h=f;h=g;print(h(2));}
             """, "3\n7\n10\n1\n2\n4\n");
     }
+    @Test void positionalDefaultsUseEarlierValuesAndStopAtFirstFailure() throws Exception {
+        objects.execute("""
+            Integer mark(String label, Integer n) { print(label); return n; }
+            Integer fail(String label) { print(label); throw OverflowException(label); }
+            Integer report(Integer left, Integer right,
+                    Integer middle = mark("middle", left + right),
+                    Integer end = mark("end", middle + 1)) {
+                print("body");
+                return end;
+            }
+            void stop(Integer left, Integer right = fail("default failed"),
+                    Integer later = mark("unreachable default", right)) {
+                print("unreachable body");
+            }
+            void scalarDefaults(String text = "ready", Boolean yes = true, Float real = 1.5,
+                    Byte octet = 42.byte) {
+                if (yes) { print(text); print(real); print(octet.unsigned); }
+            }
+            shared void run() {
+                print(report(mark("left", 2), mark("right", 3)));
+                print(report(mark("partial left", 4), mark("partial right", 5), mark("explicit middle", 6)));
+                print(report(mark("full left", 7), mark("full right", 8),
+                        mark("full middle", 9), mark("full end", 10)));
+                try {
+                    report(mark("before failure", 11), fail("argument failed"), mark("unreachable argument", 12));
+                } catch (OverflowException e) { print("caught argument"); }
+                try {
+                    stop(mark("before default failure", 13));
+                } catch (OverflowException e) { print("caught default"); }
+                scalarDefaults();
+            }
+            """, """
+            left
+            right
+            middle
+            end
+            body
+            6
+            partial left
+            partial right
+            explicit middle
+            end
+            body
+            7
+            full left
+            full right
+            full middle
+            full end
+            body
+            10
+            before failure
+            argument failed
+            caught argument
+            before default failure
+            default failed
+            caught default
+            ready
+            1.5
+            42
+            """);
+    }
+    @Test void positionalDefaultsRejectOtherDeclarationAndReferenceForms() throws Exception {
+        for (String source : List.of(
+                "Integer f(Integer n = 1) => n; shared void run() { value reference = f; }",
+                "Integer f(Integer? n = null) => 0; shared void run() {}",
+                "class C() { shared Integer f(Integer n = 1) => n; } shared void run() {}",
+                "class C(Integer n = 1) {} shared void run() {}",
+                "Integer f<T>(T input, Integer n = 1) => n; shared void run() {}",
+                "Integer f(Integer n = 1)(Integer other) => n + other; shared void run() {}"))
+            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+    }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""
             Integer(Integer) offset(Integer n)=>(Integer x)=>n+x;
