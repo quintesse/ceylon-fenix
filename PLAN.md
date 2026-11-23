@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M142 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M143 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -175,6 +175,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M140: lazy Entry map with shared capture and cleanup | Closed after independent round 1. Offline suite passed 601 fresh tests in 434.2957049 s | [Spec 140](specs/140-lazy-entry-map-capture-and-cleanup.md) · [Review and closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) |
 | M141: positional default arguments | Closed after independent round 1. Offline suite passed 603 fresh tests in 529.1360963 s | [Spec 141](specs/141-positional-default-arguments.md) · [Review and closure](docs/history/milestone-141-positional-default-arguments.md#2026-11-23-independent-review-and-closure) |
 | M142: named specified arguments | Closed after independent round 2. Offline suite passed 607 fresh tests in 524.3044654 s | [Spec 142](specs/142-named-specified-arguments.md) · [Review and closure](docs/history/milestone-142-named-specified-arguments.md#2026-11-23-independent-review-round-2-and-closure) |
+| M143: listed Integer variadic calls | Closed after independent round 1. Offline suite passed 610 fresh tests in 436.262913 s | [Spec 143](specs/143-listed-integer-variadic-calls.md) · [Review and batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -235,12 +236,17 @@ and ABI remain open.
 [Batch closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) ·
 [R3 reassessment](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-r3-reassessment)
 
-The approved M141–M143 call-argument batch has closed
-[M141](specs/141-positional-default-arguments.md) for direct positional
-defaults and [M142](specs/142-named-specified-arguments.md) for named
-specified arguments on ordinary top-level application functions. Continue
-with M143 listed variadics. Member and constructor defaults, defaults
-through callable values, and a library default ABI remain open.
+The approved M141–M143 call-argument batch is closed after independent
+review and one local commit per milestone. Ordinary top-level application
+functions support [positional defaults](specs/141-positional-default-arguments.md),
+[named specified arguments](specs/142-named-specified-arguments.md), and
+[listed Integer variadics](specs/143-listed-integer-variadic-calls.md).
+The combined program matched a 32-line oracle in five embedded and
+boxed-linked Java launches. Member and constructor defaults, defaulted and
+variadic callable values, nonempty and spread variadics, additional tail
+element types, and a library calling convention remain open.
+[Batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) ·
+[R3 reassessment](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-batch-reassessment)
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

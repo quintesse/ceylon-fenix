@@ -1,0 +1,32 @@
+positional first
+middle default
+last default
+bounds body
+123
+named last
+named first
+middle default
+bounds body
+349
+zero seed
+tally body
+10
+one seed
+one tail
+tally body
+first 1
+again 1
+12
+many seed
+many first
+many second
+tally body
+first 2
+first 3
+again 2
+again 3
+20
+before failure
+first kept
+throwing tail
+caught tail

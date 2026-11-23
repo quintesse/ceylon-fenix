@@ -183,6 +183,32 @@ class CallableCompilerTest {
                     result.diagnostics().toString());
         }
     }
+    @Test void listedVariadicUsesEmptyTailWithoutANonemptyCall() throws Exception {
+        var result = objects.execute("""
+            Integer unused(Integer* values) => 42;
+            Integer runEmpty(Integer seed, Integer* values) {
+                variable Integer total = seed;
+                for (n in values) { total = total + n; }
+                return total;
+            }
+            shared void run() { print(runEmpty(5)); }
+            """, "5\n");
+        var classes = objects.helper.classes(result);
+        assertFalse(Files.exists(classes.resolve("org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.class")));
+    }
+    @Test void listedVariadicRejectsOtherTargetsAndArgumentForms() throws Exception {
+        for (String source : List.of(
+                "void f(Integer+ values) {} shared void run() { f(1); }",
+                "void f(String* values) {} shared void run() { f(\"a\"); }",
+                "void f<T>(T n, Integer* values) {} shared void run() { f(\"a\", 1); }",
+                "void f(Integer n = 1, Integer* values) {} shared void run() { f(); }",
+                "class C(Integer* values) {} shared void run() { C(1); }",
+                "class C() { shared void f(Integer* values) {} } shared void run() { C().f(1); }",
+                "Integer f(Integer* values) => 0; shared void run() { value reference = f; }",
+                "void f(Integer* values) {} shared void run() { f { values = [1, 2]; }; }",
+                "void f(Integer* values) {} shared void run() { f(*[1, 2]); }"))
+            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+    }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""
             Integer(Integer) offset(Integer n)=>(Integer x)=>n+x;

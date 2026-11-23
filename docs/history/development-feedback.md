@@ -7269,3 +7269,37 @@ frozen inputs of baseline `d9c400e7b314e4861a2661f655ecfcd160e02b08`.
 The logs, timing, archived XML, manifests and deltas are in `build/m142/`
 and `build/m142-round2/`. Live reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`.
+
+## 2026-11-23 M143 listed Integer variadic calls
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **610 fresh tests** (66 CLI, 379 JVM and 165
+checker) in **436.262913 seconds**, 193.737087 seconds under the limit, with
+exit 0 and zero failures, errors or skips. All 607 M142 test identifiers
+remain. The coverage delta was three tests.
+
+- `CallableCompilerTest.listedVariadicUsesEmptyTailWithoutANonemptyCall()`
+  checks empty-tail traversal and absence of a generated fixed tuple owner.
+- `CallableCompilerTest.listedVariadicRejectsOtherTargetsAndArgumentForms()`
+  checks the excluded variadic declarations, references and call forms.
+- `CompileCommandTest.directCallArgumentsBatchExitRunsInClassesAndExecutableJars()`
+  checks the 32-line combined call trace in five real Java launches.
+
+Both 613-input manifests match SHA-256
+`92663222e0afa3d3d98c31b5337345c475a511201082a46b38e18768d3edd099`.
+The specification has SHA-256
+`176635ab580e3721009efa3a8164780c11ef4a95f80b75beca69307a8b8b088f`.
+Five inputs differ from baseline `7ba3d5afa47d11dd339c828da057facd0117f3e0`:
+the scalar lowerer, JVM and CLI test families, and two program fixtures.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m143/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

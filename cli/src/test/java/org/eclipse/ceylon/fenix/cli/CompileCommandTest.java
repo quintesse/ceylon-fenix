@@ -697,6 +697,10 @@ class CompileCommandTest {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit"));
     }
 
+    @Test void directCallArgumentsBatchExitRunsInClassesAndExecutableJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("direct-call-arguments-batch-exit"));
+    }
+
     @Test void pairedStreamBatchExitRunsInClassesAndExecutableJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("paired-stream-batch-exit"));
         var mappings = Files.readString(dir.resolve("app/source-map.tsv"));

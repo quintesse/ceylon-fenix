@@ -166,6 +166,17 @@ argument types as positional calls. Duplicate names and missing required
 arguments produce source checker diagnostics.
 [Spec 142](../../specs/142-named-specified-arguments.md)
 
+## Direct calls with listed Integer variadics
+
+A non-generic top-level application function can declare a trailing
+`Integer*` parameter after its required parameters. For
+`Integer tally(Integer seed, Integer* values)`, `tally(10)`,
+`tally(10, 2)`, and `tally(10, 2, 3)` supply empty, one-element and
+two-element sequences. The compiler evaluates the supplied expressions
+once, left to right, before entering the function. The body can traverse
+the same saved sequence more than once.
+[Spec 143](../../specs/143-listed-integer-variadic-calls.md)
+
 ## Original predicates and text transport
 
 The maintained caller combines generic boxes, callbacks, retained captures,
