@@ -69,7 +69,7 @@ final class ScalarLowering {
     }
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
             selected.visit(new Visitor() {
-                private final Set<Node> tupleSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Node> finalSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.KeyValuePattern> keyedLoops = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -130,13 +130,19 @@ final class ScalarLowering {
                 @Override public void visit(Tree.Tuple n) {
                     if (n.getSequencedArgument() != null) {
                         var arguments = n.getSequencedArgument().getPositionalArguments();
-                        if (finalTupleSpread(arguments)) tupleSpreads.add(arguments.getLast());
+                        if (finalTupleSpread(arguments)) finalSpreads.add(arguments.getLast());
                         else if (!arguments.stream().allMatch(Tree.ListedArgument.class::isInstance)) {
                             diagnostics.add(diagnostic(sourceName,n,Diagnostic.Origin.UNSUPPORTED,
                                     "Tuple literals require listed expressions and allow one final spread"));
                             return;
                         }
                     }
+                    super.visit(n);
+                }
+                @Override public void visit(Tree.InvocationExpression n) {
+                    // The parser can admit the shape. The resolved target and operand are checked in lowering.
+                    var spread = finalCallSpread(n);
+                    if (spread != null) finalSpreads.add(spread);
                     super.visit(n);
                 }
                 @Override public void visit(Tree.SequenceType n) {
@@ -211,7 +217,7 @@ final class ScalarLowering {
                 }
                 @Override public void visitAny(Node n) {
                     if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
-                                && !tupleSpreads.contains(n) && !keyedLoops.contains(n)
+                                && !finalSpreads.contains(n) && !keyedLoops.contains(n)
                             || n instanceof Tree.ObjectDefinition object
                                 && !tree.getDeclarations().contains(object)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
@@ -229,6 +235,16 @@ final class ScalarLowering {
     static boolean finalTupleSpread(List<Tree.PositionalArgument> arguments) {
         return arguments.size() > 1 && arguments.getLast() instanceof Tree.SpreadArgument
                 && arguments.subList(0, arguments.size() - 1).stream().allMatch(Tree.ListedArgument.class::isInstance);
+    }
+    private static Tree.SpreadArgument finalCallSpread(Tree.InvocationExpression call) {
+        if (!(call.getPrimary() instanceof Tree.BaseMemberExpression member)
+                || member.getTypeArguments() instanceof Tree.TypeArgumentList || call.getPositionalArgumentList() == null)
+            return null;
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        if (!arguments.isEmpty() && arguments.getLast() instanceof Tree.SpreadArgument spread
+                && arguments.subList(0, arguments.size() - 1).stream().allMatch(Tree.ListedArgument.class::isInstance))
+            return spread;
+        return null;
     }
     private static boolean orderedExists(Tree.ConditionList list) {
         var conditions=list.getConditions();
@@ -778,8 +794,8 @@ final class ScalarLowering {
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         if (!sourceLibrary && sequenceCandidate != null) {
-            registerListedVariadicFunctions(checked.units());
-            if (!listedVariadicFunctions.isEmpty()) sequences = sequenceCandidate;
+            registerIntegerVariadicFunctions(checked.units());
+            if (!integerVariadicFunctions.isEmpty()) sequences = sequenceCandidate;
         }
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
         inheritedSequence = candidates.getLast().sequence();
@@ -872,7 +888,7 @@ final class ScalarLowering {
                             demand[1] = true;
                         }
                     }
-                    if (term instanceof Tree.InvocationExpression call && hasListedVariadicTail(call))
+                    if (term instanceof Tree.InvocationExpression call && hasPackedVariadicTail(call))
                         fixedTuples = true;
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member) {
@@ -1758,7 +1774,7 @@ final class ScalarLowering {
     private int nextSnapshot;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> ordinaryApplicationFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<Declaration, Integer> listedVariadicFunctions = new IdentityHashMap<>();
+    private final Map<Declaration, Integer> integerVariadicFunctions = new IdentityHashMap<>();
     private final List<Function> defaultExpressions = new ArrayList<>();
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean loweringTopLevelValue;
@@ -1767,7 +1783,7 @@ final class ScalarLowering {
     private CheckedUnit current;
     private Unit unit;
     ScalarLowering(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
-    private void registerListedVariadicFunctions(List<CheckedUnit> units) {
+    private void registerIntegerVariadicFunctions(List<CheckedUnit> units) {
         for (var u : units) for (var declaration : u.compilationUnit().getDeclarations()) {
             if (!(declaration instanceof Tree.AnyMethod method)) continue;
             var model = method.getDeclarationModel();
@@ -1780,16 +1796,22 @@ final class ScalarLowering {
                 continue;
             int prefixSize = parameters.size() - 1;
             if (parameters.subList(0, prefixSize).stream().noneMatch(p -> p.getParameterModel().isDefaulted()))
-                listedVariadicFunctions.put(model, prefixSize);
+                integerVariadicFunctions.put(model, prefixSize);
         }
     }
-    private boolean hasListedVariadicTail(Tree.InvocationExpression call) {
+    private boolean hasPackedVariadicTail(Tree.InvocationExpression call) {
         if (!(call.getPrimary() instanceof Tree.BaseMemberExpression member) || call.getPositionalArgumentList() == null)
             return false;
-        var prefixSize = listedVariadicFunctions.get(member.getDeclaration());
+        var prefixSize = integerVariadicFunctions.get(member.getDeclaration());
         var supplied = call.getPositionalArgumentList().getPositionalArguments();
-        return prefixSize != null && supplied.size() > prefixSize
-                && supplied.stream().allMatch(Tree.ListedArgument.class::isInstance);
+        if (prefixSize == null || supplied.size() <= prefixSize) return false;
+        var spread = finalCallSpread(call);
+        return spread == null ? supplied.stream().allMatch(Tree.ListedArgument.class::isInstance)
+                : supplied.size() - 1 > prefixSize && integerSequenceSpread(spread);
+    }
+    private static boolean integerSequenceSpread(Tree.SpreadArgument spread) {
+        var checking = spread.getUnit();
+        return spread.getExpression().getTypeModel().isExactly(checking.getSequentialType(checking.getIntegerType()));
     }
     private VerifiedFinishedUnit linkedFinished;
     private boolean linkedInteger;
@@ -4802,7 +4824,7 @@ final class ScalarLowering {
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !binarySet(model) && !ordinaryApplicationFunctions.contains(model)
-                    || pm.isSequenced() && !(list == 0 && (comparing(model) || listedVariadicFunctions.containsKey(model))))
+                    || pm.isSequenced() && !(list == 0 && (comparing(model) || integerVariadicFunctions.containsKey(model))))
                 reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
             annotations(td, false);
@@ -6681,6 +6703,17 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        var spread = finalCallSpread(c);
+        if (spread != null) {
+            var member = (Tree.BaseMemberExpression)c.getPrimary();
+            var prefixSize = integerVariadicFunctions.get(member.getDeclaration());
+            if (prefixSize == null)
+                reject(spread, "SpreadArgument requires a direct Integer* variadic call");
+            var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
+            if (function.getFirstParameterList().getParameters().getLast().isAtLeastOne())
+                reject(spread, "SpreadArgument requires a direct Integer* variadic call");
+            return integerVariadicCall(c, member, function, prefixSize, spread, statement);
+        }
         if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
             return namedApplicationCall(c, statement);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && overflowDeclaration(constructor.getDeclaration()))
@@ -6958,8 +6991,8 @@ final class ScalarLowering {
             reject(c, "Only positional arguments are supported");
         var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
         if (pairedStreams.containsKey(d)) return pairedStreamCall(c, member, function, statement);
-        var prefixSize = listedVariadicFunctions.get(d);
-        if (prefixSize != null) return listedVariadicCall(c, member, function, prefixSize, statement);
+        var prefixSize = integerVariadicFunctions.get(d);
+        if (prefixSize != null) return integerVariadicCall(c, member, function, prefixSize, null, statement);
         var formals = function.getFirstParameterList().getParameters();
         var args = new ArrayList<Expr>();
         for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
@@ -7028,18 +7061,22 @@ final class ScalarLowering {
             return entryMemberArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
         return expr(expression);
     }
-    private Expr listedVariadicCall(Tree.InvocationExpression call, Tree.BaseMemberExpression member,
-            org.eclipse.ceylon.model.typechecker.model.Function function, int prefixSize, boolean statement) {
+    private Expr integerVariadicCall(Tree.InvocationExpression call, Tree.BaseMemberExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function function, int prefixSize,
+            Tree.SpreadArgument spread, boolean statement) {
         var formals = function.getFirstParameterList().getParameters();
         var supplied = call.getPositionalArgumentList().getPositionalArguments();
-        if (supplied.size() < prefixSize)
+        int listedCount = supplied.size() - (spread == null ? 0 : 1);
+        if (listedCount < prefixSize)
             reject(call, "Listed variadic calls require all fixed arguments");
-        if (supplied.size() == prefixSize && formals.getLast().isAtLeastOne())
+        if (listedCount == prefixSize && formals.getLast().isAtLeastOne())
             reject(call, "Listed nonempty variadic calls require at least one tail argument");
+        if (spread != null && !integerSequenceSpread(spread))
+            reject(spread.getExpression(), "Variadic spread requires a checked Integer[] operand");
         var args = new ArrayList<Expr>();
         var tail = new ArrayList<Expr>();
         var nullable = new ArrayList<Expr>();
-        for (int i = 0; i < supplied.size(); i++) {
+        for (int i = 0; i < listedCount; i++) {
             var argument = supplied.get(i);
             if (!(argument instanceof Tree.ListedArgument))
                 reject(argument, "Variadic calls require listed positional arguments");
@@ -7052,8 +7089,10 @@ final class ScalarLowering {
                 nullable.add(new BooleanLiteral(false, loc(expression)));
             }
         }
-        args.add(tail.isEmpty() ? emptySequence(call)
-                : boundary(new TupleExpr(tail, nullable, null, loc(call)), SEQUENTIAL, call));
+        Expr terminal = spread == null ? null : tupleTerminal(spread.getExpression());
+        if (!tail.isEmpty()) terminal = boundary(new TupleExpr(tail, nullable, terminal, loc(call)), SEQUENTIAL, call);
+        else if (terminal == null) terminal = emptySequence(call);
+        args.add(terminal);
         Kind result = functionResult(function, 1, call);
         if (!statement && result == Kind.VOID) reject(call, "Void call is only supported as a statement");
         var raw = new DirectCall(result, bind(function), args, loc(call));

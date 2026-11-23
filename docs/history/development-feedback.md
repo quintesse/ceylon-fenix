@@ -7340,3 +7340,40 @@ inputs from baseline `cf2f47a1e7d6693bb62bf4b4f1f688e574ed1354`.
 Logs, timing, archived XML, manifests and deltas are under `build/m144/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-23 M145 final spreads in Integer variadic calls
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **614 fresh tests** (66 CLI, 383 JVM and 165
+checker) in **536.4170897 seconds**, 93.5829103 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 612 M144 test
+identifiers remain. The coverage delta was two tests.
+
+- `CallableCompilerTest.variadicSpreadForwardsSavedTailsAndKeepsArgumentOrder()`
+  checks empty, saved and mixed tails, forwarding, repeated traversal,
+  evaluation order, and exception cutoff on a listed or spread expression.
+- `CallableCompilerTest.variadicSpreadRejectsOtherOperandAndTargetShapes()`
+  checks located admission errors for unsupported operands, spreads into
+  nonempty tails, retained callables and attempts to spread fixed arguments.
+
+The existing no-tuple empty-tail case now also checks an empty spread.
+The existing tuple and generic-callable boundary cases continue to pass.
+
+Both 613-input manifests match SHA-256
+`a0fa5237e5510f497f49ba81de58059d5a46fd6d1943ec2cb680121e2c662810`.
+The specification has SHA-256
+`979cbdce7fbf7e2a3375f9185d9cd94ea5e9561672963fa45f3bb4d1c5968dd1`.
+The scalar lowerer and JVM callable test family are the two changed
+inputs from baseline `ba7e9c479eeb8bd906f5ef2e97f2243afcfe7301`.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m145/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

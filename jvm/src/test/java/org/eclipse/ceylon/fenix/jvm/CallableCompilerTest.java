@@ -192,8 +192,12 @@ class CallableCompilerTest {
                 for (n in values) { total = total + n; }
                 return total;
             }
-            shared void run() { print(runEmpty(5)); }
-            """, "5\n");
+            shared void run() {
+                print(runEmpty(5));
+                Integer[] empty = [];
+                print(runEmpty(5, *empty));
+            }
+            """, "5\n5\n");
         var classes = objects.helper.classes(result);
         assertFalse(Files.exists(classes.resolve("org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.class")));
     }
@@ -269,6 +273,95 @@ class CallableCompilerTest {
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
                 && d.sourceName().equals("bad.ceylon") && d.line() == 2 && d.column() > 0
                 && d.message().contains("Integer+ values")), result.diagnostics().toString());
+    }
+    @Test void variadicSpreadForwardsSavedTailsAndKeepsArgumentOrder() throws Exception {
+        objects.execute("""
+            Integer mark(String label, Integer n) { print(label); return n; }
+            Integer stop() { print("failed listed"); throw OverflowException("listed"); }
+            Integer[] tail(String label, Integer[] saved) { print(label); return saved; }
+            Integer[] failedTail() { print("failed spread"); throw OverflowException("spread"); }
+            Integer tally(Integer seed, Integer* values) {
+                print("body");
+                variable Integer sum = seed;
+                for (n in values) { print(n); sum += n; }
+                for (n in values) { print(n); sum += n; }
+                return sum;
+            }
+            Integer forward(Integer* values) => tally(0, *values);
+            shared void run() {
+                Integer[] none = [];
+                Integer[] saved = {3, 4}.sequence();
+                print(tally(mark("fixed empty", 10), *tail("empty", none)));
+                print(tally(20, 2, *none));
+                print(forward(*saved));
+                print(tally(mark("fixed", 30), mark("listed", 2),
+                    *(let (items = tail("spread", saved)) items)));
+                try {
+                    tally(mark("fixed before spread failure", 40), mark("listed before spread failure", 5),
+                        *failedTail());
+                } catch (OverflowException e) { print("caught spread"); }
+                try {
+                    tally(0, stop(), *tail("unreachable spread", saved));
+                } catch (OverflowException e) { print("caught listed"); }
+            }
+            """, """
+            fixed empty
+            empty
+            body
+            10
+            body
+            2
+            2
+            24
+            body
+            3
+            4
+            3
+            4
+            14
+            fixed
+            listed
+            spread
+            body
+            2
+            3
+            4
+            2
+            3
+            4
+            48
+            fixed before spread failure
+            listed before spread failure
+            failed spread
+            caught spread
+            failed listed
+            caught listed
+            """);
+    }
+    @Test void variadicSpreadRejectsOtherOperandAndTargetShapes() throws Exception {
+        for (String source : List.of(
+                "void f(Integer* values) {} shared void run() { f(*{1, 2}); }",
+                "void f(Integer* values) {} shared void run() { f(*(1..2)); }",
+                "void f(Integer* values) {} shared void run() { value tuple = [1, 2]; f(*tuple); }",
+                "void f(Integer* values) {} shared void run() { f(*{1, 2}.sequence()); }",
+                "void f(Integer* values) {} shared void run() { f(*[]); }")) {
+            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.message().equals("Variadic spread requires a checked Integer[] operand")),
+                    result.diagnostics().toString());
+        }
+        for (String source : List.of(
+                "void f(Integer+ values) {} shared void run() { [Integer+] values = {1, 2}.sequence(); f(*values); }",
+                "Integer f(Integer n) => n; shared void run() { value retained = f; retained(*[1]); }")) {
+            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.message().equals("SpreadArgument requires a direct Integer* variadic call")),
+                    result.diagnostics().toString());
+        }
+        var result = objects.rejected(
+                "void f(Integer n, Integer* values) {} shared void run() { f(*[1, 2]); }", Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.message().equals("Listed variadic calls require all fixed arguments")), result.diagnostics().toString());
     }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""

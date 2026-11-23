@@ -184,6 +184,15 @@ and `head(2, 3)` both return `2`. The body sees `values.first` as an
 produces a located checker error for the missing nonempty tail.
 [Spec 144](../../specs/144-listed-nonempty-integer-variadic-calls.md)
 
+For a trailing `Integer*` parameter, an expression of checked type
+`Integer[]` can be the final positional argument with a `*` prefix.
+Given `Integer[] saved = {3, 4}.sequence();`, `tally(10, *saved)`
+receives `3, 4`, and `tally(10, 2, *saved)` receives `2, 3, 4`.
+All fixed arguments must be listed. The spread expression evaluates once,
+after the fixed arguments and any listed tail elements. A spread without
+a listed tail passes the saved sequence directly, including an empty
+sequence. [Spec 145](../../specs/145-final-spread-integer-variadic-calls.md)
+
 ## Original predicates and text transport
 
 The maintained caller combines generic boxes, callbacks, retained captures,
@@ -1334,8 +1343,8 @@ The tuple keeps the terminal sequence. Spreading another Tuple copies
 its listed positions into a fresh prefix and retains its terminal.
 After the listed prefix is removed, `rest` exposes the retained
 sequence. Recovered tails support reads, traversal and repacking through
-immutable locals and direct typed helpers. Argument spread and a
-variadic calling convention remain outside this subset.
+immutable locals and direct typed helpers. Application calls have a separate
+[spread rule for saved Integer sequences](#direct-calls-with-listed-integer-variadics).
 
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
 
