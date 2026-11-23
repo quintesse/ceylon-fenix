@@ -1,0 +1,14 @@
+owner	method	physical-descriptor	role or target
+api.Port<I,O>	send	(Ljava/lang/Object;)Ljava/lang/Object;	public abstract (I)->O
+api.Port<I,O>	getItem	()Ljava/lang/Object;	public abstract ()->O
+api.Port<I,O>	forward	(Ljava/lang/Object;)Ljava/lang/Object;	public default (I)->O; invokeinterface api.Port.send(Object):Object
+impl.Label	<init>	(Ljava/lang/String;)V	public immutable text
+impl.Label	getText	()Ljava/lang/String;	public
+impl.Channel	<init>	(Limpl/Label;)V	public required stored
+impl.Channel	send	(Limpl/Label;)Limpl/Label;	public concrete actual; invokes impl.Label.getText()
+impl.Channel	getItem	()Limpl/Label;	public concrete actual
+impl.Channel	send	(Ljava/lang/Object;)Ljava/lang/Object;	public bridge synthetic; checkcast impl.Label; invokevirtual impl.Channel.send(impl.Label):impl.Label
+impl.Channel	getItem	()Ljava/lang/Object;	public bridge synthetic; invokevirtual impl.Channel.getItem():impl.Label
+impl.defaults_	getSeed	()Limpl/Label;	public, same instance
+impl.defaults_	get_	()Limpl/defaults_;	public static, cell owned by defining library loader
+impl.installed_	get_	()Limpl/Channel;	public static, cell owned by defining library loader

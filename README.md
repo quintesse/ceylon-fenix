@@ -73,6 +73,7 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 | Build, stage or relocate the CLI; parse files; inspect syntax | [Building and parsing](docs/usage/build-and-parser.md) |
 | Check explicit source batches; packages, diagnostics, AST/type reports and API | [Typechecking](docs/usage/typechecking.md) |
 | Compile/run/package applications; source objects, loops, output and API | [JVM execution](docs/usage/jvm-execution.md) |
+| Compile a source library JAR and call it from separately compiled Java | [Source libraries](docs/usage/jvm-execution.md#compile-and-use-a-source-library) |
 | Build the JDK 25 language slice, call it from Java, or link it to a Ceylon application | [Standalone language-library slice](docs/usage/jvm-language-library.md) |
 | Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
 | Current status, approved next action and unresolved decisions | [Implementation plan](PLAN.md) |

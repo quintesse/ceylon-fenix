@@ -1728,6 +1728,7 @@ final class ScalarLowering {
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean loweringTopLevelValue;
+    private boolean sourceLibrary;
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
     private Unit unit;
@@ -2790,6 +2791,13 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         return lower(checked, entry, null);
     }
+    Application lowerLibrary(TypecheckResult checked) {
+        sourceLibrary = true;
+        return lower(checked, null, null);
+    }
+    SourceLibrarySymbols.Linkage libraryLinkage(SourceLibrarySymbols symbols) {
+        return symbols.link(references, bindings);
+    }
     Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
         originalEntry = checked.executableEntry();
         classNameHeader = checked.classNameHeader();
@@ -3050,7 +3058,7 @@ final class ScalarLowering {
                     }
                 }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Import admission failed",e); }));
             for (var d : declarations(u)) {
-                if (!libraryUnits.contains(u) && u.packageName().equals(entry.packageName())
+                if (entry != null && !libraryUnits.contains(u) && u.packageName().equals(entry.packageName())
                         && entry.functionName().equals(required(d.getDeclarationModel()).getName())) {
                     var model = d instanceof Tree.AnyMethod m ? m.getDeclarationModel() : null;
                     if (model != null && model.isShared() && model.isDeclaredVoid() && model.getParameterLists().size() == 1
@@ -3071,7 +3079,7 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
         }
-        if (entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
+        if (entry != null && entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
         lowerPairedApplications(lowered);
@@ -4733,7 +4741,7 @@ final class ScalarLowering {
             bindingKinds.put(pm.getModel(), kind);
             if (entryConstructor) entryConstructorParameters.add(pm.getModel());
             if (entryMember) entryMemberParameters.add(pm.getModel());
-            if (slot != null && slot != model && ordinarySourceSlot(slot)
+            if (!sourceLibrary && slot != null && slot != model && ordinarySourceSlot(slot)
                     && sourceReferenceCarrier(kind) && memberParameterKind(model, parameters.size(), p) == Kind.ERASED) {
                 // The checked refinement fixes an owner parameter to this source reference.
                 // Keep one erased dispatch entry and recover its input before the actual body.
@@ -8637,7 +8645,7 @@ final class ScalarLowering {
             consume(input,k,call);
             if (parameter.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
                     && members.contains(method) && ordinarySourceSlot(root(method)))
-                k = memberParameterKind(method, i, call);
+                k = sourceLibrary ? appliedParameter(parameter, applied, argument) : memberParameterKind(method, i, call);
             args.set(i,boundary(input,k,call));
         }
     }
@@ -8763,7 +8771,8 @@ final class ScalarLowering {
                         var actual = scalar(ap.get(i).getType(), n);
                         var parent = scalar(bp.get(i).getType(), n);
                         if (!actual.equals(parent) && !(ordinarySourceSlot(root(b))
-                                && parent == Kind.ERASED && sourceReferenceCarrier(actual)))
+                                && parent == Kind.ERASED && (sourceReferenceCarrier(actual)
+                                        || sourceLibrary && actual == Kind.STRING)))
                             reject(n, "Parameter-carrier refinements require unsupported bridge adaptation");
                     }
                 }

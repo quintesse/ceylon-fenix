@@ -6956,3 +6956,51 @@ The command, timing, logs, XML reports, manifests and coverage deltas are
 in `build/m133/`. The live HTML reports are under each module's
 `build/reports/tests/test/`.
 [Independent review and closure](milestone-133-first-access-top-level-objects.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M134 entryless source libraries and reference bridges
+
+On Windows 11 amd64 build 26200 with Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell timed each frozen wrapper run from the repository root
+through exit. The configured fork caps were three for JVM and one each for
+CLI and checker, within four global Gradle workers.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+Round 1 exited 0 in **383.528625 seconds** with 591 fresh passes (61 CLI,
+365 JVM, 165 checker) and zero failures, errors or skips. Independent review
+required a fix after a checked variance refinement reached javac. The first
+605-input manifest had SHA-256
+`657bcc50a39d617ab330883b5dfe59c6f02b48a7422f4f26e472c17c3c1b3de1`.
+The first run's results are under `build/m134/round-1/`.
+
+Round 2 exited 0 in **383.3113049 seconds**, 246.6886951 seconds under the
+630-second limit. All **592 tests** ran freshly, including 61 CLI, 366 JVM
+and 165 checker tests, with zero failures, errors or skips. All 587 M133
+identifiers were retained. The newly added cases are
+
+- `CompileCommandTest.sourceLibraryMatchesPinnedDeclarationAndSeparateConsumer()`
+- `LanguageLibraryBuilderTest.compilesDifferentSourceLibraryWithPrivateStateAndSharedFirstAccess(Path)`
+- `LanguageLibraryBuilderTest.rejectsDependencyPackageCaptureAcrossGeneratedJavaUnits(Path)`
+- `LanguageLibraryBuilderTest.rejectsUnavailableLibraryShapesAndJavaSignatureCollisions(Path)`
+- `LanguageLibraryBuilderTest.rejectsVarianceConversionsWithoutJavaApplications(Path)`
+
+The baseline was `5222ea3f137bb7b2a6c619c78dab0727abcddb95`. The second
+before and after manifests agree on all 605 source, build and test inputs
+with SHA-256 `213557558436e4455e12f019457508e4655be76d079b104617049b18ab58441e`.
+The approved specification before closure had SHA-256
+`df2f2cbba0a4689d6b2a2ebb85ac1166206b396d079b3b7fc71da200144d121d`.
+The reviewed README, usage guide and unchanged provenance inventory
+had SHA-256
+`9dcd3884c8697ef3ddd7df12fe248103703b9c2b13ab2933d25701cf37091b30`,
+`783b8d54909d4c727caa47e2b81f9eb0b056ffcd74825e1deaf40197bad15be7` and
+`f57b9b8423058b7050641c506d8cca7c89848dd24b992a2925a6883507cd3468`
+respectively. All eleven pinned comparison inputs matched. The final
+production JAR has SHA-256
+`082930b719ea78401e4774ca82119d88d37ce1f11b8388ee94dd87b598366ce3`.
+
+The command, timing, logs, XML reports, manifests and deltas are in
+`build/m134/`. The live HTML reports are under each module's
+`build/reports/tests/test/`.
+[Independent review and closure](milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-independent-review-round-2-and-closure)

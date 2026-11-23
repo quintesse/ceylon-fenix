@@ -1,0 +1,493 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.lang.module.ModuleFinder;
+import java.lang.reflect.Modifier;
+import java.util.*;
+import javax.lang.model.SourceVersion;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.TypecheckResult;
+import org.eclipse.ceylon.compiler.typechecker.tree.Node;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Interface;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
+import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
+import org.eclipse.ceylon.model.typechecker.model.Value;
+
+/** Checked declarations and their library linkage, independent of application bindings. */
+final class SourceLibrarySymbols {
+    enum Shape { CLASS, INTERFACE, OBJECT, VALUE }
+    record TypeUse(String javaName, String erasure, String logical, Set<String> references) {
+        TypeUse { references = Set.copyOf(references); }
+    }
+    record TypeVariable(String owner, int position, String name, String variance) {}
+    record ConstructorParameter(String name, TypeUse type) {}
+    record Member(String owner, String javaName, boolean shared, String sourceName,
+                  TypeUse result, List<TypeUse> parameters, String rootOwner, String rootName, boolean callable) {
+        Member { parameters = List.copyOf(parameters); }
+    }
+    record Owner(String packageName, String name, Shape shape, boolean shared, String sourceName, Node syntax) {
+        String binaryName() { return packageName + "." + name; }
+    }
+    record DeclarationShape(String packageName, String name, Shape shape, boolean shared, String sourceName,
+                            List<TypeVariable> variables, List<TypeUse> parents,
+                            List<ConstructorParameter> constructor, TypeUse valueType) {
+        String binaryName() { return packageName + "." + name; }
+    }
+    record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
+                   Map<String, Member> implementations, Map<String, String> slots) {}
+
+    private static final Set<String> CONTEXTUAL = Set.of("exports", "module", "open", "opens", "permits",
+            "provides", "record", "requires", "sealed", "to", "transitive", "uses", "var", "when", "with", "yield");
+    private static final Set<String> SYSTEM_PACKAGES = ModuleFinder.ofSystem().findAll().stream()
+            .flatMap(module -> module.descriptor().packages().stream())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    private static final Set<String> RESERVED_PREFIXES = Set.of("java", "ceylon.language",
+            "org.eclipse.ceylon.fenix", "org.eclipse.ceylon.compiler", "org.eclipse.ceylon.model",
+            "org.eclipse.ceylon.common");
+    private static final Set<String> OBJECT_METHODS = Arrays.stream(Object.class.getDeclaredMethods())
+            .filter(method -> !Modifier.isPrivate(method.getModifiers()))
+            .map(method -> signature(method.getName(), Arrays.stream(method.getParameterTypes()).map(java.lang.Class::getName).toList()))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    private static final TypeUse STRING = new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
+    private static final TypeUse NULLABLE_STRING = new TypeUse("java.lang.String", "java.lang.String", "String?", Set.of("java.lang.String"));
+    private static final TypeUse VOID = new TypeUse("void", "void", "void", Set.of());
+    private static final class Rejected extends RuntimeException {
+        Rejected() { super(null, null, false, false); }
+    }
+
+    private final List<Diagnostic> diagnostics;
+    private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
+    private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
+    private final Map<Declaration, Member> members = new IdentityHashMap<>();
+    private final Map<Declaration, Tree.Declaration> memberSites = new IdentityHashMap<>();
+    private final Set<Declaration> parameters = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<String> binaryNames = new HashSet<>();
+    private final Set<String> sourcePaths = new HashSet<>();
+    private final Map<String, String> packagePaths = new HashMap<>();
+    private final boolean windows = System.getProperty("os.name").startsWith("Windows");
+    private String source;
+
+    private SourceLibrarySymbols(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
+
+    static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics) {
+        var symbols = new SourceLibrarySymbols(diagnostics);
+        for (var unit : checked.units()) {
+            symbols.source = unit.sourceName();
+            var syntax = unit.compilationUnit();
+            var site = syntax.getDeclarations().isEmpty() ? syntax : syntax.getDeclarations().getFirst();
+            symbols.packageName(unit.packageName(), site);
+            if (symbols.windows)
+                symbols.windowsPaths(unit.packageName(), syntax.getUnit().getFilename(), site);
+            for (var declaration : unit.compilationUnit().getDeclarations()) {
+                try { symbols.inventory(unit.packageName(), declaration); }
+                catch (Rejected ignored) { /* Check other declarations in the batch. */ }
+            }
+        }
+        for (var unit : checked.units()) {
+            symbols.source = unit.sourceName();
+            if (unit.compilationUnit().getImportList() != null)
+                for (var imported : unit.compilationUnit().getImportList().getImports())
+                    symbols.imported(imported, checked);
+            for (var declaration : unit.compilationUnit().getDeclarations()) {
+                try { symbols.shape(declaration); }
+                catch (Rejected ignored) { /* Check other declarations in the batch. */ }
+            }
+        }
+        if (diagnostics.stream().noneMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) {
+            for (var entry : symbols.owners.entrySet()) {
+                if (!(entry.getKey() instanceof ClassOrInterface model)) continue;
+                symbols.source = entry.getValue().sourceName();
+                try { symbols.signatures(model, entry.getValue()); }
+                catch (Rejected ignored) { /* Check other owners in the batch. */ }
+            }
+            for (var unit : checked.units()) {
+                symbols.source = unit.sourceName();
+                for (var declaration : unit.compilationUnit().getDeclarations()) {
+                    try { symbols.body(declaration); }
+                    catch (Rejected ignored) { /* Check other declarations in the batch. */ }
+                }
+            }
+        }
+        return symbols;
+    }
+
+    private void imported(Tree.Import imported, TypecheckResult checked) {
+        var name = imported.getImportPath().getModel().getNameAsString();
+        if (checked.units().stream().anyMatch(candidate -> candidate.packageName().equals(name))) return;
+        var members = imported.getImportMemberOrTypeList();
+        if (name.equals("ceylon.language") && members.getImportWildcard() == null
+                && members.getImportMemberOrTypes().stream().allMatch(member ->
+                    member.getImportMemberOrTypeList() == null && Set.of("String", "null", "print", "shared", "formal",
+                            "default", "actual").contains(member.getDeclarationModel().getName()))) return;
+        diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
+    }
+
+    private void packageName(String pkg, Node site) {
+        if (pkg.isEmpty() || Arrays.stream(pkg.split("\\.")).anyMatch(part -> !name(part, false))
+                || SYSTEM_PACKAGES.contains(pkg)
+                || RESERVED_PREFIXES.stream().anyMatch(prefix -> pkg.equals(prefix) || pkg.startsWith(prefix + ".")))
+            diagnose(site, "Source libraries require an admitted named package: " + pkg);
+    }
+    private void windowsPaths(String pkg, String file, Node site) {
+        if (!sourcePaths.add((pkg + "/" + file).toLowerCase(Locale.ROOT)))
+            diagnose(site, "Library source paths collide on Windows");
+        for (var parent = pkg; !parent.isEmpty(); ) {
+            var previous = packagePaths.putIfAbsent(parent.toLowerCase(Locale.ROOT), parent);
+            if (previous != null && !previous.equals(parent))
+                diagnose(site, "Library package paths collide on Windows: " + previous + " and " + parent);
+            int dot = parent.lastIndexOf('.');
+            parent = dot < 0 ? "" : parent.substring(0, dot);
+        }
+    }
+    private void inventory(String pkg, Tree.Declaration syntax) {
+        var model = syntax.getDeclarationModel();
+        Shape shape;
+        if (syntax instanceof Tree.InterfaceDefinition) shape = Shape.INTERFACE;
+        else if (syntax instanceof Tree.ClassDefinition) shape = Shape.CLASS;
+        else if (syntax instanceof Tree.ObjectDefinition) shape = Shape.OBJECT;
+        else if (syntax instanceof Tree.AttributeDeclaration) shape = Shape.VALUE;
+        else { reject(syntax, "Unsupported source-library declaration"); return; }
+        boolean type = shape == Shape.CLASS || shape == Shape.INTERFACE;
+        requireName(model.getName(), type, syntax);
+        var owner = new Owner(pkg, model.getName() + (type ? "" : "_"), shape, model.isShared(), source, syntax);
+        var nameKey = windows ? owner.binaryName().toLowerCase(Locale.ROOT) : owner.binaryName();
+        if (!binaryNames.add(nameKey)) reject(syntax, "Generated library owner collides: " + owner.binaryName());
+        owners.put(model, owner);
+        if (syntax instanceof Tree.ObjectDefinition object) owners.put(object.getAnonymousClass(), owner);
+    }
+
+    private void shape(Tree.Declaration syntax) {
+        var owner = owners.get(syntax.getDeclarationModel());
+        if (owner == null) return;
+        List<TypeVariable> variables = List.of();
+        List<TypeUse> parents = List.of();
+        List<ConstructorParameter> constructor = List.of();
+        TypeUse valueType = null;
+        Declaration ownerModel = syntax.getDeclarationModel();
+        if (syntax instanceof Tree.InterfaceDefinition iface) {
+            var model = iface.getDeclarationModel();
+            if (iface.getSatisfiedTypes() != null || iface.getCaseTypes() != null
+                    || iface.getTypeConstraintList() != null || iface.getDynamic())
+                reject(syntax, "Source library interfaces require a plain interface with implicitly bounded type parameters");
+            var declared = new ArrayList<TypeVariable>();
+            for (var parameter : model.getTypeParameters()) {
+                requireName(parameter.getName(), true, iface);
+                if (parameter.isConstrained() || parameter.isDefaulted() || parameter.isTypeConstructor())
+                    reject(iface, "Source library type parameters must be implicitly bounded references");
+                declared.add(new TypeVariable(owner.binaryName(), declared.size(), parameter.getName(),
+                        parameter.isContravariant() ? "in" : parameter.isCovariant() ? "out" : "invariant"));
+            }
+            variables = List.copyOf(declared);
+            memberShapes(iface.getInterfaceBody(), owner, model);
+        } else if (syntax instanceof Tree.ClassDefinition klass) {
+            var model = klass.getDeclarationModel();
+            if (model.isAbstract() || !model.getTypeParameters().isEmpty() || klass.getCaseTypes() != null
+                    || klass.getExtendedType() != null || klass.getParameterList() == null
+                    || model.getSatisfiedTypes().size() > 1)
+                reject(klass, "Source library classes require a concrete nongeneric positional initializer and at most one source interface");
+            if (!model.getSatisfiedTypes().isEmpty()) {
+                var parent = model.getSatisfiedTypes().getFirst().resolveAliases();
+                if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
+                    reject(klass, "Source library class satisfaction requires one closed source interface");
+                parents = List.of(type(parent, owner, model, owner.shared(), klass));
+            }
+            var inputs = new ArrayList<ConstructorParameter>();
+            for (var parameter : klass.getParameterList().getParameters()) {
+                if (!(parameter instanceof Tree.ValueParameterDeclaration))
+                    reject(parameter, "Source library constructors require inline required immutable parameters");
+                var typed = ((Tree.ValueParameterDeclaration)parameter).getTypedDeclaration();
+                var checked = parameter.getParameterModel();
+                if (checked.isDefaulted() || checked.isSequenced() || !(checked.getModel() instanceof Value value)
+                        || value.isVariable())
+                    reject(parameter, "Source library constructors require inline required immutable parameters");
+                var value = (Value)checked.getModel();
+                requireName(value.getName(), false, parameter);
+                inputs.add(new ConstructorParameter(value.getName(), type(value.getType(), owner, model, owner.shared(), parameter)));
+                parameters.add(value);
+                if (value.isShared()) member(value, typed, owner, model, List.of(), value.getType());
+            }
+            constructor = List.copyOf(inputs);
+            memberShapes(klass.getClassBody(), owner, model);
+        } else if (syntax instanceof Tree.ObjectDefinition object) {
+            var model = object.getAnonymousClass();
+            if (object.getExtendedType() != null || object.getSatisfiedTypes() != null
+                    || model.getExtendedType().getDeclaration() != syntax.getUnit().getBasicDeclaration())
+                reject(object, "Source library objects require an implicit Basic superclass and no interfaces");
+            ownerModel = model;
+            memberShapes(object.getClassBody(), owner, model);
+        } else if (syntax instanceof Tree.AttributeDeclaration attribute) {
+            var value = attribute.getDeclarationModel();
+            var initializer = attribute.getSpecifierOrInitializerExpression();
+            if (value.isVariable() || value.isLate() || value.getSetter() != null
+                    || initializer == null || initializer instanceof Tree.LazySpecifierExpression)
+                reject(attribute, "Source libraries require stored immutable top-level values");
+            valueType = type(value.getType(), owner, null, owner.shared(), attribute);
+        }
+        declarations.put(ownerModel, new DeclarationShape(owner.packageName(), owner.name(), owner.shape(),
+                owner.shared(), owner.sourceName(), variables, parents, constructor, valueType));
+    }
+
+    private void memberShapes(Tree.Body body, Owner owner, ClassOrInterface model) {
+        for (var statement : body.getStatements()) {
+            if (statement instanceof Tree.AnyMethod method) {
+                var declaration = method.getDeclarationModel();
+                if (!declaration.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                        || declaration.isFormal() && !declaration.isShared())
+                    reject(method, "Source library methods require one positional list without method type parameters");
+                var inputs = new ArrayList<TypeUse>();
+                boolean exported = owner.shared() && declaration.isShared();
+                for (var parameter : method.getParameterLists().getFirst().getParameters()) {
+                    var checked = parameter.getParameterModel();
+                    if (!(parameter instanceof Tree.ValueParameterDeclaration) || checked.isDefaulted()
+                            || checked.isSequenced() || !(checked.getModel() instanceof Value))
+                        reject(parameter, "Source library methods require inline required reference parameters");
+                    requireName(checked.getName(), false, parameter);
+                    inputs.add(type(checked.getType(), owner, model, exported, parameter));
+                    parameters.add(checked.getModel());
+                }
+                member(declaration, method, owner, model, inputs, declaration.isDeclaredVoid() ? null : declaration.getType());
+            } else if (statement instanceof Tree.AttributeDeclaration attribute) {
+                var value = attribute.getDeclarationModel();
+                if (value.isVariable() || value.isLate() || value.getSetter() != null
+                        || !value.isFormal() && attribute.getSpecifierOrInitializerExpression() == null)
+                    reject(attribute, "Source library state and getters require immutable declarations");
+                member(value, attribute, owner, model, List.of(), value.getType());
+            } else if (statement instanceof Tree.Declaration) {
+                reject(statement, "Unsupported source-library member declaration");
+            }
+        }
+    }
+
+    private void member(Declaration declaration, Tree.Declaration syntax, Owner owner, ClassOrInterface model,
+            List<TypeUse> inputs, Type type) {
+        requireName(declaration.getName(), false, syntax);
+        var result = type == null ? VOID : type(type, owner, model, owner.shared() && declaration.isShared(), syntax);
+        var root = root(declaration);
+        if (!owners.containsKey(root.getContainer())) reject(syntax, "Source library refinement requires a supplied source declaration");
+        var name = declaration.getName();
+        var javaName = declaration instanceof Value ? "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1) : name;
+        boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
+                || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
+        members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
+                name, result, inputs, owners.get(root.getContainer()).binaryName(), root.getName(), callable));
+        memberSites.put(declaration, syntax);
+    }
+
+    private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
+        var type = input.resolveAliases();
+        var declaration = type.getDeclaration();
+        var unit = site.getUnit();
+        if (type.isExactly(unit.getStringType())) return STRING;
+        if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
+        if (declaration instanceof TypeParameter parameter && parameter.getContainer() == model
+                && model instanceof Interface)
+            return new TypeUse(parameter.getName(), "java.lang.Object",
+                    owners.get(model).binaryName() + "#" + model.getTypeParameters().indexOf(parameter), Set.of());
+        var target = owners.get(declaration);
+        if (target == null || target.shape() == Shape.VALUE || !type.getVarianceOverrides().isEmpty())
+            reject(site, "Source library types require admitted source references, String or String?");
+        if (!target.shared() && (exported || !owner.packageName().equals(target.packageName())))
+            reject(site, "Source library signature references an inaccessible type: " + target.binaryName());
+        var arguments = type.getTypeArgumentList().stream().map(argument -> type(argument, owner, model, exported, site)).toList();
+        var references = new TreeSet<String>();
+        references.add(target.binaryName());
+        arguments.forEach(argument -> references.addAll(argument.references()));
+        return new TypeUse(applied(target.binaryName(), arguments.stream().map(TypeUse::javaName).toList()),
+                target.binaryName(), applied(target.binaryName(), arguments.stream().map(TypeUse::logical).toList()), references);
+    }
+
+    private void signatures(ClassOrInterface model, Owner owner) {
+        var occupied = new HashMap<String, Declaration>();
+        for (var parent : model.getSatisfiedTypes())
+            for (var inherited : parent.getDeclaration().getMembers()) {
+                var member = members.get(inherited);
+                if (member == null || !member.shared()) continue;
+                signature(occupied, erased(member), inherited, owner.syntax());
+                if (inherited instanceof Function method) {
+                    var reference = parent.getTypedReference(method, List.of());
+                    var parameters = method.getFirstParameterList().getParameters().stream()
+                            .map(parameter -> type(reference.getTypedParameter(parameter).getFullType(),
+                                    owner, model, owner.shared(), owner.syntax()).erasure()).toList();
+                    signature(occupied, signature(member.javaName(), parameters), inherited, owner.syntax());
+                }
+            }
+        for (var actual : model.getMembers()) {
+            var member = members.get(actual);
+            if (member == null || !member.callable()) continue;
+            var syntax = memberSites.get(actual);
+            signature(occupied, erased(member), actual, syntax);
+            var root = root(actual);
+            if (root != actual) {
+                signature(occupied, erased(members.get(root)), actual, syntax);
+                var inherited = model.getType().getTypedReference((TypedDeclaration)root, List.of()).getType();
+                requireJavaApplication(((TypedDeclaration)actual).getType(), inherited, syntax,
+                        "Source library refinement requires a Java-compatible applied result");
+            }
+        }
+    }
+
+    private void requireJavaApplication(Type source, Type expected, Node site, String message) {
+        var target = expected.resolveAliases();
+        if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())) return;
+        var view = source.resolveAliases().getSupertype(target.getDeclaration());
+        if (view == null || !sameJavaType(view, target))
+            reject(site, message + ": " + source.asString() + " cannot be represented as " + expected.asString());
+    }
+
+    private static boolean sameJavaType(Type left, Type right) {
+        left = left.resolveAliases();
+        right = right.resolveAliases();
+        var unit = left.getDeclaration().getUnit();
+        var string = unit.getStringType();
+        var nullableString = unit.getOptionalType(string);
+        if ((left.isExactly(string) || left.isExactly(nullableString))
+                && (right.isExactly(string) || right.isExactly(nullableString))) return true;
+        if (left.getDeclaration() != right.getDeclaration()
+                || !left.getVarianceOverrides().isEmpty() || !right.getVarianceOverrides().isEmpty()) return false;
+        var from = left.getTypeArgumentList();
+        var to = right.getTypeArgumentList();
+        if (from.size() != to.size()) return false;
+        for (int i = 0; i < from.size(); i++)
+            if (!sameJavaType(from.get(i), to.get(i))) return false;
+        return true;
+    }
+
+    private static String erased(Member member) {
+        return signature(member.javaName(), member.parameters().stream().map(TypeUse::erasure).toList());
+    }
+    private void signature(Map<String, Declaration> occupied, String signature, Declaration actual, Node site) {
+        var root = root(actual);
+        var previous = occupied.putIfAbsent(signature, root);
+        if (OBJECT_METHODS.contains(signature) || previous != null && previous != root)
+            diagnose(site, "Generated library signature collision: " + signature);
+    }
+
+    private void body(Tree.Declaration syntax) {
+        if (syntax instanceof Tree.ClassDefinition klass) statements(klass.getClassBody(), null);
+        else if (syntax instanceof Tree.InterfaceDefinition iface) statements(iface.getInterfaceBody(), null);
+        else if (syntax instanceof Tree.ObjectDefinition object) statements(object.getClassBody(), null);
+        else if (syntax instanceof Tree.AttributeDeclaration attribute)
+            typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(), attribute.getDeclarationModel().getType());
+    }
+    private void statements(Tree.Body body, Type returnType) {
+        for (var statement : body.getStatements()) {
+            if (statement instanceof Tree.Declaration && returnType != null)
+                reject(statement, "Source library bodies do not support local declarations");
+            switch (statement) {
+                case Tree.MethodDefinition method -> statements(method.getBlock(), method.getDeclarationModel().getType());
+                case Tree.MethodDeclaration method -> {
+                    if (method.getSpecifierExpression() != null)
+                        typedExpression(method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType());
+                }
+                case Tree.AttributeDeclaration attribute -> {
+                    if (attribute.getSpecifierOrInitializerExpression() != null)
+                        typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
+                                attribute.getDeclarationModel().getType());
+                }
+                case Tree.ExpressionStatement effect -> expression(effect.getExpression());
+                case Tree.Return result -> {
+                    if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
+                }
+                default -> reject(statement, "Unsupported source-library statement");
+            }
+        }
+    }
+    private void typedExpression(Tree.Expression expression, Type expected) {
+        expression(expression);
+        requireJavaApplication(expression.getTypeModel(), expected, expression,
+                "Source library expression requires a Java-compatible applied type");
+    }
+    private void expression(Tree.Term term) {
+        switch (term) {
+            case Tree.Expression expression -> expression(expression.getTerm());
+            case Tree.StringLiteral ignored -> {}
+            case Tree.This ignored -> {}
+            case Tree.BaseMemberExpression member -> {
+                var declaration = member.getDeclaration();
+                if (declaration instanceof Function) reject(term, "Source library methods require direct calls");
+                if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
+                        && declaration != term.getUnit().getNullValueDeclaration())
+                    reject(term, "Unsupported source-library reference");
+            }
+            case Tree.QualifiedMemberExpression member -> {
+                if (member.getDeclaration() instanceof Function) reject(term, "Source library methods require direct calls");
+                if (!members.containsKey(member.getDeclaration())) reject(term, "Unsupported source-library member access");
+                expression(member.getPrimary());
+            }
+            case Tree.InvocationExpression invocation -> {
+                if (invocation.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
+                    var owner = owners.get(constructor.getDeclaration());
+                    if (owner == null || owner.shape() != Shape.CLASS)
+                        reject(constructor, "Source library construction requires a supplied concrete class");
+                } else if (invocation.getPrimary() instanceof Tree.BaseMemberExpression member
+                        && member.getDeclaration() instanceof Function
+                        && (members.containsKey(member.getDeclaration())
+                            || member.getDeclaration() == term.getUnit().getLanguageModuleDeclaration("print"))) {
+                    // The supplied instance method or the compiler's print operation.
+                } else if (invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                        && member.getDeclaration() instanceof Function && members.containsKey(member.getDeclaration())
+                        && !member.getStaticMethodReference()) {
+                    expression(member.getPrimary());
+                } else reject(invocation.getPrimary(), "Source libraries support direct calls to supplied members and print");
+                if (invocation.getNamedArgumentList() != null || invocation.getPositionalArgumentList() == null)
+                    reject(term, "Source library calls require listed positional arguments");
+                var target = ((Tree.MemberOrTypeExpression)invocation.getPrimary()).getTarget();
+                for (var argument : invocation.getPositionalArgumentList().getPositionalArguments()) {
+                    if (!(argument instanceof Tree.ListedArgument) || argument.getParameter() == null || target == null)
+                        reject(argument, "Source library calls require checked listed positional arguments");
+                    var supplied = ((Tree.ListedArgument)argument).getExpression();
+                    expression(supplied);
+                    requireJavaApplication(supplied.getTypeModel(), target.getTypedParameter(argument.getParameter()).getFullType(),
+                            supplied, "Source library argument requires a Java-compatible applied type");
+                }
+            }
+            default -> reject(term, "Unsupported source-library expression");
+        }
+    }
+
+    Linkage link(Map<Declaration, ScalarIr.Reference> references, Map<Declaration, String> bindings) {
+        var objects = new LinkedHashMap<ScalarIr.Reference, DeclarationShape>();
+        var values = new LinkedHashMap<String, DeclarationShape>();
+        declarations.forEach((model, shape) -> {
+            if (shape.shape() == Shape.VALUE) values.put(Objects.requireNonNull(bindings.get(model)), shape);
+            else objects.put(Objects.requireNonNull(references.get(model)), shape);
+        });
+        var implementations = new LinkedHashMap<String, Member>();
+        var slots = new LinkedHashMap<String, String>();
+        members.forEach((model, member) -> {
+            var binding = bindings.get(model);
+            if (binding != null) implementations.put(binding, member);
+            var slot = bindings.get(root(model));
+            if (slot != null && member.callable()) slots.put(slot, member.javaName());
+        });
+        return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots));
+    }
+
+    private static Declaration root(Declaration declaration) {
+        while (declaration.getRefinedDeclaration() != declaration)
+            declaration = declaration.getRefinedDeclaration();
+        return declaration;
+    }
+    static String applied(String type, List<String> arguments) {
+        return arguments.isEmpty() ? type : type + "<" + String.join(",", arguments) + ">";
+    }
+    private static String signature(String name, List<String> parameters) { return name + "(" + String.join(",", parameters) + ")"; }
+    private static boolean name(String name, boolean uppercase) {
+        return name != null && name.matches(uppercase ? "[A-Z][A-Za-z0-9]*" : "[a-z][A-Za-z0-9]*")
+                && SourceVersion.isName(name, SourceVersion.RELEASE_25) && !CONTEXTUAL.contains(name);
+    }
+    private void requireName(String name, boolean uppercase, Node site) {
+        if (!name(name, uppercase)) reject(site, "Unsupported source-library export name: " + name);
+    }
+    private void diagnose(Node site, String message) {
+        diagnostics.add(ScalarLowering.diagnostic(source, site, Diagnostic.Origin.UNSUPPORTED, message));
+    }
+    private void reject(Node site, String message) {
+        diagnose(site, message);
+        throw new Rejected();
+    }
+}

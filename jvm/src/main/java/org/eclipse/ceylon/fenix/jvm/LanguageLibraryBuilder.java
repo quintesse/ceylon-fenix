@@ -180,7 +180,7 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static void packageClasses(Path classes, Path jar) throws IOException {
+    static void packageClasses(Path classes, Path jar) throws IOException {
         try (var files = Files.walk(classes);
              var archive = new JarOutputStream(Files.newOutputStream(jar))) {
             for (var file : files.filter(Files::isRegularFile).sorted().toList()) {

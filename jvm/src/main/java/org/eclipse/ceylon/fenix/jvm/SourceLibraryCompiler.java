@@ -1,0 +1,192 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
+
+/** Entryless library validation, JDK compilation and transactional JAR publication. */
+final class SourceLibraryCompiler {
+    private static final String METADATA = "META-INF/ceylon-fenix";
+    private static final Set<String> ASSERTION_REFERENCES = Set.of("java.lang.Error", "java.lang.String",
+            "java.lang.Throwable", "java.lang.Class");
+
+    static JvmCompileResult compile(List<SourceUnit> supplied, JvmLibraryCompileOptions options) throws IOException {
+        var sources = CeylonJvmCompiler.sourceBatch(supplied);
+        if (options == null || options.outputJar() == null)
+            throw new IllegalArgumentException("Supply a new source library JAR path");
+        var output = options.outputJar().toAbsolutePath().normalize();
+        if (output.getParent() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+            throw new IllegalArgumentException("Library output requires a .jar path");
+        if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
+        output = resolveOutput(output);
+        sources = CeylonTypechecker.validateSources(sources);
+        var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        for (var dependency : dependencies.classPath())
+            if (output.startsWith(dependency)) throw new IOException("Library output overlaps an explicit dependency: " + dependency);
+        var syntax = CeylonJvmCompiler.originalSyntax(sources);
+        if (hasErrors(syntax)) return CeylonJvmCompiler.failure(syntax);
+        TypecheckResult checked;
+        try (var phase = CompilerPhase.start("frontend.total")) {
+            checked = options.javaDependencies().classPath().isEmpty() ? CeylonTypechecker.check(sources)
+                    : CeylonTypechecker.checkPrepared(sources, dependencies);
+        }
+        var diagnostics = new ArrayList<>(checked.diagnostics());
+        if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
+        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics);
+        if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
+        var lowering = new ScalarLowering(diagnostics);
+        ScalarIr.Application library;
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked); }
+        if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
+        var linkage = lowering.libraryLinkage(symbols);
+        if (!library.functions().isEmpty() || !library.signatures().isEmpty() || !library.closures().isEmpty()
+                || !library.producers().isEmpty()
+                || !library.listedProducers().isEmpty() || !library.boxes().isEmpty()
+                || library.array() != null || library.fixedTuple() != null || library.entry() != null)
+            throw new IllegalStateException("Unsupported application machinery reached library lowering");
+        Map<String, JavaEmitter.Output> emitted;
+        try (var phase = CompilerPhase.start("emission")) { emitted = JavaEmitter.emitLibrary(library, linkage); }
+        if (library.usesFirstAccess()) emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
+                JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
+        var inventory = new TreeSet<>(emitted.keySet());
+        if (library.usesFirstAccess()) inventory.add(LanguageRuntime.ASSERTION_ERROR);
+        for (var owner : inventory) dependencies.rejectBinaryCollision(owner, "generated source library binary");
+        var hazards = new TreeSet<String>();
+        emitted.forEach((owner, unit) -> hazards.addAll(GeneratedJavaFileManager.prefixHazards(packageName(owner),
+                unit.referencedTypes())));
+        if (library.usesFirstAccess()) hazards.addAll(GeneratedJavaFileManager.prefixHazards("ceylon.language",
+                ASSERTION_REFERENCES));
+        for (var hazard : hazards) {
+            if (inventory.contains(hazard)) {
+                var implicated = checked.units().getFirst();
+                diagnostics.add(ScalarLowering.diagnostic(implicated.sourceName(), implicated.compilationUnit(),
+                        Diagnostic.Origin.UNSUPPORTED, "Library owner obscures a canonical Java reference: " + hazard));
+                return CeylonJvmCompiler.failure(diagnostics);
+            }
+            dependencies.rejectBinaryCollision(hazard, "canonical source library type reference");
+        }
+        dependencies.recheck();
+        Files.createDirectories(output.getParent());
+        var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
+        try {
+            var javaRoot = stage.resolve("src");
+            var classes = Files.createDirectory(stage.resolve("classes"));
+            var metadata = classes.resolve(METADATA);
+            var javaFiles = new ArrayList<Path>();
+            for (var entry : emitted.entrySet()) {
+                String path = sourcePath(entry.getKey());
+                var unit = entry.getValue();
+                javaFiles.add(write(javaRoot.resolve(path), unit.source()));
+                write(metadata.resolve("java").resolve(path), unit.source());
+                var map = new StringBuilder();
+                unit.sourceMap().lines().forEach(line -> map.append(path).append('\t').append(line).append('\n'));
+                write(metadata.resolve("maps").resolve(path + ".tsv"), map.toString());
+            }
+            if (library.usesFirstAccess()) {
+                var nativeFiles = NativeNumbers.stage(javaRoot, Set.of(LanguageRuntime.ASSERTION_ERROR));
+                javaFiles.addAll(nativeFiles);
+                for (var file : nativeFiles) {
+                    var path = javaRoot.relativize(file);
+                    var copy = metadata.resolve("java").resolve(path);
+                    Files.createDirectories(copy.getParent());
+                    Files.copy(file, copy);
+                    write(metadata.resolve("maps").resolve(path + ".tsv"), "");
+                }
+            }
+            var listener = new DiagnosticCollector<JavaFileObject>();
+            var writer = new StringWriter();
+            if (!IsolatedJavac.compile(javaFiles, classes, dependencies.classPath(), listener, writer,
+                    manager -> new GeneratedJavaFileManager(manager, hazards)))
+                throw new IllegalStateException("Source library javac failed: " + listener.getDiagnostics() + "\n" + writer);
+            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess()));
+            write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
+            var jar = stage.resolve("library.jar");
+            LanguageLibraryBuilder.packageClasses(classes, jar);
+            dependencies.recheck();
+            new OutputPublication().publish(jar, output);
+            return new JvmCompileResult(true, CeylonJvmCompiler.sorted(diagnostics), null, List.of(output));
+        } finally {
+            try (var paths = Files.walk(stage)) {
+                for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
+    }
+
+    private static Path resolveOutput(Path output) throws IOException {
+        var ancestor = output.getParent();
+        while (!Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) ancestor = ancestor.getParent();
+        return ancestor.toRealPath().resolve(ancestor.relativize(output));
+    }
+    private static String packageName(String owner) { return owner.substring(0, owner.lastIndexOf('.')); }
+    private static String sourcePath(String owner) { return owner.replace('.', '/') + ".java"; }
+    private static boolean hasErrors(List<Diagnostic> diagnostics) {
+        return diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR);
+    }
+    private static Path write(Path path, String text) throws IOException {
+        Files.createDirectories(path.getParent());
+        return Files.writeString(path, text, StandardCharsets.UTF_8);
+    }
+    private static List<SourceLibrarySymbols.DeclarationShape> owners(SourceLibrarySymbols.Linkage linkage) {
+        var owners = new ArrayList<>(linkage.objects().values());
+        owners.addAll(linkage.values().values());
+        owners.sort(Comparator.comparing(SourceLibrarySymbols.DeclarationShape::binaryName));
+        return owners;
+    }
+    private static String provenance(List<SourceUnit> sources, SourceLibrarySymbols.Linkage linkage, Set<String> inventory,
+            boolean firstAccess) {
+        var out = new StringBuilder();
+        sources.stream().sorted(Comparator.comparing(SourceUnit::sourceName)).forEach(source -> out.append("source\t")
+                .append(NativeNumbers.digest(source.source().getBytes(StandardCharsets.UTF_8))).append('\t')
+                .append(source.packageName()).append('\t').append(source.sourceName()).append('\n'));
+        for (var owner : owners(linkage))
+            out.append("source-owner\t").append(owner.binaryName()).append('\t').append(owner.sourceName()).append('\n');
+        for (var owner : inventory) out.append("emitted-owner\t").append(owner).append('\n');
+        if (firstAccess) out.append("runtime-source\t").append(LanguageRuntime.INITIALIZATION_ERROR)
+                .append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n")
+                .append("runtime-source\t").append(LanguageRuntime.ASSERTION_ERROR)
+                .append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
+        return out.toString();
+    }
+    private static String declarationMap(SourceLibrarySymbols.Linkage linkage) {
+        var out = new StringBuilder();
+        for (var owner : owners(linkage)) {
+            var binary = owner.binaryName();
+            out.append("owner\t").append(binary).append('\t').append(owner.shape()).append('\t')
+                    .append(owner.shared() ? "shared" : "package").append('\n');
+            for (var variable : owner.variables()) out.append("type-parameter\t").append(variable.owner()).append('\t')
+                    .append(variable.position()).append('\t').append(variable.name()).append('\t').append(variable.variance()).append('\n');
+            for (var parent : owner.parents())
+                out.append("satisfies\t").append(binary).append('\t').append(parent.logical()).append('\n');
+            if (owner.shape() == SourceLibrarySymbols.Shape.CLASS)
+                out.append("constructor\t").append(binary).append('\t').append(String.join(",", owner.constructor().stream()
+                        .map(parameter -> parameter.name() + ":" + parameter.type().logical()).toList())).append('\n');
+            if (owner.shape() == SourceLibrarySymbols.Shape.OBJECT || owner.shape() == SourceLibrarySymbols.Shape.VALUE)
+                out.append("accessor\t").append(binary).append("\tget_\t")
+                        .append(owner.valueType() == null ? binary : owner.valueType().logical()).append('\n');
+        }
+        linkage.implementations().values().stream().sorted(Comparator.comparing(SourceLibrarySymbols.Member::owner)
+                .thenComparing(SourceLibrarySymbols.Member::javaName).thenComparing(member -> logical(member.parameters())))
+                .forEach(member -> {
+                    if (member.callable())
+                        out.append("member\t").append(member.owner()).append('\t')
+                                .append(member.sourceName()).append('\t').append(member.javaName()).append('\t')
+                                .append(member.shared() ? "shared" : "private").append('\t')
+                                .append(logical(member.parameters())).append('\t').append(member.result().logical()).append('\t')
+                                .append(member.rootOwner()).append('.').append(member.rootName()).append('\n');
+                    else out.append("state\t").append(member.owner()).append('\t').append(member.sourceName())
+                            .append("\tprivate\t").append(member.result().logical()).append('\n');
+                });
+        return out.toString();
+    }
+    private static String logical(List<SourceLibrarySymbols.TypeUse> types) {
+        return String.join(",", types.stream().map(SourceLibrarySymbols.TypeUse::logical).toList());
+    }
+}

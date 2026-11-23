@@ -6,10 +6,18 @@ import javax.tools.*;
 
 /** Protect canonical type references in generated source from Java package/type ambiguity. */
 final class GeneratedJavaFileManager extends ForwardingJavaFileManager<StandardJavaFileManager> {
-    private final Set<String> hidden = new HashSet<>();
+    private final Set<String> hidden;
 
     GeneratedJavaFileManager(StandardJavaFileManager delegate, String generatedPackage, Set<String> referencedTypes) {
+        this(delegate, prefixHazards(generatedPackage, referencedTypes));
+    }
+    GeneratedJavaFileManager(StandardJavaFileManager delegate, Set<String> hidden) {
         super(delegate);
+        this.hidden = Set.copyOf(hidden);
+    }
+
+    static Set<String> prefixHazards(String generatedPackage, Set<String> referencedTypes) {
+        var hidden = new TreeSet<String>();
         for (String type : referencedTypes) {
             int first = type.indexOf('.');
             if (first < 0) throw new IllegalArgumentException("Expected a canonical type name: " + type);
@@ -23,6 +31,7 @@ final class GeneratedJavaFileManager extends ForwardingJavaFileManager<StandardJ
         // owners uppercase: no admitted owner can be one of these hidden types.
         // This is only javac's symbol view. Roots remain fully indexed/validated,
         // fingerprinted, and available unchanged to dependency bytecode at runtime.
+        return hidden;
     }
 
     @Override public Iterable<JavaFileObject> list(Location location, String packageName,

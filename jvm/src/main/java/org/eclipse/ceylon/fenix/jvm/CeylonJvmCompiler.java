@@ -22,6 +22,10 @@ public final class CeylonJvmCompiler {
     public static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options) throws IOException {
         return compile(sources, options, new JavaEmitter()::emit, stage -> {});
     }
+    public static JvmCompileResult compileLibrary(List<SourceUnit> sources, JvmLibraryCompileOptions options)
+            throws IOException {
+        return SourceLibraryCompiler.compile(sources, options);
+    }
     // Invocation-local failure/publication seams; no process-global test switches.
     static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
             java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
@@ -40,10 +44,7 @@ public final class CeylonJvmCompiler {
             java.util.function.Consumer<Path> beforePublish,
             java.util.function.Function<List<SourceUnit>, TypecheckResult> checker,
             OutputPublication publication) throws IOException {
-        if (sources == null || sources.isEmpty() || sources.stream().anyMatch(Objects::isNull)
-                || sources.stream().anyMatch(s -> s.source() == null || s.sourceName() == null || s.packageName() == null))
-            throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
-        sources = List.copyOf(sources);
+        sources = sourceBatch(sources);
         if (options == null || options.entryPoint() == null || options.outputDirectory() == null
                 || options.entryPoint().packageName() == null || options.entryPoint().functionName() == null
                 || options.entryPoint().functionName().isBlank())
@@ -56,8 +57,7 @@ public final class CeylonJvmCompiler {
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         dependencies.rejectBinaryCollision(MAIN_CLASS);
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        List<Diagnostic> original;
-        try (var phase = CompilerPhase.start("admission.syntax")) { original = ScalarLowering.originalSyntax(sources); }
+        var original = originalSyntax(sources);
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
         TypecheckResult checked;
@@ -166,6 +166,15 @@ public final class CeylonJvmCompiler {
             }
         }
     }
+    static List<SourceUnit> sourceBatch(List<SourceUnit> sources) {
+        if (sources == null || sources.isEmpty() || sources.stream().anyMatch(Objects::isNull)
+                || sources.stream().anyMatch(s -> s.source() == null || s.sourceName() == null || s.packageName() == null))
+            throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
+        return List.copyOf(sources);
+    }
+    static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
+        try (var phase = CompilerPhase.start("admission.syntax")) { return ScalarLowering.originalSyntax(sources); }
+    }
     private static IllegalStateException internal(Path stage, DiagnosticCollector<JavaFileObject> listener,
             StringWriter writer, Throwable cause) throws IOException {
         String details = "Internal JVM backend failure; diagnostic staging retained at " + stage
@@ -173,11 +182,11 @@ public final class CeylonJvmCompiler {
         Files.writeString(stage.resolve("INTERNAL-FAILURE.txt"), details, StandardCharsets.UTF_8);
         return new IllegalStateException(details, cause);
     }
-    private static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
+    static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
         return diagnostics.stream().sorted(Comparator.comparing(Diagnostic::sourceName)
                 .thenComparingInt(Diagnostic::line).thenComparingInt(Diagnostic::column)).toList();
     }
-    private static JvmCompileResult failure(List<Diagnostic> diagnostics) {
+    static JvmCompileResult failure(List<Diagnostic> diagnostics) {
         return new JvmCompileResult(false, sorted(diagnostics), null, List.of());
     }
 }

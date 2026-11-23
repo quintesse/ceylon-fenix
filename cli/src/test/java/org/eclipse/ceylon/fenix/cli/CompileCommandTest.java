@@ -1195,6 +1195,194 @@ class CompileCommandTest {
     private static Throwable invocationCause(java.lang.reflect.Method method) {
         return assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(null)).getCause();
     }
+    @Test void sourceLibraryMatchesPinnedDeclarationAndSeparateConsumer() throws Exception {
+        var fixture = Files.createDirectory(dir.resolve("source-library"));
+        try (var input = getClass().getResourceAsStream("/programs/source-library/candidate-inputs.tsv")) {
+            byte[] manifest = input.readAllBytes();
+            assertEquals("66e319521e53795be6df261d712b8980a2a7db97c3ca2858d5fb8f968eb26ad2", sha256(manifest));
+            for (var line : new String(manifest, StandardCharsets.UTF_8).lines().toList()) {
+                var pin = line.split("\t", -1);
+                try (var resource = getClass().getResourceAsStream("/programs/source-library/" + pin[2])) {
+                    byte[] bytes = resource.readAllBytes();
+                    assertEquals(Integer.parseInt(pin[1]), bytes.length, pin[2]);
+                    assertEquals(pin[0], sha256(bytes), pin[2]);
+                    var path = fixture.resolve(pin[2]);
+                    Files.createDirectories(path.getParent());
+                    Files.write(path, bytes);
+                }
+            }
+        }
+        var oracle = Files.readString(fixture.resolve("oracle.txt")).replace("\r\n", "\n");
+        String sourceRoot = "source-library/ceylon";
+        String port = sourceRoot + "/api/Port.ceylon", channel = sourceRoot + "/impl/Channel.ceylon";
+        var library = launch("--library", "--out", "library.jar", "--source-root", sourceRoot, channel, port);
+        assertEquals(0, library.exit, library.err);
+        assertEquals("", library.err);
+        assertTrue(library.out.contains("library.jar"), library.out);
+        assertFalse(library.out.contains("main class"), library.out);
+        var application = launch("--out", "application", "--source-root", sourceRoot, "--entry", "client::run",
+                sourceRoot + "/client/run.ceylon", channel, port);
+        assertEquals(0, application.exit, application.err);
+        assertEquals("", application.err);
+        var appRun = process("java", List.of("--limit-modules", "java.base", "-cp", "application/classes",
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(new Run(0, oracle, ""), appRun);
+
+        String observer = """
+                public final class LoaderConsumer {
+                    public static Object object() { return impl.defaults_.get_(); }
+                    public static Object installed() { return impl.installed_.get_(); }
+                    public static Object seed() { return impl.defaults_.get_().getSeed(); }
+                }
+                """;
+        Files.writeString(dir.resolve("LoaderConsumer.java"), observer);
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-cp", "library.jar",
+                "-d", "consumer-classes", "source-library/client/Consumer.java", "LoaderConsumer.java"));
+        assertEquals(new Run(0, "", ""), compiled);
+        var javaRun = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "consumer-classes" + File.pathSeparator + "library.jar", "Consumer"));
+        assertEquals(new Run(0, oracle, ""), javaRun);
+        verifySourceLibraryAbi(fixture);
+        verifyLibraryDefiningLoader();
+
+        var archive = dir.resolve("library.jar");
+        var bytes = Files.readAllBytes(archive);
+        var existing = command("--library", "--out", "library.jar", "--source-root", sourceRoot, channel, port);
+        assertEquals(2, existing.exit, existing.err);
+        assertTrue(existing.err.contains("FileAlreadyExistsException"), existing.err);
+        assertArrayEquals(bytes, Files.readAllBytes(archive));
+        for (var args : List.of(
+                new String[]{"--library", "--entry", "run"},
+                new String[]{"--library", "--language-runtime", "library.jar"},
+                new String[]{"--library", "--java-dependency", "missing.jar"})) {
+            var command = new ArrayList<>(List.of("--out", "refused.jar", "--source-root", sourceRoot));
+            command.addAll(List.of(args));
+            command.addAll(List.of(channel, port));
+            var refused = command(command.toArray(String[]::new));
+            assertEquals(2, refused.exit, refused.err);
+            assertFalse(Files.exists(dir.resolve("refused.jar")));
+        }
+    }
+    private void verifySourceLibraryAbi(Path fixture) throws Exception {
+        var expected = new TreeMap<String, Set<String>>();
+        for (var line : Files.readString(fixture.resolve("exports.tsv")).lines().skip(1).toList()) {
+            var columns = line.split("\t");
+            var owner = columns[0].split("<", 2)[0];
+            expected.computeIfAbsent(owner, key -> new TreeSet<>()).add(columns[1] + columns[2]);
+        }
+        try (var jar = new JarFile(dir.resolve("library.jar").toFile())) {
+            var inventory = new TreeSet<String>();
+            jar.stream().filter(entry -> entry.getName().endsWith(".class")).forEach(entry -> inventory.add(entry.getName()));
+            var expectedInventory = new TreeSet<>(Set.of("ceylon/language/InitializationError.class",
+                    "ceylon/language/AssertionError.class", "impl/$FirstAccess.class"));
+            for (var entry : expected.entrySet()) {
+                var binary = entry.getKey();
+                var classPath = binary.replace('.', '/') + ".class";
+                expectedInventory.add(classPath);
+                java.lang.classfile.ClassModel model;
+                try (var contents = jar.getInputStream(jar.getJarEntry(classPath))) {
+                    model = java.lang.classfile.ClassFile.of().parse(contents.readAllBytes());
+                }
+                assertTrue(model.flags().has(java.lang.reflect.AccessFlag.PUBLIC), binary);
+                var publicMethods = new TreeSet<String>();
+                var bridges = new TreeSet<String>();
+                for (var method : model.methods()) {
+                    var name = method.methodName().stringValue();
+                    var descriptor = method.methodType().stringValue();
+                    if (method.flags().has(java.lang.reflect.AccessFlag.PUBLIC)) publicMethods.add(name + descriptor);
+                    if (method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)) {
+                        assertTrue(method.flags().has(java.lang.reflect.AccessFlag.SYNTHETIC));
+                        bridges.add(name + descriptor);
+                    }
+                    if (name.equals("<init>") && binary.endsWith("_"))
+                        assertTrue(method.flags().has(java.lang.reflect.AccessFlag.PRIVATE));
+                }
+                assertEquals(entry.getValue(), publicMethods, binary);
+                assertEquals(binary.equals("impl.Channel") ? Set.of("send(Ljava/lang/Object;)Ljava/lang/Object;",
+                        "getItem()Ljava/lang/Object;") : Set.of(), bridges, binary);
+                if (binary.equals("api.Port") || binary.equals("impl.Channel")) {
+                    var signature = model.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow()
+                            .signature().stringValue();
+                    assertEquals(binary.equals("api.Port") ? "<I:Ljava/lang/Object;O:Ljava/lang/Object;>Ljava/lang/Object;"
+                            : "Ljava/lang/Object;Lapi/Port<Limpl/Label;Limpl/Label;>;", signature, binary);
+                }
+            }
+            assertEquals(expectedInventory, inventory);
+            assertNotNull(jar.getJarEntry("META-INF/ceylon-language-LICENSE"));
+            var declarations = jarText(jar, "META-INF/ceylon-fenix/declarations.tsv");
+            for (var row : List.of("type-parameter\tapi.Port\t0\tI\tin", "type-parameter\tapi.Port\t1\tO\tout",
+                    "satisfies\timpl.Channel\tapi.Port<impl.Label,impl.Label>",
+                    "member\tapi.Port\tforward\tforward\tshared\tapi.Port#0\tapi.Port#1\tapi.Port.forward",
+                    "member\timpl.Channel\tsend\tsend\tshared\timpl.Label\timpl.Label\tapi.Port.send",
+                    "accessor\timpl.defaults_\tget_\timpl.defaults_",
+                    "accessor\timpl.installed_\tget_\timpl.Channel"))
+                assertTrue(declarations.lines().anyMatch(row::equals), row + "\n" + declarations);
+            var port = jarText(jar, "META-INF/ceylon-fenix/java/api/Port.java");
+            assertTrue(port.contains("public interface Port<I,O>"), port);
+            assertTrue(port.matches("(?s).*public O send\\(I \\$b[0-9]+\\);.*public O getItem\\(\\);.*public default O forward\\(I .*"), port);
+            var channel = jarText(jar, "META-INF/ceylon-fenix/java/impl/Channel.java");
+            assertTrue(channel.contains("public final class Channel implements api.Port<impl.Label,impl.Label>"), channel);
+            assertTrue(channel.matches("(?s).*public Channel\\(impl.Label \\$b[0-9]+\\).*public impl.Label send\\(impl.Label \\$b[0-9]+\\).*"), channel);
+            var map = jarText(jar, "META-INF/ceylon-fenix/maps/impl/Channel.java.tsv");
+            assertTrue(map.matches("(?s).*impl/Channel\\.java\\t[0-9]+\\t.*Channel\\.ceylon\\t4\\t.*"), map);
+            var provenance = jarText(jar, "META-INF/ceylon-fenix/library-sources.tsv");
+            assertTrue(provenance.contains("source-owner\timpl.Channel\t"), provenance);
+            assertTrue(provenance.contains("emitted-owner\timpl.$FirstAccess\n"), provenance);
+            assertFalse(provenance.contains("client/run.ceylon"), provenance);
+        }
+        var disassembly = process("javap", List.of("-p", "-s", "-c", "-v", "-cp", "library.jar", "api.Port", "impl.Channel"));
+        assertEquals(0, disassembly.exit, disassembly.err);
+        for (var pattern : List.of(
+                "invokeinterface[^\n]+InterfaceMethod send:\\(Ljava/lang/Object;\\)Ljava/lang/Object;",
+                "checkcast[^\n]+class impl/Label",
+                "invokevirtual[^\n]+Method send:\\(Limpl/Label;\\)Limpl/Label;",
+                "invokevirtual[^\n]+Method getItem:\\(\\)Limpl/Label;",
+                "invokevirtual[^\n]+Method impl/Label\\.getText:\\(\\)Ljava/lang/String;"))
+            assertTrue(java.util.regex.Pattern.compile(pattern).matcher(disassembly.out).find(), pattern + "\n" + disassembly.out);
+    }
+    private void verifyLibraryDefiningLoader() throws Exception {
+        var library = new URL[] {dir.resolve("library.jar").toUri().toURL()};
+        var compiled = new URL[] {dir.resolve("consumer-classes").toUri().toURL()};
+        var captured = new ByteArrayOutputStream();
+        var saved = System.out;
+        try (var shared = new URLClassLoader(library, ClassLoader.getPlatformClassLoader());
+             var independent = new URLClassLoader(library, ClassLoader.getPlatformClassLoader());
+             var left = new URLClassLoader(compiled, shared);
+             var right = new URLClassLoader(compiled, shared);
+             var fresh = new URLClassLoader(compiled, independent);
+             var output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setOut(output);
+            var leftCaller = left.loadClass("LoaderConsumer");
+            var rightCaller = right.loadClass("LoaderConsumer");
+            var freshCaller = fresh.loadClass("LoaderConsumer");
+            assertNotSame(leftCaller, rightCaller);
+            var installed = leftCaller.getMethod("installed").invoke(null);
+            assertSame(shared, installed.getClass().getClassLoader());
+            assertSame(installed, rightCaller.getMethod("installed").invoke(null));
+            var object = leftCaller.getMethod("object").invoke(null);
+            assertSame(object, rightCaller.getMethod("object").invoke(null));
+            var seed = leftCaller.getMethod("seed").invoke(null);
+            assertSame(seed, rightCaller.getMethod("seed").invoke(null));
+            assertSame(seed, installed.getClass().getMethod("getItem").invoke(installed));
+            var independentValue = freshCaller.getMethod("installed").invoke(null);
+            assertSame(independent, independentValue.getClass().getClassLoader());
+            assertNotSame(installed, independentValue);
+            assertNotSame(object, freshCaller.getMethod("object").invoke(null));
+            assertNotSame(seed, freshCaller.getMethod("seed").invoke(null));
+        } finally {
+            System.setOut(saved);
+        }
+        assertEquals("object-init\nchannel-init\nobject-init\nchannel-init\n",
+                captured.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
+    }
+    private static String jarText(JarFile jar, String entry) throws IOException {
+        try (var stream = jar.getInputStream(jar.getJarEntry(entry))) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+    private static String sha256(byte[] bytes) throws java.security.NoSuchAlgorithmException {
+        return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
     @Test void isolatedGenericAbstractSuperclassConstruction() throws Exception {
         try (var in = getClass().getResourceAsStream("/programs/generic-abstract-superclass/run.ceylon")) {
             fixture(new String(in.readAllBytes(), StandardCharsets.UTF_8));

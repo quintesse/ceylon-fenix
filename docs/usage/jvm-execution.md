@@ -51,6 +51,48 @@ Invalid inputs throw IllegalArgumentException, I/O throws IOException, and
 unexpected failures propagate as internal exceptions. Failed source results
 have no main class or artifacts.
 
+## Compile and use a source library
+
+Use the staged JDK 25 compiler from the project root. This example builds the
+reviewed reference library and compiles a separate Java consumer against the
+resulting JAR.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+$fixture = 'cli/src/test/resources/programs/source-library'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --out build/source-library.jar --source-root "$fixture/ceylon" "$fixture/ceylon/impl/Channel.ceylon" "$fixture/ceylon/api/Port.ceylon"
+javac --release 25 -proc:none -cp build/source-library.jar -d build/source-library-consumer "$fixture/client/Consumer.java"
+java --limit-modules java.base -cp 'build/source-library-consumer;build/source-library.jar' Consumer
+~~~
+
+The caller prints the [13-line oracle](../../cli/src/test/resources/programs/source-library/oracle.txt).
+Choose a fresh output JAR for each compilation. Use `--library` with named
+source packages and an explicit `--source-root`. Use `--entry` for an application.
+The source library includes the first-access runtime it uses. The
+`--language-runtime` option belongs to application mode. Explicit
+`--java-dependency` inputs are validated for conflicts. The first library
+subset resolves source members and admitted language operations within the
+supplied batch.
+
+Java generic signatures preserve the checked type arguments. A library
+refinement or expression can use Ceylon variance where the resulting
+application also fits Java's invariant type arguments.
+
+Shared source classes and interfaces keep their names and packages. Read-only
+property `x` becomes `getX()`. Shared objects and stored values have a
+source-qualified `x_` owner with static `get_()`. The defining loader owns
+each once-only initializer and its published result or throwable. Inspect
+the JAR's `META-INF/ceylon-fenix/` for the checked declaration map, source
+provenance, generated Java and per-unit source maps.
+
+The Java API is
+`CeylonJvmCompiler.compileLibrary(List<SourceUnit>, JvmLibraryCompileOptions)`.
+`new JvmLibraryCompileOptions(outputJar)` uses an empty explicit dependency
+list. Supply `JavaDependencyInputs` in the two-argument constructor to
+validate additional inputs. A successful result has one artifact, the JAR,
+and a null main class. The bounded source and binary contract is in
+[spec 134](../../specs/134-source-libraries-and-reference-bridges.md).
+
 ## Current behavior
 
 The specifications define the exact bounded contracts; tests are grouped by
@@ -68,6 +110,8 @@ current compiler behavior.
 | ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md) | Lazy scalar/text conditional expressions, text defaulting and branch-local narrowing |
 | GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
+| InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
+| LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
 | CallableCompilerTest — [015](../../specs/015-callable-capture.md) | Required callables, bound references, immutable/transitive capture and live owner state |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
 | OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
@@ -89,8 +133,8 @@ boxing, nullable actuals and wider callable variance remain separate decisions.
 
 Interface chains have one parent; multiple class satisfactions need disjoint
 ancestor chains. Diamonds/re-abstraction and general bridges remain outside the
-boundary. State excludes public setters, late/global/object state and mutable
-lexical capture. Required callables do not imply defaulted/sequenced arguments
+boundary. Public setters, late declarations, inherited object shapes and
+mutable lexical capture remain open. Required callables do not imply defaulted/sequenced arguments
 or arbitrary callable storage. Opaque generic values cannot acquire scalar
 operations merely because their actual argument is String.
 
