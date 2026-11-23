@@ -61,9 +61,70 @@ class CallableCompilerTest {
         assertEquals(0,run.exit(),run.output());
         assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
     }
-    @Test void mutableCaptureCannotSilentlySnapshot() throws Exception {
-        objects.rejected("shared void run(){variable Integer n=1;value f=()=>n;n=2;print(f());}",
-                Diagnostic.Origin.UNSUPPORTED);
+    @Test void mutableIntegerCaptureSharesStateAndSurvivesReturn() throws Exception {
+        objects.execute("""
+                Integer(Integer) counter(Integer seed) {
+                    variable Integer count = seed;
+                    value read = () => count;
+                    value add = (Integer delta) {
+                        count = count + delta;
+                        return count;
+                    };
+                    count = count + 1;
+                    print(read());
+                    print(add(2));
+                    print(read());
+                    return add;
+                }
+                shared void run() {
+                    value left = counter(10);
+                    value right = counter(100);
+                    print(left(5));
+                    print(right(7));
+                    print(left(1));
+                }
+                """, "11\n13\n13\n101\n103\n103\n18\n110\n19\n");
+    }
+    @Test void mutableIntegerCapturePreservesNestedWritesAndUpdateOrder() throws Exception {
+        objects.execute("""
+                Integer seed() { print(7); return 3; }
+                shared void run() {
+                    variable value count = seed();
+                    count++;
+                    value maker = () => () => count * 100 + count++ * 10 + ++count;
+                    value set = (Integer n) { count = n; };
+                    value update = maker();
+                    print(update());
+                    print(count += count++);
+                    set(20);
+                    print(count);
+                    print(update());
+                    variable Integer() left = () => 0;
+                    variable Integer() right = () => 0;
+                    for (i in 1..2) {
+                        variable Integer item = i;
+                        value increment = () => item++;
+                        if (i == 1) { left = increment; } else { right = increment; }
+                    }
+                    print(left());
+                    print(left());
+                    print(right());
+                    print(right());
+                }
+                """, "7\n446\n12\n20\n2222\n1\n2\n2\n3\n");
+    }
+    @Test void unsupportedMutableCapturesStayUnpublished() throws Exception {
+        for (String body : List.of(
+                "variable String text = \"one\"; value read = () => text;",
+                "variable Integer count = 1; value listed = { count };",
+                "variable Integer count = 1; value comprehension = { for (n in xs) n + count };",
+                "variable Integer count = 1; value listed = { (() => count)() };")) {
+            var result = objects.rejected("void unused({Integer*} xs) { " + body + " }\nshared void run() {}",
+                    Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.sourceName().equals("bad.ceylon") && d.line() == 1
+                    && d.message().equals("Mutable lexical capture is unsupported")), result.diagnostics().toString());
+        }
     }
     @Test void logicalSignaturesRemainDistinctFromErasedCarriers() throws Exception {
         String source="""

@@ -6,7 +6,10 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 /** Ordered, invocation-owned expression sequencing, independent of frontend models. */
 final class ExpressionRegions {
     private record Operands(List<Statement> prelude, List<Expr> values) {}
+    private final Set<String> integerCells;
     private int next;
+    ExpressionRegions() { this(Set.of()); }
+    ExpressionRegions(Set<String> integerCells) { this.integerCells = Set.copyOf(integerCells); }
     private String temporary() { return "$e" + next++; }
     private Expr read(Kind kind, String name, Location location) {
         return new LocalRead(kind, name, location);
@@ -46,10 +49,18 @@ final class ExpressionRegions {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
     }
     private List<Statement> statements(List<Statement> input) {
-        return input.stream().map(s -> new Statement(s.operation(), s.binding(), s.type(),
+        return input.stream().map(s -> new Statement(storageOperation(s), s.binding(), s.type(),
                 s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
                 s.location(), s.captures().stream().map(this::capture).toList(),
                 s.loop(), span(s.span()))).toList();
+    }
+    private String storageOperation(Statement statement) {
+        // Full capture discovery precedes this pass, including for accesses before the first closure.
+        return switch (statement.operation()) {
+            case "local" -> integerCells.contains(statement.binding()) ? "integerCell" : statement.operation();
+            case "assign" -> integerCells.contains(statement.binding()) ? "assignIntegerCell" : statement.operation();
+            default -> statement.operation();
+        };
     }
     private IntegerSpan span(IntegerSpan span) {
         return span == null ? null : new IntegerSpan(wrap(region(span.first())), wrap(region(span.last())),
@@ -73,7 +84,9 @@ final class ExpressionRegions {
             case BooleanLiteral x -> new Region(List.of(), x);
             case StringLiteral x -> new Region(List.of(), x);
             case NullLiteral x -> new Region(List.of(), x);
-            case LocalRead x -> new Region(List.of(), x);
+            case LocalRead x -> new Region(List.of(), x.type() == Kind.INTEGER && integerCells.contains(x.binding())
+                    ? new IntegerCellRead(x.binding(), location) : x);
+            case IntegerCellRead x -> new Region(List.of(), x);
             case ThisExpr x -> new Region(List.of(), x);
             case FieldRead x -> new Region(List.of(), x);
             case SingletonRead x -> new Region(List.of(), x);

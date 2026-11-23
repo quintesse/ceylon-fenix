@@ -7004,3 +7004,36 @@ The command, timing, logs, XML reports, manifests and deltas are in
 `build/m134/`. The live HTML reports are under each module's
 `build/reports/tests/test/`.
 [Independent review and closure](milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-independent-review-round-2-and-closure)
+
+## 2026-11-23 M135 shared mutable Integer capture
+
+On Windows 11 Pro amd64 build 26200, with Temurin 25.0.4.1+1-LTS and
+Gradle 9.2.1, PowerShell timed the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **476.1413498 seconds**, 153.8586502 seconds
+under the 630-second limit. **594 tests** ran freshly (61 CLI, 368 JVM,
+165 checker), with zero failures, errors or skips. The callable family
+replaced `mutableCaptureCannotSilentlySnapshot()` with the sibling and
+escaped execution witness `mutableIntegerCaptureSharesStateAndSurvivesReturn()`
+and added `mutableIntegerCapturePreservesNestedWritesAndUpdateOrder()` and
+`unsupportedMutableCapturesStayUnpublished()`. The other 591 baseline test
+identifiers were retained.
+
+Baseline `7ffe2fc5de9935a0f6ba5cdb54695b4fc90d429e` and the candidate
+differ in five frozen inputs. The before and after manifests agree on all
+605 inputs with SHA-256
+`5cd4fdc03309e11e44d7610deb54df3ae11d114dea8659fba6bbd18e7043357a`.
+The specification and usage guide reviewed with this candidate have SHA-256
+`b9b159f358ff517336f6837502661da89fd102ada7983e9502382bd2c3b26010` and
+`230400ca198da6e01b53e381fe7ca7ad4aa0ae7e161d6a82e687768c99ace471`.
+
+The timing, logs, XML copies, input manifests and test deltas are under
+`build/m135/`. The live HTML and XML reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`, respectively.
+[Independent review and closure](milestone-135-shared-integer-capture.md#2026-11-23-independent-review-and-closure)

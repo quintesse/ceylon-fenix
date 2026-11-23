@@ -112,7 +112,7 @@ current compiler behavior.
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
 | LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
-| CallableCompilerTest — [015](../../specs/015-callable-capture.md) | Required callables, bound references, immutable/transitive capture and live owner state |
+| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md) | Required callables, bound references, transitive capture, shared local Integer mutation and live owner state |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
 | OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
 
@@ -133,10 +133,14 @@ boxing, nullable actuals and wider callable variance remain separate decisions.
 
 Interface chains have one parent; multiple class satisfactions need disjoint
 ancestor chains. Diamonds/re-abstraction and general bridges remain outside the
-boundary. Public setters, late declarations, inherited object shapes and
-mutable lexical capture remain open. Required callables do not imply defaulted/sequenced arguments
-or arbitrary callable storage. Opaque generic values cannot acquire scalar
-operations merely because their actual argument is String.
+boundary. Required callables can capture an eagerly initialized local
+`variable Integer`, including an inferred Integer. The enclosing block and all
+callables that capture the declaration share its current value. Each execution
+of the declaration creates fresh storage, which a returned callable can retain.
+Other mutable local types and late declarations remain outside capture support.
+Public setters, inherited object shapes, defaulted and sequenced callable
+arguments, and arbitrary callable storage remain open. Opaque generic values
+cannot acquire scalar operations merely because their actual argument is String.
 
 ## Original predicates and text transport
 
@@ -552,8 +556,8 @@ outside the execution boundary.
 Compound arithmetic/bit updates and prefix/postfix ordinal updates work on mutable
 locals and already writable private owner fields. They save the old value before
 RHS evaluation and write once after normal return; a failure preserves successful
-inner effects. Public setters, index stores, mutable lexical capture, projected or
-widened protocol applications, infix `~`/`~=`, general collections and numeric
+inner effects. This includes captured Integer locals. Public setters, index
+stores, projected or widened protocol applications, infix `~`/`~=`, general collections and numeric
 formatting remain outside this scope. Saved integer spans and measures have
 their own [bounded collection operations](#bounded-integer-range-collections).
 
@@ -664,7 +668,8 @@ or a positive `exists` binding, as in
 `if(exists n)` also narrows a nullable generator value directly. Source and
 result element types are independent exact members of the stream domain above.
 The result supports exact storage, parameters, return, immutable capture and
-composition as a source for another stage. Mutable lexical capture is rejected.
+composition as a source for another stage. Direct mutable capture by the
+comprehension is rejected.
 Capturing an owner retains identity and reads its fields when the relevant
 source, guard or yield expression executes.
 
@@ -811,7 +816,7 @@ carry that type. An exact same-element `{E*}` context accepts the producer by
 reference, without opening an iterator. Element expressions run in list order
 as each iterator is pulled. Creation and iterator acquisition evaluate no
 element expressions. Each new iterator starts at the first position. Elements
-can capture immutable locals and owning instances. Mutable local captures
+can capture immutable locals and owning instances. Direct mutable local captures
 receive a located backend diagnostic.
 
 Source classes can satisfy `Iterable<E,Nothing>` and provide an exact

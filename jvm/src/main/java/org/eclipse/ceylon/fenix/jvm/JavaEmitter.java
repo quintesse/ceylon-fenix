@@ -826,6 +826,7 @@ final class JavaEmitter {
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
         }
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
+        if (k == IntegerCell.INSTANCE) return "long[]";
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
             if (library != null) {
@@ -949,8 +950,10 @@ final class JavaEmitter {
                 }
                 case "declare" -> line(type(s.type()) + " " + s.binding() + ";", s.location());
                 case "local" -> line(type(s.type()) + " " + s.binding() + " = " + e + ";", s.location());
+                case "integerCell" -> line("final long[] " + s.binding() + " = new long[]{" + e + "};", s.location());
                 case "store" -> line(instance + "." + s.binding() + " = " + e + ";", s.location());
                 case "assign" -> line(s.binding() + " = " + e + ";", s.location());
+                case "assignIntegerCell" -> line(s.binding() + "[0] = " + e + ";", s.location());
                 case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
                 case "throw" -> line("throw " + e + ";",s.location());
                 case "eval" -> line(e + ";", s.location());
@@ -1011,6 +1014,7 @@ final class JavaEmitter {
             case StringLiteral x -> quote(x.value());
             case NullLiteral x -> "null";
             case LocalRead x -> x.binding();
+            case IntegerCellRead x -> x.binding() + "[0]";
             case ThisExpr x -> instance;
             case FieldRead x -> instance + "." + x.binding();
             case SingletonRead x -> x.singleton().binding().equals(LanguageRuntime.SINGLETON)

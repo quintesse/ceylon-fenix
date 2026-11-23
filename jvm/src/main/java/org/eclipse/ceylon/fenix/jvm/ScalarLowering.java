@@ -1708,13 +1708,17 @@ final class ScalarLowering {
     private final List<ListedProducer> listedProducers=new ArrayList<>();
     private int nextProducer;
     private final IdentityHashMap<Declaration, Variable> variables = new IdentityHashMap<>();
+    private final Set<Declaration> eagerMutableIntegers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<String> integerCells = new HashSet<>();
     private int nextClosure;
     private static final class Frame {
+        final boolean callable;
         Reference listedEntryPayload;
         final Set<Declaration> outer = Collections.newSetFromMap(new IdentityHashMap<>());
         final IdentityHashMap<Declaration, Parameter> captured = new IdentityHashMap<>();
         final List<Declaration> captureOrder = new ArrayList<>();
         boolean owner;
+        Frame(boolean callable) { this.callable = callable; }
     }
     private final Deque<Frame> frames = new ArrayDeque<>();
     private Declaration owner;
@@ -2177,7 +2181,8 @@ final class ScalarLowering {
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
                 && typed.getType().isExactly(unit.getObjectType())) reject(n, "Object refinement inputs cannot be inspected or transported");
         for (var frame : frames) if (frame.outer.contains(d)) {
-            if (d instanceof org.eclipse.ceylon.model.typechecker.model.Value v && v.isVariable())
+            boolean mutable = d instanceof Value v && v.isVariable();
+            if (mutable && (!frame.callable || !eagerMutableIntegers.contains(d)))
                 reject(n, "Mutable lexical capture is unsupported");
             var capturedType = d instanceof org.eclipse.ceylon.model.typechecker.model.Function f && f.isParameter()
                     ? parameterType(f.getInitializerParameter())
@@ -2189,7 +2194,10 @@ final class ScalarLowering {
             if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType())
                 reject(n, "Unchecked nullable capture is unsupported");
             if (!frame.captured.containsKey(d)) {
-                frame.captured.put(d, new Parameter(k, bind(d))); frame.captureOrder.add(d);
+                String name = bind(d);
+                if (mutable) integerCells.add(name);
+                frame.captured.put(d, new Parameter(mutable ? IntegerCell.INSTANCE : k, name));
+                frame.captureOrder.add(d);
             }
         }
         return new LocalRead(required(bindingKinds.get(d)), bind(d), loc(n));
@@ -2213,7 +2221,7 @@ final class ScalarLowering {
         return producerFrame(frame -> comprehension(n,frame));
     }
     private Expr producerFrame(java.util.function.Function<Frame,Expr> operation) {
-        var frame=new Frame();frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
+        var frame=new Frame(false);frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
         var savedLoops=new ArrayDeque<>(loops);loops.clear();
         boolean savedInitializer=initializerContext;initializerContext=false;
         var savedBindings=new IdentityHashMap<>(bindingKinds);
@@ -2356,7 +2364,7 @@ final class ScalarLowering {
         }
         var signature=context==null ? inferredSignature : context;
         String name = "$closure" + nextClosure++;
-        var frame = new Frame(); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
+        var frame = new Frame(true); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
         var savedResult = functionResult; var savedLoops = new ArrayDeque<>(loops);
         boolean savedInitializer = initializerContext;
         functionResult = signature.result().carrier(); loops.clear(); initializerContext = false;
@@ -2386,8 +2394,7 @@ final class ScalarLowering {
                 body = List.of(stmt(functionResult==Kind.VOID?"eval":"return", null, null, convertResult(value,functionResult,n), List.of(), List.of(), n));
             } else body = block(n.getBlock());
             var fields = new ArrayList<>(frame.captureOrder.stream().map(frame.captured::get).toList());
-            var values = new ArrayList<Expr>();
-            for (var d : frame.captureOrder) values.add(new LocalRead(bindingKinds.get(d), bind(d), loc(n)));
+            var values = new ArrayList<>(captureArguments(fields, loc(n)));
             if (frame.owner) {
                 fields.add(new Parameter(references.get(owner), "$owner"));
                 values.add(new ThisExpr(references.get(owner), loc(n)));
@@ -2400,6 +2407,9 @@ final class ScalarLowering {
         } finally {
             frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); initializerContext = savedInitializer;
         }
+    }
+    private List<Expr> captureArguments(List<Parameter> captures, Location at) {
+        return captures.stream().<Expr>map(c -> new LocalRead(c.type(), c.binding(), at)).toList();
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
         if (pairedStreams.containsKey(f))
@@ -3102,7 +3112,7 @@ final class ScalarLowering {
             }
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
-        return new ExpressionRegions().lower(new Application(lowered, entryBinding, objects, values, signatures, closures,
+        return new ExpressionRegions(integerCells).lower(new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner()));
     }
     private FixedTupleOwner fixedTupleOwner() {
@@ -4777,7 +4787,7 @@ final class ScalarLowering {
         try {
             if (list + 1 < m.getParameterLists().size()) {
                 String name = "$closure" + nextClosure++;
-                var frame = new Frame(); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
+                var frame = new Frame(true); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
                 var savedResult = functionResult; var savedLoops = new ArrayDeque<>(loops); loops.clear();
                 try {
                     var stage = functionStage(m, list + 1);
@@ -4786,7 +4796,7 @@ final class ScalarLowering {
                         reject(m, "Stage capture exceeds JVM constructor parameter-slot limit");
                     closures.add(new Closure(name, (Callable)result, fields,
                             new Function("$invoke", stage.result(), stage.parameters(), stage.body(), loc(m)), false, loc(m)));
-                    var values = frame.captureOrder.stream().<Expr>map(d -> new LocalRead(bindingKinds.get(d), bind(d), loc(m))).toList();
+                    var values = captureArguments(fields, loc(m));
                     body = List.of(stmt("return", null, result, new ConstructExpr(result, name, values, loc(m)), List.of(), List.of(), m));
                 } finally { frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); }
             } else if (m instanceof Tree.MethodDefinition definition) body = block(definition.getBlock());
@@ -4984,6 +4994,9 @@ final class ScalarLowering {
                 k = Kind.NULLABLE_STRING;
             consume(init, k, a);
             bindingKinds.put(d, k);
+            if (d.isVariable() && !d.isLate() && k == Kind.INTEGER
+                    && d.getType().resolveAliases().isExactly(unit.getIntegerType()))
+                eagerMutableIntegers.add(d);
             return stmt("local", bind(d), k, convertResult(init,k,a), List.of(), List.of(), a);
         }
         if (s instanceof Tree.Return r) {

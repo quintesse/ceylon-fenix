@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
@@ -31,6 +31,8 @@ final class ScalarIr {
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
     enum Bottom implements Kind { INSTANCE }
+    // Private closure transport for a captured mutable Integer binding.
+    enum IntegerCell implements Kind { INSTANCE }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}
@@ -164,6 +166,9 @@ final class ScalarIr {
         public Kind type() { return Kind.NULL; }
     }
     record LocalRead(Kind type, String binding, Location location) implements Expr {}
+    record IntegerCellRead(String binding, Location location) implements Expr {
+        public Kind type() { return Kind.INTEGER; }
+    }
     record ThisExpr(Kind type, Location location) implements Expr {}
     record FieldRead(Kind type, String binding, Location location) implements Expr {}
     record SingletonRead(Reference singleton, Location location) implements Expr {
