@@ -92,9 +92,12 @@ public final class CeylonJvmCompiler {
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         var numericOwners = NativeNumbers.embeddedOwners(runtime);
-        var stageNumbers = generated.referencedTypes().stream().anyMatch(numericOwners::contains);
+        var stageNumbers = generated.referencedTypes().stream()
+                .anyMatch(owner -> numericOwners.contains(owner) && !NativeNumbers.OVERFLOW_OWNERS.contains(owner));
+        boolean needsOverflow = generated.referencedTypes().contains(LanguageRuntime.OVERFLOW_EXCEPTION);
         var nativeOwners = new TreeSet<String>();
         if (stageNumbers) nativeOwners.addAll(numericOwners);
+        else if (needsOverflow) numericOwners.stream().filter(NativeNumbers.OVERFLOW_OWNERS::contains).forEach(nativeOwners::add);
         if (firstAccess && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
             nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
@@ -111,13 +114,19 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if (stageNumbers || firstAccess) {
+            if (!nativeOwners.isEmpty() || firstAccess) {
                 javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
                 var origins = new StringBuilder();
                 for (var name : List.of("Integer", "Float", "Byte")) {
                     var owner = "ceylon.language." + name;
                     if (nativeOwners.contains(owner))
                         origins.append(owner).append("\tlanguage/runtime/ceylon/language/").append(name).append(".java\n");
+                }
+                if (needsOverflow) {
+                    for (var owner : List.of(LanguageRuntime.EXCEPTION, LanguageRuntime.OVERFLOW_EXCEPTION)) {
+                        if (nativeOwners.contains(owner))
+                            origins.append(owner).append("\tlanguage/runtime/").append(owner.replace('.', '/')).append(".java\n");
+                    }
                 }
                 if (firstAccess) {
                     var error = JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError()));

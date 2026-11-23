@@ -42,7 +42,8 @@ final class ScalarLowering {
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
-        "Throw", "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
+        "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "Throw",
+        "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
@@ -71,6 +72,15 @@ final class ScalarLowering {
                 private final Set<Tree.KeyValuePattern> keyedLoops = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.TryCatchStatement n) {
+                    if (n.getTryClause().getResourceList() != null || n.getFinallyClause() != null || n.getCatchClauses().size() != 1
+                            || n.getCatchClauses().getFirst().getCatchVariable().getVariable() == null) {
+                        diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
+                                "Try requires one explicit catch binding and no resources or finally clause"));
+                        return;
+                    }
+                    super.visit(n);
+                }
                 @Override public void visit(Tree.IfStatement n) {
                     admitOrderedCursors(n.getIfClause().getConditionList());
                     super.visit(n);
@@ -2024,6 +2034,9 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (!sourceLibrary && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function
+                && !p.isDefaulted() && !p.isSequenced() && overflowType(p.getType()))
+            return OverflowFailure.INSTANCE;
         if (entryConstructorParameter(p)) return entryConstructorSignature(parameterType(p), n);
         if (entryMemberParameter(p)) {
             var type = parameterType(p);
@@ -2053,6 +2066,12 @@ final class ScalarLowering {
                 || value.type() instanceof Reference r
                     && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
                     && c.getType().isSubtypeOf(unit.getIdentifiableType());
+    }
+    private boolean overflowType(Type type) {
+        return type != null && overflowDeclaration(type.resolveAliases().getDeclaration());
+    }
+    private boolean overflowDeclaration(Declaration declaration) {
+        return declaration != null && language(declaration, "OverflowException");
     }
     private Logical closed(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
@@ -2673,6 +2692,7 @@ final class ScalarLowering {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
         return (linkedFinished != null && d == classNameHeader)
+                || !sourceLibrary && overflowDeclaration(d)
                 || originalEntry != null && d == originalEntry.declaration()
                 || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
@@ -4867,6 +4887,45 @@ final class ScalarLowering {
         }
         return result;
     }
+    private Statement tryStatement(Tree.TryCatchStatement attempt) {
+        var handler = attempt.getCatchClauses().getFirst();
+        var variable = handler.getCatchVariable().getVariable();
+        var model = required(variable.getDeclarationModel());
+        if (sourceLibrary || libraryUnits.contains(current) || !(variable.getType() instanceof Tree.StaticType)
+                || !variable.getParameterLists().isEmpty()
+                || !overflowType(model.getType()))
+            reject(variable, "Catch requires an explicit ceylon.language OverflowException type in an application");
+        var protectedBlock = block(attempt.getTryClause().getBlock());
+        bindingKinds.put(model, OverflowFailure.INSTANCE);
+        try {
+            var caught = stmt("catch", bind(model), OverflowFailure.INSTANCE, null,
+                    block(handler.getBlock()), List.of(), handler);
+            return stmt("try", null, null, null, protectedBlock, List.of(caught), attempt);
+        } finally {
+            bindingKinds.remove(model);
+        }
+    }
+    private Statement throwStatement(Tree.Throw thr) {
+        var expression = thr.getExpression();
+        var integral = arithmeticOwners.get("Integral");
+        if (integral != null && owner == integral && libraryUnits.contains(current)
+                && current.sourceName().equals(VerifiedNumericUnit.RESOURCES.stream()
+                        .filter(resource -> resource.name().equals("Integral")).findFirst().orElseThrow().source())
+                && expression != null && expression.getTerm() instanceof Tree.InvocationExpression call
+                && call.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                && language(constructor.getDeclaration(), "AssertionError")) {
+            var args = arguments(call);
+            if (args.size() != 1 || args.getFirst().type() != Kind.STRING)
+                reject(thr, "Integral assertion requires its String message");
+            return stmt("throw", null, null, new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, args, loc(thr)),
+                    List.of(), List.of(), thr);
+        }
+        if (sourceLibrary || libraryUnits.contains(current) || expression == null || !overflowType(expression.getTypeModel()))
+            reject(thr, "Explicit throw requires a ceylon.language OverflowException operand in an application");
+        var value = expr(expression);
+        consume(value, OverflowFailure.INSTANCE, thr);
+        return stmt("throwExplicit", null, null, value, List.of(), List.of(), thr);
+    }
     private Statement statement(Tree.Statement s) {
         boolean getElementAssertion = insideOriginalSequenceBody() && s == sequences.reversal().nullAssertion();
         if (getElementAssertion || insideSubsequenceBody() && sequences.tails().nullAssertions().contains(s)) {
@@ -4942,15 +5001,8 @@ final class ScalarLowering {
             bindingKinds.put(binding,Kind.NULL);
             return stmt("local",bind(binding),Kind.NULL,region(List.of(check),new NullLiteral(loc(s)),s),List.of(),List.of(),s);
         }
-        if(s instanceof Tree.Throw thr) {
-            if(owner!=arithmeticOwners.get("Integral") || !current.sourceName().equals(arithmeticOwners.get("Integral")==null?"":VerifiedNumericUnit.RESOURCES.stream().filter(r->r.name().equals("Integral")).findFirst().orElseThrow().source())
-                || !(thr.getExpression().getTerm() instanceof Tree.InvocationExpression call)
-                || !(call.getPrimary() instanceof Tree.BaseTypeExpression bt) || !language(bt.getDeclaration(),"AssertionError"))
-                reject(s,"Throw requires the verified original Integral assertion site");
-            var call=(Tree.InvocationExpression)thr.getExpression().getTerm();var args=arguments(call);
-            if(args.size()!=1 || args.getFirst().type()!=Kind.STRING) reject(s,"Integral assertion requires its String message");
-            return stmt("throw",null,null,new ConstructExpr(Kind.ERASED,"ceylon.language.AssertionError",args,loc(s)),List.of(),List.of(),s);
-        }
+        if (s instanceof Tree.Throw thr) return throwStatement(thr);
+        if (s instanceof Tree.TryCatchStatement attempt) return tryStatement(attempt);
         if (s instanceof Tree.Break || s instanceof Tree.Continue) {
             // Invalid contexts must already have been diagnosed by ControlFlowVisitor.
             if (loops.isEmpty()) throw new IllegalStateException("Transfer without checked source loop");
@@ -5877,7 +5929,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.IdenticalOp b) {
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
-            if (!identityValue(left) || !identityValue(right))
+            if (!(left.type() == OverflowFailure.INSTANCE || identityValue(left))
+                    || !(right.type() == OverflowFailure.INSTANCE || identityValue(right)))
                 reject(t, "Identity operands require admitted source instances or proven Identifiable parameters");
             return new IdentityExpr(left, right, loc(t));
         }
@@ -6067,6 +6120,7 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         var type = declaration.getType();
+        if (!sourceLibrary && !declaration.isVariable() && overflowType(type)) return OverflowFailure.INSTANCE;
         if (!declaration.isVariable() && type.isExactly(initializer.getTypeModel())
                 && (emptyCollectValues.contains(value.type())
                     || syntax instanceof Tree.ValueModifier && (provenListCarrier(type, value.type())
@@ -6509,7 +6563,20 @@ final class ScalarLowering {
         return boundedIntegerElement(element, unit) && boundedJoinShape(sequenceShape(terminal), unit);
     }
 
+    private Expr overflowConstructor(Tree.InvocationExpression call) {
+        var positional = call.getPositionalArgumentList();
+        if (sourceLibrary || libraryUnits.contains(current) || call.getNamedArgumentList() != null || positional == null
+                || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "OverflowException requires one positional non-null String argument in an application");
+        var args = arguments(call);
+        consume(args.getFirst(), Kind.STRING, call);
+        return new ConstructExpr(OverflowFailure.INSTANCE, LanguageRuntime.OVERFLOW_EXCEPTION, args, loc(call));
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && overflowDeclaration(constructor.getDeclaration()))
+            return overflowConstructor(c);
         if (c.getPrimary() instanceof Tree.BaseMemberExpression target) {
             var unzip = unzipOwner(target.getDeclaration());
             if (unzip != null) return unzipCall(c, target, unzip);
@@ -6836,7 +6903,8 @@ final class ScalarLowering {
                     reject(argument, "Identity argument lacks checked Identifiable subtype proof");
             }
             exactStreams(((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression(),applied.getTypedParameter(p).getFullType(),c);
-            var expected = parameter == Identity.IDENTIFIABLE || entryConstructorParameter(p) || entryMemberParameter(p)
+            var expected = parameter == Identity.IDENTIFIABLE || parameter == OverflowFailure.INSTANCE
+                    || entryConstructorParameter(p) || entryMemberParameter(p)
                     ? parameter : appliedParameter(p, applied.getTypedParameter(p).getFullType(), c);
             consume(args.get(i), expected, c);
             args.set(i, boundary(args.get(i), parameter, c));

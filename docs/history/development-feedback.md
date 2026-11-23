@@ -7037,3 +7037,37 @@ The timing, logs, XML copies, input manifests and test deltas are under
 `build/m135/`. The live HTML and XML reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`, respectively.
 [Independent review and closure](milestone-135-shared-integer-capture.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M136 typed catch and explicit throw
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **393.3071584 seconds**, 236.6928416 seconds
+under the 630-second limit. All **598 tests** ran freshly (62 CLI, 371 JVM,
+165 checker), with zero failures, errors or skips. The suite retained all
+594 M135 test identifiers and added four:
+
+- `CompileCommandTest.typedOverflowCatchRunsWithEmbeddedAndLinkedOwners()`
+- `JavaInteropCompilerTest.typedCatchPropagatesTheOriginalUnmatchedJavaFailure()`
+- `JvmCompilerTest.typedCatchSupportsFallthroughAndRethrowsTheOriginalInstance()`
+- `JvmCompilerTest.unsupportedExceptionShapesStopBeforeEmissionAndPublication()`
+
+Baseline `b2d9ebf24d0f830cd28861281edccd1e03fbbf0f` and the candidate
+differ in nine frozen inputs. The before and after manifests agree on all
+605 inputs with SHA-256
+`49a6f9f46ee7063c52392ddfee4280143edadbc8dea87b04e1d505c9031116e2`.
+The candidate's specification and usage guide have SHA-256
+`65e2a9ee8a6bbd1139e5bdd42883b0c0a5aa273e38d8034c1311e23ed67fbe59` and
+`dc82e24be0551c3036ad3b7869ee55190b389b1e2ce471835d78cf6ac5766a70`.
+
+The logs, timing, archived XML, manifests and test deltas are under
+`build/m136/`. Live HTML and XML reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`, respectively.
+[Independent review and closure](milestone-136-typed-catch-and-throw.md#2026-11-23-independent-review-and-closure)

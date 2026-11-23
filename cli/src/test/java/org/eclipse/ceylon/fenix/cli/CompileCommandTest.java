@@ -753,6 +753,50 @@ class CompileCommandTest {
         assertEquals(expected, run.out);
     }
 
+    @Test void typedOverflowCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
+        var expected = assertStreamExitRunsInClassesAndJars("""
+                Integer fail(OverflowException failure) {
+                    throw failure;
+                }
+                shared void run() {
+                    value saved = OverflowException("saved");
+                    try {
+                        print("before");
+                        print(fail(saved));
+                        print("after");
+                    } catch (OverflowException caught) {
+                        print(caught === saved);
+                    }
+                    print("done");
+                }
+                """, "before\ntrue\ndone\n");
+        try (var embedded = new JarFile(dir.resolve("app.jar").toFile());
+             var linked = new JarFile(dir.resolve("linked.jar").toFile());
+             var boxed = new JarFile(dir.resolve("boxed.jar").toFile())) {
+            var languageClasses = embedded.stream().map(JarEntry::getName)
+                    .filter(name -> name.startsWith("ceylon/language/") && name.endsWith(".class")).toList();
+            assertEquals(Set.of("ceylon/language/Exception.class", "ceylon/language/OverflowException.class"),
+                    new HashSet<>(languageClasses));
+            for (var name : languageClasses) {
+                assertTrue(Files.exists(dir.resolve("app/classes").resolve(name)), name);
+                assertFalse(Files.exists(dir.resolve("linked/classes").resolve(name)), name);
+                assertNull(linked.getJarEntry(name), name);
+                assertNotNull(boxed.getJarEntry(name), name);
+            }
+            assertNotNull(embedded.getJarEntry("META-INF/ceylon-language-LICENSE"));
+            assertFalse(embedded.stream().map(JarEntry::getName).anyMatch(name -> name.endsWith("Value.class")));
+        }
+        var finished = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", dir.resolve("finished.jar").toString()));
+        assertEquals(0, finished.exit, finished.err);
+        var compiled = command("--out", "with-finished", "--entry", "run", "--language-runtime", "finished.jar", "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        assertTrue(Files.exists(dir.resolve("with-finished/classes/ceylon/language/Exception.class")));
+        assertTrue(Files.exists(dir.resolve("with-finished/classes/ceylon/language/OverflowException.class")));
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                "with-finished/classes" + File.pathSeparator + "finished.jar", "org.eclipse.ceylon.fenix.generated.Program")));
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

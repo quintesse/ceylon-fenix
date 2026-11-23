@@ -827,6 +827,7 @@ final class JavaEmitter {
         }
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k == IntegerCell.INSTANCE) return "long[]";
+        if (k == OverflowFailure.INSTANCE) return reference(LanguageRuntime.OVERFLOW_EXCEPTION);
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
             if (library != null) {
@@ -956,6 +957,16 @@ final class JavaEmitter {
                 case "assignIntegerCell" -> line(s.binding() + "[0] = " + e + ";", s.location());
                 case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
                 case "throw" -> line("throw " + e + ";",s.location());
+                // Keep the synthetic nonvoid epilogue reachable for javac as with source returns.
+                case "throwExplicit" -> line("if (" + conditionName() + "(true)) { throw " + e + "; }", s.location());
+                case "try" -> {
+                    var handler = s.alternative().getFirst();
+                    line("try {", s.location());
+                    statements(s.body());
+                    line("} catch (" + type(handler.type()) + " " + handler.binding() + ") {", handler.location());
+                    statements(handler.body());
+                    line("}", null);
+                }
                 case "eval" -> line(e + ";", s.location());
                 case "return" -> line("if (" + conditionName() + "(true)) { return " + e + "; }", s.location());
                 case "while" -> {

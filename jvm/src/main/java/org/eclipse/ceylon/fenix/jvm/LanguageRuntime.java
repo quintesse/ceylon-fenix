@@ -17,6 +17,8 @@ final class LanguageRuntime {
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
+    static final String EXCEPTION = "ceylon.language.Exception";
+    static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
@@ -49,8 +51,8 @@ final class LanguageRuntime {
         pins.put(PROVENANCE, BOXED_PROVENANCE);
         pins.put(classEntry(INTEGER), new Pin(6423, "85c008cdc8e30eb9233378b628c04e023aed6a72f01e8d1ba940d24578afc872"));
         pins.put("ceylon/language/AssertionError.class", new Pin(923, "3c561867faa8013c452bd45eb7b4218caaa3c7006cff03b95e819be719e047ec"));
-        pins.put("ceylon/language/Exception.class", new Pin(924, "dca1bb6e686726e0ae85e014600cef1b29843ffcf2e63edb0123bbabb65620f3"));
-        pins.put("ceylon/language/OverflowException.class", new Pin(939, "54151a5717073b322bbc9230614dfed37fae83d833d9d3f8f83505c205ebb476"));
+        pins.put(classEntry(EXCEPTION), new Pin(924, "dca1bb6e686726e0ae85e014600cef1b29843ffcf2e63edb0123bbabb65620f3"));
+        pins.put(classEntry(OVERFLOW_EXCEPTION), new Pin(939, "54151a5717073b322bbc9230614dfed37fae83d833d9d3f8f83505c205ebb476"));
         pins.put("org/eclipse/ceylon/fenix/runtime/NumericValue.class",
                 new Pin(209, "7d9458c5ca71e65e1e490afa23583e1288e70e0cdf74d30fbf81adc439bea2bc"));
         return Map.copyOf(pins);

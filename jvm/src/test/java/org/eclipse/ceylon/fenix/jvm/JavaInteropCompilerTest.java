@@ -455,6 +455,43 @@ class JavaInteropCompilerTest {
             }
         }
     }
+    @Test void typedCatchPropagatesTheOriginalUnmatchedJavaFailure() throws Exception {
+        var root = temp.resolve("original-failure");
+        javac(root, "demo.Fault", """
+                package demo;
+                public final class Fault {
+                    private static final IllegalStateException ORIGINAL = new IllegalStateException("original");
+                    private static final java.util.List<String> EFFECTS = new java.util.ArrayList<>();
+                    public static void mark(String label) { EFFECTS.add(label); }
+                    public static void fail() { throw ORIGINAL; }
+                }
+                """);
+        var compiled = compile("""
+                import demo { Fault }
+                shared void run() {
+                    try {
+                        Fault.mark("before");
+                        Fault.fail();
+                        Fault.mark("after failure");
+                    } catch (OverflowException caught) {
+                        Fault.mark("handler");
+                    }
+                    Fault.mark("after handler");
+                }
+                """, root);
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[] { classes(compiled).toUri().toURL(), root.toUri().toURL() },
+                ClassLoader.getPlatformClassLoader())) {
+            var utility = loader.loadClass("demo.Fault");
+            var entry = loader.loadClass(compiled.mainClass()).getMethod("main", String[].class);
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> entry.invoke(null, (Object) new String[0]));
+            var original = utility.getDeclaredField("ORIGINAL");
+            var effects = utility.getDeclaredField("EFFECTS");
+            assertTrue(original.trySetAccessible());
+            assertTrue(effects.trySetAccessible());
+            assertSame(original.get(null), failure.getCause());
+            assertEquals(List.of("before"), effects.get(null));
+        }
+    }
     @Test void textCallsSurviveAllGeneratedTypeAndPackageCaptures() throws Exception {
         var root=textFixture();
         for(String name:List.of("java","org","demo","String","AssertionError","StringBuilder"))

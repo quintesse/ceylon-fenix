@@ -62,6 +62,54 @@ class JvmCompilerTest {
         assertFalse(java.contains("StringBuilder"), java);
         output(Files.readString(Path.of("../examples/hello.ceylon")), "Hello\n");
     }
+    @Test void typedCatchSupportsFallthroughAndRethrowsTheOriginalInstance() throws Exception {
+        var witness = new SourceUnit("overflow-oracle.ceylon", "", """
+                import ceylon.language { Failure=OverflowException }
+                String message() { print("message"); return "once"; }
+                shared void run() {
+                    value saved = Failure(message());
+                    try { print("normal"); } catch (Failure ignored) { print("wrong"); }
+                    try {
+                        try { throw saved; } catch (Failure first) {
+                            print(first === saved);
+                            throw first;
+                        }
+                    } catch (Failure last) {
+                        print(last === saved);
+                    }
+                    print("done");
+                }
+                """);
+        var options = options("run");
+        var compiled = CeylonJvmCompiler.compile(List.of(witness), options);
+        assertEquals("message\nnormal\ntrue\ntrue\ndone\n", run(compiled));
+        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
+        for (String position : List.of("7\t15", "7\t30", "9\t13", "11\t7"))
+            assertTrue(map.contains("\toverflow-oracle.ceylon\t" + position + "\n"), map);
+    }
+
+    @Test void unsupportedExceptionShapesStopBeforeEmissionAndPublication() throws Exception {
+        for (var body : List.of(
+                "try { print(1); } catch (Exception failure) {}",
+                "try { print(1); } catch (value failure) {}",
+                "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
+                "try { print(1); } catch (OverflowException failure) {} finally {}",
+                "try (value resource = nothing) {} catch (OverflowException failure) {}",
+                "throw;",
+                "value failure = OverflowException();",
+                "value failure = OverflowException { message = \"named\"; };",
+                "variable OverflowException failure = OverflowException(\"mutable\");")) {
+            var options = options("run");
+            var compiled = CeylonJvmCompiler.compile(List.of(source("void unused() { " + body + " } shared void run() {}")), options,
+                    app -> fail("Unsupported exception shape reached emission"), stage -> fail("Unsupported exception shape published"));
+            assertFalse(compiled.successful(), body);
+            assertTrue(compiled.artifacts().isEmpty());
+            assertFalse(Files.exists(options.outputDirectory()), body);
+            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.sourceName().equals("test.ceylon") && d.line() == 1 && d.column() > 0),
+                    () -> body + " " + compiled.diagnostics());
+        }
+    }
     @Test void readableStringLiteralsRoundTripThroughJavac() throws Exception {
         String slash = String.valueOf((char)92);
         var value = new StringBuilder("Hello café 😀 \" '\n\r\t\b\f");

@@ -112,6 +112,7 @@ current compiler behavior.
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
 | LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
+| JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — [136](../../specs/136-typed-catch-and-throw.md) | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
 | CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md) | Required callables, bound references, transitive capture, shared local Integer mutation and live owner state |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
 | OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
@@ -517,9 +518,23 @@ compiles through the ordinary CLI commands above and runs as classes or a JAR
 with only java.base. Packaged pinned native helpers and bounded genuine language
 Exception, OverflowException and AssertionError counterparts accompany the product;
 there is no compiler, Ceylon installation, sibling checkout or network requirement
-at execution. These counterparts do not add source-level exception construction
-or try/catch. Native source origins are recorded separately in `native-origins.tsv`;
+at execution. Native source origins are recorded separately in `native-origins.tsv`;
 `source-map.tsv` retains Ceylon call sites and selected original source bodies.
+
+### Explicit throw and typed catch
+
+An application can construct `OverflowException` with one positional non-null
+String argument and throw that instance. An immutable local, a required function
+parameter or a catch binding can carry the exception. A plain `try` with one
+`catch (OverflowException failure)` receives the same instance, so `===` and
+rethrow preserve identity. A nonmatching failure propagates to the caller.
+Use a checked import alias to spell the same catch type. Resources, `finally`,
+multiple catches, other catch types and bare throw are outside this scope.
+
+The application uses the exception and its superclass from a verified boxed
+Integer runtime when supplied. In embedded and Finished-only modes, the compiler
+stages those two exception owners and the language license. Exception handling
+alone requires only those two language implementations.
 
 ## Numerical protocols and Byte
 
@@ -550,8 +565,8 @@ check positivity, remainder, sign and conditional addition in original order.
 Nonpositive modulus renders that modulus once through its executable string
 refinement before throwing language AssertionError. An inherited-only Object.string
 witness is rejected even in unused code. Native Integer.modulo retains the approved
-JVM zero/negative behavior. Source throws and general fallback rendering remain
-outside the execution boundary.
+JVM zero/negative behavior. General fallback rendering remains outside the
+execution boundary.
 
 Compound arithmetic/bit updates and prefix/postfix ordinal updates work on mutable
 locals and already writable private owner fields. They save the old value before

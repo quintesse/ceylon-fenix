@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 
 /** Pinned, packaged JDK-only native excerpts, staged in the same output transaction. */
 final class NativeNumbers {
+    static final Set<String> OVERFLOW_OWNERS = Set.of(LanguageRuntime.OVERFLOW_EXCEPTION, LanguageRuntime.EXCEPTION);
     private static final Map<String,String> PINS=Map.ofEntries(
         Map.entry("ByteValue.java","6a5acc69d12505dc32c846d45bea17054cd2000bc22c0664f4960d8897cb6ab1"),
         Map.entry("Byte.java","2cb4edad611dba438563a8db41340162d2681f1d0f5c72cf79f1fae6ab3ec452"),
