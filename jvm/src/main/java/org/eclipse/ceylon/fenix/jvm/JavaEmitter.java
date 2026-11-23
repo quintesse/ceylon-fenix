@@ -22,6 +22,7 @@ final class JavaEmitter {
     private int line = 1;
     private String instance = "this";
     private SourceLibrarySymbols.Linkage library;
+    private Map<Reference, String> comparisonOwners = Map.of();
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -43,6 +44,43 @@ final class JavaEmitter {
                     @Override public java.lang.String getString() { return %s; }
                 }
                 """.formatted(new JavaEmitter().expression(getter)));
+    }
+    static Map<String, String> emitComparison(List<ComparisonOwner> owners) {
+        var names = new LinkedHashMap<Reference, String>();
+        for (var owner : owners) names.put(owner.object().type(), "ceylon.language." + owner.name());
+        var cases = owners.stream().filter(owner -> owner.object().hasSingletonHolder())
+                .map(ComparisonOwner::name).toList();
+        var generated = new TreeMap<String, String>();
+        for (var owner : owners) {
+            var emitter = new JavaEmitter();
+            emitter.comparisonOwners = names;
+            emitter.line("package ceylon.language;", null);
+            emitter.comparisonOwner(owner, cases);
+            generated.put("ceylon/language/" + owner.name() + ".java", emitter.output().source());
+        }
+        return generated;
+    }
+    private void comparisonOwner(ComparisonOwner owner, List<String> cases) {
+        var object = owner.object();
+        var name = owner.name();
+        var header = object.abstractClass()
+                ? "public abstract sealed class " + name + " permits " + String.join(", ", cases)
+                : "public final class " + name + " extends " + type(object.superclass());
+        line(header + " {", object.location());
+        emitCondition();
+        objectConstructor(object, name, object.hasSingletonHolder() ? "private " : "",
+                object.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList());
+        for (var state : object.state())
+            functionBody(state.getter(), "public " + type(state.getter().result()) + " getString()", false);
+        for (var member : object.members())
+            functionBody(member, "public " + type(member.result()) + " getReversed()", false);
+        if (object.hasSingletonHolder()) {
+            line("public static " + name + " get_() { return $holder.$value; }", object.location());
+            line("private static final class $holder {", null);
+            line("private static final " + name + " $value = new " + name + "();", object.location());
+            line("}", null);
+        }
+        line("}", null);
     }
     static Output emitInitializationError(VerifiedInitializationError error) {
         var emitter = new JavaEmitter();
@@ -830,6 +868,8 @@ final class JavaEmitter {
         if (k == OverflowFailure.INSTANCE) return reference(LanguageRuntime.OVERFLOW_EXCEPTION);
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
+            if (!comparisonOwners.isEmpty())
+                return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));
             if (library != null) {
                 var owner = Objects.requireNonNull(library.objects().get(r), "Unlinked library reference " + r);
                 return reference(owner.binaryName());
@@ -844,7 +884,7 @@ final class JavaEmitter {
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private String singleton(Reference owner) {
-        if (library != null) return type(owner) + ".get_()";
+        if (library != null || !comparisonOwners.isEmpty()) return type(owner) + ".get_()";
         return owner.binding().equals(LanguageRuntime.SINGLETON)
                 ? reference(LanguageRuntime.SINGLETON) + ".get_()" : owner.binding() + ".$instance()";
     }

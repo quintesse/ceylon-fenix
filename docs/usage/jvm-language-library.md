@@ -73,6 +73,29 @@ The slice also carries the three throwable classes and the compiler-owned
 `NumericValue` interface used by the static Integer methods. Its source
 record lists the pinned Fenix numeric resources by project-relative path.
 
+## Build the boxed Comparison slice for Java
+
+Pass `--boxed-comparison` to extend the boxed Integer slice with the original
+Comparison unit. The Java builder API is `buildWithBoxedComparison(Path)`.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-comparison build/ceylon-language-comparison.jar
+~~~
+
+On a classpath containing that JAR, a separate Java program can use
+`ceylon.language.Comparison value = ceylon.language.smaller_.get_();`.
+`value.getString()` returns `smaller`, and `value.getReversed()` returns
+the instance from `ceylon.language.larger_.get_()`. Calling
+`ceylon.language.equal_.get_().getReversed()` returns the same equal
+instance. Each case is unique within its defining loader.
+
+The JAR needs only `java.base` at runtime. Its source record includes
+the original Comparison digest. The `library-entries.tsv` record covers
+the rest of the JAR, and `library-omissions.tsv` gives the projection
+boundary. The local compiler linkage examples below use the existing
+minimal and boxed Integer products.
+[Spec 149](../../specs/149-standalone-comparison-runtime.md)
+
 ## Link the slice to a Ceylon application
 
 Build the slice as above and pass its local path to `compile.java` once

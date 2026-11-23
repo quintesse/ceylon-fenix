@@ -13,6 +13,7 @@ import java.util.jar.*;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 
@@ -23,6 +24,10 @@ public final class LanguageLibraryBuilder {
     private static final String NUMERIC = "numeric/";
     private static final String RESOURCE_ROOT = "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/";
     private static final String LICENSE_HASH = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
+    private static final String RECORDS = "META-INF/ceylon-fenix/";
+    private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
+    private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -38,14 +43,18 @@ public final class LanguageLibraryBuilder {
     private LanguageLibraryBuilder() {}
 
     public static void main(String[] args) {
-        var boxedInteger = args.length > 0 && args[0].equals("--boxed-integer");
-        if (args.length != (boxedInteger ? 2 : 1)) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer] <new-output.jar>");
+        var product = args.length == 0 ? Product.MINIMAL : switch (args[0]) {
+            case "--boxed-integer" -> Product.BOXED_INTEGER;
+            case "--boxed-comparison" -> Product.BOXED_COMPARISON;
+            default -> Product.MINIMAL;
+        };
+        int output = product == Product.MINIMAL ? 0 : 1;
+        if (args.length != output + 1) {
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison] <new-output.jar>");
             System.exit(2);
         }
         try {
-            if (boxedInteger) buildWithBoxedInteger(Path.of(args[1]));
-            else build(Path.of(args[0]));
+            build(Path.of(args[output]), LanguageLibraryBuilder::resource, product);
         } catch (IOException | IllegalArgumentException | IllegalStateException failure) {
             System.err.println(failure.getMessage());
             System.exit(1);
@@ -61,19 +70,30 @@ public final class LanguageLibraryBuilder {
         buildWithBoxedInteger(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Extends the boxed Integer slice with the standalone original Comparison unit. */
+    public static void buildWithBoxedComparison(Path outputJar) throws IOException {
+        buildWithBoxedComparison(outputJar, LanguageLibraryBuilder::resource);
+    }
+
     static InputStream resource(String name) {
+        if (name.equals(VerifiedComparisonUnit.SOURCE))
+            return VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
         return LanguageLibraryBuilder.class.getResourceAsStream(name.startsWith(NUMERIC) ? name : "library/" + name);
     }
 
     static void build(Path outputJar, Function<String, InputStream> resources) throws IOException {
-        build(outputJar, resources, false);
+        build(outputJar, resources, Product.MINIMAL);
     }
 
     static void buildWithBoxedInteger(Path outputJar, Function<String, InputStream> resources) throws IOException {
-        build(outputJar, resources, true);
+        build(outputJar, resources, Product.BOXED_INTEGER);
     }
 
-    private static void build(Path outputJar, Function<String, InputStream> resources, boolean boxedInteger)
+    static void buildWithBoxedComparison(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.BOXED_COMPARISON);
+    }
+
+    private static void build(Path outputJar, Function<String, InputStream> resources, Product product)
             throws IOException {
         var output = outputJar.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
@@ -81,14 +101,24 @@ public final class LanguageLibraryBuilder {
 
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
+        boolean boxedInteger = product != Product.MINIMAL;
+        boolean boxedComparison = product == Product.BOXED_COMPARISON;
         var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name))
                 : Map.<String, byte[]>of();
-        var checked = VerifiedLanguageSlice.check();
+        var checked = boxedComparison
+                ? VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE))
+                : VerifiedLanguageSlice.check();
         var diagnostics = new ArrayList<Diagnostic>();
         var getter = new ScalarLowering(diagnostics).lowerFinishedGetter(checked.finished());
         var generated = new TreeMap<>(JavaEmitter.emitFinished(getter));
         for (var annotation : checked.annotations())
             generated.put("ceylon/language/" + annotation.owner() + ".java", project(annotation));
+        if (boxedComparison) {
+            var comparison = new ScalarLowering(diagnostics).lowerComparison(checked.comparison());
+            if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
+                throw new IllegalStateException("Cannot lower pinned Comparison: " + diagnostics);
+            generated.putAll(JavaEmitter.emitComparison(comparison));
+        }
 
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
@@ -105,6 +135,7 @@ public final class LanguageLibraryBuilder {
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), entry.getValue()));
                 else write(classes.resolve(pin.resource()), entry.getValue());
             }
+            if (boxedComparison) provenance.putAll(VerifiedLanguageSlice.comparisonSourceDigests());
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -114,10 +145,11 @@ public final class LanguageLibraryBuilder {
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
-            verifyNativeBindings(classes, checked.nativeName(), boxedInteger);
+            verifyBindings(classes, checked.nativeName(), product);
             var record = new StringBuilder("upstream-revision\t").append(REVISION).append('\n');
             provenance.forEach((path, digest) -> record.append(digest).append('\t').append(path).append('\n'));
-            write(classes.resolve("META-INF/ceylon-fenix/library-sources.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
+            write(classes.resolve(RECORDS + "library-sources.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
+            if (boxedComparison) writeComparisonRecords(classes);
             var jar = stage.resolve("library.jar");
             packageClasses(classes, jar);
             new OutputPublication().publish(jar, output);
@@ -164,20 +196,59 @@ public final class LanguageLibraryBuilder {
         return Files.write(file, content);
     }
 
-    private static void verifyNativeBindings(Path classes, String name, boolean boxedInteger) throws IOException {
+    private static void verifyBindings(Path classes, String name, Product product) throws IOException {
         var urls = new URL[] {classes.toUri().toURL()};
         try (var loader = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
             var lookup = MethodHandles.publicLookup();
             var owner = Class.forName("ceylon.language." + name + "_", false, loader);
             lookup.findStatic(owner, name, MethodType.methodType(String.class, Object.class));
-            if (boxedInteger) {
+            if (product != Product.MINIMAL) {
                 var integer = Class.forName("ceylon.language.Integer", false, loader);
                 lookup.findStatic(integer, "instance", MethodType.methodType(integer, long.class));
                 lookup.findVirtual(integer, "longValue", MethodType.methodType(long.class));
             }
+            if (product == Product.BOXED_COMPARISON) {
+                var comparison = Class.forName("ceylon.language.Comparison", false, loader);
+                lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
+                lookup.findVirtual(comparison, "getReversed", MethodType.methodType(comparison));
+                if (!comparison.isSealed()) throw new IllegalStateException("Expected sealed Comparison base");
+                var permitted = Set.of(comparison.getPermittedSubclasses());
+                if (permitted.size() != 3) throw new IllegalStateException("Expected three sealed Comparison cases");
+                for (var caseName : List.of("equal_", "larger_", "smaller_")) {
+                    var singleton = Class.forName("ceylon.language." + caseName, false, loader);
+                    if (!permitted.contains(singleton)) throw new IllegalStateException("Unexpected Comparison case: " + caseName);
+                    lookup.findStatic(singleton, "get_", MethodType.methodType(singleton));
+                }
+            }
         } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new IllegalStateException("Native language binding mismatch: " + failure, failure);
+            var description = product == Product.BOXED_COMPARISON ? "Language binding mismatch" : "Native language binding mismatch";
+            throw new IllegalStateException(description + ": " + failure, failure);
         }
+    }
+
+    private static void writeComparisonRecords(Path classes) throws IOException {
+        var omissions = """
+                omitted\treason
+                ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
+                ceylon.language.Comparable\tReferenced by documentation only
+                ceylon.language.Object\tImplicit superclass uses java.lang.Object
+                ceylon.language.String\tString state and results use java.lang.String
+                ceylon.language.meta.*\tNo metamodel or reified type descriptors in this projection
+                Comparison annotations: by, see, since, tagged\tChecked metadata is omitted from the Java projection
+                """;
+        write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
+        var entries = new StringBuilder("path\tbytes\tsha256\n");
+        try (var paths = Files.walk(classes)) {
+            var files = new TreeMap<String, Path>();
+            for (var path : paths.filter(Files::isRegularFile).toList())
+                files.put(classes.relativize(path).toString().replace(File.separatorChar, '/'), path);
+            for (var entry : files.entrySet()) {
+                var bytes = Files.readAllBytes(entry.getValue());
+                entries.append(entry.getKey()).append('\t').append(bytes.length)
+                        .append('\t').append(NativeNumbers.digest(bytes)).append('\n');
+            }
+        }
+        write(classes.resolve(ENTRY_RECORD), entries.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     static void packageClasses(Path classes, Path jar) throws IOException {

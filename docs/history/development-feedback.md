@@ -7494,3 +7494,48 @@ packaged fixtures differ from baseline `de93bf5264a345826d25e6b499bc968343f31dcb
 Logs, timing, archived XML, manifests and deltas are under `build/m148/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-24 M149 standalone Comparison runtime
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **622 fresh tests** (67 CLI, 390 JVM and 165
+checker) in **549.3782257 seconds**, 80.6217743 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 620 M148 identifiers
+remain. The coverage delta was two tests.
+
+- `CompileCommandTest.buildsBoxedComparisonSliceAndRunsSeparateJavaConsumer()`
+  compares the staged command and public API artifact, checks the exact
+  inventory, and runs a separately compiled Java consumer under
+  `--limit-modules java.base` with two isolated defining loaders.
+- `LanguageLibraryBuilderTest.rejectsMissingOrModifiedComparisonSourceAndPreservesDestination(Path)`
+  checks missing and same-length altered Comparison inputs and preservation
+  of an existing destination.
+
+The initial precautionary clean command also passed all 622 tests
+and staged the compiler, in 904.2923088 seconds. The XML windows show
+that the CLI, JVM and checker project tests ran sequentially and
+accounted for 880.239 seconds. The builder code is invoked directly
+by callers, and M149 changes no Gradle generator or distribution
+staging configuration. The incremental completion follows the
+[M42 builder precedent](milestone-42-boxed-integer.md). Clean diagnostic
+logs and reports are in `build/m149/clean/`.
+
+Both 613-input manifests match SHA-256
+`80bb0d72350c0a71c0cf68f2472ae0de041ec3a041df1283ebc7da811a31731c`.
+The specification has SHA-256
+`9dc41477c500dafcc6adf0a9ba42b087eb9a9f9448d19344591af6d50a3574ea`.
+The builder, typed lowered representation and emitter, checked slice
+verifier and two test families differ from baseline
+`33a01b04e74d0c1b269d12079fe729a9ed20500a`.
+
+Logs, timing, archived XML, manifests and product fingerprints are
+under `build/m149/`. Live reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`.

@@ -125,6 +125,7 @@ final class ScalarIr {
         String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }
+    record ComparisonOwner(String name, ObjectType object) {}
     record Location(String source, int line, int column) {}
     record Region(List<Statement> statements, Expr value) {
         Region { statements = List.copyOf(statements); }

@@ -3104,96 +3104,18 @@ final class ScalarLowering {
                 topLevelValues.add(model);
                 bind(model);
             }
-        for (var u : units) for (var d : declarations(u)) {
-            ClassOrInterface model;
-            Tree.Body body;
-            if (d instanceof Tree.ObjectDefinition object) {
-                model = required(object.getAnonymousClass());
-                body = object.getClassBody();
-                singletons.put(required(object.getDeclarationModel()), object);
-            } else if (d instanceof Tree.ClassDefinition klass) {
-                model = required(klass.getDeclarationModel());
-                body = klass.getClassBody();
-                if (klass.getCaseTypes() != null) enumerations.put(model, klass);
-            } else if (d instanceof Tree.InterfaceDefinition iface) {
-                model = required(iface.getDeclarationModel());
-                body = iface.getInterfaceBody();
-            } else continue;
-            if (objectString == null)
-                objectString = required(d.getUnit().getObjectDeclaration().getDirectMember("string", null, false));
-            var ref = new Reference(linkedFinished != null && model == linkedFinished.baseDeclaration() ? LanguageRuntime.FINISHED
-                    : linkedFinished != null && model == linkedFinished.singleton().getAnonymousClass() ? LanguageRuntime.SINGLETON
-                    : "$t" + references.size());
-            references.put(model, ref); referenceModels.put(ref, model);
-            if (!libraryUnits.contains(u)) sourceOwners.add(model);
-            for (var member : model.getMembers()) {
-                if(streamProtocol(model) && streamBodies.get(model).stream().noneMatch(streamOwner->streamOwner.getDeclarationModel()==member)) continue;
-                members.add(member);
-                memberRoots.put(member, member);
-            }
-            for (var item : body.getStatements()) {
-                if (item instanceof Tree.SpecifierStatement spec && spec.getRefinement()
-                        && spec.getDeclaration() != null) {
-                    members.add(spec.getDeclaration()); memberRoots.put(spec.getDeclaration(), spec.getDeclaration());
-                }
-                if (item instanceof Tree.SpecifierStatement spec && stringShortcut(spec))
-                    registerString(model, spec.getDeclaration());
-                if (item instanceof Tree.AttributeDeclaration attribute
-                        && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression
-                        && stringRefinement(attribute.getDeclarationModel(), d.getUnit()) && !(d instanceof Tree.InterfaceDefinition))
-                    registerString(model, attribute.getDeclarationModel());
-            }
-            if (d instanceof Tree.ClassDefinition klass && klass.getParameterList() != null)
-                for (var parameter : klass.getParameterList().getParameters())
-                    if (parameter instanceof Tree.ValueParameterDeclaration value
-                            && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
-                        registerString(model, value.getTypedDeclaration().getDeclarationModel());
-        }
+        registerReferenceDeclarations(units);
         for (var declaration : references.keySet()) {
             var model = (ClassOrInterface)declaration;
             if (selfProtocol(model)) selfProtocols.add(model);
             if (numericRole(model, Collections.newSetFromMap(new IdentityHashMap<>()))!=0) numericProtocols.add(model);
         }
         selfProtocols.addAll(numericProtocols);
-        for (var enumeration : enumerations.values())
-            for (var item : enumeration.getClassBody().getStatements())
-                if (item instanceof Tree.AttributeDeclaration attribute) enumerationFormals.add(attribute.getDeclarationModel());
-        // Register source edges before any body/use is lowered. Unsupported graphs
-        // still receive declaration diagnostics below and cannot reach emission.
-        for (var declaration : references.keySet()) {
-            var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface) declaration;
-            var directParents = new ArrayList<Declaration>();
-            if (sequenceOwner(model)) {
-                if (model == sequences.sequential().declaration()) directParents.add(originalIterable);
-                if (model == sequences.arraySequence().declaration() || model == sequences.emptyObject().declaration()
-                        || model == sequences.tails().subsequence().declaration() || model == sequences.reversal().reverse().declaration())
-                    directParents.add(sequences.sequential().declaration());
-                if (model == sequences.emptyIterator().declaration()) directParents.add(originalIterator);
-            } else if(!streamProtocol(model) && (array == null || model != array.declaration()))
-                model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
-            if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass) {
-                var base = klass.getExtendedType().getDeclaration();
-                if (klass.isAnonymous() && enumerations.containsKey(base)
-                        || concreteNongenericSourceClass(klass) && ordinarySourceClass(base)) directParents.add(base);
-            }
-            parents.put(declaration, List.copyOf(directParents));
-        }
-        for (var enumeration : enumerations.keySet()) {
-            var cases = ((ClassOrInterface)enumeration).getCaseTypes();
-            if (cases != null && !cases.isEmpty() && cases.stream().allMatch(c -> stringReceivers.contains(c.getDeclaration())))
-                stringReceivers.add(enumeration);
-        }
-        if (!stringReceivers.isEmpty()) for (var declaration : references.keySet())
-            if (ancestry(declaration).stream().anyMatch(stringReceivers::contains)) stringReceivers.add(declaration);
+        registerReferenceParents();
         // Dispatch families follow frontend refinement identity; implementation bodies
         // retain their own declaration identity, including class overrides of defaults.
         registerSequenceMembers();
-        for (var member : members) {
-            if (sequenceSlots.containsKey(member)) continue;
-            if (!member.isActual()) continue;
-            if (!members.contains(required(member.getRefinedDeclaration()))) continue;
-            memberRoots.put(root(member), root(member.getRefinedDeclaration()));
-        }
+        registerReferenceRefinements();
         for(var member:members) if(member instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f)) {
             var rootFunction=(org.eclipse.ceylon.model.typechecker.model.Function)root(f);
             for(int i=0;i<f.getTypeParameters().size();i++)variables.put(f.getTypeParameters().get(i),variables.computeIfAbsent(rootFunction.getTypeParameters().get(i),v->new Variable(bind(rootFunction),0)));
@@ -3339,6 +3261,93 @@ final class ScalarLowering {
         } finally {
             current = previous;
             unit = previousUnit;
+        }
+    }
+    private void registerReferenceDeclarations(List<CheckedUnit> units) {
+        for (var u : units) for (var d : declarations(u)) {
+            ClassOrInterface model;
+            Tree.Body body;
+            if (d instanceof Tree.ObjectDefinition object) {
+                model = required(object.getAnonymousClass());
+                body = object.getClassBody();
+                singletons.put(required(object.getDeclarationModel()), object);
+            } else if (d instanceof Tree.ClassDefinition klass) {
+                model = required(klass.getDeclarationModel());
+                body = klass.getClassBody();
+                if (klass.getCaseTypes() != null) enumerations.put(model, klass);
+            } else if (d instanceof Tree.InterfaceDefinition iface) {
+                model = required(iface.getDeclarationModel());
+                body = iface.getInterfaceBody();
+            } else continue;
+            if (objectString == null)
+                objectString = required(d.getUnit().getObjectDeclaration().getDirectMember("string", null, false));
+            var ref = new Reference(linkedFinished != null && model == linkedFinished.baseDeclaration() ? LanguageRuntime.FINISHED
+                    : linkedFinished != null && model == linkedFinished.singleton().getAnonymousClass() ? LanguageRuntime.SINGLETON
+                    : "$t" + references.size());
+            references.put(model, ref); referenceModels.put(ref, model);
+            if (!libraryUnits.contains(u)) sourceOwners.add(model);
+            for (var member : model.getMembers()) {
+                if(streamProtocol(model) && streamBodies.get(model).stream().noneMatch(streamOwner->streamOwner.getDeclarationModel()==member)) continue;
+                members.add(member);
+                memberRoots.put(member, member);
+            }
+            for (var item : body.getStatements()) {
+                if (item instanceof Tree.SpecifierStatement spec && spec.getRefinement()
+                        && spec.getDeclaration() != null) {
+                    members.add(spec.getDeclaration()); memberRoots.put(spec.getDeclaration(), spec.getDeclaration());
+                }
+                if (item instanceof Tree.SpecifierStatement spec && stringShortcut(spec))
+                    registerString(model, spec.getDeclaration());
+                if (item instanceof Tree.AttributeDeclaration attribute
+                        && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression
+                        && stringRefinement(attribute.getDeclarationModel(), d.getUnit()) && !(d instanceof Tree.InterfaceDefinition))
+                    registerString(model, attribute.getDeclarationModel());
+            }
+            if (d instanceof Tree.ClassDefinition klass && klass.getParameterList() != null)
+                for (var parameter : klass.getParameterList().getParameters())
+                    if (parameter instanceof Tree.ValueParameterDeclaration value
+                            && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
+                        registerString(model, value.getTypedDeclaration().getDeclarationModel());
+        }
+    }
+    private void registerReferenceParents() {
+        for (var enumeration : enumerations.values())
+            for (var item : enumeration.getClassBody().getStatements())
+                if (item instanceof Tree.AttributeDeclaration attribute) enumerationFormals.add(attribute.getDeclarationModel());
+        // Register source edges before any body/use is lowered. Unsupported graphs
+        // still receive declaration diagnostics below and cannot reach emission.
+        for (var declaration : references.keySet()) {
+            var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface) declaration;
+            var directParents = new ArrayList<Declaration>();
+            if (sequenceOwner(model)) {
+                if (model == sequences.sequential().declaration()) directParents.add(originalIterable);
+                if (model == sequences.arraySequence().declaration() || model == sequences.emptyObject().declaration()
+                        || model == sequences.tails().subsequence().declaration() || model == sequences.reversal().reverse().declaration())
+                    directParents.add(sequences.sequential().declaration());
+                if (model == sequences.emptyIterator().declaration()) directParents.add(originalIterator);
+            } else if(!streamProtocol(model) && (array == null || model != array.declaration()))
+                model.getSatisfiedTypes().forEach(t -> directParents.add(t.resolveAliases().getDeclaration()));
+            if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass) {
+                var base = klass.getExtendedType().getDeclaration();
+                if (klass.isAnonymous() && enumerations.containsKey(base)
+                        || concreteNongenericSourceClass(klass) && ordinarySourceClass(base)) directParents.add(base);
+            }
+            parents.put(declaration, List.copyOf(directParents));
+        }
+        for (var enumeration : enumerations.keySet()) {
+            var cases = ((ClassOrInterface)enumeration).getCaseTypes();
+            if (cases != null && !cases.isEmpty() && cases.stream().allMatch(c -> stringReceivers.contains(c.getDeclaration())))
+                stringReceivers.add(enumeration);
+        }
+        if (!stringReceivers.isEmpty()) for (var declaration : references.keySet())
+            if (ancestry(declaration).stream().anyMatch(stringReceivers::contains)) stringReceivers.add(declaration);
+    }
+    private void registerReferenceRefinements() {
+        for (var member : members) {
+            if (sequenceSlots.containsKey(member)) continue;
+            if (!member.isActual()) continue;
+            if (!members.contains(required(member.getRefinedDeclaration()))) continue;
+            memberRoots.put(root(member), root(member.getRefinedDeclaration()));
         }
     }
     private ArrayOwner arrayOwner() {
@@ -5841,6 +5850,26 @@ final class ScalarLowering {
         current = finished.unit();
         libraryUnits.add(current);
         return string(finished.getterLiteral());
+    }
+
+    List<ComparisonOwner> lowerComparison(VerifiedComparisonUnit comparison) {
+        current = comparison.unit();
+        unit = current.compilationUnit().getUnit();
+        libraryUnits.add(current);
+        comparisonOwners.addAll(comparison.metadataOwners());
+        syntax(current.compilationUnit(), current.sourceName(), comparison.metadata(), diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return List.of();
+        registerReferenceDeclarations(List.of(current));
+        registerReferenceParents();
+        registerReferenceRefinements();
+        var owners = new ArrayList<ComparisonOwner>();
+        try {
+            var base = comparison.base();
+            owners.add(new ComparisonOwner(base.getDeclarationModel().getName(), objectType(base)));
+            for (var singleton : comparison.cases())
+                owners.add(new ComparisonOwner(singleton.getDeclarationModel().getName() + "_", objectType(singleton)));
+        } catch (Rejected ignored) { /* Keep the located lowering diagnostic. */ }
+        return owners;
     }
 
     private Expr floating(Tree.FloatLiteral n) {

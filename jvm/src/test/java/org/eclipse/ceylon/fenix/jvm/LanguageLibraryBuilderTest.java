@@ -12,6 +12,7 @@ import java.util.List;
 import javax.tools.ToolProvider;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -193,6 +194,27 @@ class LanguageLibraryBuilderTest {
 
         var existing = Files.writeString(directory.resolve("existing.jar"), "existing contents");
         assertThrows(FileAlreadyExistsException.class, () -> LanguageLibraryBuilder.buildWithBoxedInteger(existing,
+                name -> { throw new AssertionError("Read input before rejecting an existing destination"); }));
+        assertEquals("existing contents", Files.readString(existing));
+    }
+
+    @Test void rejectsMissingOrModifiedComparisonSourceAndPreservesDestination(@TempDir Path directory)
+            throws IOException {
+        var output = directory.resolve("unpublished/comparison.jar");
+        var path = VerifiedComparisonUnit.SOURCE;
+        var missing = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithBoxedComparison(output,
+                name -> name.equals(path) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing bootstrap resource " + path, missing.getCause().getCause().getMessage());
+        byte[] changed;
+        try (var original = LanguageLibraryBuilder.resource(path)) { changed = original.readAllBytes(); }
+        changed[0] ^= 1;
+        var mismatch = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithBoxedComparison(output,
+                name -> name.equals(path) ? new ByteArrayInputStream(changed) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + path, mismatch.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+
+        var existing = Files.writeString(directory.resolve("existing.jar"), "existing contents");
+        assertThrows(FileAlreadyExistsException.class, () -> LanguageLibraryBuilder.buildWithBoxedComparison(existing,
                 name -> { throw new AssertionError("Read input before rejecting an existing destination"); }));
         assertEquals("existing contents", Files.readString(existing));
     }

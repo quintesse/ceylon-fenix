@@ -185,6 +185,123 @@ class CompileCommandTest {
         assertEquals("finished\nceylon.language.finished_\nceylon.language.null_\n", run.out);
     }
 
+    @Test void buildsBoxedComparisonSliceAndRunsSeparateJavaConsumer() throws Exception {
+        var output = dir.resolve("boxed-comparison.jar");
+        var build = List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-comparison", output.toString());
+        var built = process("java", build);
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.out);
+        assertEquals("", built.err);
+        var api = dir.resolve("comparison-from-api.jar");
+        LanguageLibraryBuilder.buildWithBoxedComparison(api);
+        assertArrayEquals(Files.readAllBytes(output), Files.readAllBytes(api));
+
+        String records = "META-INF/ceylon-fenix/";
+        String inventory = records + "library-entries.tsv";
+        String omissions = records + "library-omissions.tsv";
+        String provenance = records + "library-sources.tsv";
+        try (var jar = new JarFile(output.toFile())) {
+            var language = "ceylon/language/";
+            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
+            assertEquals(Set.of(language + "Comparison.class", language + "equal_.class", language + "equal_$$holder.class",
+                    language + "smaller_.class", language + "smaller_$$holder.class", language + "larger_.class",
+                    language + "larger_$$holder.class", language + "Finished.class", language + "finished_.class",
+                    language + "className_.class", language + "NativeAnnotation$annotation$.class",
+                    language + "SharedAnnotation$annotation$.class", language + "Integer.class",
+                    language + "Exception.class", language + "AssertionError.class", language + "OverflowException.class",
+                    metadata + "Ceylon.class", metadata + "Ignore.class", metadata + "Method.class",
+                    metadata + "Name.class", metadata + "TypeInfo.class",
+                    "org/eclipse/ceylon/fenix/runtime/NumericValue.class", "META-INF/licenses/language-LICENSE",
+                    "META-INF/licenses/model-LICENSE", provenance, inventory, omissions),
+                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            var expected = new StringBuilder("path\tbytes\tsha256\n");
+            for (var entry : jar.stream().map(JarEntry::getName).filter(name -> !name.equals(inventory)).sorted().toList()) {
+                try (var in = jar.getInputStream(jar.getJarEntry(entry))) {
+                    var bytes = in.readAllBytes();
+                    expected.append(entry).append('\t').append(bytes.length).append('\t')
+                            .append(HexFormat.of().formatHex(digest.digest(bytes))).append('\n');
+                }
+            }
+            try (var in = jar.getInputStream(jar.getJarEntry(inventory))) {
+                assertEquals(expected.toString(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            }
+            try (var in = jar.getInputStream(jar.getJarEntry(provenance))) {
+                var sources = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                assertEquals(19, sources.lines().count());
+                assertTrue(sources.contains("45b9f3b7875263e5cfef0ecf7c6f540c00a98d82e80dc1557a6cb1aaa9b4ea12"
+                        + "\tlanguage/src/ceylon/language/Comparison.ceylon\n"), sources);
+            }
+            try (var in = jar.getInputStream(jar.getJarEntry(omissions))) {
+                var excluded = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                assertTrue(excluded.contains("ceylon.language.Comparable\t"), excluded);
+                assertTrue(excluded.contains("ceylon.language.String\t"), excluded);
+            }
+        }
+
+        Files.writeString(dir.resolve("ComparisonConsumer.java"), """
+                import ceylon.language.Comparison;
+                import ceylon.language.equal_;
+                import ceylon.language.larger_;
+                import ceylon.language.smaller_;
+                import java.net.URL;
+                import java.net.URLClassLoader;
+                import java.nio.file.Path;
+                import java.util.Set;
+                public class ComparisonConsumer {
+                    public static void main(String[] args) throws Exception {
+                        Comparison same = equal_.get_();
+                        Comparison low = smaller_.get_();
+                        Comparison high = larger_.get_();
+                        if (same != equal_.get_() || low != smaller_.get_() || high != larger_.get_()
+                                || same.getReversed() != same || low.getReversed() != high || high.getReversed() != low
+                                || !Comparison.class.isSealed()
+                                || !Set.of(Comparison.class.getPermittedSubclasses())
+                                    .equals(Set.of(equal_.class, smaller_.class, larger_.class)))
+                            throw new AssertionError("Comparison ownership and reversal");
+                        System.out.println(low.getString());
+                        System.out.println(same.getString());
+                        System.out.println(high.getString());
+                        var urls = new URL[]{Path.of(args[0]).toUri().toURL()};
+                        try (var first = new URLClassLoader(urls, null); var second = new URLClassLoader(urls, null)) {
+                            record Cases(Class<?> base, Object low, Object high) {}
+                            var isolated = new Cases[2];
+                            var loaders = new URLClassLoader[]{first, second};
+                            for (int i = 0; i < loaders.length; i++) {
+                                var loader = loaders[i];
+                                var base = loader.loadClass("ceylon.language.Comparison");
+                                var lowCase = loader.loadClass("ceylon.language.smaller_").getMethod("get_");
+                                var highCase = loader.loadClass("ceylon.language.larger_").getMethod("get_");
+                                var l = lowCase.invoke(null);
+                                var h = highCase.invoke(null);
+                                var reverse = base.getMethod("getReversed");
+                                if (l != lowCase.invoke(null) || h != reverse.invoke(l) || l != reverse.invoke(h)
+                                        || base.getClassLoader() != loader || l.getClass().getClassLoader() != loader)
+                                    throw new AssertionError("isolated Comparison identity");
+                                isolated[i] = new Cases(base, l, h);
+                            }
+                            if (isolated[0].base() == isolated[1].base() || isolated[0].base().isInstance(isolated[1].low())
+                                    || isolated[0].low() == isolated[1].low() || isolated[0].high() == isolated[1].high()
+                                    || isolated[0].low() == low)
+                                throw new AssertionError("Comparison crossed loaders");
+                            System.out.println("isolated");
+                        }
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
+                output.toString(), "--source-path", "empty", "--module-path", "empty", "-d", "comparison-consumer",
+                "ComparisonConsumer.java"));
+        assertEquals(0, compiled.exit, compiled.err);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "comparison-consumer" + File.pathSeparator + output, "ComparisonConsumer", output.toString()));
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals("smaller\nequal\nlarger\nisolated\n", run.out);
+    }
+
     @Test void buildsBoxedIntegerSliceAndRunsSeparateJavaConsumer() throws Exception {
         var output = dir.resolve("ceylon-language-boxed.jar");
         var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",

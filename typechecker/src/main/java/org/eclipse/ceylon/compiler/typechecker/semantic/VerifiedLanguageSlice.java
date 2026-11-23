@@ -5,6 +5,7 @@ import java.lang.annotation.ElementType;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.Supplier;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.Function;
@@ -28,11 +29,14 @@ public final class VerifiedLanguageSlice {
     }
 
     private final VerifiedFinishedUnit finished;
+    private final VerifiedComparisonUnit comparison;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
 
-    private VerifiedLanguageSlice(VerifiedFinishedUnit finished, List<AnnotationProjection> annotations, String nativeName) {
+    private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison,
+            List<AnnotationProjection> annotations, String nativeName) {
         this.finished = finished;
+        this.comparison = comparison;
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
     }
@@ -40,6 +44,12 @@ public final class VerifiedLanguageSlice {
     // Other bootstrap callers retain their existing source selection and admission rules.
     public static VerifiedLanguageSlice check() {
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
+    }
+
+    /** Checks the usual bundle with the supplied, byte-pinned Comparison source stream. */
+    public static VerifiedLanguageSlice checkWithComparison(Supplier<InputStream> comparison) {
+        return check(name -> name.equals(VerifiedComparisonUnit.SOURCE) ? comparison.get()
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
@@ -64,7 +74,7 @@ public final class VerifiedLanguageSlice {
             }
         });
         var annotations = declarations(language.units(), ANNOTATIONS);
-        return new VerifiedLanguageSlice(language.finished(),
+        return new VerifiedLanguageSlice(language.finished(), language.comparison(),
                 List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
                 language.classNameHeader().getName());
     }
@@ -141,11 +151,16 @@ public final class VerifiedLanguageSlice {
     }
 
     public VerifiedFinishedUnit finished() { return finished; }
+    public VerifiedComparisonUnit comparison() { return comparison; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();
         PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));
         return Collections.unmodifiableMap(digests);
+    }
+    public static Map<String, String> comparisonSourceDigests() {
+        return Map.of("language/src/" + VerifiedComparisonUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
+                VerifiedComparisonUnit.SHA256);
     }
 }
