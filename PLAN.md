@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M139 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M140 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -172,6 +172,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M137: shared capture and typed failure in original lazy map | Closed after independent round 1. Offline suite passed 599 fresh tests in 499.1767099 s | [Spec 137](specs/137-lazy-map-capture-and-throw.md) · [Review and closure](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure) |
 | M138: inline nullable Entry callback in original lazy map | Closed after independent round 1. Offline suite passed 600 fresh tests in 423.6164251 s | [Spec 138](specs/138-inline-nullable-entry-map.md) · [Review and closure](docs/history/milestone-138-inline-nullable-entry-map.md#2026-11-23-independent-review-and-closure) |
 | M139: finalizers on typed catches | Closed after independent round 1. Offline suite passed 600 fresh tests in 425.8180039 s | [Spec 139](specs/139-typed-catch-finally.md) · [Review and closure](docs/history/milestone-139-typed-catch-finally.md#2026-11-23-independent-review-and-closure) |
+| M140: lazy Entry map with shared capture and cleanup | Closed after independent round 1. Offline suite passed 601 fresh tests in 434.2957049 s | [Spec 140](specs/140-lazy-entry-map-capture-and-cleanup.md) · [Review and closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -219,14 +220,18 @@ runs both through the original lazy `Iterable.map` body with a six-line
 trace in embedded and boxed-linked class directories and JARs.
 [Batch closure](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-independent-review-and-batch-closure)
 
-The approved M138–M140 follow-on is closed through
-[M139](specs/139-typed-catch-finally.md), which adds optional cleanup to the
-application typed catch. [M138](specs/138-inline-nullable-entry-map.md)
+The approved M138–M140 follow-on is closed after independent review and one
+local commit per milestone. [M138](specs/138-inline-nullable-entry-map.md)
 established the inline nullable Entry callback in the original lazy map.
-M140 will exercise both in the packaged batch witness. Broader capture,
-defaulted and variadic calls, general exceptions, resource lifetime, and the
-library closure and ABI remain open.
-[R3 reassessment](docs/history/milestone-137-lazy-map-capture-and-throw.md#2026-11-23-r3-reassessment)
+[M139](specs/139-typed-catch-finally.md) added optional cleanup to the
+application typed catch. The [M140 capstone](specs/140-lazy-entry-map-capture-and-cleanup.md)
+matched the 12-line trace in embedded and boxed-linked class directories and
+JARs and completed the representative R3 record-mapping witness. Broader
+capture, defaulted and variadic calls, general unions and exception handling,
+resource lifetime, the reference conversion audit, and the library closure
+and ABI remain open.
+[Batch closure](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure) ·
+[R3 reassessment](docs/history/milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-r3-reassessment)
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

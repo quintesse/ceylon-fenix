@@ -681,6 +681,18 @@ class CompileCommandTest {
         }
     }
 
+    @Test void lazyEntryMapStopsAtTypedFailureAndRunsCleanupInClassesAndJars() throws Exception {
+        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-map-capture-and-cleanup"));
+        var language = "\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
+        for (var output : List.of("app", "linked")) {
+            var mappings = Files.readString(dir.resolve(output).resolve("source-map.tsv"));
+            for (var location : List.of("Iterable.ceylon\t409\t37", "Iterable.ceylon\t1263\t27",
+                    "Entry.ceylon\t20\t31", "Entry.ceylon\t25\t16", "Entry.ceylon\t28\t17"))
+                assertTrue(mappings.contains(language + location + "\n"),
+                        () -> "Missing original mapping in " + output + " for " + location);
+        }
+    }
+
     @Test void sequenceAndTupleOvernightBatchExitRunsInClassesAndJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit"));
     }

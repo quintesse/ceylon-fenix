@@ -7164,3 +7164,32 @@ The logs, timing, archived XML, manifests and deltas are under `build/m139/`.
 Live HTML and XML reports are under each module's `build/reports/tests/test/`
 and `build/test-results/test/`, respectively.
 [Independent review and closure](milestone-139-typed-catch-finally.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M140 lazy Entry mapping with shared capture and cleanup
+
+On Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell measured the wrapper from the repository root through
+exit. The four global Gradle workers retained the configured fork caps of
+three for JVM and one each for CLI and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen run exited 0 in **434.2957049 seconds**, 195.7042951 seconds
+under the 630-second limit. All **601 tests** ran freshly (65 CLI, 371 JVM,
+165 checker), with zero failures, errors or skips. The suite retained all
+600 M139 test identifiers and added
+`CompileCommandTest.lazyEntryMapStopsAtTypedFailureAndRunsCleanupInClassesAndJars()`.
+
+Baseline `12924cd95e36b5d6e03be8391396c4bae22be14a` and the candidate
+differ in three frozen inputs: the CLI test family and two stream fixtures.
+Both 611-input manifests have SHA-256
+`5ebf8342f10ca29b61cc9696c06f9f717c4fc47e4498871c3c05efa69ee5196c`.
+The specification has SHA-256
+`0267ae3fd826d0fe6e63fc61ce0bc8dfab64c1fc5b4a4eac93881b3e3e31775f`.
+
+The logs, timing, archived XML, manifests and deltas are under `build/m140/`.
+Live HTML and XML reports are under each module's `build/reports/tests/test/`
+and `build/test-results/test/`, respectively.
+[Independent review and batch closure](milestone-140-lazy-entry-map-capture-and-cleanup.md#2026-11-23-independent-review-and-batch-closure)
