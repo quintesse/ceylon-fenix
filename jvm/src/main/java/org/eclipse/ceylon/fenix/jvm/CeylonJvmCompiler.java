@@ -77,7 +77,7 @@ public final class CeylonJvmCompiler {
         }
         for (var object : application.objects()) {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
-            if (object.singleton())
+            if (object.hasSingletonHolder())
                 dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.singletonHolder());
         }
         for (var signature : application.signatures())

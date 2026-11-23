@@ -890,17 +890,20 @@ class CompileCommandTest {
         assertTrue(sourceMap.lines().anyMatch(line -> line.contains("/Finished.ceylon\t21\t")), sourceMap);
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }
-    @Test void topLevelFirstAccessAcrossFilesAndDefiningLoaders() throws Exception {
-        var files = List.of("app/run.ceylon", "lib/values.ceylon", "base/seed.ceylon");
+    private List<String> firstAccessSourceArguments(String fixture, List<String> files) throws IOException {
         for (var file : files) {
             var destination = dir.resolve("source").resolve(file);
             Files.createDirectories(destination.getParent());
-            try (var input = getClass().getResourceAsStream("/programs/first-access/" + file)) {
+            try (var input = getClass().getResourceAsStream("/programs/" + fixture + "/" + file)) {
                 Files.copy(input, destination);
             }
         }
         var sourceArguments = new ArrayList<>(List.of("--source-root", "source", "--entry", "app::run"));
         files.forEach(file -> sourceArguments.add("source/" + file));
+        return sourceArguments;
+    }
+    @Test void topLevelFirstAccessAcrossFilesAndDefiningLoaders() throws Exception {
+        var sourceArguments = firstAccessSourceArguments("first-access", List.of("app/run.ceylon", "lib/values.ceylon", "base/seed.ceylon"));
         var arguments = new ArrayList<>(List.of("--out", "values"));
         arguments.addAll(sourceArguments);
         var result = launch(arguments.toArray(String[]::new));
@@ -943,6 +946,7 @@ class CompileCommandTest {
             var secondProgram = Class.forName(main, true, second);
             assertEquals("", captured.toString(StandardCharsets.UTF_8));
             var firstValue = raceFirstAccess(accessor(program, "stored"));
+            assertEquals("seed", observableText(firstValue));
             var secondRead = accessor(secondProgram, "stored");
             var secondValue = secondRead.invoke(null);
             assertSame(secondValue, secondRead.invoke(null));
@@ -991,18 +995,149 @@ class CompileCommandTest {
         assertTrue(existing.err.contains("FileAlreadyExistsException"), existing.err);
         assertArrayEquals(before, Files.readAllBytes(generated));
     }
+    @Test void ordinaryObjectFirstAccessSharesValueFailureAndLoaderOwnership() throws Exception {
+        var sourceArguments = firstAccessSourceArguments("first-access-objects",
+                List.of("app/run.ceylon", "cache/cache.ceylon", "store/objects.ceylon"));
+        var arguments = new ArrayList<>(List.of("--out", "objects"));
+        arguments.addAll(sourceArguments);
+        var result = launch(arguments.toArray(String[]::new));
+        assertEquals(0, result.exit, result.err);
+        assertEquals("", result.err);
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "objects/classes", main));
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals("start\nvalue\nstore\ndata\ntrue\n", run.out);
+        var sourceMap = Files.readString(dir.resolve("objects/source-map.tsv")).replace('\\', '/');
+        for (var point : List.of("store/objects.ceylon\t3\t5", "store/objects.ceylon\t4\t19",
+                "cache/cache.ceylon\t2\t", "app/run.ceylon\t6\t"))
+            assertTrue(sourceMap.contains(point), point + "\n" + sourceMap);
+        var classes = dir.resolve("objects/classes");
+        var urls = new URL[] {classes.toUri().toURL()};
+        var saved = System.out;
+        var captured = new ByteArrayOutputStream();
+        try (var output = new PrintStream(captured, true, StandardCharsets.UTF_8);
+             var first = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+             var second = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            System.setOut(output);
+            var program = Class.forName(main, true, first);
+            var secondProgram = Class.forName(main, true, second);
+            var store = accessor(program, "store");
+            var storeInSecond = accessor(secondProgram, "store");
+            assertEquals("", captured.toString(StandardCharsets.UTF_8));
+            var firstValue = raceFirstAccess(store);
+            var secondValue = storeInSecond.invoke(null);
+            assertSame(secondValue, storeInSecond.invoke(null));
+            assertNotSame(firstValue, secondValue);
+            assertSame(first, firstValue.getClass().getClassLoader());
+            assertSame(second, secondValue.getClass().getClassLoader());
+            for (var value : List.of(firstValue, secondValue)) {
+                var methods = Arrays.stream(value.getClass().getDeclaredMethods())
+                        .filter(method -> !java.lang.reflect.Modifier.isStatic(method.getModifiers())).toList();
+                assertEquals(2, methods.size());
+                for (var method : methods) method.setAccessible(true);
+                var label = methods.getFirst().invoke(value);
+                assertSame(label, methods.getLast().invoke(value));
+                assertEquals("data", observableText(label));
+            }
+
+            var value = accessor(program, "cyclic");
+            var object = accessor(program, "recursive");
+            var cycle = invocationCause(value);
+            assertCycle(cycle, "cyclic", first, first);
+            assertSame(cycle, invocationCause(object));
+            assertSame(cycle, invocationCause(value));
+            assertSame(cycle, invocationCause(object));
+            var failed = accessor(program, "failed");
+            var broken = accessor(program, "broken");
+            var failure = invocationCause(failed);
+            assertInstanceOf(ArithmeticException.class, failure);
+            assertEquals("/ by zero", failure.getMessage());
+            assertSame(failure, invocationCause(broken));
+            assertSame(failure, invocationCause(failed));
+            assertSame(failure, invocationCause(broken));
+            assertSame(firstValue, store.invoke(null));
+            var recursive = accessor(secondProgram, "recursive");
+            var cycleInSecond = invocationCause(recursive);
+            assertCycle(cycleInSecond, "recursive", second, second);
+            assertSame(cycleInSecond, invocationCause(accessor(secondProgram, "cyclic")));
+            assertSame(cycleInSecond, invocationCause(recursive));
+        } finally {
+            System.setOut(saved);
+        }
+        assertEquals("store\nstore\nvalue-attempt\nobject-attempt\nbroken-attempt\nobject-attempt\nvalue-attempt\n",
+                captured.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
+
+        var generated = dir.resolve("objects/src/org/eclipse/ceylon/fenix/generated/Program.java");
+        var before = Files.readAllBytes(generated);
+        var existing = command(arguments.toArray(String[]::new));
+        assertEquals(2, existing.exit, existing.err);
+        assertTrue(existing.err.contains("FileAlreadyExistsException"), existing.err);
+        assertArrayEquals(before, Files.readAllBytes(generated));
+
+        fixture("""
+                Integer readAgain() => repeats.number;
+                object repeats {
+                    print("object-only");
+                    shared Integer number = readAgain();
+                }
+                shared void run() {}
+                """);
+        var finished = dir.resolve("finished.jar");
+        var boxed = dir.resolve("boxed.jar");
+        LanguageLibraryBuilder.build(finished);
+        LanguageLibraryBuilder.buildWithBoxedInteger(boxed);
+        for (var mode : List.of("embedded", "finished", "boxed")) {
+            arguments = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
+            boolean linked = !mode.equals("embedded");
+            var runtime = mode.equals("boxed") ? boxed : finished;
+            if (linked) arguments.addAll(List.of("--language-runtime", runtime.toString()));
+            arguments.add("test.ceylon");
+            var compiled = command(arguments.toArray(String[]::new));
+            assertEquals(0, compiled.exit, compiled.err);
+            var emitted = dir.resolve(mode).resolve("classes");
+            assertTrue(Files.isRegularFile(emitted.resolve("ceylon/language/InitializationError.class")));
+            assertEquals(!mode.equals("boxed"), Files.exists(emitted.resolve("ceylon/language/AssertionError.class")));
+            try (var library = new URLClassLoader(linked ? new URL[] {runtime.toUri().toURL()} : new URL[0],
+                         ClassLoader.getPlatformClassLoader());
+                 var consumer = new URLClassLoader(new URL[] {emitted.toUri().toURL()}, library);
+                 var output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+                captured.reset();
+                System.setOut(output);
+                var repeats = accessor(Class.forName(main, true, consumer), "repeats");
+                assertEquals("", captured.toString(StandardCharsets.UTF_8));
+                var cycle = invocationCause(repeats);
+                assertCycle(cycle, "repeats", consumer, mode.equals("boxed") ? library : consumer);
+                assertSame(cycle, invocationCause(repeats));
+            } finally {
+                System.setOut(saved);
+            }
+            assertEquals("object-only\n", captured.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
+        }
+    }
     private static java.lang.reflect.Method accessor(Class<?> program, String name) throws Exception {
-        for (var field : program.getDeclaredFields()) {
+        var accessor = accessorOnOwner(program, name);
+        if (accessor != null) return accessor;
+        for (var owner : program.getDeclaredClasses()) {
+            accessor = accessorOnOwner(owner, name);
+            if (accessor != null) return accessor;
+        }
+        throw new AssertionError("Missing accessor for " + name);
+    }
+    private static java.lang.reflect.Method accessorOnOwner(Class<?> owner, String name) throws Exception {
+        for (var field : owner.getDeclaredFields()) {
             if (!field.getType().getSimpleName().equals("$FirstAccess")) continue;
             var description = field.getType().getDeclaredField("description");
             field.setAccessible(true);
             description.setAccessible(true);
             if (!name.equals(description.get(field.get(null)))) continue;
-            var method = program.getDeclaredMethod(field.getName().substring(0, field.getName().length() - "$cell".length()));
+            var binding = field.getName();
+            var method = owner.getDeclaredMethod(binding.equals("$cell") ? "$instance"
+                    : binding.substring(0, binding.length() - "$cell".length()));
             method.setAccessible(true);
             return method;
         }
-        throw new AssertionError("Missing accessor for " + name);
+        return null;
     }
     private static Object raceFirstAccess(java.lang.reflect.Method accessor) throws Exception {
         int readers = 8;
@@ -1019,17 +1154,21 @@ class CompileCommandTest {
             assertTrue(ready.await(5, TimeUnit.SECONDS));
             start.countDown();
             var first = reads.getFirst().get(5, TimeUnit.SECONDS);
-            var label = first.getClass().getDeclaredMethods()[0];
-            label.setAccessible(true);
             for (var read : reads) {
                 var value = read.get(5, TimeUnit.SECONDS);
                 assertSame(first, value);
-                assertEquals("seed", label.invoke(value));
             }
             return first;
         } finally {
             executor.shutdownNow();
         }
+    }
+    private static String observableText(Object value) throws Exception {
+        var getter = Arrays.stream(value.getClass().getDeclaredMethods())
+                .filter(method -> method.getReturnType() == String.class && method.getParameterCount() == 0)
+                .findFirst().orElseThrow();
+        getter.setAccessible(true);
+        return (String)getter.invoke(value);
     }
     private static void assertFirstAccessFailures(Class<?> program, ClassLoader assertionOwner) throws Exception {
         var failing = accessor(program, "failing");
@@ -1041,14 +1180,17 @@ class CompileCommandTest {
         var aa = accessor(program, "aa");
         var bb = accessor(program, "bb");
         var cycle = invocationCause(aa);
-        assertEquals("ceylon.language.InitializationError", cycle.getClass().getName());
-        assertSame(program.getClassLoader(), cycle.getClass().getClassLoader());
-        assertEquals("ceylon.language.AssertionError", cycle.getClass().getSuperclass().getName());
-        assertSame(assertionOwner, cycle.getClass().getSuperclass().getClassLoader());
-        assertEquals("Cyclic initialization trying to read the value of 'aa' before it was set", cycle.getMessage());
+        assertCycle(cycle, "aa", program.getClassLoader(), assertionOwner);
         assertSame(cycle, invocationCause(bb));
         assertSame(cycle, invocationCause(aa));
         assertSame(cycle, invocationCause(bb));
+    }
+    private static void assertCycle(Throwable cycle, String declaration, ClassLoader owner, ClassLoader assertionOwner) {
+        assertEquals("ceylon.language.InitializationError", cycle.getClass().getName());
+        assertSame(owner, cycle.getClass().getClassLoader());
+        assertEquals("ceylon.language.AssertionError", cycle.getClass().getSuperclass().getName());
+        assertSame(assertionOwner, cycle.getClass().getSuperclass().getClassLoader());
+        assertEquals("Cyclic initialization trying to read the value of '" + declaration + "' before it was set", cycle.getMessage());
     }
     private static Throwable invocationCause(java.lang.reflect.Method method) {
         return assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(null)).getCause();
@@ -1395,7 +1537,7 @@ class CompileCommandTest {
         Files.move(corrupt, jar, StandardCopyOption.REPLACE_EXISTING);
         var r = compile(); assertEquals(3, r.exit, r.err); assertEquals("", r.out);
         assertTrue(r.err.contains("bootstrap") || r.err.contains("bundled language")); assertFalse(Files.exists(dir.resolve("app")));
-        fixture("object box {} shared void run() {}");
+        fixture("shared void run() { object box {} }");
         var rejected = compile();
         assertEquals(1, rejected.exit, rejected.err); assertEquals("", rejected.out);
         assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));

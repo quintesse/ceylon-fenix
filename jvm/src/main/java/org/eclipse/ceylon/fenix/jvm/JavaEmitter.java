@@ -127,10 +127,13 @@ final class JavaEmitter {
             if (object.streamAbsence() == StreamAbsence.NONEMPTY)
                 line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
             for (var f : object.members()) function(f, false, object.formal());
-            if (object.singleton())
+            if (object.singleton() instanceof FirstAccessObject singleton)
+                firstAccessAccessor(object.type(), "$instance", "$cell", singleton.sourceName(), name + "::new",
+                        object.location());
+            else if (object.hasSingletonHolder())
                 line("private static " + name + " $instance() { return " + object.singletonHolder() + ".$value; }", object.location());
             line("}", null);
-            if (object.singleton()) {
+            if (object.hasSingletonHolder()) {
                 line("private static final class " + object.singletonHolder() + " {", null);
                 line("private static final " + name + " $value = new " + name + "();", object.location());
                 line("}", null);
@@ -150,21 +153,24 @@ final class JavaEmitter {
             return;
         }
         var accessor = initializer.binding();
-        var cell = accessor + "$cell";
         var initialize = accessor + "$initialize";
-        var boxed = switch (initializer.result()) {
+        firstAccessAccessor(initializer.result(), accessor, accessor + "$cell", value.name(),
+                "Program::" + initialize, initializer.location());
+        function(new Function(initialize, initializer.result(), initializer.parameters(), initializer.body(),
+                initializer.location(), initializer.bodyKind(), initializer.implementation()), true, false);
+    }
+    private void firstAccessAccessor(Kind result, String accessor, String cell, String sourceName, String initializer,
+            Location location) {
+        var boxed = switch (result) {
             case Scalar.BYTE -> reference("java.lang.Byte");
             case Scalar.FLOAT -> reference("java.lang.Double");
             case Scalar.INTEGER -> reference("java.lang.Long");
             case Scalar.BOOLEAN -> reference("java.lang.Boolean");
-            default -> type(initializer.result());
+            default -> type(result);
         };
         line("private static final " + FIRST_ACCESS + "<" + boxed + "> " + cell + " = new " + FIRST_ACCESS
-                + "<>(" + quote(value.name()) + ", Program::" + initialize + ");", initializer.location());
-        line("private static " + type(initializer.result()) + " " + accessor + "() { return " + cell + ".get(); }",
-                initializer.location());
-        function(new Function(initialize, initializer.result(), initializer.parameters(), initializer.body(),
-                initializer.location(), initializer.bodyKind(), initializer.implementation()), true, false);
+                + "<>(" + quote(sourceName) + ", " + initializer + ");", location);
+        line("private static " + type(result) + " " + accessor + "() { return " + cell + ".get(); }", location);
     }
     private void firstAccess() {
         var error = reference(LanguageRuntime.INITIALIZATION_ERROR);

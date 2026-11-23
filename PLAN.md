@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M132 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M133 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -165,6 +165,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M130: ordinary superclass construction and dispatch | Closed after independent round 2. Offline suite passed 580 fresh tests in 610.7852431 s | [Spec 130](specs/130-ordinary-superclass-construction.md) · [Review and closure](docs/history/milestone-130-ordinary-superclass-construction.md#2026-11-23-independent-review-round-2-and-closure) |
 | M131: generic and abstract superclass construction | Closed after independent round 1. Offline suite passed 581 fresh tests in 369.8659721 s | [Spec 131](specs/131-generic-abstract-superclass-construction.md) · [Review and closure](docs/history/milestone-131-generic-abstract-superclass-construction.md#2026-11-23-independent-review-and-closure) |
 | M132: first access for immutable top-level values | Closed after independent round 1. Offline suite passed 584 fresh tests in 372.1229007 s | [Spec 132](specs/132-first-access-top-level-values.md) · [Review and closure](docs/history/milestone-132-first-access-top-level-values.md#2026-11-23-independent-review-and-closure) |
+| M133: first access for ordinary top-level objects | Closed after independent round 1. Offline suite passed 587 fresh tests in 383.1483189 s | [Spec 133](specs/133-first-access-top-level-objects.md) · [Review and closure](docs/history/milestone-133-first-access-top-level-objects.md#2026-11-23-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -189,12 +190,14 @@ applied constructor inputs and formal method and getter dispatch. General
 inheritance and constructor forms remain open.
 [M132](specs/132-first-access-top-level-values.md) completed E for immutable
 top-level values, including ordered dependencies, concurrent first access,
-failure identity and defining-loader ownership. R2 remains open. F is the
-next authorized checkpoint and extends the same ownership and failure
-protocol to effectful top-level objects. G requires an executable
-library-mode artifact, a pinned declaration and classfile comparison, and
-a separately compiled consumer.
-[R2 reassessment](docs/history/milestone-132-first-access-top-level-values.md#2026-11-23-r2-reassessment)
+failure identity and defining-loader ownership.
+[M133](specs/133-first-access-top-level-objects.md) completed F for ordinary
+effectful top-level objects with implicit Basic ancestry, including mixed
+value/object failures and cycles. R2 remains open pending G, the next
+authorized checkpoint. G requires an executable library-mode artifact, a
+pinned declaration and classfile comparison, and a separately compiled
+consumer.
+[R2 reassessment](docs/history/milestone-133-first-access-top-level-objects.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
 

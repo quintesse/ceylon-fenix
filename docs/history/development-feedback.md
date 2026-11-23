@@ -6920,3 +6920,39 @@ The command, timing, logs, XML reports, manifests and coverage deltas are
 in `build/m132/`. The live HTML reports are under each module's
 `build/reports/tests/test/`.
 [Independent review and closure](milestone-132-first-access-top-level-values.md#2026-11-23-independent-review-and-closure)
+
+## 2026-11-23 M133 first access for ordinary top-level objects
+
+On Windows 11 amd64 build 26200 with Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell timed the wrapper from the repository root through exit.
+The configured fork caps were three for JVM and one each for CLI and
+checker, within four global Gradle workers.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper exited 0 in **383.1483189 seconds**, 246.8516811 seconds under
+the 630-second limit. All **587 tests** ran freshly, including 60 CLI,
+362 JVM and 165 checker tests, with zero failures, errors or skips. All
+584 M132 test identifiers were retained. The newly added cases are
+
+- `CompileCommandTest.ordinaryObjectFirstAccessSharesValueFailureAndLoaderOwnership()`
+- `InstanceStateCompilerTest.ordinaryObjectInheritanceRefusalsPrecedeEmission()`
+- `InstanceStateCompilerTest.ordinaryObjectInitializationUsesFrontendStateChecks()`
+
+The existing collision case also verifies that an ordinary object reserves
+the first-access helper binary and can coexist with a dependency named for
+its unused trivial holder.
+
+The implementation baseline was `927eb4f3367b9c1d5d331591e48f361c119bdf32`.
+The before and after manifests contain the same 589 inputs and share SHA-256
+`2c92cf0407844cf4755daf58d97de8c06918a1f72e79cfc807e2da7faccfd08e`.
+The approved specification before adding its closure note had SHA-256
+`1a3eaef7fb5dff9b7e0164c3fcd5bad4d81bacf43b291858a74f66baf036598a`.
+The provenance inventory remained at SHA-256
+`f57b9b8423058b7050641c506d8cca7c89848dd24b992a2925a6883507cd3468`.
+The command, timing, logs, XML reports, manifests and coverage deltas are
+in `build/m133/`. The live HTML reports are under each module's
+`build/reports/tests/test/`.
+[Independent review and closure](milestone-133-first-access-top-level-objects.md#2026-11-23-independent-review-and-closure)

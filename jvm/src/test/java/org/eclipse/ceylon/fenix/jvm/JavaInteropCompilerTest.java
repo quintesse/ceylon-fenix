@@ -232,6 +232,9 @@ class JavaInteropCompilerTest {
         String source = "Integer stored = 2^3; shared void run() { print(stored); }";
         var collision = assertThrows(DependencyInputException.class, () -> compile(source, dependency));
         assertTrue(collision.diagnostics().getFirst().message().contains(helper));
+        String object = "object item { shared Integer count = 42; } shared void run() { print(item.count); }";
+        var objectCollision = assertThrows(DependencyInputException.class, () -> compile(object, dependency));
+        assertTrue(objectCollision.diagnostics().getFirst().message().contains(helper));
         for (String name : List.of("InitializationError", "AssertionError")) {
             var forged = temp.resolve("forged-" + name);
             javac(forged, "ceylon.language." + name, "package ceylon.language; public class " + name + " {}");
@@ -249,6 +252,19 @@ class JavaInteropCompilerTest {
         var run = tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("8\n", run.output());
+
+        var unrelated = temp.resolve("unused-trivial-holder");
+        var holder = CeylonJvmCompiler.MAIN_CLASS + "$$t0$holder";
+        javac(unrelated, holder, """
+                package org.eclipse.ceylon.fenix.generated;
+                public final class Program$$t0$holder {}
+                """);
+        var objectApp = compile(object, unrelated);
+        var objectClasses = classes(objectApp);
+        assertFalse(Files.exists(objectClasses.resolve(holder.replace('.', '/') + ".class")));
+        var objectRun = tool("java", "--limit-modules", "java.base", "-cp", objectClasses.toString(), objectApp.mainClass());
+        assertEquals(0, objectRun.exit(), objectRun.output());
+        assertEquals("42\n", objectRun.output());
     }
     @Test void defaultPackageHelperCannotObstructOwnerPackage() throws Exception {
         packagePrefixHelper("demo");

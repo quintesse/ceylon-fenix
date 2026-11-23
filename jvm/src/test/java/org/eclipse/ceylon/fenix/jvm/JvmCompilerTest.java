@@ -332,7 +332,7 @@ class JvmCompilerTest {
                 inputs -> { throw new AssertionError("Rejected source reached semantic checker/bootstrap"); });
     }
     @Test void originalSyntaxRejectionCollectsWholeBatchWithoutSemantics() throws Exception {
-        var unsupported = new SourceUnit("z.ceylon", "", "object box {} shared void run() { missing(); }");
+        var unsupported = new SourceUnit("z.ceylon", "", "object box { object inner {} } shared void run() { missing(); }");
         var parser = new SourceUnit("a.ceylon", "", "shared void broken( {");
         var lexer = new SourceUnit("b.ceylon", "", "\u0001shared void other() {}");
         var warning = new SourceUnit("c.ceylon", "", "void unused() { value [x,y] = [1,2]; }");
@@ -347,7 +347,7 @@ class JvmCompilerTest {
             assertTrue(result.diagnostics().containsAll(parsed.diagnostics()), result.toString());
         }
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.sourceName().equals("z.ceylon") && d.line() == 1 && d.column() == 1));
+                && d.sourceName().equals("z.ceylon") && d.line() == 1 && d.column() == 14));
         assertTrue(result.diagnostics().stream().noneMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC));
         var reversed = new ArrayList<>(batch); Collections.reverse(reversed);
         assertEquals(result.diagnostics(), withoutSemantics(reversed, options("run")).diagnostics());
@@ -358,7 +358,7 @@ class JvmCompilerTest {
         try (var files = Files.list(dir)) { assertEquals(0, files.count(), "Rejection created output/staging"); }
     }
     @Test void rejectionStillValidatesAllInputsAndOptions() {
-        var rejected = source("object box {}");
+        var rejected = source("object box { object inner {} }");
         for (var invalid : Arrays.asList(null, new SourceUnit(null, "", ""), new SourceUnit("other.ceylon", null, ""),
                 new SourceUnit("other.ceylon", "", null), new SourceUnit(".ceylon", "", ""),
                 new SourceUnit("bad.txt", "", ""), new SourceUnit("bad\u0001.ceylon", "", ""),

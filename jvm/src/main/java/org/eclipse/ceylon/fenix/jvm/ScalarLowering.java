@@ -194,7 +194,7 @@ final class ScalarLowering {
                     if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
                                 && !tupleSpreads.contains(n) && !keyedLoops.contains(n)
                             || n instanceof Tree.ObjectDefinition object
-                                && (object.getExtendedType() == null || !tree.getDeclarations().contains(object))
+                                && !tree.getDeclarations().contains(object)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1
                                 && !orderedExists(c) && !orderedCursorLists.contains(c)) {
@@ -4139,7 +4139,7 @@ final class ScalarLowering {
 
             var iter = sequenceMembers(sequences.emptyIterator());
             objects.add(new ObjectType(EMPTY_ITERATOR,false,false,null,List.of(references.get(originalIterator)),null,List.of(),List.of(),
-                    List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),true));
+                    List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),SingletonHolder.INSTANCE));
 
             if (!sequenceJoins.isEmpty()) addJoinedSequence(objects);
 
@@ -4163,7 +4163,7 @@ final class ScalarLowering {
             if (!viewArrayCopies.isEmpty()) emptyInterfaces.add(VIEW_LIST_INPUT);
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
-                    List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),true));
+                    List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),SingletonHolder.INSTANCE));
 
             var nativeSequence = sequences.arraySequence();
             current = nativeSequence.unit();
@@ -8894,11 +8894,16 @@ final class ScalarLowering {
             if (enumerations.containsKey(owner)) return enumerationType(enumerations.get(owner));
             boolean abstractClass = abstractSourceClass(owner);
             annotations(syntax, abstractClass ? Set.of("shared", "abstract") : Set.of("shared"));
+            var model = (ClassOrInterface)owner;
+            boolean ordinaryObject = singleton != null && singleton.getExtendedType() == null;
+            boolean enumeratedCase = singleton != null && !ordinaryObject;
+            if (ordinaryObject && (!sourceOwners.contains(owner) || singleton.getSatisfiedTypes() != null
+                    || model.getExtendedType().getDeclaration() != unit.getBasicDeclaration()))
+                reject(singleton, "Ordinary objects require an implicit Basic superclass and no interfaces");
             Reference superclass = null;
-            if (singleton != null) superclass = singletonSuperclass(singleton);
+            if (enumeratedCase) superclass = singletonSuperclass(singleton);
             else if (syntax instanceof Tree.ClassDefinition klass && klass.getExtendedType() != null)
                 superclass = ordinarySuperclass(klass);
-            var model = (org.eclipse.ceylon.model.typechecker.model.ClassOrInterface)owner;
             validateTypeParameters(model, syntax);
             var stream=originalIterable==null?null:model.getType().getSupertype(originalIterable);
             var streamAbsence=model==originalIterable?StreamAbsence.OPEN
@@ -8939,8 +8944,8 @@ final class ScalarLowering {
             SuperInvocation superInvocation = null;
             if (singleton != null) {
                 body = singleton.getClassBody();
-                var invocation = singleton.getExtendedType().getInvocationExpression();
-                superInvocation = superInvocation(superclass, invocation, Set.of());
+                if (enumeratedCase)
+                    superInvocation = superInvocation(superclass, singleton.getExtendedType().getInvocationExpression(), Set.of());
             } else if (syntax instanceof Tree.ClassDefinition klass) {
                 var cm = klass.getDeclarationModel();
                 if (cm.isAbstract() && !abstractClass || klass.getCaseTypes() != null
@@ -8978,7 +8983,7 @@ final class ScalarLowering {
             if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
             // Register every direct eager field before lowering member bodies. Frontend
             // identity/initialization checks have already run over the complete batch.
-            if (!formalOwner && singleton == null) for (var item : body.getStatements()) {
+            if (!formalOwner && !enumeratedCase) for (var item : body.getStatements()) {
                 if (item instanceof Tree.AttributeDeclaration a
                         && a.getSpecifierOrInitializerExpression() != null
                         && !(a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)) {
@@ -8999,7 +9004,7 @@ final class ScalarLowering {
                         lowered.add(computedGetter(value, spec.getSpecifierExpression(), spec, propertyScalar(value, spec)));
                         continue;
                     }
-                    if (singleton != null && !(statement instanceof Tree.AnyMethod)
+                    if (enumeratedCase && !(statement instanceof Tree.AnyMethod)
                             && !(statement instanceof Tree.AttributeDeclaration attribute
                                 && attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression))
                         reject(statement, "Singletons require empty initialization and only computed properties or methods");
@@ -9043,7 +9048,7 @@ final class ScalarLowering {
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
                         var kind = propertyScalar(value,attribute);
-                        if (singleton != null && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
+                        if (enumeratedCase && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                                 && !enumerationRefinement(value))
                             reject(attribute, "Singleton computed properties require non-null scalar results");
                         if (value.isFormal() && (formalOwner || abstractClass)) {
@@ -9064,8 +9069,10 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
             if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
+            SingletonOwnership ownership = ordinaryObject ? new FirstAccessObject(singleton.getDeclarationModel().getName())
+                    : enumeratedCase ? SingletonHolder.INSTANCE : null;
             return new ObjectType(required(references.get(owner)), formalOwner, abstractClass, superclass, interfaces, superInvocation,
-                    state, parameters, initializer, lowered, streamAbsence, loc(syntax), singleton != null);
+                    state, parameters, initializer, lowered, streamAbsence, loc(syntax), ownership);
         } finally { owner = null; formalOwner = false; }
     }
 

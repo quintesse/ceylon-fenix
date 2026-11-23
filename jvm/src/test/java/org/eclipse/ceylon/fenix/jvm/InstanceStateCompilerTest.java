@@ -258,6 +258,35 @@ class InstanceStateCompilerTest {
                     default -> false;
                 });
     }
+    @Test void ordinaryObjectInitializationUsesFrontendStateChecks() throws Exception {
+        RejectionBatch.reject(temp.resolve("object-state"), List.of("""
+                object leaked {
+                    shared String first = later;
+                    shared String later = "late";
+                }
+                """, """
+                void escape(Object objectValue) {}
+                object leaked { escape(this); }
+                """),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC && d.line() == 2
+                        && (d.sourceName().startsWith("case0/") && d.message().contains("forward reference")
+                            || d.sourceName().startsWith("case1/") && d.message().contains("leaks 'this' reference")));
+    }
+    @Test void ordinaryObjectInheritanceRefusalsPrecedeEmission() throws Exception {
+        RejectionBatch.reject(temp.resolve("object-inheritance"), List.of("""
+                class Parent() {}
+                object child extends Parent() {}
+                """, """
+                interface ChildView { shared formal String text; }
+                object child satisfies ChildView { shared actual String text => "x"; }
+                """, "object child extends Basic() {}"),
+                d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+                    case "case0/test.ceylon" -> d.line() == 2 && d.message().contains("enumerated base");
+                    case "case1/test.ceylon" -> d.line() == 2 && d.message().contains("implicit Basic superclass");
+                    case "case2/test.ceylon" -> d.line() == 1 && d.message().contains("enumerated base");
+                    default -> false;
+                });
+    }
     @Test void constructorParameterSlotsCountNumericWidth() throws Exception {
         String parameters=String.join(",",java.util.stream.IntStream.range(0,127).mapToObj(i->"Float p"+i).toList());
         String arguments=String.join(",",java.util.Collections.nCopies(127,"1.0"));

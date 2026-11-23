@@ -102,19 +102,23 @@ final class ScalarIr {
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
     static final String FIRST_ACCESS = "$FirstAccess";
     record TopLevelValue(String name, Function initializer, boolean stored) {}
+    sealed interface SingletonOwnership permits SingletonHolder, FirstAccessObject {}
+    enum SingletonHolder implements SingletonOwnership { INSTANCE }
+    record FirstAccessObject(String sourceName) implements SingletonOwnership {}
     record SuperInvocation(List<Expr> arguments, List<Statement> prelude, Location location) {
         SuperInvocation { arguments = List.copyOf(arguments); prelude = List.copyOf(prelude); }
     }
     record ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                       List<Reference> interfaces, SuperInvocation superInvocation,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
-                      StreamAbsence streamAbsence, Location location, boolean singleton) {
+                      StreamAbsence streamAbsence, Location location, SingletonOwnership singleton) {
         ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                    List<Reference> interfaces, SuperInvocation superInvocation, List<State> state, List<Parameter> parameters,
                    List<Statement> initializer, List<Function> members, StreamAbsence streamAbsence, Location location) {
             this(type, formal, abstractClass, superclass, interfaces, superInvocation, state, parameters, initializer,
-                    members, streamAbsence, location, false);
+                    members, streamAbsence, location, null);
         }
+        boolean hasSingletonHolder() { return singleton == SingletonHolder.INSTANCE; }
         String singletonHolder() { return type.binding() + "$holder"; }
         ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
     }
@@ -289,6 +293,9 @@ final class ScalarIr {
             values = List.copyOf(values);
             signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers);
             listedProducers=List.copyOf(listedProducers); }
-        boolean usesFirstAccess() { return values.stream().anyMatch(TopLevelValue::stored); }
+        boolean usesFirstAccess() {
+            return values.stream().anyMatch(TopLevelValue::stored)
+                    || objects.stream().anyMatch(object -> object.singleton() instanceof FirstAccessObject);
+        }
     }
 }
