@@ -886,6 +886,44 @@ class CompileCommandTest {
         assertTrue(sourceMap.lines().anyMatch(line -> line.contains("/Finished.ceylon\t21\t")), sourceMap);
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }
+    @Test void isolatedGenericAbstractSuperclassConstruction() throws Exception {
+        try (var in = getClass().getResourceAsStream("/programs/generic-abstract-superclass/run.ceylon")) {
+            fixture(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var result = compile();
+        assertEquals(0, result.exit, result.err);
+        assertEquals("", result.err);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes",
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(0, run.exit, run.err);
+        assertEquals("", run.err);
+        assertEquals("""
+                super-arg
+                parent-init
+                child-init
+                true
+                true
+                choose-candidate
+                true
+                choose-other
+                true
+                true
+                choose-other
+                true
+                """, run.out);
+
+        fixture("""
+                abstract class Parent<T>() {}
+                class Child() extends Parent<Integer>() {}
+                shared void run() {}
+                """);
+        var rejected = command("--out", "rejected", "--entry", "run", "test.ceylon");
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:2:[1-9][0-9]*: error: Generic arguments require non-null admitted source references.*"),
+                rejected.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+    }
     @Test void isolatedComparisonUnitAndRejectedPublication() throws Exception {
         try (var in = getClass().getResourceAsStream("/programs/comparison/run.ceylon")) {
             fixture(new String(in.readAllBytes(), StandardCharsets.UTF_8));

@@ -103,14 +103,14 @@ final class ScalarIr {
     record SuperInvocation(List<Expr> arguments, List<Statement> prelude, Location location) {
         SuperInvocation { arguments = List.copyOf(arguments); prelude = List.copyOf(prelude); }
     }
-    record ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
+    record ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                       List<Reference> interfaces, SuperInvocation superInvocation,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
                       StreamAbsence streamAbsence, Location location, boolean singleton) {
-        ObjectType(Reference type, boolean formal, boolean enumerated, Reference superclass,
+        ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                    List<Reference> interfaces, SuperInvocation superInvocation, List<State> state, List<Parameter> parameters,
                    List<Statement> initializer, List<Function> members, StreamAbsence streamAbsence, Location location) {
-            this(type, formal, enumerated, superclass, interfaces, superInvocation, state, parameters, initializer,
+            this(type, formal, abstractClass, superclass, interfaces, superInvocation, state, parameters, initializer,
                     members, streamAbsence, location, false);
         }
         String singletonHolder() { return type.binding() + "$holder"; }

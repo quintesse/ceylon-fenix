@@ -204,9 +204,37 @@ class InstanceStateCompilerTest {
                 class Parent(shared Integer count) {}
                 class Child() extends Parent(count) {}
                 shared void run() {}
+                """,
+                """
+                class Token() {}
+                Token escape(Child child) => Token();
+                abstract class Parent<T>(T seed) {}
+                class Child() extends Parent<Token>(escape(this)) {}
+                shared void run() {}
+                """,
+                """
+                class Token() {}
+                class Other() {}
+                class Box<T>(shared T item) {}
+                abstract class Parent<T>(shared T stored) {}
+                class Wrong(Box<Other> incoming) extends Parent<Box<Token>>(incoming) {}
+                """,
+                """
+                class Token() {}
+                abstract class Parent<T>(shared T stored) {}
+                void construct() { Parent<Token>(Token()); }
                 """),
-                d -> d.origin() == Diagnostic.Origin.SEMANTIC && (!d.sourceName().startsWith("case2/")
-                        || d.line() == 2 && d.column() == 30 && d.message().contains("inherited member may not be used in extends clause")));
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC && switch (d.sourceName()) {
+                    case "case2/test.ceylon" -> d.line() == 2 && d.column() == 30
+                            && d.message().contains("inherited member may not be used in extends clause");
+                    case "case3/test.ceylon" -> d.line() == 4 && d.column() == 44
+                            && d.message().contains("leaks 'this' reference");
+                    case "case4/test.ceylon" -> d.line() == 5 && d.column() == 61
+                            && d.message().contains("is not assignable");
+                    case "case5/test.ceylon" -> d.line() == 3
+                            && d.message().contains("abstract class may not be instantiated");
+                    default -> true;
+                });
     }
     @Test void untakenInitializerAndMemberEachRejectOpaquePrinting() throws Exception {
         // Separate sources ensure neither branch can hide the other regression.

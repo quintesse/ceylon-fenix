@@ -2992,7 +2992,7 @@ final class ScalarLowering {
             if (model instanceof org.eclipse.ceylon.model.typechecker.model.Class klass) {
                 var base = klass.getExtendedType().getDeclaration();
                 if (klass.isAnonymous() && enumerations.containsKey(base)
-                        || ordinaryClass(klass) && ordinaryClass(base)) directParents.add(base);
+                        || concreteNongenericSourceClass(klass) && ordinarySourceClass(base)) directParents.add(base);
             }
             parents.put(declaration, List.copyOf(directParents));
         }
@@ -4616,7 +4616,8 @@ final class ScalarLowering {
     }
     private Function function(Tree.AnyMethod m) {
         annotations(m, owner == null ? Set.of("shared") : formalOwner ? Set.of("shared", "formal", "default", "actual")
-                : ordinaryClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
+                : abstractSourceClass(owner) && m.getDeclarationModel().isFormal() ? Set.of("shared", "formal")
+                : concreteNongenericSourceClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         boolean inferredReverseIndex = insideReverseBody() && m == sequences.reversal().outerIndex();
         var paired = pairedStreams.get(m.getDeclarationModel());
         boolean verifiedZip = paired != null && paired.zip() != null;
@@ -4774,7 +4775,8 @@ final class ScalarLowering {
             else {
                 var spec = ((Tree.MethodDeclaration)m).getSpecifierExpression();
                 if (spec == null) {
-                    if (formalOwner && model.isFormal()) return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
+                    if (model.isFormal() && (formalOwner || abstractSourceClass(owner)))
+                        return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
                     reject(m, "Function must have a body"); throw new AssertionError();
                 }
                 exactStreams(spec.getExpression(),model.getType(),spec);
@@ -8602,20 +8604,29 @@ final class ScalarLowering {
             if (parameter.isDefaulted() || parameter.isSequenced())
                 reject(call, "Defaulted and sequenced parameters are unsupported");
         if (args.size() != parameters.size()) throw new IllegalStateException("Invalid checked source arity");
-        var target=required(((Tree.MemberOrTypeExpression)call.getPrimary()).getTarget());
+        var primary = (Tree.MemberOrTypeExpression)call.getPrimary();
+        var target = required(primary.getTarget());
         for (int i = 0; i < args.size(); i++) {
             var parameter=parameters.get(i);
             var argument=(Tree.ListedArgument)call.getPositionalArgumentList().getPositionalArguments().get(i);
             var declared=parameterType(parameter);
             var applied=target.getTypedParameter(parameter).getFullType();
             exactStreams(argument.getExpression(),declared,argument);
-            if(!declared.isExactly(applied)) exactStreams(argument.getExpression(),applied,argument,true);
+            var input = args.get(i);
+            if (!declared.isExactly(applied)) {
+                exactStreams(argument.getExpression(), applied, argument, true);
+                if (primary instanceof Tree.ExtendedTypeExpression) {
+                    var appliedKind = appliedParameter(parameter, applied, argument);
+                    consume(input, appliedKind, argument);
+                    input = boundary(input, appliedKind, argument);
+                }
+            }
             var k=parameterKind(parameter,call);
-            consume(args.get(i),k,call);
+            consume(input,k,call);
             if (parameter.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
                     && members.contains(method) && ordinarySourceSlot(root(method)))
                 k = memberParameterKind(method, i, call);
-            args.set(i,boundary(args.get(i),k,call));
+            args.set(i,boundary(input,k,call));
         }
     }
     private Kind stateScalar(Type type, Node n) {
@@ -8658,7 +8669,7 @@ final class ScalarLowering {
     }
     private Function blockGetter(Tree.AttributeGetterDefinition getter) {
         var value=getter.getDeclarationModel();
-        annotations(getter, formalOwner || ordinaryClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
+        annotations(getter, formalOwner || concreteNongenericSourceClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         if(!(elementAccess(value) || coalesced(value)) || !value.isShared() || value.isVariable())
             reject(getter,"Block getters require a read-only exact Iterable element refinement");
         functionResult=scalar(value.getType(),getter);
@@ -8782,20 +8793,30 @@ final class ScalarLowering {
         return new ObjectType(required(references.get(model)), false, true, null, List.of(), null, state, parameters,
                 initializer, methods, StreamAbsence.NONE, loc(syntax));
     }
-    private boolean ordinaryClass(Declaration declaration) {
+    private boolean ordinarySourceClass(Declaration declaration) {
         return declaration instanceof org.eclipse.ceylon.model.typechecker.model.Class klass
-                && sourceOwners.contains(klass) && !klass.isAbstract() && !klass.isAnonymous()
-                && klass.getTypeParameters().isEmpty() && !enumerations.containsKey(klass);
+                && sourceOwners.contains(klass) && !klass.isAnonymous() && !enumerations.containsKey(klass);
+    }
+    private boolean concreteNongenericSourceClass(Declaration declaration) {
+        return declaration instanceof org.eclipse.ceylon.model.typechecker.model.Class klass
+                && ordinarySourceClass(klass) && !klass.isAbstract() && klass.getTypeParameters().isEmpty();
+    }
+    private boolean abstractSourceClass(Declaration declaration) {
+        return declaration instanceof org.eclipse.ceylon.model.typechecker.model.Class klass
+                && ordinarySourceClass(klass) && klass.isAbstract();
     }
     private Reference ordinarySuperclass(Tree.ClassDefinition syntax) {
         var extended = syntax.getExtendedType();
         var base = syntax.getDeclarationModel().getExtendedType().getDeclaration();
         var invocation = extended.getInvocationExpression();
-        if (!ordinaryClass(owner) || !ordinaryClass(base)
+        if (!concreteNongenericSourceClass(owner) || !ordinarySourceClass(base)
                 || invocation == null || !(invocation.getPrimary() instanceof Tree.ExtendedTypeExpression primary)
                 || primary.getDeclaration() != base
                 || ((org.eclipse.ceylon.model.typechecker.model.Class)base).getParameterList() == null)
-            reject(extended, "Inheritance requires ordinary nongeneric concrete source classes with positional initializers");
+            reject(extended, "Inheritance requires a nongeneric concrete source child and an ordinary source parent with a positional initializer");
+        var applied = required(((Tree.ExtendedTypeExpression)invocation.getPrimary()).getTarget()).getType();
+        if (applied.involvesTypeParameters()) reject(extended, "Superclass applications require closed type arguments");
+        validateApplication(applied, extended);
         return required(references.get(base));
     }
     private SuperInvocation superInvocation(Reference superclass, Tree.InvocationExpression invocation,
@@ -8837,7 +8858,8 @@ final class ScalarLowering {
         formalOwner = syntax instanceof Tree.InterfaceDefinition;
         try {
             if (enumerations.containsKey(owner)) return enumerationType(enumerations.get(owner));
-            annotations(syntax, Set.of("shared"));
+            boolean abstractClass = abstractSourceClass(owner);
+            annotations(syntax, abstractClass ? Set.of("shared", "abstract") : Set.of("shared"));
             Reference superclass = null;
             if (singleton != null) superclass = singletonSuperclass(singleton);
             else if (syntax instanceof Tree.ClassDefinition klass && klass.getExtendedType() != null)
@@ -8887,9 +8909,9 @@ final class ScalarLowering {
                 superInvocation = superInvocation(superclass, invocation, Set.of());
             } else if (syntax instanceof Tree.ClassDefinition klass) {
                 var cm = klass.getDeclarationModel();
-                if (cm.isAbstract() || klass.getCaseTypes() != null
+                if (cm.isAbstract() && !abstractClass || klass.getCaseTypes() != null
                         || klass.getTypeConstraintList() != null || klass.getParameterList() == null)
-                    reject(klass, "Concrete objects require one positional initializer");
+                    reject(klass, "Source classes require one positional initializer");
                 body = klass.getClassBody();
                 var incoming = superclass == null ? Set.<Declaration>of()
                         : Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
@@ -8961,7 +8983,9 @@ final class ScalarLowering {
                     if (formalOwner && member.isActual() && member.isFormal())
                         reject(declaration, "Interface re-abstraction is unsupported");
                     if (formalOwner && !member.isShared()) reject(declaration, "Interface members must be shared declarations");
-                    if (!formalOwner && member.isFormal()) reject(declaration, "Concrete members require implementations");
+                    if (!formalOwner && member.isFormal()
+                            && (!abstractClass || !member.isShared() || member.isActual()))
+                        reject(declaration, "Class formal members require plain shared declarations in an abstract source class");
                     if (inheritedCollect != null && declaration == inheritedCollect.method()) {
                         lowered.add(iterableCollect(inheritedCollect));
                     } else if (inheritedChain != null && declaration == inheritedChain.method()) {
@@ -8979,7 +9003,8 @@ final class ScalarLowering {
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
                         var specifier = attribute.getSpecifierOrInitializerExpression();
                         annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual")
-                                : ordinaryClass(owner) && specifier instanceof Tree.LazySpecifierExpression
+                                : abstractClass && member.isFormal() ? Set.of("shared", "formal")
+                                : concreteNongenericSourceClass(owner) && specifier instanceof Tree.LazySpecifierExpression
                                     ? Set.of("shared", "default", "actual") : Set.of("shared", "actual", "variable"));
                         var value = required(attribute.getDeclarationModel());
                         if (value.isVariable() && (formalOwner || value.isShared())) reject(attribute, "Shared/interface mutable properties are unsupported");
@@ -8987,8 +9012,8 @@ final class ScalarLowering {
                         if (singleton != null && kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                                 && !enumerationRefinement(value))
                             reject(attribute, "Singleton computed properties require non-null scalar results");
-                        if (formalOwner && value.isFormal()) {
-                            if (specifier != null) reject(attribute, "Formal interface properties require no body");
+                        if (value.isFormal() && (formalOwner || abstractClass)) {
+                            if (specifier != null) reject(attribute, "Formal properties require no body");
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
                         } else if (!formalOwner && specifier != null && !(specifier instanceof Tree.LazySpecifierExpression)) {
                             var stored = stored(value, kind, value.isVariable(), attribute); state.add(stored);
@@ -9005,7 +9030,7 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
             if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
-            return new ObjectType(required(references.get(owner)), formalOwner, false, superclass, interfaces, superInvocation,
+            return new ObjectType(required(references.get(owner)), formalOwner, abstractClass, superclass, interfaces, superInvocation,
                     state, parameters, initializer, lowered, streamAbsence, loc(syntax), singleton != null);
         } finally { owner = null; formalOwner = false; }
     }

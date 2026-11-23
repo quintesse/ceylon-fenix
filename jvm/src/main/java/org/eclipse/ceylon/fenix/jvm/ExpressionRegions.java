@@ -20,7 +20,7 @@ final class ExpressionRegions {
     }
     Application lower(Application app) {
         return new Application(app.functions().stream().map(this::function).toList(), app.entry(),
-                app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.enumerated(), o.superclass(), o.interfaces(), superInvocation(o.superInvocation()),
+                app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.abstractClass(), o.superclass(), o.interfaces(), superInvocation(o.superInvocation()),
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(),
                         o.streamAbsence(), o.location(), o.singleton())).toList(),

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M130 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M131 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -163,6 +163,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M128: declaration-site reference variance | Closed after independent round 1. Offline suite passed 577 fresh tests in 585.0646904 s | [Spec 128](specs/128-reference-variance.md) · [Review and closure](docs/history/milestone-128-reference-variance.md#2026-11-22-independent-review-round-1-and-closure) |
 | M129: method type parameters on generic owners | Closed after independent round 1. Offline suite passed 579 fresh tests in 591.6140573 s | [Spec 129](specs/129-generic-owner-methods.md) · [Review, closure and reassessment](docs/history/milestone-129-generic-owner-methods.md#2026-11-22-independent-review-round-1-and-closure) |
 | M130: ordinary superclass construction and dispatch | Closed after independent round 2. Offline suite passed 580 fresh tests in 610.7852431 s | [Spec 130](specs/130-ordinary-superclass-construction.md) · [Review and closure](docs/history/milestone-130-ordinary-superclass-construction.md#2026-11-23-independent-review-round-2-and-closure) |
+| M131: generic and abstract superclass construction | Closed after independent round 1. Offline suite passed 581 fresh tests in 369.8659721 s | [Spec 131](specs/131-generic-abstract-superclass-construction.md) · [Review and closure](docs/history/milestone-131-generic-abstract-superclass-construction.md#2026-11-23-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -179,15 +180,17 @@ closed as M127–M129, with independent review and one local commit per
 milestone. Its application witnesses establish ordinary reference refinements,
 declaration-site variance and closed generic-owner method dispatch.
 
-[M130](specs/130-ordinary-superclass-construction.md) closed the first R2-D
-checkpoint on 2026-11-23. The ordinary concrete superclass edge executes
-effectful superclass arguments, ordered parent and child initialization,
-virtual dispatch and failure cutoff. Investigate the remaining generic and
-abstract superclass forms in D, starting with a checked applied constructor
-and a formal refinement. E–F still need first-access value and object
-initialization, failure and defining-loader ownership. G still needs a
-separately executable library-mode fixture and its pinned declaration and
-classfile comparison. [R2 reassessment](docs/history/milestone-130-ordinary-superclass-construction.md#2026-11-23-r2-reassessment-after-closure)
+[M130](specs/130-ordinary-superclass-construction.md) established ordered
+concrete superclass construction, virtual dispatch and failure cutoff.
+[M131](specs/131-generic-abstract-superclass-construction.md) completed
+the representative R2-D witness with a closed generic abstract parent,
+applied constructor inputs and formal method and getter dispatch. General
+inheritance and constructor forms remain open. R2 remains open. The next
+planning checkpoint is E, first access for eager top-level values, including
+failure identity and defining-loader ownership. F extends that ownership to
+effectful top-level objects. G requires an executable library-mode artifact,
+a pinned declaration and classfile comparison, and a separately compiled
+consumer. [R2 reassessment](docs/history/milestone-131-generic-abstract-superclass-construction.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
 

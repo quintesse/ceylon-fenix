@@ -88,7 +88,7 @@ final class JavaEmitter {
         for (var object : app.objects()) {
             var name = object.type().binding();
             reference(CeylonJvmCompiler.MAIN_CLASS);
-            var declaration = object.formal() ? "interface " : object.enumerated() ? "abstract class "
+            var declaration = object.formal() ? "interface " : object.abstractClass() ? "abstract class "
                     : extended.contains(object.type()) ? "class " : "final class ";
             line("private static " + declaration + name
                     + (object.superclass() == null ? "" : " extends " + type(object.superclass()))

@@ -6850,3 +6850,35 @@ Gradle workers. Task discovery verified the configured fork limits of
 three for JVM and one each for CLI and checker. The focused run passed
 `CompilerPhaseTest`, `OutputPublicationTest` and `OriginalAndOrCompilerTest`
 using the new project default.
+
+## 2026-11-23 M131 generic and abstract superclass construction
+
+On Windows 11 amd64 build 26200 with Temurin 25.0.4.1+1-LTS and Gradle
+9.2.1, PowerShell timed this command from the repository root through wrapper
+exit. The JVM, CLI and checker tasks used their configured fork limits of
+three, one and one. The global worker limit was four.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper exited 0 in **369.8659721 seconds**, 260.1340279 seconds under
+the completion limit. All **581 tests** ran freshly, including 58 CLI, 358
+JVM and 165 checker tests. There were zero failures, errors or skips.
+The coverage comparison against the post-split three-fork baseline retained
+all 580 identifiers and added
+`CompileCommandTest.isolatedGenericAbstractSuperclassConstruction()`.
+The existing JVM families also gained checked refusals for an open generic
+edge, a nested unsupported actual, a mismatched constructor argument,
+self-escape in the extends clause and direct abstract construction.
+
+The implementation baseline was
+`c4257c2d13108055fb7150748a5f29bf514ad356`. The before and after
+manifests contain the same 582 inputs and share SHA-256
+`198f4d469f3d91cd1a0cc1173630c71cc85ccbb613a1e1127542eb345f76aa99`.
+The approved specification had SHA-256
+`1b4fb7a17606e142e0a7322ac6c0655fc1518d49fa65c87c8ac6b5c66a325dc7`
+before the closure note. The logs, stopwatch results, copied JUnit XML,
+input and test deltas and manifests are in `build/m131/`. The live reports
+are under each module's `build/reports/tests/test/`.
+[Independent review and closure](milestone-131-generic-abstract-superclass-construction.md#2026-11-23-independent-review-and-closure)

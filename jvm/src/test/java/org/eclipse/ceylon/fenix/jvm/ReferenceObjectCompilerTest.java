@@ -78,7 +78,7 @@ class ReferenceObjectCompilerTest {
             app -> { lowered[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = helper.classes(result); var app = lowered[0];
         assertEquals(4, app.objects().size());
-        var base = app.objects().stream().filter(ObjectType::enumerated).findFirst().orElseThrow();
+        var base = app.objects().stream().filter(ObjectType::abstractClass).findFirst().orElseThrow();
         assertEquals(1, base.state().size()); assertFalse(base.state().getFirst().mutable());
         assertInstanceOf(FieldRead.class, base.state().getFirst().getter().body().getFirst().expression());
         assertEquals(1, base.members().size()); var formal = base.members().getFirst();
@@ -180,7 +180,7 @@ class ReferenceObjectCompilerTest {
             boolean selected = !source.startsWith("class Comparison") && !source.equals("shared void run(){}");
             var result = CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedComparisonUnit.SOURCE, "app", source)),
                     new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("selection" + helper.sequence++)),
-                    app -> { assertEquals(selected ? 4 : 0, app.objects().stream().filter(o -> o.enumerated() || o.superclass()!=null).count());
+                    app -> { assertEquals(selected ? 4 : 0, app.objects().stream().filter(o -> o.abstractClass() || o.superclass()!=null).count());
                         return new JavaEmitter().emit(app); }, stage -> {});
             var classes = helper.classes(result); var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
             assertTrue(map.contains("user:" + VerifiedComparisonUnit.SOURCE), map);
@@ -271,7 +271,7 @@ class ReferenceObjectCompilerTest {
             var classes = helper.classes(result);
             var app = lowered[0];
             assertEquals(2, app.objects().size());
-            var base = app.objects().stream().filter(ScalarIr.ObjectType::enumerated).findFirst().orElseThrow();
+            var base = app.objects().stream().filter(ScalarIr.ObjectType::abstractClass).findFirst().orElseThrow();
             var singleton = app.objects().stream().filter(o -> base.type().equals(o.superclass())).findFirst().orElseThrow();
             var getter = singleton.members().getFirst();
             assertEquals(base.members().getFirst().binding(), getter.binding());
@@ -353,7 +353,7 @@ class ReferenceObjectCompilerTest {
                     new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("selection" + helper.sequence++)),
                     app -> {
                         assertEquals(selection.getValue().longValue(), app.objects().stream()
-                                .filter(o -> o.superclass() != null || o.enumerated()).count());
+                                .filter(o -> o.superclass() != null || o.abstractClass()).count());
                         return new JavaEmitter().emit(app);
                     }, stage -> {});
             var classes = helper.classes(result);
@@ -382,10 +382,10 @@ class ReferenceObjectCompilerTest {
                         "Unsupported JVM scalar syntax"),
                 Map.entry("abstract class Signal() of stop {print(1);} object stop extends Signal(){} shared void run(){}",
                         "Enumerated bases require an empty abstract class"),
-                Map.entry("class Base<T>() {} class Derived() extends Base<String>() {} shared void run(){}",
-                        "Inheritance requires ordinary nongeneric concrete source classes"),
-                Map.entry("abstract class Base() {} class Derived() extends Base() {} shared void run(){}",
-                        "Inheritance requires ordinary nongeneric concrete source classes"),
+                Map.entry("class Box<T>() {} class Base<T>() {} class Derived() extends Base<Box<Integer>>() {} shared void run(){}",
+                        "Generic arguments require non-null admitted source references"),
+                Map.entry("class Base<T>(T seed) {} class Derived<T>(T seed) extends Base<T>(seed) {} shared void run(){}",
+                        "Inheritance requires a nongeneric concrete source child"),
                 Map.entry("class Plain() {} shared void run(){print(Plain().string);}",
                         "requires an executable refinement"),
                 Map.entry(shape + "Signal get()=>stop; shared void run(){print(get().string);}",
