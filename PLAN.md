@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M143 are completed and closed after independent review.
+Updated 2026-11-23. **M1–M144 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -176,6 +176,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M141: positional default arguments | Closed after independent round 1. Offline suite passed 603 fresh tests in 529.1360963 s | [Spec 141](specs/141-positional-default-arguments.md) · [Review and closure](docs/history/milestone-141-positional-default-arguments.md#2026-11-23-independent-review-and-closure) |
 | M142: named specified arguments | Closed after independent round 2. Offline suite passed 607 fresh tests in 524.3044654 s | [Spec 142](specs/142-named-specified-arguments.md) · [Review and closure](docs/history/milestone-142-named-specified-arguments.md#2026-11-23-independent-review-round-2-and-closure) |
 | M143: listed Integer variadic calls | Closed after independent round 1. Offline suite passed 610 fresh tests in 436.262913 s | [Spec 143](specs/143-listed-integer-variadic-calls.md) · [Review and batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) |
+| M144: listed nonempty Integer variadic calls | Closed after independent round 1. Offline suite passed 612 fresh tests in 535.562701 s | [Spec 144](specs/144-listed-nonempty-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-144-listed-nonempty-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -243,10 +244,17 @@ functions support [positional defaults](specs/141-positional-default-arguments.m
 [listed Integer variadics](specs/143-listed-integer-variadic-calls.md).
 The combined program matched a 32-line oracle in five embedded and
 boxed-linked Java launches. Member and constructor defaults, defaulted and
-variadic callable values, nonempty and spread variadics, additional tail
+variadic callable values, spread variadics, additional tail
 element types, and a library calling convention remain open.
 [Batch closure](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-independent-review-and-batch-closure) ·
 [R3 reassessment](docs/history/milestone-143-listed-integer-variadic-calls.md#2026-11-23-batch-reassessment)
+
+The approved M144–M146 batch is in progress.
+[M144](specs/144-listed-nonempty-integer-variadic-calls.md) closed after
+independent review and established listed `Integer+` calls with typed first
+access and repeated traversal. M145 is next and covers a final spread into
+the admitted Integer variadic form. The packaged batch witness is planned
+for M146.
 
 The [M100–M110 paired-stream batch](specs/jvm-paired-streams-proposal.md)
 was approved on 2026-11-21 and is closed through M110. The final CLI

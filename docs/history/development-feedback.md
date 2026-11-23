@@ -7303,3 +7303,40 @@ the scalar lowerer, JVM and CLI test families, and two program fixtures.
 Logs, timing, archived XML, manifests and deltas are under `build/m143/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-23 M144 listed nonempty Integer variadic calls
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **612 fresh tests** (66 CLI, 381 JVM and 165
+checker) in **535.562701 seconds**, 94.437299 seconds under the limit, with
+exit 0 and zero failures, errors or skips. All 610 M143 test identifiers
+remain. The coverage delta was two tests.
+
+- `CallableCompilerTest.listedNonemptyVariadicKeepsTypedFirstAndReplaysSavedValues()`
+  checks typed first access, repeated traversal, one and many listed
+  arguments, written-order evaluation and exception cutoff.
+- `CallableCompilerTest.listedNonemptyVariadicKeepsLocatedMissingTailDiagnostic()`
+  checks the checker error for a missing required tail.
+
+The existing empty-tail case includes an unused nonempty declaration.
+The existing boundary case covers unsupported named and spread nonempty
+calls, retained nonempty references and a non-Integer nonempty tail.
+
+Both 613-input manifests match SHA-256
+`e761b518a029aa0f4950070f1ada2eaf2aa6c9b9de4a51a8406f10c0c4859ad6`.
+The specification has SHA-256
+`6e612ce1f4854ff05c62b2eb895b9b42f047026bae5ab852c1cd96ed2166535f`.
+The scalar lowerer and JVM callable test family are the two changed
+inputs from baseline `cf2f47a1e7d6693bb62bf4b4f1f688e574ed1354`.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m144/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

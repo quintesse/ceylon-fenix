@@ -186,6 +186,7 @@ class CallableCompilerTest {
     @Test void listedVariadicUsesEmptyTailWithoutANonemptyCall() throws Exception {
         var result = objects.execute("""
             Integer unused(Integer* values) => 42;
+            Integer unusedNonempty(Integer+ values) => values.first;
             Integer runEmpty(Integer seed, Integer* values) {
                 variable Integer total = seed;
                 for (n in values) { total = total + n; }
@@ -198,16 +199,76 @@ class CallableCompilerTest {
     }
     @Test void listedVariadicRejectsOtherTargetsAndArgumentForms() throws Exception {
         for (String source : List.of(
-                "void f(Integer+ values) {} shared void run() { f(1); }",
                 "void f(String* values) {} shared void run() { f(\"a\"); }",
+                "void f(String+ values) {} shared void run() { f(\"a\"); }",
                 "void f<T>(T n, Integer* values) {} shared void run() { f(\"a\", 1); }",
                 "void f(Integer n = 1, Integer* values) {} shared void run() { f(); }",
                 "class C(Integer* values) {} shared void run() { C(1); }",
                 "class C() { shared void f(Integer* values) {} } shared void run() { C().f(1); }",
                 "Integer f(Integer* values) => 0; shared void run() { value reference = f; }",
                 "void f(Integer* values) {} shared void run() { f { values = [1, 2]; }; }",
-                "void f(Integer* values) {} shared void run() { f(*[1, 2]); }"))
+                "void f(Integer* values) {} shared void run() { f(*[1, 2]); }",
+                "void f(Integer+ values) {} shared void run() { f(*[1, 2]); }",
+                "void f(Integer+ values) {} shared void run() { f { values = [1, 2]; }; }",
+                "Integer f(Integer+ values) => 0; shared void run() { value reference = f; }"))
             objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+    }
+    @Test void listedNonemptyVariadicKeepsTypedFirstAndReplaysSavedValues() throws Exception {
+        objects.execute("""
+            Integer mark(String label, Integer n) { print(label); return n; }
+            Integer fail() { print("failed tail"); throw OverflowException("tail"); }
+            Integer headOnly(Integer+ values) => values.first;
+            Integer tally(Integer seed, Integer+ values) {
+                Integer head = values.first;
+                print("body");
+                print(head);
+                variable Integer total = seed;
+                for (n in values) { print(n); total += n; }
+                for (n in values) { print(n); total += n; }
+                return total;
+            }
+            shared void run() {
+                print(headOnly(7));
+                print(tally(mark("fixed", 10), mark("single", 2)));
+                print(tally(mark("fixed", 20), mark("first", 3), mark("second", 4)));
+                try {
+                    tally(mark("before failure", 5), mark("first evaluated", 6),
+                        fail(), mark("unreachable tail", 7));
+                } catch (OverflowException e) { print("caught"); }
+            }
+            """, """
+            7
+            fixed
+            single
+            body
+            2
+            2
+            2
+            14
+            fixed
+            first
+            second
+            body
+            3
+            3
+            4
+            3
+            4
+            34
+            before failure
+            first evaluated
+            failed tail
+            caught
+            """);
+    }
+    @Test void listedNonemptyVariadicKeepsLocatedMissingTailDiagnostic() throws Exception {
+        var result = objects.rejected("""
+            Integer requiredTail(Integer seed, Integer+ values) => values.first;
+            shared void run() { print(requiredTail(1)); }
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
+                && d.sourceName().equals("bad.ceylon") && d.line() == 2 && d.column() > 0
+                && d.message().contains("Integer+ values")), result.diagnostics().toString());
     }
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""

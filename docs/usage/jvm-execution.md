@@ -177,6 +177,13 @@ once, left to right, before entering the function. The body can traverse
 the same saved sequence more than once.
 [Spec 143](../../specs/143-listed-integer-variadic-calls.md)
 
+Use a trailing `Integer+` parameter when at least one tail argument is
+required. For `Integer head(Integer+ values) => values.first;`, `head(2)`
+and `head(2, 3)` both return `2`. The body sees `values.first` as an
+`Integer` and can traverse the sequence repeatedly. Calling `head()`
+produces a located checker error for the missing nonempty tail.
+[Spec 144](../../specs/144-listed-nonempty-integer-variadic-calls.md)
+
 ## Original predicates and text transport
 
 The maintained caller combines generic boxes, callbacks, retained captures,

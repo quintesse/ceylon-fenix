@@ -1776,7 +1776,7 @@ final class ScalarLowering {
             var parameters = method.getParameterLists().getFirst().getParameters();
             if (parameters.isEmpty() || !(parameters.getLast() instanceof Tree.ValueParameterDeclaration last)
                     || !(last.getTypedDeclaration().getType() instanceof Tree.SequencedType tail)
-                    || tail.getAtLeastOne() || !tail.getType().getTypeModel().isExactly(method.getUnit().getIntegerType()))
+                    || !tail.getType().getTypeModel().isExactly(method.getUnit().getIntegerType()))
                 continue;
             int prefixSize = parameters.size() - 1;
             if (parameters.subList(0, prefixSize).stream().noneMatch(p -> p.getParameterModel().isDefaulted()))
@@ -7034,6 +7034,8 @@ final class ScalarLowering {
         var supplied = call.getPositionalArgumentList().getPositionalArguments();
         if (supplied.size() < prefixSize)
             reject(call, "Listed variadic calls require all fixed arguments");
+        if (supplied.size() == prefixSize && formals.getLast().isAtLeastOne())
+            reject(call, "Listed nonempty variadic calls require at least one tail argument");
         var args = new ArrayList<Expr>();
         var tail = new ArrayList<Expr>();
         var nullable = new ArrayList<Expr>();
