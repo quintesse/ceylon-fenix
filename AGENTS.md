@@ -72,11 +72,11 @@ outputs, use the clean offline command in the development guide. Its `check` run
 the full suite. For other changes use:
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
 ~~~
 
 Run one suite invocation at a time. The incremental command allows independent
-project test tasks to overlap within two global Gradle workers. Per-task test
+project test tasks to overlap within four global Gradle workers. Per-task test
 fork limits stay in effect and JUnit thread concurrency stays disabled. All
 participating test tasks must execute freshly, including real CLI and packaged
 program runs. Time the wrapper through exit. Completion requires less than

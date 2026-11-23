@@ -5,7 +5,7 @@ provisioned dependencies, choose exactly one timed completion command. When
 clean regeneration is required, use the clean command below. Otherwise run:
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
 ~~~
 
 This is the single maintained suite for parser/checker behavior, JVM execution,
@@ -29,14 +29,14 @@ full completion evidence.
 For focused feedback:
 
 ~~~powershell
-.\gradlew.bat :jvm:test --tests '*TextPredicateCompilerTest' --offline --console=plain
-.\gradlew.bat :cli:test --tests '*ParseCommandTest' --offline --console=plain
+.\gradlew.bat :jvm:test --tests '*TextPredicateCompilerTest' --offline --console=plain --max-workers=4
+.\gradlew.bat :cli:test --tests '*ParseCommandTest' --offline --console=plain --max-workers=4
 ~~~
 
 Run one suite invocation at a time and keep JUnit thread concurrency disabled.
 The incremental completion command allows independent project test tasks to
-overlap within a global limit of two Gradle workers. The JVM test task can use
-up to two isolated worker JVMs, and the other test tasks each use one. These
+overlap within a global limit of four Gradle workers. The JVM test task can use
+up to three isolated worker JVMs, and the other test tasks each use one. These
 per-task fork limits stay in effect when the tasks overlap. Test workers share
 no compiler models. Each compiler invocation owns fresh models and isolated
 outputs. Immutable fixtures may be shared. Diagnose expensive cases, processes
@@ -54,7 +54,7 @@ Production build/generator changes affecting generated or distribution outputs
 require this single completion command:
 
 ~~~powershell
-.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
 ~~~
 
 After `clean`, `check` executes every participating test task freshly. Count this

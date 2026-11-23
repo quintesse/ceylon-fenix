@@ -8,7 +8,7 @@ Install a local JDK 25 and set `JAVA_HOME` to its installation directory (and pu
 From the project root, in PowerShell:
 
 ```powershell
-.\gradlew.bat clean check :cli:prepareParser
+.\gradlew.bat clean check :cli:prepareParser --max-workers=4
 java --class-path "cli/build/parser/lib/*" cli/parse.java examples/hello.ceylon
 ```
 
@@ -41,7 +41,7 @@ When production build/generator changes require clean offline regeneration,
 use this as the single timed completion run:
 
 ~~~powershell
-.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
 ~~~
 
 When changing grammar/tree generation, demonstrate regeneration of affected

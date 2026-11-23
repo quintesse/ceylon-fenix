@@ -10,7 +10,7 @@ The maintained compiler suite runs with one offline command (after dependencies
 are provisioned):
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=2
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
 ~~~
 
 This freshly executes behavior, real CLI and packaging tests. A required clean
@@ -46,7 +46,7 @@ Run these PowerShell commands from the **ceylon-fenix project root**:
 
 ```powershell
 java -version
-.\gradlew.bat check :cli:prepareCompiler
+.\gradlew.bat check :cli:prepareCompiler --max-workers=4
 java --class-path "cli/build/parser/lib/*" cli/compile.java --out build/squares-app --entry run examples/jvm/squares.ceylon
 java --class-path build/squares-app/classes org.eclipse.ceylon.fenix.generated.Program
 ```

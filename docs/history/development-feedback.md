@@ -6767,3 +6767,86 @@ All **580 tests** ran freshly (57 CLI, 358 JVM and 165 checker) and passed
 with no errors or skips. The M130 constructor case remains the only test
 identifier added since M129. The logs, copied XML, stopwatch results and
 matching manifests are in `build/m130/attempt-4/`.
+
+### 2026-11-23 M130 post-closure timing rerun
+
+The same offline command on commit `52966a7` and the same 575 frozen inputs
+exited 0 in **596.8321490 seconds**, 33.1678510 seconds under the limit and
+13.9530941 seconds faster than the qualifying run. All **580 tests** ran
+freshly (57 CLI, 358 JVM and 165 checker) and passed with no failures,
+errors or skips. The test identifiers match the qualifying run. The logs,
+stopwatch results, copied XML and matching manifests are in
+`build/m130/attempt-5/`.
+
+## 2026-11-23 Stream compiler test class split
+
+Moved the 118 test methods from the original `StreamCompilerTest` into
+five top-level behavior classes using the same test setup, fixtures and
+assertions. Gradle discovery found 15 Entry, 32 paired-stream, 24 sequence,
+21 stream-algorithm and 26 tuple cases. The JVM task still uses at most
+two worker JVMs, with sequential JUnit execution in each worker.
+
+On Windows 11 amd64 with Temurin 25.0.4.1+1-LTS and Gradle 9.2.1, a
+PowerShell stopwatch timed this four-worker comparison through wrapper exit:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper exited 0 in **385.5481223 seconds**. All **580 tests** ran
+freshly (57 CLI, 358 JVM and 165 checker), with no failures, errors or skips.
+After mapping moved methods to their original class, test identifiers
+match exactly. The earlier four-worker reports spanned 462.197 seconds
+from first test-class start to last finish, including a 94.537-second
+tail with only `StreamCompilerTest` running. After the split, the same
+XML span was 383.595 seconds and the longest stream class took 53.402
+seconds. The final class was `TextPredicateCompilerTest`, with only
+9.375 seconds after the last stream class finished. The earlier wrapper
+time was unavailable for an exact wrapper-to-wrapper comparison.
+Before/after XML, the comparison and the new wrapper timing are in
+`build/stream-test-split/`.
+
+The user adopted four global Gradle workers for future validation. The
+timing wrapper and both process-accounting modes use the new limit.
+Stub wrapper probes verified the arguments passed by both scripts. The
+clean command's task discovery succeeded with all maintained test
+tasks present.
+
+## 2026-11-23 JVM test fork comparison
+
+On Windows 11 with Temurin 25.0.4.1+1-LTS and Gradle 9.2.1, two
+back-to-back fresh runs used the same offline suite and four global
+Gradle workers. The first used the configured two-fork JVM cap. The
+second passed `--init-script build/jvm-fork-comparison/four-forks.init.gradle`,
+which set only `:jvm:test`'s `maxParallelForks` to four after project
+evaluation. Both wrappers exited 0 and freshly passed the same 580
+cases (57 CLI, 358 JVM and 165 checker) with no failures or skips.
+
+The wrapper took **378.6117193 seconds** at the two-fork cap and
+**446.2550200 seconds** at the four-fork cap. The JVM reports show two
+and three simultaneous test classes, respectively. In the four-fork
+run the checker started about 58 seconds later, the CLI ended within
+one second of its earlier finish, and the JVM tests ended about 68
+seconds later. Summed JVM class time was 743.002 versus 751.409
+seconds. The four-fork run ended with one JVM worker executing paired
+streams, sequences and stream algorithms in succession. The observed
+scheduling outweighed the small difference in summed JVM class time.
+This is one pair of observations. The configured two-fork cap was
+retained. Logs, commands, XML and timing comparisons are in
+`build/jvm-fork-comparison/`.
+
+A third run used `--init-script build/jvm-fork-comparison/three-forks.init.gradle`
+to set the JVM cap to three while retaining four global workers. It exited 0
+in **355.1762684 seconds**, 23.4354509 seconds faster than the two-fork run
+and 91.0787516 seconds faster than the four-fork run. All 580 tests passed
+freshly with identical identifiers and no failures, errors or skips. Three
+JVM test classes overlapped, and JVM testing finished at 332.946 seconds
+into the wrapper. The CLI started during the first two seconds and finished
+at 355.015 seconds, setting the end of the suite. The three-fork cap was a
+temporary override. Its timing and XML are in `build/jvm-fork-comparison/forks-3/`.
+
+The project subsequently adopted three JVM forks with four global
+Gradle workers. Task discovery verified the configured fork limits of
+three for JVM and one each for CLI and checker. The focused run passed
+`CompilerPhaseTest`, `OutputPublicationTest` and `OriginalAndOrCompilerTest`
+using the new project default.
