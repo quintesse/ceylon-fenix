@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-23. **M1–M146 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M147 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -179,6 +179,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M144: listed nonempty Integer variadic calls | Closed after independent round 1. Offline suite passed 612 fresh tests in 535.562701 s | [Spec 144](specs/144-listed-nonempty-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-144-listed-nonempty-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
 | M145: final spreads in Integer variadic calls | Closed after independent round 1. Offline suite passed 614 fresh tests in 536.4170897 s | [Spec 145](specs/145-final-spread-integer-variadic-calls.md) · [Review and closure](docs/history/milestone-145-final-spread-integer-variadic-calls.md#2026-11-23-independent-review-and-closure) |
 | M146: nonempty spreads and variadic batch exit | Closed after independent round 1. Offline suite passed 616 fresh tests in 537.5309298 s | [Spec 146](specs/146-nonempty-spread-and-variadic-batch-exit.md) · [Review and batch closure](docs/history/milestone-146-nonempty-spread-and-variadic-batch-exit.md#2026-11-23-independent-review-and-batch-closure) |
+| M147: exhaustive singleton switch statements | Closed after independent round 1. Offline suite passed 618 fresh tests in 452.3430082 s | [Spec 147](specs/147-exhaustive-singleton-switch-statements.md) · [Review and closure](docs/history/milestone-147-exhaustive-singleton-switch-statements.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -217,6 +218,13 @@ language library remain open.
 [R2 reassessment](docs/history/milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
+
+The approved M147–M151 overnight batch is closed through
+[M147](specs/147-exhaustive-singleton-switch-statements.md), which supports
+exhaustive switch statements on already supported source enumerations and the
+original Comparison. The next action is M148. Switch expressions, richer
+case and selector forms, and broader original-source reuse remain open at
+this checkpoint.
 
 The approved M135–M137 R3 batch is closed after independent review and one
 local commit per milestone. [M135](specs/135-shared-integer-capture.md) adds

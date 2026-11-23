@@ -4,3 +4,9 @@ equal
 true
 true
 false
+read
+down
+read
+same
+read
+up

@@ -1,4 +1,13 @@
+import ceylon.language { low=smaller }
+
 Comparison reverse(Comparison c) => c.reversed;
+Comparison read(Comparison c) { print("read"); return c; }
+void classify(Comparison c) {
+    switch (read(c))
+    case (low) { print("down"); }
+    case (equal) { print("same"); }
+    case (larger) { print("up"); }
+}
 shared void run() {
     print(reverse(smaller).string);
     print(reverse(larger).string);
@@ -6,4 +15,7 @@ shared void run() {
     print(identical(reverse(equal), equal));
     print(reverse(reverse(smaller)) === smaller);
     print(reverse(larger) === larger);
+    classify(low);
+    classify(equal);
+    classify(larger);
 }

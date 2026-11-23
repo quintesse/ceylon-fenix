@@ -973,6 +973,11 @@ final class JavaEmitter {
                     line("}", null);
                 }
                 case "eval" -> line(e + ";", s.location());
+                case "scope" -> {
+                    line("{", s.location());
+                    statements(s.body());
+                    line("}", null);
+                }
                 case "return" -> line("if (" + conditionName() + "(true)) { return " + e + "; }", s.location());
                 case "while" -> {
                     line(label(s.loop()) + ": while (condition(true)) {", s.location());

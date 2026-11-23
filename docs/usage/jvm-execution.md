@@ -104,7 +104,7 @@ current compiler behavior.
 | JavaInteropCompilerTest — [004](../../specs/004-java-interop.md), [005](../../specs/005-java-text-effects.md) | Explicit static Java utilities, long/boolean/String/void, effects, exceptions and linkage |
 | NullableTextCompilerTest — [006](../../specs/006-nullable-text-results.md) | Optional/unchecked text transport, exists snapshots, mutation and post-guard views |
 | LoopCompilerTest — [007](../../specs/007-bounded-loops.md) | Bounded literal spans, both directions, break/continue and nearest targets |
-| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md) | Construction, source references, virtual properties, reference identity, stateless singletons and empty enumerated bases |
+| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md), [147](../../specs/147-exhaustive-singleton-switch-statements.md) | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
 | ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md) | Lazy scalar/text conditional expressions, text defaulting and branch-local narrowing |
@@ -329,6 +329,13 @@ reference getters and arbitrary class inheritance receive located unsupported
 diagnostics before emission. Direct abstract construction and missing formal
 implementations retain semantic errors. Print/templates still require scalars.
 See [accepted spec 022](../../specs/022-comparison.md) for the exact boundary.
+
+An exhaustive switch statement can select an exact admitted source enumerated
+base or the original Comparison. Name each singleton once in a separate arm.
+The selector runs once and the matching singleton selects one arm by identity.
+The packaged Comparison fixture also runs `switch (read(c))` with an imported
+case alias, printing `read` before each of `down`, `same` and `up`.
+[Spec 147](../../specs/147-exhaustive-singleton-switch-statements.md)
 
 ## Original Comparable defaults
 

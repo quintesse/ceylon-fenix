@@ -7417,3 +7417,41 @@ packaged program fixtures differ from baseline
 Logs, timing, archived XML, manifests and deltas are under `build/m146/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-24 M147 exhaustive singleton switch statements
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **618 fresh tests** (66 CLI, 387 JVM and 165
+checker) in **452.3430082 seconds**, 177.6569918 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 616 M146 test
+identifiers remain. The coverage delta was two tests.
+
+- `ReferenceObjectCompilerTest.singletonSwitchPreservesNarrowingAndLoopTransfers()`
+  checks source-enum dispatch, branch-local narrowing and declarations,
+  mutable selection and preservation of return, continue and break.
+- `ReferenceObjectCompilerTest.singletonSwitchRequiresDistinctExhaustiveCasesOnExactBase()`
+  checks missing and duplicate case diagnostics, excluded case forms and
+  union selectors before emission or publication.
+
+The existing Comparison CLI family now matches a 12-line oracle in both
+class-directory and executable-JAR launches, including six lines for
+selector evaluation and identity dispatch with a case alias.
+
+Both 613-input manifests match SHA-256
+`978d5db94a4a67e9993e9eebfb4e751793a54c92c58f625cad748269e16f9750`.
+The specification has SHA-256
+`e95fc2bb4ff990c04550b4dc07b31489a749879c639e20016573bec58feb5603`.
+The scalar lowerer, Java emitter, reference object test family and two
+packaged fixtures differ from baseline `27a4f9ebe120c6b94035e219ee5731918f76c3e0`.
+
+Logs, timing, archived XML, manifests and deltas are under `build/m147/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

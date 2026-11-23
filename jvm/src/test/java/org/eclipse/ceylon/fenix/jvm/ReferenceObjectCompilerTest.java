@@ -170,6 +170,83 @@ class ReferenceObjectCompilerTest {
             """, "true\nstop\n");
     }
 
+    @Test void singletonSwitchPreservesNarrowingAndLoopTransfers() throws Exception {
+        execute("""
+            abstract class Signal() of stop | go {}
+            object stop extends Signal() { shared String label() => "stop"; }
+            object go extends Signal() { shared String label() => "go"; }
+            String describe(Signal signal) {
+                switch (signal)
+                case (package.go) { value text = signal.label(); return text; }
+                case (stop) { value text = signal.label(); return text; }
+            }
+            Signal choose(Integer i) { print(i); if (i < 2) { return go; } return stop; }
+            shared void run() {
+                print(describe(go)); print(describe(stop));
+                variable Signal mutable = go;
+                switch (mutable)
+                case (go) { mutable = stop; print(describe(mutable)); }
+                case (stop) { print("unexpected"); }
+                for (i in 0..4) {
+                    switch (choose(i))
+                    case (go) {
+                        if (i == 0) { continue; }
+                        print("go arm");
+                    }
+                    case (stop) { break; }
+                    print("after switch");
+                }
+                print("after loop");
+            }
+            """, "go\nstop\nstop\n0\n1\ngo arm\nafter switch\n2\nafter loop\n");
+    }
+
+    @Test void singletonSwitchRequiresDistinctExhaustiveCasesOnExactBase() throws Exception {
+        String comparison = "import ceylon.language { low=smaller }\n";
+        var missing = rejected(comparison + """
+            void classify(Comparison c) {
+                switch (c) case (low) {} case (equal) {}
+            }
+            shared void run() {}
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(missing.diagnostics().stream().anyMatch(d -> d.line() == 3
+                && d.message().contains("case types must cover all cases")), missing.diagnostics().toString());
+        var duplicate = rejected(comparison + """
+            void classify(Comparison c) {
+                switch (c) case (low) {} case (equal) {} case (larger) {} case (smaller) {}
+            }
+            shared void run() {}
+            """, Diagnostic.Origin.SEMANTIC);
+        assertTrue(duplicate.diagnostics().stream().anyMatch(d -> d.line() == 3
+                && d.message().contains("disjoint")), duplicate.diagnostics().toString());
+
+        var selectors = List.of(
+                "switch (c) case (low | equal) {} case (larger) {}",
+                "switch (c) case (low) {} else {}",
+                "switch (c) case (is Comparison) {}",
+                "switch (value chosen = c) case (low) {} case (equal) {} case (larger) {}",
+                "switch (c) case (low) {} else case (equal) {} case (larger) {}");
+        var messages = List.of("one named singleton", "without else", "one named singleton",
+                "without a new binding", "one named singleton");
+        for (int i = 0; i < selectors.size(); i++) {
+            var result = rejected(comparison + "void classify(Comparison c) {\n" + selectors.get(i)
+                    + "\n}\nshared void run() {}", Diagnostic.Origin.UNSUPPORTED);
+            String message = messages.get(i);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                    && d.message().contains(message)), result.diagnostics().toString());
+        }
+        var union = rejected("""
+            abstract class Signal() of stop {}
+            object stop extends Signal() {}
+            void classify(Comparison selector) {
+                switch (selector of Comparison|Signal) case (smaller) {} case (equal) {} case (larger) {} case (stop) {}
+            }
+            shared void run() {}
+            """, Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(union.diagnostics().stream().anyMatch(d -> d.line() == 4 && d.column() > 0
+                && d.message().contains("exact admitted source enumerated base")), union.diagnostics().toString());
+    }
+
     @Test void comparisonSelectionUsesCheckedIdentities() throws Exception {
         for (String source : List.of(
                 "Box<Comparison> keep(Box<Comparison> x)=>x; class Box<T>(shared T x){} shared void run(){}",
