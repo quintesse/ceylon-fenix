@@ -68,7 +68,7 @@ public final class CeylonJvmCompiler {
         if (!checked.successful()) return failure(diagnostics);
         ScalarIr.Application application;
         try (var phase = CompilerPhase.start("lowering")) {
-            application = new ScalarLowering(diagnostics).lower(checked, options.entryPoint(), runtime);
+            application = new ScalarLowering(diagnostics, sources).lower(checked, options.entryPoint(), runtime);
         }
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
         if (application.fixedTuple() != null) {
@@ -93,12 +93,14 @@ public final class CeylonJvmCompiler {
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         var numericOwners = NativeNumbers.embeddedOwners(runtime);
         var stageNumbers = generated.referencedTypes().stream()
-                .anyMatch(owner -> numericOwners.contains(owner) && !NativeNumbers.OVERFLOW_OWNERS.contains(owner));
+                .anyMatch(owner -> numericOwners.contains(owner) && !NativeNumbers.OVERFLOW_OWNERS.contains(owner)
+                        && !owner.equals(LanguageRuntime.ASSERTION_ERROR));
         boolean needsOverflow = generated.referencedTypes().contains(LanguageRuntime.OVERFLOW_EXCEPTION);
+        boolean needsAssertion = generated.referencedTypes().contains(LanguageRuntime.ASSERTION_ERROR);
         var nativeOwners = new TreeSet<String>();
         if (stageNumbers) nativeOwners.addAll(numericOwners);
         else if (needsOverflow) numericOwners.stream().filter(NativeNumbers.OVERFLOW_OWNERS::contains).forEach(nativeOwners::add);
-        if (firstAccess && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
+        if ((firstAccess || needsAssertion) && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
             nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
         dependencies.recheck();
@@ -138,6 +140,8 @@ public final class CeylonJvmCompiler {
                     origins.append(LanguageRuntime.INITIALIZATION_ERROR).append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
                     origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
                 }
+                if (needsAssertion && !firstAccess && nativeOwners.contains(LanguageRuntime.ASSERTION_ERROR))
+                    origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
                 Files.writeString(stage.resolve("native-origins.tsv"), origins, StandardCharsets.UTF_8);
             }
             Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);

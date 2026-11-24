@@ -192,6 +192,9 @@ final class ScalarIr {
         StringTemplate { parts = List.copyOf(parts); }
         public Kind type() { return Kind.STRING; }
     }
+    record LineSeparator(Location location) implements Expr {
+        @Override public Kind type() { return Kind.STRING; }
+    }
     record PresentExpr(Expr operand, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }

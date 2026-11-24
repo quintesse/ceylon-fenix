@@ -593,6 +593,16 @@ there is no compiler, Ceylon installation, sibling checkout or network requireme
 at execution. Native source origins are recorded separately in `native-origins.tsv`;
 `source-map.tsv` retains Ceylon call sites and selected original source bodies.
 
+### Scalar Boolean assertions
+
+An application can assert a list of scalar Boolean conditions and may add
+a literal description before `assert`. The conditions run once in order.
+On failure the original assertion class reports the condition source
+text and the tested and untested statuses. Direct scalar comparisons
+also report the captured operands. An embedded app carries the
+assertion class when needed, and a verified boxed runtime can supply it.
+[Spec 152](../../specs/152-ordered-scalar-boolean-assertions.md)
+
 ### Explicit throw and typed catch
 
 An application can construct `OverflowException` with one positional non-null

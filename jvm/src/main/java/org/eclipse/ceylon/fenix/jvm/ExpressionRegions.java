@@ -83,6 +83,7 @@ final class ExpressionRegions {
             case IntegerLiteral x -> new Region(List.of(), x);
             case BooleanLiteral x -> new Region(List.of(), x);
             case StringLiteral x -> new Region(List.of(), x);
+            case LineSeparator x -> new Region(List.of(), x);
             case NullLiteral x -> new Region(List.of(), x);
             case LocalRead x -> new Region(List.of(), x.type() == Kind.INTEGER && integerCells.contains(x.binding())
                     ? new IntegerCellRead(x.binding(), location) : x);

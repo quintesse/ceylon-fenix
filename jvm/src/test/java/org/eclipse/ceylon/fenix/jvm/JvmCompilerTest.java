@@ -134,6 +134,61 @@ class JvmCompilerTest {
                     () -> body + " " + compiled.diagnostics());
         }
     }
+
+    @Test void scalarAssertionFailureIncludesLegacyOperandDetails() throws Exception {
+        var options = options("run");
+        var compiled = CeylonJvmCompiler.compile(List.of(source("""
+                void different() { assert (1 == 2.0); }
+                void truth() { assert (true == false); }
+                void bounds() { assert (2 < 1 < 3); }
+                void first() { assert (false, true); }
+                shared void run() {}
+                """)), options);
+        assertTrue(compiled.successful(), compiled.diagnostics().toString());
+        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t1\t"), map);
+        var java = Files.readAllLines(options.outputDirectory().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        var methods = java.stream().filter(line -> line.startsWith("private static void ") && line.endsWith("() {"))
+                .map(line -> line.substring("private static void ".length(), line.indexOf('('))).toList();
+        assertEquals(5, methods.size());
+        var messages = List.of(List.of(
+                        "Assertion failed", "\tviolated 1 == 2.0", "\t\tleft-hand expression is 1", "\t\tright-hand expression is 2.0",
+                        "\t\tleft-hand expression has type ceylon.language::Integer", "\t\tright-hand expression has type ceylon.language::Float"),
+                List.of("Assertion failed", "\tviolated true == false", "\t\tleft-hand expression is true", "\t\tright-hand expression is false",
+                        "\t\tleft-hand expression has type ceylon.language::true", "\t\tright-hand expression has type ceylon.language::false"),
+                List.of("Assertion failed", "\tviolated 2 < 1 < 3", "\t\tleft-hand expression is 2",
+                        "\t\tmiddle expression is 1", "\t\tright-hand expression is 3"),
+                List.of("Assertion failed", "\tviolated false", "\tuntested true"));
+        var urls = new java.net.URL[]{options.outputDirectory().resolve("classes").toUri().toURL()};
+        try (var loader = new java.net.URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            var program = loader.loadClass(compiled.mainClass());
+            var error = loader.loadClass("ceylon.language.AssertionError");
+            for (int i = 0; i < messages.size(); i++) {
+                var method = program.getDeclaredMethod(methods.get(i));
+                method.setAccessible(true);
+                var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(null)).getCause();
+                assertSame(error, failure.getClass());
+                assertEquals(String.join(System.lineSeparator(), messages.get(i)), failure.getMessage());
+            }
+        }
+    }
+
+    @Test void assertionRequiresScalarBooleanConditionsAndLiteralDescription() throws Exception {
+        for (var example : List.of(
+                Map.entry("String? text = null; assert (exists text);", "scalar Boolean conditions"),
+                Map.entry("String? text = null; assert (is String text);", "scalar Boolean conditions"),
+                Map.entry("Integer i = 1; assert (i);", "not assignable"),
+                Map.entry("\"computed ``1``\" assert (true);", "literal anonymous description"))) {
+            var options = options("run");
+            var compiled = CeylonJvmCompiler.compile(List.of(source("shared void run() { " + example.getKey() + " }")),
+                    options, app -> fail("Rejected assertion reached emission"), stage -> fail("Rejected assertion published"));
+            assertFalse(compiled.successful());
+            assertFalse(Files.exists(options.outputDirectory()));
+            assertTrue(compiled.artifacts().isEmpty());
+            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.column() > 0
+                    && d.message().contains(example.getValue())), compiled.diagnostics()::toString);
+        }
+    }
     @Test void readableStringLiteralsRoundTripThroughJavac() throws Exception {
         String slash = String.valueOf((char)92);
         var value = new StringBuilder("Hello café 😀 \" '\n\r\t\b\f");

@@ -7615,3 +7615,40 @@ and two additions to the Comparison fixtures.
 Logs, timing, archived XML, manifests and archive hashes are under
 `build/m151/`. Live reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`.
+
+## 2026-11-24 M152 ordered scalar Boolean assertions
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **629 fresh tests** (70 CLI, 394 JVM and 165
+checker) in **465.4178053 seconds**, 164.5821947 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 626 M151 test
+identifiers remain. The coverage delta was three tests.
+
+- `CompileCommandTest.orderedBooleanAssertionsCutOffEffectsAndKeepTheOriginalError()`
+  checks the exact legacy message and ordered cutoff in embedded and
+  boxed-linked application processes under `java.base`.
+- `JvmCompilerTest.assertionRequiresScalarBooleanConditionsAndLiteralDescription()`
+  checks located rejection and absence of published output.
+- `JvmCompilerTest.scalarAssertionFailureIncludesLegacyOperandDetails()`
+  checks exact status and operand details on instances of the original
+  failure class.
+
+Both 615-input manifests match SHA-256
+`c2840f67e6957a9a0bfe22820803d79dc5ecb9a203c40ef642ff27669ca46cdb`.
+The specification has SHA-256
+`87d73b2acd75e730c15605145b5f4f566cb257ba48e923dc2505eaaee2eeafd1`.
+The compiler, scalar lowering and emitter, expression sequencing
+and two test families differ from baseline
+`ef678faa06bf38625d8edd39736e9eb9010dd5fe`.
+
+Logs, timing, archived XML and manifests are under `build/m152/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

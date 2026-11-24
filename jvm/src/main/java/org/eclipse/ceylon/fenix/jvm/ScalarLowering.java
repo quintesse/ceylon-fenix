@@ -37,7 +37,7 @@ final class ScalarLowering {
         "PositionalArgumentList", "ListedArgument", "NamedArgumentList", "SpecifiedArgument",
         "ParameterList", "ValueParameterDeclaration", "FunctionalParameterDeclaration",
         "AttributeDeclaration", "AttributeGetterDefinition", "BaseType", "GroupedType", "OptionalType", "VoidModifier", "ValueModifier", "Block",
-        "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue",
+        "ExistsCondition", "Variable", "SyntheticVariable", "Break", "Continue", "Assertion",
         "ForStatement", "ForClause", "ValueIterator", "PatternIterator", "RangeOp", "SegmentOp", "SequencedType",
         "SpecifierExpression", "LazySpecifierExpression", "InitializerExpression", "Expression",
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
@@ -75,6 +75,36 @@ final class ScalarLowering {
                 private final Set<Tree.Destructure> tupleLets = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.ConditionList> orderedCursorLists = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.Package> switchQualifiers = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Tree.ConditionList> assertionLists = Collections.newSetFromMap(new IdentityHashMap<>());
+                private final Set<Tree.AnonymousAnnotation> assertionDescriptions = Collections.newSetFromMap(new IdentityHashMap<>());
+                @Override public void visit(Tree.Assertion n) {
+                    if (!metadata.contains(n)) {
+                        var list = n.getConditionList();
+                        if (list == null || list.getConditions().isEmpty()) {
+                            diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED, "Assertion requires Boolean conditions"));
+                            return;
+                        }
+                        for (var condition : list.getConditions()) {
+                            if (!(condition instanceof Tree.BooleanCondition booleanCondition)
+                                    || assertionTerm(booleanCondition) instanceof Tree.IsOp) {
+                                diagnostics.add(diagnostic(sourceName, condition, Diagnostic.Origin.UNSUPPORTED,
+                                        "Assertion requires scalar Boolean conditions"));
+                                return;
+                            }
+                        }
+                        var annotations = n.getAnnotationList();
+                        var description = annotations.getAnonymousAnnotation();
+                        if (!annotations.getAnnotations().isEmpty()
+                                || description != null && description.getStringLiteral() == null) {
+                            diagnostics.add(diagnostic(sourceName, annotations, Diagnostic.Origin.UNSUPPORTED,
+                                    "Assertion supports one optional literal anonymous description"));
+                            return;
+                        }
+                        assertionLists.add(list);
+                        if (description != null) assertionDescriptions.add(description);
+                    }
+                    super.visit(n);
+                }
                 @Override public void visit(Tree.TryCatchStatement n) {
                     if (n.getTryClause().getResourceList() != null || n.getCatchClauses().size() != 1
                             || n.getCatchClauses().getFirst().getCatchVariable().getVariable() == null) {
@@ -250,11 +280,12 @@ final class ScalarLowering {
                 @Override public void visitAny(Node n) {
                     if (!SYNTAX.contains(n.getClass().getSimpleName()) && !metadata.contains(n)
                                 && !finalSpreads.contains(n) && !keyedLoops.contains(n) && !switchQualifiers.contains(n)
+                                && !assertionDescriptions.contains(n)
                             || n instanceof Tree.ObjectDefinition object
                                 && !tree.getDeclarations().contains(object)
                             || n instanceof Tree.ExistsCondition e && e.getNot()
                             || n instanceof Tree.ConditionList c && c.getConditions().size() != 1
-                                && !orderedExists(c) && !orderedCursorLists.contains(c)) {
+                                && !orderedExists(c) && !orderedCursorLists.contains(c) && !assertionLists.contains(c)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
                                 "Unsupported JVM scalar syntax: " + n.getNodeType()));
                         return;
@@ -262,6 +293,11 @@ final class ScalarLowering {
                     super.visitAny(n);
                 }
             }.setExceptionHandler((e, n) -> { throw new IllegalStateException("Syntax admission failed", e); }));
+    }
+
+    private static Tree.Term assertionTerm(Tree.BooleanCondition condition) {
+        var term = ungroup(condition.getExpression());
+        return term instanceof Tree.NotOp not ? ungroup(not.getTerm()) : term;
     }
 
     private static Tree.StaticMemberOrTypeExpression switchCaseMember(Tree.CaseClause arm) {
@@ -1826,7 +1862,14 @@ final class ScalarLowering {
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
     private Unit unit;
-    ScalarLowering(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
+    private final Map<String, String> sourceTexts;
+    ScalarLowering(List<Diagnostic> diagnostics) { this(diagnostics, List.of()); }
+    ScalarLowering(List<Diagnostic> diagnostics, List<SourceUnit> sources) {
+        this.diagnostics = diagnostics;
+        var texts = new HashMap<String, String>();
+        for (var source : sources) texts.put(source.sourceName(), source.source());
+        sourceTexts = Map.copyOf(texts);
+    }
     private void registerIntegerVariadicFunctions(List<CheckedUnit> units) {
         for (var u : units) for (var declaration : u.compilationUnit().getDeclarations()) {
             if (!(declaration instanceof Tree.AnyMethod method)) continue;
@@ -5323,6 +5366,8 @@ final class ScalarLowering {
             bindingKinds.put(binding,Kind.NULL);
             return stmt("local",bind(binding),Kind.NULL,region(List.of(check),new NullLiteral(loc(s)),s),List.of(),List.of(),s);
         }
+        if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
+            return booleanAssertion(assertion);
         if (s instanceof Tree.Throw thr) return throwStatement(thr);
         if (s instanceof Tree.TryCatchStatement attempt) return tryStatement(attempt);
         if (s instanceof Tree.SwitchStatement choice) return switchStatement(choice);
@@ -5563,6 +5608,101 @@ final class ScalarLowering {
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
     }
+    private Map<Tree.Term, LocalRead> assertionReads;
+
+    private Statement booleanAssertion(Tree.Assertion assertion) {
+        var conditions = assertion.getConditionList().getConditions();
+        var source = required(sourceTexts.get(current.sourceName()));
+        var texts = conditions.stream()
+                .map(condition -> source.substring(condition.getStartIndex(), condition.getEndIndex())
+                        .replace("\r\n", "\n").replace('\r', '\n'))
+                .toList();
+        var description = assertion.getAnnotationList().getAnonymousAnnotation();
+        var prefix = description == null ? "Assertion failed" : "Assertion failed: " + string(description.getStringLiteral()).value();
+        var checks = new ArrayList<Statement>();
+        for (int failed = 0; failed < conditions.size(); failed++) {
+            var condition = (Tree.BooleanCondition) conditions.get(failed);
+            var operands = assertionOperands(condition);
+            var snapshots = new IdentityHashMap<Tree.Term, LocalRead>();
+            for (var operand : operands) {
+                var value = expr(operand);
+                scalarValue(value, operand);
+                var name = "$s" + nextSnapshot++;
+                snapshots.put(operand, new LocalRead(value.type(), name, loc(operand)));
+                checks.add(stmt("local", name, value.type(), value, List.of(), List.of(), operand));
+            }
+            var previous = assertionReads;
+            assertionReads = snapshots;
+            Expr test;
+            try {
+                test = expr(condition.getExpression());
+            } finally {
+                assertionReads = previous;
+            }
+            consume(test, Kind.BOOLEAN, condition);
+            var parts = new ArrayList<Expr>();
+            parts.add(string(prefix, assertion));
+            for (int i = 0; i < texts.size(); i++) {
+                var state = i < failed ? "unviolated" : i == failed ? "violated" : "untested";
+                parts.add(new LineSeparator(loc(condition)));
+                parts.add(string("\t" + state + " " + texts.get(i), conditions.get(i)));
+            }
+            appendAssertionOperands(parts, operands.stream().map(snapshots::get).toList(), condition);
+            var message = new StringTemplate(parts, loc(condition));
+            var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), loc(condition));
+            var raise = stmt("throw", null, null, error, List.of(), List.of(), condition);
+            var guard = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, loc(condition));
+            checks.add(stmt("if", null, null, guard, List.of(raise), List.of(), condition));
+        }
+        return stmt("scope", null, null, null, checks, List.of(), assertion);
+    }
+
+    private static List<Tree.Term> assertionOperands(Tree.BooleanCondition condition) {
+        var term = assertionTerm(condition);
+        if (term instanceof Tree.WithinOp within)
+            return List.of(within.getLowerBound().getTerm(), within.getTerm(), within.getUpperBound().getTerm());
+        if (term instanceof Tree.EqualityOp || term instanceof Tree.ComparisonOp) {
+            var binary = (Tree.BinaryOperatorExpression) term;
+            return List.of(binary.getLeftTerm(), binary.getRightTerm());
+        }
+        return List.of();
+    }
+
+    private void appendAssertionOperands(List<Expr> parts, List<LocalRead> values, Node condition) {
+        if (values.isEmpty()) return;
+        var labels = values.size() == 2 ? List.of("left-hand", "right-hand") : List.of("left-hand", "middle", "right-hand");
+        for (int i = 0; i < values.size(); i++) {
+            var value = values.get(i);
+            parts.add(new LineSeparator(loc(condition)));
+            parts.add(string("\t\t" + labels.get(i) + " expression is ", condition));
+            parts.add(value.type() == Kind.BYTE ? nativeOperation("toString", value, List.of(), Kind.STRING, condition) : value);
+        }
+        if (values.size() != 2) return;
+        var left = values.getFirst();
+        var right = values.getLast();
+        if (left.type() == right.type() && left.type() != Kind.BOOLEAN) return;
+        var detail = new StringTemplate(List.of(string("", condition), new LineSeparator(loc(condition)),
+                string("\t\tleft-hand expression has type ceylon.language::", condition), assertionTypeName(left, condition),
+                new LineSeparator(loc(condition)), string("\t\tright-hand expression has type ceylon.language::", condition),
+                assertionTypeName(right, condition)), loc(condition));
+        if (left.type() == Kind.BOOLEAN && right.type() == Kind.BOOLEAN) {
+            var same = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.EQUAL, left, right, loc(condition));
+            parts.add(new SelectExpr(Kind.STRING, same, string("", condition), detail, loc(condition)));
+        } else parts.add(detail);
+    }
+
+    private Expr assertionTypeName(LocalRead value, Node condition) {
+        if (value.type() == Kind.BOOLEAN)
+            return new SelectExpr(Kind.STRING, value, string("true", condition), string("false", condition), loc(condition));
+        return string(switch ((Scalar) value.type()) {
+            case BYTE -> "Byte";
+            case FLOAT -> "Float";
+            case INTEGER -> "Integer";
+            case STRING -> "String";
+            default -> throw new IllegalStateException("Unexpected assertion operand carrier: " + value.type());
+        }, condition);
+    }
+
     private Statement sequenceAssertion(Expr failed, String text, Node source) {
         var message = new StringLiteral("Assertion failed\n\tviolated " + text,loc(source));
         var error = new ConstructExpr(Kind.ERASED,"ceylon.language.AssertionError",List.of(message),loc(source));
@@ -5859,8 +5999,10 @@ final class ScalarLowering {
             default -> throw new IllegalStateException("Validated endpoint did not lower to integer literal");
         };
     }
-    private Expr string(Tree.StringLiteral s) {
-        String value = s.getText();
+    private StringLiteral string(Tree.StringLiteral s) {
+        return string(s.getText(), s);
+    }
+    private StringLiteral string(String value, Node s) {
         long bytes = value.chars().map(c -> c == 0 ? 2 : c <= 127 ? 1 : c <= 2047 ? 2 : 3).asLongStream().sum();
         if (bytes > 60000) reject(s, "String literal exceeds backend size limit (60000 modified UTF-8 bytes)");
         return new StringLiteral(value, loc(s));
@@ -6064,6 +6206,10 @@ final class ScalarLowering {
     private List<Expr> prepend(Expr first,List<Expr> rest) { var all=new ArrayList<Expr>(); all.add(first); all.addAll(rest); return all; }
 
     private Expr expr(Tree.Term t) {
+        if (assertionReads != null) {
+            var saved = assertionReads.get(t);
+            if (saved != null) return saved;
+        }
         if (t instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
             reject(t, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
         required(t);

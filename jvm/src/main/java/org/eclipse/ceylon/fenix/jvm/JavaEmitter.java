@@ -1075,6 +1075,7 @@ final class JavaEmitter {
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
+            case LineSeparator x -> reference("java.lang.System") + ".lineSeparator()";
             case NullLiteral x -> "null";
             case LocalRead x -> x.binding();
             case IntegerCellRead x -> x.binding() + "[0]";

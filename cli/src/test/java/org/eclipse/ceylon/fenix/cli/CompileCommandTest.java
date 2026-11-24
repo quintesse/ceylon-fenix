@@ -1080,6 +1080,52 @@ class CompileCommandTest {
         assertEquals(expected, run.out);
     }
 
+    @Test void orderedBooleanAssertionsCutOffEffectsAndKeepTheOriginalError() throws Exception {
+        fixture("""
+                Boolean check(String label, Boolean passes) { print(label); return passes; }
+                shared void run() {
+                    assert (check("first pass", true), check("second pass", true));
+                    print("after passing");
+                    "positive \\"value\\" required"
+                    assert (check /* retained */ ("tested", true),
+                        check("failing left",
+                            false) == check("failing right", true),
+                        check("unexpected condition", true));
+                    print("unexpected statement");
+                }
+                """.replace("\n", "\r\n"));
+        LanguageLibraryBuilder.buildWithBoxedInteger(dir.resolve("boxed.jar"));
+        var message = """
+                Exception in thread "main" ceylon.language.AssertionError "Assertion failed: positive "value" required
+                \tunviolated check /* retained */ ("tested", true)
+                \tviolated check("failing left",
+                            false) == check("failing right", true)
+                \tuntested check("unexpected condition", true)
+                \t\tleft-hand expression is false
+                \t\tright-hand expression is true
+                \t\tleft-hand expression has type ceylon.language::false
+                \t\tright-hand expression has type ceylon.language::true"
+                """.replace("\n", System.lineSeparator())
+                        .replace("\"failing left\"," + System.lineSeparator(), "\"failing left\",\n");
+        for (var mode : List.of("embedded", "linked")) {
+            var arguments = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
+            if (mode.equals("linked")) arguments.addAll(List.of("--language-runtime", "boxed.jar"));
+            arguments.add("test.ceylon");
+            var built = command(arguments.toArray(String[]::new));
+            assertEquals(0, built.exit, built.err);
+            assertEquals("", built.err);
+            var classes = dir.resolve(mode + "/classes");
+            assertEquals(mode.equals("embedded"), Files.isRegularFile(classes.resolve("ceylon/language/AssertionError.class")));
+            assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
+            var cp = classes + (mode.equals("linked") ? File.pathSeparator + "boxed.jar" : "");
+            var run = process("java", List.of("--limit-modules", "java.base", "-cp", cp,
+                    "org.eclipse.ceylon.fenix.generated.Program"));
+            assertEquals(1, run.exit, run.err);
+            assertEquals("first pass\nsecond pass\nafter passing\ntested\nfailing left\nfailing right\n", run.out);
+            assertTrue(run.err.startsWith(message), run.err);
+        }
+    }
+
     @Test void typedOverflowCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
         var expected = assertStreamExitRunsInClassesAndJars("""
                 Integer fail(OverflowException failure) {

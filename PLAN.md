@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M151 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M152 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -184,6 +184,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M149: standalone Comparison runtime | Closed after independent round 1. Offline suite passed 622 fresh tests in 549.3782257 s | [Spec 149](specs/149-standalone-comparison-runtime.md) · [Review and closure](docs/history/milestone-149-standalone-comparison-runtime.md#2026-11-24-independent-review-and-closure) |
 | M150: linked Comparison runtime | Closed after independent round 1. Offline suite passed 625 fresh tests in 458.9685826 s | [Spec 150](specs/150-linked-comparison-runtime.md) · [Review and closure](docs/history/milestone-150-linked-comparison-runtime.md#2026-11-24-independent-review-and-closure) |
 | M151: linked Comparison className and batch exit | Closed after independent round 1. Offline suite passed 626 fresh tests in 479.4634082 s | [Spec 151](specs/151-linked-comparison-classname-and-batch-exit.md) · [Review and closure](docs/history/milestone-151-linked-comparison-classname-and-batch-exit.md#2026-11-24-independent-review-and-batch-closure) |
+| M152: ordered scalar Boolean assertions | Closed after independent round 1. Offline suite passed 629 fresh tests in 465.4178053 s | [Spec 152](specs/152-ordered-scalar-boolean-assertions.md) · [Review and closure](docs/history/milestone-152-ordered-scalar-boolean-assertions.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -222,6 +223,11 @@ language library remain open.
 [R2 reassessment](docs/history/milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
+
+The approved M152–M160 batch is closed through
+[M152](specs/152-ordered-scalar-boolean-assertions.md), which adds ordered
+scalar Boolean assertions, source-derived messages and failure cutoff.
+The next action is M153 for checked `exists` assertion bindings.
 
 The approved M147–M151 overnight batch is closed after independent
 review and one local commit per milestone.
