@@ -434,19 +434,22 @@ class JvmCompilerTest {
 
     @Test void destroyableResourceAdmissionRejectsDeferredResourceForms() throws Exception {
         String prefix = """
+                import ceylon.language { Reusable = Obtainable }
                 class Lease() satisfies Destroyable { shared actual void destroy(Throwable? error) {} }
-                class Lock() satisfies Obtainable {
+                class Lock() satisfies Reusable {
                     shared actual void obtain() {}
                     shared actual void release(Throwable? error) {}
                 }
-                class OtherLock() satisfies Obtainable {
+                class OtherLock() satisfies Reusable {
                     shared actual void obtain() {}
                     shared actual void release(Throwable? error) {}
                 }
                 Lease factory() => Lease();
                 """;
         var unsupported = Map.of(
-                "shared void run() { try (first = Lease(), second = Lease()) {} }", "Try requires one resource",
+                "shared void run() { try (Reusable lock = Lock(), Lease()) {} }", "Obtainable resource must be the last",
+                "shared void run() { Reusable first = Lock(); Reusable second = OtherLock(); try (first, second) {} }",
+                       "Obtainable resource must be the last",
                 "void use(Lock|OtherLock lock) { try (lock) {} } shared void run() {}", "exact admitted resource type",
                 "shared void run() { try (lease = factory()) {} }", "resource must be obtainable",
                 "shared void run() { Lease lease = Lease(); try (lease) {} }", "resource must be obtainable");
@@ -517,6 +520,116 @@ class JvmCompilerTest {
                 fresh
                 release normal 1
                 """);
+    }
+
+    @Test void orderedResourceListsNestAcquisitionsAndPreserveSuppressionOrder() throws Exception {
+        var helper = new JavaInteropCompilerTest();
+        helper.temp = dir;
+        var dependency = dir.resolve("probe");
+        helper.javac(dependency, "demo.OrderedResourceProbe", """
+                package demo;
+                public final class OrderedResourceProbe {
+                    static RuntimeException primary;
+                    static Error destroyFailure;
+                    static Error releaseFailure;
+                    public static void failPrimary() { throw primary; }
+                    public static void failDestroy() { throw destroyFailure; }
+                    public static void failRelease() { throw releaseFailure; }
+                }
+                """);
+        var observer = dir.resolve("observer");
+        helper.javac(observer, "demo.OrderedResourceObserver", """
+                package demo;
+                import java.lang.reflect.*;
+                import java.util.*;
+                import static demo.OrderedResourceProbe.*;
+                public final class OrderedResourceObserver {
+                    private static void observe(Method operation, boolean bodyFails) throws Exception {
+                        primary = (RuntimeException) Class.forName("ceylon.language.OverflowException")
+                                .getConstructor(String.class).newInstance("primary");
+                        var assertion = Class.forName("ceylon.language.AssertionError").getConstructor(String.class);
+                        destroyFailure = (Error) assertion.newInstance("destroy");
+                        releaseFailure = (Error) assertion.newInstance("release");
+                        try {
+                            operation.invoke(null, bodyFails);
+                            throw new AssertionError("Expected a resource failure");
+                        } catch (InvocationTargetException failure) {
+                            var actual = failure.getCause();
+                            var suppressed = actual.getSuppressed();
+                            var expected = bodyFails ? primary : releaseFailure;
+                            boolean suppression = bodyFails ? suppressed.length == 2
+                                    && suppressed[0] == releaseFailure && suppressed[1] == destroyFailure
+                                    : suppressed.length == 1 && suppressed[0] == destroyFailure;
+                            if (actual != expected || !suppression)
+                                throw new AssertionError("Wrong primary or suppression order", actual);
+                            System.out.println(bodyFails ? "suppressed in order" : "cleanup became primary");
+                        }
+                    }
+                    public static void main(String[] args) throws Exception {
+                        Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
+                        var operation = Arrays.stream(program.getDeclaredMethods())
+                                .filter(m -> m.getReturnType() == void.class && Arrays.equals(m.getParameterTypes(),
+                                        new Class<?>[] {boolean.class})).findFirst().orElseThrow();
+                        operation.setAccessible(true);
+                        observe(operation, true);
+                        observe(operation, false);
+                    }
+                }
+                """, dependency);
+        String source;
+        try (var fixture = getClass().getResourceAsStream("/programs/ordered-resources.ceylon")) {
+            source = new String(fixture.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var compiled = helper.compile(source, dependency);
+        var classes = helper.classes(compiled);
+        var observed = helper.tool("java", "--limit-modules", "java.base", "--class-path",
+                classes + File.pathSeparator + dependency + File.pathSeparator + observer, "demo.OrderedResourceObserver");
+        assertEquals(0, observed.exit(), observed.output());
+        assertEquals("""
+                acquire first
+                acquire first second
+                read first second
+                obtain
+                return body
+                release normal
+                destroy first second normal
+                destroy first normal
+                first second
+                acquire outer
+                acquire failed constructor
+                destroy outer failure
+                constructor caught
+                constructor finally
+                acquire argument outer
+                argument failed
+                destroy argument outer failure
+                argument caught
+                acquire left
+                acquire right
+                read right
+                obtain
+                destroy right failure
+                destroy left failure
+                obtain caught
+                obtain finally
+                acquire old
+                acquire new
+                obtain
+                suppression body
+                release failure
+                destroy new failure
+                destroy old failure
+                suppressed in order
+                acquire old
+                acquire new
+                obtain
+                suppression body
+                release normal
+                destroy new failure
+                destroy old failure
+                cleanup became primary
+                """, observed.output());
     }
 
     @Test void nothingBlockGettersUseCheckedIdentityAndTheirOwnAssertionSource() throws Exception {

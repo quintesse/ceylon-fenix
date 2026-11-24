@@ -113,10 +113,10 @@ final class ScalarLowering {
                 @Override public void visit(Tree.TryCatchStatement n) {
                     var catches = n.getCatchClauses();
                     var resources = n.getTryClause().getResourceList();
-                    if (resources != null && (resources.getResources().size() != 1
-                            || resourceInitializer(resources.getResources().getFirst()) == null)) {
+                    if (resources != null && (resources.getResources().isEmpty()
+                            || resources.getResources().stream().anyMatch(resource -> resourceInitializer(resource) == null))) {
                         diagnostics.add(diagnostic(sourceName, resources, Diagnostic.Origin.UNSUPPORTED,
-                                "Try requires one resource expression"));
+                                "Try requires a resource expression for every resource"));
                         return;
                     }
                     if (resources == null && catches.isEmpty() && n.getFinallyClause() == null
@@ -5312,7 +5312,7 @@ final class ScalarLowering {
         List<Statement> protectedBlock;
         try {
             protectedBlock = resources == null ? block(tryClause.getBlock())
-                    : resourceLifetime(resources.getResources().getFirst(), tryClause.getBlock());
+                    : resourceLifetime(resources.getResources(), 0, tryClause.getBlock());
         } finally {
             // Sibling handlers only cover the protected block.
             cleanup = savedCleanup;
@@ -5341,7 +5341,9 @@ final class ScalarLowering {
         return stmt(clauses.isEmpty() ? "scope" : "try", null, null, null, protectedBlock, clauses, attempt);
     }
 
-    private List<Statement> resourceLifetime(Tree.Resource resource, Tree.Block protectedBlock) {
+    private List<Statement> resourceLifetime(List<Tree.Resource> resources, int index, Tree.Block protectedBlock) {
+        if (index == resources.size()) return block(protectedBlock);
+        var resource = resources.get(index);
         var initializer = required(resourceInitializer(resource));
         var type = required(initializer.getTypeModel()).resolveAliases();
         var declaration = type.getDeclaration();
@@ -5361,6 +5363,8 @@ final class ScalarLowering {
             if ((declaration != obtainable && !concreteNongenericSourceClass(declaration))
                     || type.getSupertype(obtainable) == null)
                 reject(initializer, "Try requires a directly constructed source Destroyable or an admitted source Obtainable");
+            if (index != resources.size() - 1)
+                reject(initializer, "An Obtainable resource must be the last resource in the list");
             cleanup = release;
             acquire = originalResources.obtain();
             protocol = obtainable;
@@ -5379,7 +5383,7 @@ final class ScalarLowering {
         if (model != null) bindingKinds.put(model, carrier);
         List<Statement> body;
         try {
-            body = block(protectedBlock);
+            body = resourceLifetime(resources, index + 1, protectedBlock);
         } finally {
             if (model != null) bindingKinds.remove(model);
         }

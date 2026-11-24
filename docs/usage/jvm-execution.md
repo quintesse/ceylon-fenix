@@ -715,6 +715,16 @@ obtain skips the body and release, and can be caught by a user
 handler around the statement.
 [Spec 168](../../specs/168-single-obtainable-resource.md)
 
+### Ordered resource lists
+
+A resource list can contain direct Destroyable constructions followed
+by at most one final Obtainable. Acquisition runs left to right, and
+later initializers can refer to earlier immutable bindings. Only
+successfully acquired resources clean up, in reverse order. If a
+later constructor or obtain fails, earlier cleanup runs before user
+catch and finally.
+[Spec 169](../../specs/169-ordered-resource-lists.md)
+
 ## Numerical protocols and Byte
 
 The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.

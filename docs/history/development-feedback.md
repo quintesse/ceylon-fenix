@@ -8227,3 +8227,40 @@ differ from baseline `fb6c17d53df7720b425dcb7cac4b96da63c1112e`.
 The log, wrapper timing, archived XML, input manifests, test identifier
 delta and start offsets are under `build/m168/`. The first
 run is archived under `build/m168/first/`.
+
+## 2026-11-24 M169 ordered resource lists
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The first invocation passed all 658 tests with exit 0 in
+740.7845675 seconds. The other test workers filled the four slots.
+The CLI's first test started after 169.430 seconds and CLI execution
+took 571.187 seconds. The delayed start caused the overrun.
+
+The same command on the same frozen inputs passed in 597.6811102
+seconds with exit 0, 32.3188898 seconds below the limit. The CLI's
+first test started after 1.507 seconds. The CLI, JVM and typechecker
+ran 81, 412 and 165 tests freshly. Both runs had zero failures,
+errors or skips.
+
+All 657 M168 test identifiers remain. One JVM case exercises lexical
+resource bindings, early return, failing argument, constructor and
+obtain, and ordered suppression by reference. The existing rejection
+case now checks nonfinal and multiple Obtainables. The staged CLI
+compiled and ran an ordered list under `java.base`.
+
+The 624-input before and after manifests match SHA-256
+`d45036211699578043f3040adf5aa53845c91d83ad5a0bc72331fdcd31fc964a`.
+The specification SHA-256 is
+`fd2dd8508f573ebc10991fc3c82fa555b9d65694cef60d019cc40e445ab5e3dd`.
+One JVM lowering source, one JVM test file and one new Ceylon fixture
+differ from baseline `6ad88f7b8fa83b105a24a072501d21c4881e39a8`.
+The log, wrapper timing, archived XML, input manifests, test identifier
+delta and start offsets are under `build/m169/`. The first
+run is archived under `build/m169/first/`.
