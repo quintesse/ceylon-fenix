@@ -70,9 +70,17 @@ class TypecheckCommandTest {
         assertEquals(2, missing.exit); assertEquals("", missing.out);
         assertFalse(Files.exists(home.resolve(".ceylon")));
         try (var jar = new JarFile(lib.resolve("typechecker-0.1.0.jar").toFile())) {
-            var resources = jar.stream().filter(e -> e.getName().endsWith(".ceylon")).toList();
-            assertEquals(200, resources.size());
-            assertNotNull(jar.getEntry("org/eclipse/ceylon/fenix/bootstrap/sources.txt"));
+            var prefix = "org/eclipse/ceylon/fenix/bootstrap/";
+            var packaged = new HashSet<>(jar.stream().map(JarEntry::getName)
+                    .filter(name -> name.endsWith(".ceylon")).toList());
+            var bases = prefix + "ceylon/language/impl/bases.ceylon";
+            assertEquals(201, packaged.size());
+            assertTrue(packaged.remove(bases), bases);
+            try (var manifest = jar.getInputStream(jar.getJarEntry(prefix + "sources.txt"))) {
+                var ordinary = new String(manifest.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+                assertEquals(200, ordinary.size());
+                assertEquals(packaged, new HashSet<>(ordinary.stream().map(name -> prefix + name).toList()));
+            }
         }
     }
     @Test void errorsAndUnsupportedConstructsExitOne() throws Exception {

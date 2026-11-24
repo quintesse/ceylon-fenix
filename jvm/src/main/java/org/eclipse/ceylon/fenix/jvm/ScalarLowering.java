@@ -2925,6 +2925,7 @@ final class ScalarLowering {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
         return (linkedFinished != null && d == classNameHeader) || nativeDeclaration(d, identityHashHeader)
+                || linkedOptionalBooleanParser != null && d == linkedOptionalBooleanParser
                 || !sourceLibrary && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
@@ -3114,6 +3115,18 @@ final class ScalarLowering {
     }
     private final Map<Declaration, Reference> linkedRuntimeObjects = new IdentityHashMap<>();
     private final Map<Declaration, String> linkedRuntimeProperties = new IdentityHashMap<>();
+    private Declaration linkedBooleanParser, linkedOptionalBooleanParser, linkedParseFailure, linkedParseMessage;
+
+    private void linkBooleanRuntime(Unit checking) {
+        linkedBooleanParser = required(checking.getBooleanDeclaration().getDirectMember("parse", null, false));
+        linkedOptionalBooleanParser = required(checking.getLanguageModuleDeclaration("parseBoolean"));
+        linkedParseFailure = required(checking.getLanguageModuleDeclaration("ParseException"));
+        var reference = new Reference(NominalRuntimeProduct.FAILURE);
+        references.put(linkedParseFailure, reference);
+        referenceModels.put(reference, linkedParseFailure);
+        linkedParseMessage = required(((ClassOrInterface) checking.getLanguageModuleDeclaration("Throwable"))
+                .getDirectMember("message", null, false));
+    }
 
     private boolean runtimeObject(Declaration declaration) {
         return switch (declaration.getName()) {
@@ -3148,6 +3161,8 @@ final class ScalarLowering {
         identityHashHeader = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.declaration(checked.units().getFirst().compilationUnit().getUnit());
         if (runtime != null) {
             if (!sourceLibrary) linkRuntimeObjects(runtime, checked.units().getFirst().compilationUnit().getUnit());
+            if (runtime.owns(NominalRuntimeProduct.BOOLEAN))
+                linkBooleanRuntime(checked.units().getFirst().compilationUnit().getUnit());
             linkedJvmLeaves = runtime.owns(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.owner());
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
@@ -6937,6 +6952,11 @@ final class ScalarLowering {
         }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
+        if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp
+                && member.getDeclaration() == linkedParseMessage
+                && member.getPrimary().getTypeModel().getDeclaration() == linkedParseFailure)
+            return new MemberCall(Kind.STRING, receiver(member), "getMessage", List.of(), loc(member));
         if (t instanceof Tree.QualifiedMemberExpression member && originalResources != null
                 && member.getDeclaration() == originalResources.cause() && member.getMemberOperator() instanceof Tree.MemberOp
                 && !member.getStaticMethodReference()) {
@@ -7739,6 +7759,11 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedBooleanParser != null && c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member) {
+            var target = member.getDeclaration();
+            if (target == linkedBooleanParser || target == linkedOptionalBooleanParser)
+                return linkedBooleanParse(c, target == linkedOptionalBooleanParser);
+        }
         if (c.getPrimary() instanceof Tree.BaseMemberExpression member
                 && nativeDeclaration(member.getDeclaration(), identityHashHeader)) return identityHashCall(c);
         if (nonReturningInvocation(c) != null && (!nonReturningValue || c.getNamedArgumentList() != null))
@@ -8098,6 +8123,21 @@ final class ScalarLowering {
         }
         if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
         return function.isDeclaredVoid() || statement || result == NonReturning.INSTANCE ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+
+    private Expr linkedBooleanParse(Tree.InvocationExpression call, boolean optional) {
+        var positional = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Linked Boolean parsing requires one positional String argument");
+        var argument = arguments(call).getFirst();
+        var expected = optional ? Kind.NULLABLE_STRING : Kind.STRING;
+        consume(argument, expected, call);
+        var location = loc(call);
+        var raw = new RuntimeCall(Kind.ERASED, optional ? NominalRuntimeProduct.PARSER : NominalRuntimeProduct.BOOLEAN,
+                optional ? "parseBoolean" : "parse", List.of(boundary(argument, expected, call)), location);
+        return new RuntimeCall(scalar(call.getTypeModel(), call), NominalRuntimeProduct.PARSER,
+                optional ? "$optionalCarrier" : "$unionCarrier", List.of(raw), location);
     }
 
     private Expr topLevelCall(Declaration target, Kind result, List<Expr> arguments, Tree.Term use, Node site) {

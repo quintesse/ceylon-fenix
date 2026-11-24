@@ -23,6 +23,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -264,6 +265,19 @@ class LanguageLibraryBuilderTest {
         var mismatch = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithJvmLeaves(output,
                 name -> name.equals(altered) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
         assertEquals("Pinned bootstrap resource mismatch: " + altered, mismatch.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
+    @Test void rejectsMissingNominalNativeInputAndModifiedCeylonBodyBeforeStaging(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/nominal.jar");
+        var nativeInput = "org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java";
+        var missing = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithNominalDescriptors(output,
+                name -> name.equals(nativeInput) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing pinned library input: language/runtime/" + nativeInput, missing.getMessage());
+        var parser = VerifiedNominalRuntime.Source.PARSERS.path();
+        var changed = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithNominalDescriptors(output,
+                name -> name.equals(parser) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + parser, changed.getCause().getCause().getMessage());
         assertFalse(Files.exists(output.getParent()));
     }
 

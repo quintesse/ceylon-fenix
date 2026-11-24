@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M173 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M174 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -206,6 +206,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M171: trusted JVM leaves | Closed after independent round 2. Clean offline check passed 663 fresh tests in 567.4480257 s | [Spec 171](specs/171-trusted-jvm-leaves.md) · [Review and closure](docs/history/milestone-171-trusted-jvm-leaves.md#2026-11-24-independent-review-and-closure) |
 | M172: linked nullable Iterator | Closed after independent round 1. Clean offline check passed 664 fresh tests in 578.5651481 s | [Spec 172](specs/172-linked-iterator.md) · [Review and closure](docs/history/milestone-172-linked-iterator.md#2026-11-24-independent-review-and-closure) |
 | M173: original JVM runtime and system objects | Closed after independent round 2. Clean offline check passed 667 fresh tests in 608.7177126 s | [Scope](specs/r4-runtime-system-proposal.md) · [Implementation, validation and review](docs/history/milestone-173-runtime-system.md) |
+| M174: Boolean cases and reified iterator helpers | Closed after independent round 2. Clean offline check passed 669 fresh tests in 556.4269148 s | [Scope](specs/r4-nominal-descriptors-proposal.md) · [Review and closure](docs/history/milestone-174-nominal-descriptors.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -245,17 +246,23 @@ language library remain open.
 
 ## Batch status and open scope
 
-**R4 status.** The approved M171–M172 batch is complete. M171 built the
-original JVM `identityHash` and `infinity` implementations. M172 linked
-independent Ceylon producer and consumer JARs through the original
-`Iterator<Integer?>` formal, library-owned Finished singleton and shared
-Integer carrier. M173 adds both original JVM environment objects, 17 native
-properties and two string refinements. The 43-entry product reproduces from
-isolated sources. The clean suite retains 21.28 seconds of timing margin.
-The full R4 source rebuild, collection witness and target reconciliation
-remain open. The descriptor probe supports a bounded Boolean and iterator
-helper batch. M174 awaits approval of the nominal descriptor scope.
-[M174 proposal and probe results](specs/r4-nominal-descriptors-proposal.md) ·
+**R4 status.** M171 built the original JVM `identityHash` and `infinity`
+implementations. M172 linked independent Ceylon producer and consumer JARs
+through the original `Iterator<Integer?>` formal, library-owned Finished
+singleton and shared Integer carrier. M173 added the original JVM `runtime`
+and `system` objects. M174 added the original Boolean cases, both parse paths
+and the native iterator helpers with the approved bounded nominal descriptor
+ABI. The 62-entry mixed product reproduces from isolated sources.
+
+Assess the dependency cycle for the collection witness before proposing the
+next implementation scope. The witness needs real Sequential, List, Ranged,
+Empty, Tuple and Callable owners, default and variadic helpers, and their
+descriptor and serialization dependencies. Descriptor subtype queries, model
+conversion and source-generated reification remain open. R4 also requires
+complete trusted JVM source selection and descriptor processing, reconciliation
+of the target class and resource inventories, and separate collection and
+scalar witnesses against the complete reproducible product.
+[M174 review and closure](docs/history/milestone-174-nominal-descriptors.md#2026-11-24-independent-review-and-closure) ·
 [Batch reassessment](docs/history/milestone-172-linked-iterator.md#2026-11-24-batch-reassessment) ·
 [M173 proposal](specs/r4-runtime-system-proposal.md) ·
 [Gate audit and baseline evidence](docs/history/r4-gate-audit.md) ·

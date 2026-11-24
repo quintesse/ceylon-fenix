@@ -1724,3 +1724,44 @@ reference reads preserve the unchecked-null guard from
 at the same revision. That guard uses the previously adapted
 `ceylon.language.AssertionError`. The product adds generated classes and
 binding records from these verified sources.
+
+## M174 Boolean and reified iterator helpers
+
+The source revision is `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+The `library/` resources under the JVM compiler preserve these complete
+upstream files byte-for-byte and retain their package names and headers.
+
+| Upstream directory | Files | Emitted binary owners |
+| --- | --- | --- |
+| `language/runtime/ceylon/language/` | `Boolean.java`, `true_.java`, `false_.java` | Classes of the same names under `ceylon.language` |
+| `language/runtime/org/eclipse/ceylon/compiler/java/language/` | `AbstractIterator.java`, `AbstractArrayIterator.java` | Native helpers of the same names in the original package |
+| `language/runtime/org/eclipse/ceylon/compiler/java/runtime/model/` | `ReifiedType.java` | Original interface at its native binary name |
+| `model/src/org/eclipse/ceylon/compiler/java/metadata/` | `CaseTypes.java`, `Class.java`, `Object.java`, `SatisfiedTypes.java`, `Transient.java`, `ValueType.java` | Annotations of the same names in the original package |
+
+The checked `Boolean.ceylon`, `ParseException.ceylon`,
+`parseBoolean.ceylon` and `annotations.ceylon` bootstrap resources remain
+byte-identical. The complete `language/src/ceylon/language/impl/bases.ceylon`
+is now copied byte-for-byte to the trusted bootstrap resources. The runtime
+builder checks it in the private `ceylon.language.impl` package and emits
+only the checked `BaseIterator<Element>` declaration, with the original
+`Iterator<Element>` relationship and an added JVM constructor slot for
+the reified element argument. The resulting descriptor identifies the
+base owner and retains the element descriptor passed through the native
+helper constructors.
+
+`ParseException` projects the checked String constructor and exception
+delegation. The original Ceylon String switch and optional parser project
+into `parseBoolean_` separately from the unchanged native `Boolean.parse`
+body. Two compiler bridges adapt returned cases to the application's
+existing JVM Boolean carrier. `AbstractAnnotation$annotation$` and
+`StaticAnnotation$annotation$` project the checked original annotations'
+target constraints into Java annotation interfaces for the native classes.
+
+The bounded replacement at the native `TypeDescriptor` binary name is new
+Fenix code. The original implementation in
+`language/runtime/org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java`,
+blob `a7644db3b60e16648022dbc404dd69a230c3b49d`, is a reference for the
+native factory linkage. The artifact records the new implementation as a
+Fenix input. The existing language and model Apache 2.0 license resources
+cover the inherited sources.
+[M174 implementation and validation](docs/history/milestone-174-nominal-descriptors.md)

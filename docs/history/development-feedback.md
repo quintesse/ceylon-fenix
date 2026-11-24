@@ -8475,3 +8475,42 @@ Build inputs that differ from the previous candidate are the bootstrap
 loader, runtime-object source lookup and CLI test class. The wrapper,
 XML reports, test identifiers and duration comparison are under
 `build/m173/round2/`.
+
+## M174 Boolean cases and reified iterator helpers
+
+On 2026-11-24 the clean validation used Windows 11 Pro amd64 build 26200,
+Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, an AMD Ryzen 9 5950X and 64 GiB RAM.
+The PowerShell stopwatch timed the entire wrapper through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first run exited 1 in **646.4009973 seconds**. All 27 actionable tasks
+executed. CLI, JVM and checker ran 86, 414 and 169 cases. The CLI inventory
+test failed with a 200-versus-201 source count. All other cases passed.
+The 667 M173 test identifiers remain, with two additions for nominal
+runtime linkage and pinned input rejection. The new CLI case took
+10.829 seconds. Relative to the M173 run of 608.7177126 seconds, existing
+CLI case times increased by about 28.2 summed seconds. JVM and checker
+case times increased by about 25.7 and 3.9 summed seconds. These are
+complete-run comparisons and include host variation. The failed
+660-input manifest is
+`73e852c53d4652a9edb33b2850180a9c3129f4c97e094627d8585ff0346a2509`.
+Wrapper logs and XML are under `build/m174/initial/`.
+
+### 2026-11-24 M174 revised validation
+
+The focused bootstrap, nominal and packaged distribution checks passed
+in 23 seconds after the inventory assertion fix. The same clean wrapper
+exited 0 in **556.4269148 seconds**, 73.5730852 seconds under budget.
+All 27 actionable tasks executed. CLI, JVM and checker ran 86, 414 and
+169 tests freshly with zero failures, errors or skips. All 667 preceding
+identifiers remain. The new CLI linkage case took 9.980 seconds, and the
+new JVM builder input rejection test took 0.075 seconds.
+
+The matching 660-input manifests have SHA-256
+`dac011581190f84ad7c9bbf9decf320558fb1e17fb7a24e17f051951991445d1`.
+The wrapper, XML reports, input and test identifier deltas are in
+`build/m174/coordinator/`. The module reports are under each module's
+`build/test-results/test/` and `build/reports/tests/test/`.

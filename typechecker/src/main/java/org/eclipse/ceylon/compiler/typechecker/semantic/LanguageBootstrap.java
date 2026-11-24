@@ -39,6 +39,11 @@ final class LanguageBootstrap {
     }
 
     static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects, PlatformSymbols platformSymbols) {
+        return load(resources, checkJvmLeaves, checkRuntimeObjects, false, platformSymbols);
+    }
+
+    static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects,
+            boolean nominalDescriptors, PlatformSymbols platformSymbols) {
         var diagnostics = new SemanticDiagnostics();
         try {
             var names = read(resources, "sources.txt").lines().toList();
@@ -76,6 +81,16 @@ final class LanguageBootstrap {
                             || checkRuntimeObjects && VerifiedRuntimeObjects.selection(unit.sourceName()).isPresent())
                         unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
                 }
+            }
+            if (nominalDescriptors) {
+                var source = VerifiedNominalRuntime.Source.BASES;
+                var parsed = CeylonParserFacade.parse(source.path(), read(resources, source.relative()));
+                var pkg = newPackage(module, "ceylon.language.impl");
+                pkg.setShared(false);
+                var unit = new CheckedUnit(source.path(), "ceylon.language.impl", parsed.compilationUnit());
+                units.add(unit);
+                diagnostics.parsed(unit, parsed.diagnostics());
+                if (parsed.successful()) bind(unit, pkg);
             }
             List<VerifiedJvmLeaves.Body> jvmLeaves = List.of();
             List<VerifiedRuntimeObjects> runtimeObjects = List.of();
@@ -158,6 +173,8 @@ final class LanguageBootstrap {
             if (source.equals(identityHash.source())) verifyBytes(source, bytes, identityHash.bytes, identityHash.sha256);
             var object = VerifiedRuntimeObjects.selection(source).orElse(null);
             if (object != null) verifyBytes(source, bytes, object.bytes, object.digest());
+            var nominalSource = VerifiedNominalRuntime.source(source);
+            if (nominalSource != null) verifyBytes(source, bytes, nominalSource.bytes, nominalSource.digest());
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (IOException | java.security.NoSuchAlgorithmException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
     }

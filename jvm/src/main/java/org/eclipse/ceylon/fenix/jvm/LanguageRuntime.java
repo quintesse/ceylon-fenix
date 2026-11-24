@@ -190,6 +190,61 @@ final class LanguageRuntime {
         verifyPayload(classes, RUNTIME_OBJECTS_PINS, Set.of());
     }
 
+    private static final Pin NOMINAL_PROVENANCE = new Pin(5631, "d3faf8548d8deea497d183244694e85f38f3d7c56b3d28de49ccf003e413a403");
+    private static final Map<String, Pin> NOMINAL_PINS = nominalPins();
+
+    private static Map<String, Pin> nominalPins() {
+        var pins = new HashMap<>(RUNTIME_OBJECTS_PINS);
+        pins.put(PROVENANCE, NOMINAL_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(6884, "658d854e4a5480884c47c19f2489146cdcdef06519efad736014cb2d69f3f0cb"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(3039, "1a6504f4112612fa50c1dddb8a7fbe71bf1625b44ee2024364289afa397ed4c1"));
+        pins.put("META-INF/ceylon-fenix/nominal-bindings.tsv",
+                new Pin(3824, "4176477c2d18549e9f4f1b917fd68d93f11422843e894ac33896e0b12d9699d1"));
+        pins.put("ceylon/language/AbstractAnnotation$annotation$.class",
+                new Pin(517, "8e344364ee7b72606d4b308d4c87ecb4990162ec94979ec14ee637eae4b31749"));
+        pins.put("ceylon/language/Boolean.class",
+                new Pin(3346, "c08e6442ab15eefbd889f03b144e995930ba9ca8a1608d68ad9987cdfe33c290"));
+        pins.put("ceylon/language/ParseException.class",
+                new Pin(246, "145db76daa579599a6849519d51ae9e96bcd5ad240f16f3c4c8432119a50c033"));
+        pins.put("ceylon/language/StaticAnnotation$annotation$.class",
+                new Pin(511, "584d1654c81b297a373e3e7ecced71f225a75e618a722ae1f97e56ecf39293c0"));
+        pins.put("ceylon/language/false_.class",
+                new Pin(2021, "ffd21b88649e5d265df976cd542d06a735be24d62fa8395a43cbf5cdce88ffe0"));
+        pins.put("ceylon/language/impl/BaseIterator.class",
+                new Pin(1178, "68a57e67dff723f67d9ec256b6101881875a39a224372f52a0f709e37acd568b"));
+        pins.put("ceylon/language/parseBoolean_.class",
+                new Pin(1424, "7abb3f1bf4b962390a4dc2a78169257241274c188b534fcac800f20b8d117875"));
+        pins.put("ceylon/language/true_.class",
+                new Pin(2016, "330c6dee3ea5cc5cb2f0279c04493a60b9eea09748fdbad9ebaf698b9c0c512e"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.class",
+                new Pin(955, "1ced78131da39381b9c3c3f9ca8123c44806bcafb42691faa9044279e6946400"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/AbstractIterator.class",
+                new Pin(533, "4ba2eb6fb836eb3ec77dd2c55c4ade6a406cd0f7665feeea10e633b8c55f45b6"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/CaseTypes.class",
+                new Pin(520, "3e4bc8761a178b620e1e9623880f98b27cc610ddf35077f622a7f72996b6f32f"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/Class.class",
+                new Pin(585, "60afb20b04068bedc6b99f98acc26da0bd3f4e624abec101e750e40d01409461"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/Object.class",
+                new Pin(461, "df029542da33668d769c2b82ffd60e16f8026be6f4435948f31515a6901a196a"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/SatisfiedTypes.class",
+                new Pin(482, "e043107237f2fc0e15dfe68c79db2cf9a0abfe0f540537f21b655af429404051"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/Transient.class",
+                new Pin(413, "2e25a8d4ba6044fef7f1cc78f42eb3bd0ac8ff4a534e86d301518b8a46f93be7"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/ValueType.class",
+                new Pin(411, "017435921bae42431ad183e731601de13e285da51ada3707d9a6e20afc715b66"));
+        pins.put("org/eclipse/ceylon/compiler/java/runtime/model/ReifiedType.class",
+                new Pin(238, "921f7fd89dc832e23dc29477f4a5363c57841161ca6d50f9da5a45b48ec7901c"));
+        pins.put("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class",
+                new Pin(2982, "aa00df576d3c6ff1da142f020c92f568569cb01ea930714fae18fefd0c7c729e"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyNominalPayload(Path classes) throws IOException {
+        verifyPayload(classes, NOMINAL_PINS, Set.of());
+    }
+
     static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
         var expected = new TreeMap<>(COMPARISON_PINS);
         expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
@@ -224,7 +279,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == RUNTIME_OBJECTS_PROVENANCE.size() ? RUNTIME_OBJECTS_PINS
+                var pins = size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS
+                        : size == RUNTIME_OBJECTS_PROVENANCE.size() ? RUNTIME_OBJECTS_PINS
                         : size == ITERATOR_PROVENANCE.size() ? ITERATOR_PINS
                         : size == JVM_LEAVES_PROVENANCE.size() ? JVM_LEAVES_PINS
                         : size == ORDERING_PROVENANCE.size() ? ORDERING_PINS

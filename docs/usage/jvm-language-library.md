@@ -188,9 +188,39 @@ The runtime JAR contains the source-to-member records
 can link the existing JVM-leaf and Iterator examples.
 [M173 scope](../../specs/r4-runtime-system-proposal.md)
 
+## Use the linked Boolean cases and iterator helpers
+
+`--nominal-descriptors` or `LanguageLibraryBuilder.buildWithNominalDescriptors(Path)`
+extends the runtime-object JAR with the original JVM Boolean cases, both Boolean
+parse paths, and the native `AbstractIterator` and `AbstractArrayIterator`
+helpers. The Ceylon executable lowering accepts direct positional calls to
+`Boolean.parse(String)` and `parseBoolean(String?)` against this runtime.
+Java callers receive the canonical Ceylon Boolean case objects.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/nominal-descriptors'
+$runtime = 'build/nominal/relocated/nominal.jar'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --nominal-descriptors $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out build/nominal/app --entry run "$fixture/boolean.ceylon"
+java --limit-modules java.base -cp "$runtime;build/nominal/app/classes" org.eclipse.ceylon.fenix.generated.Program
+New-Item -ItemType Directory -Force build/nominal/empty | Out-Null
+javac --release 25 -proc:none -implicit:none -sourcepath build/nominal/empty --module-path build/nominal/empty -cp $runtime -d build/nominal/observer "$fixture/NominalRuntimeObserver.java"
+java --limit-modules java.base -cp "$runtime;build/nominal/observer" NominalRuntimeObserver $runtime
+~~~
+
+The application prints `invalid` and `null`. The independent Java observer
+prints `nominal` after verifying canonical cases, Java serialization, the
+original null assertion, the iterator helpers and the descriptor ABI.
+`TypeDescriptor.klass(Class<?>, TypeDescriptor...)` checks arity and snapshots
+closed arguments in order. Its owner identity includes the defining class
+loader. Descriptor subtyping, metamodel conversion and nonnominal descriptor
+shapes remain outside this runtime. The JAR's source, entry and omission
+records include `META-INF/ceylon-fenix/nominal-bindings.tsv`.
+[M174 scope](../../specs/r4-nominal-descriptors-proposal.md)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator or runtime objects
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, or nominal descriptors
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

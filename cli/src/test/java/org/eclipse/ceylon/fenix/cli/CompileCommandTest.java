@@ -2153,6 +2153,71 @@ class CompileCommandTest {
                 String.join(File.pathSeparator, classes.toString(), runtime.toString(), observer.toString()), "JvmLeafObserver")));
     }
 
+    @Test void linksOriginalBooleanCasesAndNativeIteratorHelpersWithClosedDescriptors() throws Exception {
+        String input = "boolean.ceylon";
+        for (var name : List.of(input, "NominalRuntimeObserver.java")) {
+            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/nominal-descriptors/" + name)) {
+                Files.copy(fixture, dir.resolve(name));
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("nominal.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--nominal-descriptors", runtime.toString())));
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", runtime.toString(), input);
+        assertEquals(0, linked.exit, linked.err);
+        var classes = dir.resolve("linked/classes");
+        var before = directoryClassDigests(classes);
+        assertTrue(Collections.disjoint(before.keySet(), jarClassDigests(runtime).keySet()));
+        var main = "org.eclipse.ceylon.fenix.generated.Program";
+        var calls = invocations(Files.readAllBytes(classes.resolve(main.replace('.', '/') + ".class"))).stream()
+                .map(CompileCommandTest::memberKey).toList();
+        assertTrue(calls.contains("ceylon/language/Boolean.parse(Ljava/lang/String;)Ljava/lang/Object;"), calls::toString);
+        assertTrue(calls.contains("ceylon/language/parseBoolean_.parseBoolean(Ljava/lang/String;)Lceylon/language/Boolean;"), calls::toString);
+        assertBatchExit("invalid\nnull\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                String.join(File.pathSeparator, runtime.toString(), classes.toString()), main)));
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", runtime.toString(), "-d", "observer", "NominalRuntimeObserver.java")));
+        assertBatchExit("nominal\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                String.join(File.pathSeparator, runtime.toString(), "observer"), "NominalRuntimeObserver", runtime.toString())));
+        String records = "META-INF/ceylon-fenix/";
+        String descriptor = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class";
+        try (var jar = new JarFile(runtime.toFile())) {
+            assertEquals(62, jar.size());
+            var sources = jarText(jar, records + "library-sources.tsv");
+            for (var path : List.of("language/src/ceylon/language/impl/bases.ceylon", "language/src/ceylon/language/parseBoolean.ceylon",
+                    "language/runtime/ceylon/language/Boolean.java", "model/src/org/eclipse/ceylon/compiler/java/metadata/CaseTypes.java"))
+                assertTrue(sources.contains(path + "\n"), sources);
+            var bindings = jarText(jar, records + "nominal-bindings.tsv");
+            assertTrue(bindings.contains("String switch\tceylon.language.parseBoolean_\tparseBooleanInternal"), bindings);
+            assertTrue(bindings.contains("closed nominal factory\torg.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor\tklass"), bindings);
+            var omission = jarText(jar, records + "library-omissions.tsv");
+            assertTrue(omission.contains("Descriptor subtype queries and metamodel conversion"), omission);
+        }
+        for (var damaged : List.of("missing", "changed")) {
+            var jar = dir.resolve(damaged + ".jar");
+            rewriteRuntime(runtime, jar, descriptor, damaged.equals("changed") ? new byte[] {0} : null);
+            var rejected = command("--out", "rejected", "--entry", "run", "--language-runtime", jar.toString(), input);
+            assertEquals(2, rejected.exit, rejected.err);
+            assertTrue(rejected.err.contains(descriptor), rejected.err);
+            assertFalse(Files.exists(dir.resolve("rejected")));
+        }
+        Files.writeString(dir.resolve("unsupported.ceylon"), """
+                shared void run() {
+                    value result = Boolean.parse("true");
+                    if (is Boolean|String result) {
+                        print("unexpected");
+                    }
+                }
+                """);
+        var unsupported = command("--out", "rejected", "--entry", "run", "--language-runtime", runtime.toString(), "unsupported.ceylon");
+        assertEquals(1, unsupported.exit, unsupported.err);
+        assertTrue(unsupported.err.matches("(?s).*unsupported\\.ceylon:3:[1-9][0-9]*: error: Type tests require an exact admitted union case.*"),
+                unsupported.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+        assertEquals(before, directoryClassDigests(classes));
+    }
+
     @Test void linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment() throws Exception {
         String input = "environment.ceylon";
         for (var name : List.of(input, "RuntimeObjectsObserver.java")) {
