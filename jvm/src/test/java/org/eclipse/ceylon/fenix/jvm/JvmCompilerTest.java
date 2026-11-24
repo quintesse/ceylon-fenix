@@ -110,7 +110,7 @@ class JvmCompilerTest {
                 "try { print(1); } catch (Throwable failure) {}",
                 "try { print(1); } catch (value failure) {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
-                "try { print(1); } catch (AssertionError first) {} catch (OverflowException second) {}",
+                "try { print(1); } catch (OverflowException|AssertionError failure) {}",
                 "try (value resource = nothing) { print(1); } finally {}",
                 "try { print(1); } finally { return; }",
                 "try { print(1); } finally { throw AssertionError(\"escaping\"); }",
@@ -145,6 +145,102 @@ class JvmCompilerTest {
                     && d.sourceName().equals("test.ceylon") && d.line() == 1 && d.column() > 0),
                     () -> body + " " + compiled.diagnostics());
         }
+        var options = options("run");
+        var sibling = CeylonJvmCompiler.compile(List.of(source("""
+                shared void run() {
+                    try {} finally {
+                        try { throw OverflowException("protected"); }
+                        catch (OverflowException caught) { throw AssertionError("escapes"); }
+                        catch (AssertionError sibling) {}
+                    }
+                }
+                """)), options, app -> fail("Sibling catch escape reached emission"),
+                stage -> fail("Sibling catch escape published"));
+        assertFalse(sibling.successful());
+        assertTrue(sibling.artifacts().isEmpty());
+        assertFalse(Files.exists(options.outputDirectory()));
+        assertTrue(sibling.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.line() == 4 && d.column() > 0 && d.message().contains("Explicit throw cannot leave a finally block")),
+                sibling.diagnostics()::toString);
+
+        var duplicateOptions = options("run");
+        var duplicate = CeylonJvmCompiler.compile(List.of(source("""
+                import ceylon.language { Overflow = OverflowException }
+                shared void run() {
+                    try {}
+                    catch (OverflowException first) {}
+                    catch (Overflow second) {}
+                }
+                """)), duplicateOptions, app -> fail("Duplicate catch reached emission"),
+                stage -> fail("Duplicate catch published"));
+        assertFalse(duplicate.successful());
+        assertTrue(duplicate.artifacts().isEmpty());
+        assertFalse(Files.exists(duplicateOptions.outputDirectory()));
+        assertTrue(duplicate.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
+                && d.line() == 5 && d.column() > 0 && d.message().contains("already handled by earlier catch clause")),
+                duplicate.diagnostics()::toString);
+    }
+
+    @Test void multipleExactCatchesCoverOnlyTheirProtectedBlockAndKeepIdentity() throws Exception {
+        output("""
+                import ceylon.language { Overflow = OverflowException, Assertion = AssertionError }
+                shared void run() {
+                    value overflow = Overflow("overflow");
+                    value assertion = Assertion("assertion");
+                    try {
+                        try {
+                            try { print("protected"); throw assertion; }
+                            catch (Overflow wrong) { print("BAD"); }
+                        } catch (Assertion first) {
+                            print(first === assertion);
+                            throw first;
+                        } catch (Overflow wrong) { print("BAD"); }
+                        finally { print("rethrow cleanup"); }
+                    } catch (Assertion last) { print(last === assertion); }
+
+                    try {
+                        try { throw overflow; }
+                        catch (Overflow first) { print(first === overflow); throw assertion; }
+                        catch (Assertion wrong) { print("BAD"); }
+                        finally { print("sibling cleanup"); }
+                    } catch (Assertion escaped) { print(escaped === assertion); }
+
+                    try { print("normal"); }
+                    catch (Overflow ignored) { print("BAD"); }
+                    catch (Assertion ignored) { print("BAD"); }
+                    finally {
+                        for (index in 0..1) {
+                            try {
+                                if (index == 0) { throw overflow; }
+                                throw assertion;
+                            } catch (Overflow local) { print(local === overflow); }
+                            catch (Assertion local) { print(local === assertion); }
+                            finally { print("matched cleanup"); }
+                        }
+                        try {
+                            try { throw overflow; }
+                            catch (Overflow local) { throw assertion; }
+                            catch (Assertion wrong) { print("BAD"); }
+                        } catch (Assertion enclosing) { print(enclosing === assertion); }
+                    }
+                    print("done");
+                }
+                """, """
+                protected
+                true
+                rethrow cleanup
+                true
+                true
+                sibling cleanup
+                true
+                normal
+                true
+                matched cleanup
+                true
+                matched cleanup
+                true
+                done
+                """);
     }
 
     @Test void exactAssertionErrorCatchPreservesIdentityAndCleanupAcrossOtherHandlers() throws Exception {

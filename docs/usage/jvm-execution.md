@@ -649,18 +649,22 @@ later conditions and statements.
 An application can construct `OverflowException` or `AssertionError` with
 one positional non-null String argument and throw that instance. An immutable
 local, a required function parameter or a catch binding can carry it.
-A plain `try` with one catch of either concrete type receives the same
-instance, so `===` and rethrow preserve identity. A nonmatching failure
-propagates to the caller. Catching `AssertionError` retains the checker's
-warning about catch types outside the Ceylon Exception hierarchy.
+A plain `try` can use one explicit catch of either concrete type or
+one catch for each type. A handler receives the original instance, so
+`===` and rethrow preserve identity. A nonmatching failure or a throw
+from a handler propagates past the sibling catch clauses. Catching
+`AssertionError` retains the checker's warning about catch types
+outside the Ceylon Exception hierarchy.
 Use a checked import alias to spell the same catch type. An optional `finally`
 block runs once as control leaves the protected block or its handler, including
 when an unmatched or rethrown exception propagates. Code called by the cleanup
 can fail and propagate its own exception. Returns in a nested lambda, control
 targeting an inner loop and explicit throws caught inside the cleanup are
-supported. Resources, multiple catches, other catch types, bare throw and direct
-control transfers out of the cleanup are outside this scope.
-[Cleanup scope](../../specs/139-typed-catch-finally.md)
+supported. A nested protected block inside the cleanup can use both exact
+handlers. Resources, union and other catch types, bare throw and direct control
+transfers out of the cleanup are outside this scope.
+[Cleanup scope](../../specs/139-typed-catch-finally.md) ·
+[Spec 165](../../specs/165-multiple-exact-catches.md)
 
 The application uses the existing owners from a verified boxed Integer or
 boxed Comparison runtime when supplied. In embedded and Finished-only modes,

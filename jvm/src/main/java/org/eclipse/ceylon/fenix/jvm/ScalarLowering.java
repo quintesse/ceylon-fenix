@@ -112,11 +112,11 @@ final class ScalarLowering {
                 }
                 @Override public void visit(Tree.TryCatchStatement n) {
                     var catches = n.getCatchClauses();
-                    if (n.getTryClause().getResourceList() != null || catches.size() > 1
-                            || (catches.isEmpty() ? n.getFinallyClause() == null
-                                : catches.getFirst().getCatchVariable().getVariable() == null)) {
+                    if (n.getTryClause().getResourceList() != null
+                            || catches.isEmpty() && n.getFinallyClause() == null
+                            || catches.stream().anyMatch(handler -> handler.getCatchVariable().getVariable() == null)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
-                                "Try permits one explicit catch binding or a catchless finally without resources"));
+                                "Try requires explicit catch bindings or finally, without resources"));
                         return;
                     }
                     super.visit(n);
@@ -5232,38 +5232,47 @@ final class ScalarLowering {
     private Cleanup activeCleanup() {
         return cleanup != null && cleanup.frame() == frames.peek() ? cleanup : null;
     }
+    private record ExactCatch(Tree.CatchClause clause, Value binding, CaughtFailure kind) {}
+
     private Statement tryStatement(Tree.TryCatchStatement attempt) {
         if (sourceLibrary || libraryUnits.contains(current))
             reject(attempt, "Try requires an application");
-        var savedCleanup = cleanup;
-        var handlers = attempt.getCatchClauses();
-        var clauses = new ArrayList<Statement>(2);
-        List<Statement> protectedBlock;
-        if (handlers.isEmpty()) {
-            protectedBlock = block(attempt.getTryClause().getBlock());
-        } else {
-            var handler = handlers.getFirst();
+        var handlers = new ArrayList<ExactCatch>();
+        var caught = EnumSet.noneOf(CaughtFailure.class);
+        for (var handler : attempt.getCatchClauses()) {
             var variable = handler.getCatchVariable().getVariable();
             var model = required(variable.getDeclarationModel());
             var failure = caughtFailure(model.getType());
-            if (!(variable.getType() instanceof Tree.StaticType) || !variable.getParameterLists().isEmpty()
-                    || failure == null)
+            var writtenType = variable.getType();
+            while (writtenType instanceof Tree.GroupedType group) writtenType = group.getType();
+            if (!(writtenType instanceof Tree.BaseType) || !variable.getParameterLists().isEmpty() || failure == null)
                 reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
-            if (activeCleanup() != null) {
-                var caught = EnumSet.of(failure);
-                caught.addAll(cleanup.caughtFailures());
-                cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
-            }
+            if (!caught.add(failure)) reject(variable, "Catch requires a distinct exact failure type");
+            handlers.add(new ExactCatch(handler, model, failure));
+        }
+
+        var savedCleanup = cleanup;
+        if (activeCleanup() != null && !caught.isEmpty()) {
+            caught.addAll(cleanup.caughtFailures());
+            cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
+        }
+        List<Statement> protectedBlock;
+        try {
+            protectedBlock = block(attempt.getTryClause().getBlock());
+        } finally {
+            // Sibling handlers only cover the protected block.
+            cleanup = savedCleanup;
+        }
+
+        var clauses = new ArrayList<Statement>(handlers.size() + 1);
+        for (var handler : handlers) {
+            bindingKinds.put(handler.binding(), handler.kind());
             try {
-                protectedBlock = block(attempt.getTryClause().getBlock());
+                clauses.add(stmt("catch", bind(handler.binding()), handler.kind(), null,
+                        block(handler.clause().getBlock()), List.of(), handler.clause()));
             } finally {
+                bindingKinds.remove(handler.binding());
                 cleanup = savedCleanup;
-            }
-            bindingKinds.put(model, failure);
-            try {
-                clauses.add(stmt("catch", bind(model), failure, null, block(handler.getBlock()), List.of(), handler));
-            } finally {
-                bindingKinds.remove(model);
             }
         }
         var finalizer = attempt.getFinallyClause();

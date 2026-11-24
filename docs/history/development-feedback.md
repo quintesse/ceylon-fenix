@@ -8083,3 +8083,42 @@ One JVM lowering file and one JVM test file differ from baseline
 archived XML, input manifests, test identifier delta, test start
 offsets and CLI witness are under `build/m164/`. The first run's
 evidence is under `build/m164/first/`.
+
+## 2026-11-24 M165 multiple exact catches
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The first invocation passed all 652 tests with exit 0 in 651.7190669
+seconds. The CLI's first test started after 128.574 seconds while
+the other test workers occupied all four slots. CLI test execution
+took 522.981 seconds. The delayed start caused the overrun.
+
+The same command on the same inputs passed in 532.7975393 seconds
+with exit 0, 97.2024607 seconds below the limit. The CLI's first
+test started after 1.460 seconds. The CLI, JVM and typechecker ran
+80, 407 and 165 tests freshly. Both runs had zero failures, errors
+or skips.
+
+All 651 M164 test identifiers remain. The new JVM case covers both
+exact handlers, identity, unmatched propagation, sibling isolation
+and cleanup. The rejection case now checks union and duplicate
+catches and an explicit throw relying solely on a sibling handler
+within cleanup. The positive source ran from the staged CLI classes
+under `java.base` with the expected stdout, empty program stderr
+and exit 0.
+
+The 620-input before and after manifests match SHA-256
+`37ab4138d028e14e2338f94f3597c3447547aa36b0c32425f6fea06c997ad80d`.
+The specification SHA-256 is
+`0a3666a0f1c1093997cca0b3b0b24c43610766487a761faf48b0642fab7c45e0`.
+One JVM lowering file and one JVM test file differ from baseline
+`8471736fbf6be31a85806233158d550e13634a0d`. The log, wrapper timing,
+archived XML, input manifests, test identifier delta, test start
+offsets and CLI witness are under `build/m165/`. The first run's
+evidence is under `build/m165/first/`.
