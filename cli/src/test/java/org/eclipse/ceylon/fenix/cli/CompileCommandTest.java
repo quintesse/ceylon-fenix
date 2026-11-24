@@ -320,7 +320,10 @@ class CompileCommandTest {
         try (var jar = new JarFile(output.toFile()); var prior = new JarFile(predecessor.toFile())) {
             var names = jar.stream().map(JarEntry::getName).sorted().toList();
             var expected = new TreeSet<>(prior.stream().map(JarEntry::getName).toList());
-            assertTrue(expected.add("ceylon/language/Comparable.class"));
+            var additions = Set.of("ceylon/language/Comparable.class",
+                    "ceylon/language/smallest_.class", "ceylon/language/largest_.class");
+            assertTrue(Collections.disjoint(expected, additions));
+            expected.addAll(additions);
             assertEquals(List.copyOf(expected), names);
             var entries = new StringBuilder("path\tbytes\tsha256\n");
             for (var name : names) {
@@ -328,7 +331,7 @@ class CompileCommandTest {
                 byte[] bytes;
                 try (var input = jar.getInputStream(jar.getJarEntry(name))) { bytes = input.readAllBytes(); }
                 entries.append(name).append('\t').append(bytes.length).append('\t').append(sha256(bytes)).append('\n');
-                if (!name.startsWith(records) && !name.equals("ceylon/language/Comparable.class")) {
+                if (!name.startsWith(records) && !additions.contains(name)) {
                     try (var input = prior.getInputStream(prior.getJarEntry(name))) {
                         assertArrayEquals(input.readAllBytes(), bytes, name);
                     }
@@ -339,15 +342,20 @@ class CompileCommandTest {
             }
             try (var input = jar.getInputStream(jar.getJarEntry(provenance))) {
                 var sources = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                assertEquals(20, sources.lines().count(), sources);
+                assertEquals(22, sources.lines().count(), sources);
                 assertTrue(sources.contains("15d74d3dd293132164bee6de52cb6655f8bb4e8a4ea9d6c98148b988cb2d6a57"
                         + "\tlanguage/src/ceylon/language/Comparable.ceylon\n"), sources);
+                assertTrue(sources.contains("5a0472a43ae14a5e1b57bf20b9bbf1fb9a6746ef089a2a5dfd26afa73ea4d9cf"
+                        + "\tlanguage/src/ceylon/language/smallest.ceylon\n"), sources);
+                assertTrue(sources.contains("9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde"
+                        + "\tlanguage/src/ceylon/language/largest.ceylon\n"), sources);
             }
             try (var input = jar.getInputStream(jar.getJarEntry(omissions))) {
                 var excluded = new String(input.readAllBytes(), StandardCharsets.UTF_8);
                 assertFalse(excluded.contains("ceylon.language.Comparable\t"), excluded);
                 assertTrue(excluded.contains("Comparable.Other\t"), excluded);
-                assertTrue(excluded.contains("Comparable see targets: sort, max, min, largest, smallest\t"), excluded);
+                assertTrue(excluded.contains("Comparable see targets: sort, max, min\t"), excluded);
+                assertTrue(excluded.contains("Extrema see targets: min, max, Integer and Float overloads\t"), excluded);
             }
         }
 
@@ -438,6 +446,132 @@ class CompileCommandTest {
                 larger [true, false, true, false]
                 override
                 """, run);
+    }
+
+    @Test void invokesOriginalExtremaWithSeparateJavaConsumer() throws Exception {
+        var output = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(output);
+        Files.writeString(dir.resolve("ExtremaConsumer.java"), """
+                import ceylon.language.Comparable;
+                import ceylon.language.Comparison;
+                import ceylon.language.equal_;
+                import ceylon.language.larger_;
+                import ceylon.language.smaller_;
+                import ceylon.language.largest_;
+                import ceylon.language.smallest_;
+                import java.util.ArrayList;
+                import java.util.List;
+                import java.util.function.BiFunction;
+
+                public class ExtremaConsumer {
+                    static class Rank implements Comparable {
+                        final List<String> events;
+                        final String name;
+                        Rank argument;
+                        Comparison result = equal_.get_();
+                        boolean reflexive = true;
+                        RuntimeException equalityFailure;
+                        RuntimeException comparisonFailure;
+
+                        Rank(List<String> events, String name) { this.events = events; this.name = name; }
+                        public boolean equals(Object other) {
+                            events.add(name + ".equals");
+                            require(other == this, "reflexivity operand identity");
+                            if (equalityFailure != null) throw equalityFailure;
+                            return reflexive;
+                        }
+                        public Comparison compare(Object other) {
+                            events.add(name + ".compare");
+                            require(other == argument && argument != null, "comparison operand identity");
+                            if (comparisonFailure != null) throw comparisonFailure;
+                            return result;
+                        }
+                    }
+
+                    static final class OverrideRank extends Rank {
+                        boolean directChoice;
+                        OverrideRank(List<String> events) { super(events, "y"); }
+                        public boolean smallerThan(Object other) {
+                            events.add("y.smallerThan");
+                            return directChoice || !super.smallerThan(other);
+                        }
+                        public boolean largerThan(Object other) {
+                            events.add("y.largerThan");
+                            return directChoice || !super.largerThan(other);
+                        }
+                    }
+
+                    static void require(boolean condition, String problem) {
+                        if (!condition) throw new AssertionError(problem);
+                    }
+                    static void events(List<String> actual, String... expected) {
+                        require(actual.equals(List.of(expected)), "events " + actual);
+                        actual.clear();
+                    }
+                    static void sameFailure(Runnable operation, RuntimeException expected) {
+                        try { operation.run(); } catch (RuntimeException actual) {
+                            require(actual == expected, "failure identity");
+                            return;
+                        }
+                        throw new AssertionError("missing failure");
+                    }
+
+                    static void check(String label, BiFunction<Rank, Rank, Rank> extrema,
+                            Comparison wins, Comparison loses, String overrideSlot) {
+                        var trace = new ArrayList<String>();
+                        var x = new Rank(trace, "x");
+                        var y = new Rank(trace, "y");
+                        y.argument = x;
+
+                        require(extrema.apply(x, y) == x, "tie preserves left identity");
+                        events(trace, "x.equals", "y.compare");
+                        y.result = wins;
+                        require(extrema.apply(x, y) == y, "right wins");
+                        events(trace, "x.equals", "y.compare");
+                        y.result = loses;
+                        require(extrema.apply(x, y) == x, "right loses");
+                        events(trace, "x.equals", "y.compare");
+
+                        var failure = new IllegalStateException("injected");
+                        x.reflexive = false;
+                        y.comparisonFailure = failure;
+                        require(extrema.apply(x, y) == y, "nonreflexive left");
+                        events(trace, "x.equals");
+                        x.reflexive = true;
+                        x.equalityFailure = failure;
+                        sameFailure(() -> extrema.apply(x, y), failure);
+                        events(trace, "x.equals");
+                        x.equalityFailure = null;
+                        sameFailure(() -> extrema.apply(x, y), failure);
+                        events(trace, "x.equals", "y.compare");
+
+                        var override = new OverrideRank(trace);
+                        override.argument = x;
+                        override.result = wins;
+                        require(extrema.apply(x, override) == x, "right override reverses original default");
+                        events(trace, "x.equals", overrideSlot, "y.compare");
+                        override.directChoice = true;
+                        override.comparisonFailure = failure;
+                        require(extrema.apply(x, override) == override, "right override supplies its own result");
+                        events(trace, "x.equals", overrideSlot);
+                        System.out.println(label);
+                    }
+
+                    public static void main(String[] args) {
+                        require(smallest_.class.getClassLoader() == Comparable.class.getClassLoader()
+                                && largest_.class.getClassLoader() == Comparison.class.getClassLoader(), "runtime owners");
+                        check("smallest", smallest_::smallest, smaller_.get_(), larger_.get_(), "y.smallerThan");
+                        check("largest", largest_::largest, larger_.get_(), smaller_.get_(), "y.largerThan");
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
+                output.toString(), "--source-path", "empty", "--module-path", "empty", "-d", "consumer", "ExtremaConsumer.java"));
+        assertBatchExit("", compiled);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "consumer" + File.pathSeparator + output, "ExtremaConsumer"));
+        assertBatchExit("smallest\nlargest\n", run);
     }
 
     @Test void buildsBoxedIntegerSliceAndRunsSeparateJavaConsumer() throws Exception {

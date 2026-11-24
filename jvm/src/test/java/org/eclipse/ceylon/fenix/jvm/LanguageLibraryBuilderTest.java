@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.jar.JarEntry;
@@ -19,6 +20,8 @@ import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -228,7 +231,10 @@ class LanguageLibraryBuilderTest {
     @Test void rejectsMissingOrModifiedOrderingSourcesAndPreservesDestination(@TempDir Path directory)
             throws IOException {
         var output = directory.resolve("unpublished/ordering.jar");
-        for (var path : List.of(VerifiedComparableUnit.SOURCE, VerifiedComparisonUnit.SOURCE)) {
+        var paths = new ArrayList<>(List.of(VerifiedComparableUnit.SOURCE, VerifiedComparisonUnit.SOURCE));
+        VerifiedLanguageFunction.RESOURCES.stream().map(VerifiedLanguageFunction.Resource::source)
+                .filter(VerifiedLanguageSlice::orderingSource).forEach(paths::add);
+        for (var path : paths) {
             var missing = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithBoxedOrdering(output,
                     name -> name.equals(path) ? null : LanguageLibraryBuilder.resource(name)));
             assertEquals("Missing bootstrap resource " + path, missing.getCause().getCause().getMessage());

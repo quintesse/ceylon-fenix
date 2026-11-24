@@ -797,6 +797,11 @@ original implementation bodies and no runtime/library adaptation. Ordinary AST
 lowering also handles same-shaped user functions; there are no name-based
 algorithm replacements or new dependency inputs.
 
+M158 lowers both complete checked extrema bodies into the standalone
+ordering product against its Comparable interface. The two original
+sources and their pinned bytes stay unchanged.
+[M158 evidence](docs/history/milestone-158-standalone-ordering-extrema.md)
+
 ## M26 projected comparators and identity
 
 The unchanged upstream `060c4faecbcf0f334565832354683b4bb1d31e2c` resources

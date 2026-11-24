@@ -7818,3 +7818,33 @@ The runtime builder, JVM lowering and emitter, checked projection
 accessors and two existing builder test files differ from baseline
 `00cf932dd08843f1e9c6ddb669727d443cfba5a2`. Logs, timing, archived
 XML, manifests and probe outputs are under `build/m157/`.
+
+## 2026-11-24 M158 standalone ordering extrema
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 541.1400383 seconds with exit 0,
+88.8599617 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 76, 399 and 165 tests freshly, for 640 total.
+There were zero failures, errors or skips. The builder remains an
+application-invoked task with the same Gradle build wiring.
+
+All 639 M157 test identifiers remain. The CLI addition checks both
+extrema in a separately compiled Java consumer under `java.base`,
+including virtual equality, the nonreflexive shortcut, virtual
+ordering, ties and exact failures. The existing builder families check
+the two additional classes, pinned original sources and records.
+
+The 615-input before and after manifests match SHA-256
+`00f53d1674bbf7f9900ca58f361671e0933db2b30e502a61e51f9e32aa2230ad`.
+The specification SHA-256 is
+`74ad2ca987a247a7392bdf43a51b82f0068e43251281d540713b0fb46a86e7ef`.
+The builder, checked source access, JVM lowering and emission, and
+existing builder test files differ from baseline
+`13395574365c406cb4fde8006569d53ecfb4c966`. Logs, timing, archived
+XML, manifests and probe outputs are under `build/m158/`.

@@ -45,7 +45,7 @@ final class ExpressionRegions {
         var operands = sequenced(invocation.arguments().stream().map(this::region).toList());
         return new SuperInvocation(operands.values(), operands.prelude(), invocation.location());
     }
-    private Function function(Function f) {
+    Function function(Function f) {
         return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
     }
     private List<Statement> statements(List<Statement> input) {

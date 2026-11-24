@@ -23,6 +23,10 @@ public final class VerifiedLanguageSlice {
             VerifiedFinishedUnit.SOURCE, VerifiedFinishedUnit.SHA256,
             CLASS_NAME, CLASS_NAME_SHA256,
             ANNOTATIONS, "9fe762ebf1535f7bb983b7ab44b94e0a5f7aa929c21c0d93d66370477f41ebe3");
+    private static final Map<String, String> EXTREMA_PINS = VerifiedLanguageFunction.RESOURCES.stream()
+            .filter(resource -> List.of("smallest", "largest").contains(resource.file()))
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    VerifiedLanguageFunction.Resource::source, VerifiedLanguageFunction.Resource::sha256));
 
     public record AnnotationProjection(String owner, Set<ElementType> targets, Optional<String> stringSequence) {
         public AnnotationProjection { targets = Set.copyOf(targets); }
@@ -31,14 +35,16 @@ public final class VerifiedLanguageSlice {
     private final VerifiedFinishedUnit finished;
     private final VerifiedComparisonUnit comparison;
     private final VerifiedComparableUnit comparable;
+    private final List<VerifiedLanguageFunction> extrema;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
-            List<AnnotationProjection> annotations, String nativeName) {
+            List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
+        this.extrema = List.copyOf(extrema);
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
     }
@@ -54,13 +60,15 @@ public final class VerifiedLanguageSlice {
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
     }
 
-    /** Checks both pinned ordering sources in the same bootstrap model. */
-    public static VerifiedLanguageSlice checkWithOrdering(Supplier<InputStream> comparison, Supplier<InputStream> comparable) {
-        return check(name -> switch (name) {
-            case VerifiedComparisonUnit.SOURCE -> comparison.get();
-            case VerifiedComparableUnit.SOURCE -> comparable.get();
-            default -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
-        });
+    public static boolean orderingSource(String name) {
+        return name.equals(VerifiedComparisonUnit.SOURCE) || name.equals(VerifiedComparableUnit.SOURCE)
+                || EXTREMA_PINS.containsKey(name);
+    }
+
+    /** Checks the pinned ordering sources in the same bootstrap model. */
+    public static VerifiedLanguageSlice checkWithOrdering(java.util.function.Function<String, InputStream> sources) {
+        return check(name -> orderingSource(name) ? sources.apply(name)
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
@@ -85,8 +93,10 @@ public final class VerifiedLanguageSlice {
             }
         });
         var annotations = declarations(language.units(), ANNOTATIONS);
+        var extrema = language.executable().stream()
+                .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(),
-                List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
+                extrema, List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
                 language.classNameHeader().getName());
     }
 
@@ -164,6 +174,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedFinishedUnit finished() { return finished; }
     public VerifiedComparisonUnit comparison() { return comparison; }
     public VerifiedComparableUnit comparable() { return comparable; }
+    public List<VerifiedLanguageFunction> extrema() { return extrema; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public static Map<String, String> sourceDigests() {
@@ -178,5 +189,10 @@ public final class VerifiedLanguageSlice {
     public static Map<String, String> comparableSourceDigests() {
         return Map.of("language/src/" + VerifiedComparableUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
                 VerifiedComparableUnit.SHA256);
+    }
+    public static Map<String, String> extremaSourceDigests() {
+        var digests = new TreeMap<String, String>();
+        EXTREMA_PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));
+        return Collections.unmodifiableMap(digests);
     }
 }

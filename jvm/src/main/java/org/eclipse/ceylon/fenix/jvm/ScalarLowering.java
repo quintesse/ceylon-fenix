@@ -1679,6 +1679,7 @@ final class ScalarLowering {
     private final Set<Tree.Declaration> finishedOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
     private ClassOrInterface originalComparable;
+    private ClassOrInterface linkedComparable;
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
     private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
@@ -3373,6 +3374,7 @@ final class ScalarLowering {
         }
     }
     private String linkedReferenceName(ClassOrInterface model) {
+        if (model == linkedComparable) return LanguageRuntime.COMPARABLE;
         if (linkedFinished != null) {
             if (model == linkedFinished.baseDeclaration()) return LanguageRuntime.FINISHED;
             if (model == linkedFinished.singleton().getAnonymousClass()) return LanguageRuntime.SINGLETON;
@@ -6124,6 +6126,7 @@ final class ScalarLowering {
         libraryUnits.add(comparison.unit());
         comparableOwners.addAll(comparable.metadataOwners());
         originalComparable = comparable.declaration().getDeclarationModel();
+        linkedComparable = originalComparable;
         selfProtocols.add(originalComparable);
         linkedComparison = comparison;
         syntax(current.compilationUnit(), current.sourceName(), comparable.metadata(), diagnostics);
@@ -6137,6 +6140,29 @@ final class ScalarLowering {
         }
         try {
             return objectType(comparable.declaration());
+        } catch (Rejected ignored) {
+            return null;
+        }
+    }
+
+    Function lowerExtremum(VerifiedLanguageFunction extremum) {
+        current = extremum.unit();
+        unit = current.compilationUnit().getUnit();
+        libraryUnits.add(current);
+        var method = extremum.method();
+        var declaration = extremum.declaration();
+        metadataSites.add(method);
+        metadataOwners.put(method, extremum);
+        var metadata = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+        method.getAnnotationList().visit(new Visitor() {
+            @Override public void visitAny(Node node) { metadata.add(node); super.visitAny(node); }
+        });
+        syntax(current.compilationUnit(), current.sourceName(), metadata, diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return null;
+        functions.add(declaration);
+        variables.put(declaration.getTypeParameters().getFirst(), new Variable(bind(declaration), 0));
+        try {
+            return new ExpressionRegions().function(function(method));
         } catch (Rejected ignored) {
             return null;
         }

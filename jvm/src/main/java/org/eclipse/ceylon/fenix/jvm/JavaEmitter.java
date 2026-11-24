@@ -23,6 +23,7 @@ final class JavaEmitter {
     private String instance = "this";
     private SourceLibrarySymbols.Linkage library;
     private Map<Reference, String> comparisonOwners = Map.of();
+    private Variable extremumElement;
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -88,6 +89,20 @@ final class JavaEmitter {
         emitter.line("public interface Comparable {", comparable.location());
         emitter.emitCondition();
         for (var member : comparable.members()) emitter.function(member, false, true);
+        emitter.line("}", null);
+        return emitter.output().source();
+    }
+    static String emitExtremum(String name, Function function) {
+        var emitter = new JavaEmitter();
+        emitter.extremumElement = (Variable)function.result();
+        emitter.line("package ceylon.language;", null);
+        emitter.line("public final class " + name + "_ {", function.location());
+        emitter.line("private " + name + "_() {}", null);
+        emitter.emitCondition();
+        var parameters = String.join(", ", function.parameters().stream()
+                .map(parameter -> emitter.type(parameter.type()) + " " + parameter.binding()).toList());
+        emitter.functionBody(function, "public static <Element extends " + LanguageRuntime.COMPARABLE + "> Element "
+                + name + "(" + parameters + ")", false);
         emitter.line("}", null);
         return emitter.output().source();
     }
@@ -888,6 +903,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
+        if (k.equals(extremumElement)) return "Element";
         if (k == Kind.ERASED || k == Kind.BOTTOM || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case BYTE -> "byte"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };

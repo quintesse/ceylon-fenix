@@ -109,8 +109,15 @@ A Java class can implement `ceylon.language.Comparable` by defining
 `Comparison compare(Object)`. Its `largerThan`, `smallerThan`,
 `notSmallerThan` and `notLargerThan` defaults each call that virtual
 method once and test the returned canonical case. Java callers need
-only the product and `java.base`. The source, entry and omission
-records describe this projection. [Spec 157](../../specs/157-standalone-comparable-runtime.md)
+only the product and `java.base`.
+[Spec 157](../../specs/157-standalone-comparable-runtime.md)
+
+The ordering JAR also exposes `ceylon.language.smallest_.smallest(x, y)`
+and `ceylon.language.largest_.largest(x, y)`. The original bodies check
+`x.equals(x)` first. When it succeeds, the methods call the right
+operand's virtual ordering method. A tie returns the original left
+instance. The source, entry and omission records describe this
+projection. [Spec 158](../../specs/158-standalone-ordering-extrema.md)
 
 ## Link the slice to a Ceylon application
 

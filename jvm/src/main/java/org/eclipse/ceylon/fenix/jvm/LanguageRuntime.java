@@ -15,6 +15,7 @@ final class LanguageRuntime {
     static final String FINISHED = "ceylon.language.Finished";
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
+    static final String COMPARABLE = "ceylon.language.Comparable";
     private static final Set<String> COMPARISON_CASES =
             Set.of("ceylon.language.equal_", "ceylon.language.smaller_", "ceylon.language.larger_");
     static final String CLASS_NAME = "ceylon.language.className_";
@@ -186,7 +187,7 @@ final class LanguageRuntime {
     }
 
     static boolean standaloneReference(String binding) {
-        return FINISHED.equals(binding) || COMPARISON.equals(binding) || standaloneSingleton(binding);
+        return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding) || standaloneSingleton(binding);
     }
 
     private static String classEntry(String binaryName) {

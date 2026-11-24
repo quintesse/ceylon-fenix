@@ -27,5 +27,5 @@ The sorted entry record covers each other JAR entry and the omission
 record states which type metadata and documentation references are
 outside this projection. An existing output is preserved.
 
-Standalone extrema are added in a later increment. Ceylon application
+Standalone extrema are added by [M158](158-standalone-ordering-extrema.md). Ceylon application
 linkage continues to accept the three earlier reviewed products.

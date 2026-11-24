@@ -14,7 +14,6 @@ import java.util.jar.*;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
-import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
@@ -78,13 +77,13 @@ public final class LanguageLibraryBuilder {
         buildWithBoxedComparison(outputJar, LanguageLibraryBuilder::resource);
     }
 
-    /** Extends the boxed Comparison slice with the standalone original Comparable protocol. */
+    /** Extends the boxed Comparison slice with the original Comparable protocol and extrema. */
     public static void buildWithBoxedOrdering(Path outputJar) throws IOException {
         buildWithBoxedOrdering(outputJar, LanguageLibraryBuilder::resource);
     }
 
     static InputStream resource(String name) {
-        if (name.equals(VerifiedComparisonUnit.SOURCE) || name.equals(VerifiedComparableUnit.SOURCE))
+        if (VerifiedLanguageSlice.orderingSource(name))
             return VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
         return LanguageLibraryBuilder.class.getResourceAsStream(name.startsWith(NUMERIC) ? name : "library/" + name);
     }
@@ -119,8 +118,7 @@ public final class LanguageLibraryBuilder {
         var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name))
                 : Map.<String, byte[]>of();
         var checked = switch (product) {
-            case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(
-                    () -> resources.apply(VerifiedComparisonUnit.SOURCE), () -> resources.apply(VerifiedComparableUnit.SOURCE));
+            case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
         };
@@ -136,10 +134,18 @@ public final class LanguageLibraryBuilder {
             generated.putAll(JavaEmitter.emitComparison(comparison));
         }
         if (boxedOrdering) {
-            var comparable = new ScalarLowering(diagnostics).lowerComparable(checked.comparable(), checked.comparison());
+            var ordering = new ScalarLowering(diagnostics);
+            var comparable = ordering.lowerComparable(checked.comparable(), checked.comparison());
             if (comparable == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
                 throw new IllegalStateException("Cannot lower pinned Comparable: " + diagnostics);
             generated.put("ceylon/language/Comparable.java", JavaEmitter.emitComparable(comparable));
+            for (var extremum : checked.extrema()) {
+                var name = extremum.declaration().getName();
+                var function = ordering.lowerExtremum(extremum);
+                if (function == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
+                    throw new IllegalStateException("Cannot lower pinned " + name + ": " + diagnostics);
+                generated.put("ceylon/language/" + name + "_.java", JavaEmitter.emitExtremum(name, function));
+            }
         }
 
         Files.createDirectories(output.getParent());
@@ -158,7 +164,10 @@ public final class LanguageLibraryBuilder {
                 else write(classes.resolve(pin.resource()), entry.getValue());
             }
             if (boxedComparison) provenance.putAll(VerifiedLanguageSlice.comparisonSourceDigests());
-            if (boxedOrdering) provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
+            if (boxedOrdering) {
+                provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
+                provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
+            }
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -169,7 +178,8 @@ public final class LanguageLibraryBuilder {
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
             if (boxedOrdering)
-                LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class"));
+                LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
+                        "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));
             verifyBindings(classes, checked.nativeName(), product);
             var record = new StringBuilder("upstream-revision\t").append(REVISION).append('\n');
             provenance.forEach((path, digest) -> record.append(digest).append('\t').append(path).append('\n'));
@@ -244,7 +254,13 @@ public final class LanguageLibraryBuilder {
                     if (!permitted.contains(singleton)) throw new IllegalStateException("Unexpected Comparison case: " + caseName);
                     lookup.findStatic(singleton, "get_", MethodType.methodType(singleton));
                 }
-                if (product == Product.BOXED_ORDERING) verifyComparableBinding(loader, comparison);
+                if (product == Product.BOXED_ORDERING) {
+                    var comparable = verifyComparableBinding(loader, comparison);
+                    for (var method : List.of("smallest", "largest")) {
+                        var extremum = Class.forName("ceylon.language." + method + "_", false, loader);
+                        lookup.findStatic(extremum, method, MethodType.methodType(comparable, comparable, comparable));
+                    }
+                }
             }
         } catch (ReflectiveOperationException | LinkageError failure) {
             var description = product == Product.BOXED_COMPARISON || product == Product.BOXED_ORDERING
@@ -253,8 +269,8 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static void verifyComparableBinding(ClassLoader loader, Class<?> comparison) throws ReflectiveOperationException {
-        var comparable = Class.forName("ceylon.language.Comparable", false, loader);
+    private static Class<?> verifyComparableBinding(ClassLoader loader, Class<?> comparison) throws ReflectiveOperationException {
+        var comparable = Class.forName(LanguageRuntime.COMPARABLE, false, loader);
         var compare = comparable.getMethod("compare", Object.class);
         if (!comparable.isInterface() || comparable.getInterfaces().length != 0 || comparable.getMethods().length != 5
                 || !Modifier.isAbstract(compare.getModifiers()) || compare.getReturnType() != comparison)
@@ -264,6 +280,7 @@ public final class LanguageLibraryBuilder {
             if (!method.isDefault() || method.getReturnType() != boolean.class)
                 throw new IllegalStateException("Expected original Comparable default " + name);
         }
+        return comparable;
     }
 
     private static void writeOrderingRecords(Path classes, boolean comparable) throws IOException {
@@ -279,7 +296,10 @@ public final class LanguageLibraryBuilder {
         if (comparable) omissions += """
                 Comparable annotations: by, see, since, tagged\tChecked metadata is omitted from the Java projection
                 Comparable.Other\tChecked self bound and variance erase to java.lang.Object in Java method parameters
-                Comparable see targets: sort, max, min, largest, smallest\tReferenced by documentation only
+                Comparable see targets: sort, max, min\tReferenced by documentation only
+                Extrema annotations: see, tagged\tChecked metadata is omitted from the Java projection
+                Extrema.Element self bound\tThe Java generic bound uses the projected Comparable interface
+                Extrema see targets: min, max, Integer and Float overloads\tReferenced by documentation only
                 """;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
