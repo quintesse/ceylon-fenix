@@ -111,10 +111,12 @@ final class ScalarLowering {
                     super.visit(n);
                 }
                 @Override public void visit(Tree.TryCatchStatement n) {
-                    if (n.getTryClause().getResourceList() != null || n.getCatchClauses().size() != 1
-                            || n.getCatchClauses().getFirst().getCatchVariable().getVariable() == null) {
+                    var catches = n.getCatchClauses();
+                    if (n.getTryClause().getResourceList() != null || catches.size() > 1
+                            || (catches.isEmpty() ? n.getFinallyClause() == null
+                                : catches.getFirst().getCatchVariable().getVariable() == null)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
-                                "Try requires one explicit catch binding and no resources"));
+                                "Try permits one explicit catch binding or a catchless finally without resources"));
                         return;
                     }
                     super.visit(n);
@@ -5134,43 +5136,49 @@ final class ScalarLowering {
         return cleanup != null && cleanup.frame() == frames.peek() ? cleanup : null;
     }
     private Statement tryStatement(Tree.TryCatchStatement attempt) {
-        var handler = attempt.getCatchClauses().getFirst();
-        var variable = handler.getCatchVariable().getVariable();
-        var model = required(variable.getDeclarationModel());
-        var failure = caughtFailure(model.getType());
-        if (sourceLibrary || libraryUnits.contains(current) || !(variable.getType() instanceof Tree.StaticType)
-                || !variable.getParameterLists().isEmpty()
-                || failure == null)
-            reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
+        if (sourceLibrary || libraryUnits.contains(current))
+            reject(attempt, "Try requires an application");
         var savedCleanup = cleanup;
-        if (activeCleanup() != null) {
-            var caught = EnumSet.of(failure);
-            caught.addAll(cleanup.caughtFailures());
-            cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
-        }
+        var handlers = attempt.getCatchClauses();
+        var clauses = new ArrayList<Statement>(2);
         List<Statement> protectedBlock;
-        try {
+        if (handlers.isEmpty()) {
             protectedBlock = block(attempt.getTryClause().getBlock());
-        } finally {
-            cleanup = savedCleanup;
-        }
-        Statement caught;
-        bindingKinds.put(model, failure);
-        try {
-            caught = stmt("catch", bind(model), failure, null,
-                    block(handler.getBlock()), List.of(), handler);
-        } finally {
-            bindingKinds.remove(model);
+        } else {
+            var handler = handlers.getFirst();
+            var variable = handler.getCatchVariable().getVariable();
+            var model = required(variable.getDeclarationModel());
+            var failure = caughtFailure(model.getType());
+            if (!(variable.getType() instanceof Tree.StaticType) || !variable.getParameterLists().isEmpty()
+                    || failure == null)
+                reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
+            if (activeCleanup() != null) {
+                var caught = EnumSet.of(failure);
+                caught.addAll(cleanup.caughtFailures());
+                cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
+            }
+            try {
+                protectedBlock = block(attempt.getTryClause().getBlock());
+            } finally {
+                cleanup = savedCleanup;
+            }
+            bindingKinds.put(model, failure);
+            try {
+                clauses.add(stmt("catch", bind(model), failure, null, block(handler.getBlock()), List.of(), handler));
+            } finally {
+                bindingKinds.remove(model);
+            }
         }
         var finalizer = attempt.getFinallyClause();
-        if (finalizer == null) return stmt("try", null, null, null, protectedBlock, List.of(caught), attempt);
-        cleanup = new Cleanup(frames.peek(), loops.peek(), Set.of());
-        try {
-            var finalized = stmt("finally", null, null, null, block(finalizer.getBlock()), List.of(), finalizer);
-            return stmt("try", null, null, null, protectedBlock, List.of(caught, finalized), attempt);
-        } finally {
-            cleanup = savedCleanup;
+        if (finalizer != null) {
+            cleanup = new Cleanup(frames.peek(), loops.peek(), Set.of());
+            try {
+                clauses.add(stmt("finally", null, null, null, block(finalizer.getBlock()), List.of(), finalizer));
+            } finally {
+                cleanup = savedCleanup;
+            }
         }
+        return stmt("try", null, null, null, protectedBlock, List.copyOf(clauses), attempt);
     }
     private Statement throwStatement(Tree.Throw thr) {
         var expression = thr.getExpression();

@@ -7756,3 +7756,34 @@ The JVM IR, lowerer, emitter and the existing typed catch test files
 differ from baseline `af50aeb459946a94434798be8abd1ec35ce790e1`.
 Logs, timing, archived XML, manifests and probe outputs are under
 `build/m155/`.
+
+## 2026-11-24 M156 catchless try/finally
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 535.3179092 seconds with exit 0,
+94.6820908 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 74, 398 and 165 tests freshly, for 637 total.
+There were zero failures, errors or skips.
+
+All 635 M155 test identifiers remain. The JVM addition checks
+catchless lexical scopes, nested return and both loop transfers,
+body failure propagation and cleanup failure replacement. The CLI
+addition checks embedded class and JAR execution of the mixed Rank
+assertion and cleanup capstone under `java.base`, with source mapping
+and the independent catch-type warning. The existing boundary case
+covers resource lists and direct control exits from catchless cleanup.
+
+The 615-input before and after manifests match SHA-256
+`0c8f73ea5833dedb583a0e1d086301ff372844b458f97c3b8b89b6d318d37b37`.
+The specification SHA-256 is
+`574f99b0623b1e170effc393acdff89c3be3a93cf9f164efa05ce353fb0758e8`.
+The JVM lowerer, emitter and existing try/cleanup test files differ
+from baseline `8957d5ce44030dcfe8cd684e9902bcdc97c8f170`.
+Logs, timing, archived XML, manifests and probe outputs are under
+`build/m156/`.

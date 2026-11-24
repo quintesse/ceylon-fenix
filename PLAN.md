@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M155 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M156 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -188,6 +188,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M153: exists assertion text bindings | Closed after independent round 2. Offline suite passed 631 fresh tests in 536.6683286 s | [Spec 153](specs/153-exists-assertion-text-bindings.md) · [Review and closure](docs/history/milestone-153-exists-assertion-text-bindings.md#2026-11-24-independent-review-round-2-and-closure) |
 | M154: ordered mixed assertion conditions | Closed after independent round 1. Offline suite passed 633 fresh tests in 531.5319165 s | [Spec 154](specs/154-ordered-mixed-assertion-conditions.md) · [Review and closure](docs/history/milestone-154-ordered-mixed-assertion-conditions.md#2026-11-24-independent-review-and-closure) |
 | M155: exact AssertionError catch and throw | Closed after independent round 1. Offline suite passed 635 fresh tests in 534.6094487 s | [Spec 155](specs/155-exact-assertion-error-catch.md) · [Review and closure](docs/history/milestone-155-exact-assertion-error-catch.md#2026-11-24-independent-review-and-closure) |
+| M156: catchless try/finally | Closed after independent round 1. Offline suite passed 637 fresh tests in 535.3179092 s | [Spec 156](specs/156-catchless-try-finally.md) · [Review and closure](docs/history/milestone-156-catchless-try-finally.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -227,7 +228,7 @@ language library remain open.
 
 ## Batch status and open scope
 
-The approved M152–M160 batch is closed through M155.
+The approved M152–M160 batch is closed through M156.
 [M152](specs/152-ordered-scalar-boolean-assertions.md), which adds ordered
 scalar Boolean assertions, source-derived messages and failure cutoff.
 [M153](specs/153-exists-assertion-text-bindings.md) adds the checked
@@ -236,7 +237,9 @@ scalar Boolean assertions, source-derived messages and failure cutoff.
 Boolean, text presence and exact Integer type conditions.
 [M155](specs/155-exact-assertion-error-catch.md) adds construction,
 explicit throw, catch and rethrow of the original AssertionError.
-The next action is M156 for catchless try/finally.
+[M156](specs/156-catchless-try-finally.md) adds catchless cleanup
+with the established effect and failure semantics.
+The next action is M157.
 
 The approved M147–M151 overnight batch is closed after independent
 review and one local commit per milestone.

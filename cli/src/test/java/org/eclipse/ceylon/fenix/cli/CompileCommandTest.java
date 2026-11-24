@@ -1313,6 +1313,48 @@ class CompileCommandTest {
                 + System.lineSeparator()), failure.err);
     }
 
+    @Test void catchlessFinallyRunsBeforeAssertionHandlersInClassesAndJar() throws Exception {
+        fixture("""
+                class Rank(shared Integer n) satisfies Comparable<Rank> {
+                    shared actual Comparison compare(Rank other) { print(n); return n <=> other.n; }
+                }
+                String? markLabel(String? label) { print("label"); return label; }
+                Integer|String markToken(Integer|String token) { print("token"); return token; }
+                Rank parseRank(String? label, Integer|String token) {
+                    "need a positive, labeled integer"
+                    assert (exists title = markLabel(label), is Integer n = markToken(token), n > 0);
+                    print(title);
+                    return Rank(n);
+                }
+                void report(String? label, Integer|String raw) {
+                    try {
+                        try {
+                            value rank = parseRank(label, raw);
+                            value base = Rank(3);
+                            print(smallest(rank, base).n);
+                            print(largest(rank, base).n);
+                        } finally { print("cleanup"); }
+                    } catch (AssertionError failure) { print("invalid"); }
+                }
+                shared void run() { report("ok", 2); report(null, 2); report("bad", "oops"); }
+                """);
+        var built = compile();
+        assertEquals(0, built.exit, built.err);
+        assertEquals(1, built.err.lines().count(), built.err);
+        assertTrue(built.err.contains("warning: discouraged 'catch' type: 'AssertionError'"), built.err);
+        var map = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t19\t11\n"), map);
+        var java = Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertEquals(1, java.lines().filter(line -> line.contains("} finally {")).count(), java);
+        assertEquals(1, java.lines().filter(line -> line.contains("} catch (")).count(), java);
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        var packed = process("jar", List.of("--create", "--file", "app.jar", "--main-class", main, "-C", "app/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        var expected = "label\ntoken\nok\n3\n2\n3\n3\ncleanup\nlabel\ncleanup\ninvalid\nlabel\ntoken\ncleanup\ninvalid\n";
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

@@ -1002,15 +1002,15 @@ final class JavaEmitter {
                 // Keep the synthetic nonvoid epilogue reachable for javac as with source returns.
                 case "throwExplicit" -> line("if (" + conditionName() + "(true)) { throw " + e + "; }", s.location());
                 case "try" -> {
-                    var handler = s.alternative().getFirst();
                     line("try {", s.location());
                     statements(s.body());
-                    line("} catch (" + type(handler.type()) + " " + handler.binding() + ") {", handler.location());
-                    statements(handler.body());
-                    if (s.alternative().size() == 2) {
-                        var finalizer = s.alternative().getLast();
-                        line("} finally {", finalizer.location());
-                        statements(finalizer.body());
+                    for (var clause : s.alternative()) {
+                        switch (clause.operation()) {
+                            case "catch" -> line("} catch (" + type(clause.type()) + " " + clause.binding() + ") {", clause.location());
+                            case "finally" -> line("} finally {", clause.location());
+                            default -> throw new IllegalStateException("Unknown try clause " + clause.operation());
+                        }
+                        statements(clause.body());
                     }
                     line("}", null);
                 }

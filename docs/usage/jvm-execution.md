@@ -641,6 +641,12 @@ language license. `OverflowException` uses its Ceylon Exception superclass.
 `AssertionError` is an existing runtime class extending `java.lang.Error`.
 [Spec 155](../../specs/155-exact-assertion-error-catch.md)
 
+An application can also use `try { ... } finally { ... }` without a
+catch. Cleanup runs once on fallthrough, return, loop transfer or
+failure of the protected block. Nested cleanups run from the innermost
+block outward. A failure raised during cleanup replaces a pending
+transfer or failure. [Spec 156](../../specs/156-catchless-try-finally.md)
+
 ## Numerical protocols and Byte
 
 The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.

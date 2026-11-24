@@ -32,8 +32,9 @@ operation can itself fail, in which case that failure propagates with the
 ordinary JVM `finally` semantics. Generate one Java `finally` block and
 use the established exception ownership and staging paths.
 
-Keep a located unsupported diagnostic for resources, multiple catches,
-other catch types, a missing catch and source-library uses. A source
+M139 rejects resources, multiple catches, unsupported catch types,
+a missing catch and source-library uses. [M156](156-catchless-try-finally.md)
+adds the catchless shape. A source
 `return`, `break`, `continue` or explicit `throw` that would leave the
 cleanup's control scope is outside this increment. Returns inside a nested
 lambda, loop control targeting a loop in the same cleanup, and admitted

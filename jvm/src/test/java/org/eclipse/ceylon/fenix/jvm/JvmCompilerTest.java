@@ -111,7 +111,11 @@ class JvmCompilerTest {
                 "try { print(1); } catch (value failure) {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
                 "try { print(1); } catch (AssertionError first) {} catch (OverflowException second) {}",
-                "try { print(1); } finally {}",
+                "try (value resource = nothing) { print(1); } finally {}",
+                "try { print(1); } finally { return; }",
+                "try { print(1); } finally { throw AssertionError(\"escaping\"); }",
+                "while (true) { try {} finally { break; } }",
+                "while (true) { try {} finally { continue; } }",
                 "try { print(1); } catch (Exception failure) {} finally {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {} finally {}",
                 "try { print(1); } catch (OverflowException failure) {} finally { return; }",
@@ -187,6 +191,83 @@ class JvmCompilerTest {
         assertEquals(4, compiled.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.WARNING
                 && d.line() > 0 && d.column() > 0 && d.message().contains("discouraged 'catch' type")
                 && d.message().contains("is not a subtype of 'Exception'")).count(), compiled.diagnostics()::toString);
+    }
+
+    @Test void catchlessFinallyHandlesBodyCompletionAndCleanupFailure() throws Exception {
+        output("""
+                Integer marked() { print("calculate"); return 7; }
+                Integer getResult() {
+                    try {
+                        try { return marked(); }
+                        finally { print("return inner cleanup"); }
+                    } finally { print("return outer cleanup"); }
+                }
+                void fail(OverflowException problem) {
+                    print("throw");
+                    throw problem;
+                }
+                Integer replaceReturn(OverflowException replacement) {
+                    try { return marked(); }
+                    finally { fail(replacement); }
+                }
+                shared void run() {
+                    try { value scoped = "body"; print(scoped); }
+                    finally { value scoped = "fallthrough cleanup"; print(scoped); }
+                    print(getResult());
+                    for (index in 0..3) {
+                        try {
+                            if (index == 0) { continue; }
+                            if (index == 2) { break; }
+                            print("loop body " + index.string);
+                        } finally { print("loop cleanup " + index.string); }
+                        print("loop tail " + index.string);
+                    }
+                    value original = OverflowException("original");
+                    value replacement = OverflowException("replacement");
+                    try {
+                        try { fail(original); }
+                        finally { print("error cleanup"); }
+                    } catch (OverflowException caught) { print(caught === original); }
+                    try {
+                        try { fail(original); }
+                        finally { fail(replacement); }
+                    } catch (OverflowException caught) { print(caught === replacement); }
+                    try { print(replaceReturn(replacement)); }
+                    catch (OverflowException caught) { print(caught === replacement); }
+                    try {
+                        for (index in 0..2) {
+                            try { print("continue " + index.string); continue; }
+                            finally { fail(replacement); }
+                        }
+                    } catch (OverflowException caught) { print(caught === replacement); }
+                    print("done");
+                }
+                """, """
+                body
+                fallthrough cleanup
+                calculate
+                return inner cleanup
+                return outer cleanup
+                7
+                loop cleanup 0
+                loop body 1
+                loop cleanup 1
+                loop tail 1
+                loop cleanup 2
+                throw
+                error cleanup
+                true
+                throw
+                throw
+                true
+                calculate
+                throw
+                true
+                continue 0
+                throw
+                true
+                done
+                """);
     }
 
     @Test void scalarAssertionFailureIncludesLegacyOperandDetails() throws Exception {
