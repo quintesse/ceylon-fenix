@@ -71,6 +71,20 @@ final class JavaSymbolReader {
             return inspect.apply(task, diagnostics);
         }
     }
+    static String descriptor(TypeMirror t, Types types, Elements elements) {
+        return switch (t.getKind()) {
+            case LONG -> "J"; case BOOLEAN -> "Z"; case INT -> "I"; case SHORT -> "S";
+            case BYTE -> "B"; case CHAR -> "C"; case FLOAT -> "F"; case DOUBLE -> "D"; case VOID -> "V";
+            case ARRAY -> "[" + descriptor(((ArrayType)t).getComponentType(), types, elements);
+            case DECLARED -> "L" + elements.getBinaryName((TypeElement)((DeclaredType)t).asElement()).toString().replace('.', '/') + ";";
+            case TYPEVAR -> descriptor(types.erasure(t), types, elements);
+            default -> "L" + t.toString().replace('.', '/') + ";";
+        };
+    }
+    static String descriptor(ExecutableElement m, Types types, Elements elements) {
+        return "(" + String.join("", m.getParameters().stream().map(p -> descriptor(p.asType(), types, elements)).toList()) + ")" + descriptor(m.getReturnType(), types, elements);
+    }
+
     private static final class Reader {
         final Elements elements; final Types types; final PreparedJavaDependencies inputs;
         Reader(Elements elements, Types types, PreparedJavaDependencies inputs) { this.elements = elements; this.types = types; this.inputs = inputs; }
@@ -95,19 +109,6 @@ final class JavaSymbolReader {
                 case INTERSECTION -> ((IntersectionType)t).getBounds().forEach(b -> closure(b, seen));
                 default -> { }
             }
-        }
-        String descriptor(TypeMirror t) {
-            return switch (t.getKind()) {
-                case LONG -> "J"; case BOOLEAN -> "Z"; case INT -> "I"; case SHORT -> "S";
-                case BYTE -> "B"; case CHAR -> "C"; case FLOAT -> "F"; case DOUBLE -> "D"; case VOID -> "V";
-                case ARRAY -> "[" + descriptor(((ArrayType)t).getComponentType());
-                case DECLARED -> "L" + elements.getBinaryName((TypeElement)((DeclaredType)t).asElement()).toString().replace('.', '/') + ";";
-                case TYPEVAR -> descriptor(types.erasure(t));
-                default -> "L" + t.toString().replace('.', '/') + ";";
-            };
-        }
-        String descriptor(ExecutableElement m) {
-            return "(" + String.join("", m.getParameters().stream().map(p -> descriptor(p.asType())).toList()) + ")" + descriptor(m.getReturnType());
         }
         JavaParameterKind parameter(TypeMirror t) {
             if (t.getKind() == TypeKind.LONG) return JavaParameterKind.LONG;
@@ -147,7 +148,7 @@ final class JavaSymbolReader {
                     if (!accessible(member)) continue;
                     context = name + "." + member.getSimpleName();
                     if (member instanceof ExecutableElement m) {
-                        context += descriptor(m);
+                        context += descriptor(m, types, elements);
                         closure(m.getReturnType(), new HashSet<>());
                         for (var p : m.getParameters()) closure(p.asType(), new HashSet<>());
                         for (var t : m.getThrownTypes()) closure(t, new HashSet<>());
@@ -177,8 +178,8 @@ final class JavaSymbolReader {
                 if (!accessible(member) || member.getKind() == ElementKind.CONSTRUCTOR) continue;
                 String memberName = member.getSimpleName().toString();
                 if (!(member instanceof ExecutableElement m) || member.getKind() != ElementKind.METHOD)
-                    return unsupported(name, entry, "unsupported accessible member " + memberName + (member instanceof VariableElement v ? ":" + descriptor(v.asType()) : ""));
-                String desc = descriptor(m); String label = name + "." + memberName + desc;
+                    return unsupported(name, entry, "unsupported accessible member " + memberName + (member instanceof VariableElement v ? ":" + descriptor(v.asType(), types, elements) : ""));
+                String desc = descriptor(m, types, elements); String label = name + "." + memberName + desc;
                 if (!seen.add(memberName)) return unsupported(name, entry, "unsupported overload " + label);
                 var params = m.getParameters().stream().map(p -> parameter(p.asType())).toList();
                 Integer flags = entry.methods().get(memberName + desc);

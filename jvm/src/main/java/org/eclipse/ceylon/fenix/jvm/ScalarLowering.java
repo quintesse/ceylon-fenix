@@ -2931,7 +2931,7 @@ final class ScalarLowering {
                 || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
                 || javaBindings.isOwner(d) || functions.contains(d) || topLevelValues.contains(d)
-                || references.containsKey(d) || singletons.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
+                || references.containsKey(d) || singletons.containsKey(d) || linkedRuntimeObjects.containsKey(d) || List.of("Byte", "Integer", "Float", "infinity", "Boolean", "String", "true", "false",
                 "Identifiable", "print", "shared", "variable", "null", "actual", "formal", "default").stream().anyMatch(name -> language(d, name));
     }
     private void annotations(Tree.Declaration n, boolean function) {
@@ -3112,11 +3112,42 @@ final class ScalarLowering {
     SourceLibrarySymbols.Linkage libraryLinkage(SourceLibrarySymbols symbols) {
         return symbols.link(references, bindings);
     }
+    private final Map<Declaration, Reference> linkedRuntimeObjects = new IdentityHashMap<>();
+    private final Map<Declaration, String> linkedRuntimeProperties = new IdentityHashMap<>();
+
+    private boolean runtimeObject(Declaration declaration) {
+        return switch (declaration.getName()) {
+            case "runtime", "system" -> language(declaration, declaration.getName());
+            case null, default -> false;
+        };
+    }
+
+    private void linkRuntimeObjects(LanguageRuntime runtime, Unit checking) {
+        for (var source : VerifiedRuntimeObjects.Source.values()) {
+            if (!runtime.owns(source.owner())) continue;
+            var value = (Value) checking.getLanguageModuleDeclaration(source.declaration());
+            var model = (ClassOrInterface) value.getType().getDeclaration();
+            var ref = new Reference(source.owner());
+            linkedRuntimeObjects.put(value, ref);
+            references.put(model, ref);
+            referenceModels.put(ref, model);
+            stringReceivers.add(model);
+            for (var name : source.properties()) {
+                var property = required(model.getDirectMember(name, null, false));
+                linkedRuntimeProperties.put(property, SourceLibrarySymbols.getter(name));
+                members.add(property);
+                memberRoots.put(property, property);
+            }
+            objectString = checking.getObjectDeclaration().getDirectMember("string", null, false);
+        }
+    }
+
     Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
         originalEntry = checked.executableEntry();
         classNameHeader = checked.classNameHeader();
         identityHashHeader = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.declaration(checked.units().getFirst().compilationUnit().getUnit());
         if (runtime != null) {
+            if (!sourceLibrary) linkRuntimeObjects(runtime, checked.units().getFirst().compilationUnit().getUnit());
             linkedJvmLeaves = runtime.owns(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.owner());
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
@@ -6417,6 +6448,88 @@ final class ScalarLowering {
         return string(finished.getterLiteral());
     }
 
+    Map<String, JavaEmitter.Output> lowerRuntimeObjects(VerifiedLanguageSlice checked) {
+        nativeNumbers = checked.nativeNumbers();
+        var objects = new ArrayList<ObjectType>();
+        var owners = new LinkedHashMap<Reference, SourceLibrarySymbols.DeclarationShape>();
+        var implementations = new HashMap<String, SourceLibrarySymbols.Member>();
+        var slots = new HashMap<String, String>();
+        for (var selected : checked.runtimeObjects()) {
+            current = selected.unit();
+            unit = current.compilationUnit().getUnit();
+            var implementation = selected.implementation();
+            var model = implementation.getAnonymousClass();
+            var ref = new Reference("$t" + references.size());
+            references.put(model, ref);
+            references.put(selected.header().getAnonymousClass(), ref);
+            referenceModels.put(ref, model);
+            parents.put(model, List.of());
+            sourceOwners.add(model);
+            objectString = unit.getObjectDeclaration().getDirectMember("string", null, false);
+            for (var property : selected.properties()) {
+                var value = property.getDeclarationModel();
+                members.add(value);
+                memberRoots.put(value, value);
+                if (value.isNativeImplementation()) {
+                    var header = ModelUtil.getNativeHeader(value);
+                    members.add(header);
+                    memberRoots.put(header, value);
+                } else if (stringRefinement(value, unit)) registerString(model, value);
+                syntax(property.getSpecifierOrInitializerExpression().getExpression(),
+                        current.compilationUnit(), current.sourceName(), Set.of(), diagnostics);
+            }
+            trustedPlatform = selected.platform();
+            trustedProperties = selected.properties();
+            try {
+                var object = objectType(implementation);
+                objects.add(object);
+                var name = implementation.getDeclarationModel().getName() + "_";
+                var pkg = current.packageName();
+                var binary = pkg + "." + name;
+                owners.put(ref, new SourceLibrarySymbols.DeclarationShape(pkg, name, SourceLibrarySymbols.Shape.OBJECT,
+                        true, current.sourceName(), List.of(), List.of(), List.of(), null));
+                for (var property : selected.properties()) {
+                    var value = property.getDeclarationModel();
+                    var getter = SourceLibrarySymbols.getter(value.getName());
+                    slots.put(memberBinding(value), getter);
+                    implementations.put(bind(value), new SourceLibrarySymbols.Member(binary, getter, value.isShared(),
+                            value.getName(), SourceLibrarySymbols.scalarGetter(propertyScalar(value, property)), List.of(),
+                            binary, value.getName(), true));
+                }
+            } catch (Rejected ignored) {
+                // The located diagnostic prevents emission of the incomplete object.
+            } finally {
+                trustedPlatform = Map.of();
+                trustedProperties = null;
+            }
+        }
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return Map.of();
+        var app = new ExpressionRegions().lower(new Application(List.of(), null, objects));
+        return JavaEmitter.emitLibrary(app, new SourceLibrarySymbols.Linkage(owners, Map.of(), implementations, slots, false));
+    }
+
+    private Map<Declaration, org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member> trustedPlatform = Map.of();
+    private List<Tree.AttributeDeclaration> trustedProperties;
+
+    private Expr platformAccess(Tree.StaticMemberOrTypeExpression member, Tree.InvocationExpression call) {
+        var target = trustedPlatform.get(member.getDeclaration());
+        if (target == null || target.property() != (call == null)) return null;
+        Expr receiver = null;
+        if (!target.isStatic()) {
+            if (member instanceof Tree.QualifiedMemberExpression qualified) receiver = expr(qualified.getPrimary());
+            else reject(member, "Expected an instance receiver for " + target.key());
+        }
+        var actual = call == null ? List.<Expr>of() : arguments(call);
+        if (actual.size() != target.parameterTypes().size()) reject(member, "JVM argument count mismatch for " + target.key());
+        var result = switch (target.resultType()) {
+            case "I", "J" -> Kind.INTEGER;
+            case "D", "F" -> Kind.FLOAT;
+            case "Ljava/lang/String;" -> Kind.STRING;
+            default -> new Reference(target.resultType().substring(1, target.resultType().length() - 1).replace('/', '.'));
+        };
+        return new PlatformAccess(result, target, receiver, actual, loc(member.getIdentifier()));
+    }
+
     List<ComparisonOwner> lowerComparison(VerifiedComparisonUnit comparison) {
         current = comparison.unit();
         unit = current.compilationUnit().getUnit();
@@ -6694,6 +6807,14 @@ final class ScalarLowering {
             reject(t, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (!trustedPlatform.isEmpty()) {
+            var call = t instanceof Tree.InvocationExpression invocation ? invocation : null;
+            var primary = call == null ? t : call.getPrimary();
+            if (primary instanceof Tree.StaticMemberOrTypeExpression member) {
+                var access = platformAccess(member, call);
+                if (access != null) return access;
+            }
+        }
         if (t instanceof Tree.Outer outer && streamSliceOuter.containsKey(outer))
             return sliceField(streamSliceOuter.get(outer), outer);
         if (t instanceof Tree.Outer outer && insideReverseBody())
@@ -6849,6 +6970,10 @@ final class ScalarLowering {
             if (sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()) return emptySequence(m);
             if (sequences != null && d == sequences.emptyIterator().syntax().getDeclarationModel())
                 return new CastExpr(references.get(originalIterator),new SingletonRead(EMPTY_ITERATOR,loc(m)),loc(m));
+            var linkedObject = linkedRuntimeObjects.get(d);
+            if (linkedObject != null) return new SingletonRead(linkedObject, loc(t));
+            if (runtimeObject(d))
+                reject(t, "Runtime and system objects require the runtime-objects language runtime JAR");
             var singleton = singletons.get(d);
             if (singleton != null) {
                 var ref = required(references.get(singleton.getAnonymousClass()));
@@ -9737,7 +9862,8 @@ final class ScalarLowering {
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && LanguageRuntime.standaloneReference(ref.binding()) ? "getString"
                 : slot == linkedComparisonReversed ? "getReversed" : bind(slot);
-        var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n), binding, List.of(), loc(n));
+        var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n),
+                linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
         if (sequenceLastIndexSlot(slot)) return sequenceIndexResult(raw, scalar(semanticType, n), n);
         return adapt(raw, semanticType, n);
     }
@@ -10247,7 +10373,8 @@ final class ScalarLowering {
         try {
             if (enumerations.containsKey(owner)) return enumerationType(enumerations.get(owner));
             boolean abstractClass = abstractSourceClass(owner);
-            annotations(syntax, abstractClass ? Set.of("shared", "abstract") : Set.of("shared"));
+            if (trustedProperties == null)
+                annotations(syntax, abstractClass ? Set.of("shared", "abstract") : Set.of("shared"));
             var model = (ClassOrInterface)owner;
             boolean ordinaryObject = singleton != null && singleton.getExtendedType() == null;
             boolean enumeratedCase = singleton != null && !ordinaryObject;
@@ -10336,10 +10463,11 @@ final class ScalarLowering {
                     reject(iface, "Only plain direct interfaces are executable");
                 body = iface.getInterfaceBody();
             }
-            if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
+            if (trustedProperties == null && body.getImportList() != null) reject(body, "Object body imports are unsupported");
+            List<? extends Tree.Statement> statements = trustedProperties == null ? body.getStatements() : trustedProperties;
             // Register every direct eager field before lowering member bodies. Frontend
             // identity/initialization checks have already run over the complete batch.
-            if (!formalOwner && !enumeratedCase) for (var item : body.getStatements()) {
+            if (!formalOwner && !enumeratedCase) for (var item : statements) {
                 if (item instanceof Tree.AttributeDeclaration a
                         && a.getSpecifierOrInitializerExpression() != null
                         && !(a.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)) {
@@ -10349,7 +10477,7 @@ final class ScalarLowering {
                 }
             }
             var lowered = new ArrayList<Function>();
-            for (var statement : body.getStatements()) {
+            for (var statement : statements) {
                 if(streamProtocol(model) && !streamBodies.get(model).contains(statement)) continue;
                 try {
                     if (statement instanceof Tree.SpecifierStatement spec && !formalOwner
@@ -10397,7 +10525,7 @@ final class ScalarLowering {
                         lowered.add(blockGetter(getter));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {
                         var specifier = attribute.getSpecifierOrInitializerExpression();
-                        annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual")
+                        if (trustedProperties == null) annotations(attribute, formalOwner ? Set.of("shared", "formal", "default", "actual")
                                 : abstractClass && member.isFormal() ? Set.of("shared", "formal")
                                 : concreteNongenericSourceClass(owner) && specifier instanceof Tree.LazySpecifierExpression
                                     ? Set.of("shared", "default", "actual") : Set.of("shared", "actual", "variable"));

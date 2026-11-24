@@ -85,10 +85,9 @@ public final class CeylonJvmCompiler {
         for (var closure : application.closures())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
         var firstAccess = application.usesFirstAccess();
-        if (firstAccess) {
-            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
-            dependencies.rejectBinaryCollision(LanguageRuntime.INITIALIZATION_ERROR);
-        }
+        boolean embeddedInitializationError = firstAccess && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR));
+        if (firstAccess) dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
+        if (embeddedInitializationError) dependencies.rejectBinaryCollision(LanguageRuntime.INITIALIZATION_ERROR);
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
         var numericOwners = NativeNumbers.embeddedOwners(runtime);
@@ -116,7 +115,7 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if (!nativeOwners.isEmpty() || firstAccess) {
+            if (!nativeOwners.isEmpty() || embeddedInitializationError) {
                 javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
                 var origins = new StringBuilder();
                 for (var name : List.of("Integer", "Float", "Byte")) {
@@ -130,7 +129,7 @@ public final class CeylonJvmCompiler {
                             origins.append(owner).append("\tlanguage/runtime/").append(owner.replace('.', '/')).append(".java\n");
                     }
                 }
-                if (firstAccess) {
+                if (embeddedInitializationError) {
                     var error = JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError()));
                     var file = stage.resolve("src/ceylon/language/InitializationError.java");
                     Files.createDirectories(file.getParent());
@@ -140,7 +139,7 @@ public final class CeylonJvmCompiler {
                     origins.append(LanguageRuntime.INITIALIZATION_ERROR).append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
                     origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
                 }
-                if (needsAssertion && !firstAccess && nativeOwners.contains(LanguageRuntime.ASSERTION_ERROR))
+                if (needsAssertion && !embeddedInitializationError && nativeOwners.contains(LanguageRuntime.ASSERTION_ERROR))
                     origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
                 Files.writeString(stage.resolve("native-origins.tsv"), origins, StandardCharsets.UTF_8);
             }

@@ -161,9 +161,36 @@ interface, and checks the shared owners and box equality. Supply the same
 runtime to javac and at launch. The Ceylon application and library commands
 take a single `--language-runtime` argument. [Spec 172](../../specs/172-linked-iterator.md)
 
+## Read the JVM runtime and system objects
+
+`--runtime-objects` or `LanguageLibraryBuilder.buildWithRuntimeObjects(Path)`
+extends the Iterator JAR with the original JVM `runtime` and `system` objects.
+Pass it to the compiler and keep it on the application classpath. The
+generated Java owners are `ceylon.language.runtime_` and
+`ceylon.language.system_`. Each exposes `get_()` and instance property
+getters such as `getEpsilon()` and `getTimezoneOffset()`.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/runtime-objects'
+$runtime = 'build/environment/relocated/environment.jar'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --runtime-objects $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out build/environment/app --entry run "$fixture/environment.ceylon"
+New-Item -ItemType Directory -Force build/environment/empty | Out-Null
+javac --release 25 -proc:none -implicit:none -sourcepath build/environment/empty --module-path build/environment/empty -cp $runtime -d build/environment/observer "$fixture/RuntimeObjectsObserver.java"
+java --limit-modules java.base -cp "$runtime;build/environment/app/classes;build/environment/observer" RuntimeObjectsObserver
+~~~
+
+The Ceylon application prints `linked` after the Java observer checks the
+original numeric values, clocks, timezone, locale, charset and renderings.
+The runtime JAR contains the source-to-member records
+`runtime-object-bindings.tsv` and `runtime-platform-bindings.tsv`, plus
+`runtime-object-source-map.tsv`, under `META-INF/ceylon-fenix/`. The same JAR
+can link the existing JVM-leaf and Iterator examples.
+[M173 scope](../../specs/r4-runtime-system-proposal.md)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves or Iterator
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator or runtime objects
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

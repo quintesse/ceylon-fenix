@@ -5,6 +5,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.eclipse.ceylon.fenix.profile.CompilerPhase;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Request;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.common.Backends;
 import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
@@ -20,13 +23,22 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedRuntimeObjects> runtimeObjects) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
-    static Model load(Resources resources) { return load(resources, false); }
+    static Model load(Resources resources) { return load(resources, false, false); }
 
-    static Model load(Resources resources, boolean checkJvmLeaves) {
+    static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects) {
+        return load(resources, checkJvmLeaves, checkRuntimeObjects, PlatformJavaMembers::resolveRequests);
+    }
+
+    @FunctionalInterface interface PlatformSymbols {
+        Map<Key, PlatformJavaMembers.Member>
+                resolve(List<Request> requests) throws IOException;
+    }
+
+    static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects, PlatformSymbols platformSymbols) {
         var diagnostics = new SemanticDiagnostics();
         try {
             var names = read(resources, "sources.txt").lines().toList();
@@ -60,18 +72,34 @@ final class LanguageBootstrap {
                 diagnostics.parsed(unit, parsed.diagnostics());
                 if (parsed.successful()) {
                     bind(unit, packages.get(pkg));
-                    if (checkJvmLeaves && VerifiedJvmLeaves.selection(unit.sourceName()).isPresent())
+                    if (checkJvmLeaves && VerifiedJvmLeaves.selection(unit.sourceName()).isPresent()
+                            || checkRuntimeObjects && VerifiedRuntimeObjects.selection(unit.sourceName()).isPresent())
                         unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
                 }
             }
             List<VerifiedJvmLeaves.Body> jvmLeaves = List.of();
+            List<VerifiedRuntimeObjects> runtimeObjects = List.of();
             if (!diagnostics.hasErrors()) {
                 try (var phase = CompilerPhase.start("bootstrap.analysis")) {
                     SemanticPipeline.declarations(units);
-                    var leaves = checkJvmLeaves ? VerifiedJvmLeaves.attach(module) : null;
+                    VerifiedJvmLeaves leaves = null;
+                    TrustedPlatformModel platform = null;
+                    Map<Key,
+                            PlatformJavaMembers.Member> members = Map.of();
+                    if (checkJvmLeaves || checkRuntimeObjects) {
+                        var requests = new ArrayList<Request>();
+                        if (checkJvmLeaves) for (var leaf : VerifiedJvmLeaves.Leaf.values())
+                            requests.add(new Request(leaf.platform, true, false));
+                        if (checkRuntimeObjects) requests.addAll(VerifiedRuntimeObjects.requests());
+                        members = platformSymbols.resolve(requests);
+                        platform = new TrustedPlatformModel(module, members);
+                        if (checkJvmLeaves) leaves = VerifiedJvmLeaves.attach(platform, members);
+                    }
                     SemanticPipeline.remaining(units);
                     diagnostics.collect(units);
                     if (leaves != null && !diagnostics.hasErrors()) jvmLeaves = leaves.verify(units, diagnostics);
+                    if (checkRuntimeObjects && !diagnostics.hasErrors())
+                        runtimeObjects = VerifiedRuntimeObjects.verify(units, platform, members, diagnostics);
                 }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
@@ -85,7 +113,7 @@ final class LanguageBootstrap {
                     array, VerifiedSequences.verified(units, module, array), VerifiedSpan.verified(units, numbers), VerifiedLanguageSlice.verifyClassNameHeader(units),
                     VerifiedEntry.verified(units), VerifiedInitializationError.verified(units, module),
                     VerifiedNothingGetter.verified(units, module, Objects.requireNonNull(nothingText)),
-                    VerifiedResourceProtocols.verified(units, module), jvmLeaves);
+                    VerifiedResourceProtocols.verified(units, module), jvmLeaves, runtimeObjects);
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -128,6 +156,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, VerifiedComparableUnit.BYTES, VerifiedComparableUnit.SHA256);
             var identityHash = VerifiedJvmLeaves.Leaf.IDENTITY_HASH;
             if (source.equals(identityHash.source())) verifyBytes(source, bytes, identityHash.bytes, identityHash.sha256);
+            var object = VerifiedRuntimeObjects.selection(source).orElse(null);
+            if (object != null) verifyBytes(source, bytes, object.bytes, object.digest());
             return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         } catch (IOException | java.security.NoSuchAlgorithmException e) { throw new IOException("Cannot read bootstrap resource " + ROOT + name, e); }
     }

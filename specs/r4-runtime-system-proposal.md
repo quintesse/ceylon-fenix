@@ -1,6 +1,6 @@
 # Proposed next R4 batch: complete runtime and system objects
 
-Approval is pending. Deliver the original JVM implementations of both
+Approved on 2026-11-24 against M172 at `ecc9fc0`. Deliver the original JVM implementations of both
 `runtime.ceylon` and `system.ceylon` together in one independently built
 mixed runtime. These two units accounted for 16 of the 157 JVM-mode errors
 in the M170 census. Measuring the new trusted selection is necessary before

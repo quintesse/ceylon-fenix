@@ -221,6 +221,10 @@ final class ScalarIr {
     record RuntimeCall(Kind type, String owner, String method, List<Expr> arguments, Location location) implements Expr {
         RuntimeCall { arguments = List.copyOf(arguments); }
     }
+    record PlatformAccess(Kind type, org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target,
+                          Expr receiver, List<Expr> arguments, Location location) implements Expr {
+        PlatformAccess { arguments = List.copyOf(arguments); }
+    }
     record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {
         MemberCall { java.util.Objects.requireNonNull(receiver); arguments = List.copyOf(arguments); }
     }

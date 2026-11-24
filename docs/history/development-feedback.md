@@ -8372,3 +8372,106 @@ The specification SHA-256 is
 The wrapper log, XML reports, input and test deltas and task start
 offsets are under `build/m172/`.
 [M172 milestone record](milestone-172-linked-iterator.md)
+
+
+## M173 runtime and system JVM objects
+
+Run on 2026-11-24 from the project root on Windows 11 Pro amd64
+build 26200 with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+The host has an AMD Ryzen 9 5950X and 64 GiB of RAM. The stopwatch
+measured the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The initial clean wrapper exited 0 in **713.2372377 seconds**, 83.2372377
+seconds over budget. All 27 actionable tasks executed. CLI, JVM and
+checker ran 85, 413 and 169 tests freshly with zero failures, errors or
+skips. Their first tests started at +17.731328, +18.478328 and +16.501328
+seconds respectively. All 664 M172 test identifiers remain. The CLI
+addition took 9.585 seconds and the two checker additions took 3.877 and
+5.452 seconds. They cover the independently linked runtime, the checked
+native merge, and the invalid or missing JDK binding diagnostics.
+
+Compared with M172, the summed times of existing CLI, JVM and checker
+cases rose by 21.0%, 45.8% and 44.8%. The late CLI worker sample showed
+active bootstrap analysis. The first attempt and its timing comparison
+are archived under `build/m173/over-budget/`, including XML reports,
+task start times and the worker stack.
+
+The 642-input manifests match SHA-256
+`6350f3148478da3c3347c87edb9c41d75196cda42ad0161a71e95a499509b15b`.
+The approved specification SHA-256 is
+`7511d617433b1e57c8e27295a6f422222659264ab37d278c1c6ffdf91cfcb47c`.
+[M173 milestone record](milestone-173-runtime-system.md)
+
+
+A nearby paired check ran the same three existing cases in the frozen
+M172 source-only checkout and M173. Both wrappers exited 0. The
+M172 and M173 case durations were 26.943 and 23.786 seconds for CLI
+Comparison linkage, 18.639 and 16.618 seconds for JVM frontend
+failures, and 6.661 and 6.278 seconds for the checker batch. The M172
+clean report recorded 14.588, 9.792 and 1.928 seconds for those cases.
+The paired check did not reproduce a candidate-specific slowdown on its
+three cases. Its command, timings and XML are in
+`build/m173/timing-control/` and `build/m173/timing-control.ps1`.
+The next clean run uses the same frozen candidate.
+
+
+The unchanged retry exited 0 in **694.4905499 seconds**, 64.4905499
+seconds over budget. All 27 actionable tasks executed. The same 667 test
+identifiers passed freshly with zero failures, errors or skips. The last
+test cases in CLI, JVM and checker finished at +694.265131, +568.127131
+and +178.988131 seconds. Both input manifests match the initial
+642-file manifest. The retry is archived in `build/m173/over-budget-retry/`.
+
+A separate profiling control alternated default HotSpot, C1-only
+(`-XX:TieredStopAtLevel=1`), and C1 with Serial GC on the staged
+source-launch compiler. All 18 launches passed with matching compiled
+class hashes by case. The mean wall times in seconds follow.
+
+| Real CLI source launch | Default | C1 | C1 and Serial GC |
+| --- | ---: | ---: | ---: |
+| Embedded stream | 3.801 | 4.162 | 4.061 |
+| Linked Comparison | 3.549 | 4.007 | 3.946 |
+| Linked runtime and system | 3.685 | 4.096 | 3.976 |
+
+Both trial settings increased the sampled durations. Commands,
+per-process timings and outputs are under
+`build/m173/source-launch-profile.ps1` and
+`build/m173/source-launch-profile-v2/`. The clean-suite timing gate is
+open. The host-level cause remains unresolved.
+
+
+### 2026-11-24 M173 round 1 fixes
+
+The revised candidate uses the same clean offline command and host and
+exited 0 in **608.7177126 seconds**, 21.2822874 seconds under budget.
+All 27 actionable tasks executed. CLI, JVM and checker ran 85, 413 and
+169 tests freshly with zero failures, errors or skips. All 667 identifiers
+match the previous attempts, including all 664 M172 identifiers. The
+new runtime case now tests rejection of altered ordinary bootstrap
+headers for both objects against a genuine runtime artifact.
+
+Each used older runtime fixture product is prepared once per CLI test
+class and copied to a private file for each consumer. The dedicated
+builder checks and packaged Java runs still execute freshly. Ten
+stream failure permutations use the public command helper with the
+same diagnostics and publication assertions. The stream regression
+still launches a compiler subprocess for successful builds, representative
+ordinary errors and all corrupted-bootstrap checks.
+
+Compared with the unchanged retry, wrapper elapsed time fell by
+85.7728373 seconds. The CLI class-duration sum fell from 681.370 to
+590.276 seconds and the stream regression fell from 77.209 to 60.681.
+The last test cases in CLI, JVM and checker finished at +608.521514,
++591.590514 and +197.455514 seconds. These are comparisons of two
+complete runs.
+
+The matching 642-input manifests have SHA-256
+`2fd5548f49d1ccf95f25a6487de3723ff5e4e1efa3650f69e332f15829761803`.
+Build inputs that differ from the previous candidate are the bootstrap
+loader, runtime-object source lookup and CLI test class. The wrapper,
+XML reports, test identifiers and duration comparison are under
+`build/m173/round2/`.

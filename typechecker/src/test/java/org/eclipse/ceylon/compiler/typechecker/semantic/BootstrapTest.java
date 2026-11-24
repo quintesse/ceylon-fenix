@@ -109,6 +109,42 @@ class BootstrapTest {
         }
     }
 
+    @Test void checksAndMergesTheRuntimeAndSystemJvmBodies() {
+        var checked = VerifiedLanguageSlice.checkWithRuntimeObjects(getClass().getClassLoader()::getResourceAsStream);
+        assertEquals(List.of("runtime", "system"), checked.runtimeObjects().stream()
+                .map(object -> object.header().getDeclarationModel().getName()).toList());
+        assertEquals(List.of(13, 6), checked.runtimeObjects().stream().map(object -> object.properties().size()).toList());
+        assertEquals(List.of(7, 8), checked.runtimeObjects().stream().map(object -> object.platform().size()).toList());
+    }
+
+    @Test void rejectsRuntimeObjectPlatformDescriptorAndMissingMemberWithSourceLocations() {
+        var resources = getClass().getClassLoader();
+        var requests = VerifiedRuntimeObjects.requests();
+        var field = requests.stream().filter(request -> request.key().equals(new Key("java.lang.Long", "MIN_VALUE", "J")))
+                .findFirst().orElseThrow();
+        var overload = requests.stream().filter(request -> request.key().equals(new Key("java.lang.Math", "ulp", "(D)D")))
+                .findFirst().orElseThrow();
+        var missing = requests.stream().filter(request -> request.key().equals(new Key("java.util.Locale", "toLanguageTag", "()Ljava/lang/String;")))
+                .findFirst().orElseThrow();
+        var bad = java.util.Map.of(
+                field, new Key("java.lang.Long", "MIN_VALUE", "I"),
+                overload, new Key("java.lang.Math", "ulp", "(F)F"),
+                missing, new Key("java.util.Locale", "missingLanguageTag", "()Ljava/lang/String;"));
+        for (var fault : bad.entrySet()) {
+            var request = fault.getKey();
+            var replacement = new PlatformJavaMembers.Request(fault.getValue(), request.isStatic(), request.beanProperty());
+            var failure = assertThrows(BootstrapException.class, () -> TypeCache.doWithoutCaching(() ->
+                    LanguageBootstrap.load(resources::getResourceAsStream, true, true, selected ->
+                            PlatformJavaMembers.resolveRequests(selected.stream()
+                                    .map(candidate -> candidate.equals(request) ? replacement : candidate).toList()))));
+            String expected = request == field ? "minValue" : request == overload ? "(D)D" : "toLanguageTag";
+            var source = request == missing ? VerifiedRuntimeObjects.Source.SYSTEM : VerifiedRuntimeObjects.Source.RUNTIME;
+            assertTrue(failure.diagnostics().stream().anyMatch(diagnostic -> diagnostic.sourceName().equals(source.path())
+                    && diagnostic.line() > 0 && diagnostic.column() > 0 && diagnostic.message().contains(expected)),
+                    failure::getMessage);
+        }
+    }
+
     @Test void rejectsMissingOrMismatchedJvmBodiesAndPlatformMembersWithSourceLocations() throws Exception {
         var leaf = VerifiedJvmLeaves.Leaf.IDENTITY_HASH;
         var wrongDescriptor = new Key(leaf.platform.owner(), leaf.platform.name(), "(Ljava/lang/Object;)J");

@@ -40,10 +40,14 @@ public final class VerifiedLanguageSlice {
     private final String nativeName;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
     private final VerifiedStreamUnit iterator;
+    private final List<VerifiedRuntimeObjects> runtimeObjects;
+    private final VerifiedNativeNumbers nativeNumbers;
+    private final VerifiedInitializationError initializationError;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
-            List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator) {
+            List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator, List<VerifiedRuntimeObjects> runtimeObjects,
+            VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -52,6 +56,9 @@ public final class VerifiedLanguageSlice {
         this.nativeName = nativeName;
         this.jvmLeaves = List.copyOf(jvmLeaves);
         this.iterator = iterator;
+        this.runtimeObjects = List.copyOf(runtimeObjects);
+        this.nativeNumbers = nativeNumbers;
+        this.initializationError = initializationError;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -83,24 +90,34 @@ public final class VerifiedLanguageSlice {
 
     public static VerifiedLanguageSlice checkWithJvmLeaves(java.util.function.Function<String, InputStream> sources,
             boolean iterator) {
+        return checkWithRuntimeSelection(sources, iterator, false);
+    }
+
+    public static VerifiedLanguageSlice checkWithRuntimeObjects(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
-                || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source()) ? sources.apply(name)
-                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true);
+                || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
+                || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent() ? sources.apply(name)
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects);
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false);
+        return check(resources, false, false);
     }
 
-    private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves) {
+    private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves, boolean runtimeObjects) {
         try {
-            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves));
+            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects));
         } finally {
             Type.resetDepth(0);
         }
     }
 
-    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves) {
+    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves, boolean runtimeObjects) {
         var language = LanguageBootstrap.load(name -> {
             if (!name.equals(ANNOTATIONS)) return resources.open(name);
             try (var input = resources.open(name)) {
@@ -112,13 +129,13 @@ public final class VerifiedLanguageSlice {
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
             }
-        }, checkJvmLeaves);
+        }, checkJvmLeaves, runtimeObjects);
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(),
                 extrema, List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
-                language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst());
+                language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst(), language.runtimeObjects(), language.nativeNumbers(), language.initializationError());
     }
 
     static Function verifyClassNameHeader(List<CheckedUnit> units) {
@@ -199,6 +216,9 @@ public final class VerifiedLanguageSlice {
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
+    public List<VerifiedRuntimeObjects> runtimeObjects() { return runtimeObjects; }
+    public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }
+    public VerifiedInitializationError initializationError() { return initializationError; }
     public VerifiedStreamUnit iterator() { return iterator; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();

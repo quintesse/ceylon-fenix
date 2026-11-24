@@ -25,6 +25,7 @@ final class JavaEmitter {
     private SourceLibrarySymbols.Linkage library;
     private Map<Reference, String> comparisonOwners = Map.of();
     private Variable extremumElement;
+    private boolean checkPlatformResult;
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -207,6 +208,13 @@ final class JavaEmitter {
                         first.sourceName(), owner.name() + "::new", object.location());
         }
         for (var member : object.members()) libraryMember(member, iface);
+        if (checkPlatformResult) {
+            line("private static <T> T $checkPlatformResult(T result) {", null);
+            line("if (result == null) throw new " + reference(LanguageRuntime.ASSERTION_ERROR)
+                    + "(\"null value returned from native call not assignable to Object\");", null);
+            line("return result;", null);
+            line("}", null);
+        }
         line("}", null);
     }
     private void libraryMember(Function function, boolean iface) {
@@ -914,6 +922,36 @@ final class JavaEmitter {
             line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
         line("}", null);
     }
+    private String platformAccess(PlatformAccess access) {
+        var target = access.target();
+        var key = target.key();
+        var owner = reference(key.owner());
+        var qualifier = target.isStatic() ? owner : "((" + owner + ") (" + expression(access.receiver()) + "))";
+        var expression = qualifier + "." + key.name();
+        if (!target.field()) {
+            var arguments = new ArrayList<String>();
+            for (int i = 0; i < access.arguments().size(); i++) {
+                var type = switch (target.parameterTypes().get(i)) {
+                    case "I" -> "int";
+                    case "J" -> "long";
+                    case "D" -> "double";
+                    case "F" -> "float";
+                    case "Ljava/lang/String;" -> reference("java.lang.String");
+                    case "Ljava/lang/Object;" -> reference("java.lang.Object");
+                    default -> throw new IllegalStateException("Unadmitted platform parameter: " + key);
+                };
+                arguments.add("(" + type + ") (" + expression(access.arguments().get(i)) + ")");
+            }
+            expression += "(" + String.join(", ", arguments) + ")";
+        }
+        if (target.resultType().startsWith("L")) {
+            checkPlatformResult = true;
+            expression = "$checkPlatformResult(" + expression + ")";
+        } else if (target.resultType().equals("I")) {
+            expression = "(long) (" + expression + ")";
+        }
+        return mapped(access, expression);
+    }
     private String type(Kind k) {
         // A private implementation signature allows a call in a Java throw
         // statement. The checked Ceylon body exits before any value can return.
@@ -1179,6 +1217,7 @@ final class JavaEmitter {
                     : reference(Objects.requireNonNull(library.values().get(x.binding())).binaryName()) + ".get_")
                     + "(" + arguments(x.arguments()) + ")");
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
+            case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")."
                     + (library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding())))
                     + "(" + arguments(x.arguments()) + ")");

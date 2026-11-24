@@ -8,7 +8,7 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 public final class VerifiedInitializationError {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/InitializationError.ceylon";
     static final int BYTES = 953;
-    static final String SHA256 = "453405c9407afc2942e9a54286bac086b5e52d66a6b60ff0606dc8f66fbc50c4";
+    public static final String SHA256 = "453405c9407afc2942e9a54286bac086b5e52d66a6b60ff0606dc8f66fbc50c4";
 
     private final int delegationLine;
     private final int delegationColumn;

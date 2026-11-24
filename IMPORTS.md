@@ -1707,3 +1707,20 @@ the comparison directly onto the box and implements the existing
 The instance hash's `Transient` metadata and the instance mixed Float
 branch belong to the deferred boxed Float surface. The existing scalar
 Integer and Float comparison code and prior slice class bytes are retained.
+
+## M173 runtime and system JVM objects
+
+The existing bootstrap copies of `language/src/ceylon/language/runtime.ceylon`
+and `language/src/ceylon/language/system.ceylon` are byte-identical to
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. M173 uses the shared
+headers, shared `string` refinements and matching JVM implementations in
+those files. See the Git blobs and executable evidence in the
+[M173 record](docs/history/milestone-173-runtime-system.md).
+
+The shared first-access cell uses the existing projection of
+`language/src/ceylon/language/InitializationError.ceylon`. Trusted native
+reference reads preserve the unchecked-null guard from
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java#checkNull`
+at the same revision. That guard uses the previously adapted
+`ceylon.language.AssertionError`. The product adds generated classes and
+binding records from these verified sources.

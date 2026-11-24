@@ -57,8 +57,9 @@ final class SourceLibraryCompiler {
             throw new IllegalStateException("Unsupported application machinery reached library lowering");
         Map<String, JavaEmitter.Output> emitted;
         try (var phase = CompilerPhase.start("emission")) { emitted = JavaEmitter.emitLibrary(library, linkage); }
-        if (library.usesFirstAccess()) emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
-                JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
+        if (library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR)))
+            emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
+                    JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
         var inventory = new TreeSet<>(emitted.keySet());
         boolean embeddedAssertion = library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.ASSERTION_ERROR));
         if (embeddedAssertion) inventory.add(LanguageRuntime.ASSERTION_ERROR);

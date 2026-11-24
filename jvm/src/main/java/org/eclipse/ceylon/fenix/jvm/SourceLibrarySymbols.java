@@ -283,6 +283,17 @@ final class SourceLibrarySymbols {
         }
     }
 
+    static String getter(String name) {
+        return "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    static TypeUse scalarGetter(ScalarIr.Kind kind) {
+        if (kind == ScalarIr.Kind.INTEGER) return INTEGER;
+        if (kind == ScalarIr.Kind.STRING) return STRING;
+        if (kind == ScalarIr.Kind.FLOAT) return new TypeUse("double", "double", "Float", Set.of());
+        throw new IllegalStateException("Unsupported scalar library getter " + kind);
+    }
+
     private void member(Declaration declaration, Tree.Declaration syntax, Owner owner, ClassOrInterface model,
             List<TypeUse> inputs, Type type) {
         requireName(declaration.getName(), false, syntax);
@@ -293,7 +304,7 @@ final class SourceLibrarySymbols {
         if (iteratorNext && (type == null || !type.isExactly(iterator.result())))
             reject(syntax, "Linked Iterator.next requires the exact Integer?|Finished result");
         var name = declaration.getName();
-        var javaName = declaration instanceof Value ? "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1) : name;
+        var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),

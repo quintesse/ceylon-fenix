@@ -1,6 +1,5 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
-import java.io.IOException;
 import java.util.*;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
@@ -54,88 +53,20 @@ public final class VerifiedJvmLeaves {
         return Arrays.stream(Leaf.values()).filter(leaf -> leaf.source().equals(source)).findFirst();
     }
 
-    static VerifiedJvmLeaves attach(Module language) throws IOException {
-        return attach(language, PlatformJavaMembers.resolve(Arrays.stream(Leaf.values()).map(l -> l.platform).toList()));
+    static VerifiedJvmLeaves attach(Module language, Map<Key, PlatformJavaMembers.Member> members) {
+        return attach(new TrustedPlatformModel(language, members), members);
     }
 
-    static VerifiedJvmLeaves attach(Module language, Map<Key, PlatformJavaMembers.Member> members) {
+    static VerifiedJvmLeaves attach(TrustedPlatformModel model, Map<Key, PlatformJavaMembers.Member> members) {
         var leaves = new VerifiedJvmLeaves();
-        var javaBase = new Module();
-        javaBase.setName(List.of("java", "base"));
-        javaBase.setVersion("25");
-        javaBase.setAvailable(true);
-        javaBase.setLanguageModule(language);
-        language.addImport(new ModuleImport(null, javaBase, false, false, Backend.Java.asSet()));
-        var pkg = LanguageBootstrap.newPackage(javaBase, "java.lang");
         for (var leaf : Leaf.values()) {
             var fact = members.get(leaf.platform);
-            if (fact == null) continue;
-            var key = fact.key();
-            var ownerName = key.owner().substring("java.lang.".length());
-            var unit = new ExternalUnit();
-            unit.setPackage(pkg);
-            unit.setFilename(ownerName + ".class");
-            unit.setFullPath("jrt:/java.base/java/lang/" + unit.getFilename());
-            unit.setRelativePath("java/lang/" + unit.getFilename());
-            unit.setSupportedBackends(Backend.Java.asSet());
-            var owner = new org.eclipse.ceylon.model.typechecker.model.Class() {
-                @Override public boolean isJava() { return true; }
-            };
-            bind(owner, ownerName, pkg, unit);
-            owner.setExtendedType(unit.getBasicType());
-            unit.addDeclaration(owner);
-            var member = leaf == Leaf.IDENTITY_HASH ? method(unit, owner, fact.ceylonName())
-                    : field(unit, owner, fact.ceylonName());
-            member.setStatic(true);
-            owner.addMember(member);
-            unit.addDeclaration(member);
-            pkg.addUnit(unit);
-            leaves.bindings.put(leaf, new Binding(owner, member, key));
+            var member = model.declaration(leaf.platform);
+            if (member != null)
+                leaves.bindings.put(leaf, new Binding((org.eclipse.ceylon.model.typechecker.model.Class) member.getContainer(),
+                        member, fact.key()));
         }
         return leaves;
-    }
-
-    private static void bind(Declaration declaration, String name, Scope scope, Unit unit) {
-        declaration.setName(name);
-        declaration.setScope(scope);
-        declaration.setContainer(scope);
-        declaration.setUnit(unit);
-        declaration.setShared(true);
-        ModelUtil.setVisibleScope(declaration);
-    }
-
-    private static Declaration method(Unit unit, Scope owner, String name) {
-        var method = new Function() { @Override public boolean isJava() { return true; } };
-        bind(method, name, owner, unit);
-        method.setType(unit.getIntegerType());
-        method.setUnboxed(true);
-        method.setRefinedDeclaration(method);
-        var value = new Value() { @Override public boolean isJava() { return true; } };
-        // The imported Object carrier accepts every non-null Ceylon Object, including Identifiable.
-        bind(value, "arg0", method, unit);
-        value.setShared(false);
-        value.setType(unit.getObjectType());
-        var parameter = new Parameter();
-        parameter.setName(value.getName());
-        parameter.setModel(value);
-        parameter.setDeclaration(method);
-        value.setInitializerParameter(parameter);
-        method.addMember(value);
-        var list = new ParameterList();
-        list.setFirst(true);
-        list.setNamedParametersSupported(false);
-        list.getParameters().add(parameter);
-        method.addParameterList(list);
-        return method;
-    }
-
-    private static Declaration field(Unit unit, Scope owner, String name) {
-        var field = new Value() { @Override public boolean isJava() { return true; } };
-        bind(field, name, owner, unit);
-        field.setType(unit.getFloatType());
-        field.setUnboxed(true);
-        field.setRefinedDeclaration(field);
-        return field;
     }
 
     List<Body> verify(List<CheckedUnit> units, SemanticDiagnostics diagnostics) {
