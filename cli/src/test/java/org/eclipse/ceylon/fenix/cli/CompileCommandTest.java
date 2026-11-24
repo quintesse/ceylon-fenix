@@ -2456,7 +2456,12 @@ class CompileCommandTest {
         String consumerSource = root + "/consumer/Consumer.ceylon";
         String observer = root + "/TupleObserver.java";
         String mixedSource = root + "/mixed.ceylon";
-        for (var name : List.of(producerSource, consumerSource, observer, mixedSource)) {
+        String optionalProducer = root + "/producer/OptionalProducer.ceylon";
+        String optionalConsumer = root + "/consumer/OptionalConsumer.ceylon";
+        String optionalObserver = root + "/EmptyOrSingletonObserver.java";
+        String optionalApplication = root + "/optional-application.ceylon";
+        for (var name : List.of(producerSource, consumerSource, observer, mixedSource,
+                optionalProducer, optionalConsumer, optionalObserver, optionalApplication)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -2465,25 +2470,29 @@ class CompileCommandTest {
         }
         var built = dir.resolve("built.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--one-element-tuple", built.toString())));
+                "--empty-or-singleton", built.toString())));
         var runtime = Files.move(built, Files.createDirectory(dir.resolve("relocated")).resolve("tuple.jar"));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
-        for (var source : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
+        for (var source : Map.of(producer, List.of(producerSource, optionalProducer),
+                consumer, List.of(consumerSource, optionalConsumer)).entrySet()) {
             var result = launch("--library", "--source-root", root, "--out", source.getKey().toString(),
-                    "--language-runtime", runtime.toString(), source.getValue());
+                    "--language-runtime", runtime.toString(), source.getValue().getFirst(), source.getValue().getLast());
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
-        assertEquals(Set.of("producer/Producer.class"), jarClassDigests(producer).keySet());
-        assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
-        try (var produced = new JarFile(producer.toFile()); var consumed = new JarFile(consumer.toFile())) {
+        assertEquals(Set.of("producer/Producer.class", "producer/OptionalProducer.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class", "consumer/OptionalConsumer.class"), jarClassDigests(consumer).keySet());
+        String descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        String emptyOrSingletonCall = "ceylon/language/emptyOrSingleton_.emptyOrSingleton(" + descriptor
+                + "Ljava/lang/Object;)Lceylon/language/Sequential;";
+        try (var produced = new JarFile(producer.toFile()); var consumed = new JarFile(consumer.toFile());
+                var language = new JarFile(runtime.toFile())) {
             var producerBytes = produced.getInputStream(produced.getJarEntry("producer/Producer.class")).readAllBytes();
             var create = ClassFile.of().parse(producerBytes).methods().stream()
                     .filter(method -> method.methodName().equalsString("create")).findFirst().orElseThrow();
             assertEquals("(J)Lceylon/language/Tuple<Lceylon/language/Integer;Lceylon/language/Integer;Lceylon/language/Empty;>;",
                     create.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue());
-            String descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
             var producerCalls = invocations(producerBytes).stream().map(CompileCommandTest::memberKey).toList();
             assertEquals(2, Collections.frequency(producerCalls, "ceylon/language/Tuple.<init>(" + descriptor.repeat(3)
                     + "Ljava/lang/Object;Lceylon/language/Sequential;)V"));
@@ -2493,16 +2502,37 @@ class CompileCommandTest {
                     "Sequence.get(J)Ljava/lang/Object;", "Sequence.iterator()Lceylon/language/Iterator;",
                     "Tuple.getRest()Lceylon/language/Sequential;", "Iterator.next()Ljava/lang/Object;"))
                 assertTrue(consumerCalls.contains("ceylon/language/" + method), consumerCalls::toString);
+            for (var entry : Map.of(produced, "producer/OptionalProducer.class", consumed, "consumer/OptionalConsumer.class").entrySet()) {
+                var bytes = entry.getKey().getInputStream(entry.getKey().getJarEntry(entry.getValue())).readAllBytes();
+                var calls = invocations(bytes).stream().map(CompileCommandTest::memberKey).toList();
+                assertEquals(entry.getKey() == produced ? 1 : 2, Collections.frequency(calls, emptyOrSingletonCall), calls::toString);
+                assertFalse(calls.stream().anyMatch(call -> call.startsWith("ceylon/language/Tuple.<init>")), calls::toString);
+            }
+            var optionalBytes = consumed.getInputStream(consumed.getJarEntry("consumer/OptionalConsumer.class")).readAllBytes();
+            var commonCalls = invocations(optionalBytes).stream().map(CompileCommandTest::memberKey).toList();
+            for (var slot : List.of("getSize()J", "get(J)Ljava/lang/Object;", "getRest()Lceylon/language/Sequential;",
+                    "iterator()Lceylon/language/Iterator;"))
+                assertTrue(commonCalls.contains("ceylon/language/Sequential." + slot), commonCalls::toString);
+            var originalBytes = language.getInputStream(language.getJarEntry("ceylon/language/emptyOrSingleton_.class")).readAllBytes();
+            var original = ClassFile.of().parse(originalBytes).methods().stream().filter(method -> method.methodName().equalsString("emptyOrSingleton"))
+                    .findFirst().orElseThrow();
+            assertEquals("<Element:Ljava/lang/Object;>(" + descriptor + "TElement;)Lceylon/language/Sequential<*>;",
+                    original.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue());
+            var originalCalls = invocations(originalBytes).stream().map(CompileCommandTest::memberKey).toList();
+            assertEquals(2, Collections.frequency(originalCalls, "ceylon/language/empty_.get_()Lceylon/language/Empty;"));
+            assertTrue(originalCalls.contains("ceylon/language/Tuple.<init>(" + descriptor.repeat(3)
+                    + "Ljava/lang/Object;Lceylon/language/Sequential;)V"), originalCalls::toString);
         }
         Files.createDirectory(dir.resolve("empty"));
         String cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
-                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
-        assertBatchExit("one same null empty finished Integer Character\n", process("java", List.of("--limit-modules", "java.base",
-                "-Xverify:all", "-cp", cp + File.pathSeparator + "observer", "TupleObserver",
+                "--module-path", "empty", "-cp", cp, "-d", "observer", observer, optionalObserver)));
+        assertBatchExit("one same null empty finished Integer Character\n1 same empty finished 0 empty finished evaluations=2\n",
+                process("java", List.of("--limit-modules", "java.base",
+                "-Xverify:all", "-cp", cp + File.pathSeparator + "observer", "EmptyOrSingletonObserver",
                 runtime.toString(), producer.toString(), consumer.toString())));
 
-        var mixed = launch("--out", "mixed", "--entry", "run", "--language-runtime", runtime.toString(), mixedSource);
+        var mixed = launch("--out", "mixed", "--entry", "runBoth", "--language-runtime", runtime.toString(), mixedSource, optionalApplication);
         assertEquals(0, mixed.exit, mixed.err);
         var main = "org.eclipse.ceylon.fenix.generated.Program";
         var classes = dir.resolve("mixed/classes");
@@ -2513,7 +2543,10 @@ class CompileCommandTest {
         assertTrue(mixedCalls.contains("org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.rest()"
                 + "Lorg/eclipse/ceylon/fenix/generated/Program$$sequential;"), mixedCalls::toString);
         assertTrue(mixedCalls.contains("ceylon/language/Iterator.next()Ljava/lang/Object;"), mixedCalls::toString);
-        assertBatchExit("item\ntail\n1\n42\n-1\n0\n42\ntrue\nprivate\n17\n17\n17\n2\n2\n1\n17\n1\n17\n42\n", process("java", List.of(
+        assertEquals(2, Collections.frequency(mixedCalls, emptyOrSingletonCall), mixedCalls::toString);
+        String mixedOutput = "item\ntail\n1\n42\n-1\n0\n42\ntrue\nprivate\n17\n17\n17\n2\n2\n1\n17\n1\n17\n42\n"
+                + "evaluate\nevaluate\n1\n42\n0\n0\n-1\n42\ntrue\ntrue\ntrue\n0\n2\n";
+        assertBatchExit(mixedOutput, process("java", List.of(
                 "--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + classes, main)));
 
         var accepted = Files.readAllBytes(producer);
@@ -2545,14 +2578,25 @@ class CompileCommandTest {
         assertTrue(unsupported.err.contains("public-unsupported.ceylon:3:")
                 && unsupported.err.contains("Public Tuple traversal requires an explicit iterator pull"), unsupported.err);
         assertFalse(Files.exists(dir.resolve("public-unsupported")));
+        Files.writeString(dir.resolve("wrong-optional.ceylon"), """
+                shared void run() { value result = emptyOrSingleton<String?>("wrong"); print(result.size); }
+                """);
+        var wrong = command("--out", "wrong-optional", "--entry", "run", "--language-runtime", runtime.toString(), "wrong-optional.ceylon");
+        assertEquals(1, wrong.exit, wrong.err);
+        assertTrue(wrong.err.contains("wrong-optional.ceylon:1:") && wrong.err.contains("Linked emptyOrSingleton requires"), wrong.err);
+        assertFalse(Files.exists(dir.resolve("wrong-optional")));
+        assertEquals(mixedClasses, directoryClassDigests(classes));
         var missing = dir.resolve("missing.jar");
+        var missingFunction = dir.resolve("missing-function.jar");
         var substituted = dir.resolve("substituted.jar");
         String absent = "ceylon/language/Tuple$TupleIterator.class", changed = "ceylon/language/Sequence.class";
+        String functionOwner = "ceylon/language/emptyOrSingleton_.class";
         rewriteRuntime(runtime, missing, absent, null);
+        rewriteRuntime(runtime, missingFunction, functionOwner, null);
         try (var jar = new JarFile(runtime.toFile())) {
             rewriteRuntime(runtime, substituted, changed, jar.getInputStream(jar.getJarEntry("ceylon/language/Sequential.class")).readAllBytes());
         }
-        for (var invalid : Map.of(missing, "missing entries [" + absent + "]",
+        for (var invalid : Map.of(missing, "missing entries [" + absent + "]", missingFunction, "missing entries [" + functionOwner + "]",
                 substituted, "entry fingerprint mismatch: " + changed).entrySet()) {
             var result = command("--library", "--source-root", root, "--language-runtime", invalid.getKey().toString(),
                     "--out", "refused.jar", producerSource);

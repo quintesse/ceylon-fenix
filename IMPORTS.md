@@ -1851,3 +1851,24 @@ annotations and Java and Ceylon serialization dependencies are recorded in the
 omission ledger. The compiled extraction and upstream reference are both
 fingerprinted in the product source record.
 [M177 implementation and validation](docs/history/milestone-177-one-element-tuple.md)
+
+## M178 original emptyOrSingleton
+
+The checked `language/src/ceylon/language/emptyOrSingleton.ceylon` bootstrap
+resource remains byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` at SHA-256
+`a36b660cb4e3406950be7bdd300fbdb5426d56618a541337ba1530a162f65cb0`.
+The builder verifies the generic declaration, original parameter identity,
+existence narrowing, single narrowed element and empty alternative. It emits
+the complete expression once in `ceylon.language.emptyOrSingleton_` and
+records the logical `[]|[Element&Object]` result in both the binding record and
+the generated method's Ceylon type metadata.
+
+The JVM signature retains the method's `Element` parameter. The lowered
+call supplies the closed descriptor for `Element&Object` in the admitted
+`Integer?` application. Both results use the existing `Sequential<?>` owner
+because the Java projection represents the Empty branch as `Sequential<Void>`.
+The generated body calls the shared native Tuple constructor or canonical
+Empty accessor and forwards the original payload reference on the present
+arm. All earlier runtime classes keep their definitions.
+[M178 implementation and validation](docs/history/milestone-178-empty-or-singleton.md)

@@ -45,7 +45,8 @@ final class SourceLibraryCompiler {
         var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple);
         boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
         boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
-        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple);
+        boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
+        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple, sharedSingleton);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

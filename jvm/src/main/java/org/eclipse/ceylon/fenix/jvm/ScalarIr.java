@@ -44,7 +44,10 @@ final class ScalarIr {
     }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
     record Variable(String declaration, int position) implements Kind {}
-    record Reference(String binding) implements Kind {}
+    record Reference(String binding, List<Kind> arguments) implements Kind {
+        Reference(String binding) { this(binding, List.of()); }
+        Reference { arguments = List.copyOf(arguments); }
+    }
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     static final OptionalReference OPTIONAL_FIXED_TUPLE = new OptionalReference(FIXED_TUPLE);
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");

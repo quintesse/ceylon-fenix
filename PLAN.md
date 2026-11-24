@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M177 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M178 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -210,7 +210,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M175: Character and generic ordering and enumeration | Closed after independent round 2. Clean offline check passed 671 fresh tests in 586.1903982 s | [Scope](specs/r4-character-proposal.md) · [Review and closure](docs/history/milestone-175-character.md#2026-11-24-independent-round-2-and-closure) |
 | M176: shared empty sequence and native Callable | Closed after independent round 4. Clean offline check passed 673 fresh tests in 580.7835131 s | [Scope](specs/r4-empty-sequence-proposal.md) · [Review and closure](docs/history/milestone-176-empty-sequence.md#2026-11-24-independent-round-4-and-closure) |
 | M177: public one-element Tuple | Closed after independent round 2. Clean offline check passed 674 fresh tests in 619.0117047 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m177--construct-and-traverse-a-public-one-element-tuple) · [Review and closure](docs/history/milestone-177-one-element-tuple.md#2026-11-24-independent-round-2-and-closure) |
-| M178: original emptyOrSingleton | Approved and next | [Approved scope](specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts) |
+| M178: original emptyOrSingleton | Closed after independent round 2. Clean offline check passed 674 fresh tests in 625.5973674 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts) · [Review and closure](docs/history/milestone-178-empty-or-singleton.md#2026-11-24-independent-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -270,14 +270,15 @@ empty sequence and all 15 native Callable methods. Mixed applications also
 exercise existing private sequence operations.
 [M176 review and closure](docs/history/milestone-176-empty-sequence.md#2026-11-24-independent-round-4-and-closure)
 
-The [approved M177–M178 batch](specs/r4-one-element-tuple-proposal.md)
-covers a public one-element Tuple and then both branches of the original
-`emptyOrSingleton` across artifacts. M177 closed after independent round 2.
-The source-only replay reproduced the 84-entry runtime and retained all 66
-predecessor classes byte for byte. M178 is next. It will execute both branches
-of the original `emptyOrSingleton` through the explicit runtime product.
-Full
-collection dispatch, Ranged, the native AbstractCallable path and String/List
+The [approved M177–M178 batch](specs/r4-one-element-tuple-proposal.md) is
+complete. Both milestones closed after independent round 2. The final
+86-entry runtime executes both branches of the original `emptyOrSingleton`
+across independently compiled artifacts and retains all 69 M177 classes.
+[M178 review and closure](docs/history/milestone-178-empty-or-singleton.md#2026-11-24-independent-round-2-and-closure)
+
+The next scope decision is whether to take up the source-defined `Singleton`
+with nullable elements and its original iterator. Full collection dispatch,
+Ranged, the native AbstractCallable path and String/List
 interaction remain open. Descriptor subtype queries, model conversion and
 source-generated reification remain open. R4 also requires
 complete trusted JVM source selection and descriptor processing, reconciliation

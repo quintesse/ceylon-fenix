@@ -8690,3 +8690,61 @@ The matching 687-input manifests have SHA-256
 The wrapper log, timing, test identifier delta and XML archive are under
 `build/m177/coordinator/`.
 [Review and representation fix](milestone-177-one-element-tuple.md#2026-11-24-independent-round-1-and-representation-fix)
+
+### 2026-11-24 M178 completion validation
+
+The same clean offline wrapper on Windows 11 `10.0.26200` with Gradle 9.2.1
+and Temurin `25.0.4.1+1` exited 0 in **619.2856475 seconds**, 10.7143525
+seconds below the limit. It executed all 27 actionable tasks. CLI, JVM and
+checker ran 89, 416 and 169 tests. All 674 passed with no failures, errors or
+skips, retaining every M177 case identifier.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The extended CLI case took 19.865 seconds. It reuses one runtime build,
+producer and consumer compilation, observer process, and standalone
+application run for the Tuple and emptyOrSingleton witnesses. It adds both
+optional branches, one evaluation per branch, identity and common public
+sequence checks, bytecode calls to the original owner, wrong element and
+missing owner rejections. The existing Empty/Callable, Character and mixed
+private regression checks remain.
+
+The matching 694-input manifests have SHA-256
+`b5330693531003b91702d71a5d8f20737e141ff58fc58e220d084dab0ab0dc2b`.
+The wrapper log, timing, test identifier delta and XML archives are under
+`build/m178/coordinator/round-1-completion/`.
+[Implementation and replay](milestone-178-empty-or-singleton.md)
+
+### 2026-11-24 M178 corrected candidate over-budget run
+
+The canonical clean offline wrapper exited 0 in **643.7432608 seconds**
+and ran all 27 tasks. All 674 tests passed with the same identifiers.
+The corrected 694-input manifests match SHA-256
+`833a32d9721f919baaba38c8a630cc6f6a83ef7952d654f332de60ddb55a2a73`.
+At 630 seconds only the CLI test task was still running. Compared with the
+previous run, summed CLI XML durations rose by 24.944 seconds. The expanded
+case accounted for 2.076 seconds of that increase. Unchanged CLI cases
+showed increases of up to 4.161 seconds, and summed JVM XML durations across
+its parallel workers rose by 207.939 seconds. The timing differences were
+distributed across unchanged behavior families. The run was over budget.
+
+The wrapper output, reports and per-case timing comparison are archived at
+`build/m178/coordinator/round-2-over-budget/`.
+
+### 2026-11-24 M178 public Empty widening validation
+
+The retry of the same frozen clean offline command and JDK 25 environment
+exited 0 in **625.5973674 seconds**, 4.4026326 seconds below the limit. All
+27 tasks executed. CLI, JVM and checker ran 89, 416 and 169 tests, all
+passing without errors, failures or skips. The expanded CLI case took
+23.793 seconds. It checks forwarding the guarded Empty to a common reader,
+direct Empty parameters and literals, and an application-local widened
+binding alongside private sequence use. All 674 prior identifiers remain.
+
+The before and after manifests match the corrected 694-input candidate
+at SHA-256 `833a32d9721f919baaba38c8a630cc6f6a83ef7952d654f332de60ddb55a2a73`.
+The wrapper log, timing, XML reports and case comparison are under
+`build/m178/coordinator/`.
+[Review and representation fix](milestone-178-empty-or-singleton.md#2026-11-24-independent-round-1-and-public-empty-widening-fix)

@@ -329,9 +329,40 @@ runtime's `META-INF/ceylon-fenix/tuple-bindings.tsv` lists the projection and
 selected native methods. `emptyOrSingleton` and general tuple shapes remain
 open. [M177 scope](../../specs/r4-one-element-tuple-proposal.md#m177--construct-and-traverse-a-public-one-element-tuple)
 
+## Link the original emptyOrSingleton
+
+`--empty-or-singleton` or `LanguageLibraryBuilder.buildWithEmptyOrSingleton(Path)`
+adds the checked original function to the one-element Tuple slice. Use
+`emptyOrSingleton<Integer?>(item)` with a nullable Integer. The checked
+result is `[]|[Integer]`. A public `Sequential<Integer>` view accepts both
+arms and supports size, indexed reads, rest and cursor opening. The JVM
+uses `Sequential<?>` at public boundaries for both concrete runtime owners.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/one-element-tuple'
+$work = 'build/empty-or-singleton'
+$runtime = "$work/relocated/optional.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --empty-or-singleton $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon" "$fixture/producer/OptionalProducer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon" "$fixture/consumer/OptionalConsumer.ceylon"
+New-Item -ItemType Directory -Force "$work/empty" | Out-Null
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/TupleObserver.java" "$fixture/EmptyOrSingletonObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" EmptyOrSingletonObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+javap -v -p -classpath $classpath ceylon.language.emptyOrSingleton_ producer.OptionalProducer consumer.OptionalConsumer
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/mixed" --entry runBoth "$fixture/mixed.ceylon" "$fixture/optional-application.ceylon"
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/mixed/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The observer prints `one same null empty finished Integer Character` and
+`1 same empty finished 0 empty finished evaluations=2`. The two Ceylon
+libraries and the application disassemble to calls to the runtime function.
+`META-INF/ceylon-fenix/empty-or-singleton-bindings.tsv` records its logical
+and JVM signatures. [M178 scope](../../specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, or one-element Tuple
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, or emptyOrSingleton
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

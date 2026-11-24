@@ -37,6 +37,7 @@ final class LanguageRuntime {
     static final String EMPTY_SINGLETON = "ceylon.language.empty_";
     static final String EMPTY_ITERATOR = "ceylon.language.emptyIterator_";
     static final String CALLABLE = "ceylon.language.Callable";
+    static final String EMPTY_OR_SINGLETON = "ceylon.language.emptyOrSingleton_";
     static final String TYPE_DESCRIPTOR = "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
     static final String EXCEPTION = "ceylon.language.Exception";
@@ -332,6 +333,27 @@ final class LanguageRuntime {
         verifyPayload(classes, TUPLE_PINS, Set.of());
     }
 
+    private static final Pin EMPTY_OR_SINGLETON_PROVENANCE =
+            new Pin(7916, "1095ea6715d9d9953c881663e02bbc809c77d51ba81b7a75df5e3dcbaea7b0dc");
+    private static final Map<String, Pin> EMPTY_OR_SINGLETON_PINS = emptyOrSingletonPins();
+
+    private static Map<String, Pin> emptyOrSingletonPins() {
+        var pins = new HashMap<>(TUPLE_PINS);
+        pins.put(PROVENANCE, EMPTY_OR_SINGLETON_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(9513, "d5c1b9a3d83e16491b707790de6de86cdde1e8df62fc9d44ca9c55542ee47211"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(5529, "86d0b300c317daf31349711afcd787b241035e3f8811cf443d93712d65a97399"));
+        pins.put("META-INF/ceylon-fenix/empty-or-singleton-bindings.tsv",
+                new Pin(307, "d6b511baa2a4d3a0a3609280d72819145d19b0a5bcf0422a35b4b937b03c23e5"));
+        pins.put(classEntry(EMPTY_OR_SINGLETON), new Pin(1574, "86dcf5e16e915b634aa157157bc3b146a6e6d368716c543a001f40e8abeb48d5"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyEmptyOrSingletonPayload(Path classes) throws IOException {
+        verifyPayload(classes, EMPTY_OR_SINGLETON_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -370,7 +392,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == TUPLE_PROVENANCE.size() ? TUPLE_PINS
+                var pins = size == EMPTY_OR_SINGLETON_PROVENANCE.size() ? EMPTY_OR_SINGLETON_PINS
+                        : size == TUPLE_PROVENANCE.size() ? TUPLE_PINS
                         : size == EMPTY_SEQUENCE_PROVENANCE.size() ? EMPTY_SEQUENCE_PINS
                         : size == CHARACTER_PROVENANCE.size() ? CHARACTER_PINS
                         : size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS

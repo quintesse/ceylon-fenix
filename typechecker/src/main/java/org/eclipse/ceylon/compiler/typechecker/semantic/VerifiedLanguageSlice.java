@@ -49,13 +49,14 @@ public final class VerifiedLanguageSlice {
     private final VerifiedNominalRuntime nominalRuntime;
     private final VerifiedCharacterRuntime characterRuntime;
     private final VerifiedSequences emptySequenceRuntime;
+    private final VerifiedEmptyOrSingleton emptyOrSingleton;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
-            VerifiedSequences emptySequenceRuntime) {
+            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -70,6 +71,7 @@ public final class VerifiedLanguageSlice {
         this.nominalRuntime = nominalRuntime;
         this.characterRuntime = characterRuntime;
         this.emptySequenceRuntime = emptySequenceRuntime;
+        this.emptyOrSingleton = emptyOrSingleton;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -131,6 +133,10 @@ public final class VerifiedLanguageSlice {
         return checkWithRuntimeSelection(sources, true, true, true, true, true, true);
     }
 
+    public static VerifiedLanguageSlice checkWithEmptyOrSingletonRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true);
+    }
+
     private static final Set<String> TUPLE_SOURCES = Set.of("Sequence", "Tuple");
 
     public static boolean tupleRuntimeSource(String name) {
@@ -168,41 +174,51 @@ public final class VerifiedLanguageSlice {
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
             boolean tupleRuntime) {
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime,
+                emptySequence, tupleRuntime, false);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
+            boolean tupleRuntime, boolean emptyOrSingleton) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
                 || characterRuntime && VerifiedCharacterRuntime.selects(name)
                 || emptySequence && emptySequenceSource(name)
                 || tupleRuntime && tupleRuntimeSource(name)
+                || emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
-                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime, emptySequence);
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton);
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false, false, false, false, false);
+        return check(resources, false, false, false, false, false, false);
     }
 
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
-            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
+            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence, boolean emptyOrSingleton) {
         try {
-            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime, characterRuntime, emptySequence));
+            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton));
         } finally {
             Type.resetDepth(0);
         }
     }
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
-            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
+            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence, boolean emptyOrSingleton) {
         var language = LanguageBootstrap.load(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
-            if (!name.equals(ANNOTATIONS) && !(emptySequence && name.equals(CALLABLE)) && characterSource == null)
-                return resources.open(name);
+            var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
+                    : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
+                    : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;
+            if (pin == null && characterSource == null) return resources.open(name);
             try (var input = resources.open(name)) {
                 if (input == null) throw new FileNotFoundException((characterSource == null
                         ? "Missing library source " : "Missing bootstrap resource ") + name);
                 var bytes = input.readAllBytes();
                 var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-                if (characterSource == null && !digest.equals(name.equals(CALLABLE) ? CALLABLE_SHA256 : PINS.get(name)))
+                if (characterSource == null && !digest.equals(pin))
                     throw new IOException("Pinned library source mismatch: " + name);
                 if (characterSource != null && (bytes.length != characterSource.bytes || !digest.equals(characterSource.digest())))
                     throw new IOException("Pinned bootstrap resource mismatch: " + name);
@@ -225,7 +241,8 @@ public final class VerifiedLanguageSlice {
                 language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst(), language.runtimeObjects(),
                 language.nativeNumbers(), language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
-                emptySequence ? language.sequences() : null);
+                emptySequence ? language.sequences() : null,
+                emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null);
     }
 
     private static void verifyCallable(List<CheckedUnit> units) {
@@ -330,6 +347,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }
+    public VerifiedEmptyOrSingleton emptyOrSingleton() { return emptyOrSingleton; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();
         PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));

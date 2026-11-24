@@ -774,11 +774,15 @@ final class ScalarLowering {
         }
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
-        if (usesLinkedEmptySlots() && LinkedTuple.sequence(linkedTupleReceiver(expression))) {
-            if (LinkedTuple.carrier(actual) == null || LinkedTuple.carrier(expected) == null || !actual.isSubtypeOf(expected))
-                reject(n, "Linked Tuple transport requires the checked one-element Tuple or Sequence<Integer> view");
+        if (usesLinkedEmptySlots() && publicIntegerSequence(linkedTupleReceiver(expression))) {
+            if (!publicIntegerSequence(linkedTupleType(expected)) || !actual.isSubtypeOf(expected))
+                reject(n, "Public sequence transport requires a supported checked view");
             return;
         }
+        // A checked public Empty can keep its reference in the selected Integer view.
+        if (usesLinkedEmptySlots() && linkedEmptyOrSingleton && LinkedEmptyOrSingleton.view(expected)
+                && widensPublicSequence(LinkedEmptySequence.carrier(actual), LinkedEmptyOrSingleton.RESULT)
+                && linkedEmptyReceiver(expression) && actual.isSubtypeOf(expected)) return;
         var optionalSource = optionalTuplePresent(actual, unit);
         var optionalTarget = optionalTuplePresent(expected, unit);
         if (optionalSource != null || optionalTarget != null) {
@@ -1069,8 +1073,9 @@ final class ScalarLowering {
                 var tupleType = n instanceof Tree.Term term ? term.getTypeModel()
                         : n instanceof Tree.Type type ? type.getTypeModel() : null;
                 if (linkedTuple && !libraryUnits.contains(u)
-                        && (sourceLibrary && LinkedTuple.carrier(tupleType) != null
-                            || n instanceof Tree.InvocationExpression call && LinkedTuple.constructor(call))) {
+                        && (sourceLibrary && publicIntegerSequence(linkedTupleType(tupleType))
+                            || n instanceof Tree.InvocationExpression call && (LinkedTuple.constructor(call)
+                                || linkedEmptyOrSingleton && LinkedEmptyOrSingleton.call(call)))) {
                     super.visitAny(n);
                     return;
                 }
@@ -1949,6 +1954,7 @@ final class ScalarLowering {
     private LinkedIterator linkedIterator;
     private boolean linkedEmptySequence;
     private boolean linkedTuple;
+    private boolean linkedEmptyOrSingleton;
 
     private Reference linkedSequenceCarrier(Type type) {
         var tuple = sourceLibrary ? linkedTupleType(type) : null;
@@ -1957,6 +1963,7 @@ final class ScalarLowering {
 
     private Reference linkedTupleType(Type type) {
         if (!linkedTuple) return null;
+        if (linkedEmptyOrSingleton && LinkedEmptyOrSingleton.view(type)) return LinkedEmptyOrSingleton.RESULT;
         return LinkedTuple.integerIterator(type) ? LinkedEmptySequence.CURSOR : LinkedTuple.carrier(type);
     }
 
@@ -1966,9 +1973,12 @@ final class ScalarLowering {
         return switch (ungroup(receiver)) {
             case Tree.BaseMemberExpression read -> carrier.equals(bindingKinds.get(read.getDeclaration())) ? carrier : null;
             case Tree.InvocationExpression call when LinkedTuple.constructor(call) -> carrier;
+            case Tree.InvocationExpression call when linkedEmptyOrSingleton && LinkedEmptyOrSingleton.call(call) -> carrier;
+            case Tree.QualifiedMemberExpression member when linkedEmptyOrSingleton && LinkedEmptyOrSingleton.slot(member) == LinkedEmptySequence.Slot.REST
+                    && LinkedEmptyOrSingleton.RESULT.equals(linkedTupleReceiver(member.getPrimary())) -> carrier;
             case Tree.InvocationExpression call when call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                     && linkedSequenceSlot(member) == LinkedEmptySequence.Slot.ITERATOR
-                    && LinkedTuple.sequence(linkedTupleReceiver(member.getPrimary())) -> carrier;
+                    && publicIntegerSequence(linkedTupleReceiver(member.getPrimary())) -> carrier;
             default -> null;
         };
     }
@@ -1979,19 +1989,27 @@ final class ScalarLowering {
                 && !member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp)
             return LinkedEmptySequence.Slot.NEXT;
         var tuple = linkedTuple ? LinkedTuple.slot(member) : null;
+        if (tuple == null && linkedEmptyOrSingleton) tuple = LinkedEmptyOrSingleton.slot(member);
         return tuple == null ? LinkedEmptySequence.slot(member) : tuple;
     }
 
     private boolean linkedSequenceIndexed(Tree.IndexExpression index) {
-        return linkedTuple && LinkedTuple.indexed(index) || LinkedEmptySequence.indexed(index);
+        return linkedTuple && LinkedTuple.indexed(index) || LinkedEmptySequence.indexed(index)
+                || linkedEmptyOrSingleton && LinkedEmptyOrSingleton.indexed(index);
+    }
+
+    private boolean publicIntegerSequence(Kind kind) {
+        return linkedTuple && LinkedTuple.sequence(kind) || linkedEmptyOrSingleton && LinkedEmptyOrSingleton.RESULT.equals(kind);
     }
 
     private boolean publicSequence(Kind kind) {
-        return LinkedEmptySequence.sequence(kind) || linkedTuple && LinkedTuple.sequence(kind);
+        return LinkedEmptySequence.sequence(kind) || publicIntegerSequence(kind);
     }
 
     private boolean widensPublicSequence(Kind source, Kind target) {
-        return LinkedEmptySequence.widens(source, target) || linkedTuple && LinkedTuple.widens(source, target);
+        return LinkedEmptySequence.widens(source, target) || linkedTuple && LinkedTuple.widens(source, target)
+                || linkedEmptyOrSingleton && LinkedEmptyOrSingleton.RESULT.equals(target)
+                    && (LinkedTuple.sequence(source) || LinkedEmptySequence.EMPTY.equals(source) || LinkedEmptySequence.SEQUENTIAL.equals(source));
     }
 
     private boolean usesLinkedEmptySlots() { return linkedEmptySequence && !libraryUnits.contains(current); }
@@ -2135,6 +2153,10 @@ final class ScalarLowering {
         if (test instanceof CaseTest check && check.tested().equals(LinkedEmptySequence.EMPTY)) {
             // The test narrows one saved public reference. Its Empty and complementary views
             // must both remain on public JVM types, even when private sequences are in use.
+            if (LinkedEmptyOrSingleton.RESULT.equals(check.operand().type())) {
+                var nonempty = LinkedTuple.carrier(narrowed);
+                if (nonempty != null) return nonempty;
+            }
             return LinkedEmptySequence.EMPTY.equals(linkedSequenceCarrier(narrowed))
                     ? LinkedEmptySequence.EMPTY : check.operand().type();
         }
@@ -2143,6 +2165,11 @@ final class ScalarLowering {
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
         if (usesLinkedEmptySlots() && LinkedEmptySequence.sequence(value.type()) && LinkedEmptySequence.emptyTest(input, tested))
             return new CaseTest(value, LinkedEmptySequence.EMPTY, negative, loc(site));
+        if (LinkedEmptyOrSingleton.RESULT.equals(value.type())) {
+            if (LinkedEmptyOrSingleton.emptyTest(input, tested))
+                return new CaseTest(value, LinkedEmptySequence.EMPTY, negative, loc(site));
+            reject(site, "The public optional sequence supports the exact Empty case test");
+        }
         if(value.type() instanceof NextResult || tested.getDeclaration()==unit.getLanguageModuleDeclaration("Finished"))
             return finishedTest(value,tested,negative,site);
         if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(input)) {
@@ -3320,6 +3347,7 @@ final class ScalarLowering {
         if (runtime != null) {
             linkedEmptySequence = runtime.owns(LanguageRuntime.EMPTY);
             linkedTuple = runtime.owns(LanguageRuntime.TUPLE);
+            linkedEmptyOrSingleton = runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
                 linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
                 linkedCharacter.protocols.forEach((protocol, reference) -> referenceModels.put(reference, protocol));
@@ -6064,7 +6092,7 @@ final class ScalarLowering {
             if(!(input instanceof Tree.RangeOp)) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
-                if (LinkedTuple.sequence(source.type())) reject(input, "Public Tuple traversal requires an explicit iterator pull");
+                if (publicIntegerSequence(source.type())) reject(input, "Public Tuple traversal requires an explicit iterator pull");
                 var sequence = sequenceShape(sourceType, source);
                 boolean range = integerSpan != null && (integerRangeCarrier(sourceType) || provenExpandedRange(input))
                         && (source.type().equals(IntegerSpanLowering.RANGE) || source.type().equals(RANGE_OR_EMPTY));
@@ -6371,6 +6399,8 @@ final class ScalarLowering {
             }
             if (sequenceShape(expression.getTypeModel()) == null) reject(nonempty,"Nonempty requires an exact sequence");
             var value = expr(expression);
+            if (LinkedEmptyOrSingleton.RESULT.equals(value.type()))
+                reject(nonempty, "The public optional sequence supports the exact Empty case test");
             var name = "$s" + nextSnapshot++;
             var test = new CaseTest(new LocalRead(SEQUENTIAL,name,loc(nonempty)), nonemptySequenceCarrier(),nonempty.getNot(),loc(nonempty));
             var result = new Capture(name,value,SEQUENTIAL,SEQUENTIAL,test);
@@ -7073,7 +7103,10 @@ final class ScalarLowering {
             if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(test.getTerm().getTypeModel()))
                 return new CaseTest(expr(test.getTerm()), IntegerSpanLowering.RANGE, false, loc(test));
             if (sequenceShape(test.getTerm().getTypeModel()) == null) reject(test,"Nonempty requires an exact sequence");
-            return new CaseTest(expr(test.getTerm()),nonemptySequenceCarrier(),false,loc(test));
+            var value = expr(test.getTerm());
+            if (LinkedEmptyOrSingleton.RESULT.equals(value.type()))
+                reject(test, "The public optional sequence supports the exact Empty case test");
+            return new CaseTest(value,nonemptySequenceCarrier(),false,loc(test));
         }
         if (t instanceof Tree.Tuple tuple) {
             if (hasTupleOwner(tuple.getTypeModel(), unit)) return tupleValue(tuple);
@@ -7493,7 +7526,7 @@ final class ScalarLowering {
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (usesLinkedEmptySlots()) {
             var carrier = linkedTupleType(declaration.getType());
-            if (carrier != null && (carrier.equals(value.type()) || LinkedTuple.widens(value.type(), carrier))) return carrier;
+            if (carrier != null && (carrier.equals(value.type()) || widensPublicSequence(value.type(), carrier))) return carrier;
         }
         var type = declaration.getType();
         if (!sourceLibrary && !declaration.isVariable()) {
@@ -8003,6 +8036,14 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (usesLinkedEmptySlots() && LinkedEmptyOrSingleton.call(c)) {
+            if (!linkedEmptyOrSingleton) reject(c, "emptyOrSingleton requires its linked language runtime owner");
+            if (!LinkedEmptyOrSingleton.application(c) || c.getPositionalArgumentList() == null
+                    || c.getPositionalArgumentList().getPositionalArguments().size() != 1
+                    || !(c.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+                reject(c, "Linked emptyOrSingleton requires one listed argument in the checked Integer? application");
+            return linkedEmptyOrSingleton(c);
+        }
         if (usesLinkedEmptySlots() && linkedTuple && LinkedTuple.constructor(c)) {
             if (!LinkedTuple.TUPLE.equals(LinkedTuple.carrier(c.getTypeModel())) || c.getPositionalArgumentList() == null)
                 reject(c, "Linked Tuple construction requires exact Tuple<Integer,Integer,Empty> and two positional arguments");
@@ -9956,6 +9997,26 @@ final class ScalarLowering {
                 List.of(elementType, elementType, restType, boxed, rest), location);
     }
 
+    private Expr linkedEmptyOrSingleton(Tree.InvocationExpression site) {
+        var location = loc(site);
+        var argument = arguments(site).getFirst();
+        var optional = optionalPrimitive(Kind.INTEGER);
+        consume(argument, optional, site);
+        var boxed = boundary(argument, optional, site);
+        if (!sourceLibrary) {
+            var box = new Reference(LanguageRuntime.INTEGER);
+            var name = "$s" + nextSnapshot++;
+            var value = new LocalRead(optional, name, location);
+            var present = new RuntimeCall(box, LanguageRuntime.INTEGER, "instance",
+                    List.of(boundary(value, Kind.INTEGER, site)), location);
+            var absent = new CastExpr(box, new NullLiteral(location), location);
+            boxed = region(List.of(stmt("local", name, optional, boxed, List.of(), List.of(), site)),
+                    new SelectExpr(box, new PresentExpr(value, location), present, absent, location), site);
+        }
+        return new RuntimeCall(LinkedEmptyOrSingleton.RESULT, LanguageRuntime.EMPTY_OR_SINGLETON, "emptyOrSingleton",
+                List.of(new NominalDescriptor(LanguageRuntime.INTEGER, location), boxed), location);
+    }
+
     private Expr linkedEmptySingleton(String owner, Tree.Term site) {
         var kind = owner.equals(LanguageRuntime.EMPTY_SINGLETON) ? LinkedEmptySequence.EMPTY : LinkedEmptySequence.CURSOR;
         return new RuntimeCall(kind, owner, "get_", List.of(), loc(site));
@@ -9997,7 +10058,8 @@ final class ScalarLowering {
                 : !publicSequence(receiver.type()))
             reject(site, "Linked sequence calls require the corresponding public receiver");
         var result = discard ? Kind.VOID : switch (slot) {
-            case REST -> linkedSequenceCarrier(site.getTypeModel());
+            case REST -> LinkedEmptyOrSingleton.RESULT.equals(receiver.type()) && LinkedEmptyOrSingleton.view(site.getTypeModel())
+                    ? LinkedEmptyOrSingleton.RESULT : linkedSequenceCarrier(site.getTypeModel());
             case ITERATOR -> LinkedEmptySequence.CURSOR;
             default -> scalar(site.getTypeModel(), site);
         };
@@ -10007,7 +10069,7 @@ final class ScalarLowering {
                 if (slot != LinkedEmptySequence.Slot.FIRST) consume(inputs.getFirst(), Kind.INTEGER, site);
                 var read = new RuntimeMemberCall(Kind.ERASED, receiver, slot.method, inputs, loc(site));
                 if (discard) yield read;
-                yield !sourceLibrary && LinkedTuple.sequence(receiver.type())
+                yield !sourceLibrary && publicIntegerSequence(receiver.type())
                         ? linkedIntegerRead(read, result, site)
                         : boundary(new CastExpr(Kind.ERASED, read, loc(site)), result, site);
             }
@@ -10020,7 +10082,10 @@ final class ScalarLowering {
             case REST -> LinkedTuple.TUPLE.equals(receiver.type())
                     ? new CastExpr(result, new RuntimeMemberCall(Kind.ERASED, receiver, slot.method, inputs, loc(site)), loc(site))
                     : new RuntimeMemberCall(result, receiver, slot.method, inputs, loc(site));
-            case SIZE, ITERATOR -> new RuntimeMemberCall(result, receiver, slot.method, inputs, loc(site));
+            case ITERATOR -> LinkedEmptyOrSingleton.RESULT.equals(receiver.type()) && !discard
+                    ? new CastExpr(result, new RuntimeMemberCall(Kind.ERASED, receiver, slot.method, inputs, loc(site)), loc(site))
+                    : new RuntimeMemberCall(result, receiver, slot.method, inputs, loc(site));
+            case SIZE -> new RuntimeMemberCall(result, receiver, slot.method, inputs, loc(site));
         };
     }
 
