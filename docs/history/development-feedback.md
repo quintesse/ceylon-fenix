@@ -7967,3 +7967,39 @@ The specification SHA-256 remains
 `a83ec6ce608d0a4ceec4e8349ad24d50a54d0b01b945cc3e76cfd358ae43343c`.
 The log, wrapper timing, archived XML, input manifests and test
 identifier delta are under `build/m161/revision-1/`.
+
+## 2026-11-24 M162 original nothing getter
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 571.9499044 seconds with exit 0,
+58.0500956 seconds below the limit. The CLI, JVM and typechecker
+ran 80, 402 and 165 tests freshly, for 647 total. There were zero
+failures, errors or skips.
+
+All 645 M161 test identifiers remain. The CLI addition compiles
+and launches the capstone from a class directory and an ordering-linked
+JAR under `java.base`. It checks assertion owner inventory, exact program
+streams, separate source map origins and the unaliased failure contract.
+The JVM addition checks an unused alias import, an application display
+name matching the pinned source, ordinary getters, and rejection before
+publication. Existing bootstrap coverage checks the original checked
+assertion, and the CLI corruption case verifies pin failure before
+publication.
+
+The 620-input before and after manifests match SHA-256
+`33c38e4207a563efd9502a3eda73e2fe57765130dff0f70733f33eb719a674de`.
+The specification SHA-256 is
+`9ab167f6b1aeaa2a837462fd35a65493138493438dc0cc61cb766963a06fb5ab`.
+The provenance record SHA-256 is
+`2193ea3133931bab392113f3ed241c13dcd753a941aa83ce414b6ddce7590ef6`.
+The compiler, tests and one new fixture differ from baseline
+`a944bbdeda5e4bf897fc5df24a612ebc3999d86d`. The log, wrapper timing,
+archived XML, input manifests, test identifier delta and runtime
+digests are under `build/m162/`.

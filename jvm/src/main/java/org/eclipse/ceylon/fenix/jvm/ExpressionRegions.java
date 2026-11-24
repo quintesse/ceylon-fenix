@@ -9,7 +9,7 @@ final class ExpressionRegions {
     static final class UnsupportedAbruptExpression extends RuntimeException {
         final Location location;
         UnsupportedAbruptExpression(List<Statement> prelude) {
-            this(prelude.getLast().location(), "A Nothing call cannot cut off this JVM value position");
+            this(prelude.getLast().location(), "A Nothing expression cannot cut off this JVM value position");
         }
         UnsupportedAbruptExpression(Location location, String message) {
             super(message);
@@ -214,7 +214,7 @@ final class ExpressionRegions {
     private Region select(Expr e, Region condition, Region yes, Region no) {
         if (yes.abrupt() && no.abrupt())
             throw new UnsupportedAbruptExpression(e.location(),
-                    "Conditional with a Nothing call requires a normally completing arm");
+                    "Conditional with a Nothing expression requires a normally completing arm");
         if (condition.abrupt()) return condition;
         var prelude = new ArrayList<>(condition.statements());
         var name = temporary();

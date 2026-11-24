@@ -19,7 +19,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -38,6 +38,7 @@ final class LanguageBootstrap {
             var packages = new HashMap<String, Package>();
             for (var name : PACKAGES) packages.put(name, newPackage(module, name));
             var units = new ArrayList<CheckedUnit>();
+            String nothingText = null;
             for (var name : names) {
                 int slash = name.lastIndexOf('/');
                 String pkg = slash < 0 ? "" : name.substring(0, slash).replace('/', '.');
@@ -46,6 +47,7 @@ final class LanguageBootstrap {
                         || file.equals("module.ceylon") || file.equals("package.ceylon"))
                     throw new IOException("Invalid bootstrap resource path: " + name);
                 String source = read(resources, name);
+                if ((ROOT + name).equals(VerifiedNothingGetter.SOURCE)) nothingText = source;
                 org.eclipse.ceylon.compiler.typechecker.parser.ParseResult parsed;
                 try (var phase = CompilerPhase.start("bootstrap.parse")) {
                     parsed = CeylonParserFacade.parse(ROOT + name, source);
@@ -71,7 +73,8 @@ final class LanguageBootstrap {
                     VerifiedFinishedUnit.verified(units, module), VerifiedComparisonUnit.verified(units, module), VerifiedComparableUnit.verified(units, module),
                     VerifiedNumericUnit.RESOURCES.stream().map(r -> VerifiedNumericUnit.verified(r, units, module)).toList(), numbers, VerifiedStreamUnit.RESOURCES.stream().limit(2).map(r->VerifiedStreamUnit.verified(r,units,module)).toList(),
                     array, VerifiedSequences.verified(units, module, array), VerifiedSpan.verified(units, numbers), VerifiedLanguageSlice.verifyClassNameHeader(units),
-                    VerifiedEntry.verified(units), VerifiedInitializationError.verified(units, module));
+                    VerifiedEntry.verified(units), VerifiedInitializationError.verified(units, module),
+                    VerifiedNothingGetter.verified(units, module, Objects.requireNonNull(nothingText)));
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }
@@ -88,6 +91,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, VerifiedEntry.BYTES, VerifiedEntry.SHA256);
             if (source.equals(VerifiedInitializationError.SOURCE))
                 verifyBytes(source, bytes, VerifiedInitializationError.BYTES, VerifiedInitializationError.SHA256);
+            if (source.equals(VerifiedNothingGetter.SOURCE))
+                verifyBytes(source, bytes, VerifiedNothingGetter.BYTES, VerifiedNothingGetter.SHA256);
             if (source.equals(VerifiedFinishedUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedFinishedUnit.BYTES, VerifiedFinishedUnit.SHA256);
             if (source.equals(VerifiedLanguageSlice.CLASS_NAME))

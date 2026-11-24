@@ -1866,6 +1866,53 @@ class CompileCommandTest {
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
     }
 
+    @Test void originalNothingGetterRunsInEmbeddedClassesAndOrderingLinkedJar() throws Exception {
+        try (var source = getClass().getResourceAsStream("/programs/original-nothing.ceylon")) {
+            fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var runtime = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        String owner = "ceylon/language/AssertionError.class";
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        String expected = "ok\ncleanup\nfalse\n";
+        var embedded = compile();
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", "ordering.jar", "test.ceylon");
+        for (var built : List.of(embedded, linked)) {
+            assertEquals(0, built.exit, built.err);
+            assertEquals(2, built.err.lines().count(), built.err);
+            assertTrue(built.err.lines().allMatch(line -> line.contains("warning: discouraged 'catch' type: 'AssertionError'")), built.err);
+        }
+        for (String app : List.of("app", "linked")) {
+            var map = Files.readString(dir.resolve(app + "/source-map.tsv"));
+            assertTrue(map.contains("ceylon/language/nothing.ceylon\t21\t13\n"), map);
+            assertTrue(map.contains("test.ceylon\t2\t51\n"), map);
+            assertEquals(app.equals("app"), Files.isRegularFile(dir.resolve(app + "/classes").resolve(owner)));
+        }
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
+        var packed = process("jar", List.of("--create", "--file", "getter.jar", "-C", "linked/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                "getter.jar" + File.pathSeparator + runtime, main)));
+        try (var application = new JarFile(dir.resolve("getter.jar").toFile());
+             var language = new JarFile(runtime.toFile())) {
+            assertNotNull(application.getJarEntry(main.replace('.', '/') + ".class"));
+            assertNotNull(language.getJarEntry(owner));
+            for (var entry : language.stream().filter(item -> item.getName().endsWith(".class")).toList())
+                assertNull(application.getJarEntry(entry.getName()), entry.getName());
+        }
+
+        fixture("String get() => nothing; shared void run() { print(get()); }");
+        var uncaught = launch("--out", "uncaught", "--entry", "run", "test.ceylon");
+        assertEquals(0, uncaught.exit, uncaught.err);
+        assertEquals("", uncaught.err);
+        var failed = process("java", List.of("--limit-modules", "java.base", "-cp", "uncaught/classes", main));
+        assertEquals(1, failed.exit, failed.err);
+        assertEquals("", failed.out);
+        String prefix = "Exception in thread \"main\" ceylon.language.AssertionError \"Assertion failed: nothing may not be evaluated"
+                + System.lineSeparator() + "\tviolated false\"" + System.lineSeparator();
+        assertTrue(failed.err.startsWith(prefix), failed.err);
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}
@@ -2844,6 +2891,21 @@ class CompileCommandTest {
         assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));
         assertFalse(Files.exists(dir.resolve("app")));
         Files.write(jar,intact);
+        fixture("import ceylon.language { impossible=nothing } String get() => impossible; shared void run(){}");
+        var nothingSource = org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNothingGetter.SOURCE;
+        byte[] changed;
+        try (var input = new JarFile(jar.toFile()); var source = input.getInputStream(input.getJarEntry(nothingSource))) {
+            changed = source.readAllBytes();
+        }
+        changed[0] ^= 1;
+        rewriteRuntime(jar, corrupt, nothingSource, changed);
+        Files.move(corrupt, jar, StandardCopyOption.REPLACE_EXISTING);
+        var getterFailure = compile();
+        assertEquals(3, getterFailure.exit, getterFailure.err);
+        assertEquals("", getterFailure.out);
+        assertTrue(getterFailure.err.contains("Pinned bootstrap resource mismatch: " + nothingSource), getterFailure.err);
+        assertFalse(Files.exists(dir.resolve("app")));
+        Files.write(jar, intact);
         fixture("shared void run(){print(1.0+2.0);}");
         Path nativeJar=lib.resolve("jvm-0.1.0.jar");
         try(var input=new JarFile(nativeJar.toFile());var output=new JarOutputStream(Files.newOutputStream(corrupt))) {

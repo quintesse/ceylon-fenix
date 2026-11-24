@@ -1868,6 +1868,8 @@ final class ScalarLowering {
     private final Map<Declaration, Integer> integerVariadicFunctions = new IdentityHashMap<>();
     private final List<Function> defaultExpressions = new ArrayList<>();
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> nonReturningGetters = Collections.newSetFromMap(new IdentityHashMap<>());
+    private VerifiedNothingGetter originalNothing;
     private boolean loweringTopLevelValue;
     private boolean sourceLibrary;
     private JavaBindings javaBindings = JavaBindings.empty();
@@ -1951,7 +1953,7 @@ final class ScalarLowering {
                 || VerifiedStreamUnit.RESOURCES.stream().anyMatch(d -> d.source().equals(source))
                 || VerifiedArray.SOURCE.equals(source)
                 || VerifiedSpan.SOURCE.equals(source) || VerifiedMeasure.SOURCE.equals(source)
-                || VerifiedInitializationError.SOURCE.equals(source)
+                || VerifiedInitializationError.SOURCE.equals(source) || VerifiedNothingGetter.SOURCE.equals(source)
                 || VerifiedSequences.PINS.stream().anyMatch(p -> p.source().equals(source))
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
@@ -3018,6 +3020,30 @@ final class ScalarLowering {
         sourceLibrary = true;
         return lower(checked, null, null);
     }
+    private void selectNothing(TypecheckResult checked, List<CheckedUnit> units) {
+        var candidate = checked.executableNothingGetter();
+        if (sourceLibrary || candidate == null) return;
+        for (var user : checked.units()) {
+            boolean[] used = {false};
+            user.compilationUnit().visit(new Visitor() {
+                @Override public void visit(Tree.BaseMemberExpression read) {
+                    if (read.getDeclaration() == candidate.declaration()) used[0] = true;
+                    super.visit(read);
+                }
+                @Override public void visit(Tree.ImportMemberOrType imported) {
+                    if (imported.getDeclarationModel() == candidate.declaration()) used[0] = true;
+                    super.visit(imported);
+                }
+            }.setExceptionHandler((e, n) -> { throw new IllegalStateException("nothing selection failed", e); }));
+            if (used[0]) {
+                originalNothing = candidate;
+                libraryUnits.add(candidate.unit());
+                syntax(candidate.assertion(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), Set.of(), diagnostics);
+                units.add(candidate.unit());
+                return;
+            }
+        }
+    }
     SourceLibrarySymbols.Linkage libraryLinkage(SourceLibrarySymbols symbols) {
         return symbols.link(references, bindings);
     }
@@ -3040,6 +3066,7 @@ final class ScalarLowering {
         binaryUnit=checked.executableNumericUnits().stream().filter(u->u.declaration().getName().equals("Binary")).findFirst().orElseThrow();
         originalBinary=binaryUnit.declaration();
         var units = new ArrayList<>(checked.units());
+        selectNothing(checked, units);
         Set<Declaration> demandedFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
@@ -3189,6 +3216,13 @@ final class ScalarLowering {
                 var model = required(attribute.getDeclarationModel());
                 topLevelValues.add(model);
                 bind(model);
+            } else if (!sourceLibrary && d instanceof Tree.AttributeGetterDefinition getter
+                    && getter.getDeclarationModel().getType().isNothing()
+                    && (!libraryUnits.contains(u) || originalNothing != null && getter == originalNothing.getter())) {
+                var model = getter.getDeclarationModel();
+                topLevelValues.add(model);
+                nonReturningGetters.add(model);
+                bind(model);
             }
         registerReferenceDeclarations(units);
         for (var declaration : references.keySet()) {
@@ -3250,6 +3284,8 @@ final class ScalarLowering {
                             lowered.add(function(m));
                     } else if (d instanceof Tree.AttributeDeclaration attribute && topLevelValues.contains(attribute.getDeclarationModel()))
                         values.add(topLevelValue(attribute));
+                    else if (d instanceof Tree.AttributeGetterDefinition getter && nonReturningGetters.contains(getter.getDeclarationModel()))
+                        values.add(topLevelBlockGetter(getter));
                     else reject(d, "Only top-level functions and admitted reference declarations are executable");
                 } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
                 finally { loops.clear(); }
@@ -5095,7 +5131,7 @@ final class ScalarLowering {
                         return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
                     reject(m, "Function must have a body"); throw new AssertionError();
                 }
-                if (nonReturningInvocation(spec.getExpression()) == null)
+                if (!nonReturningValue(spec.getExpression()))
                     exactStreams(spec.getExpression(),model.getType(),spec);
                 var term = spec.getExpression().getTerm();
                 var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c
@@ -5168,15 +5204,16 @@ final class ScalarLowering {
     private List<Statement> block(Tree.Block block) {
         return block(block, null);
     }
-    private List<Statement> block(Tree.Block block, Tree.Throw terminal) {
+    private List<Statement> block(Tree.Block block, Tree.Statement terminal) {
         if (block.getImportList() != null) reject(block, "Block imports are unsupported");
         var result = new ArrayList<Statement>();
         for (var s : block.getStatements()) {
-            if (s == terminal) result.add(throwStatement(terminal, true));
+            if (s == terminal && s instanceof Tree.Throw thr) result.add(throwStatement(thr, true));
             else if (s instanceof Tree.LetStatement let) result.addAll(tupleLet(let));
             // An assertion's checked bindings extend through the remaining source block.
-            else if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
-                result.addAll(sourceAssertion(assertion));
+            else if (s instanceof Tree.Assertion assertion && !sourceLibrary && (!libraryUnits.contains(current)
+                    || originalNothing != null && assertion == originalNothing.assertion()))
+                result.addAll(sourceAssertion(assertion, s == terminal));
             else result.add(statement(s));
         }
         return result;
@@ -5501,7 +5538,7 @@ final class ScalarLowering {
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
             if (!originalSequenceReturn && r != pairedCursorResult && r.getExpression() != null
-                    && nonReturningInvocation(r.getExpression()) == null
+                    && !nonReturningValue(r.getExpression())
                     && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
                 exactStreams(r.getExpression(),typed.getType(),r);
             var value = r.getExpression() == null ? null : valueExpr(r.getExpression(), functionResult);
@@ -5688,9 +5725,13 @@ final class ScalarLowering {
     private record AssertionSource(String prefix, List<String> texts) {}
 
     private List<Statement> sourceAssertion(Tree.Assertion assertion) {
+        return sourceAssertion(assertion, false);
+    }
+    private List<Statement> sourceAssertion(Tree.Assertion assertion, boolean terminal) {
         var list = assertion.getConditionList();
         var conditions = list.getConditions();
-        var source = required(sourceTexts.get(current.sourceName()));
+        var source = originalNothing != null && current == originalNothing.unit()
+                ? originalNothing.sourceText() : required(sourceTexts.get(current.sourceName()));
         var texts = conditions.stream()
                 .map(condition -> source.substring(condition.getStartIndex(), condition.getEndIndex())
                         .replace("\r\n", "\n").replace('\r', '\n'))
@@ -5702,7 +5743,7 @@ final class ScalarLowering {
         for (int failed = 0; failed < conditions.size(); failed++) {
             var condition = conditions.get(failed);
             if (condition instanceof Tree.BooleanCondition bool)
-                booleanAssertion(list, message, failed, bool, checks);
+                booleanAssertion(list, message, failed, bool, checks, terminal);
             else
                 bindingAssertion(assertion, message, failed, condition, checks);
         }
@@ -5710,7 +5751,7 @@ final class ScalarLowering {
     }
 
     private void booleanAssertion(Tree.ConditionList list, AssertionSource message, int failed,
-            Tree.BooleanCondition condition, List<Statement> checks) {
+            Tree.BooleanCondition condition, List<Statement> checks, boolean terminal) {
         var operands = assertionOperands(condition);
         var snapshots = new IdentityHashMap<Tree.Term, LocalRead>();
         for (var operand : operands) {
@@ -5729,7 +5770,7 @@ final class ScalarLowering {
             assertionReads = previous;
         }
         consume(test, Kind.BOOLEAN, condition);
-        checks.add(assertionGuard(list, message, failed, test, operands.stream().map(snapshots::get).toList()));
+        checks.add(assertionGuard(list, message, failed, test, operands.stream().map(snapshots::get).toList(), terminal));
     }
 
     private void bindingAssertion(Tree.Assertion assertion, AssertionSource message, int failed,
@@ -5748,7 +5789,7 @@ final class ScalarLowering {
             var capture = existsCapture(exists);
             var raw = new LocalRead(capture.value().type(), capture.binding(), loc(input));
             checks.add(stmt("local", capture.binding(), raw.type(), capture.value(), List.of(), List.of(), input));
-            checks.add(assertionGuard(list, message, failed, new PresentExpr(raw, loc(condition)), List.of()));
+            checks.add(assertionGuard(list, message, failed, new PresentExpr(raw, loc(condition)), List.of(), false));
         } else {
             var is = (Tree.IsCondition) condition;
             var variable = (Tree.Variable) is.getVariable();
@@ -5761,14 +5802,14 @@ final class ScalarLowering {
             var capture = isCapture(is);
             var raw = new LocalRead(capture.value().type(), capture.binding(), loc(input));
             checks.add(stmt("local", capture.binding(), raw.type(), capture.value(), List.of(), List.of(), input));
-            checks.add(assertionGuard(list, message, failed, capture.test(), List.of()));
+            checks.add(assertionGuard(list, message, failed, capture.test(), List.of(), false));
             checks.add(stmt("local", bind(variable.getDeclarationModel()), Kind.INTEGER,
                     captureValue(raw, Kind.INTEGER, variable), List.of(), List.of(), variable));
         }
     }
 
     private Statement assertionGuard(Tree.ConditionList list, AssertionSource source, int failed, Expr test,
-            List<LocalRead> operands) {
+            List<LocalRead> operands, boolean terminal) {
         var condition = list.getConditions().get(failed);
         var parts = new ArrayList<Expr>();
         parts.add(string(source.prefix(), list));
@@ -5786,6 +5827,11 @@ final class ScalarLowering {
         var message = new StringTemplate(parts, loc(condition));
         var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), loc(condition));
         var raise = stmt("throw", null, null, error, List.of(), List.of(), condition);
+        if (terminal) {
+            if (!(test instanceof BooleanLiteral literal) || literal.value())
+                throw new IllegalStateException("Terminal assertion requires checked literal false");
+            return raise;
+        }
         var guard = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, loc(condition));
         return stmt("if", null, null, guard, List.of(raise), List.of(), condition);
     }
@@ -6396,16 +6442,23 @@ final class ScalarLowering {
                 && call.getPrimary() instanceof Tree.BaseMemberExpression member
                 && nonReturningFunctions.contains(member.getDeclaration()) ? call : null;
     }
+    private boolean nonReturningValue(Tree.Term term) {
+        return nonReturningInvocation(term) != null
+                || ungroup(term) instanceof Tree.BaseMemberExpression read
+                && nonReturningGetters.contains(read.getDeclaration());
+    }
     private boolean nonReturningContext(Kind expected) {
         return expected == Kind.STRING || expected == Kind.INTEGER || expected == Kind.BOOLEAN
                 || expected instanceof Reference reference && concreteNongenericSourceClass(referenceModels.get(reference));
     }
     private Expr valueExpr(Tree.Term term, Kind expected) {
-        var call = nonReturningInvocation(term);
-        if (call == null) return expr(term);
+        if (!nonReturningValue(term)) return expr(term);
         if (!nonReturningContext(expected))
-            reject(term, "Nothing call requires a String, Integer, Boolean or concrete source-class value position");
-        return call(call, false, true);
+            reject(term, "Nothing expression requires a String, Integer, Boolean or concrete source-class value position");
+        var shape = ungroup(term);
+        if (shape instanceof Tree.InvocationExpression call) return call(call, false, true);
+        var read = (Tree.BaseMemberExpression) shape;
+        return new DirectCall(NonReturning.INSTANCE, bind(read.getDeclaration()), List.of(), loc(read));
     }
     private Expr expr(Tree.Term t) {
         if (assertionReads != null) {
@@ -6572,6 +6625,8 @@ final class ScalarLowering {
                 self(t); return new FieldRead(required(bindingKinds.get(d)), storage.get(d), loc(t));
             }
             if (functions.contains(d) && d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, null, t);
+            if (nonReturningGetters.contains(d))
+                reject(t, "Nothing getter requires use as a return, argument or Boolean conditional arm");
             if (topLevelValues.contains(d))
                 return new DirectCall(scalar(((Value)d).getType(), t), bind(d), List.of(), loc(t));
             if (members.contains(d) || (objectString != null && d == objectString))
@@ -7061,13 +7116,13 @@ final class ScalarLowering {
             var alternative = required(i.getElseClause());
             var trueTerm = required(clause.getExpression());
             var falseTerm = required(alternative.getExpression());
-            boolean abruptTrue = nonReturningInvocation(trueTerm) != null;
-            boolean abruptFalse = nonReturningInvocation(falseTerm) != null;
+            boolean abruptTrue = nonReturningValue(trueTerm);
+            boolean abruptFalse = nonReturningValue(falseTerm);
             if (abruptTrue || abruptFalse) {
                 var test = condition(clause.getConditionList());
                 consume(test, Kind.BOOLEAN, i);
                 if (abruptTrue && abruptFalse)
-                    reject(i, "Conditional with a Nothing call requires a normally completing arm");
+                    reject(i, "Conditional with a Nothing expression requires a normally completing arm");
                 var result = scalar(i.getTypeModel(), i);
                 var yes = valueExpr(trueTerm, result);
                 var no = valueExpr(falseTerm, result);
@@ -7596,7 +7651,7 @@ final class ScalarLowering {
             var expression = ((Tree.ListedArgument)a).getExpression();
             int index = args.size();
             var formal = !print && index < formals.size() ? formals.get(index) : null;
-            if (ordinaryPositional && nonReturningInvocation(expression) != null)
+            if (ordinaryPositional && nonReturningValue(expression))
                 args.add(valueExpr(expression, parameterKind(formal, expression)));
             else args.add(directArgument(expression, formal, member));
         }
@@ -9682,6 +9737,28 @@ final class ScalarLowering {
         return new TopLevelValue(value.getName(),
                 new Function(bind(value), kind, List.of(), body, loc(attribute)),
                 !(specifier instanceof Tree.LazySpecifierExpression));
+    }
+    private TopLevelValue topLevelBlockGetter(Tree.AttributeGetterDefinition getter) {
+        var value = getter.getDeclarationModel();
+        if (value.isVariable() || value.isLate() || value.getSetter() != null)
+            reject(getter, "Nothing block getters require an immutable top-level declaration");
+        if (originalNothing == null || getter != originalNothing.getter())
+            annotations(getter, Set.of("shared"));
+        var block = getter.getBlock();
+        var statements = block.getStatements();
+        var terminal = statements.isEmpty() ? null : statements.getLast();
+        if (!block.getDefinitelyReturns() || !(terminal instanceof Tree.Throw || literalFalseAssertion(terminal)))
+            reject(getter, "Nothing block getters require a terminal throw or literal-false assertion");
+        functionResult = NonReturning.INSTANCE;
+        return new TopLevelValue(value.getName(),
+                new Function(bind(value), functionResult, List.of(), block(block, terminal), loc(getter)), false);
+    }
+    private boolean literalFalseAssertion(Tree.Statement terminal) {
+        if (!(terminal instanceof Tree.Assertion assertion)) return false;
+        var conditions = assertion.getConditionList().getConditions();
+        return conditions.size() == 1 && conditions.getFirst() instanceof Tree.BooleanCondition condition
+                && ungroup(condition.getExpression()) instanceof Tree.BaseMemberExpression read
+                && read.getDeclaration() == unit.getFalseValueDeclaration();
     }
     private Function blockGetter(Tree.AttributeGetterDefinition getter) {
         var value=getter.getDeclarationModel();

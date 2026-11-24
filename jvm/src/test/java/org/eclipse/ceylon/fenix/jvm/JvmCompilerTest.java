@@ -193,6 +193,67 @@ class JvmCompilerTest {
                 && d.message().contains("is not a subtype of 'Exception'")).count(), compiled.diagnostics()::toString);
     }
 
+    @Test void nothingBlockGettersUseCheckedIdentityAndTheirOwnAssertionSource() throws Exception {
+        var witness = new SourceUnit(VerifiedNothingGetter.SOURCE, "", """
+                import ceylon.language { unused=nothing }
+                Nothing unavailable {
+                    print("source getter");
+                    "source failure"
+                    assert (false);
+                }
+                Nothing nothing {
+                    print("source homonym");
+                    throw OverflowException("homonym");
+                }
+                String readSource() => unavailable;
+                String readHomonym() => nothing;
+                shared void run() {
+                    try { print(readSource()); } catch (AssertionError e) { print("source caught"); }
+                    try { print(readHomonym()); } catch (OverflowException e) { print("homonym caught"); }
+                }
+                """);
+        var options = options("run");
+        var compiled = CeylonJvmCompiler.compile(List.of(witness), options, app -> {
+            assertEquals(3, app.values().size());
+            assertTrue(app.values().stream().noneMatch(ScalarIr.TopLevelValue::stored));
+            var original = app.values().stream().map(ScalarIr.TopLevelValue::initializer)
+                    .filter(getter -> getter.location().source().equals(VerifiedNothingGetter.SOURCE))
+                    .findFirst().orElseThrow();
+            assertEquals(1, original.body().size());
+            var raise = original.body().getFirst();
+            assertEquals("throw", raise.operation());
+            assertEquals(new ScalarIr.Location(VerifiedNothingGetter.SOURCE, 21, 13), raise.location());
+            var error = assertInstanceOf(ScalarIr.ConstructExpr.class, raise.expression());
+            assertEquals(LanguageRuntime.ASSERTION_ERROR, error.binding());
+            var message = assertInstanceOf(ScalarIr.StringTemplate.class, error.arguments().getFirst());
+            assertEquals(3, message.parts().size());
+            assertEquals("Assertion failed: nothing may not be evaluated",
+                    assertInstanceOf(ScalarIr.StringLiteral.class, message.parts().getFirst()).value());
+            assertInstanceOf(ScalarIr.LineSeparator.class, message.parts().get(1));
+            assertEquals("\tviolated false", assertInstanceOf(ScalarIr.StringLiteral.class, message.parts().getLast()).value());
+            return new JavaEmitter().emit(app);
+        }, stage -> {});
+        assertEquals("source getter\nsource caught\nsource homonym\nhomonym caught\n", run(compiled));
+        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
+        assertTrue(map.contains("\t" + VerifiedNothingGetter.SOURCE + "\t21\t13\n"), map);
+        assertTrue(map.contains("\tuser:" + VerifiedNothingGetter.SOURCE + "\t11\t24\n"), map);
+
+        var invalid = options("run");
+        var rejected = CeylonJvmCompiler.compile(List.of(source("""
+                String normalGetter { return "ok"; }
+                Nothing unsupportedGetter { assert (true, false); }
+                shared void run() {}
+                """)), invalid, app -> fail("Rejected getters reached emission"), stage -> fail("Rejected getters published"));
+        assertFalse(rejected.successful(), rejected.diagnostics().toString());
+        assertTrue(rejected.artifacts().isEmpty());
+        assertFalse(Files.exists(invalid.outputDirectory()));
+        for (int line = 1; line <= 2; line++) {
+            int target = line;
+            assertTrue(rejected.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.line() == target && d.column() > 0), rejected.diagnostics().toString());
+        }
+    }
+
     @Test void catchlessFinallyHandlesBodyCompletionAndCleanupFailure() throws Exception {
         output("""
                 Integer marked() { print("calculate"); return 7; }

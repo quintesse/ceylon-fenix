@@ -23,6 +23,13 @@ class BootstrapTest {
                     .map(field -> field.getDeclarationModel().getName()).toList());
             assertEquals(21, model.initializationError().delegationLine());
             assertEquals(17, model.initializationError().delegationColumn());
+            var nothing = model.nothingGetter();
+            assertSame(unit.getLanguageModuleDeclaration("nothing"), nothing.declaration());
+            assertSame(nothing.assertion(), nothing.getter().getBlock().getStatements().getFirst());
+            assertEquals(20, nothing.assertion().getToken().getLine());
+            var condition = nothing.assertion().getConditionList().getConditions().getFirst();
+            assertEquals(21, condition.getToken().getLine());
+            assertEquals("false", nothing.sourceText().substring(condition.getStartIndex(), condition.getEndIndex()));
             assertTrue(unit.getIntegerType().isSubtypeOf(unit.getObjectType()));
             assertFalse(unit.getStringType().isSubtypeOf(unit.getIntegerType()));
             assertTrue(unit.getNothingType().isSubtypeOf(unit.getStringType()));

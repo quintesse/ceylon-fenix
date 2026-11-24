@@ -1635,3 +1635,17 @@ receives the right-hand side, then `getFromFirst` reads positions
 checked fixed pair with plain names, using the existing Tuple
 storage and owner proof. No legacy backend source or Ceylon library
 source was changed or imported for this milestone.
+
+## M162 original `nothing` getter
+
+The already bundled `language/src/ceylon/language/nothing.ceylon`
+at upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`,
+Git blob `f794436970a85c5b3d5ab5b864b4bf1df6021cdf`, now executes
+as a complete Ceylon unit in application mode. Its 858 bytes retain
+SHA-256 `4a3eb129d7c7ae28d59485a1705cb31b23f3188ee1073bc89c93e7841969282b`.
+The header, annotations, declaration and assertion body are unchanged.
+Bootstrap pins these bytes before selecting the checked getter.
+Application emission evaluates the original assertion from the pinned
+source on every read. It uses the existing `ceylon.language.AssertionError`
+owner, embedded in the application or provided by the verified ordering
+runtime. No native code was imported or adapted for this milestone.
