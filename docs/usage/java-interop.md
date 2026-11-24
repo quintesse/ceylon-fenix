@@ -94,7 +94,19 @@ Get-Content "$trial/output.txt"
 
 The application prints `first` and an empty line, and writes exact UTF-8 `read: hello` without a trailing newline. With the input absent, it prints `No text` before the repeated-read output. Checking and compilation perform no façade I/O. Java owns resource lifetime, exceptions and null argument consequences; runtime dependency roots remain separate. Nullable text uses Java String references and null, with no new runtime artifact.
 
-String? supports initialized immutable/mutable locals, inferred optionals and unchecked String copies, required source parameters, explicit source results, forwarding, assignment and returns. Successful exists bindings permit scalar operations. Optional Integer/Boolean, explicit Null/Nothing declarations, standalone inferred null locals, arbitrary unions, negated/multiple conditions, assert/is/nonempty, safe navigation and general iteration remain excluded.
+`String?` supports initialized immutable and mutable locals, inferred
+optionals and unchecked String copies, required source parameters,
+explicit source results, forwarding, assignment and returns. Successful
+`exists` bindings permit scalar operations. In an executable block,
+`assert (exists label = readLabel())` can bind an exact checked
+`String?` as a local `String`. The checker can also narrow an
+existing immutable name. [Spec 153](../../specs/153-exists-assertion-text-bindings.md)
+
+Optional Integer and Boolean, explicit Null and Nothing declarations,
+standalone inferred null locals, arbitrary unions, negated or mixed
+optional-text assertion conditions, `is` and `nonempty` narrowing,
+safe navigation and general iteration remain outside this nullable-text
+scope.
 
 
 

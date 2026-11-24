@@ -7652,3 +7652,43 @@ and two test families differ from baseline
 Logs, timing, archived XML and manifests are under `build/m152/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-24 M153 exists assertion text bindings
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The final frozen candidate ran **631 fresh tests** (71 CLI, 395 JVM and
+165 checker) in **536.6683286 seconds**, 93.3316714 seconds under the
+limit, with exit 0 and zero failures, errors or skips. All 629 M152
+identifiers remain. The coverage delta was two tests.
+
+- `CompileCommandTest.existsAssertionReportsSourceAndStopsBeforeUsingTheBinding()`
+  checks the source map, original failure and evaluation cutoff under
+  `java.base`.
+- `JvmCompilerTest.existsAssertionBindsExactTextForFollowingCodeAndClosures()`
+  checks explicit and implicit bindings, snapshot identity after
+  reassignment and ordinary closure capture.
+
+The existing assertion boundary test now covers unsupported negative,
+mixed, other-domain and class-body binding forms. The superseded full
+run was stopped after 144.9641819 seconds when a preceding Boolean
+assertion exposed a class-body scope error. The final run completed on
+the corrected inputs.
+
+Both 615-input manifests match SHA-256
+`e28c7a6f0b39c906141c2515d331576ef42566831af80b7a0edf20f050fbb74a`.
+The specification has SHA-256
+`bdfdca68e72b511815f57892e115e4314098b819cc1c844acef9bddc6c025d14`.
+The scalar lowerer and the CLI and JVM assertion families differ from
+baseline `1855e3a32ab99e0fd91d85f94a45b1c323019b05`.
+
+Logs, timing, archived XML and manifests are under `build/m153/`.
+Live reports are under each module's `build/reports/tests/test/` and
+`build/test-results/test/`.

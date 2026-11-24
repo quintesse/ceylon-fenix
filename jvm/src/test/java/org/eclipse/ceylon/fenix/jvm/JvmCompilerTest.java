@@ -175,7 +175,9 @@ class JvmCompilerTest {
 
     @Test void assertionRequiresScalarBooleanConditionsAndLiteralDescription() throws Exception {
         for (var example : List.of(
-                Map.entry("String? text = null; assert (exists text);", "scalar Boolean conditions"),
+                Map.entry("String? text = null; assert (!exists text);", "one positive exists binding"),
+                Map.entry("String? text = null; assert (exists text, true);", "one positive exists binding"),
+                Map.entry("Integer? number = 1; assert (exists number);", "exact String? input"),
                 Map.entry("String? text = null; assert (is String text);", "scalar Boolean conditions"),
                 Map.entry("Integer i = 1; assert (i);", "not assignable"),
                 Map.entry("\"computed ``1``\" assert (true);", "literal anonymous description"))) {
@@ -188,6 +190,46 @@ class JvmCompilerTest {
             assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.column() > 0
                     && d.message().contains(example.getValue())), compiled.diagnostics()::toString);
         }
+        for (var prefix : List.of("", " assert (true);")) {
+            var options = options("run");
+            var compiled = CeylonJvmCompiler.compile(List.of(source("""
+                    String? readLabel() => "available";
+                    class Example() {%s
+                        assert (exists label = readLabel());
+                        shared String show() => label;
+                    }
+                    shared void run() { print(Example().show()); }
+                    """.formatted(prefix))), options, app -> fail("Initializer binding reached emission"),
+                    stage -> fail("Initializer binding published"));
+            assertFalse(compiled.successful());
+            assertFalse(Files.exists(options.outputDirectory()));
+            assertTrue(compiled.artifacts().isEmpty());
+            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.line() == 3 && d.column() > 0 && d.message().contains("local binding in an executable block")),
+                    compiled.diagnostics()::toString);
+        }
+    }
+
+    @Test void existsAssertionBindsExactTextForFollowingCodeAndClosures() throws Exception {
+        output("""
+                String? readLabel(String name) { print("read " + name); return name; }
+                String implicit(String? label) {
+                    assert (exists label);
+                    value saved = () => label;
+                    return saved();
+                }
+                shared void run() {
+                    variable String? source = readLabel("snapshot");
+                    assert (exists label = source);
+                    source = null;
+                    print(label);
+                    value saved = (String prefix) => prefix + label;
+                    print(saved("captured "));
+                    assert (exists direct = readLabel("direct"));
+                    print(direct);
+                    print(implicit(readLabel("implicit")));
+                }
+                """, "read snapshot\nsnapshot\ncaptured snapshot\nread direct\ndirect\nread implicit\nimplicit\n");
     }
     @Test void readableStringLiteralsRoundTripThroughJavac() throws Exception {
         String slash = String.valueOf((char)92);

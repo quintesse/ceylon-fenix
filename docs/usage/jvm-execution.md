@@ -603,6 +603,12 @@ also report the captured operands. An embedded app carries the
 assertion class when needed, and a verified boxed runtime can supply it.
 [Spec 152](../../specs/152-ordered-scalar-boolean-assertions.md)
 
+A single positive `assert (exists label = readLabel())` can bind a
+checked `String?` input as `String` in an executable block. The checker
+can also narrow an existing immutable name with `assert (exists label)`.
+Following statements and admitted closures use the saved value.
+[Spec 153](../../specs/153-exists-assertion-text-bindings.md)
+
 ### Explicit throw and typed catch
 
 An application can construct `OverflowException` with one positional non-null

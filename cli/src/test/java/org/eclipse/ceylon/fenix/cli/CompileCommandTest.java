@@ -1126,6 +1126,32 @@ class CompileCommandTest {
         }
     }
 
+    @Test void existsAssertionReportsSourceAndStopsBeforeUsingTheBinding() throws Exception {
+        fixture("""
+                String? readLabel() { print("read"); return null; }
+                shared void run() {
+                    "need a label"
+                    assert (exists label /* input */ = readLabel());
+                    value deferred = () => label;
+                    print(deferred());
+                }
+                """);
+        var built = compile();
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.err);
+        var classes = dir.resolve("app/classes");
+        assertTrue(Files.isRegularFile(classes.resolve("ceylon/language/AssertionError.class")));
+        var map = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t4\t13"), map);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp", classes.toString(),
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(1, run.exit, run.err);
+        assertEquals("read\n", run.out);
+        assertTrue(run.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \"Assertion failed: need a label"
+                + System.lineSeparator() + "\tviolated exists label /* input */ = readLabel()\"" + System.lineSeparator()),
+                run.err);
+    }
+
     @Test void typedOverflowCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
         var expected = assertStreamExitRunsInClassesAndJars("""
                 Integer fail(OverflowException failure) {

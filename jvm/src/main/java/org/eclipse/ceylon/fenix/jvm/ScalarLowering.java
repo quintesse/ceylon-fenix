@@ -7,6 +7,7 @@ import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
+import org.eclipse.ceylon.model.typechecker.model.ConditionScope;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
@@ -85,10 +86,12 @@ final class ScalarLowering {
                             return;
                         }
                         for (var condition : list.getConditions()) {
+                            if (list.getConditions().size() == 1 && condition instanceof Tree.ExistsCondition exists
+                                    && !exists.getNot() && exists.getVariable() instanceof Tree.Variable) continue;
                             if (!(condition instanceof Tree.BooleanCondition booleanCondition)
                                     || assertionTerm(booleanCondition) instanceof Tree.IsOp) {
                                 diagnostics.add(diagnostic(sourceName, condition, Diagnostic.Origin.UNSUPPORTED,
-                                        "Assertion requires scalar Boolean conditions"));
+                                        "Assertion requires scalar Boolean conditions or one positive exists binding"));
                                 return;
                             }
                         }
@@ -5367,7 +5370,7 @@ final class ScalarLowering {
             return stmt("local",bind(binding),Kind.NULL,region(List.of(check),new NullLiteral(loc(s)),s),List.of(),List.of(),s);
         }
         if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
-            return booleanAssertion(assertion);
+            return sourceAssertion(assertion);
         if (s instanceof Tree.Throw thr) return throwStatement(thr);
         if (s instanceof Tree.TryCatchStatement attempt) return tryStatement(attempt);
         if (s instanceof Tree.SwitchStatement choice) return switchStatement(choice);
@@ -5610,7 +5613,9 @@ final class ScalarLowering {
     }
     private Map<Tree.Term, LocalRead> assertionReads;
 
-    private Statement booleanAssertion(Tree.Assertion assertion) {
+    private record AssertionSource(String prefix, List<String> texts) {}
+
+    private Statement sourceAssertion(Tree.Assertion assertion) {
         var conditions = assertion.getConditionList().getConditions();
         var source = required(sourceTexts.get(current.sourceName()));
         var texts = conditions.stream()
@@ -5619,6 +5624,14 @@ final class ScalarLowering {
                 .toList();
         var description = assertion.getAnnotationList().getAnonymousAnnotation();
         var prefix = description == null ? "Assertion failed" : "Assertion failed: " + string(description.getStringLiteral()).value();
+        var message = new AssertionSource(prefix, texts);
+        if (conditions.getFirst() instanceof Tree.ExistsCondition exists) {
+            var scope = assertion.getScope();
+            while (scope instanceof ConditionScope) scope = scope.getScope();
+            if (scope instanceof ClassOrInterface)
+                reject(exists, "Exists assertion requires a local binding in an executable block");
+            return existsAssertion(exists, assertion.getConditionList(), message);
+        }
         var checks = new ArrayList<Statement>();
         for (int failed = 0; failed < conditions.size(); failed++) {
             var condition = (Tree.BooleanCondition) conditions.get(failed);
@@ -5640,21 +5653,43 @@ final class ScalarLowering {
                 assertionReads = previous;
             }
             consume(test, Kind.BOOLEAN, condition);
-            var parts = new ArrayList<Expr>();
-            parts.add(string(prefix, assertion));
-            for (int i = 0; i < texts.size(); i++) {
-                var state = i < failed ? "unviolated" : i == failed ? "violated" : "untested";
-                parts.add(new LineSeparator(loc(condition)));
-                parts.add(string("\t" + state + " " + texts.get(i), conditions.get(i)));
-            }
-            appendAssertionOperands(parts, operands.stream().map(snapshots::get).toList(), condition);
-            var message = new StringTemplate(parts, loc(condition));
-            var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), loc(condition));
-            var raise = stmt("throw", null, null, error, List.of(), List.of(), condition);
-            var guard = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, loc(condition));
-            checks.add(stmt("if", null, null, guard, List.of(raise), List.of(), condition));
+            checks.add(assertionGuard(assertion.getConditionList(), message, failed, test,
+                    operands.stream().map(snapshots::get).toList()));
         }
         return stmt("scope", null, null, null, checks, List.of(), assertion);
+    }
+
+    private Statement existsAssertion(Tree.ExistsCondition condition, Tree.ConditionList list, AssertionSource message) {
+        var variable = (Tree.Variable) condition.getVariable();
+        var input = variable.getSpecifierExpression().getExpression();
+        if (!nullableString(input.getTypeModel().resolveAliases(), unit)
+                || !variable.getDeclarationModel().getType().isExactly(unit.getStringType()))
+            reject(condition, "Exists assertion requires an exact String? input and a checked String binding");
+        var capture = existsCapture(condition, list);
+        var snapshot = "$s" + nextSnapshot++;
+        var raw = stmt("local", snapshot, capture.value().type(), capture.value(), List.of(), List.of(), input);
+        var present = new PresentExpr(new LocalRead(capture.value().type(), snapshot, loc(input)), loc(condition));
+        var guard = assertionGuard(list, message, 0, present, List.of());
+        var value = region(List.of(raw, guard), new LocalRead(Kind.STRING, snapshot, loc(input)), condition);
+        return stmt("local", capture.binding(), Kind.STRING, value, List.of(), List.of(), variable);
+    }
+
+    private Statement assertionGuard(Tree.ConditionList list, AssertionSource source, int failed, Expr test,
+            List<LocalRead> operands) {
+        var condition = list.getConditions().get(failed);
+        var parts = new ArrayList<Expr>();
+        parts.add(string(source.prefix(), list));
+        for (int i = 0; i < source.texts().size(); i++) {
+            var state = i < failed ? "unviolated" : i == failed ? "violated" : "untested";
+            parts.add(new LineSeparator(loc(condition)));
+            parts.add(string("\t" + state + " " + source.texts().get(i), list.getConditions().get(i)));
+        }
+        appendAssertionOperands(parts, operands, condition);
+        var message = new StringTemplate(parts, loc(condition));
+        var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), loc(condition));
+        var raise = stmt("throw", null, null, error, List.of(), List.of(), condition);
+        var guard = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, loc(condition));
+        return stmt("if", null, null, guard, List.of(raise), List.of(), condition);
     }
 
     private static List<Tree.Term> assertionOperands(Tree.BooleanCondition condition) {
