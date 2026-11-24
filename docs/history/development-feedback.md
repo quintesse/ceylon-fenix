@@ -8003,3 +8003,43 @@ The compiler, tests and one new fixture differ from baseline
 `a944bbdeda5e4bf897fc5df24a612ebc3999d86d`. The log, wrapper timing,
 archived XML, input manifests, test identifier delta and runtime
 digests are under `build/m162/`.
+
+## 2026-11-24 M163 optional reference expressions
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 587.3065083 seconds with exit 0,
+42.6934917 seconds below the limit. The CLI, JVM and typechecker
+ran 80, 404 and 165 tests freshly, for 649 total. There were zero
+failures, errors or skips.
+
+All 647 M162 test identifiers remain. Two JVM cases cover optional
+source-reference joins, exact defaults, evaluation order and identity,
+skipped and taken abrupt fallbacks, and located rejection of wider
+uses before emission or publication. Two rejection expectations in the
+existing stream batch moved to positive execution coverage. The
+staged CLI witness also ran under `java.base` with the expected stdout,
+empty stderr and exit 0.
+
+The 620-input before and after manifests match SHA-256
+`cb7b86897a36930b7648e7353dc0a82789de69f31d35fdc67c85ffc39fc4d55d`.
+The specification SHA-256 is
+`bb206b5c8729733323da9939d16f505ee01f6f458c8b0cb417852fe65fc572fe`.
+One JVM source file and two JVM test files differ from baseline
+`ba8d4be8468e390bfa02938e450eaaeaa133acb3`. The log, wrapper timing,
+archived XML, input manifests, test identifier delta and CLI witness
+are under `build/m163/`.
+
+The first attempt ran 649 tests with one failure from the two obsolete
+rejection expectations. Its CLI tests started 167 seconds after launch
+while the JVM and checker workers held the four worker slots. The
+staged compiler JAR had needed a refresh. The second focused check
+confirmed staging was current before the revised timed invocation.
+The first attempt's reports and start timestamp are under
+`build/m163/first/`.

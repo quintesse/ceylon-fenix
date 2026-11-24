@@ -7031,6 +7031,10 @@ final class ScalarLowering {
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
             return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
+        if (n instanceof Tree.IfExpression && semantic instanceof OptionalReference optional
+                && concreteNongenericSourceClass(referenceModels.get(optional.element()))
+                && optionalReferenceArm(yes, optional) && optionalReferenceArm(no, optional))
+            return new SelectExpr(optional, test, boundary(yes, optional, n), boundary(no, optional, n), loc(n));
         if ((incomingSuperParameters != null || loweringTopLevelValue) && n instanceof Tree.IfExpression
                 && sourceReferenceCarrier(semantic) && sourceReferenceCarrier(yes.type()) && sourceReferenceCarrier(no.type())) {
             consume(yes, semantic, n);
@@ -7058,6 +7062,10 @@ final class ScalarLowering {
         if (semantic instanceof Reference) reject(n, "Reference conditional results are unsupported");
         return new SelectExpr(kind, test, yes, no, loc(n));
     }
+    private static boolean optionalReferenceArm(Expr arm, OptionalReference result) {
+        var kind = arm.type();
+        return kind == Kind.NULL || kind.equals(result.element()) || kind.equals(result);
+    }
     private Expr region(List<Statement> statements, Expr value, Node n) {
         return new RegionExpr(new Region(statements, value), loc(n));
     }
@@ -7070,6 +7078,26 @@ final class ScalarLowering {
             return select(test, yes, no, d, d.getTypeModel());
         }
         var left = expr(d.getLeftTerm());
+        if (left.type() instanceof OptionalReference optional
+                && concreteNongenericSourceClass(referenceModels.get(optional.element()))) {
+            var result = optional.element();
+            var checkedPresent = unit.getDefiniteType(specializedType(d.getLeftTerm().getTypeModel()));
+            var checkedFallback = specializedType(d.getRightTerm().getTypeModel());
+            if (specializedType(d.getTypeModel()).isExactly(checkedPresent)
+                    && (checkedFallback.isExactly(checkedPresent) || nonReturningValue(d.getRightTerm()))) {
+                var fallback = valueExpr(d.getRightTerm(), result);
+                if (fallback.type().equals(result) || fallback.type() == NonReturning.INSTANCE) {
+                    String snapshot = "$s" + nextSnapshot++;
+                    var saved = stmt("local", snapshot, optional, left, List.of(), List.of(), d.getLeftTerm());
+                    var read = new LocalRead(optional, snapshot, loc(d.getLeftTerm()));
+                    // The condition proves this saved reference is non-null in the present arm.
+                    var choice = new SelectExpr(result, new PresentExpr(read, loc(d)), boundary(read, result, d),
+                            fallback, loc(d));
+                    return region(List.of(saved), choice, d);
+                }
+                reject(d, "Reference defaulting requires an exact source-class fallback carrier");
+            }
+        }
         var right = expr(d.getRightTerm());
         String snapshot = "$s" + nextSnapshot++;
         if (right.type() == Kind.INTEGER && d.getTypeModel().isExactly(unit.getIntegerType())

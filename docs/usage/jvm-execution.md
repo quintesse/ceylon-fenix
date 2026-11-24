@@ -107,7 +107,7 @@ current compiler behavior.
 | ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md), [147](../../specs/147-exhaustive-singleton-switch-statements.md) | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
-| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md) | Lazy scalar/text conditional expressions, exhaustive singleton switch expressions, text defaulting and branch-local narrowing |
+| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md), [163](../../specs/163-optional-reference-expressions.md) | Lazy conditional expressions, exhaustive singleton switch expressions, text and optional source-reference defaulting, branch-local narrowing |
 | GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
@@ -546,8 +546,27 @@ binding of an admitted non-null scalar/reference or proven self value, exact
 owning-this self narrowing, fused lazy self `then`/`else` choices, and Boolean
 `if` expressions returning original Comparison cases. Arbitrary reference
 conditionals/unions, casts, multiple/destructured let bindings, optional reference
-defaults and general recursive constraints remain outside this subset. Integer
+defaults for self type parameters and general recursive constraints remain outside this subset. Integer
 and Float also support exact native Number views. [Numerical protocols and Byte](#numerical-protocols-and-byte)
+
+## Optional source reference expressions
+
+An `if` expression may join an exact concrete nongeneric source class
+with null. An arm may also return that same optional type. To obtain an
+exact reference, use `else` with a fallback of the present type.
+
+~~~ceylon
+class Label(shared String text) {}
+Label? find(Boolean available, Label item) =>
+    if (available) then item else null;
+Label choose(Boolean available, Label item) =>
+    find(available, item) else Label("fallback");
+~~~
+
+The optional expression runs once. A present result keeps the original
+instance and skips the fallback. An absent result evaluates the fallback
+once. The fallback may also be an admitted direct `Nothing` operation
+such as a function that always throws. See [spec 163](../../specs/163-optional-reference-expressions.md).
 
 ## Practical Integer and Float
 

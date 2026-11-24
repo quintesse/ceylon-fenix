@@ -1465,9 +1465,7 @@ shared void run(){
             "void accept({String?*} x){}void unused({String*} x){value f=accept;f(x);}",
             "void unused(Iterator<String> x){value f=(Iterator<String?> c)=>true;f(x);}",
             "void unused({String*} x){value f=({String?*} c)=>true;f(x);}",
-            "class Item(){}Item? choose(Boolean b,Item? item)=>if(b) then item else null;",
-            "Integer|Finished choose(Boolean b)=>if(b) then 7 else finished;",
-            "class Item(){}Item choose(Item? x,Item fallback)=>x else fallback;"
+            "Integer|Finished choose(Boolean b)=>if(b) then 7 else finished;"
 
 
 

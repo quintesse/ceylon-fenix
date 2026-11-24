@@ -244,6 +244,51 @@ class ConditionalExpressionCompilerTest {
                 value y=if(exists s) then s else "y";print(x);print(y);}
             """, "x\ny\n");
     }
+    @Test void optionalSourceReferencesKeepSelectionLazyAndPreserveIdentity() throws Exception {
+        objects.execute("""
+            class Label(shared String text) {}
+            Boolean mark(Boolean available) { print("test"); return available; }
+            Label found(Label item) { print("found"); return item; }
+            Label? find(Boolean available, Label item) =>
+                if (mark(available)) then found(item) else null;
+            Label? reverse(Boolean absent, Label item) =>
+                if (absent) then null else item;
+            Label fallback(Label item) { print("fallback"); return item; }
+            Label resolve(Boolean available, Label present, Label other) =>
+                find(available, present) else fallback(other);
+            Nothing stop() { print("throw"); throw OverflowException("fallback"); }
+            Label require(Boolean available, Label item) => find(available, item) else stop();
+            shared void run() {
+                Label present = Label("present");
+                Label other = Label("other");
+                print(identical(resolve(true, present, other), present));
+                print(identical(resolve(false, present, other), other));
+                print((reverse(true, present) else (reverse(false, other) else stop())).text);
+                print(((if (true) then find(true, present) else null) else stop()).text);
+                print(require(true, present).text);
+                try { print(require(false, present).text); }
+                catch (OverflowException failure) { print("caught"); }
+            }
+            """, "test\nfound\ntrue\ntest\nfallback\ntrue\nother\ntest\nfound\npresent\ntest\nfound\npresent\ntest\nthrow\ncaught\n");
+    }
+    @Test void optionalSourceReferenceOperatorsRejectOtherReferenceCarriersBeforePublication() throws Exception {
+        String types = """
+            class Label() {}
+            class Other() {}
+            """;
+        for (var example : List.of(
+                Map.entry("value result = if (flag) then Label() else item;", "Conditional branches require"),
+                Map.entry("value result = maybe else another;", "Defaulting requires"),
+                Map.entry("value result = maybe else Other();", "Defaulting requires"),
+                Map.entry("value result = flag then Label();", "Standalone then requires"))) {
+            var source = types + "void rejected(Boolean flag, Label item, Label? maybe, Label? another) {\n"
+                    + "    " + example.getKey() + "\n}\nshared void run() {}";
+            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 4 && d.column() > 0
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains(example.getValue())),
+                    example.getKey() + result.diagnostics());
+        }
+    }
     @Test void uncheckedTextJoinsRetainPhysicalNullability() throws Exception {
         var dependency = temp.resolve("effects");
         objects.helper.javac(dependency, "demo.Raw", """
