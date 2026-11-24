@@ -1255,6 +1255,64 @@ class CompileCommandTest {
                 "with-finished/classes" + File.pathSeparator + "finished.jar", "org.eclipse.ceylon.fenix.generated.Program")));
     }
 
+    @Test void exactAssertionErrorCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
+        fixture("""
+                import ceylon.language { Failure=AssertionError }
+                String message() { print("message"); return "saved text"; }
+                void throwSaved(Failure saved) { throw saved; }
+                shared void run() {
+                    value saved = Failure(message());
+                    try {
+                        throwSaved(saved);
+                        print("unexpected tail");
+                    } catch (Failure caught) { print(caught === saved); }
+                    print("done");
+                }
+                shared void escapes() { throw Failure(message()); }
+                """);
+        LanguageLibraryBuilder.build(dir.resolve("finished.jar"));
+        LanguageLibraryBuilder.buildWithBoxedInteger(dir.resolve("boxed.jar"));
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        var owner = "ceylon/language/AssertionError.class";
+        for (var mode : List.of("embedded", "finished", "boxed")) {
+            var args = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
+            var runtime = mode.equals("embedded") ? "" : File.pathSeparator + mode + ".jar";
+            if (!runtime.isEmpty()) args.addAll(List.of("--language-runtime", mode + ".jar"));
+            args.add("test.ceylon");
+            var compiled = command(args.toArray(String[]::new));
+            assertEquals(0, compiled.exit, compiled.err);
+            assertEquals(1, compiled.err.lines().count(), compiled.err);
+            assertTrue(compiled.err.contains("warning: discouraged 'catch' type"), compiled.err);
+            assertTrue(compiled.err.contains("is not a subtype of 'Exception'"), compiled.err);
+            var map = Files.readString(dir.resolve(mode + "/source-map.tsv"));
+            assertTrue(map.contains("test.ceylon\t3\t34\n"), map);
+            assertTrue(map.contains("test.ceylon\t9\t7\n"), map);
+            var classes = dir.resolve(mode + "/classes");
+            assertEquals(!mode.equals("boxed"), Files.isRegularFile(classes.resolve(owner)));
+            assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
+            assertFalse(Files.exists(classes.resolve("ceylon/language/OverflowException.class")));
+            assertBatchExit("message\ntrue\ndone\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                    classes + runtime, main)));
+            if (mode.equals("finished")) continue;
+            var jarPath = mode + "-app.jar";
+            var packaged = process("jar", List.of("--create", "--file", jarPath, "-C", classes.toString(), "."));
+            assertEquals(0, packaged.exit, packaged.err);
+            try (var jar = new JarFile(dir.resolve(jarPath).toFile())) {
+                assertEquals(mode.equals("embedded"), jar.getJarEntry(owner) != null);
+            }
+            assertBatchExit("message\ntrue\ndone\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                    jarPath + runtime, main)));
+        }
+        var compiled = command("--out", "failure", "--entry", "escapes", "--language-runtime", "boxed.jar", "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        var failure = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "failure/classes" + File.pathSeparator + "boxed.jar", main));
+        assertEquals(1, failure.exit, failure.err);
+        assertEquals("message\n", failure.out);
+        assertTrue(failure.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \"saved text\""
+                + System.lineSeparator()), failure.err);
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, OverflowFailure {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
@@ -33,7 +33,12 @@ final class ScalarIr {
     enum Bottom implements Kind { INSTANCE }
     // Private closure transport for a captured mutable Integer binding.
     enum IntegerCell implements Kind { INSTANCE }
-    enum OverflowFailure implements Kind { INSTANCE }
+    enum CaughtFailure implements Kind {
+        OVERFLOW(LanguageRuntime.OVERFLOW_EXCEPTION), ASSERTION(LanguageRuntime.ASSERTION_ERROR);
+
+        final String owner;
+        CaughtFailure(String owner) { this.owner = owner; }
+    }
     // Invocation-owned declaration identity, never a frontend model or source spelling.
     record Variable(String declaration, int position) implements Kind {}
     record Reference(String binding) implements Kind {}

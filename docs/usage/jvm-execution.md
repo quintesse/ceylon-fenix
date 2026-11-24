@@ -618,11 +618,13 @@ later conditions and statements.
 
 ### Explicit throw and typed catch
 
-An application can construct `OverflowException` with one positional non-null
-String argument and throw that instance. An immutable local, a required function
-parameter or a catch binding can carry the exception. A plain `try` with one
-`catch (OverflowException failure)` receives the same instance, so `===` and
-rethrow preserve identity. A nonmatching failure propagates to the caller.
+An application can construct `OverflowException` or `AssertionError` with
+one positional non-null String argument and throw that instance. An immutable
+local, a required function parameter or a catch binding can carry it.
+A plain `try` with one catch of either concrete type receives the same
+instance, so `===` and rethrow preserve identity. A nonmatching failure
+propagates to the caller. Catching `AssertionError` retains the checker's
+warning about catch types outside the Ceylon Exception hierarchy.
 Use a checked import alias to spell the same catch type. An optional `finally`
 block runs once as control leaves the protected block or its handler, including
 when an unmatched or rethrown exception propagates. Code called by the cleanup
@@ -632,10 +634,12 @@ supported. Resources, multiple catches, other catch types, bare throw and direct
 control transfers out of the cleanup are outside this scope.
 [Cleanup scope](../../specs/139-typed-catch-finally.md)
 
-The application uses the exception and its superclass from a verified boxed
-Integer runtime when supplied. In embedded and Finished-only modes, the compiler
-stages those two exception owners and the language license. Exception handling
-alone requires only those two language implementations.
+The application uses the existing owners from a verified boxed Integer or
+boxed Comparison runtime when supplied. In embedded and Finished-only modes,
+the compiler stages the owners needed for the admitted failure type and the
+language license. `OverflowException` uses its Ceylon Exception superclass.
+`AssertionError` is an existing runtime class extending `java.lang.Error`.
+[Spec 155](../../specs/155-exact-assertion-error-catch.md)
 
 ## Numerical protocols and Byte
 

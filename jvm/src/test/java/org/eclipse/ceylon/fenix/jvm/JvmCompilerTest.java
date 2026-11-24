@@ -107,14 +107,18 @@ class JvmCompilerTest {
     @Test void unsupportedExceptionShapesStopBeforeEmissionAndPublication() throws Exception {
         for (var body : List.of(
                 "try { print(1); } catch (Exception failure) {}",
+                "try { print(1); } catch (Throwable failure) {}",
                 "try { print(1); } catch (value failure) {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
+                "try { print(1); } catch (AssertionError first) {} catch (OverflowException second) {}",
                 "try { print(1); } finally {}",
                 "try { print(1); } catch (Exception failure) {} finally {}",
                 "try { print(1); } catch (OverflowException first) {} catch (Exception second) {} finally {}",
                 "try { print(1); } catch (OverflowException failure) {} finally { return; }",
                 "try { print(1); } catch (OverflowException failure) {} finally { throw OverflowException(\"escaping\"); }",
                 "try { print(1); } catch (OverflowException failure) {} finally { try { throw OverflowException(\"inner\"); } catch (OverflowException inner) { throw inner; } }",
+                "try {} catch (OverflowException ignored) {} finally { try { throw AssertionError(\"escapes\"); } catch (OverflowException wrong) {} }",
+                "try {} catch (AssertionError ignored) {} finally { try { throw OverflowException(\"escapes\"); } catch (AssertionError wrong) {} }",
                 "while (true) { try {} catch (OverflowException failure) {} finally { break; } }",
                 "while (true) { try {} catch (OverflowException failure) {} finally { continue; } }",
                 "try (value resource = nothing) {} catch (OverflowException failure) {}",
@@ -122,7 +126,11 @@ class JvmCompilerTest {
                 "throw;",
                 "value failure = OverflowException();",
                 "value failure = OverflowException { message = \"named\"; };",
-                "variable OverflowException failure = OverflowException(\"mutable\");")) {
+                "variable OverflowException failure = OverflowException(\"mutable\");",
+                "value failure = AssertionError(\"cause\", null);",
+                "value failure = AssertionError { message = \"named\"; };",
+                "variable AssertionError failure = AssertionError(\"mutable\");",
+                "try { assert (false); } catch (AssertionError failure) { print(failure.message); }")) {
             var options = options("run");
             var compiled = CeylonJvmCompiler.compile(List.of(source("void unused() { " + body + " } shared void run() {}")), options,
                     app -> fail("Unsupported exception shape reached emission"), stage -> fail("Unsupported exception shape published"));
@@ -133,6 +141,52 @@ class JvmCompilerTest {
                     && d.sourceName().equals("test.ceylon") && d.line() == 1 && d.column() > 0),
                     () -> body + " " + compiled.diagnostics());
         }
+    }
+
+    @Test void exactAssertionErrorCatchPreservesIdentityAndCleanupAcrossOtherHandlers() throws Exception {
+        var compiled = compile("""
+                import ceylon.language { Failure=AssertionError }
+                class AssertionError(shared String text) {}
+                String message() { print("message"); return "once"; }
+                Integer fail(Failure failure) { throw failure; }
+                void enforce(Boolean passes) {
+                    "generated failure"
+                    assert (passes);
+                }
+                shared void run() {
+                    print(AssertionError("source homonym").text);
+                    value saved = Failure(message());
+                    try {
+                        try {
+                            try {
+                                print("protected");
+                                print(fail(saved));
+                                print("unexpected tail");
+                            } catch (OverflowException wrong) { print("wrong overflow handler"); }
+                        } catch (Failure first) {
+                            print(first === saved);
+                            throw first;
+                        } finally { print("rethrow cleanup"); }
+                    } catch (Failure last) {
+                        print(last === saved);
+                    } finally {
+                        try {
+                            try { throw saved; } catch (OverflowException wrong) { print("wrong cleanup handler"); }
+                        } catch (Failure local) { print(local === saved); }
+                        print("matched cleanup");
+                    }
+                    try {
+                        enforce(false);
+                        print("unexpected after assert");
+                    } catch (Failure generated) { print("assertion handler"); }
+                    print("done");
+                }
+                """);
+        assertEquals("source homonym\nmessage\nprotected\ntrue\nrethrow cleanup\ntrue\ntrue\nmatched cleanup\nassertion handler\ndone\n",
+                run(compiled));
+        assertEquals(4, compiled.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.WARNING
+                && d.line() > 0 && d.column() > 0 && d.message().contains("discouraged 'catch' type")
+                && d.message().contains("is not a subtype of 'Exception'")).count(), compiled.diagnostics()::toString);
     }
 
     @Test void scalarAssertionFailureIncludesLegacyOperandDetails() throws Exception {

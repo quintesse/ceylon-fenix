@@ -7725,3 +7725,34 @@ The scalar lowerer and existing CLI and JVM assertion test files
 differ from baseline `24740a6f28f978d1a569c175a265f847141f688e`.
 Logs, timing, archived XML, manifests and probe outputs are under
 `build/m154/`.
+
+## 2026-11-24 M155 exact AssertionError catch and throw
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 534.6094487 seconds with exit 0,
+95.3905513 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 73, 397 and 165 tests freshly, for 635 total.
+There were zero failures, errors or skips.
+
+All 633 M154 test identifiers remain. The JVM addition checks
+source declaration identity, explicit and assertion-originated
+failures, rethrow and nested cleanup with disjoint types. The
+existing boundary case adds exact type, argument and cleanup
+containment checks. The CLI addition checks the checker warning,
+source mappings, original uncaught message and actual class and
+JAR ownership under `java.base`.
+
+The 615-input before and after manifests match SHA-256
+`47a80ee01ca9c14b4a42302b5f2a7c3df33e8e2c51e3a7491942f0c9542aea71`.
+The specification SHA-256 is
+`fa68db881771d5bec65abdcf5278542e383461c1377186657de119953f7e54c4`.
+The JVM IR, lowerer, emitter and the existing typed catch test files
+differ from baseline `af50aeb459946a94434798be8abd1ec35ce790e1`.
+Logs, timing, archived XML, manifests and probe outputs are under
+`build/m155/`.

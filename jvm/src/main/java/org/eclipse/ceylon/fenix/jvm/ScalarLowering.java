@@ -1852,7 +1852,7 @@ final class ScalarLowering {
     private boolean initializerContext;
     private Kind functionResult;
     private final Deque<Loop> loops = new ArrayDeque<>();
-    private record Cleanup(Frame frame, Loop enclosingLoop, boolean catchesOverflow) {}
+    private record Cleanup(Frame frame, Loop enclosingLoop, Set<CaughtFailure> caughtFailures) {}
     private Cleanup cleanup;
     private int nextLoop;
     private int nextBinding;
@@ -2209,8 +2209,10 @@ final class ScalarLowering {
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
         if (!sourceLibrary && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function
-                && !p.isDefaulted() && !p.isSequenced() && overflowType(p.getType()))
-            return OverflowFailure.INSTANCE;
+                && !p.isDefaulted() && !p.isSequenced()) {
+            var failure = caughtFailure(p.getType());
+            if (failure != null) return failure;
+        }
         if (entryConstructorParameter(p)) return entryConstructorSignature(parameterType(p), n);
         if (entryMemberParameter(p)) {
             var type = parameterType(p);
@@ -2241,11 +2243,14 @@ final class ScalarLowering {
                     && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
                     && c.getType().isSubtypeOf(unit.getIdentifiableType());
     }
-    private boolean overflowType(Type type) {
-        return type != null && overflowDeclaration(type.resolveAliases().getDeclaration());
+    private CaughtFailure caughtFailure(Type type) {
+        return type == null ? null : caughtFailure(type.resolveAliases().getDeclaration());
     }
-    private boolean overflowDeclaration(Declaration declaration) {
-        return declaration != null && language(declaration, "OverflowException");
+    private CaughtFailure caughtFailure(Declaration declaration) {
+        if (declaration == null) return null;
+        if (language(declaration, "OverflowException")) return CaughtFailure.OVERFLOW;
+        if (language(declaration, "AssertionError")) return CaughtFailure.ASSERTION;
+        return null;
     }
     private Logical closed(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
@@ -2872,7 +2877,7 @@ final class ScalarLowering {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
         return (linkedFinished != null && d == classNameHeader)
-                || !sourceLibrary && overflowDeclaration(d)
+                || !sourceLibrary && caughtFailure(d) != null
                 || originalEntry != null && d == originalEntry.declaration()
                 || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
@@ -5132,14 +5137,17 @@ final class ScalarLowering {
         var handler = attempt.getCatchClauses().getFirst();
         var variable = handler.getCatchVariable().getVariable();
         var model = required(variable.getDeclarationModel());
+        var failure = caughtFailure(model.getType());
         if (sourceLibrary || libraryUnits.contains(current) || !(variable.getType() instanceof Tree.StaticType)
                 || !variable.getParameterLists().isEmpty()
-                || !overflowType(model.getType()))
-            reject(variable, "Catch requires an explicit ceylon.language OverflowException type in an application");
+                || failure == null)
+            reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
         var savedCleanup = cleanup;
-        // An exact handler inside the finalizer contains explicit OverflowException throws from its try block.
-        if (activeCleanup() != null)
-            cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), true);
+        if (activeCleanup() != null) {
+            var caught = EnumSet.of(failure);
+            caught.addAll(cleanup.caughtFailures());
+            cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
+        }
         List<Statement> protectedBlock;
         try {
             protectedBlock = block(attempt.getTryClause().getBlock());
@@ -5147,16 +5155,16 @@ final class ScalarLowering {
             cleanup = savedCleanup;
         }
         Statement caught;
-        bindingKinds.put(model, OverflowFailure.INSTANCE);
+        bindingKinds.put(model, failure);
         try {
-            caught = stmt("catch", bind(model), OverflowFailure.INSTANCE, null,
+            caught = stmt("catch", bind(model), failure, null,
                     block(handler.getBlock()), List.of(), handler);
         } finally {
             bindingKinds.remove(model);
         }
         var finalizer = attempt.getFinallyClause();
         if (finalizer == null) return stmt("try", null, null, null, protectedBlock, List.of(caught), attempt);
-        cleanup = new Cleanup(frames.peek(), loops.peek(), false);
+        cleanup = new Cleanup(frames.peek(), loops.peek(), Set.of());
         try {
             var finalized = stmt("finally", null, null, null, block(finalizer.getBlock()), List.of(), finalizer);
             return stmt("try", null, null, null, protectedBlock, List.of(caught, finalized), attempt);
@@ -5179,13 +5187,14 @@ final class ScalarLowering {
             return stmt("throw", null, null, new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, args, loc(thr)),
                     List.of(), List.of(), thr);
         }
-        if (sourceLibrary || libraryUnits.contains(current) || expression == null || !overflowType(expression.getTypeModel()))
-            reject(thr, "Explicit throw requires a ceylon.language OverflowException operand in an application");
+        var failure = expression == null ? null : caughtFailure(expression.getTypeModel());
+        if (sourceLibrary || libraryUnits.contains(current) || failure == null)
+            reject(thr, "Explicit throw requires a ceylon.language OverflowException or AssertionError operand in an application");
         var finalizer = activeCleanup();
-        if (finalizer != null && !finalizer.catchesOverflow())
+        if (finalizer != null && !finalizer.caughtFailures().contains(failure))
             reject(thr, "Explicit throw cannot leave a finally block");
         var value = expr(expression);
-        consume(value, OverflowFailure.INSTANCE, thr);
+        consume(value, failure, thr);
         return stmt("throwExplicit", null, null, value, List.of(), List.of(), thr);
     }
 
@@ -6489,8 +6498,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.IdenticalOp b) {
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
-            if (!(left.type() == OverflowFailure.INSTANCE || identityValue(left))
-                    || !(right.type() == OverflowFailure.INSTANCE || identityValue(right)))
+            if (!(left.type() instanceof CaughtFailure || identityValue(left))
+                    || !(right.type() instanceof CaughtFailure || identityValue(right)))
                 reject(t, "Identity operands require admitted source instances or proven Identifiable parameters");
             return new IdentityExpr(left, right, loc(t));
         }
@@ -6680,7 +6689,10 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         var type = declaration.getType();
-        if (!sourceLibrary && !declaration.isVariable() && overflowType(type)) return OverflowFailure.INSTANCE;
+        if (!sourceLibrary && !declaration.isVariable()) {
+            var failure = caughtFailure(type);
+            if (failure != null) return failure;
+        }
         if (!declaration.isVariable() && type.isExactly(initializer.getTypeModel())
                 && (emptyCollectValues.contains(value.type())
                     || syntax instanceof Tree.ValueModifier && (provenListCarrier(type, value.type())
@@ -7123,15 +7135,15 @@ final class ScalarLowering {
         return boundedIntegerElement(element, unit) && boundedJoinShape(sequenceShape(terminal), unit);
     }
 
-    private Expr overflowConstructor(Tree.InvocationExpression call) {
+    private Expr failureConstructor(Tree.InvocationExpression call, CaughtFailure failure) {
         var positional = call.getPositionalArgumentList();
         if (sourceLibrary || libraryUnits.contains(current) || call.getNamedArgumentList() != null || positional == null
                 || positional.getPositionalArguments().size() != 1
                 || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "OverflowException requires one positional non-null String argument in an application");
+            reject(call, failure.owner + " requires one positional non-null String argument in an application");
         var args = arguments(call);
         consume(args.getFirst(), Kind.STRING, call);
-        return new ConstructExpr(OverflowFailure.INSTANCE, LanguageRuntime.OVERFLOW_EXCEPTION, args, loc(call));
+        return new ConstructExpr(failure, failure.owner, args, loc(call));
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
@@ -7146,8 +7158,10 @@ final class ScalarLowering {
         }
         if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
             return namedApplicationCall(c, statement);
-        if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && overflowDeclaration(constructor.getDeclaration()))
-            return overflowConstructor(c);
+        if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
+            var failure = caughtFailure(constructor.getDeclaration());
+            if (failure != null) return failureConstructor(c, failure);
+        }
         if (c.getPrimary() instanceof Tree.BaseMemberExpression target) {
             var unzip = unzipOwner(target.getDeclaration());
             if (unzip != null) return unzipCall(c, target, unzip);
@@ -7542,7 +7556,7 @@ final class ScalarLowering {
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
         exactStreams(expression, applied, site);
-        var expected = parameter == Identity.IDENTIFIABLE || parameter == OverflowFailure.INSTANCE
+        var expected = parameter == Identity.IDENTIFIABLE || parameter instanceof CaughtFailure
                 || entryConstructorParameter(formal) || entryMemberParameter(formal)
                 ? parameter : appliedParameter(formal, applied, site);
         consume(value, expected, site);
