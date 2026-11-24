@@ -1794,3 +1794,24 @@ revision, blob `21bf7eeaf4ff361e604fcb0d5c1a84b22ac63afc`. The surrounding
 shell is limited to a private constructor and the OverflowException import.
 The source record carries hashes for both the upstream reference and the
 compiled extraction. [M175 implementation and validation](docs/history/milestone-175-character.md)
+
+## M176 shared Empty and native Callable
+
+The `library/ceylon/language/Callable.java` JVM resource is the complete
+native file from `language/runtime/ceylon/language/Callable.java` at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The matching `TypeParameter.java`,
+`TypeParameters.java` and `Variance.java` resources come from
+`model/src/org/eclipse/ceylon/compiler/java/metadata/`. All four are
+byte-identical, preserve their original headers and packages, and use the
+existing Apache 2.0 language and model license resources.
+
+The existing bootstrap resources `language/src/ceylon/language/{List,Sequential,Empty,Iterator,Finished,Callable}.ceylon`
+remain byte-identical. The mixed builder projects the checked public slots
+from List and Sequential and emits the original List lookup delegation,
+Empty refinements and `emptyIterator.next` body. Java `Void` is the type
+argument for the selected `Nothing` applications. The Java Empty interface
+permits only the checked `empty` case. The native Callable retains all 15
+declared methods, a single Java type parameter, and the two original Ceylon
+type parameter records. `empty-sequence-bindings.tsv` records the selected
+slots and `library-omissions.tsv` records the deferred members and owners.
+[M176 implementation and validation](docs/history/milestone-176-empty-sequence.md)

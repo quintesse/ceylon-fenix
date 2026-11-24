@@ -23,6 +23,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** Proves bounded uses of private collection carriers. */
 final class SequenceViewUses {
     private final Predicate<Declaration> tails;
+    private Predicate<Tree.StaticMemberOrTypeExpression> singletonTail = member -> false;
     private final Predicate<Declaration> sublists;
     private final Declaration reversed;
     private final Set<Declaration> reads;
@@ -197,6 +198,10 @@ final class SequenceViewUses {
         viewCopies = copies;
     }
 
+    void recognizeSingletonTails(Predicate<Tree.StaticMemberOrTypeExpression> singletonTail) {
+        this.singletonTail = singletonTail;
+    }
+
     void trackBlockedTupleTerminals(BlockedTupleTerminals blockedTupleTerminals) {
         this.blockedTupleTerminals = blockedTupleTerminals;
     }
@@ -272,7 +277,7 @@ final class SequenceViewUses {
                         if (invocation == null) reject(member);
                         else if (!joined.tuple().exact().test(invocation.getTypeModel())) producers.add(invocation);
                     }
-                    if (tails.test(slot(declaration))) producers.add(member);
+                    if (tails.test(slot(declaration)) && !singletonTail.test(member)) producers.add(member);
                     if (tuples == null && rangeIterator == null && slot(declaration) == reversed && !member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                         producers.add(member);
                     if (sublists.test(slot(declaration))) {

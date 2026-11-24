@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M175 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M176 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -208,6 +208,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M173: original JVM runtime and system objects | Closed after independent round 2. Clean offline check passed 667 fresh tests in 608.7177126 s | [Scope](specs/r4-runtime-system-proposal.md) · [Implementation, validation and review](docs/history/milestone-173-runtime-system.md) |
 | M174: Boolean cases and reified iterator helpers | Closed after independent round 2. Clean offline check passed 669 fresh tests in 556.4269148 s | [Scope](specs/r4-nominal-descriptors-proposal.md) · [Review and closure](docs/history/milestone-174-nominal-descriptors.md#2026-11-24-independent-review-and-closure) |
 | M175: Character and generic ordering and enumeration | Closed after independent round 2. Clean offline check passed 671 fresh tests in 586.1903982 s | [Scope](specs/r4-character-proposal.md) · [Review and closure](docs/history/milestone-175-character.md#2026-11-24-independent-round-2-and-closure) |
+| M176: shared empty sequence and native Callable | Closed after independent round 4. Clean offline check passed 673 fresh tests in 580.7835131 s | [Scope](specs/r4-empty-sequence-proposal.md) · [Review and closure](docs/history/milestone-176-empty-sequence.md#2026-11-24-independent-round-4-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -259,14 +260,20 @@ product reproduces from isolated sources. Separate Ceylon JARs and an
 independent Java observer exercise the nullable iterator boundary, code
 points and generic dispatch. [M175 review and closure](docs/history/milestone-175-character.md#2026-11-24-independent-round-2-and-closure)
 
-The [proposed M176 scope](specs/r4-empty-sequence-proposal.md) covers the shared
-canonical empty sequence, its public sequence interface and the complete
-native Callable signature. It awaits approval.
+M176 added the canonical empty sequence and iterator, bounded public List,
+Sequential and Empty slots, and the complete original native Callable
+interface. The 80-entry mixed product reproduces from isolated sources.
+Separate Ceylon JARs and an independent Java observer exercise the shared
+empty sequence and all 15 native Callable methods. Mixed applications also
+exercise existing private sequence operations.
+[M176 review and closure](docs/history/milestone-176-empty-sequence.md#2026-11-24-independent-round-4-and-closure)
 
-The full R4 witness needs real Sequential, List, Ranged,
-Empty, Tuple and Callable owners, default and variadic helpers, and their
-descriptor and serialization dependencies. Descriptor subtype queries, model
-conversion and source-generated reification remain open. R4 also requires
+The next R4 decision is how to bring over nonempty Tuple and both branches
+of `emptyOrSingleton`. Resolve the empty tail descriptor, element identity,
+iteration and serialization dependencies before selecting that scope. Full
+collection dispatch, Ranged, the native AbstractCallable path and String/List
+interaction remain open. Descriptor subtype queries, model conversion and
+source-generated reification remain open. R4 also requires
 complete trusted JVM source selection and descriptor processing, reconciliation
 of the target class and resource inventories, and separate collection and
 scalar witnesses against the complete reproducible product.

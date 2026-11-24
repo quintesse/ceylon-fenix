@@ -1006,7 +1006,7 @@ final class JavaEmitter {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));
             if (library != null) {
-                if (LanguageRuntime.standaloneReference(r.binding()) || library.sharedIteration() && r.binding().equals(LanguageRuntime.ITERATOR))
+                if (LanguageRuntime.standaloneReference(r.binding()))
                     return reference(r.binding());
                 var owner = Objects.requireNonNull(library.objects().get(r), "Unlinked library reference " + r);
                 return reference(owner.binaryName());
@@ -1256,6 +1256,8 @@ final class JavaEmitter {
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")."
                     + (library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding())))
+                    + "(" + arguments(x.arguments()) + ")");
+            case RuntimeMemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.method()
                     + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case IndirectCall x -> mapped(x, "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");

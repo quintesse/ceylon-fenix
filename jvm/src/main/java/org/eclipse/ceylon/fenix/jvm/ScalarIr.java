@@ -231,6 +231,9 @@ final class ScalarIr {
     record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {
         MemberCall { java.util.Objects.requireNonNull(receiver); arguments = List.copyOf(arguments); }
     }
+    record RuntimeMemberCall(Kind type, Expr receiver, String method, List<Expr> arguments, Location location) implements Expr {
+        RuntimeMemberCall { arguments = List.copyOf(arguments); }
+    }
     record SuperCall(Kind type, Reference owner, String binding, List<Expr> arguments, Location location) implements Expr {
         SuperCall { arguments = List.copyOf(arguments); }
     }

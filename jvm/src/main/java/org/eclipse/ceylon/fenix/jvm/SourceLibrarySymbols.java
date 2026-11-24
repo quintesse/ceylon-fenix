@@ -66,6 +66,7 @@ final class SourceLibrarySymbols {
     private final LinkedIterator iterator;
     private final boolean sharedIteration;
     private final boolean sharedCharacter;
+    private final boolean sharedEmpty;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -77,16 +78,17 @@ final class SourceLibrarySymbols {
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
 
-    private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration) {
+    private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
         this.sharedCharacter = iterator.elements().size() > 1;
+        this.sharedEmpty = sharedEmpty;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
-            LinkedIterator iterator, boolean sharedIteration) {
-        var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration);
+            LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty) {
+        var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -137,7 +139,8 @@ final class SourceLibrarySymbols {
                             "default", "actual").contains(member.getDeclarationModel().getName()) || sharedIteration
                             && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
                                     .contains(member.getDeclarationModel().getName())
-                            || sharedCharacter && member.getDeclarationModel().getName().equals("Character")))) return;
+                            || sharedCharacter && member.getDeclarationModel().getName().equals("Character")
+                            || sharedEmpty && LinkedEmptySequence.languageOwner(member.getDeclarationModel(), member.getUnit())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
 
@@ -318,6 +321,13 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        var sequence = sharedEmpty ? LinkedEmptySequence.carrier(type) : null;
+        if (sequence != null) {
+            var ownerName = sequence.binding();
+            return sequence.equals(LinkedEmptySequence.EMPTY) ? new TypeUse(ownerName, ownerName, "Empty", Set.of(ownerName))
+                    : new TypeUse(applied(ownerName, List.of("java.lang.Void")), ownerName,
+                            applied(ownerName, List.of("Nothing")), Set.of(ownerName, "java.lang.Void"));
+        }
         if (declaration == iterator.owner()) {
             if (!sharedIteration) reject(site, "Iterator source-library linkage requires the Iterator language runtime JAR");
             var element = iterator.application(type);
@@ -390,6 +400,10 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (sharedEmpty && LinkedEmptySequence.CURSOR.equals(LinkedEmptySequence.carrier(target))) {
+            if (!LinkedEmptySequence.CURSOR.equals(LinkedEmptySequence.carrier(source))) reject(site, message);
+            return;
+        }
         if (target.getDeclaration() == iterator.owner()) {
             var view = source.resolveAliases().getSupertype(iterator.owner());
             var application = iterator.application(target);
@@ -496,12 +510,22 @@ final class SourceLibrarySymbols {
             case Tree.NegativeOp negative when sharedIteration -> expression(negative.getTerm());
             case Tree.SumOp sum when sharedIteration -> { expression(sum.getLeftTerm()); expression(sum.getRightTerm()); }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
+            case Tree.IdenticalOp comparison when sharedEmpty -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
+            case Tree.AndOp and when sharedEmpty -> { expression(and.getLeftTerm()); expression(and.getRightTerm()); }
+            case Tree.IsOp test when sharedEmpty && LinkedEmptySequence.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
+                    -> expression(test.getTerm());
+            case Tree.IndexExpression index when sharedEmpty && LinkedEmptySequence.indexed(index) -> {
+                expression(index.getPrimary());
+                expression(((Tree.Element) index.getElementOrRange()).getExpression());
+            }
+            case Tree.Tuple tuple when sharedEmpty && LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(tuple.getTypeModel())) -> {}
             case Tree.AssignOp assignment when sharedIteration -> { expression(assignment.getLeftTerm()); expression(assignment.getRightTerm()); }
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
                 if (declaration instanceof Function) reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
-                        && declaration != term.getUnit().getNullValueDeclaration() && !(sharedIteration
+                        && declaration != term.getUnit().getNullValueDeclaration()
+                        && !(sharedEmpty && LinkedEmptySequence.singleton(declaration, term.getUnit()) != null) && !(sharedIteration
                         && List.of("finished", "true", "false").stream().anyMatch(name -> declaration == term.getUnit().getLanguageModuleDeclaration(name))))
                     reject(term, "Unsupported source-library reference");
             }
@@ -510,7 +534,8 @@ final class SourceLibrarySymbols {
                 if (!members.containsKey(member.getDeclaration()) && !(sharedIteration
                         && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
                         && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false))
-                        && !(sharedCharacter && LinkedCharacter.property(member)))
+                        && !(sharedCharacter && LinkedCharacter.property(member))
+                        && !(sharedEmpty && LinkedEmptySequence.slot(member) != null))
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
             }
@@ -526,7 +551,8 @@ final class SourceLibrarySymbols {
                     // The supplied instance method or the compiler's print operation.
                 } else if (invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && member.getDeclaration() instanceof Function && (members.containsKey(member.getDeclaration())
-                                || sharedIteration && member.getDeclaration() == iterator.next())
+                                || sharedIteration && member.getDeclaration() == iterator.next()
+                                || sharedEmpty && LinkedEmptySequence.slot(member) != null)
                         && !member.getStaticMethodReference()) {
                     expression(member.getPrimary());
                 } else reject(invocation.getPrimary(), "Source libraries support direct calls to supplied members and print");

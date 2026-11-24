@@ -295,6 +295,19 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsAbsentCallableAndChangedSequentialBeforePublication(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/empty-sequence.jar");
+        var callable = "ceylon/language/Callable.java";
+        var missing = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithEmptySequence(output,
+                name -> name.equals(callable) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing pinned library input: language/runtime/" + callable, missing.getMessage());
+        var source = "org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Sequential.ceylon";
+        var changed = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithEmptySequence(output,
+                name -> name.equals(source) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + source, changed.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
         var runtime = directory.resolve("comparison.jar");
         LanguageLibraryBuilder.buildWithBoxedComparison(runtime);

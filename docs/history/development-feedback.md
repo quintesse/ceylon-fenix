@@ -8569,3 +8569,84 @@ The matching 669-input manifests have SHA-256
 The wrapper, input and test identifier deltas, and XML archive are under
 `build/m175/coordinator/`. The module reports are under
 `build/test-results/test/` and `build/reports/tests/test/` in each module.
+
+## M176 shared Empty and native Callable
+
+On 2026-11-24 the initial frozen run used Windows 11 Pro amd64 build 26200,
+Temurin 25.0.4.1+1-LTS, Gradle 9.2.1, an AMD Ryzen 9 5950X and 64 GiB RAM.
+A PowerShell stopwatch timed the whole wrapper through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in 576.1589724 seconds with all 27 actionable tasks
+executed. CLI, JVM and checker ran 88, 416 and 169 cases. All 673 passed
+and retained all 671 M175 case identifiers. The initial Empty CLI check
+took 13.477 seconds, and the new JVM input rejection took 0.045 seconds.
+The matching 678-input manifests have SHA-256
+`2bf78941a8f4b84adc058f8d71de5c2eedb3fbf14ec5753f584d7a69fc539dfa`.
+Its wrapper log and reports are under `build/m176/coordinator/initial-completion/`.
+The isolated application and a direct cursor probe subsequently exposed an
+anonymous cursor carrier mismatch and a dependency on spelling Finished to
+select its owner. Both cases were corrected before final validation.
+[Implementation and focused evidence](milestone-176-empty-sequence.md#2026-11-24-initial-clean-validation-and-iterator-transport-fix)
+
+### 2026-11-24 M176 final completion validation
+
+The same clean wrapper and JDK 25 environment exited 0 in **576.5488392
+seconds**, 53.4511608 seconds below the limit. All 27 actionable tasks
+executed. CLI, JVM and checker ran 88, 416 and 169 tests. All 673 passed
+without failures, errors or skips, retaining every M175 test identifier.
+The revised Empty CLI test including the standalone application took
+14.864 seconds. The builder input rejection test took 0.045 seconds.
+
+The matching 679-input manifests have SHA-256
+`325b624e3b4014f7564cb852c0e0184ea4be1183962c7fd8d94361bbc9b13662`.
+The wrapper log, input and test identifier deltas and archived XML are under
+`build/m176/coordinator/round-1-completion/`.
+
+### 2026-11-24 M176 private sequence fix validation
+
+The canonical clean wrapper and JDK 25 environment above exited 0 in
+**577.3562772 seconds**, 52.6437228 seconds below the limit. It executed all
+27 actionable tasks. CLI, JVM and checker ran 88, 416 and 169 tests. All
+673 passed without failure, error or skip. Every M175 test identifier
+remains. The expanded Empty CLI case including the mixed application took
+18.431 seconds. The builder input rejection case took 0.060 seconds.
+
+The matching 680-input manifests have SHA-256
+`20478c1e7def94bf41e6531fd90b070d59d3c85a879dd001501aa9648c6878db`.
+The log, test identifier comparison and XML archive are under
+`build/m176/coordinator/round-2-completion/`.
+[Private sequence fix](milestone-176-empty-sequence.md#2026-11-24-independent-round-1-and-private-sequence-fix)
+
+### 2026-11-24 M176 Empty guard fix validation
+
+The same canonical clean wrapper and JDK 25 environment exited 0 in
+**575.964425 seconds**, 54.035575 seconds below the limit. It executed all
+27 tasks. CLI, JVM and checker ran 88, 416 and 169 tests. All 673 passed
+without failures, errors or skips, retaining every M175 identifier. The
+Empty CLI case including the guard regressions took 18.479 seconds. The
+builder input rejection case took 0.051 seconds.
+
+The matching 680-input manifests have SHA-256
+`278bde13a60a30ba68ff746e18eac39703f344a51528dbe752b102ff39c9ccff`.
+The log, test identifier comparison and archived XML are under
+`build/m176/coordinator/round-3-completion/`.
+[Empty guard fix](milestone-176-empty-sequence.md#2026-11-24-independent-round-2-and-empty-guard-fix)
+
+### 2026-11-24 M176 public List transport fix validation
+
+The same canonical clean wrapper and JDK 25 environment exited 0 in
+**580.7835131 seconds**, 49.2164869 seconds below the limit. It executed all
+27 tasks. CLI, JVM and checker ran 88, 416 and 169 tests. All 673 passed with
+no failures, errors or skips, retaining every M175 test identifier. The
+expanded Empty CLI case took 20.207 seconds and the builder input rejection
+case took 0.061 seconds.
+
+The matching 680-input manifests have SHA-256
+`b30bda18883c28bc52f1427c620f260b89ca1b13de13cea329bf564e34ba91c7`.
+The log, test identifier comparison and archived XML are under
+`build/m176/coordinator/`.
+[Public List transport fix](milestone-176-empty-sequence.md#2026-11-24-independent-round-3-and-public-list-transport-fix)

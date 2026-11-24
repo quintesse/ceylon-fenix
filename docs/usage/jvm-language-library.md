@@ -253,9 +253,50 @@ The runtime includes `META-INF/ceylon-fenix/character-bindings.tsv` and its
 source, entry and omission records. String and full collection owners remain
 outside this slice. [M175 scope](../../specs/r4-character-proposal.md)
 
+## Link the shared empty sequence and native Callable
+
+`--empty-sequence` or `LanguageLibraryBuilder.buildWithEmptySequence(Path)`
+adds a shared `empty` and `emptyIterator` to the Character slice. A checked
+`Empty`, `Sequential<Nothing>` or `List<Nothing>` can use the supported
+size, indexed read, rest and iterator members. `Empty` is sealed to the
+canonical case, and the iterator returns the canonical Finished on each pull.
+The Java projection uses `Void` as the `Nothing` type argument.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/empty-sequence'
+$work = 'build/empty-sequence'
+$runtime = "$work/relocated/empty.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --empty-sequence $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+New-Item -ItemType Directory -Force "$work/empty" | Out-Null
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/EmptySequenceObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" EmptySequenceObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+javap -v -classpath $runtime ceylon.language.Callable
+~~~
+
+The observer prints `0 null same finished finished callable`. It checks
+that the two independently compiled Ceylon JARs use the runtime's public
+owners, then resolves and invokes Callable on an independently compiled Java
+implementation. `javap` reports each JVM descriptor and generic signature.
+`META-INF/ceylon-fenix/empty-sequence-bindings.tsv` lists the projected slots.
+Full collections, nonempty Tuple, Callable capture and the String/List
+boundary remain separate milestones. [M176 scope](../../specs/r4-empty-sequence-proposal.md)
+
+The standalone application exercises the same sequence and iterator owners
+without the producer and consumer JARs. It stores `empty.rest` as a public
+`List<Nothing>`. It prints `0` twice, `true` and two
+`ceylon.language.finished_` lines.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/application" --entry run "$fixture/application.ceylon"
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/application/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, or Character
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, or empty sequence
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

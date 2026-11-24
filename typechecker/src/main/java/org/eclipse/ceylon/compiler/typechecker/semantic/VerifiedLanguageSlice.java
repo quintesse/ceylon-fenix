@@ -20,6 +20,8 @@ public final class VerifiedLanguageSlice {
     static final String CLASS_NAME = LanguageBootstrap.ROOT + PACKAGE + "className.ceylon";
     static final String CLASS_NAME_SHA256 = "5ac64b9a67915aa223872241448e383a3c581d257992b9498cae0e3dab29a118";
     private static final String ANNOTATIONS = LanguageBootstrap.ROOT + PACKAGE + "annotations.ceylon";
+    private static final String CALLABLE = LanguageBootstrap.ROOT + PACKAGE + "Callable.ceylon";
+    private static final String CALLABLE_SHA256 = "fcd655d09666490794a01474d0eb272bfb7362b27a236427598ec2acd8118b2e";
     private static final Map<String, String> PINS = Map.of(
             VerifiedFinishedUnit.SOURCE, VerifiedFinishedUnit.SHA256,
             CLASS_NAME, CLASS_NAME_SHA256,
@@ -46,12 +48,14 @@ public final class VerifiedLanguageSlice {
     private final VerifiedInitializationError initializationError;
     private final VerifiedNominalRuntime nominalRuntime;
     private final VerifiedCharacterRuntime characterRuntime;
+    private final VerifiedSequences emptySequenceRuntime;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError,
-            VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime) {
+            VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
+            VerifiedSequences emptySequenceRuntime) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -65,6 +69,7 @@ public final class VerifiedLanguageSlice {
         this.initializationError = initializationError;
         this.nominalRuntime = nominalRuntime;
         this.characterRuntime = characterRuntime;
+        this.emptySequenceRuntime = emptySequenceRuntime;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -108,48 +113,70 @@ public final class VerifiedLanguageSlice {
     }
 
     public static VerifiedLanguageSlice checkWithCharacterRuntime(java.util.function.Function<String, InputStream> sources) {
-        return checkWithRuntimeSelection(sources, true, true, true, true);
+        return checkWithRuntimeSelection(sources, true, true, true, true, false);
+    }
+
+    public static VerifiedLanguageSlice checkWithEmptySequenceRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true);
+    }
+
+    private static final Set<String> EMPTY_SEQUENCE_SOURCES = Set.of("List", "Sequential", "Empty");
+
+    public static boolean emptySequenceSource(String name) {
+        return name.equals(CALLABLE) || VerifiedSequences.PINS.stream()
+                .anyMatch(pin -> EMPTY_SEQUENCE_SOURCES.contains(pin.name()) && pin.source().equals(name));
+    }
+
+    public static Map<String, String> emptySequenceSourceDigests() {
+        var sources = new TreeMap<String, String>();
+        sources.put("language/src/" + PACKAGE + "Callable.ceylon", CALLABLE_SHA256);
+        for (var pin : VerifiedSequences.PINS)
+            if (EMPTY_SEQUENCE_SOURCES.contains(pin.name()))
+                sources.put("language/src/" + PACKAGE + pin.name() + ".ceylon", pin.sha256());
+        return sources;
     }
 
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime) {
-        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, false);
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, false, false);
     }
 
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
-            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime) {
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
                 || characterRuntime && VerifiedCharacterRuntime.selects(name)
+                || emptySequence && emptySequenceSource(name)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
-                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime);
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime, emptySequence);
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false, false, false, false);
+        return check(resources, false, false, false, false, false);
     }
 
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
-            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime) {
+            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
         try {
-            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime, characterRuntime));
+            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime, characterRuntime, emptySequence));
         } finally {
             Type.resetDepth(0);
         }
     }
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
-            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime) {
+            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
         var language = LanguageBootstrap.load(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
-            if (!name.equals(ANNOTATIONS) && characterSource == null) return resources.open(name);
+            if (!name.equals(ANNOTATIONS) && !(emptySequence && name.equals(CALLABLE)) && characterSource == null)
+                return resources.open(name);
             try (var input = resources.open(name)) {
                 if (input == null) throw new FileNotFoundException((characterSource == null
                         ? "Missing library source " : "Missing bootstrap resource ") + name);
                 var bytes = input.readAllBytes();
                 var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-                if (characterSource == null && !digest.equals(PINS.get(name)))
+                if (characterSource == null && !digest.equals(name.equals(CALLABLE) ? CALLABLE_SHA256 : PINS.get(name)))
                     throw new IOException("Pinned library source mismatch: " + name);
                 if (characterSource != null && (bytes.length != characterSource.bytes || !digest.equals(characterSource.digest())))
                     throw new IOException("Pinned bootstrap resource mismatch: " + name);
@@ -167,10 +194,29 @@ public final class VerifiedLanguageSlice {
             projections.add(project(annotations, "StaticAnnotation", false));
         }
         if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", false));
+        if (emptySequence) verifyCallable(language.units());
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, projections,
                 language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst(), language.runtimeObjects(),
                 language.nativeNumbers(), language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
-                characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null);
+                characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
+                emptySequence ? language.sequences() : null);
+    }
+
+    private static void verifyCallable(List<CheckedUnit> units) {
+        var declarations = declarations(units, CALLABLE);
+        require(declarations.size() == 1 && declarations.getFirst() instanceof Tree.InterfaceDefinition,
+                "Callable native header");
+        var syntax = (Tree.InterfaceDefinition) declarations.getFirst();
+        var model = syntax.getDeclarationModel();
+        var unit = syntax.getUnit();
+        var parameters = model.getTypeParameters();
+        require(model == unit.getCallableDeclaration() && model.isNative() && model.isShared()
+                && syntax.getInterfaceBody().getStatements().isEmpty() && parameters.size() == 2
+                && parameters.getFirst().getName().equals("Return") && parameters.getFirst().isCovariant()
+                && parameters.getLast().getName().equals("Arguments") && parameters.getLast().isContravariant()
+                && parameters.getLast().getSatisfiedTypes().size() == 1
+                && parameters.getLast().getSatisfiedTypes().getFirst().isExactly(unit.getSequentialType(unit.getAnythingType())),
+                "Callable native header variance and argument bound");
     }
 
     static Function verifyClassNameHeader(List<CheckedUnit> units) {
@@ -257,6 +303,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedStreamUnit iterator() { return iterator; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
+    public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();
         PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));

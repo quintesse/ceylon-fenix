@@ -29,6 +29,12 @@ final class LanguageRuntime {
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
     static final String ITERATOR = "ceylon.language.Iterator";
+    static final String LIST = "ceylon.language.List";
+    static final String SEQUENTIAL = "ceylon.language.Sequential";
+    static final String EMPTY = "ceylon.language.Empty";
+    static final String EMPTY_SINGLETON = "ceylon.language.empty_";
+    static final String EMPTY_ITERATOR = "ceylon.language.emptyIterator_";
+    static final String CALLABLE = "ceylon.language.Callable";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
     static final String EXCEPTION = "ceylon.language.Exception";
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
@@ -277,6 +283,34 @@ final class LanguageRuntime {
         verifyPayload(classes, CHARACTER_PINS, Set.of());
     }
 
+    private static final Pin EMPTY_SEQUENCE_PROVENANCE = new Pin(7320, "798142e5546f7fd023a2ab7c56ce4c31bd3aed646bd93e313a3231aa29b4b1d3");
+    private static final Map<String, Pin> EMPTY_SEQUENCE_PINS = emptySequencePins();
+
+    private static Map<String, Pin> emptySequencePins() {
+        var pins = new HashMap<>(CHARACTER_PINS);
+        pins.put(PROVENANCE, EMPTY_SEQUENCE_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/empty-sequence-bindings.tsv",
+                new Pin(1119, "31ec5d8958f47b70bee59aa62cbd4c55bade406f7a24a80985ff48d36dbebc4f"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(8860, "41b4ad487478dd5763fcdbbbbf243fef806addaf3bde55447e60edc210244eac"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(4321, "4dec1c3f4df10420df0afdb62be64e9cf5765bc180e5f4ea928b85823907161d"));
+        pins.put(classEntry(LIST), new Pin(554, "17b50607de9dc5a07e4db114f08cb99f212807637cacc97f9ffa31fc13ff6bd0"));
+        pins.put(classEntry(SEQUENTIAL), new Pin(481, "739c9787d9994e53a44319a5e6ee93deb4cacbca41850f602a18087cd3fb1204"));
+        pins.put(classEntry(EMPTY), new Pin(988, "60a8a2715eb71ded1bef9f19a86a07258b6bda6f9cb5301279661b394942ea35"));
+        pins.put(classEntry(EMPTY_SINGLETON), new Pin(429, "0ee6e196423455c550a2ea5ad2b91e9b60c66be56bfad5b2a2e023fb328edd43"));
+        pins.put(classEntry(EMPTY_ITERATOR), new Pin(745, "0f5e3e0c76b6da56e37dc0c0863c449c6820d38aaaf8085ea8be44157802b236"));
+        pins.put(classEntry(CALLABLE), new Pin(2318, "4551f7432678c4405cb39b51475f87cde3a8e19298248bb5953791c158a65379"));
+        pins.put(METADATA + "TypeParameter.class", new Pin(687, "76f3ee643c459f1e3b466cd88b088e7af214408b57f16b44b448ff517e7d2376"));
+        pins.put(METADATA + "TypeParameters.class", new Pin(506, "2714c0577e4288d0ba22a3480a834da635ddde0ba62620c4c5385b47da697956"));
+        pins.put(METADATA + "Variance.class", new Pin(1418, "0e42aaf614c73aedc61c0860f60faee45fbe8cb21c65075782e8a84d6e4b0811"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyEmptySequencePayload(Path classes) throws IOException {
+        verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
+    }
+
     static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
         var expected = new TreeMap<>(COMPARISON_PINS);
         expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
@@ -311,7 +345,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == CHARACTER_PROVENANCE.size() ? CHARACTER_PINS
+                var pins = size == EMPTY_SEQUENCE_PROVENANCE.size() ? EMPTY_SEQUENCE_PINS
+                        : size == CHARACTER_PROVENANCE.size() ? CHARACTER_PINS
                         : size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS
                         : size == RUNTIME_OBJECTS_PROVENANCE.size() ? RUNTIME_OBJECTS_PINS
                         : size == ITERATOR_PROVENANCE.size() ? ITERATOR_PINS
@@ -386,7 +421,9 @@ final class LanguageRuntime {
 
     static boolean standaloneReference(String binding) {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
-                || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding) || standaloneSingleton(binding);
+                || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
+                || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
+                || standaloneSingleton(binding);
     }
 
     private static String classEntry(String binaryName) {
