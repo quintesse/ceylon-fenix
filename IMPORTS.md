@@ -1649,3 +1649,25 @@ Application emission evaluates the original assertion from the pinned
 source on every read. It uses the existing `ceylon.language.AssertionError`
 owner, embedded in the application or provided by the verified ordering
 runtime. No native code was imported or adapted for this milestone.
+
+## M166 Throwable and resource protocol declarations
+
+The existing bootstrap units retain the bytes of
+`language/src/ceylon/language/` at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| Original unit | Git blob |
+| --- | --- |
+| `Throwable.ceylon` | `4fa41f734b9afbc9e6570ffc0a0569707f81e706` |
+| `Usable.ceylon` | `778ecec6640ab0c25cf7660e4655357f87a64867` |
+| `Destroyable.ceylon` | `4f114644c865e300c757f363be09f5f920b894a7` |
+| `Obtainable.ceylon` | `dcad311a3a6fda7cb52104d2254802c68013eccb` |
+
+Bootstrap pins the bytes and verifies the original declaration identities
+and protocol signatures. Applications emit the three original interfaces
+as private JVM interfaces when selected. The checked Throwable transport
+uses the same `java.lang.Throwable` erasure as the pinned upstream JVM
+transformer. Reading the original `cause` uses the JVM's `getCause()`
+method, as in the two pinned native exception owners. The existing Fenix
+native owners and the source headers, annotations and formal slots are
+unchanged. No executable Throwable class is imported.

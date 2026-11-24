@@ -1881,6 +1881,7 @@ final class ScalarLowering {
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nonReturningGetters = Collections.newSetFromMap(new IdentityHashMap<>());
     private VerifiedNothingGetter originalNothing;
+    private VerifiedResourceProtocols originalResources;
     private boolean loweringTopLevelValue;
     private boolean sourceLibrary;
     private JavaBindings javaBindings = JavaBindings.empty();
@@ -1965,6 +1966,7 @@ final class ScalarLowering {
                 || VerifiedArray.SOURCE.equals(source)
                 || VerifiedSpan.SOURCE.equals(source) || VerifiedMeasure.SOURCE.equals(source)
                 || VerifiedInitializationError.SOURCE.equals(source) || VerifiedNothingGetter.SOURCE.equals(source)
+                || VerifiedResourceProtocols.protocolSource(source)
                 || VerifiedSequences.PINS.stream().anyMatch(p -> p.source().equals(source))
                 || VerifiedNativeNumbers.PINS.stream().anyMatch(d -> d.source().equals(source));
         return new Location(pinned && !libraryUnits.contains(current) ? "user:" + source : source, t == null ? 0 : t.getLine(),
@@ -2092,6 +2094,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (originalResources != null && d == originalResources.throwable()) return ThrowableValue.PRESENT;
         if (hasEntryOwner(t)) return entryKind(t, n);
         if (singletonOwner(d)) {
             if (!singletonPayloads.contains(singletonPayload(t, n.getUnit())))
@@ -2136,6 +2139,8 @@ final class ScalarLowering {
             if(t.isExactly(unit.getOptionalType(unit.getBooleanType())))return optionalPrimitive(Kind.BOOLEAN);
             if(cases.size()==2 && cases.stream().anyMatch(c->c.isSubtypeOf(unit.getNullType()))) {
                 var present=cases.stream().filter(c->!c.isSubtypeOf(unit.getNullType())).findFirst().orElseThrow();
+                if (originalResources != null && present.getDeclaration() == originalResources.throwable())
+                    return ThrowableValue.OPTIONAL;
                 if (hasTupleOwner(present, unit)) {
                     if (!optionalFixedPair(present, unit))
                         reject(n, "Optional fixed Tuple transport requires [String,Integer]? or [Integer,Integer?]?");
@@ -2899,6 +2904,7 @@ final class ScalarLowering {
             return false;
         return (linkedFinished != null && d == classNameHeader)
                 || !sourceLibrary && caughtFailure(d) != null
+                || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
                 || singletonOwner(d)
                 || sequences != null && d == sequences.emptyObject().syntax().getDeclarationModel()
@@ -2911,7 +2917,8 @@ final class ScalarLowering {
     }
     private void annotations(Tree.Declaration n, Set<String> allowed) {
         var list = n.getAnnotationList();
-        if (list == null || comparableOwners.contains(n) || comparisonOwners.contains(n) || streamMetadata.contains(n)) return;
+        if (list == null || comparableOwners.contains(n) || comparisonOwners.contains(n) || streamMetadata.contains(n)
+                || originalResources != null && originalResources.ownsMetadata(n)) return;
         if (metadataSites.contains(n) && libraryMetadata(metadataOwners.get(n).declaration().getName())) return;
         boolean verified = metadataSites.contains(n) && (n == metadataOwners.get(n).method() || list.getAnonymousAnnotation()!=null);
         boolean finished = finishedOwners.contains(n);
@@ -3055,6 +3062,30 @@ final class ScalarLowering {
             }
         }
     }
+    private void selectResourceProtocols(TypecheckResult checked, List<CheckedUnit> units) {
+        if (sourceLibrary) return;
+        var candidate = checked.executableResourceProtocols();
+        if (candidate == null) return;
+        originalResources = candidate;
+        boolean[] selected = {false};
+        for (var user : checked.units()) user.compilationUnit().visit(new Visitor() {
+            @Override public void visit(Tree.BaseType type) {
+                if (candidate.owns(type.getDeclarationModel())) selected[0] = true;
+                super.visit(type);
+            }
+            @Override public void visit(Tree.ImportMemberOrType imported) {
+                if (candidate.owns(imported.getDeclarationModel())) selected[0] = true;
+                super.visit(imported);
+            }
+        }.setExceptionHandler((e, n) -> { throw new IllegalStateException("Resource protocol selection failed", e); }));
+        if (!selected[0]) return;
+        for (var protocol : candidate.protocols()) {
+            var source = protocol.unit();
+            libraryUnits.add(source);
+            syntax(source.compilationUnit(), source.sourceName(), candidate.metadata(), diagnostics);
+            units.add(source);
+        }
+    }
     SourceLibrarySymbols.Linkage libraryLinkage(SourceLibrarySymbols symbols) {
         return symbols.link(references, bindings);
     }
@@ -3078,6 +3109,7 @@ final class ScalarLowering {
         originalBinary=binaryUnit.declaration();
         var units = new ArrayList<>(checked.units());
         selectNothing(checked, units);
+        selectResourceProtocols(checked, units);
         Set<Declaration> demandedFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
@@ -6094,6 +6126,7 @@ final class ScalarLowering {
             present = FIXED_TUPLE;
         }
         else if(value.type() instanceof OptionalReference optional)present=optional.element();
+        else if (value.type() == ThrowableValue.OPTIONAL) present = ThrowableValue.PRESENT;
         else if(value.type() instanceof UnionValue union && union.nullable())present=new UnionValue(union.cases(),false);
         else if(value.type() instanceof OptionalValue optional)present=optional.present();
         else if(value.type()==Kind.STRING || value.type()==Kind.NULLABLE_STRING)present=Kind.STRING;
@@ -6116,10 +6149,12 @@ final class ScalarLowering {
     private boolean possiblyNull(Expr value) {
         return value.type() == Kind.NULLABLE_STRING || value.type() == Kind.NULL
             || value.type() instanceof OptionalReference || value.type() instanceof OptionalValue
+            || value.type() == ThrowableValue.OPTIONAL
             || value.type() instanceof UnionValue union && union.nullable();
     }
     private void nonNull(Expr value, Node n) {
         if(value.type() instanceof OptionalValue)reject(n,"Optional scalar requires nullable storage or exists narrowing");
+        if (value.type() == ThrowableValue.OPTIONAL) reject(n, "Optional Throwable requires nullable storage or exists narrowing");
         if (possiblyNull(value)) reject(n, "Possibly-null text requires nullable storage or exists narrowing; implicit null fences are unsupported");
     }
     /** Invocation-local source reachability only; never follows implicit runtime supertypes. */
@@ -6173,6 +6208,9 @@ final class ScalarLowering {
         }
         if(expected instanceof OptionalReference optional && (value.type()==Kind.NULL || value.type().equals(optional.element()) || value.type().equals(expected))) return;
         if(expected instanceof OptionalValue optional && (value.type()==Kind.NULL || value.type().equals(optional.present()) || value.type().equals(expected))) return;
+        if (expected instanceof ThrowableValue && (value.type() instanceof CaughtFailure
+                || value.type() == expected || expected == ThrowableValue.OPTIONAL
+                    && (value.type() == Kind.NULL || value.type() == ThrowableValue.PRESENT))) return;
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
         if (expected == Identity.IDENTIFIABLE) {
             if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
@@ -6662,6 +6700,14 @@ final class ScalarLowering {
         }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
+        if (t instanceof Tree.QualifiedMemberExpression member && originalResources != null
+                && member.getDeclaration() == originalResources.cause() && member.getMemberOperator() instanceof Tree.MemberOp
+                && !member.getStaticMethodReference()) {
+            var target = expr(member.getPrimary());
+            consume(target, ThrowableValue.PRESENT, member);
+            return new MemberCall(ThrowableValue.OPTIONAL, boundary(target, ThrowableValue.PRESENT, member),
+                    "getCause", List.of(), loc(member));
+        }
         if (t instanceof Tree.This) {
             if (owner == null) reject(t, "this requires an admitted instance");
             return self(t);
@@ -6751,8 +6797,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.IdenticalOp b) {
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
-            if (!(left.type() instanceof CaughtFailure || identityValue(left))
-                    || !(right.type() instanceof CaughtFailure || identityValue(right)))
+            if (!(left.type() instanceof CaughtFailure || left.type() == ThrowableValue.PRESENT || identityValue(left))
+                    || !(right.type() instanceof CaughtFailure || right.type() == ThrowableValue.PRESENT || identityValue(right)))
                 reject(t, "Identity operands require admitted source instances or proven Identifiable parameters");
             return new IdentityExpr(left, right, loc(t));
         }
@@ -9608,6 +9654,10 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
+        if (target == ThrowableValue.OPTIONAL && raw.type() == Kind.NULL)
+            return new CastExpr(target, new CastExpr(Kind.ERASED, raw, loc(n)), loc(n));
+        if (target instanceof ThrowableValue && (raw.type() instanceof CaughtFailure || raw.type() instanceof ThrowableValue))
+            return new CastExpr(target, raw, loc(n));
         if(target instanceof UnionValue || raw.type() instanceof UnionValue
                 || target instanceof ReductionValue || raw.type() instanceof ReductionValue
                 || target instanceof DefaultedElement || raw.type() instanceof DefaultedElement) {
@@ -10135,7 +10185,9 @@ final class ScalarLowering {
                     superInvocation = superInvocation(superclass, klass.getExtendedType().getInvocationExpression(), incoming);
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
-                if (iface.getCaseTypes() != null && !numericProtocols.contains(model) || iface.getTypeConstraintList() != null && !selfProtocols.contains(model) && !streamProtocol(model) || iface.getDynamic())
+                if (iface.getCaseTypes() != null && !numericProtocols.contains(model)
+                        && !(originalResources != null && originalResources.owns(model))
+                        || iface.getTypeConstraintList() != null && !selfProtocols.contains(model) && !streamProtocol(model) || iface.getDynamic())
                     reject(iface, "Only plain direct interfaces are executable");
                 body = iface.getInterfaceBody();
             }

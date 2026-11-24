@@ -679,6 +679,22 @@ failure of the protected block. Nested cleanups run from the innermost
 block outward. A failure raised during cleanup replaces a pending
 transfer or failure. [Spec 156](../../specs/156-catchless-try-finally.md)
 
+### Throwable transport and resource protocol calls
+
+Both exact failure instances can flow through typed `Throwable` and
+`Throwable?` parameters, results and locals. Use `exists` to obtain a
+present value, then read `failure.cause` for its underlying cause, if any.
+Values retain identity through both views.
+
+Source classes can implement the original `Destroyable` and `Obtainable`
+protocols and be passed as `Usable`. A direct call through either exact
+protocol dispatches to its source implementation. The `destroy` and
+`release` methods accept a nullable cause. The protocol interfaces
+are private to the application, including when the failure classes
+come from an explicit ordering runtime. The `try` resource syntax and
+broader throwable operations remain outside this boundary.
+[Spec 166](../../specs/166-throwable-transport-and-resource-protocols.md)
+
 ## Numerical protocols and Byte
 
 The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.

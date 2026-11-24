@@ -1913,6 +1913,94 @@ class CompileCommandTest {
         assertTrue(failed.err.startsWith(prefix), failed.err);
     }
 
+    @Test void resourceProtocolsKeepThrowableIdentityWithEmbeddedAndExplicitOwners() throws Exception {
+        try (var source = getClass().getResourceAsStream("/programs/resource-protocols.ceylon")) {
+            fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var runtime = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        var embedded = compile();
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", "ordering.jar", "test.ceylon");
+        for (var built : List.of(embedded, linked)) {
+            assertEquals(0, built.exit, built.err);
+            assertEquals("", built.err);
+        }
+        try (var library = new JarFile(runtime.toFile())) {
+            for (String name : List.of("OverflowException", "Exception", "AssertionError")) {
+                String owner = "ceylon/language/" + name + ".class";
+                assertTrue(Files.isRegularFile(dir.resolve("app/classes").resolve(owner)), owner);
+                assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner)), owner);
+                assertNotNull(library.getJarEntry(owner), owner);
+            }
+            for (String name : List.of("Throwable", "Usable", "Destroyable", "Obtainable")) {
+                String owner = "ceylon/language/" + name + ".class";
+                assertFalse(Files.exists(dir.resolve("app/classes").resolve(owner)), owner);
+                assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner)), owner);
+                assertNull(library.getJarEntry(owner), owner);
+            }
+        }
+        for (String output : List.of("app", "linked")) {
+            var map = Files.readString(dir.resolve(output + "/source-map.tsv"));
+            for (String original : List.of("Usable", "Destroyable", "Obtainable"))
+                assertTrue(map.contains("ceylon/language/" + original + ".ceylon\t"), map);
+        }
+
+        Files.writeString(dir.resolve("ResourceObserver.java"), """
+                import java.lang.reflect.*;
+                import java.util.*;
+                public final class ResourceObserver {
+                    private static void require(boolean result) {
+                        if (!result) throw new AssertionError("Unexpected resource protocol or cause");
+                    }
+                    private static Throwable failure(String owner) throws Exception {
+                        return (Throwable) Class.forName("ceylon.language." + owner)
+                                .getConstructor(String.class).newInstance(owner);
+                    }
+                    public static void main(String[] args) throws Exception {
+                        Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        var protocols = Arrays.stream(program.getDeclaredClasses()).filter(Class::isInterface).toList();
+                        require(protocols.size() == 3 && protocols.stream().allMatch(p -> Modifier.isPrivate(p.getModifiers())));
+                        var common = protocols.stream().filter(p -> p.getDeclaredMethods().length == 0)
+                                .findFirst().orElseThrow();
+                        require(common.getInterfaces().length == 0);
+                        for (int slotCount : List.of(1, 2)) {
+                            var protocol = protocols.stream().filter(p -> p.getDeclaredMethods().length == slotCount)
+                                    .findFirst().orElseThrow();
+                            require(Arrays.equals(protocol.getInterfaces(), new Class<?>[] {common}));
+                            var slots = Arrays.asList(protocol.getDeclaredMethods());
+                            require(slots.stream().allMatch(slot -> slot.getReturnType() == void.class));
+                            require(slots.stream().filter(slot -> Arrays.equals(slot.getParameterTypes(),
+                                    new Class<?>[] {Throwable.class})).count() == 1);
+                            require(slots.stream().filter(slot -> slot.getParameterCount() == 0).count() == slotCount - 1);
+                        }
+                        var checks = Arrays.stream(program.getDeclaredMethods()).filter(method ->
+                                method.getReturnType() == boolean.class && Arrays.equals(method.getParameterTypes(),
+                                    new Class<?>[] {Throwable.class, Throwable.class})).toList();
+                        require(checks.size() == 1);
+                        var hasCause = checks.getFirst();
+                        hasCause.setAccessible(true);
+                        for (String owner : List.of("OverflowException", "AssertionError")) {
+                            var primary = failure(owner);
+                            var cause = failure(owner.equals("AssertionError") ? "OverflowException" : "AssertionError");
+                            require(Boolean.FALSE.equals(hasCause.invoke(null, primary, cause)));
+                            primary.initCause(cause);
+                            require(Boolean.TRUE.equals(hasCause.invoke(null, primary, cause)));
+                            require(Boolean.FALSE.equals(hasCause.invoke(null, primary, primary)));
+                        }
+                        program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
+                    }
+                }
+                """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "25", "-proc:none",
+                "-d", dir.toString(), dir.resolve("ResourceObserver.java").toString()));
+        String trace = "true\ntrue\ntrue\ntrue\ndestroy\nnormal\ndestroy\ntrue\nno cause\n"
+                + "obtain\nrelease\nnormal\nrelease\ntrue\nno cause\n";
+        assertBatchExit(trace, process("java", List.of("--limit-modules", "java.base", "-cp",
+                "app/classes" + File.pathSeparator + ".", "ResourceObserver")));
+        assertBatchExit(trace, process("java", List.of("--limit-modules", "java.base", "-cp",
+                "linked/classes" + File.pathSeparator + runtime + File.pathSeparator + ".", "ResourceObserver")));
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

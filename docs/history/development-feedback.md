@@ -8122,3 +8122,38 @@ One JVM lowering file and one JVM test file differ from baseline
 archived XML, input manifests, test identifier delta, test start
 offsets and CLI witness are under `build/m165/`. The first run's
 evidence is under `build/m165/first/`.
+
+## 2026-11-24 M166 Throwable transport and resource protocols
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 591.3822399 seconds with exit 0,
+38.6177601 seconds below the limit. The CLI, JVM and typechecker
+ran 81, 408 and 165 tests freshly, for 654 total. There were zero
+failures, errors or skips.
+
+All 652 M165 test identifiers remain. A JVM case verifies checked
+identity selection and located rejection of broader Throwable uses.
+A staged CLI case compiles and launches the resource protocol fixture
+in embedded and explicit runtime modes under `java.base`. It verifies
+both native owner placements, private interface slots, a nullable
+round trip and non-null cause identity. The existing bootstrap cases
+now verify the four declarations and reject modified pins.
+
+The 622-input before and after manifests match SHA-256
+`a289c13a3035f7864a64557d7a698a30a9a3a7637532fa4363e14266f0da83a6`.
+The specification SHA-256 is
+`5500e3ebfef11f0a4c59f17e0284b465dcd462aee5f5ca21fa0687f7821f5cad`.
+The provenance SHA-256 is
+`37b92353a8c7d403f3472f03ac522433dccc817a1e5576a8531d98678be8d47e`.
+The compiler sources, three test files and one new Ceylon fixture
+differ from baseline `16188cf5008e1179074468cdd104815151423782`.
+The log, wrapper timing, archived XML, focused reports, input
+manifests, test identifier delta and start offsets are under
+`build/m166/`.

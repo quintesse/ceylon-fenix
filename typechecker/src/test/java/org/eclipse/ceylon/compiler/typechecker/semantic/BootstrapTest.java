@@ -30,6 +30,14 @@ class BootstrapTest {
             var condition = nothing.assertion().getConditionList().getConditions().getFirst();
             assertEquals(21, condition.getToken().getLine());
             assertEquals("false", nothing.sourceText().substring(condition.getStartIndex(), condition.getEndIndex()));
+            var resources = model.resourceProtocols();
+            assertSame(unit.getThrowableType().getDeclaration(), resources.throwable());
+            assertSame(resources.throwable().getDirectMember("cause", null, false), resources.cause());
+            assertTrue(resources.cause().getType().isExactly(unit.getOptionalType(unit.getThrowableType())));
+            assertEquals(java.util.List.of("Usable", "Destroyable", "Obtainable"),
+                    resources.protocols().stream().map(p -> p.syntax().getDeclarationModel().getName()).toList());
+            for (var protocol : resources.protocols())
+                assertTrue(resources.owns(protocol.syntax().getDeclarationModel()));
             assertTrue(unit.getIntegerType().isSubtypeOf(unit.getObjectType()));
             assertFalse(unit.getStringType().isSubtypeOf(unit.getIntegerType()));
             assertTrue(unit.getNothingType().isSubtypeOf(unit.getStringType()));
@@ -40,9 +48,13 @@ class BootstrapTest {
 
     @Test void missingCorruptDuplicateAndUnreadableResourcesFail() {
         var loader = getClass().getClassLoader();
-        for (int mode = 0; mode < 6; mode++) {
+        for (int mode = 0; mode < 6 + VerifiedResourceProtocols.PINS.size(); mode++) {
             final int failure = mode;
-            var pinned = failure == 4 ? VerifiedEntry.SOURCE : failure == 5 ? VerifiedInitializationError.SOURCE : null;
+            var pinned = switch (failure) {
+                case 4 -> VerifiedEntry.SOURCE;
+                case 5 -> VerifiedInitializationError.SOURCE;
+                default -> failure >= 6 ? VerifiedResourceProtocols.PINS.get(failure - 6).source() : null;
+            };
             var error = assertThrows(BootstrapException.class, () -> LanguageBootstrap.load(name -> {
                 if (name.endsWith("sources.txt") && failure == 2)
                     return new ByteArrayInputStream("duplicate\nduplicate\n".getBytes(StandardCharsets.UTF_8));

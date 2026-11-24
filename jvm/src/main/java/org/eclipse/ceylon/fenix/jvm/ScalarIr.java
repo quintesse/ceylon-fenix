@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure, ThrowableValue {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
@@ -34,6 +34,8 @@ final class ScalarIr {
     enum NonReturning implements Kind { INSTANCE }
     // Private closure transport for a captured mutable Integer binding.
     enum IntegerCell implements Kind { INSTANCE }
+    // Both checked views use the private JVM Throwable reference carrier.
+    enum ThrowableValue implements Kind { PRESENT, OPTIONAL }
     enum CaughtFailure implements Kind {
         OVERFLOW(LanguageRuntime.OVERFLOW_EXCEPTION), ASSERTION(LanguageRuntime.ASSERTION_ERROR);
 

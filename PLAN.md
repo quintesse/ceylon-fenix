@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M165 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M166 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -198,6 +198,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M163: optional reference expressions | Closed after independent round 1. Offline suite passed 649 fresh tests in 587.3065083 s | [Spec 163](specs/163-optional-reference-expressions.md) · [Review and closure](docs/history/milestone-163-optional-reference-expressions.md#2026-11-24-independent-review-and-closure) |
 | M164: exhaustive type-case switches | Closed after independent round 1. Offline suite passed 651 fresh tests in 583.1063903 s | [Spec 164](specs/164-exhaustive-type-case-switches.md) · [Review and closure](docs/history/milestone-164-exhaustive-type-case-switches.md#2026-11-24-independent-review-and-closure) |
 | M165: multiple exact catches | Closed after independent round 1. Offline suite passed 652 fresh tests in 532.7975393 s | [Spec 165](specs/165-multiple-exact-catches.md) · [Review and closure](docs/history/milestone-165-multiple-exact-catches.md#2026-11-24-independent-review-and-closure) |
+| M166: Throwable transport and resource protocols | Closed after independent round 1. Offline suite passed 654 fresh tests in 591.3822399 s | [Spec 166](specs/166-throwable-transport-and-resource-protocols.md) · [Review and closure](docs/history/milestone-166-throwable-transport-and-resource-protocols.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -241,7 +242,7 @@ The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including
 resource lifetime. It ends with a packaged witness and an audit of reference
 conversions and the exercised class closure. The user approved implementation,
-independent review and local closure commits on 2026-11-24. M163 through M165 are closed. M166 Throwable transport and resource protocol dispatch are next.
+independent review and local closure commits on 2026-11-24. M163 through M166 are closed. M167 single Destroyable resources are next.
 
 The approved [M161–M162 batch](specs/jvm-nothing-results-and-original-getter-proposal.md)
 is closed after independent review. M161 established abrupt completion for

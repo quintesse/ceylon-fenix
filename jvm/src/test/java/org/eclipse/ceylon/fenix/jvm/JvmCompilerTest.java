@@ -289,6 +289,43 @@ class JvmCompilerTest {
                 && d.message().contains("is not a subtype of 'Exception'")).count(), compiled.diagnostics()::toString);
     }
 
+    @Test void resourceProtocolDemandUsesIdentityAndThrowableMembersStayBounded() throws Exception {
+        var homonyms = compile("""
+                interface Destroyable { shared formal void destroy(String message); }
+                class Lease() satisfies Destroyable {
+                    shared actual void destroy(String message) { print(message); }
+                }
+                class Throwable(shared String cause) {}
+                shared void run() {
+                    Destroyable lease = Lease();
+                    lease.destroy(Throwable("homonym").cause);
+                }
+                """);
+        assertEquals("homonym\n", run(homonyms));
+        var map = homonyms.artifacts().stream().filter(p -> p.endsWith("source-map.tsv")).findFirst().orElseThrow();
+        var locations = Files.readString(map);
+        for (String original : List.of("Usable", "Destroyable", "Obtainable"))
+            assertFalse(locations.contains("ceylon/language/" + original + ".ceylon"), locations);
+        var app = map.getParent().resolve("classes/ceylon/language");
+        assertFalse(Files.exists(app));
+
+        for (var example : Map.of(
+                "throw failure;", "Explicit throw requires",
+                "print(failure.message);", "Unsupported JVM scalar expression").entrySet()) {
+            var target = options("run");
+            var result = CeylonJvmCompiler.compile(List.of(source(
+                    "void unsupported(Throwable failure) { " + example.getKey() + " } shared void run() {}")),
+                    target, candidate -> fail("Unsupported Throwable operation reached emission"),
+                    stage -> fail("Unsupported Throwable operation published"));
+            assertFalse(result.successful());
+            assertTrue(result.artifacts().isEmpty());
+            assertFalse(Files.exists(target.outputDirectory()));
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.line() == 1 && d.column() > 0 && d.message().contains(example.getValue())),
+                    result.diagnostics()::toString);
+        }
+    }
+
     @Test void nothingBlockGettersUseCheckedIdentityAndTheirOwnAssertionSource() throws Exception {
         var witness = new SourceUnit(VerifiedNothingGetter.SOURCE, "", """
                 import ceylon.language { unused=nothing }

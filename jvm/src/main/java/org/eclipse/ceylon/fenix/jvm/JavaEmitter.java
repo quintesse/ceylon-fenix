@@ -893,6 +893,7 @@ final class JavaEmitter {
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
         if (k == IntegerCell.INSTANCE) return "long[]";
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
+        if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) { reference(CeylonJvmCompiler.MAIN_CLASS); return c.binding(); }
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())

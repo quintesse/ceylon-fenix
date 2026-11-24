@@ -103,7 +103,7 @@ public final class CeylonTypechecker {
             if (interop != null && !diagnostics.hasErrors()) {
                 interop.validateResolved(units, javaBindings); all.addAll(interop.diagnostics());
             }
-            return new TypecheckResult(units, sorted(all), true, javaBindings, language.executable(), language.finished(), language.comparison(), language.comparable(), language.numeric(), language.nativeNumbers(), language.streams(), language.array(), language.sequences(), language.span(), language.classNameHeader(), language.entry(), language.initializationError(), language.nothingGetter());
+            return new TypecheckResult(units, sorted(all), true, javaBindings, language.executable(), language.finished(), language.comparison(), language.comparable(), language.numeric(), language.nativeNumbers(), language.streams(), language.array(), language.sequences(), language.span(), language.classNameHeader(), language.entry(), language.initializationError(), language.nothingGetter(), language.resourceProtocols());
             }
         } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
     }
