@@ -7877,3 +7877,34 @@ The runtime verification, JVM lowerer and the existing linkage test
 files differ from baseline `bd39b490db01b22f5678e7aacb3bf9188344e5d5`.
 Logs, timing, archived XML, manifests and probe outputs are under
 `build/m159/`.
+
+## 2026-11-24 M160 linked extrema and asserted ranking
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 554.0447512 seconds with exit 0,
+75.9552488 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 78, 400 and 165 tests freshly, for 643 total.
+There were zero failures, errors or skips.
+
+All 642 M159 test identifiers remain. The CLI addition runs the
+asserted-ranking fixture with linked directory, plain JAR and
+manifest-linked JAR execution under `java.base`, checks source
+locations and runtime ownership, and tests a tampered runtime and
+the embedded fallback. The existing linkage case adds a closed
+extrema function value and homonymous local function.
+
+The 617-input before and after manifests match SHA-256
+`95a5f332cc23fd6e1c040ef5728c4cd3fd9c9dcf5d3c2706f1599df5cee858cf`.
+The specification SHA-256 is
+`72541bed20c06e1fc19decd704a50b9da59b11f104d6486139002a901a657d2f`.
+The JVM call lowering, IR and emitter, existing CLI linkage test and
+the capstone source and expected output differ from baseline
+`30ebd5407e686923632ac25877518070691a8bcf`.
+Logs, timing, archived XML, manifests and probe outputs are under
+`build/m160/`.

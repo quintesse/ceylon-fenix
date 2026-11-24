@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M159 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M160 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -192,6 +192,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M157: standalone Comparable runtime | Closed after independent round 1. Offline suite passed 639 fresh tests in 538.4104397 s | [Spec 157](specs/157-standalone-comparable-runtime.md) · [Review and closure](docs/history/milestone-157-standalone-comparable-runtime.md#2026-11-24-independent-review-and-closure) |
 | M158: standalone ordering extrema | Closed after independent round 1. Offline suite passed 640 fresh tests in 541.1400383 s | [Spec 158](specs/158-standalone-ordering-extrema.md) · [Review and closure](docs/history/milestone-158-standalone-ordering-extrema.md#2026-11-24-independent-review-and-closure) |
 | M159: linked Comparable runtime | Closed after independent round 2. Offline suite passed 642 fresh tests in 546.2168162 s | [Spec 159](specs/159-linked-comparable-runtime.md) · [Review and closure](docs/history/milestone-159-linked-comparable-runtime.md#2026-11-24-independent-review-round-2-and-closure) |
+| M160: linked extrema and asserted ranking | Closed after independent round 1. Offline suite passed 643 fresh tests in 554.0447512 s | [Spec 160](specs/160-linked-extrema-and-asserted-ranking.md) · [Review and closure](docs/history/milestone-160-linked-extrema-and-asserted-ranking.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -231,8 +232,9 @@ language library remain open.
 
 ## Batch status and open scope
 
-The approved M152–M160 batch is closed through M159.
-[M152](specs/152-ordered-scalar-boolean-assertions.md), which adds ordered
+The approved M152–M160 batch is closed after independent review and
+one local commit per milestone.
+[M152](specs/152-ordered-scalar-boolean-assertions.md) adds ordered
 scalar Boolean assertions, source-derived messages and failure cutoff.
 [M153](specs/153-exists-assertion-text-bindings.md) adds the checked
 `String?` to `String` binding in a single positive `exists` assertion.
@@ -248,7 +250,12 @@ checked original Comparable defaults in the standalone ordering JAR.
 original smallest and largest units to the standalone ordering JAR.
 [M159](specs/159-linked-comparable-runtime.md) links checked
 Comparable classes and virtual slots to the ordering JAR.
-The next action is M160 for direct linked extrema and the batch capstone.
+[M160](specs/160-linked-extrema-and-asserted-ranking.md) binds
+eligible extrema calls to the ordering JAR and packages the asserted
+ranking witness. All three linked launch forms produce the same
+38 lines under `java.base`. Wider assertion and exception handling
+and further standalone language-library coverage remain open.
+[Batch reassessment](docs/history/milestone-160-linked-extrema-and-asserted-ranking.md#2026-11-24-batch-reassessment)
 
 The approved M147–M151 overnight batch is closed after independent
 review and one local commit per milestone.

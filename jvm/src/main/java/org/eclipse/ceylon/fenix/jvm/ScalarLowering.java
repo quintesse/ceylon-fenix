@@ -1680,6 +1680,8 @@ final class ScalarLowering {
     private final IdentityHashMap<Declaration, List<Declaration>> parents = new IdentityHashMap<>();
     private ClassOrInterface originalComparable;
     private ClassOrInterface linkedComparable;
+    private final Map<Declaration, String> linkedExtrema = new IdentityHashMap<>();
+    private final Set<Declaration> localExtremaUses = Collections.newSetFromMap(new IdentityHashMap<>());
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
     private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
@@ -2668,7 +2670,7 @@ final class ScalarLowering {
         if (sequences != null && reduction(f)) args.add(reductionNullability((Tree.StaticMemberOrTypeExpression)n));
         if (sequenceMethod(f) || selectionMethod(f)) args.add(sequenceNullability((Tree.StaticMemberOrTypeExpression)n));
         Kind rawKind = receiver == null ? functionResult(f, 1, n) : memberResult(f,n);
-        Expr value = receiver == null ? new DirectCall(rawKind, bind(f), args, loc(n))
+        Expr value = receiver == null ? topLevelCall(f, rawKind, args, n, n)
                 : new MemberCall(rawKind, sequenceSlotReceiver(root(f), args.getFirst(), n), memberBinding(f),
                         args.subList(1, args.size()), loc(n));
         value = receiver != null && sequenceIndexSearchSlot(root(f))
@@ -3056,6 +3058,14 @@ final class ScalarLowering {
         }
         for (var candidate : checked.executableLanguageFunctions()) {
             if (demandedFunctions.contains(candidate.declaration())) {
+                if (linkedComparable != null) {
+                    var binaryOwner = switch (candidate.declaration().getName()) {
+                        case "smallest" -> LanguageRuntime.SMALLEST;
+                        case "largest" -> LanguageRuntime.LARGEST;
+                        default -> null;
+                    };
+                    if (binaryOwner != null) linkedExtrema.put(candidate.declaration(), binaryOwner);
+                }
                 libraryUnits.add(candidate.unit());
                 if (VerifiedLanguageFunction.pairedStreamName(candidate.declaration().getName())) {
                     pairedStreams.put(candidate.declaration(), candidate);
@@ -3259,6 +3269,10 @@ final class ScalarLowering {
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
         lowered.addAll(defaultExpressions);
+        var unusedLocalExtrema = new HashSet<String>();
+        for (var declaration : linkedExtrema.keySet())
+            if (!localExtremaUses.contains(declaration)) unusedLocalExtrema.add(bind(declaration));
+        if (!unusedLocalExtrema.isEmpty()) lowered.removeIf(function -> unusedLocalExtrema.contains(function.binding()));
         return new ExpressionRegions(integerCells).lower(new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner()));
     }
@@ -7556,13 +7570,28 @@ final class ScalarLowering {
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
         Expr raw;
         if (args.size() == formals.size()) {
-            raw = new DirectCall(result, bind(d), args, loc(c));
+            raw = topLevelCall(d, result, args, member, c);
         } else {
             var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
             for (int i = 0; i < args.size(); i++) supplied.put(formals.get(i), args.get(i));
             raw = completeCall(c, result, d, formals, supplied);
         }
+        if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+
+    private Expr topLevelCall(Declaration target, Kind result, List<Expr> arguments, Tree.Term use, Node site) {
+        var runtimeOwner = linkedExtrema.get(target);
+        if (runtimeOwner != null) {
+            var actual = ((Tree.StaticMemberOrTypeExpression)use).getTarget().getTypeArgumentList().getFirst().resolveAliases();
+            if (sourceOwners.contains(actual.getDeclaration()) && actual.getSupertype(linkedComparable) != null) {
+                var carrier = required(references.get(linkedComparable));
+                var operands = arguments.stream().map(argument -> boundary(argument, carrier, site)).toList();
+                return new RuntimeCall(carrier, runtimeOwner, target.getName(), operands, loc(site));
+            }
+            localExtremaUses.add(target);
+        }
+        return new DirectCall(result, bind(target), arguments, loc(site));
     }
     private Expr directArgument(Tree.Expression expression, org.eclipse.ceylon.model.typechecker.model.Parameter formal,
             Tree.BaseMemberExpression member) {

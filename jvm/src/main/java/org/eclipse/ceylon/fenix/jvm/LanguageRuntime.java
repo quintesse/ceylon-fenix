@@ -16,6 +16,8 @@ final class LanguageRuntime {
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
     static final String COMPARABLE = "ceylon.language.Comparable";
+    static final String SMALLEST = "ceylon.language.smallest_";
+    static final String LARGEST = "ceylon.language.largest_";
     private static final Set<String> COMPARISON_CASES =
             Set.of("ceylon.language.equal_", "ceylon.language.smaller_", "ceylon.language.larger_");
     static final String CLASS_NAME = "ceylon.language.className_";
@@ -95,8 +97,8 @@ final class LanguageRuntime {
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
                 new Pin(944, "29b8dad8b939250d8aa88757cb97f39ab529622e8b701245dbf477a4b2372435"));
         pins.put(classEntry(COMPARABLE), new Pin(1012, "d28a96628b2e79900a0938e589026222f124ad990c08ff5d1a0734edce2b7a89"));
-        pins.put("ceylon/language/smallest_.class", new Pin(820, "c312a163e2030d0b119562221f9b63a24e3cf4fa6294a38b467fb613cfbf9747"));
-        pins.put("ceylon/language/largest_.class", new Pin(816, "4cf5edfd49ada8a94c3a30f4210749f863262f679f6d818fa5b7271639971e6b"));
+        pins.put(classEntry(SMALLEST), new Pin(820, "c312a163e2030d0b119562221f9b63a24e3cf4fa6294a38b467fb613cfbf9747"));
+        pins.put(classEntry(LARGEST), new Pin(816, "4cf5edfd49ada8a94c3a30f4210749f863262f679f6d818fa5b7271639971e6b"));
         return Map.copyOf(pins);
     }
 

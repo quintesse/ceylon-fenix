@@ -121,6 +121,7 @@ final class ExpressionRegions {
                         v -> new TupleExpr(v.subList(0, v.size() - 1), x.nullable(), v.getLast(), location));
             }
             case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
+            case RuntimeCall x -> sequence(x.arguments(), v -> new RuntimeCall(x.type(), x.owner(), x.method(), v, location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));
             case SuperCall x -> sequence(x.arguments(), v -> new SuperCall(type, x.owner(), x.binding(), v, location));

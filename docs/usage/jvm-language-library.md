@@ -226,6 +226,38 @@ directories and JARs carry their source implementations.
 
 The boxed ordering JAR uses the same Comparison and `className`
 ownership as the boxed Comparison slice. The three earlier products
-retain their existing Comparable behavior. Existing smallest and
-largest calls keep their application-lowered bodies in this milestone.
+retain their existing Comparable behavior.
 [Spec 159](../../specs/159-linked-comparable-runtime.md)
+
+## Run the asserted ranking application
+
+With the verified ordering JAR, original `smallest` and `largest` calls
+on an admitted exact source Comparable self type use the runtime
+methods. The source arguments keep their identities. Earlier runtime
+products and embedded applications use the existing application
+lowering.
+
+~~~powershell
+New-Item -ItemType Directory -Force build/asserted-ranking
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-ordering build/asserted-ranking/ordering.jar
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/asserted-ranking/app --entry run --language-runtime build/asserted-ranking/ordering.jar cli/src/test/resources/programs/ordering/asserted-ranking.ceylon
+$entry = 'org.eclipse.ceylon.fenix.generated.Program'
+java --limit-modules java.base -cp 'build/asserted-ranking/app/classes;build/asserted-ranking/ordering.jar' $entry
+jar --create --file build/asserted-ranking/plain.jar -C build/asserted-ranking/app/classes .
+java --limit-modules java.base -cp 'build/asserted-ranking/plain.jar;build/asserted-ranking/ordering.jar' $entry
+@'
+Manifest-Version: 1.0
+Main-Class: org.eclipse.ceylon.fenix.generated.Program
+Class-Path: ordering.jar
+
+'@ | Set-Content -Encoding ascii build/asserted-ranking/manifest.mf
+jar --create --file build/asserted-ranking/executable.jar --manifest build/asserted-ranking/manifest.mf -C build/asserted-ranking/app/classes .
+java --limit-modules java.base -jar build/asserted-ranking/executable.jar
+~~~
+
+Each run prints named winners, retains the left rank on ties and
+reports cleanup before each invalid-input marker. The program also
+shows that a nonreflexive rank bypasses comparison and a failing
+first call argument skips the second argument. The compiler's
+AssertionError catch warning remains visible.
+[Spec 160](../../specs/160-linked-extrema-and-asserted-ranking.md)

@@ -1069,6 +1069,7 @@ class CompileCommandTest {
                 Contract<Rank> asContract(Rank rank) => rank;
                 Contract<Integer> numeric(Integer n) => n;
                 Result bounded<T>(T a, T b) given T satisfies Contract<T> => a <=> b;
+                Integer smallest(Integer input) => input + 100;
                 shared void run() {
                     value x = Rank(1);
                     value y = Rank(2);
@@ -1083,12 +1084,15 @@ class CompileCommandTest {
                     print(x < y);
                     print(first(y, x) === x);
                     print(last(x, y) === y);
+                    value selector = first<Rank>;
+                    print(selector(y, x) === x);
                     value a = Flip();
                     value b = Flip();
                     print(a.smallerThan(b));
                     print(first(a, b) === b);
                     print(numeric(1).smallerThan(2));
                     print(Homonym().smallerThan(Homonym()));
+                    print(smallest(7));
                 }
                 """);
         var built = launch("--out", "ordering-app", "--entry", "run", "--language-runtime",
@@ -1099,14 +1103,14 @@ class CompileCommandTest {
         var map = Files.readString(output.resolve("source-map.tsv"));
         assertFalse(map.contains("/Comparable.ceylon\t"), map);
         assertFalse(map.contains("/Comparison.ceylon\t"), map);
-        assertTrue(map.contains("/smallest.ceylon\t"), map);
-        assertTrue(map.contains("/largest.ceylon\t"), map);
+        assertFalse(map.contains("/smallest.ceylon\t"), map);
+        assertFalse(map.contains("/largest.ceylon\t"), map);
         var java = Files.readString(output.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
         assertTrue(java.contains("implements ceylon.language.Comparable"), java);
         assertTrue(java.contains("compare(java.lang.Object "), java);
         assertTrue(java.contains("smallerThan(java.lang.Object "), java);
-        assertFalse(java.contains("ceylon.language.smallest_.smallest("), java);
-        assertFalse(java.contains("ceylon.language.largest_.largest("), java);
+        assertTrue(java.contains("ceylon.language.smallest_.smallest("), java);
+        assertTrue(java.contains("ceylon.language.largest_.largest("), java);
 
         var packed = process("jar", List.of("--create", "--file", "ordering-app.jar", "-C", "ordering-app/classes", "."));
         assertEquals(0, packed.exit, packed.err);
@@ -1138,6 +1142,8 @@ class CompileCommandTest {
                 true
                 compare 2
                 true
+                compare 1
+                true
                 override
                 true
                 override
@@ -1145,6 +1151,7 @@ class CompileCommandTest {
                 true
                 local
                 true
+                107
                 """;
         String entry = "org.eclipse.ceylon.fenix.generated.Program";
         for (var application : List.of("ordering-app/classes", "ordering-app.jar"))
@@ -1190,6 +1197,65 @@ class CompileCommandTest {
             assertFalse(contract.isInstance(local));
             assertSame(localSame, localContract.getMethod("compare", Object.class).invoke(local, local));
         }
+    }
+
+    @Test void linkedAssertedRankingRunsInClassesAndJars() throws Exception {
+        var resource = "/programs/ordering/asserted-ranking";
+        try (var source = getClass().getResourceAsStream(resource + ".ceylon")) {
+            fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        String expected;
+        try (var oracle = getClass().getResourceAsStream(resource + ".txt")) {
+            expected = new String(oracle.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        var runtime = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", "ordering.jar", "test.ceylon");
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals(1, linked.err.lines().count(), linked.err);
+        assertTrue(linked.err.contains("warning: discouraged 'catch' type: 'AssertionError'"), linked.err);
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        for (var position : List.of("23\t13", "32\t32", "33\t32", "34\t11", "35\t7"))
+            assertTrue(map.contains("test.ceylon\t" + position + "\n"), map);
+        for (var owner : List.of("Comparable", "Comparison", "smallest", "largest"))
+            assertFalse(map.contains("/" + owner + ".ceylon\t"), map);
+        var generated = Files.readString(dir.resolve("linked/src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(generated.contains("ceylon.language.smallest_.smallest("), generated);
+        assertTrue(generated.contains("ceylon.language.largest_.largest("), generated);
+
+        var packed = process("jar", List.of("--create", "--file", "linked-plain.jar", "-C", "linked/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        var main = "org.eclipse.ceylon.fenix.generated.Program";
+        for (var classes : List.of("linked/classes", "linked-plain.jar"))
+            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    classes + File.pathSeparator + runtime, main)));
+        assertLinkedExecutableJar(expected, "ordering.jar");
+        try (var language = new JarFile(runtime.toFile());
+             var plain = new JarFile(dir.resolve("linked-plain.jar").toFile());
+             var executable = new JarFile(dir.resolve("linked-executable.jar").toFile())) {
+            for (var owner : language.stream().filter(entry -> entry.getName().endsWith(".class")).toList()) {
+                assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner.getName())), owner.getName());
+                assertNull(plain.getJarEntry(owner.getName()), owner.getName());
+                assertNull(executable.getJarEntry(owner.getName()), owner.getName());
+            }
+            byte[] changed;
+            var largest = "ceylon/language/largest_.class";
+            try (var input = language.getInputStream(language.getJarEntry(largest))) { changed = input.readAllBytes(); }
+            changed[changed.length - 1] ^= 1;
+            rewriteRuntime(runtime, dir.resolve("tampered-ordering.jar"), largest, changed);
+        }
+        var rejected = command("--out", "rejected-ordering", "--entry", "run", "--language-runtime",
+                "tampered-ordering.jar", "test.ceylon");
+        assertEquals(2, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("entry fingerprint mismatch: ceylon/language/largest_.class"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("rejected-ordering")));
+
+        var embedded = compile();
+        assertEquals(0, embedded.exit, embedded.err);
+        var embeddedMap = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(embeddedMap.contains("/smallest.ceylon\t"), embeddedMap);
+        assertTrue(embeddedMap.contains("/largest.ceylon\t"), embeddedMap);
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
     }
 
     @Test void linkedComparisonBatchExitRunsInClassesAndJars() throws Exception {

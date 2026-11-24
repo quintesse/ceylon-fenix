@@ -27,6 +27,6 @@ instances.
 
 Applications using the three earlier products or embedded mode keep
 their established Comparable behavior. In ordering mode existing
-smallest and largest calls still execute their application-lowered
-original bodies. Direct calls to the ordering JAR's extrema owners
-belong to M160.
+smallest and largest calls in M159 execute their application-lowered
+original bodies. [M160](160-linked-extrema-and-asserted-ranking.md)
+binds eligible calls to the ordering JAR's extrema owners.
