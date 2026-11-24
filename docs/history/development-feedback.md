@@ -8264,3 +8264,34 @@ differ from baseline `6ad88f7b8fa83b105a24a072501d21c4881e39a8`.
 The log, wrapper timing, archived XML, input manifests, test identifier
 delta and start offsets are under `build/m169/`. The first
 run is archived under `build/m169/first/`.
+
+## M170 packaged R3 witness
+
+Run on 2026-11-24 from the project root on Windows 11 Pro amd64
+build 26200 with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+The host has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The first invocation exited 0 in 601.0565489 seconds, 28.9434511
+seconds below the limit. It ran 82 CLI, 412 JVM and 165 typechecker
+tests freshly, with zero failures, errors or skips. The CLI's first
+test started 1.492617 seconds after wrapper start.
+
+All 658 M169 test identifiers remain. The added CLI test compiles
+one embedded and one verified-runtime-linked artifact, runs a common
+trace in five launch forms under `java.base`, and checks class-entry
+digests, native ownership and source maps. The class inventory,
+symbolic closure and R3 representative scope are recorded in the
+[milestone record](milestone-170-packaged-r3-witness.md).
+
+The 626-input before and after manifests match SHA-256
+`513ed502658bd196608f90ca4eb8c00adfb8c3090ac623b65e6be92d595efaa0`.
+The specification SHA-256 is
+`41061ce6da00e2ce287462f498677a08ea12eb42faad3eacce118551bb468647`.
+One CLI test file and two new fixtures differ from baseline
+`c8c977385ce1167a93e88806ebf96f3cdd361dca`. The wrapper log, timing,
+archived XML, input manifests and test identifier delta are under
+`build/m170/`.

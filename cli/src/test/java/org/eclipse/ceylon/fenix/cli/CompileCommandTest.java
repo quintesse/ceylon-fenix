@@ -2001,6 +2001,79 @@ class CompileCommandTest {
                 "linked/classes" + File.pathSeparator + runtime + File.pathSeparator + ".", "ResourceObserver")));
     }
 
+    @Test void r3ResourceWitnessRunsInFiveFormsWithVerifiedOwners() throws Exception {
+        try (var source = getClass().getResourceAsStream("/programs/r3-resource-exit.ceylon")) {
+            fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        String expected;
+        try (var oracle = getClass().getResourceAsStream("/programs/r3-resource-exit.txt")) {
+            expected = new String(oracle.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        var runtime = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        var embedded = compile();
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", "ordering.jar", "test.ceylon");
+        for (var built : List.of(embedded, linked)) {
+            assertEquals(0, built.exit, built.err);
+            assertEquals(1, built.err.lines().count(), built.err);
+            assertTrue(built.err.contains("warning: discouraged 'catch' type: 'AssertionError'"), built.err);
+        }
+        for (String output : List.of("app", "linked")) {
+            var map = Files.readString(dir.resolve(output + "/source-map.tsv"));
+            for (String name : List.of("Usable", "Destroyable", "Obtainable"))
+                assertTrue(map.contains("ceylon/language/" + name + ".ceylon\t"), map);
+            for (int line : List.of(5, 19, 43, 44, 47, 50, 53, 55))
+                assertTrue(map.contains("test.ceylon\t" + line + "\t"), map);
+        }
+
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        var embeddedJar = process("jar", List.of("--create", "--file", "embedded.jar", "--main-class",
+                main, "-C", "app/classes", "."));
+        assertEquals(0, embeddedJar.exit, embeddedJar.err);
+        var plainJar = process("jar", List.of("--create", "--file", "linked-plain.jar", "-C", "linked/classes", "."));
+        assertEquals(0, plainJar.exit, plainJar.err);
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "embedded.jar")));
+        for (var application : List.of("linked/classes", "linked-plain.jar"))
+            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    application + File.pathSeparator + runtime, main)));
+        assertLinkedExecutableJar(expected, "ordering.jar");
+
+        var embeddedClasses = directoryClassDigests(dir.resolve("app/classes"));
+        var linkedClasses = directoryClassDigests(dir.resolve("linked/classes"));
+        var runtimeClasses = jarClassDigests(runtime);
+        assertEquals(embeddedClasses, jarClassDigests(dir.resolve("embedded.jar")));
+        assertEquals(linkedClasses, jarClassDigests(dir.resolve("linked-plain.jar")));
+        assertEquals(linkedClasses, jarClassDigests(dir.resolve("linked-executable.jar")));
+        assertTrue(Collections.disjoint(linkedClasses.keySet(), runtimeClasses.keySet()));
+        for (String name : List.of("OverflowException", "Exception", "AssertionError")) {
+            String owner = "ceylon/language/" + name + ".class";
+            assertTrue(embeddedClasses.containsKey(owner), owner);
+            assertTrue(runtimeClasses.containsKey(owner), owner);
+        }
+    }
+
+    private static Map<String, String> directoryClassDigests(Path root) throws Exception {
+        var entries = new TreeMap<String, String>();
+        try (var files = Files.walk(root)) {
+            for (var file : files.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".class")).toList())
+                entries.put(root.relativize(file).toString().replace('\\', '/'), sha256(Files.readAllBytes(file)));
+        }
+        return entries;
+    }
+
+    private static Map<String, String> jarClassDigests(Path path) throws Exception {
+        var entries = new TreeMap<String, String>();
+        try (var jar = new JarFile(path.toFile())) {
+            for (var entry : jar.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                try (var input = jar.getInputStream(entry)) {
+                    assertNull(entries.put(entry.getName(), sha256(input.readAllBytes())), entry.getName());
+                }
+            }
+        }
+        return entries;
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

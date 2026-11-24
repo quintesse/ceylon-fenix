@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M169 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M170 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -202,6 +202,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M167: single Destroyable resource | Closed after independent round 1. Offline suite passed 656 fresh tests in 601.5914375 s | [Spec 167](specs/167-single-destroyable-resource.md) · [Review and closure](docs/history/milestone-167-single-destroyable-resource.md#2026-11-24-independent-review-and-closure) |
 | M168: single Obtainable resource | Closed after independent round 1. Offline suite passed 657 fresh tests in 597.9840541 s | [Spec 168](specs/168-single-obtainable-resource.md) · [Review and closure](docs/history/milestone-168-single-obtainable-resource.md#2026-11-24-independent-review-and-closure) |
 | M169: ordered resource lists | Closed after independent round 1. Offline suite passed 658 fresh tests in 597.6811102 s | [Spec 169](specs/169-ordered-resource-lists.md) · [Review and closure](docs/history/milestone-169-ordered-resource-lists.md#2026-11-24-independent-review-and-closure) |
+| M170: packaged R3 witness | Closed after independent round 1. Offline suite passed 659 fresh tests in 601.0565489 s | [Spec 170](specs/170-packaged-r3-witness.md) · [Review and closure](docs/history/milestone-170-packaged-r3-witness.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -245,7 +246,14 @@ The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including
 resource lifetime. It ends with a packaged witness and an audit of reference
 conversions and the exercised class closure. The user approved implementation,
-independent review and local closure commits on 2026-11-24. M163 through M169 are closed. M170 packaged witness and the R3 exit audit are next.
+independent review and local closure commits on 2026-11-24. All eight
+milestones are closed. R3 is closed within the agreed representative
+application boundary. M170 verifies identical packaged behavior across
+five launch forms and records the shipped and reachable class closure.
+General control and resource shapes, the outstanding resource evaluation
+ordering decision, and execution of the full original JVM library remain open.
+[Batch reassessment](docs/history/milestone-170-packaged-r3-witness.md#2026-11-24-batch-reassessment) ·
+[R3 exit audit](docs/history/r3-exit-audit.md#r3-exit-assessment)
 
 The approved [M161–M162 batch](specs/jvm-nothing-results-and-original-getter-proposal.md)
 is closed after independent review. M161 established abrupt completion for

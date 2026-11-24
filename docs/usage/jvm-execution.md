@@ -725,6 +725,12 @@ later constructor or obtain fails, earlier cleanup runs before user
 catch and finally.
 [Spec 169](../../specs/169-ordered-resource-lists.md)
 
+The packaged R3 witness combines these resource paths with optional
+reference selection and type-case switches. Its embedded and explicitly
+linked launches share one output oracle under `java.base`.
+[Fixture](../../cli/src/test/resources/programs/r3-resource-exit.ceylon) ·
+[Closure audit](../history/r3-exit-audit.md)
+
 ## Numerical protocols and Byte
 
 The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.
