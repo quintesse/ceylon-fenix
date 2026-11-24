@@ -767,6 +767,83 @@ class CompileCommandTest {
         return method.invoke(null);
     }
 
+    @Test void linkedComparisonBatchExitRunsInClassesAndJars() throws Exception {
+        var runtime = dir.resolve("boxed-comparison.jar");
+        LanguageLibraryBuilder.buildWithBoxedComparison(runtime);
+        String portable = comparisonFixture("run.ceylon");
+        String portableOutput = comparisonFixture("expected.txt");
+        fixture(portable);
+        Files.writeString(dir.resolve("linked-names.ceylon"), comparisonFixture("linked-batch-exit.ceylon"));
+        var compiled = launch("--out", "linked", "--entry", "linkedRun", "--language-runtime",
+                "boxed-comparison.jar", "test.ceylon", "linked-names.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals("", compiled.err);
+        var linked = dir.resolve("linked");
+        var generated = Files.readString(linked.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(generated.contains("ceylon.language.className_.className((ceylon.language.smaller_.get_()).getReversed())"),
+                generated);
+        var map = Files.readString(linked.resolve("source-map.tsv"));
+        assertTrue(map.contains("linked-names.ceylon\t5\t"), map);
+        assertFalse(map.contains("/Comparison.ceylon\t"), map);
+        var expected = portableOutput + comparisonFixture("linked-batch-exit.txt");
+        var entry = "org.eclipse.ceylon.fenix.generated.Program";
+        var packed = process("jar", List.of("--create", "--file", "linked-comparison.jar",
+                "-C", "linked/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        for (var app : List.of("linked/classes", "linked-comparison.jar")) {
+            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    app + File.pathSeparator + runtime, entry)));
+        }
+        assertLinkedExecutableJar(expected, runtime.getFileName().toString());
+        try (var originals = new JarFile(runtime.toFile());
+             var plain = new JarFile(dir.resolve("linked-comparison.jar").toFile());
+             var executable = new JarFile(dir.resolve("linked-executable.jar").toFile())) {
+            for (var owner : originals.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                assertFalse(Files.exists(linked.resolve("classes").resolve(owner.getName())), owner.getName());
+                assertNull(plain.getJarEntry(owner.getName()), owner.getName());
+                assertNull(executable.getJarEntry(owner.getName()), owner.getName());
+            }
+        }
+
+        LanguageLibraryBuilder.build(dir.resolve("minimal.jar"));
+        LanguageLibraryBuilder.buildWithBoxedInteger(dir.resolve("boxed.jar"));
+        for (var old : List.of("minimal", "boxed")) {
+            var out = "portable-" + old;
+            var built = command("--out", out, "--entry", "run", "--language-runtime", old + ".jar", "test.ceylon");
+            assertEquals(0, built.exit, built.err);
+            assertBatchExit(portableOutput, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    out + "/classes" + File.pathSeparator + old + ".jar", entry)));
+            assertTrue(Files.readString(dir.resolve(out + "/source-map.tsv")).contains("/Comparison.ceylon\t"));
+        }
+
+        fixture("shared void run() { print(className(smaller.reversed)); }");
+        assertComparisonClassNameRejected(null, "requires an explicit language runtime JAR");
+        assertComparisonClassNameRejected("minimal.jar", "on Comparison requires the boxed Comparison language runtime JAR");
+        assertComparisonClassNameRejected("boxed.jar", "on Comparison requires the boxed Comparison language runtime JAR");
+        fixture("void bad(Comparison c) { print(className(c of Comparison?)); } shared void run() {}");
+        assertComparisonClassNameRejected("boxed-comparison.jar", "non-null linked Comparison values");
+        fixture("class Other() {} shared void run() { print(className(Other())); }");
+        assertComparisonClassNameRejected("boxed-comparison.jar", "non-null linked Comparison values");
+    }
+
+    private String comparisonFixture(String name) throws IOException {
+        try (var input = getClass().getResourceAsStream("/programs/comparison/" + name)) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+    }
+
+    private void assertComparisonClassNameRejected(String runtime, String message) throws Exception {
+        var args = new ArrayList<>(List.of("--out", "rejected-comparison", "--entry", "run"));
+        if (runtime != null) args.addAll(List.of("--language-runtime", runtime));
+        args.add("test.ceylon");
+        var rejected = command(args.toArray(String[]::new));
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className .*?"
+                + java.util.regex.Pattern.quote(message) + ".*"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("rejected-comparison")));
+    }
+
     @Test void rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments() throws Exception {
         var builder = List.of("-Duser.home=" + home, "-cp", lib + "/*",
                 "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder");
@@ -945,12 +1022,16 @@ class CompileCommandTest {
     }
 
     private void assertLinkedExecutableJar(String expected) throws Exception {
+        assertLinkedExecutableJar(expected, "boxed.jar");
+    }
+
+    private void assertLinkedExecutableJar(String expected, String runtime) throws Exception {
         Files.writeString(dir.resolve("linked-exit.mf"), """
                 Manifest-Version: 1.0
                 Main-Class: org.eclipse.ceylon.fenix.generated.Program
-                Class-Path: boxed.jar
+                Class-Path: %s
 
-                """);
+                """.formatted(runtime));
         var jar = process("jar", List.of("--create", "--file", "linked-executable.jar", "--manifest",
                 "linked-exit.mf", "-C", "linked/classes", "."));
         assertEquals(0, jar.exit, jar.err);

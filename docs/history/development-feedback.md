@@ -7577,3 +7577,41 @@ families differ from baseline `569ccd9c969c35d83309137967be9b55124861db`.
 Logs, timing, archived XML, manifests and archive hashes are under
 `build/m150/`. Live reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`.
+
+## 2026-11-24 M151 linked Comparison className and batch exit
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **626 fresh tests** (69 CLI, 392 JVM and 165
+checker) in **479.4634082 seconds**, 150.5365918 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 625 M150 test
+identifiers remain. The coverage delta was one test.
+
+- `CompileCommandTest.linkedComparisonBatchExitRunsInClassesAndJars()`
+  verifies the 36-line linked oracle in classes, a plain JAR and an
+  executable JAR with a manifest runtime classpath. It verifies portable
+  execution with both older runtime products, source locations, external
+  runtime ownership and the unsupported `className` boundaries.
+
+The existing embedded and shared-runtime Comparison cases keep their
+previous oracle and now exercise the seven additional portable lines
+for numeric selector effects and failing-arm cutoff.
+
+Both 615-input manifests match SHA-256
+`25d1832f7126e5d1177035336f4aeac6b21a20bc1d96c1f33d370ff617f678fb`.
+The specification has SHA-256
+`7fe0e83b69e5e1e35894fc26cac2ee5ca84cf0198638f29a3618e5beaff72b60`.
+The scalar lowerer and existing CLI family differ from baseline
+`6644e3c6a300b9cdd957725084664468ce5f5cba`, together with two updates
+and two additions to the Comparison fixtures.
+
+Logs, timing, archived XML, manifests and archive hashes are under
+`build/m151/`. Live reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`.

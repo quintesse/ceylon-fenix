@@ -7767,10 +7767,20 @@ final class ScalarLowering {
             if (!linkedInteger) reject(call, "className on Integer requires the boxed Integer language runtime JAR");
             return new ClassNameCall(boundary(expr(argument), Kind.INTEGER, argument), loc(call));
         }
+        if (linkedComparison != null && linkedComparison.owns(type.getDeclaration())) {
+            var operand = expr(argument);
+            // These checked declarations already use the runtime's reference carriers.
+            consume(operand, required(references.get(type.getDeclaration())), argument);
+            return new ClassNameCall(operand, loc(call));
+        }
+        if (linkedComparison == null && !type.isNothing() && comparisonValue(type))
+            reject(call, "className on Comparison requires the boxed Comparison language runtime JAR");
         if (!(type.isSubtypeOf(unit.getNullType()) && !type.isNothing())
                 && type.getDeclaration() != linkedFinished.baseDeclaration()
                 && type.getDeclaration() != linkedFinished.singleton().getAnonymousClass())
-            reject(call, "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR");
+            reject(call, linkedComparison == null
+                    ? "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR"
+                    : "className supports Null, the linked Finished sentinel, boxed Integer, and non-null linked Comparison values");
         return new ClassNameCall(expr(argument), loc(call));
     }
 

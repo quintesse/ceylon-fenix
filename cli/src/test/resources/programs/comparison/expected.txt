@@ -19,3 +19,10 @@ equal
 read
 arm above
 above
+numeric selector
+arm numeric below
+numeric below
+before failing switch
+failing selector
+chosen failure
+caught chosen arm

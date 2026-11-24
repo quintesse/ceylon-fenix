@@ -114,10 +114,10 @@ the same sentinel. Applications compiled in this mode use the sentinel from
 the slice's defining class loader. Omitting the option keeps the embedded
 sentinel for ordinary application compilation.
 
-Both slice variants support positional `className` calls on checked Null
+All three slice variants support positional `className` calls on checked Null
 values and on the original Finished sentinel, including values narrowed to
-`Finished` after pulling from an iterator. The expanded slice additionally
-supports checked non-null Integer arguments.
+`Finished` after pulling from an iterator. Both boxed slices also support
+checked non-null Integer arguments.
 
 ~~~powershell
 java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/boxed-app --entry run --language-runtime build/ceylon-language-boxed.jar cli/src/test/resources/programs/language-slice/boxed.ceylon
@@ -170,3 +170,20 @@ same runtime-defining loader share those instances. A separate
 runtime-defining loader has its own instances. The earlier runtime
 products and embedded applications keep their private Comparison owners.
 [Spec 150](../../specs/150-linked-comparison-runtime.md)
+
+With the boxed Comparison JAR, `className(smaller.reversed)` prints
+`ceylon.language.larger_`. The call uses the same runtime-owned reference
+as comparison, reversal and switch dispatch. This form accepts the original
+non-null Comparison base and case types.
+
+Use both Comparison source files for the packaged witness. Its linked entry
+runs the portable comparisons and shows the case class names.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/comparison-witness --entry linkedRun --language-runtime build/ceylon-language-comparison.jar cli/src/test/resources/programs/comparison/run.ceylon cli/src/test/resources/programs/comparison/linked-batch-exit.ceylon
+java --limit-modules java.base -cp 'build/comparison-witness/classes;build/ceylon-language-comparison.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The portable program also runs with embedded Comparison and with either
+earlier slice. The linked entry requires the boxed Comparison JAR.
+[Spec 151 and the conversion table](../../specs/151-linked-comparison-classname-and-batch-exit.md)
