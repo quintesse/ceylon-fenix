@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M178 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M179 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -211,6 +211,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M176: shared empty sequence and native Callable | Closed after independent round 4. Clean offline check passed 673 fresh tests in 580.7835131 s | [Scope](specs/r4-empty-sequence-proposal.md) · [Review and closure](docs/history/milestone-176-empty-sequence.md#2026-11-24-independent-round-4-and-closure) |
 | M177: public one-element Tuple | Closed after independent round 2. Clean offline check passed 674 fresh tests in 619.0117047 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m177--construct-and-traverse-a-public-one-element-tuple) · [Review and closure](docs/history/milestone-177-one-element-tuple.md#2026-11-24-independent-round-2-and-closure) |
 | M178: original emptyOrSingleton | Closed after independent round 2. Clean offline check passed 674 fresh tests in 625.5973674 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts) · [Review and closure](docs/history/milestone-178-empty-or-singleton.md#2026-11-24-independent-round-2-and-closure) |
+| M179: clean-suite runtime | Closed after independent review. Final clean offline check passed the same 674 tests in 557.4902437 s | [Approved scope](specs/r4-suite-runtime-investigation.md) · [Review and closure](docs/history/milestone-179-suite-runtime.md#2026-11-25-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -276,8 +277,17 @@ complete. Both milestones closed after independent round 2. The final
 across independently compiled artifacts and retains all 69 M177 classes.
 [M178 review and closure](docs/history/milestone-178-empty-or-singleton.md#2026-11-24-independent-round-2-and-closure)
 
-The next scope decision is whether to take up the source-defined `Singleton`
-with nullable elements and its original iterator. Full collection dispatch,
+The [approved nightly batch](specs/r4-singleton-map-nightly-proposal.md)
+began with [M179 suite runtime investigation](specs/r4-suite-runtime-investigation.md).
+M179 is closed after independent review. The second canonical clean run
+passed all 674 prior tests in 557.490 seconds, 68.107 seconds faster than
+M178 and below the 560-second target.
+[M179 review and closure](docs/history/milestone-179-suite-runtime.md#2026-11-25-independent-review-and-closure)
+The next action is M180's construction and traversal of the original
+Singleton of Integer. M181–M185 then cover the nullable original iterator,
+a captured unary Callable, and eager and lazy map through one packaged
+call site. The user approved M179–M185 on 2026-11-25.
+Full collection dispatch,
 Ranged, the native AbstractCallable path and String/List
 interaction remain open. Descriptor subtype queries, model conversion and
 source-generated reification remain open. R4 also requires

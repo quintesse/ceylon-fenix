@@ -8748,3 +8748,59 @@ at SHA-256 `833a32d9721f919baaba38c8a630cc6f6a83ef7952d654f332de60ddb55a2a73`.
 The wrapper log, timing, XML reports and case comparison are under
 `build/m178/coordinator/`.
 [Review and representation fix](milestone-178-empty-or-singleton.md#2026-11-24-independent-round-1-and-public-empty-widening-fix)
+
+### 2026-11-25 M179 suite runtime
+
+On ESPERANZA, Windows 11 Pro 10.0.26200 with a Ryzen 9 5950X,
+Temurin 25.0.4.1+1-LTS and Gradle 9.2.1, the canonical clean
+wrapper exited 0 in **562.5892125 seconds**. All 27 actionable
+tasks and all 674 prior test identifiers executed freshly.
+CLI ran 89 tests, JVM 416 and typechecker 169. There were no
+failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+M179 recovered 63.008 seconds against the accepted M178 run and
+left 67.411 seconds against the project limit. This round missed
+the batch target by 2.589 seconds. The 16 stream packaging cases
+kept every generated program and JAR run and exercised both
+compiler modes through the same CLI command in process. Their
+summed case durations fell by 65.084 seconds. The linked runtime
+builders, independent source-launched library compiles, jar and
+javac tooling, isolated execution, corrupted distribution inputs,
+located diagnostics and output-preservation assertions all remain.
+
+The matching 694-input manifests have SHA-256
+`0d8a883ad9a9f4f4d7c86e8f345cdb2597d4859457ec240ec086d1b1d7cab542`.
+The timestamped wrapper log, test counts and identifiers, module
+XML reports and affected-case comparison are under
+`build/m179/round-1/`. The focused measurements, retained
+coverage and scheduler observations are recorded separately.
+[M179 measurements and validation](milestone-179-suite-runtime.md)
+
+### 2026-11-25 M179 final clean validation
+
+The second run used the canonical clean offline command and host
+above. It exited 0 in **557.4902437 seconds**. All 27 actionable
+tasks executed. The 89 CLI, 416 JVM and 169 typechecker tests all
+passed without failures, errors or skips. The **674** identifiers
+match M178 and the first M179 round.
+
+The final run saved 68.107 seconds against M178 and 5.099 seconds
+against M179 round 1. It met the 560-second target by 2.510 seconds
+and left 72.510 seconds against the project limit. The CLI finished
+9.743 seconds earlier than round 1. The JVM then finished last,
+4.351 seconds after the CLI. The second change moved eight
+ordinary application builds in the Nothing and resource cases to
+the direct CLI command. The R3 source launch, 14 child program
+launches and six JAR tools in those five cases all remained. Their
+canonical duration sum dropped from 35.921 to 21.854 seconds.
+
+The matching 694-input manifests have SHA-256
+`6e2fa40d1fe29e55a1a2bdbd68b562061819d4b3bbc4d6db8c768e99dc558adb`
+and the only changed test input is `CompileCommandTest.java`.
+Commands, counts, XML reports, input and test identifier manifests
+and timing comparisons are archived at `build/m179/round-2/`.
+[M179 final validation](milestone-179-suite-runtime.md#2026-11-25-final-frozen-clean-validation)
