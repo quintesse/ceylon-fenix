@@ -1815,3 +1815,39 @@ declared methods, a single Java type parameter, and the two original Ceylon
 type parameter records. `empty-sequence-bindings.tsv` records the selected
 slots and `library-omissions.tsv` records the deferred members and owners.
 [M176 implementation and validation](docs/history/milestone-176-empty-sequence.md)
+
+## M177 public one-element Tuple
+
+The checked `language/src/ceylon/language/Sequence.ceylon` and `Tuple.ceylon`
+bootstrap resources remain byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The builder checks the Sequence
+parent and formal `first` slot and checks Tuple's initializer and the ordered
+covariant `Element`, `First` and `Rest` bounds and default. The Java Sequence
+interface projects `first` and inherits the existing List and Sequential slots.
+
+The `library/ceylon/language/Tuple.java` JVM resource is an extraction from
+`language/runtime/ceylon/language/Tuple.java` at that revision. The complete
+upstream file has SHA-256
+`3da30ffe6f27913c616322765e8adcb29a49631d537b7663b67c62782ae27eb3`.
+The extraction retains the original package, license header, selected native
+annotations, storage types, first, size, indexed read, descriptor cache, and
+cursor constructor, `next` and `toString` bodies. `getRest` selects its original
+one-element branch. The initializer retains the ordered descriptor argument
+slots and enforces the selected one-element shape and exact descriptors. Its
+array initialization is the original one-item `makeArray` branch. The erased
+Java `Rest extends Sequential` bound lets `Empty` retain its existing
+`Sequential<Void>` signature while the checked Ceylon bound and the canonical
+tail check establish the concrete tail. The cursor's tail has an unbounded Java
+type argument for the same reason. The original `toInt` and descriptor-taking
+`BaseIterator` are reused.
+
+Descriptor computation specializes the original reverse accumulation to one
+item. Integer and Empty use the projected runtime class identities. Character
+supplies its actual reified descriptor. Empty contributes Ceylon bottom to the
+original element union. This contribution requires no Java `Void` descriptor or
+metamodel lookup. The nominal arguments remain `Element`, `First`, `Rest`.
+General flattening, other shape constructors, collection methods, unselected
+annotations and Java and Ceylon serialization dependencies are recorded in the
+omission ledger. The compiled extraction and upstream reference are both
+fingerprinted in the product source record.
+[M177 implementation and validation](docs/history/milestone-177-one-element-tuple.md)

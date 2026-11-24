@@ -8650,3 +8650,43 @@ The matching 680-input manifests have SHA-256
 The log, test identifier comparison and archived XML are under
 `build/m176/coordinator/`.
 [Public List transport fix](milestone-176-empty-sequence.md#2026-11-24-independent-round-3-and-public-list-transport-fix)
+
+### 2026-11-24 M177 completion validation
+
+From the project root on Windows 11 `10.0.26200` with Gradle 9.2.1 and
+Temurin `25.0.4.1+1`, the timed wrapper ran the complete clean offline check.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **613.8715272 seconds**, 16.1284728 seconds below
+the limit, and executed all 27 actionable tasks. CLI, JVM and checker ran
+89, 416 and 169 tests. All 674 passed with zero failures, errors and skips.
+The new CLI case took 18.586 seconds. It covers linked native Tuple
+construction, Integer and Character descriptors, ordinary private Tuple
+reads in the same application, and product rejection. All 673 M176 test
+identifiers remain.
+
+The matching frozen 687-input manifests have SHA-256
+`c5c7e53f01b93597c456ab513ac11bab4bb7312fbf9b2d650ad612b4e3a05624`.
+The wrapper log, timing, test identifier delta and XML archives are under
+`build/m177/coordinator/round-1-completion/`.
+[Implementation and product replay](milestone-177-one-element-tuple.md)
+
+### 2026-11-24 M177 private representation fix validation
+
+The same clean offline wrapper and JDK 25 environment exited 0 in
+**619.0117047 seconds**, 10.9882953 seconds below the limit. It executed
+all 27 actionable tasks. CLI, JVM and checker ran 89, 416 and 169 tests.
+All 674 passed without failures, errors or skips. The expanded Tuple CLI
+case took 20.054 seconds. It adds typed private sequence and cursor
+controls, line-located rejection of unsupported public operations, and
+private one-item slicing and traversal within the mixed public application.
+All M176 and round-1 test identifiers remain.
+
+The matching 687-input manifests have SHA-256
+`c39d45191429e88d4c4006ea5b7a6becf433c83a5bec32b197fc6791ed0d0b64`.
+The wrapper log, timing, test identifier delta and XML archive are under
+`build/m177/coordinator/`.
+[Review and representation fix](milestone-177-one-element-tuple.md#2026-11-24-independent-round-1-and-representation-fix)

@@ -64,7 +64,7 @@ final class LinkedEmptySequence {
                 if (slot == Slot.NEXT && declaration.getRefinedDeclaration()
                         == unit.getIteratorDeclaration().getDirectMember(name, null, false))
                     return slot;
-            } else if (slot != Slot.NEXT && (declaration == unit.getListDeclaration().getDirectMember(name, null, false)
+            } else if (slot != Slot.NEXT && slot != Slot.FIRST && (declaration == unit.getListDeclaration().getDirectMember(name, null, false)
                     || declaration == unit.getSequentialDeclaration().getDirectMember(name, null, false)
                     || declaration == unit.getEmptyDeclaration().getDirectMember(name, null, false))) {
                 return slot;
@@ -99,7 +99,7 @@ final class LinkedEmptySequence {
 
     enum Slot {
         SIZE("size", "getSize"), REST("rest", "getRest"), INDEXED("getFromFirst", "getFromFirst"),
-        GET("get", "get"), ITERATOR("iterator", "iterator"), NEXT("next", "next");
+        GET("get", "get"), ITERATOR("iterator", "iterator"), NEXT("next", "next"), FIRST("first", "getFirst");
 
         final String name;
         final String method;

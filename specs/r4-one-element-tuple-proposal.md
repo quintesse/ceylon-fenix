@@ -1,0 +1,32 @@
+# Approved M177–M178 · One-element Tuple and emptyOrSingleton
+
+The user approved M177 followed by M178 on 2026-11-24 from the M176 baseline `5141ebe`, including independent review, validation and closure commits. This batch covers the zero-or-one Tuple portion of the [R4 witness](../docs/history/r4-gate-audit.md).
+
+## M177 · Construct and traverse a public one-element Tuple
+
+Build on M176's shared Empty, Sequential, List and Iterator owners. Introduce the checked public Sequence projection and the smallest justified selection from the pinned native Tuple implementation needed to construct, inspect and iterate one boxed Integer with the canonical empty tail. Preserve the three logical Tuple arguments and their order. Keep the original inputs and record exactly which native bodies are copied, adapted or omitted. Use the approved bounded native projection.
+
+1. Start with the checked Sequence and Tuple declarations, native constructors, tail access, descriptor computation and TupleIterator. Trace the actual dependency from cursor construction through the element descriptor, as well as the empty tail's descriptor and defining loader. Probe the constructor and cursor with javac and a separate Java observer before widening compiler lowering. Account for both Java and Ceylon serialization dependencies in the omissions record. A fabricated serialization implementation or imported metamodel loader would require a different design.
+2. Have a separately compiled producer return a public one-item tuple. Check size one, the original boxed payload by reference at index zero, null out of bounds, and canonical Empty by identity for rest. Two cursors must each return the same payload once, then the shared Finished repeatedly. Inspect the descriptor for the exact element, first and empty-tail identities and inspect the cursor's element descriptor. Exercise ordinary private sequence operations alongside public ones.
+3. Verify cross-artifact calls and defining owners by disassembly and a relocated fresh-JVM run. Reject incompatible element/rest types and missing or substituted product entries at the appropriate boundary, preserving existing output. If the original cursor or descriptor needs general subtype queries, tuple shapes or serialization machinery to execute this case, record the exact edge and return for a scope decision.
+
+Use two descriptor controls in the Java observer: Integer and a supplementary Character. Each Tuple and cursor must report the actual payload type. M176's Character is reified, while its Integer and empty owner lack that interface. Derive and verify the closed mappings for those owners. The Empty projection's Java Void argument cannot supply Ceylon bottom semantics. Reuse the existing descriptor-taking BaseIterator and native Util.toInt.
+
+## M178 · Execute the original emptyOrSingleton function across artifacts
+
+Depends on a verified M177 product. Compile the unchanged checked declaration and its complete expression body once into the runtime. Preserve its generic signature, existence narrowing and logical result `[]|[Element&Object]`. Initially exercise `emptyOrSingleton<Integer?>` with 42 and null. Trace each call to the emitted function owner. A caller-side expansion would leave library execution unproved.
+
+1. Build independent producer and consumer artifacts against the explicit local runtime. Call the function with an effectful optional producer and observe one evaluation on each branch. Null must yield the canonical Empty by identity, with size zero and an immediately exhausted cursor. A present box must yield the public Tuple with size one, the same box, the canonical empty rest and stable exhaustion. Exercise both results through a common public sequence consumer.
+2. Verify signatures, member references, defining class loaders, and absence of duplicate runtime owners. Use independent Java observations for identity and separate Ceylon calls for source behavior. Check a wrong element type and a defective or missing linked owner, with diagnostics and preservation of prior outputs. Keep M175 Character and M176 empty/Callable and mixed public/private regression coverage.
+
+## Handoff and validation
+
+Start in `VerifiedSequences.java`, `EmptySequenceRuntimeProduct.java`, `LinkedEmptySequence.java`, the checked bootstrap sources and the CLI language-slice fixtures. Extend the current product verification and omission ledger. Reuse the existing behavior families. For each frozen compiler/product change, run the timed clean offline completion command in the [development guide](../docs/usage/development-feedback.md), reproduce the JAR from isolated checked-in inputs and independently review its ABI and execution. M176's 580.78 seconds leaves 49.22 seconds against the 630-second budget. Share runtime preparation across related assertions.
+
+### Evidence and later work
+
+On the closed M176 product (80 entries, SHA-256 `97f552fab7e34777740e7210ba9c5fd10bf902e686278f8d47333163069e003b`), javap shows Sequential's covariant rest, an empty owner exposing only `get_()`, and an erased `Iterator.next(): Object`. A planning probe with javac 25.0.4.1, `--release 25 -proc:none -implicit:none -Xmaxerrs 1000`, empty source/module search paths and only that JAR on the classpath compiled upstream `language/runtime/ceylon/language/Tuple.java` at `060c4fa`. It returned exit 1 with 359 diagnostics and zero classes. This measures whole-file dependency cost. It does not establish the proposed projection's feasibility.
+
+The investigator also compiled native String (437 diagnostics) and AbstractCallable (one missing Util.sequentialCopy) against this runtime. The optional Integer function call passed source checking and failed JVM lowering with “Stream elements require an exact admitted scalar or concrete source reference”. A nullable Singleton iterator probe also passed source checking and hit a different private indexed-receiver restriction. These are distinct implementation paths.
+
+After this batch, evaluate the separate source-defined Singleton, including its nullable element and original iterator, then captured Callable/map dispatch and String/List/Character interactions. The final combined witness still requires a separately linked Ceylon application and scalar controls against the complete reproducible mixed product. General tuple lengths, serialization graph behavior, arbitrary descriptor subtype queries and complete collection defaults remain separate decisions.

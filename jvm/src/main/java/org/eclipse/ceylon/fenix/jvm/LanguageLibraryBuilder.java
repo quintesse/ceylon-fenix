@@ -34,7 +34,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -53,6 +53,9 @@ public final class LanguageLibraryBuilder {
             languageNative("ceylon/language/Character.java", "c2726241836a40bf2a928f0569712bd6c65ffea887ac6082ddf12769d1fc0aad"),
             new Pin(UTIL_SOURCE, RESOURCE_ROOT + "library/" + UTIL_SOURCE,
                     "6c2ca25d55872a9026894ddcb57476f877210edf5fc00d69fc435fb8cd70b502"));
+    private static final Pin TUPLE_PIN = new Pin("ceylon/language/Tuple.java",
+            RESOURCE_ROOT + "library/ceylon/language/Tuple.java",
+            "a07af5dd3195d47629d53df254ef9d73d405b956e8b07ad272808fd286d98841");
     private static final List<Pin> EMPTY_SEQUENCE_PINS = List.of(
             languageNative("ceylon/language/Callable.java", "cccd5bb1f97f19da85c2fcd5babdfce024c8879f5614b9f95ef5b63539f748f9"),
             metadata("TypeParameter", "792d978fd6fa44e7b7d1e667a3f4aa276fee3719db72257b727f1b3c1969f36f"),
@@ -87,11 +90,12 @@ public final class LanguageLibraryBuilder {
             case "--nominal-descriptors" -> Product.NOMINAL_DESCRIPTORS;
             case "--character" -> Product.CHARACTER;
             case "--empty-sequence" -> Product.EMPTY_SEQUENCE;
+            case "--one-element-tuple" -> Product.ONE_ELEMENT_TUPLE;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -150,10 +154,19 @@ public final class LanguageLibraryBuilder {
         buildWithEmptySequence(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Adds the public Sequence interface and bounded native Tuple. */
+    public static void buildWithOneElementTuple(Path outputJar) throws IOException {
+        buildWithOneElementTuple(outputJar, LanguageLibraryBuilder::resource);
+    }
+
+    static void buildWithOneElementTuple(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.ONE_ELEMENT_TUPLE);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || VerifiedNominalRuntime.selects(name) || VerifiedCharacterRuntime.selects(name)
-                || VerifiedLanguageSlice.emptySequenceSource(name)
+                || VerifiedLanguageSlice.emptySequenceSource(name) || VerifiedLanguageSlice.tupleRuntimeSource(name)
                 || name.equals("org/eclipse/ceylon/fenix/bootstrap/ceylon/language/annotations.ceylon")
                 || Arrays.stream(VerifiedRuntimeObjects.Source.values()).anyMatch(source -> source.path().equals(name))
                 || Arrays.stream(VerifiedJvmLeaves.Leaf.values()).anyMatch(leaf -> leaf.source().equals(name)))
@@ -202,11 +215,13 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean emptySequence = product == Product.EMPTY_SEQUENCE;
+        boolean tuple = product == Product.ONE_ELEMENT_TUPLE;
+        boolean emptySequence = product == Product.EMPTY_SEQUENCE || tuple;
         boolean character = product == Product.CHARACTER || emptySequence;
         boolean nominal = product == Product.NOMINAL_DESCRIPTORS || character;
         if (nominal) for (var pin : NOMINAL_PINS) inputs.put(pin, readPinned(pin, resources));
         if (character) for (var pin : CHARACTER_PINS) inputs.put(pin, readPinned(pin, resources));
+        if (tuple) inputs.put(TUPLE_PIN, readPinned(TUPLE_PIN, resources));
         if (emptySequence) for (var pin : EMPTY_SEQUENCE_PINS) inputs.put(pin, readPinned(pin, resources));
         boolean runtimeObjects = product == Product.RUNTIME_OBJECTS || nominal;
         boolean iterator = product == Product.ITERATOR || runtimeObjects;
@@ -222,6 +237,7 @@ public final class LanguageLibraryBuilder {
             case NOMINAL_DESCRIPTORS -> VerifiedLanguageSlice.checkWithNominalRuntime(resources);
             case CHARACTER -> VerifiedLanguageSlice.checkWithCharacterRuntime(resources);
             case EMPTY_SEQUENCE -> VerifiedLanguageSlice.checkWithEmptySequenceRuntime(resources);
+            case ONE_ELEMENT_TUPLE -> VerifiedLanguageSlice.checkWithTupleRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -283,6 +299,8 @@ public final class LanguageLibraryBuilder {
         var characterBindings = character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
         var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
 
+        var tupleBindings = tuple ? TupleRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
+
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {
@@ -318,6 +336,11 @@ public final class LanguageLibraryBuilder {
                         "f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319");
             }
             if (emptySequence) provenance.putAll(VerifiedLanguageSlice.emptySequenceSourceDigests());
+            if (tuple) {
+                provenance.putAll(VerifiedLanguageSlice.tupleRuntimeSourceDigests());
+                provenance.put("language/runtime/ceylon/language/Tuple.java",
+                        "3da30ffe6f27913c616322765e8adcb29a49631d537b7663b67c62782ae27eb3");
+            }
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -346,8 +369,10 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8));
             if (character) write(classes.resolve(RECORDS + CharacterRuntimeProduct.BINDINGS), characterBindings.getBytes(StandardCharsets.UTF_8));
             if (emptySequence) write(classes.resolve(RECORDS + EmptySequenceRuntimeProduct.BINDINGS), emptyBindings.getBytes(StandardCharsets.UTF_8));
-            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal, character, emptySequence);
-            if (emptySequence) LanguageRuntime.verifyEmptySequencePayload(classes);
+            if (tuple) write(classes.resolve(RECORDS + TupleRuntimeProduct.BINDINGS), tupleBindings.getBytes(StandardCharsets.UTF_8));
+            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal, character, emptySequence, tuple);
+            if (tuple) LanguageRuntime.verifyTuplePayload(classes);
+            else if (emptySequence) LanguageRuntime.verifyEmptySequencePayload(classes);
             else if (character) LanguageRuntime.verifyCharacterPayload(classes);
             else if (nominal) LanguageRuntime.verifyNominalPayload(classes);
             else if (runtimeObjects) LanguageRuntime.verifyRuntimeObjectsPayload(classes);
@@ -430,7 +455,8 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.NOMINAL_DESCRIPTORS.ordinal()) NominalRuntimeProduct.verify(loader);
             boolean character = product.ordinal() >= Product.CHARACTER.ordinal();
             if (character) CharacterRuntimeProduct.verify(loader);
-            if (product == Product.EMPTY_SEQUENCE) EmptySequenceRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.EMPTY_SEQUENCE.ordinal()) EmptySequenceRuntimeProduct.verify(loader);
+            if (product == Product.ONE_ELEMENT_TUPLE) TupleRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
@@ -473,7 +499,7 @@ public final class LanguageLibraryBuilder {
     }
 
     private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator,
-            boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence) throws IOException {
+            boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence, boolean tuple) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -507,7 +533,8 @@ public final class LanguageLibraryBuilder {
         if (runtimeObjects) omissions += RuntimeObjectProduct.OMISSIONS;
         if (nominal) omissions += NominalRuntimeProduct.OMISSIONS;
         if (character) omissions += CharacterRuntimeProduct.OMISSIONS;
-        if (emptySequence) omissions += EmptySequenceRuntimeProduct.OMISSIONS;
+        if (emptySequence) omissions += EmptySequenceRuntimeProduct.omissions(tuple);
+        if (tuple) omissions += TupleRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

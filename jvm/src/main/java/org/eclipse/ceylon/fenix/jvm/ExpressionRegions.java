@@ -134,6 +134,7 @@ final class ExpressionRegions {
             case ThisExpr x -> new Region(List.of(), x);
             case FieldRead x -> new Region(List.of(), x);
             case SingletonRead x -> new Region(List.of(), x);
+            case NominalDescriptor x -> new Region(List.of(), x);
             case RegionExpr x -> {
                 var prelude = new ArrayList<Statement>();
                 if (lowerStatements(x.region().statements(), prelude, true))

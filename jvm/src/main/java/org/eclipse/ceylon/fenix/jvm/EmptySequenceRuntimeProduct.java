@@ -18,15 +18,19 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** The public JVM projection of the original empty sequence and its cursor. */
 final class EmptySequenceRuntimeProduct {
     static final String BINDINGS = "empty-sequence-bindings.tsv";
-    static final String OMISSIONS = """
+    private static final String OMISSIONS = """
             List, Sequential and Empty outside size, indexed lookup, rest and iterator	The projection retains the public slots used by the shared Empty witness
             List defaults for size, rest and iterator	The bounded projection uses the checked Empty refinements; nonempty List execution is outside this product
-            Other collection parents and refinements, and sequence reification	Full collection dispatch, Tuple, Ranged and String/List remain open
+            Other collection parents and refinements, and sequence reification	Full collection dispatch, %s, Ranged and String/List remain open
             emptyIterator.string and collection documentation and annotations	The cursor projects next; the native Callable metadata is retained unchanged
             Callable capture, invocation from Ceylon and logical descriptor arity	The native overloads link at their original JVM signatures; AbstractCallable and descriptor application remain open
             """;
 
     private EmptySequenceRuntimeProduct() {}
+
+    static String omissions(boolean tuple) {
+        return OMISSIONS.formatted(tuple ? "general Tuple shapes" : "Tuple");
+    }
 
     static String emit(VerifiedSequences checked, Map<String, String> generated) {
         var list = checked.list().declaration();

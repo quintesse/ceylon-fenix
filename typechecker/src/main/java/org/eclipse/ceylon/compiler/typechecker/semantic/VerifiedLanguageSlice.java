@@ -127,6 +127,25 @@ public final class VerifiedLanguageSlice {
                 .anyMatch(pin -> EMPTY_SEQUENCE_SOURCES.contains(pin.name()) && pin.source().equals(name));
     }
 
+    public static VerifiedLanguageSlice checkWithTupleRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true);
+    }
+
+    private static final Set<String> TUPLE_SOURCES = Set.of("Sequence", "Tuple");
+
+    public static boolean tupleRuntimeSource(String name) {
+        return VerifiedSequences.PINS.stream()
+                .anyMatch(pin -> TUPLE_SOURCES.contains(pin.name()) && pin.source().equals(name));
+    }
+
+    public static Map<String, String> tupleRuntimeSourceDigests() {
+        var sources = new TreeMap<String, String>();
+        for (var pin : VerifiedSequences.PINS)
+            if (TUPLE_SOURCES.contains(pin.name()))
+                sources.put("language/src/" + PACKAGE + pin.name() + ".ceylon", pin.sha256());
+        return sources;
+    }
+
     public static Map<String, String> emptySequenceSourceDigests() {
         var sources = new TreeMap<String, String>();
         sources.put("language/src/" + PACKAGE + "Callable.ceylon", CALLABLE_SHA256);
@@ -143,11 +162,18 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence) {
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime, emptySequence, false);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
+            boolean tupleRuntime) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
                 || characterRuntime && VerifiedCharacterRuntime.selects(name)
                 || emptySequence && emptySequenceSource(name)
+                || tupleRuntime && tupleRuntimeSource(name)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime, emptySequence);
     }

@@ -30,11 +30,14 @@ final class LanguageRuntime {
     static final String INTEGER = "ceylon.language.Integer";
     static final String ITERATOR = "ceylon.language.Iterator";
     static final String LIST = "ceylon.language.List";
+    static final String TUPLE = "ceylon.language.Tuple";
+    static final String SEQUENCE = "ceylon.language.Sequence";
     static final String SEQUENTIAL = "ceylon.language.Sequential";
     static final String EMPTY = "ceylon.language.Empty";
     static final String EMPTY_SINGLETON = "ceylon.language.empty_";
     static final String EMPTY_ITERATOR = "ceylon.language.emptyIterator_";
     static final String CALLABLE = "ceylon.language.Callable";
+    static final String TYPE_DESCRIPTOR = "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
     static final String EXCEPTION = "ceylon.language.Exception";
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
@@ -307,6 +310,28 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Pin TUPLE_PROVENANCE = new Pin(7798, "4126557041bc367c9ef4439bb638abce46192fd654a6f2df819af9a4c2b92eb6");
+    private static final Map<String, Pin> TUPLE_PINS = tuplePins();
+
+    private static Map<String, Pin> tuplePins() {
+        var pins = new HashMap<>(EMPTY_SEQUENCE_PINS);
+        pins.put(PROVENANCE, TUPLE_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(9280, "6867799e8a072b6d8d609aaacdd96a1eea621e835f1b9a629d1dd859e46c434c"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(5234, "cf0d71c1b56bb2c983c4d0a32865129ac6b26c0c53fd7c740c2d681f612c62a0"));
+        pins.put("META-INF/ceylon-fenix/tuple-bindings.tsv",
+                new Pin(929, "56da6aecc6508fbf4823ac701b19c94551a577e6e0f2d9cc263cd7d69a1d5091"));
+        pins.put(classEntry(SEQUENCE), new Pin(319, "a8208a1ecd1fd6c518c869158a0ab1122e62d20079eedcba621e096fbc47ffd5"));
+        pins.put(classEntry(TUPLE), new Pin(5361, "86184e3c54dbe0e97800c52c73d84cd81d8e131ab745085da7ab35ec7a89ef77"));
+        pins.put(classEntry(TUPLE + "$TupleIterator"), new Pin(1538, "d121236de367723f8e88db53653bb0b76ca6e2234419d20ba1fa3432d96f08ff"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyTuplePayload(Path classes) throws IOException {
+        verifyPayload(classes, TUPLE_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -345,7 +370,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == EMPTY_SEQUENCE_PROVENANCE.size() ? EMPTY_SEQUENCE_PINS
+                var pins = size == TUPLE_PROVENANCE.size() ? TUPLE_PINS
+                        : size == EMPTY_SEQUENCE_PROVENANCE.size() ? EMPTY_SEQUENCE_PINS
                         : size == CHARACTER_PROVENANCE.size() ? CHARACTER_PINS
                         : size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS
                         : size == RUNTIME_OBJECTS_PROVENANCE.size() ? RUNTIME_OBJECTS_PINS
@@ -423,6 +449,7 @@ final class LanguageRuntime {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
                 || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
+                || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || standaloneSingleton(binding);
     }
 

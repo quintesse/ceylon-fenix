@@ -1252,6 +1252,8 @@ final class JavaEmitter {
             case DirectCall x -> mapped(x, (library == null ? x.binding()
                     : reference(Objects.requireNonNull(library.values().get(x.binding())).binaryName()) + ".get_")
                     + "(" + arguments(x.arguments()) + ")");
+            case NominalDescriptor x -> mapped(x, reference(LanguageRuntime.TYPE_DESCRIPTOR)
+                    + ".klass(" + reference(x.owner()) + ".class)");
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")."

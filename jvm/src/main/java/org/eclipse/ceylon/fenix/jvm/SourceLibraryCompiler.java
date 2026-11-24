@@ -41,10 +41,11 @@ final class SourceLibraryCompiler {
         }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
-        var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER));
+        boolean sharedTuple = runtime != null && runtime.owns(LanguageRuntime.TUPLE);
+        var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple);
         boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
         boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
-        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty);
+        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

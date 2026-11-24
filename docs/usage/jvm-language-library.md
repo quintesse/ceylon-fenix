@@ -294,9 +294,44 @@ java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime -
 java -Xverify:all --limit-modules java.base -cp "$runtime;$work/application/classes" org.eclipse.ceylon.fenix.generated.Program
 ~~~
 
+## Link the public one-element Tuple
+
+`--one-element-tuple` or `LanguageLibraryBuilder.buildWithOneElementTuple(Path)`
+adds `Sequence` and the one-item native Tuple projection to the shared Empty
+and Callable slice. Source libraries can publish `[Integer]` literals as
+public Tuple values. Applications use the explicit
+`Tuple<Integer,Integer,Empty>(item, tail)` constructor for public values and
+keep their existing private tuple literal operations. The constructor takes
+the canonical Empty tail. A public `Sequence<Integer>` view can read size,
+first and an integer index, or open an `Iterator<Integer>`. The exact Tuple
+exposes its canonical rest. Java can also construct a one-item Character
+Tuple, which exercises the native Character's reified descriptor.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/one-element-tuple'
+$work = 'build/one-element-tuple'
+$runtime = "$work/relocated/tuple.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --one-element-tuple $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+New-Item -ItemType Directory -Force "$work/empty" | Out-Null
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/TupleObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" TupleObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+javap -p -s -c -classpath $classpath producer.Producer consumer.Consumer ceylon.language.Tuple 'ceylon.language.Tuple$TupleIterator'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/mixed" --entry run "$fixture/mixed.ceylon"
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/mixed/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The observer prints `one same null empty finished Integer Character` after
+checking reference identity, both cursor descriptors and defining JARs. The
+runtime's `META-INF/ceylon-fenix/tuple-bindings.tsv` lists the projection and
+selected native methods. `emptyOrSingleton` and general tuple shapes remain
+open. [M177 scope](../../specs/r4-one-element-tuple-proposal.md#m177--construct-and-traverse-a-public-one-element-tuple)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, or empty sequence
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, or one-element Tuple
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.
