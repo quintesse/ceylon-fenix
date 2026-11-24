@@ -439,22 +439,84 @@ class JvmCompilerTest {
                     shared actual void obtain() {}
                     shared actual void release(Throwable? error) {}
                 }
+                class OtherLock() satisfies Obtainable {
+                    shared actual void obtain() {}
+                    shared actual void release(Throwable? error) {}
+                }
                 Lease factory() => Lease();
-                shared void run() {
                 """;
-        for (String unsupported : List.of("try (first = Lease(), second = Lease()) {}",
-                "try (Lock()) {}", "try (lock = Lock()) {}", "value lock = Lock(); try (lock) {}",
-                "try (lease = factory()) {}")) {
+        var unsupported = Map.of(
+                "shared void run() { try (first = Lease(), second = Lease()) {} }", "Try requires one resource",
+                "void use(Lock|OtherLock lock) { try (lock) {} } shared void run() {}", "exact admitted resource type",
+                "shared void run() { try (lease = factory()) {} }", "resource must be obtainable",
+                "shared void run() { Lease lease = Lease(); try (lease) {} }", "resource must be obtainable");
+        long line = prefix.lines().count() + 1;
+        for (var example : unsupported.entrySet()) {
             var target = options("run");
-            var result = CeylonJvmCompiler.compile(List.of(source(prefix + unsupported + "\n}")), target,
+            var result = CeylonJvmCompiler.compile(List.of(source(prefix + example.getKey())), target,
                     app -> fail("Unsupported resource reached emission"), stage -> fail("Unsupported resource published"));
             assertFalse(result.successful());
             assertTrue(result.artifacts().isEmpty());
             assertFalse(Files.exists(target.outputDirectory()));
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.line() == 8 && d.column() > 0 && d.message().contains("Try resource requires")),
-                    () -> unsupported + " " + result.diagnostics());
+            var origin = example.getValue().equals("resource must be obtainable")
+                    ? Diagnostic.Origin.SEMANTIC : Diagnostic.Origin.UNSUPPORTED;
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == origin
+                    && d.line() == line && d.column() > 0 && d.message().contains(example.getValue())),
+                    () -> example.getKey() + " " + result.diagnostics());
         }
+    }
+
+    @Test void obtainableResourcesReuseReceiversAndReleaseOnlyAfterSuccessfulObtain() throws Exception {
+        output("""
+                import ceylon.language { Reusable = Obtainable }
+                class Lock(Boolean fail) satisfies Reusable {
+                    variable Integer attempts = 0;
+                    shared actual void obtain() {
+                        attempts++;
+                        print("obtain " + attempts.string);
+                        if (fail) { throw OverflowException("obtain"); }
+                    }
+                    shared actual void release(Throwable? error) {
+                        if (exists failure = error) { print("release failure " + attempts.string); }
+                        else { print("release normal " + attempts.string); }
+                    }
+                }
+                Lock observe(Lock item) { print("read"); return item; }
+                Lock cannotRead() { print("read failed"); throw OverflowException("read"); }
+                shared void run() {
+                    Lock saved = Lock(false);
+                    try (lock = observe(saved)) { print(lock === saved); }
+                    Reusable protocol = saved;
+                    value failure = OverflowException("body");
+                    try (protocol) { print("body failure"); throw failure; }
+                    catch (OverflowException observed) { print(observed === failure); }
+                    finally { print("user finally"); }
+                    try (lock = Lock(true)) { print("BAD"); }
+                    catch (OverflowException problem) { print("failed obtain"); }
+                    finally { print("obtain finally"); }
+                    try (cannotRead()) { print("BAD"); }
+                    catch (OverflowException problem) { print("failed expression"); }
+                    try (Lock(false)) { print("fresh"); }
+                }
+                """, """
+                read
+                obtain 1
+                true
+                release normal 1
+                obtain 2
+                body failure
+                release failure 2
+                true
+                user finally
+                obtain 1
+                failed obtain
+                obtain finally
+                read failed
+                failed expression
+                obtain 1
+                fresh
+                release normal 1
+                """);
     }
 
     @Test void nothingBlockGettersUseCheckedIdentityAndTheirOwnAssertionSource() throws Exception {

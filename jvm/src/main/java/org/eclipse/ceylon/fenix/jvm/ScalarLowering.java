@@ -114,9 +114,9 @@ final class ScalarLowering {
                     var catches = n.getCatchClauses();
                     var resources = n.getTryClause().getResourceList();
                     if (resources != null && (resources.getResources().size() != 1
-                            || resourceConstruction(resources.getResources().getFirst()) == null)) {
+                            || resourceInitializer(resources.getResources().getFirst()) == null)) {
                         diagnostics.add(diagnostic(sourceName, resources, Diagnostic.Origin.UNSUPPORTED,
-                                "Try resource requires one direct positional Destroyable construction"));
+                                "Try requires one resource expression"));
                         return;
                     }
                     if (resources == null && catches.isEmpty() && n.getFinallyClause() == null
@@ -335,11 +335,14 @@ final class ScalarLowering {
         return null;
     }
 
-    private static Tree.InvocationExpression resourceConstruction(Tree.Resource resource) {
+    private static Tree.Expression resourceInitializer(Tree.Resource resource) {
         var variable = resource.getVariable();
-        var initializer = variable == null ? resource.getExpression()
+        return variable == null ? resource.getExpression()
                 : variable.getSpecifierExpression() == null ? null : variable.getSpecifierExpression().getExpression();
-        if (initializer != null && ungroup(initializer) instanceof Tree.InvocationExpression call
+    }
+
+    private static Tree.InvocationExpression resourceConstruction(Tree.Expression initializer) {
+        if (ungroup(initializer) instanceof Tree.InvocationExpression call
                 && call.getPrimary() instanceof Tree.BaseTypeExpression && call.getPositionalArgumentList() != null
                 && call.getNamedArgumentList() == null) return call;
         return null;
@@ -5309,7 +5312,7 @@ final class ScalarLowering {
         List<Statement> protectedBlock;
         try {
             protectedBlock = resources == null ? block(tryClause.getBlock())
-                    : destroyableResource(resources.getResources().getFirst(), tryClause.getBlock());
+                    : resourceLifetime(resources.getResources().getFirst(), tryClause.getBlock());
         } finally {
             // Sibling handlers only cover the protected block.
             cleanup = savedCleanup;
@@ -5338,23 +5341,40 @@ final class ScalarLowering {
         return stmt(clauses.isEmpty() ? "scope" : "try", null, null, null, protectedBlock, clauses, attempt);
     }
 
-    private List<Statement> destroyableResource(Tree.Resource resource, Tree.Block protectedBlock) {
-        var constructor = required(resourceConstruction(resource));
-        var type = required(constructor.getTypeModel()).resolveAliases();
+    private List<Statement> resourceLifetime(Tree.Resource resource, Tree.Block protectedBlock) {
+        var initializer = required(resourceInitializer(resource));
+        var type = required(initializer.getTypeModel()).resolveAliases();
+        var declaration = type.getDeclaration();
         var destroy = originalResources.destroy();
-        var protocol = (ClassOrInterface) destroy.getContainer();
+        var release = originalResources.release();
+        var destroyable = (ClassOrInterface) destroy.getContainer();
+        var obtainable = (ClassOrInterface) release.getContainer();
+        var constructor = resourceConstruction(initializer);
+        if (type.isUnion() || type.isIntersection() || type.isNothing())
+            reject(initializer, "Try resource requires an exact admitted resource type");
+        boolean constructedSource = constructor != null && concreteNongenericSourceClass(declaration)
+                && ((Tree.BaseTypeExpression) constructor.getPrimary()).getDeclaration() == declaration;
+        var cleanup = destroy;
+        org.eclipse.ceylon.model.typechecker.model.Function acquire = null;
+        var protocol = destroyable;
+        if (!constructedSource || type.getSupertype(destroyable) == null) {
+            if ((declaration != obtainable && !concreteNongenericSourceClass(declaration))
+                    || type.getSupertype(obtainable) == null)
+                reject(initializer, "Try requires a directly constructed source Destroyable or an admitted source Obtainable");
+            cleanup = release;
+            acquire = originalResources.obtain();
+            protocol = obtainable;
+        }
         var variable = resource.getVariable();
         var model = variable == null ? null : required(variable.getDeclarationModel());
-        if (!concreteNongenericSourceClass(type.getDeclaration())
-                || ((Tree.BaseTypeExpression) constructor.getPrimary()).getDeclaration() != type.getDeclaration()
-                || type.getSupertype(protocol) == null || !members.contains(destroy)
+        if (!members.contains(cleanup) || acquire != null && !members.contains(acquire)
                 || model != null && (model.isVariable() || !variable.getParameterLists().isEmpty()
                     || model.getType().getSupertype(protocol) == null))
-            reject(constructor, "Try resource requires a directly constructed concrete source Destroyable and an immutable binding");
+            reject(initializer, "Try resource requires the original protocol slots and an immutable binding");
 
-        var value = expr(constructor);
+        var value = expr(initializer);
         var carrier = model == null ? value.type() : scalar(model.getType(), variable);
-        consume(value, carrier, constructor);
+        consume(value, carrier, initializer);
         var name = model == null ? "$s" + nextSnapshot++ : bind(model);
         if (model != null) bindingKinds.put(model, carrier);
         List<Statement> body;
@@ -5364,9 +5384,13 @@ final class ScalarLowering {
             if (model != null) bindingKinds.remove(model);
         }
         var scoped = new ArrayList<Statement>();
-        scoped.add(stmt("local", name, carrier, boundary(value, carrier, constructor), List.of(), List.of(), constructor));
+        scoped.add(stmt("local", name, carrier, boundary(value, carrier, initializer), List.of(), List.of(), initializer));
         var receiver = new LocalRead(carrier, name, loc(resource));
-        scoped.addAll(protectResource(receiver, memberBinding(destroy), body, resource));
+        if (acquire != null) {
+            var obtain = new MemberCall(Kind.VOID, receiver, memberBinding(acquire), List.of(), loc(resource));
+            scoped.add(stmt("eval", null, null, obtain, List.of(), List.of(), resource));
+        }
+        scoped.addAll(protectResource(receiver, memberBinding(cleanup), body, resource));
         return scoped;
     }
 

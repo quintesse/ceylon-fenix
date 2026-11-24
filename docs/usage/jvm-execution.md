@@ -705,6 +705,16 @@ primary failure is pending. User catch and finally clauses see the
 outcome after resource cleanup and also cover acquisition failure.
 [Spec 167](../../specs/167-single-destroyable-resource.md)
 
+### Single Obtainable resource
+
+`try (lock) { ... }` can reuse a saved source Obtainable. The
+expression runs once and `obtain()` runs before the protected
+block. After a successful obtain, `release(Throwable?)` runs
+on the same reference with the cleanup rules above. A failed
+obtain skips the body and release, and can be caught by a user
+handler around the statement.
+[Spec 168](../../specs/168-single-obtainable-resource.md)
+
 ## Numerical protocols and Byte
 
 The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.

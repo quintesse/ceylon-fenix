@@ -32,16 +32,20 @@ public final class VerifiedResourceProtocols {
     private final org.eclipse.ceylon.model.typechecker.model.Class throwable;
     private final Value cause;
     private final Function destroy;
+    private final Function obtain;
+    private final Function release;
     private final List<Protocol> protocols;
     private final Set<Declaration> declarations;
     private final Set<Tree.Declaration> metadataOwners;
     private final Set<Node> metadata;
 
     private VerifiedResourceProtocols(org.eclipse.ceylon.model.typechecker.model.Class throwable, Value cause, Function destroy,
-            List<Protocol> protocols, Set<Tree.Declaration> metadataOwners, Set<Node> metadata) {
+            Function obtain, Function release, List<Protocol> protocols, Set<Tree.Declaration> metadataOwners, Set<Node> metadata) {
         this.throwable = throwable;
         this.cause = cause;
         this.destroy = destroy;
+        this.obtain = obtain;
+        this.release = release;
         this.protocols = List.copyOf(protocols);
         this.metadataOwners = Set.copyOf(metadataOwners);
         this.metadata = Set.copyOf(metadata);
@@ -77,8 +81,8 @@ public final class VerifiedResourceProtocols {
         require(destroyable.syntax().getInterfaceBody().getStatements().size() == 1
                 && obtainable.syntax().getInterfaceBody().getStatements().size() == 2);
         var destroySlot = slot(destroyable, 0, "destroy", List.of(optional));
-        slot(obtainable, 0, "obtain", List.of());
-        slot(obtainable, 1, "release", List.of(optional));
+        var obtainSlot = slot(obtainable, 0, "obtain", List.of());
+        var releaseSlot = slot(obtainable, 1, "release", List.of(optional));
 
         var protocols = List.of(usable, destroyable, obtainable);
         var owners = Collections.newSetFromMap(new IdentityHashMap<Tree.Declaration, Boolean>());
@@ -94,7 +98,7 @@ public final class VerifiedResourceProtocols {
                 super.visit(declaration);
             }
         });
-        return new VerifiedResourceProtocols(throwable, (Value) cause, destroySlot, protocols, owners, metadata);
+        return new VerifiedResourceProtocols(throwable, (Value) cause, destroySlot, obtainSlot, releaseSlot, protocols, owners, metadata);
     }
 
     private static CheckedUnit unit(List<CheckedUnit> units, Pin pin) {
@@ -148,6 +152,8 @@ public final class VerifiedResourceProtocols {
     public org.eclipse.ceylon.model.typechecker.model.Class throwable() { return throwable; }
     public Value cause() { return cause; }
     public Function destroy() { return destroy; }
+    public Function obtain() { return obtain; }
+    public Function release() { return release; }
     public List<Protocol> protocols() { return protocols; }
     public boolean owns(Declaration declaration) { return declarations.contains(declaration); }
     public boolean ownsMetadata(Tree.Declaration declaration) { return metadataOwners.contains(declaration); }

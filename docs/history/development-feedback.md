@@ -8189,3 +8189,41 @@ new fixture differ from baseline `23d69815492922049a6fcf0ce7ba335f48b4c8ba`.
 The log, wrapper timing, archived XML, focused reports, input
 manifests, test identifier delta and start offsets are under
 `build/m167/`.
+
+## 2026-11-24 M168 single Obtainable resource
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The first invocation passed all 657 tests with exit 0 in
+741.2795881 seconds. The other test workers filled the four slots.
+CLI's first test started at 170.302 seconds and CLI execution
+took 570.816 seconds. The delayed start caused the overrun.
+
+The same command on the same frozen inputs passed in 597.9840541
+seconds with exit 0, 32.0159459 seconds below the limit. The CLI's
+first test started after 1.523 seconds. The CLI, JVM and typechecker
+ran 81, 411 and 165 tests freshly. Both runs had zero failures,
+errors or skips.
+
+All 656 M167 test identifiers remain. One JVM case verifies receiver
+reuse, one evaluation, normal and failed obtain, release on body
+failure, and skipped release after failed expression or obtain.
+The resource rejection case now checks union carriers, lists and
+saved or factory-produced Destroyable values. The staged CLI witness
+matched its output under `java.base` with exit 0 and empty stderr.
+
+The 623-input before and after manifests match SHA-256
+`27913f7b7b5de4d307efc98a02fa1df756be3cd337a2d7f3b224cbf4bc1b1830`.
+The specification SHA-256 is
+`d2e5f8ea9511a5706e20e862810c9a513e77bc00dcc87d3ab8c52818b4faa167`.
+One checker source, one JVM lowering source and one JVM test file
+differ from baseline `fb6c17d53df7720b425dcb7cac4b96da63c1112e`.
+The log, wrapper timing, archived XML, input manifests, test identifier
+delta and start offsets are under `build/m168/`. The first
+run is archived under `build/m168/first/`.
