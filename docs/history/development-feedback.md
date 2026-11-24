@@ -7692,3 +7692,36 @@ baseline `1855e3a32ab99e0fd91d85f94a45b1c323019b05`.
 Logs, timing, archived XML and manifests are under `build/m153/`.
 Live reports are under each module's `build/reports/tests/test/` and
 `build/test-results/test/`.
+
+## 2026-11-24 M154 ordered mixed assertion conditions
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 531.5319165 seconds with exit 0,
+98.4680835 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 72, 396 and 165 tests freshly, for 633 total.
+There were zero failures, errors or skips. The previous candidate's
+run was canceled after 56.0660335 seconds to restore the legacy
+failure detail for the failed Integer test.
+
+All 631 M153 test identifiers remain. The JVM addition checks
+interleaved checked bindings, an implicit Integer binding and closure
+capture. The CLI addition checks the first failure at each position,
+exact source and type or operand details, ordered effects and the
+linked original error in class-directory and JAR execution under
+`java.base`. The existing boundary test covers located rejection
+before emission and publication for out-of-scope shapes.
+
+The 615-input before and after manifests are identical with SHA-256
+`5f459018dae7847ddb7fe40538993612e5ab57d9f2da01b0968b27bd4cad7df1`.
+The specification SHA-256 is
+`20440758f26588726308d2a50ce8b32239b096337886cc891130bb72a657041c`.
+The scalar lowerer and existing CLI and JVM assertion test files
+differ from baseline `24740a6f28f978d1a569c175a265f847141f688e`.
+Logs, timing, archived XML, manifests and probe outputs are under
+`build/m154/`.

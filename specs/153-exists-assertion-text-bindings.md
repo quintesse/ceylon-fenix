@@ -27,7 +27,8 @@ genuine `ceylon.language.AssertionError` uses the
 [M152](152-ordered-scalar-boolean-assertions.md) description and
 source-text format and stops later work.
 
-The assertion has one condition. Negated, mixed and unrelated
+M153 supports one condition. [M154](154-ordered-mixed-assertion-conditions.md)
+extends this form to ordered mixed conditions. Negated and unrelated
 assertion shapes receive located diagnostics. Direct class-body
 assertion fields and cross-member bindings remain outside this
 local-binding scope.

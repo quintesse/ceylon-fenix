@@ -102,9 +102,15 @@ explicit source results, forwarding, assignment and returns. Successful
 `String?` as a local `String`. The checker can also narrow an
 existing immutable name. [Spec 153](../../specs/153-exists-assertion-text-bindings.md)
 
+The binding can appear with scalar Boolean conditions and positive
+`is Integer` bindings from exact checked `Integer|String` in the same
+assertion. Each condition runs in order and exposes its successful
+binding to later conditions in that assertion.
+[Spec 154](../../specs/154-ordered-mixed-assertion-conditions.md)
+
 Optional Integer and Boolean, explicit Null and Nothing declarations,
-standalone inferred null locals, arbitrary unions, negated or mixed
-optional-text assertion conditions, `is` and `nonempty` narrowing,
+standalone inferred null locals, arbitrary unions, negated optional-text
+assertion conditions, `is` and `nonempty` narrowing on optional text,
 safe navigation and general iteration remain outside this nullable-text
 scope.
 

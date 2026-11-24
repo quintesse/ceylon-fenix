@@ -593,7 +593,7 @@ there is no compiler, Ceylon installation, sibling checkout or network requireme
 at execution. Native source origins are recorded separately in `native-origins.tsv`;
 `source-map.tsv` retains Ceylon call sites and selected original source bodies.
 
-### Scalar Boolean assertions
+### Scalar assertions
 
 An application can assert a list of scalar Boolean conditions and may add
 a literal description before `assert`. The conditions run once in order.
@@ -608,6 +608,13 @@ checked `String?` input as `String` in an executable block. The checker
 can also narrow an existing immutable name with `assert (exists label)`.
 Following statements and admitted closures use the saved value.
 [Spec 153](../../specs/153-exists-assertion-text-bindings.md)
+
+One assertion can mix scalar Boolean conditions, positive `exists` on
+exact checked `String?`, and positive `is Integer` on exact checked
+`Integer|String`. A successful binding is available in later conditions
+and following statements in the same block. The first failure stops
+later conditions and statements.
+[Spec 154](../../specs/154-ordered-mixed-assertion-conditions.md)
 
 ### Explicit throw and typed catch
 

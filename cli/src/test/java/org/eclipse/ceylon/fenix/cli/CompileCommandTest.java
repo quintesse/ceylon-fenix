@@ -1152,6 +1152,65 @@ class CompileCommandTest {
                 run.err);
     }
 
+    @Test void mixedAssertionReportsEachFailureAndSkipsTheRemainingConditions() throws Exception {
+        var conditions = List.of("start(mode)", "exists title /* once */ = label(mode)",
+                "is Integer n = token(mode, title)", "score(n) > 0");
+        var effects = List.of("start\n", "label\n", "token for score\n", "score\n");
+        var runtime = dir.resolve("boxed.jar");
+        LanguageLibraryBuilder.buildWithBoxedInteger(runtime);
+        for (int failed = 0; failed < conditions.size(); failed++) {
+            fixture("""
+                    Boolean start(Integer mode) { print("start"); return mode != 0; }
+                    String? label(Integer mode) { print("label"); if (mode == 1) { return null; } return "score"; }
+                    Integer|String token(Integer mode, String title) {
+                        print("token for " + title);
+                        if (mode == 2) { return "invalid"; }
+                        return -1;
+                    }
+                    Integer score(Integer n) { print("score"); return n; }
+                    void check(Integer mode) {
+                        "need a positive score"
+                        assert (start(mode),
+                            exists title /* once */ = label(mode),
+                            is Integer n = token(mode, title),
+                            score(n) > 0);
+                        print("unexpected statement");
+                    }
+                    shared void run() { check(%d); }
+                    """.formatted(failed));
+            var out = "app-" + failed;
+            var built = command("--out", out, "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+            assertEquals(0, built.exit, built.err);
+            assertEquals("", built.err);
+            var classes = dir.resolve(out + "/classes");
+            assertFalse(Files.exists(classes.resolve("ceylon/language/AssertionError.class")));
+            var map = Files.readString(dir.resolve(out + "/source-map.tsv"));
+            assertTrue(map.contains("test.ceylon\t11\t"), map);
+            var cp = classes.toString();
+            if (failed == conditions.size() - 1) {
+                var app = out + ".jar";
+                var packed = process("jar", List.of("--create", "--file", app, "-C", cp, "."));
+                assertEquals(0, packed.exit, packed.err);
+                cp = app;
+            }
+            var run = process("java", List.of("--limit-modules", "java.base", "-cp", cp + File.pathSeparator + runtime,
+                    "org.eclipse.ceylon.fenix.generated.Program"));
+            assertEquals(1, run.exit, run.err);
+            assertEquals(String.join("", effects.subList(0, failed + 1)), run.out);
+            var message = new ArrayList<>(List.of(
+                    "Exception in thread \"main\" ceylon.language.AssertionError \"Assertion failed: need a positive score"));
+            for (int i = 0; i < conditions.size(); i++) {
+                var status = i < failed ? "unviolated" : i == failed ? "violated" : "untested";
+                message.add("\t" + status + " " + conditions.get(i));
+            }
+            if (failed == 2)
+                message.add("\t\texpression has type ceylon.language::String which is not a subtype of ceylon.language::Integer");
+            if (failed == conditions.size() - 1)
+                message.addAll(List.of("\t\tleft-hand expression is -1", "\t\tright-hand expression is 0"));
+            assertTrue(run.err.startsWith(String.join(System.lineSeparator(), message) + "\"" + System.lineSeparator()), run.err);
+        }
+    }
+
     @Test void typedOverflowCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
         var expected = assertStreamExitRunsInClassesAndJars("""
                 Integer fail(OverflowException failure) {

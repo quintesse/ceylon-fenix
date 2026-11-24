@@ -175,10 +175,13 @@ class JvmCompilerTest {
 
     @Test void assertionRequiresScalarBooleanConditionsAndLiteralDescription() throws Exception {
         for (var example : List.of(
-                Map.entry("String? text = null; assert (!exists text);", "one positive exists binding"),
-                Map.entry("String? text = null; assert (exists text, true);", "one positive exists binding"),
+                Map.entry("String? text = null; assert (!exists text);", "positive exists or is bindings"),
+                Map.entry("String? text = null; assert (true, !exists text);", "positive exists or is bindings"),
                 Map.entry("Integer? number = 1; assert (exists number);", "exact String? input"),
-                Map.entry("String? text = null; assert (is String text);", "scalar Boolean conditions"),
+                Map.entry("String? text = null; assert (is String text);", "exact Integer|String input"),
+                Map.entry("Integer|String token = 1; assert (true, !is Integer token);", "positive exists or is bindings"),
+                Map.entry("Integer|String token = 1; assert (is String token, true);", "exact Integer|String input"),
+                Map.entry("Integer? token = 1; assert (is Integer token);", "exact Integer|String input"),
                 Map.entry("Integer i = 1; assert (i);", "not assignable"),
                 Map.entry("\"computed ``1``\" assert (true);", "literal anonymous description"))) {
             var options = options("run");
@@ -230,6 +233,35 @@ class JvmCompilerTest {
                     print(implicit(readLabel("implicit")));
                 }
                 """, "read snapshot\nsnapshot\ncaptured snapshot\nread direct\ndirect\nread implicit\nimplicit\n");
+    }
+
+    @Test void mixedAssertionsMakeBothCheckedBindingsAvailableToLaterConditionsAndClosures() throws Exception {
+        output("""
+                String? readLabel() { print("label"); return "label value"; }
+                Integer|String readToken(String label, Boolean numeric) {
+                    print("token for " + label);
+                    if (numeric) { return 5; }
+                    return "text value";
+                }
+                Boolean check(String label, Integer score) {
+                    print("check " + label + ": " + score.string);
+                    return score > 0;
+                }
+                void implicit(Integer|String token) {
+                    assert (is Integer token);
+                    print(token + 1);
+                }
+                shared void run() {
+                    variable String? original = readLabel();
+                    assert (exists label = original,
+                        is Integer score = readToken(label, true),
+                        check(label, score));
+                    original = null;
+                    value saved = () => label + " " + score.string;
+                    print(saved());
+                    implicit(readToken(label, true));
+                }
+                """, "label\ntoken for label value\ncheck label value: 5\nlabel value 5\ntoken for label value\n6\n");
     }
     @Test void readableStringLiteralsRoundTripThroughJavac() throws Exception {
         String slash = String.valueOf((char)92);
