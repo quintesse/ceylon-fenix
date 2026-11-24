@@ -44,7 +44,7 @@ final class ScalarLowering {
         "LetExpression", "LetClause", "LetStatement", "Destructure", "TuplePattern", "VariablePattern",
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "SwitchStatement", "SwitchExpression", "SwitchClause", "Switched", "SwitchCaseList", "CaseClause", "IsCase", "MatchCase", "MatchList",
-        "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
+        "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral", "CharLiteral",
         "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "FinallyClause", "Throw", "ResourceList", "Resource",
         "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
@@ -730,6 +730,7 @@ final class ScalarLowering {
     private Expr convertResult(Expr value,Kind target,Node site) {
         return tupleWidening(value.type(), target) || target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
                 || target instanceof ReductionValue || target instanceof DefaultedElement || target.equals(RANGE_OR_EMPTY)
+                || value.type() == Kind.CHARACTER && target instanceof Reference
             ? boundary(value,target,site):value;
     }
     private Expr convertMemberResult(Expr value,Kind target,Declaration member,Node site) {
@@ -749,7 +750,8 @@ final class ScalarLowering {
         if(kind instanceof OptionalValue optional && optional.present()!=Kind.ERASED
                 || kind instanceof UnionValue || kind instanceof DefaultedElement || kind==Kind.NULL) return kind;
         if((owner==originalIterable && libraryUnits.contains(current) || selectedSequenceBody()) && openStreamPresent(t)) return kind;
-        if(kind==Kind.STRING || kind==Kind.NULLABLE_STRING || kind==Kind.BOOLEAN && t.isExactly(unit.getBooleanType()) || numeric(kind) || kind instanceof OptionalReference) return kind;
+        if(kind==Kind.STRING || kind==Kind.NULLABLE_STRING || kind==Kind.BOOLEAN && t.isExactly(unit.getBooleanType())
+                || numeric(kind) || kind==Kind.CHARACTER || kind instanceof OptionalReference) return kind;
         if(kind instanceof Reference r && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
             && !c.isAbstract() && !c.isAnonymous() && c.getTypeParameters().isEmpty() && !t.isSubtypeOf(((ClassOrInterface)unit.getLanguageModuleDeclaration("Finished")).getType())) return kind;
         reject(n,"Stream elements require an exact admitted scalar or concrete source reference");throw new AssertionError();
@@ -1961,6 +1963,7 @@ final class ScalarLowering {
     }
     private VerifiedFinishedUnit linkedFinished;
     private boolean linkedInteger;
+    private LinkedCharacter linkedCharacter;
     private VerifiedComparisonUnit linkedComparison;
     private Declaration linkedComparisonReversed;
     private Declaration classNameHeader;
@@ -2170,6 +2173,8 @@ final class ScalarLowering {
                 }
                 if(present.isExactly(unit.getBooleanType()))return optionalPrimitive(Kind.BOOLEAN);
                 if(present.isExactly(unit.getIntegerType()))return optionalPrimitive(Kind.INTEGER);
+                if(linkedCharacter != null && present.getDeclaration() == linkedCharacter.character)
+                    return optionalPrimitive(Kind.CHARACTER);
                 if(language(present.getDeclaration(),"Byte"))return optionalPrimitive(Kind.BYTE);
                 if(nativeNumbers!=null && present.getDeclaration()==nativeNumbers.floating())return optionalPrimitive(Kind.FLOAT);
                 if(references.containsKey(present.getDeclaration()) && present.getTypeArgumentList().isEmpty()
@@ -2180,6 +2185,8 @@ final class ScalarLowering {
         if (d == unit.getCallableDeclaration()) return callable(t, n);
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
             return variables.containsKey(d) ? variables.get(d) : Kind.ERASED;
+        if (linkedCharacter != null && d == linkedCharacter.character) return Kind.CHARACTER;
+        if (linkedCharacter != null && linkedCharacter.application(t)) return linkedCharacter.protocols.get(d);
         if (references.containsKey(d)) {
             validateApplication(t, n);
             return references.get(d);
@@ -2925,6 +2932,7 @@ final class ScalarLowering {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
         return (linkedFinished != null && d == classNameHeader) || nativeDeclaration(d, identityHashHeader)
+                || linkedCharacter != null && (d == linkedCharacter.character || linkedCharacter.protocols.containsKey(d))
                 || linkedOptionalBooleanParser != null && d == linkedOptionalBooleanParser
                 || !sourceLibrary && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
@@ -3033,9 +3041,22 @@ final class ScalarLowering {
         var candidates=checked.executableNumericUnits();
         for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             @Override public void visit(Tree.AnnotationList n) {}
-            @Override public void visit(Tree.BaseType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
-            @Override public void visit(Tree.ImportMemberOrType n){ demand.add(n.getDeclarationModel()); super.visit(n); }
-            @Override public void visit(Tree.StaticMemberOrTypeExpression n){demand.add(n.getDeclaration());super.visit(n);}
+            @Override public void visit(Tree.BaseType n){
+                if (linkedCharacter == null || !linkedCharacter.application(n.getTypeModel()))
+                    demand.add(n.getDeclarationModel());
+                super.visit(n);
+            }
+            @Override public void visit(Tree.ImportMemberOrType n){
+                if (linkedCharacter == null || !linkedCharacter.protocols.containsKey(n.getDeclarationModel()))
+                    demand.add(n.getDeclarationModel());
+                super.visit(n);
+            }
+            @Override public void visit(Tree.StaticMemberOrTypeExpression n){
+                if (linkedCharacter == null || !(n instanceof Tree.QualifiedMemberExpression member)
+                        || !linkedCharacter.application(member.getPrimary().getTypeModel()))
+                    demand.add(n.getDeclaration());
+                super.visit(n);
+            }
         });
         boolean changed;
         do {
@@ -3160,6 +3181,10 @@ final class ScalarLowering {
         classNameHeader = checked.classNameHeader();
         identityHashHeader = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.declaration(checked.units().getFirst().compilationUnit().getUnit());
         if (runtime != null) {
+            if (runtime.owns(LanguageRuntime.CHARACTER)) {
+                linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
+                linkedCharacter.protocols.forEach((protocol, reference) -> referenceModels.put(reference, protocol));
+            }
             if (!sourceLibrary) linkRuntimeObjects(runtime, checked.units().getFirst().compilationUnit().getUnit());
             if (runtime.owns(NominalRuntimeProduct.BOOLEAN))
                 linkBooleanRuntime(checked.units().getFirst().compilationUnit().getUnit());
@@ -3282,11 +3307,12 @@ final class ScalarLowering {
                     || selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> m.getDeclarationModel().getName().equals("comparing"))};
             for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
                 @Override public void visit(Tree.CompareOp n) {
-                    if(nativeType(n.getLeftTerm().getTypeModel())) selected[0]=true;
+                    if(nativeType(n.getLeftTerm().getTypeModel()) || characterType(n.getLeftTerm().getTypeModel())) selected[0]=true;
                     super.visit(n);
                 }
                 @Override public void visit(Tree.QualifiedMemberExpression n) {
-                    if(nativeType(n.getPrimary().getTypeModel()) && n.getDeclaration().getName().equals("compare")) selected[0]=true;
+                    if((nativeType(n.getPrimary().getTypeModel()) || characterType(n.getPrimary().getTypeModel()))
+                            && n.getDeclaration().getName().equals("compare")) selected[0]=true;
                     super.visit(n);
                 }
                 @Override public void visit(Tree.StaticMemberOrTypeExpression n) {
@@ -5286,7 +5312,7 @@ final class ScalarLowering {
         return bind(method) + "$list";
     }
     private Statement stmt(String op, String name, Kind type, Expr e, List<Statement> body, List<Statement> alt, Node n) {
-        if(e!=null && type!=null && numeric(e.type()) && type instanceof Reference) e=boundary(e,type,n);
+        if(e!=null && type instanceof Reference && (numeric(e.type()) || e.type() == Kind.CHARACTER)) e=boundary(e,type,n);
         return new Statement(op, name, type, e, body, alt, loc(n));
     }
     private Statement assignment(Tree.Term target, Tree.Term rhs, Node n) {
@@ -6392,8 +6418,14 @@ final class ScalarLowering {
                 && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
         boolean text = expected == Kind.NULLABLE_STRING && text(value);
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
+        if (value.type() == Kind.CHARACTER && expected instanceof Reference ref && linkedCharacter != null)
+            upcast = linkedCharacter.ownsReference(ref);
         if (value.type() instanceof Reference actual && expected instanceof Reference target) {
             upcast = ancestry(referenceModels.get(actual)).contains(referenceModels.get(target));
+            if (!upcast && linkedCharacter != null && linkedCharacter.ownsReference(actual)
+                    && linkedCharacter.ownsReference(target))
+                upcast = ((ClassOrInterface) referenceModels.get(actual)).getType()
+                        .getSupertype((ClassOrInterface) referenceModels.get(target)) != null;
         }
         if (!text && !upcast && value.type() != expected) reject(n, "Unsupported value carrier for scalar consumption: "+value.type()+" -> "+expected);
     }
@@ -6951,6 +6983,18 @@ final class ScalarLowering {
             reject(member, "Array supports empty, size and iterator()" + (sequences == null ? "" : " and sequence()"));
         }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
+        if (linkedCharacter != null && t instanceof Tree.QualifiedMemberExpression member) {
+            if (LinkedCharacter.property(member)) {
+                var method = LinkedCharacter.propertyName(member.getDeclaration());
+                var call = new RuntimeCall(scalar(member.getTypeModel(), member), LanguageRuntime.CHARACTER,
+                        method, List.of(characterReceiver(member)), loc(member));
+                // The native hash returns int. Widen before any Ceylon Integer operation consumes it.
+                return method.equals("hashCode") ? new CastExpr(Kind.INTEGER, call, loc(member)) : call;
+            }
+            if (linkedCharacter.application(member.getPrimary().getTypeModel()) && member.getDeclaration() instanceof Value
+                    && linkedCharacter.protocols.containsKey(member.getDeclaration().getContainer()))
+                return characterProtocolCall(member, List.of(), member);
+        }
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
         if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
                 && member.getMemberOperator() instanceof Tree.MemberOp
@@ -7021,6 +7065,7 @@ final class ScalarLowering {
         Kind k = scalar(t.getTypeModel(), t);
         if (t instanceof Tree.FloatLiteral n) return floating(n);
         if (t instanceof Tree.NaturalLiteral n) return integer(n, false);
+        if (t instanceof Tree.CharLiteral character) return new CharacterLiteral(character.getText().codePointAt(1), loc(character));
         if (t instanceof Tree.StringLiteral s) return string(s);
         if (t instanceof Tree.StringTemplate st) {
             var parts = new ArrayList<Expr>();
@@ -7076,6 +7121,20 @@ final class ScalarLowering {
                 && (nativeKind(b.getLeftTerm().getTypeModel())==Kind.FLOAT || nativeKind(b.getRightTerm().getTypeModel())==Kind.FLOAT
                     || nativeKind(b.getLeftTerm().getTypeModel())==Kind.BYTE || nativeKind(b.getRightTerm().getTypeModel())==Kind.BYTE
                     || t instanceof Tree.PowerOp || t instanceof Tree.CompareOp || t instanceof Tree.UnionOp || t instanceof Tree.IntersectionOp)) return nativeOperator(b);
+        if (t instanceof Tree.BinaryOperatorExpression b && characterType(b.getLeftTerm().getTypeModel())
+                && characterType(b.getRightTerm().getTypeModel())) {
+            var method = switch (t) {
+                case Tree.CompareOp ignored -> "compare";
+                case Tree.SmallerOp ignored -> "smallerThan";
+                case Tree.LargerOp ignored -> "largerThan";
+                case Tree.SmallAsOp ignored -> "notLargerThan";
+                case Tree.LargeAsOp ignored -> "notSmallerThan";
+                default -> null;
+            };
+            if (method != null)
+                return new RuntimeCall(k, LanguageRuntime.CHARACTER, method,
+                        List.of(expr(b.getLeftTerm()), expr(b.getRightTerm())), loc(b));
+        }
         if (t instanceof Tree.BinaryOperatorExpression b
                 && (t instanceof Tree.CompareOp || (t instanceof Tree.SmallerOp || t instanceof Tree.LargerOp
                     || t instanceof Tree.SmallAsOp || t instanceof Tree.LargeAsOp)
@@ -7099,7 +7158,8 @@ final class ScalarLowering {
             nonNull(left, b.getLeftTerm()); nonNull(right, b.getRightTerm());
             if (left.type() != right.type()) reject(t, "Binary operands must have the same scalar type");
             boolean valid = switch (op) {
-                case EQUAL, NOT_EQUAL -> left.type() == Kind.INTEGER || left.type() == Kind.BOOLEAN || left.type() == Kind.STRING;
+                case EQUAL, NOT_EQUAL -> left.type() == Kind.INTEGER || left.type() == Kind.BOOLEAN
+                        || left.type() == Kind.STRING || left.type() == Kind.CHARACTER;
                 case AND, OR -> left.type() == Kind.BOOLEAN;
                 case ADD -> left.type() == Kind.INTEGER || left.type() == Kind.STRING;
                 case SUBTRACT, MULTIPLY, DIVIDE, REMAINDER, LESS, GREATER, LESS_EQUAL, GREATER_EQUAL -> left.type() == Kind.INTEGER;
@@ -7897,6 +7957,20 @@ final class ScalarLowering {
         if (classNameHeader != null && c.getPrimary() instanceof Tree.BaseMemberExpression member
                 && member.getDeclaration() == classNameHeader)
             return classNameCall(c);
+        if (linkedCharacter != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var receiverType = member.getPrimary().getTypeModel();
+            if (linkedCharacter.nativeMethod(member.getDeclaration()) && receiverType != null
+                    && receiverType.resolveAliases().getDeclaration() == linkedCharacter.character) {
+                var args = new ArrayList<Expr>();
+                args.add(characterReceiver(member));
+                args.addAll(arguments(c));
+                return new RuntimeCall(scalar(c.getTypeModel(), c), LanguageRuntime.CHARACTER,
+                        member.getDeclaration().getName(), args, loc(c));
+            }
+            if (linkedCharacter.application(receiverType)
+                    && linkedCharacter.protocols.containsKey(member.getDeclaration().getContainer()))
+                return characterProtocolCall(member, arguments(c), c);
+        }
         if(c.getPrimary() instanceof Tree.BaseTypeExpression bt && language(bt.getDeclaration(),"Byte")) {
             var args=arguments(c); if(args.size()!=1 || args.getFirst().type()!=Kind.INTEGER) reject(c,"Byte requires one Integer");
             return new NativeCall(Kind.BYTE,Kind.INTEGER,"getByte",args,loc(c));
@@ -9889,6 +9963,31 @@ final class ScalarLowering {
         }
         return value;
     }
+
+    private Expr characterReceiver(Tree.QualifiedMemberExpression member) {
+        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
+            reject(member, "Character operations require direct instance navigation");
+        var receiver = expr(member.getPrimary());
+        consume(receiver, Kind.CHARACTER, member);
+        return receiver;
+    }
+
+    private boolean characterType(Type type) {
+        return linkedCharacter != null && type != null && type.resolveAliases().getDeclaration() == linkedCharacter.character;
+    }
+
+    private Expr characterProtocolCall(Tree.QualifiedMemberExpression member, List<Expr> arguments, Tree.Term site) {
+        if (sourceLibrary || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
+            reject(site, "Character protocol calls require a direct applied receiver in an application");
+        var declaration = member.getDeclaration();
+        var method = declaration instanceof Value ? SourceLibrarySymbols.getter(declaration.getName()) : declaration.getName();
+        var inputs = arguments.stream().map(argument -> argument.type() == Kind.CHARACTER
+                ? boundary(argument, LinkedCharacter.BOX, site) : argument).toList();
+        var result = scalar(site.getTypeModel(), site);
+        var call = new MemberCall(result == Kind.CHARACTER ? Kind.ERASED : result, receiver(member), method, inputs, loc(site));
+        return boundary(call, result, site);
+    }
+
     private Expr property(Declaration d, Expr receiver, Node n, Type semanticType) {
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, receiver, (Tree.Term)n);
         if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Unsupported member reference");
@@ -9965,6 +10064,8 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
+        if (raw.type() == Kind.CHARACTER || target == Kind.CHARACTER)
+            return new CharacterCast(target, raw, loc(n));
         if (target == ThrowableValue.OPTIONAL && raw.type() == Kind.NULL)
             return new CastExpr(target, new CastExpr(Kind.ERASED, raw, loc(n)), loc(n));
         if (target instanceof ThrowableValue && (raw.type() instanceof CaughtFailure || raw.type() instanceof ThrowableValue))

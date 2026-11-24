@@ -123,6 +123,7 @@ final class ExpressionRegions {
             case NativeCall x -> sequence(x.arguments(), v -> new NativeCall(type,x.owner(),x.method(),v,location));
             case ClassNameCall x -> sequence(List.of(x.argument()), v -> new ClassNameCall(v.getFirst(), location));
             case IntegerLiteral x -> new Region(List.of(), x);
+            case CharacterLiteral x -> new Region(List.of(), x);
             case BooleanLiteral x -> new Region(List.of(), x);
             case StringLiteral x -> new Region(List.of(), x);
             case LineSeparator x -> new Region(List.of(), x);
@@ -183,6 +184,7 @@ final class ExpressionRegions {
                     v -> new IndirectCall(type, v.getFirst(), v.subList(1, v.size()), location));
             case ExternalStaticCall x -> sequence(x.arguments(), v -> new ExternalStaticCall(type, x.target(), v, location));
             case NumericCastExpr x -> sequence(List.of(x.operand()), v -> new NumericCastExpr(type,v.getFirst(),location));
+            case CharacterCast x -> sequence(List.of(x.operand()), v -> new CharacterCast(type, v.getFirst(), location));
             case CastExpr x -> sequence(List.of(x.operand()), v -> new CastExpr(type, v.getFirst(), location));
             case PrintExpr x -> sequence(List.of(x.operand()), v -> new PrintExpr(v.getFirst(), location));
         };

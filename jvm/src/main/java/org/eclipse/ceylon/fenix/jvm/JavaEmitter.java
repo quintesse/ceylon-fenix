@@ -94,6 +94,36 @@ final class JavaEmitter {
         emitter.line("}", null);
         return emitter.output().source();
     }
+    static Map<String, String> emitGenericComparable(ObjectType comparable, String other) {
+        var declaration = "<" + other + " extends java.lang.Object & Comparable<" + other + ">>";
+        var application = "<" + other + ">";
+        var emitter = new JavaEmitter();
+        emitter.line("package ceylon.language;", null);
+        emitter.line("public interface Comparable" + declaration + " {", comparable.location());
+        emitter.line("default Comparable$impl" + application + " $ceylon$language$Comparable$impl() {"
+                + " return new Comparable$impl<>(this); }", null);
+        var companion = new JavaEmitter();
+        companion.instance = "this.$owner";
+        companion.line("package ceylon.language;", null);
+        companion.line("public final class Comparable$impl" + declaration + " {", comparable.location());
+        companion.line("private final Comparable" + application + " $owner;", null);
+        companion.line("public Comparable$impl(Comparable" + application + " owner) { this.$owner = owner; }", null);
+        companion.emitCondition();
+        for (var member : comparable.members()) {
+            var parameter = member.parameters().getFirst().binding();
+            var signature = emitter.type(member.result()) + " " + member.binding() + "(" + other + " " + parameter + ")";
+            if (member.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", member.location());
+            else {
+                emitter.line("default " + signature + " { return $ceylon$language$Comparable$impl()."
+                        + member.binding() + "(" + parameter + "); }", member.location());
+                companion.functionBody(member, "public " + signature, false);
+            }
+        }
+        emitter.line("}", null);
+        companion.line("}", null);
+        return Map.of("ceylon/language/Comparable.java", emitter.output().source(),
+                "ceylon/language/Comparable$impl.java", companion.output().source());
+    }
     static String emitExtremum(String name, Function function) {
         var emitter = new JavaEmitter();
         emitter.extremumElement = (Variable)function.result();
@@ -233,6 +263,7 @@ final class JavaEmitter {
         var at = initializer.location();
         var result = logicalType(owner.valueType());
         var storage = switch (initializer.result()) {
+            case Scalar.CHARACTER -> reference("java.lang.Integer");
             case Scalar.INTEGER -> reference("java.lang.Long");
             case Scalar.BOOLEAN -> reference("java.lang.Boolean");
             default -> result;
@@ -359,6 +390,7 @@ final class JavaEmitter {
             Location location) {
         var boxed = switch (result) {
             case Scalar.BYTE -> reference("java.lang.Byte");
+            case Scalar.CHARACTER -> reference("java.lang.Integer");
             case Scalar.FLOAT -> reference("java.lang.Double");
             case Scalar.INTEGER -> reference("java.lang.Long");
             case Scalar.BOOLEAN -> reference("java.lang.Boolean");
@@ -960,6 +992,7 @@ final class JavaEmitter {
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
+            if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
             if (sharedIntegerBox(p.present())) return reference(LanguageRuntime.INTEGER);
             if (numeric(p.present())) return boxName(p.present());
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
@@ -985,7 +1018,7 @@ final class JavaEmitter {
         }
         if (k.equals(extremumElement)) return "Element";
         if (k == Kind.ERASED || k == Kind.BOTTOM || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
-        return switch ((Scalar)k) { case BYTE -> "byte"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
+        return switch ((Scalar)k) { case BYTE -> "byte"; case CHARACTER -> "int"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private String singleton(Reference owner) {
@@ -1153,6 +1186,7 @@ final class JavaEmitter {
         if(capture.test()!=null) {
             Expr value=new LocalRead(capture.value().type(),capture.binding(),location);
             Expr converted=kind==Kind.NULL?new NullLiteral(location)
+                :kind==Kind.CHARACTER?new CharacterCast(kind,value,location)
                 :numeric(kind)?new NumericCastExpr(kind,value,location):new CastExpr(kind,value,location);
             line("final "+type(kind)+" "+capture.binding()+"$view = "+expression(converted)+";",location);
         }
@@ -1164,7 +1198,8 @@ final class JavaEmitter {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
                 var carrier=sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
-                    :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean"):type(x.tested());
+                    :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
+                    :x.tested()==Kind.CHARACTER?reference(LanguageRuntime.CHARACTER):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
             }
             case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+singleton(x.singleton())+")";
@@ -1178,6 +1213,7 @@ final class JavaEmitter {
                 yield mapped(x, reference(LanguageRuntime.CLASS_NAME) + ".className(" + argument + ")");
             }
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
+            case CharacterLiteral x -> mapped(x, java.lang.Integer.toString(x.codePoint()));
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
             case LineSeparator x -> reference("java.lang.System") + ".lineSeparator()";
@@ -1234,6 +1270,12 @@ final class JavaEmitter {
                 if(numeric(source) && !numeric(target)) yield mapped(x,"new "+boxName(source)+"("+value+")");
                 if(!numeric(source) && numeric(target)) yield mapped(x,"(("+boxName(target)+")("+value+")).$value");
                 yield mapped(x,"(("+type(target)+")("+value+"))");
+            }
+            case CharacterCast x -> {
+                var owner = reference(LanguageRuntime.CHARACTER);
+                var value = expression(x.operand());
+                yield mapped(x, x.type() == Kind.CHARACTER
+                        ? "((" + owner + ")(" + value + ")).intValue()" : owner + ".instance(" + value + ")");
             }
             case CastExpr x -> mapped(x,"(("+type(x.type())+")("+expression(x.operand())+"))");
             case PrintExpr x -> reference("java.lang.System") + ".out.println(" + expression(x.operand()) + ")";

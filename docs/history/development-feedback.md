@@ -8514,3 +8514,58 @@ The matching 660-input manifests have SHA-256
 The wrapper, XML reports, input and test identifier deltas are in
 `build/m174/coordinator/`. The module reports are under each module's
 `build/test-results/test/` and `build/reports/tests/test/`.
+
+## M175 Character across the mixed runtime and iterator boundary
+
+The first frozen build ran on Windows 11 Pro amd64 build 26200, Temurin
+25.0.4.1+1-LTS, Gradle 9.2.1, an AMD Ryzen 9 5950X and 64 GiB RAM. Its
+PowerShell stopwatch timed the entire canonical wrapper through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+On 2026-11-24 the first run exited 0 in **642.3381666 seconds**, exceeding
+the 630-second budget by 12.3381666 seconds. It executed all 27 tasks.
+CLI, JVM and checker ran 87, 415 and 169 tests respectively. All 671
+passed, including every preceding test identifier. The Character CLI
+case cost 19.712 seconds and the builder rejection case cost 0.030
+seconds. Compared with M174's successful run, the same existing tests
+cost 64.352 additional summed seconds in CLI, 316.467 in JVM and 48.206
+in the checker. Active Java workers accumulated CPU through the tests.
+The timing comparison shows a broad slowdown across modules. Its
+underlying host mechanism remains undetermined.
+
+The first 669-input manifest SHA-256 is
+`47b7ffd6e380bda85dd9210c060a0dc3edb0e6b311b55d84bc9d8cc0acf68f11`.
+The wrapper, XML and identifier deltas are in `build/m175/initial/`.
+An isolated collection probe then exposed an exception in the new
+protocol lookup for a union receiver. The fix and the new assertion in
+the existing Character test require fresh validation.
+
+### 2026-11-24 M175 lookup regression validation
+
+The corrected lookup also passed the canonical clean wrapper. It exited
+0 in **582.5201366 seconds** with 87 CLI, 415 JVM and 169 checker tests.
+All 671 cases passed and every M174 identifier remained. The 669-input
+manifest SHA-256 was
+`28b27cd21769daff052331bf6f1a4da306af4f2bf6a40d4fe58e1535841e819f`.
+Input, timing and XML evidence are in `build/m175/lookup-fix-only/`.
+The deployed runtime payload is unchanged. The revised compiler
+subsequently needed the hash-width fix found in independent review.
+
+### 2026-11-24 M175 hash-width validation
+
+The focused Character and builder tests passed in 24 seconds. The final
+canonical clean wrapper exited 0 in **586.1903982 seconds**, 43.8096018
+seconds under budget. All 27 actionable tasks executed. CLI, JVM and
+checker ran 87, 415 and 169 tests respectively. All 671 passed without
+failure, error or skip, and every M174 test identifier remained. The
+Character linkage test including the union and hash regressions took
+18.513 seconds. The builder rejection test took 0.019 seconds.
+
+The matching 669-input manifests have SHA-256
+`20f35670ef5a419443c3c238d0e233afc7a9e22c80151ea962ec4593f078d58c`.
+The wrapper, input and test identifier deltas, and XML archive are under
+`build/m175/coordinator/`. The module reports are under
+`build/test-results/test/` and `build/reports/tests/test/` in each module.

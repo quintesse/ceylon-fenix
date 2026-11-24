@@ -218,9 +218,44 @@ shapes remain outside this runtime. The JAR's source, entry and omission
 records include `META-INF/ceylon-fenix/nominal-bindings.tsv`.
 [M174 scope](../../specs/r4-nominal-descriptors-proposal.md)
 
+## Link Character through an iterator
+
+`--character` or `LanguageLibraryBuilder.buildWithCharacter(Path)` builds the
+original native Character with the checked Comparable, Ordinal and Enumerable
+protocols. Direct Character transfers use a JVM `int` code point. An optional
+Character or an `Iterator<Character?>` element uses the runtime's Character box.
+The iterator returns Java null for absent data and the shared Finished object
+for exhaustion.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/character'
+$work = 'build/character'
+$runtime = "$work/relocated/character.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --character $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/dispatch" --entry run "$fixture/dispatch.ceylon"
+java --limit-modules java.base -cp "$runtime;$work/dispatch/classes" org.eclipse.ceylon.fenix.generated.Program
+New-Item -ItemType Directory -Force "$work/empty" | Out-Null
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/CharacterObserver.java"
+java --limit-modules java.base -cp "$classpath;$work/observer" CharacterObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+~~~
+
+The application prints `128512`, `16515334144`, `true`, `-1` and three
+further `true` lines. The second value is the square of the Character hash
+using Ceylon's Integer width.
+It uses the three shared generic protocols and calls an inherited Comparable
+default on a Ceylon source class. The Java observer prints
+`128512 null finished finished` after verifying independent boxes, supplementary
+Unicode text, exhaustion, generic dispatch, Enumerable defaults and overflow.
+The runtime includes `META-INF/ceylon-fenix/character-bindings.tsv` and its
+source, entry and omission records. String and full collection owners remain
+outside this slice. [M175 scope](../../specs/r4-character-proposal.md)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, or nominal descriptors
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, or Character
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

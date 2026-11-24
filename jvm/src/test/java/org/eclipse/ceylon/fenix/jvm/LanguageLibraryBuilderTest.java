@@ -281,6 +281,20 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsAbsentCharacterHelperAndChangedEnumerableBeforePublication(@TempDir Path directory) throws IOException {
+        var output = directory.resolve("unpublished/character.jar");
+        var helper = "org/eclipse/ceylon/compiler/java/Util.java";
+        var missing = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithCharacter(output,
+                name -> name.equals(helper) ? null : LanguageLibraryBuilder.resource(name)));
+        assertTrue(missing.getMessage().startsWith("Missing pinned library input: "));
+        assertTrue(missing.getMessage().endsWith(helper));
+        var source = org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime.Source.ENUMERABLE.path();
+        var changed = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithCharacter(output,
+                name -> name.equals(source) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + source, changed.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
         var runtime = directory.resolve("comparison.jar");
         LanguageLibraryBuilder.buildWithBoxedComparison(runtime);

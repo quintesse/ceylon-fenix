@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M174 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M175 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -207,6 +207,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M172: linked nullable Iterator | Closed after independent round 1. Clean offline check passed 664 fresh tests in 578.5651481 s | [Spec 172](specs/172-linked-iterator.md) · [Review and closure](docs/history/milestone-172-linked-iterator.md#2026-11-24-independent-review-and-closure) |
 | M173: original JVM runtime and system objects | Closed after independent round 2. Clean offline check passed 667 fresh tests in 608.7177126 s | [Scope](specs/r4-runtime-system-proposal.md) · [Implementation, validation and review](docs/history/milestone-173-runtime-system.md) |
 | M174: Boolean cases and reified iterator helpers | Closed after independent round 2. Clean offline check passed 669 fresh tests in 556.4269148 s | [Scope](specs/r4-nominal-descriptors-proposal.md) · [Review and closure](docs/history/milestone-174-nominal-descriptors.md#2026-11-24-independent-review-and-closure) |
+| M175: Character and generic ordering and enumeration | Closed after independent round 2. Clean offline check passed 671 fresh tests in 586.1903982 s | [Scope](specs/r4-character-proposal.md) · [Review and closure](docs/history/milestone-175-character.md#2026-11-24-independent-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -252,10 +253,17 @@ through the original `Iterator<Integer?>` formal, library-owned Finished
 singleton and shared Integer carrier. M173 added the original JVM `runtime`
 and `system` objects. M174 added the original Boolean cases, both parse paths
 and the native iterator helpers with the approved bounded nominal descriptor
-ABI. The 62-entry mixed product reproduces from isolated sources.
+ABI. M175 added the complete original native Character, the checked ordering
+and enumeration protocols, and their default bodies. The 70-entry mixed
+product reproduces from isolated sources. Separate Ceylon JARs and an
+independent Java observer exercise the nullable iterator boundary, code
+points and generic dispatch. [M175 review and closure](docs/history/milestone-175-character.md#2026-11-24-independent-round-2-and-closure)
 
-Assess the dependency cycle for the collection witness before proposing the
-next implementation scope. The witness needs real Sequential, List, Ranged,
+The [proposed M176 scope](specs/r4-empty-sequence-proposal.md) covers the shared
+canonical empty sequence, its public sequence interface and the complete
+native Callable signature. It awaits approval.
+
+The full R4 witness needs real Sequential, List, Ranged,
 Empty, Tuple and Callable owners, default and variadic helpers, and their
 descriptor and serialization dependencies. Descriptor subtype queries, model
 conversion and source-generated reification remain open. R4 also requires

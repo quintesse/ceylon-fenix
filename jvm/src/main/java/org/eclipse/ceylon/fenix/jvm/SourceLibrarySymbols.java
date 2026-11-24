@@ -57,12 +57,7 @@ final class SourceLibrarySymbols {
     private static final TypeUse VOID = new TypeUse("void", "void", "void", Set.of());
     private static final TypeUse INTEGER = new TypeUse("long", "long", "Integer", Set.of());
     private static final TypeUse BOOLEAN = new TypeUse("boolean", "boolean", "Boolean", Set.of());
-    private static final TypeUse NULLABLE_INTEGER = new TypeUse(LanguageRuntime.INTEGER, LanguageRuntime.INTEGER,
-            "Integer?", Set.of(LanguageRuntime.INTEGER));
-    private static final TypeUse NEXT_RESULT = new TypeUse("java.lang.Object", "java.lang.Object",
-            "Integer?|Finished", Set.of("java.lang.Object"));
-    private static final TypeUse ITERATOR = new TypeUse("ceylon.language.Iterator<ceylon.language.Integer>",
-            LanguageRuntime.ITERATOR, "ceylon.language.Iterator<Integer?>", Set.of(LanguageRuntime.ITERATOR, LanguageRuntime.INTEGER));
+    private static final TypeUse CHARACTER = new TypeUse("int", "int", "Character", Set.of());
     private static final class Rejected extends RuntimeException {
         Rejected() { super(null, null, false, false); }
     }
@@ -70,6 +65,7 @@ final class SourceLibrarySymbols {
     private final List<Diagnostic> diagnostics;
     private final LinkedIterator iterator;
     private final boolean sharedIteration;
+    private final boolean sharedCharacter;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -85,6 +81,7 @@ final class SourceLibrarySymbols {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
+        this.sharedCharacter = iterator.elements().size() > 1;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
@@ -139,7 +136,8 @@ final class SourceLibrarySymbols {
                     member.getImportMemberOrTypeList() == null && (Set.of("String", "null", "print", "shared", "formal",
                             "default", "actual").contains(member.getDeclarationModel().getName()) || sharedIteration
                             && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
-                                    .contains(member.getDeclarationModel().getName())))) return;
+                                    .contains(member.getDeclarationModel().getName())
+                            || sharedCharacter && member.getDeclarationModel().getName().equals("Character")))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
 
@@ -301,8 +299,12 @@ final class SourceLibrarySymbols {
         var root = root(declaration);
         boolean iteratorNext = sharedIteration && root == iterator.next();
         if (!iteratorNext && !owners.containsKey(root.getContainer())) reject(syntax, "Source library refinement requires a supplied source declaration");
-        if (iteratorNext && (type == null || !type.isExactly(iterator.result())))
-            reject(syntax, "Linked Iterator.next requires the exact Integer?|Finished result");
+        if (iteratorNext) {
+            var application = iterator.application(model.getType().getSupertype(iterator.owner()));
+            if (application == null || type == null || !type.isExactly(application.result()))
+                reject(syntax, "Linked Iterator.next requires the exact "
+                        + (application == null ? "applied element" : application.logical()) + "|Finished result");
+        }
         var name = declaration.getName();
         var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
@@ -318,16 +320,23 @@ final class SourceLibrarySymbols {
         var unit = site.getUnit();
         if (declaration == iterator.owner()) {
             if (!sharedIteration) reject(site, "Iterator source-library linkage requires the Iterator language runtime JAR");
-            if (!iterator.accepts(type)) reject(site, "Source libraries admit the exact applied Iterator<Integer?> protocol");
-            return ITERATOR;
+            var element = iterator.application(type);
+            if (element == null) reject(site, "Source libraries admit the exact applied " + iterator.admitted() + " protocol");
+            return new TypeUse(applied(LanguageRuntime.ITERATOR, List.of(element.box())), LanguageRuntime.ITERATOR,
+                    applied(LanguageRuntime.ITERATOR, List.of(element.logical())), Set.of(LanguageRuntime.ITERATOR, element.box()));
         }
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (sharedIteration) {
             if (type.isExactly(unit.getIntegerType())) return INTEGER;
             if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
-            if (type.isExactly(iterator.element())) return NULLABLE_INTEGER;
-            if (type.isExactly(iterator.result())) return NEXT_RESULT;
+            if (sharedCharacter && type.isExactly(unit.getCharacterType())) return CHARACTER;
+            for (var element : iterator.elements()) {
+                if (type.isExactly(element.optional()))
+                    return new TypeUse(element.box(), element.box(), element.logical(), Set.of(element.box()));
+                if (type.isExactly(element.result()))
+                    return new TypeUse("java.lang.Object", "java.lang.Object", element.logical() + "|Finished", Set.of("java.lang.Object"));
+            }
             if (type.getDeclaration() == unit.getLanguageModuleDeclaration("Finished"))
                 return new TypeUse(LanguageRuntime.FINISHED, LanguageRuntime.FINISHED, "Finished", Set.of(LanguageRuntime.FINISHED));
         }
@@ -383,7 +392,9 @@ final class SourceLibrarySymbols {
         var target = expected.resolveAliases();
         if (target.getDeclaration() == iterator.owner()) {
             var view = source.resolveAliases().getSupertype(iterator.owner());
-            if (view == null || !iterator.accepts(view)) reject(site, message + ": expected explicit Iterator<Integer?> transport");
+            var application = iterator.application(target);
+            if (application == null || application != iterator.application(view))
+                reject(site, message + ": expected explicit " + iterator.admitted() + " transport");
             return;
         }
         if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())) return;
@@ -481,6 +492,7 @@ final class SourceLibrarySymbols {
             case Tree.StringLiteral ignored -> {}
             case Tree.This ignored -> {}
             case Tree.NaturalLiteral ignored when sharedIteration -> {}
+            case Tree.CharLiteral ignored when sharedCharacter -> {}
             case Tree.NegativeOp negative when sharedIteration -> expression(negative.getTerm());
             case Tree.SumOp sum when sharedIteration -> { expression(sum.getLeftTerm()); expression(sum.getRightTerm()); }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
@@ -497,7 +509,8 @@ final class SourceLibrarySymbols {
                 if (member.getDeclaration() instanceof Function) reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(member.getDeclaration()) && !(sharedIteration
                         && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
-                        && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false)))
+                        && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false))
+                        && !(sharedCharacter && LinkedCharacter.property(member)))
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
             }

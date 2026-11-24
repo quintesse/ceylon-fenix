@@ -7,7 +7,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
     sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure, ThrowableValue {
-        Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
+        Kind BYTE = Scalar.BYTE, CHARACTER = Scalar.CHARACTER, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
     }
@@ -27,7 +27,7 @@ final class ScalarIr {
     record FinishedTest(Expr operand, Reference singleton, boolean negative, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }
-    enum Scalar implements Kind { BYTE, FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
+    enum Scalar implements Kind { BYTE, CHARACTER, FLOAT, INTEGER, BOOLEAN, STRING, NULLABLE_STRING, NULL, VOID }
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
     enum Bottom implements Kind { INSTANCE }
@@ -158,6 +158,9 @@ final class ScalarIr {
     record IntegerLiteral(long value, Location location) implements Expr {
         public Kind type() { return Kind.INTEGER; }
     }
+    record CharacterLiteral(int codePoint, Location location) implements Expr {
+        public Kind type() { return Kind.CHARACTER; }
+    }
     record FloatLiteral(double value, Location location) implements Expr {
         public Kind type() { return Kind.FLOAT; }
     }
@@ -238,6 +241,7 @@ final class ScalarIr {
         ExternalStaticCall { java.util.Objects.requireNonNull(target); arguments = List.copyOf(arguments); }
     }
     record NumericCastExpr(Kind type, Expr operand, Location location) implements Expr {}
+    record CharacterCast(Kind type, Expr operand, Location location) implements Expr {}
     record CastExpr(Kind type, Expr operand, Location location) implements Expr {}
     record PrintExpr(Expr operand, Location location) implements Expr {
         public Kind type() { return Kind.VOID; }

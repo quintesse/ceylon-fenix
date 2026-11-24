@@ -17,6 +17,9 @@ final class LanguageRuntime {
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
     static final String COMPARABLE = "ceylon.language.Comparable";
+    static final String CHARACTER = "ceylon.language.Character";
+    static final String ORDINAL = "ceylon.language.Ordinal";
+    static final String ENUMERABLE = "ceylon.language.Enumerable";
     static final String SMALLEST = "ceylon.language.smallest_";
     static final String LARGEST = "ceylon.language.largest_";
     private static final Set<String> COMPARISON_CASES =
@@ -245,6 +248,35 @@ final class LanguageRuntime {
         verifyPayload(classes, NOMINAL_PINS, Set.of());
     }
 
+    private static final Pin CHARACTER_PROVENANCE = new Pin(6369, "ea94f51823d0ba8b9802f63f281fdf1422a176887e3fee8ea5e901716149c6c0");
+    private static final Map<String, Pin> CHARACTER_PINS = characterPins();
+
+    private static Map<String, Pin> characterPins() {
+        var pins = new HashMap<>(NOMINAL_PINS);
+        pins.put(PROVENANCE, CHARACTER_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/character-bindings.tsv",
+                new Pin(1936, "baa46544180f4bb83b27b3e64c8fbf0938ade53672807e162080046fff958e3a"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(7750, "085ac24010bf19a4315c4332745b299366c2cae96b52dd9b6e35acfcaa832261"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(3560, "af0969a87100e2499bb699577b0a7869067942cc47fc699453a8b6cf192de0bf"));
+        pins.put(classEntry(CHARACTER), new Pin(9950, "44d6bc786d53f7a67252196e97aa47897d306222620f6423735877ac7ed8c2de"));
+        pins.put(classEntry(COMPARABLE), new Pin(1004, "30a9ec040d12b2bc4143ad20e0a674c40fbb851729e2376e3b38e8026d892d6b"));
+        pins.put(classEntry(COMPARABLE + "$impl"), new Pin(1463, "a535d3ee0cfee94a0b081af63af17a7aceab05876aa57d656241188dbc788874"));
+        pins.put(classEntry(ORDINAL), new Pin(312, "54054a98b6313c2d8b5a039b382bccccaf70876daa025db8b34f4e05fb0750b4"));
+        pins.put(classEntry(ENUMERABLE), new Pin(993, "d388ff8a26fc2aa6a453e3444584e76bc9f87086f768a9d67484232de1b132b4"));
+        pins.put(classEntry(ENUMERABLE + "$impl"), new Pin(975, "d36d6e0de46b0352fc75315c259b51d1c79ffa2118e1e891370aca8546fc6a71"));
+        pins.put("ceylon/language/FinalAnnotation$annotation$.class",
+                new Pin(478, "33b1394914e9e1512e46951124ead6d7b2c79464104c6c1f7b530eaa74b66adf"));
+        pins.put("org/eclipse/ceylon/compiler/java/Util.class",
+                new Pin(1088, "7e9794b19c5567b731f934a35546c4bff369b6041a507ee89f7da65f2036b87a"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyCharacterPayload(Path classes) throws IOException {
+        verifyPayload(classes, CHARACTER_PINS, Set.of());
+    }
+
     static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
         var expected = new TreeMap<>(COMPARISON_PINS);
         expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
@@ -279,7 +311,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS
+                var pins = size == CHARACTER_PROVENANCE.size() ? CHARACTER_PINS
+                        : size == NOMINAL_PROVENANCE.size() ? NOMINAL_PINS
                         : size == RUNTIME_OBJECTS_PROVENANCE.size() ? RUNTIME_OBJECTS_PINS
                         : size == ITERATOR_PROVENANCE.size() ? ITERATOR_PINS
                         : size == JVM_LEAVES_PROVENANCE.size() ? JVM_LEAVES_PINS
@@ -352,7 +385,8 @@ final class LanguageRuntime {
     }
 
     static boolean standaloneReference(String binding) {
-        return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding) || standaloneSingleton(binding);
+        return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
+                || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding) || standaloneSingleton(binding);
     }
 
     private static String classEntry(String binaryName) {

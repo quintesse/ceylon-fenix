@@ -1765,3 +1765,32 @@ native factory linkage. The artifact records the new implementation as a
 Fenix input. The existing language and model Apache 2.0 license resources
 cover the inherited sources.
 [M174 implementation and validation](docs/history/milestone-174-nominal-descriptors.md)
+
+## M175 Character and generic ordering and enumeration
+
+The JVM compiler's `library/ceylon/language/Character.java` resource is
+the complete, byte-identical native file at `language/runtime/ceylon/language/Character.java`,
+revision `060c4faecbcf0f334565832354683b4bb1d31e2c`, blob
+`e953e144a2aacb81d4e5d3e6c0a605178b34a486`. It uses the existing Apache 2.0
+language license resource, retains the original annotations and references
+the shared nominal descriptor.
+
+The checked bootstrap copies of `Character.ceylon`, `Comparable.ceylon`,
+`Ordinal.ceylon`, `Enumerable.ceylon` and `annotations.ceylon` already match
+that revision. The runtime builds the Comparable defaults using the existing
+lowering and projects the checked Enumerable defaults from their typed
+expression bodies. It emits the original Ordinal formals and the
+`FinalAnnotation$annotation$` interface from the checked annotation constraint.
+Java's explicit Object-first intersection bounds preserve the self parameter
+in generic signatures while retaining Object erasure for existing Comparable
+callers. The companion classes supply the native mixin accessor signatures and
+execute the Ceylon defaults on source implementations.
+
+`library/org/eclipse/ceylon/compiler/java/Util.java` retains the original
+header and extracts the method bodies of `toInt(long)` and
+`makeUnimplementedMixinAccessException()` from
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java` at the same
+revision, blob `21bf7eeaf4ff361e604fcb0d5c1a84b22ac63afc`. The surrounding
+shell is limited to a private constructor and the OverflowException import.
+The source record carries hashes for both the upstream reference and the
+compiled extraction. [M175 implementation and validation](docs/history/milestone-175-character.md)

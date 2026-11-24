@@ -20,6 +20,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 
@@ -33,7 +34,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -47,6 +48,11 @@ public final class LanguageLibraryBuilder {
             new Pin("META-INF/licenses/model-LICENSE", "model/LICENSE", LICENSE_HASH));
     private static final String JAVAC_RUNTIME = "org/eclipse/ceylon/compiler/java/";
     private static final String DESCRIPTOR_SOURCE = JAVAC_RUNTIME + "runtime/model/TypeDescriptor.java";
+    private static final String UTIL_SOURCE = JAVAC_RUNTIME + "Util.java";
+    private static final List<Pin> CHARACTER_PINS = List.of(
+            languageNative("ceylon/language/Character.java", "c2726241836a40bf2a928f0569712bd6c65ffea887ac6082ddf12769d1fc0aad"),
+            new Pin(UTIL_SOURCE, RESOURCE_ROOT + "library/" + UTIL_SOURCE,
+                    "6c2ca25d55872a9026894ddcb57476f877210edf5fc00d69fc435fb8cd70b502"));
     private static final List<Pin> NOMINAL_PINS = List.of(
             languageNative("ceylon/language/Boolean.java", "823ac45b6a25d637614bc2e3d112f69929f33bde12444be16d9508f243a42afa"),
             languageNative("ceylon/language/true_.java", "3f07830624750c3a832f6fb9a5f993dc238228981641d4366014e3b3e7afbc69"),
@@ -74,11 +80,12 @@ public final class LanguageLibraryBuilder {
             case "--iterator" -> Product.ITERATOR;
             case "--runtime-objects" -> Product.RUNTIME_OBJECTS;
             case "--nominal-descriptors" -> Product.NOMINAL_DESCRIPTORS;
+            case "--character" -> Product.CHARACTER;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -128,9 +135,14 @@ public final class LanguageLibraryBuilder {
         buildWithNominalDescriptors(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    public static void buildWithCharacter(Path outputJar) throws IOException {
+        buildWithCharacter(outputJar, LanguageLibraryBuilder::resource);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
-                || VerifiedNominalRuntime.selects(name) || name.equals("org/eclipse/ceylon/fenix/bootstrap/ceylon/language/annotations.ceylon")
+                || VerifiedNominalRuntime.selects(name) || VerifiedCharacterRuntime.selects(name)
+                || name.equals("org/eclipse/ceylon/fenix/bootstrap/ceylon/language/annotations.ceylon")
                 || Arrays.stream(VerifiedRuntimeObjects.Source.values()).anyMatch(source -> source.path().equals(name))
                 || Arrays.stream(VerifiedJvmLeaves.Leaf.values()).anyMatch(leaf -> leaf.source().equals(name)))
             return VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
@@ -161,6 +173,10 @@ public final class LanguageLibraryBuilder {
         build(outputJar, resources, Product.NOMINAL_DESCRIPTORS);
     }
 
+    static void buildWithCharacter(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.CHARACTER);
+    }
+
     private static void build(Path outputJar, Function<String, InputStream> resources, Product product)
             throws IOException {
         var output = outputJar.toAbsolutePath().normalize();
@@ -170,8 +186,10 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean nominal = product == Product.NOMINAL_DESCRIPTORS;
+        boolean character = product == Product.CHARACTER;
+        boolean nominal = product == Product.NOMINAL_DESCRIPTORS || character;
         if (nominal) for (var pin : NOMINAL_PINS) inputs.put(pin, readPinned(pin, resources));
+        if (character) for (var pin : CHARACTER_PINS) inputs.put(pin, readPinned(pin, resources));
         boolean runtimeObjects = product == Product.RUNTIME_OBJECTS || nominal;
         boolean iterator = product == Product.ITERATOR || runtimeObjects;
         boolean jvmLeaves = product == Product.JVM_LEAVES || iterator;
@@ -184,6 +202,7 @@ public final class LanguageLibraryBuilder {
             case ITERATOR -> VerifiedLanguageSlice.checkWithJvmLeaves(resources, true);
             case RUNTIME_OBJECTS -> VerifiedLanguageSlice.checkWithRuntimeObjects(resources);
             case NOMINAL_DESCRIPTORS -> VerifiedLanguageSlice.checkWithNominalRuntime(resources);
+            case CHARACTER -> VerifiedLanguageSlice.checkWithCharacterRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -204,7 +223,9 @@ public final class LanguageLibraryBuilder {
             var comparable = ordering.lowerComparable(checked.comparable(), checked.comparison());
             if (comparable == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
                 throw new IllegalStateException("Cannot lower pinned Comparable: " + diagnostics);
-            generated.put("ceylon/language/Comparable.java", JavaEmitter.emitComparable(comparable));
+            if (character) generated.putAll(JavaEmitter.emitGenericComparable(comparable,
+                    checked.comparable().declaration().getDeclarationModel().getTypeParameters().getFirst().getName()));
+            else generated.put("ceylon/language/Comparable.java", JavaEmitter.emitComparable(comparable));
             for (var extremum : checked.extrema()) {
                 var name = extremum.declaration().getName();
                 var function = ordering.lowerExtremum(extremum);
@@ -240,6 +261,7 @@ public final class LanguageLibraryBuilder {
             runtimeRecords = RuntimeObjectProduct.records(checked, projection);
         }
         var nominalRecords = nominal ? NominalRuntimeProduct.emit(checked.nominalRuntime(), generated) : Map.<String, String>of();
+        var characterBindings = character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
 
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
@@ -269,6 +291,12 @@ public final class LanguageLibraryBuilder {
             }
             if (nominal) for (var source : VerifiedNominalRuntime.Source.values())
                 provenance.put(source.upstream(), source.digest());
+            if (character) {
+                for (var source : VerifiedCharacterRuntime.Source.values())
+                    provenance.put(source.upstream(), source.digest());
+                provenance.put("language/runtime/" + UTIL_SOURCE,
+                        "f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319");
+            }
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -295,8 +323,10 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8));
             for (var entry : nominalRecords.entrySet())
                 write(classes.resolve(RECORDS + entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8));
-            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal);
-            if (nominal) LanguageRuntime.verifyNominalPayload(classes);
+            if (character) write(classes.resolve(RECORDS + CharacterRuntimeProduct.BINDINGS), characterBindings.getBytes(StandardCharsets.UTF_8));
+            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal, character);
+            if (character) LanguageRuntime.verifyCharacterPayload(classes);
+            else if (nominal) LanguageRuntime.verifyNominalPayload(classes);
             else if (runtimeObjects) LanguageRuntime.verifyRuntimeObjectsPayload(classes);
             else if (iterator) LanguageRuntime.verifyIteratorPayload(classes);
             if (jvmLeaves && !iterator) LanguageRuntime.verifyJvmLeavesPayload(classes);
@@ -374,7 +404,8 @@ public final class LanguageLibraryBuilder {
                 }
             }
             if (product.ordinal() >= Product.RUNTIME_OBJECTS.ordinal()) RuntimeObjectProduct.verify(loader);
-            if (product == Product.NOMINAL_DESCRIPTORS) NominalRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.NOMINAL_DESCRIPTORS.ordinal()) NominalRuntimeProduct.verify(loader);
+            if (product == Product.CHARACTER) CharacterRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
@@ -388,7 +419,7 @@ public final class LanguageLibraryBuilder {
                     lookup.findStatic(singleton, "get_", MethodType.methodType(singleton));
                 }
                 if (product != Product.BOXED_COMPARISON) {
-                    var comparable = verifyComparableBinding(loader, comparison);
+                    var comparable = verifyComparableBinding(loader, comparison, product == Product.CHARACTER);
                     for (var method : List.of("smallest", "largest")) {
                         var extremum = Class.forName("ceylon.language." + method + "_", false, loader);
                         lookup.findStatic(extremum, method, MethodType.methodType(comparable, comparable, comparable));
@@ -402,10 +433,10 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static Class<?> verifyComparableBinding(ClassLoader loader, Class<?> comparison) throws ReflectiveOperationException {
+    private static Class<?> verifyComparableBinding(ClassLoader loader, Class<?> comparison, boolean generic) throws ReflectiveOperationException {
         var comparable = Class.forName(LanguageRuntime.COMPARABLE, false, loader);
         var compare = comparable.getMethod("compare", Object.class);
-        if (!comparable.isInterface() || comparable.getInterfaces().length != 0 || comparable.getMethods().length != 5
+        if (!comparable.isInterface() || comparable.getInterfaces().length != 0 || comparable.getMethods().length != (generic ? 6 : 5)
                 || !Modifier.isAbstract(compare.getModifiers()) || compare.getReturnType() != comparison)
             throw new IllegalStateException("Expected original Comparable formal compare(Object)");
         for (var name : List.of("largerThan", "smallerThan", "notSmallerThan", "notLargerThan")) {
@@ -417,7 +448,7 @@ public final class LanguageLibraryBuilder {
     }
 
     private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator,
-            boolean runtimeObjects, boolean nominal) throws IOException {
+            boolean runtimeObjects, boolean nominal, boolean character) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -450,6 +481,7 @@ public final class LanguageLibraryBuilder {
                 """;
         if (runtimeObjects) omissions += RuntimeObjectProduct.OMISSIONS;
         if (nominal) omissions += NominalRuntimeProduct.OMISSIONS;
+        if (character) omissions += CharacterRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {
