@@ -7848,3 +7848,32 @@ The builder, checked source access, JVM lowering and emission, and
 existing builder test files differ from baseline
 `13395574365c406cb4fde8006569d53ecfb4c966`. Logs, timing, archived
 XML, manifests and probe outputs are under `build/m158/`.
+
+## 2026-11-24 M159 linked Comparable runtime
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 546.2168162 seconds with exit 0,
+83.7831838 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 77, 400 and 165 tests freshly, for 642 total.
+There were zero failures, errors or skips.
+
+All 640 M158 test identifiers remain. The CLI addition checks
+linked Comparable dispatch, the erased adapter and runtime ownership
+under shared and isolated defining loaders, including class and JAR
+execution under `java.base`. The JVM addition checks ordering
+inventory and dependency rejection before emission or publication.
+
+The 615-input before and after manifests match SHA-256
+`4a5e20fd6f4c71b831d63886a8f60ebd11d994d07e4e9859667d342afca6f365`.
+The specification SHA-256 is
+`582ff46f16885b8961c8fc17ab10e6179bebed0b5def8c23247c36dd6c7ffed0`.
+The runtime verification, JVM lowerer and the existing linkage test
+files differ from baseline `bd39b490db01b22f5678e7aacb3bf9188344e5d5`.
+Logs, timing, archived XML, manifests and probe outputs are under
+`build/m159/`.

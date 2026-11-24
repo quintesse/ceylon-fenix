@@ -25,5 +25,5 @@ The builder verifies the original source bytes and declarations,
 checks the exact payload and Java signatures, and records both
 source digests and the additional owners. A fresh Java consumer
 needs only the ordering product and `java.base`. The three earlier
-builder products retain their bytes. Application linkage continues
-to accept the three earlier reviewed products.
+builder products retain their bytes. [M159](159-linked-comparable-runtime.md)
+adds application linkage for this artifact.

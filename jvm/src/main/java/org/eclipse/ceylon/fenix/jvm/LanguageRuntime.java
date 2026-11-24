@@ -52,6 +52,9 @@ final class LanguageRuntime {
     private static final Pin COMPARISON_PROVENANCE =
             new Pin(2276, "b787e4af036542fd35923a924570f9d5bde06fd6728cc9ae1bd91bd05e51c4f8");
     private static final Map<String, Pin> COMPARISON_PINS = comparisonPins();
+    private static final Pin ORDERING_PROVENANCE =
+            new Pin(2607, "518dc3f0521730c2ca45f4c7844c8e6819e2352dbbbe805f3ea99f59aedff508");
+    private static final Map<String, Pin> ORDERING_PINS = orderingPins();
 
     private static Map<String, Pin> boxedPins() {
         var pins = new HashMap<>(ORIGINAL_PINS);
@@ -80,6 +83,20 @@ final class LanguageRuntime {
         pins.put("ceylon/language/larger_$$holder.class", new Pin(421, "8450dfb4db01940edaccfaea88083a6d243047e4d56c25d77ccab5dd63533fec"));
         pins.put("ceylon/language/smaller_.class", new Pin(869, "c59baeb9d674b63866b37970ddce8ebc3d4e5f30ff8748a62ffd873a5cce37ab"));
         pins.put("ceylon/language/smaller_$$holder.class", new Pin(425, "ab6f3ded8a1e1c0824429d0a1e475e7b0a56161cf4419121fe11bc7135d3c85e"));
+        return Map.copyOf(pins);
+    }
+
+    // The reviewed M158 ordering product adds one interface, two function owners and updated records.
+    private static Map<String, Pin> orderingPins() {
+        var pins = new HashMap<>(COMPARISON_PINS);
+        pins.put(PROVENANCE, ORDERING_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(3177, "dcc9d1330554beaf15884c25318dd20efdf885f234600bb71da805ca527e7824"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(944, "29b8dad8b939250d8aa88757cb97f39ab529622e8b701245dbf477a4b2372435"));
+        pins.put(classEntry(COMPARABLE), new Pin(1012, "d28a96628b2e79900a0938e589026222f124ad990c08ff5d1a0734edce2b7a89"));
+        pins.put("ceylon/language/smallest_.class", new Pin(820, "c312a163e2030d0b119562221f9b63a24e3cf4fa6294a38b467fb613cfbf9747"));
+        pins.put("ceylon/language/largest_.class", new Pin(816, "4cf5edfd49ada8a94c3a30f4210749f863262f679f6d818fa5b7271639971e6b"));
         return Map.copyOf(pins);
     }
 
@@ -119,7 +136,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == COMPARISON_PROVENANCE.size() ? COMPARISON_PINS
+                var pins = size == ORDERING_PROVENANCE.size() ? ORDERING_PINS
+                        : size == COMPARISON_PROVENANCE.size() ? COMPARISON_PINS
                         : size == BOXED_PROVENANCE.size() ? BOXED_PINS : ORIGINAL_PINS;
                 var seen = new HashSet<String>();
                 var enumeration = jar.entries();

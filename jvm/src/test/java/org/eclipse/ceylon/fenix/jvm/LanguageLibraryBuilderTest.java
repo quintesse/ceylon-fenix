@@ -294,16 +294,71 @@ class LanguageLibraryBuilderTest {
         var sources = List.of(new SourceUnit("run.ceylon", "app", "shared void run() {}"));
         for (var probe : rejected.entrySet()) {
             var output = directory.resolve("unpublished-" + probe.getKey());
-            var dependencies = probe.getKey().equals("comparison.jar")
-                    ? new JavaDependencyInputs(List.of(dependency)) : new JavaDependencyInputs(List.of());
-            var options = new JvmCompileOptions(new EntryPoint("app", "run"), output,
-                    dependencies, directory.resolve(probe.getKey()));
-            var failure = assertThrows(DependencyInputException.class,
-                    () -> CeylonJvmCompiler.compile(sources, options, app -> fail("Invalid runtime reached emission"),
-                            stage -> fail("Invalid runtime reached publication")));
-            assertTrue(failure.getMessage().contains(probe.getValue()), failure::getMessage);
-            assertFalse(Files.exists(output));
+            var dependencies = probe.getKey().equals("comparison.jar") ? List.of(dependency) : List.<Path>of();
+            assertRejectedRuntime(sources, directory.resolve(probe.getKey()), output, dependencies, probe.getValue());
         }
+    }
+
+    @Test void rejectsUnverifiedOrderingRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
+        var runtime = directory.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        var comparable = "ceylon/language/Comparable.class";
+        var smallest = "ceylon/language/smallest_.class";
+        var largest = "ceylon/language/largest_.class";
+        var extra = "ceylon/language/Comparablo.class";
+        var provenance = "META-INF/ceylon-fenix/library-sources.tsv";
+        var inventory = "META-INF/ceylon-fenix/library-entries.tsv";
+        var omissions = "META-INF/ceylon-fenix/library-omissions.tsv";
+        var metadata = "org/eclipse/ceylon/compiler/java/metadata/Name.class";
+        var dependency = directory.resolve("metadata-collision");
+        var reserved = directory.resolve("reserved-owner");
+        try (var input = new JarFile(runtime.toFile())) {
+            for (var name : List.of(comparable, largest, provenance, inventory, omissions)) {
+                byte[] changed;
+                try (var bytes = input.getInputStream(input.getJarEntry(name))) { changed = bytes.readAllBytes(); }
+                changed[changed.length - 1] ^= 1;
+                rewriteRuntime(input, directory.resolve(name.substring(name.lastIndexOf('/') + 1) + ".jar"), name, changed);
+            }
+            rewriteRuntime(input, directory.resolve("missing.jar"), smallest, null);
+            try (var bytes = input.getInputStream(input.getJarEntry(comparable))) {
+                rewriteRuntime(input, directory.resolve("extra.jar"), extra, bytes.readAllBytes());
+            }
+            for (var entry : Map.of(dependency, metadata, reserved, comparable).entrySet()) {
+                var path = entry.getKey().resolve(entry.getValue());
+                Files.createDirectories(path.getParent());
+                try (var bytes = input.getInputStream(input.getJarEntry(entry.getValue()))) { Files.copy(bytes, path); }
+            }
+        }
+        assertEquals(extra.length(), comparable.length());
+        var raw = Files.readString(directory.resolve("extra.jar"), StandardCharsets.ISO_8859_1);
+        Files.writeString(directory.resolve("duplicate.jar"), raw.replace(extra, comparable), StandardCharsets.ISO_8859_1);
+        var rejected = Map.of(
+                "Comparable.class.jar", "entry fingerprint mismatch: " + comparable,
+                "largest_.class.jar", "entry fingerprint mismatch: " + largest,
+                "library-sources.tsv.jar", "entry fingerprint mismatch: " + provenance,
+                "library-entries.tsv.jar", "entry fingerprint mismatch: " + inventory,
+                "library-omissions.tsv.jar", "entry fingerprint mismatch: " + omissions,
+                "missing.jar", "missing entries [" + smallest + "]",
+                "extra.jar", "unexpected entry " + extra,
+                "duplicate.jar", "duplicate ZIP entry " + comparable);
+        var sources = List.of(new SourceUnit("run.ceylon", "app", "shared void run() {}"));
+        for (var probe : rejected.entrySet())
+            assertRejectedRuntime(sources, directory.resolve(probe.getKey()),
+                    directory.resolve("unpublished-" + probe.getKey()), List.of(), probe.getValue());
+        assertRejectedRuntime(sources, runtime, directory.resolve("unpublished-collision"), List.of(dependency),
+                "Name collides with language runtime binary");
+        assertRejectedRuntime(sources, runtime, directory.resolve("unpublished-reserved"), List.of(reserved),
+                "Reserved binary package: ceylon.language");
+    }
+
+    private static void assertRejectedRuntime(List<SourceUnit> sources, Path runtime, Path output,
+            List<Path> dependencies, String expected) {
+        var options = new JvmCompileOptions(new EntryPoint("app", "run"), output, new JavaDependencyInputs(dependencies), runtime);
+        var failure = assertThrows(DependencyInputException.class,
+                () -> CeylonJvmCompiler.compile(sources, options, app -> fail("Invalid runtime reached emission"),
+                        stage -> fail("Invalid runtime reached publication")));
+        assertTrue(failure.getMessage().contains(expected), failure::getMessage);
+        assertFalse(Files.exists(output));
     }
 
     private static void rewriteRuntime(JarFile input, Path output, String replaced, byte[] replacement) throws IOException {

@@ -1020,23 +1020,176 @@ class CompileCommandTest {
             assertNotSame(firstProgram, secondProgram);
             assertSame(firstChild, firstProgram.getClassLoader());
             assertSame(secondChild, secondProgram.getClassLoader());
-            assertSame(singleton, comparisonResult(firstProgram, comparison));
-            assertSame(singleton, comparisonResult(secondProgram, comparison));
+            assertSame(singleton, invokeUniqueNoArgMethod(firstProgram, comparison));
+            assertSame(singleton, invokeUniqueNoArgMethod(secondProgram, comparison));
             var isolatedBase = isolated.loadClass("ceylon.language.Comparison");
             var isolatedSingleton = isolated.loadClass("ceylon.language.smaller_").getMethod("get_").invoke(null);
-            assertSame(isolatedSingleton, comparisonResult(isolatedChild.loadClass(entry), isolatedBase));
+            assertSame(isolatedSingleton, invokeUniqueNoArgMethod(isolatedChild.loadClass(entry), isolatedBase));
             assertNotSame(singleton, isolatedSingleton);
             assertFalse(comparison.isInstance(isolatedSingleton));
         }
     }
 
-    private static Object comparisonResult(Class<?> program, Class<?> comparison) throws Exception {
-        var candidates = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == comparison
+    private static Object invokeUniqueNoArgMethod(Class<?> program, Class<?> resultType) throws Exception {
+        var candidates = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == resultType
                 && m.getParameterCount() == 0).toList();
         assertEquals(1, candidates.size());
         var method = candidates.getFirst();
         method.setAccessible(true);
         return method.invoke(null);
+    }
+
+    @Test void linksCheckedComparableAcrossProcessesAndApplicationLoaders() throws Exception {
+        var runtime = dir.resolve("ordering.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(runtime);
+        rewriteRuntime(runtime, dir.resolve("repacked-ordering.jar"), null, null);
+        fixture("""
+                import ceylon.language {
+                    Contract=Comparable, Result=Comparison, low=smaller, same=equal,
+                    first=smallest, last=largest
+                }
+                interface Comparable<in T> given T satisfies Comparable<T> {
+                    shared formal Result compare(T other);
+                    shared default Boolean smallerThan(T other) => compare(other) === low;
+                }
+                class Homonym() satisfies Comparable<Homonym> {
+                    shared actual Result compare(Homonym other) { print("local"); return low; }
+                }
+                class Rank(shared Integer n) satisfies Contract<Rank> {
+                    shared actual Result compare(Rank other) {
+                        print("compare " + n.string);
+                        return n <=> other.n;
+                    }
+                }
+                class Flip() satisfies Contract<Flip> {
+                    shared actual Result compare(Flip other) => same;
+                    shared actual Boolean smallerThan(Flip other) { print("override"); return true; }
+                }
+                Contract<Rank> witness() => Rank(4);
+                Contract<Rank> asContract(Rank rank) => rank;
+                Contract<Integer> numeric(Integer n) => n;
+                Result bounded<T>(T a, T b) given T satisfies Contract<T> => a <=> b;
+                shared void run() {
+                    value x = Rank(1);
+                    value y = Rank(2);
+                    print(x.compare(y) === low);
+                    print(asContract(y).largerThan(x));
+                    print(x.smallerThan(y));
+                    print(y.notLargerThan(x));
+                    print(asContract(x).notSmallerThan(x));
+                    value call = asContract(y).smallerThan;
+                    print(call(x));
+                    print(bounded(x, y) === low);
+                    print(x < y);
+                    print(first(y, x) === x);
+                    print(last(x, y) === y);
+                    value a = Flip();
+                    value b = Flip();
+                    print(a.smallerThan(b));
+                    print(first(a, b) === b);
+                    print(numeric(1).smallerThan(2));
+                    print(Homonym().smallerThan(Homonym()));
+                }
+                """);
+        var built = launch("--out", "ordering-app", "--entry", "run", "--language-runtime",
+                "repacked-ordering.jar", "test.ceylon");
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.err);
+        var output = dir.resolve("ordering-app");
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        assertFalse(map.contains("/Comparable.ceylon\t"), map);
+        assertFalse(map.contains("/Comparison.ceylon\t"), map);
+        assertTrue(map.contains("/smallest.ceylon\t"), map);
+        assertTrue(map.contains("/largest.ceylon\t"), map);
+        var java = Files.readString(output.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(java.contains("implements ceylon.language.Comparable"), java);
+        assertTrue(java.contains("compare(java.lang.Object "), java);
+        assertTrue(java.contains("smallerThan(java.lang.Object "), java);
+        assertFalse(java.contains("ceylon.language.smallest_.smallest("), java);
+        assertFalse(java.contains("ceylon.language.largest_.largest("), java);
+
+        var packed = process("jar", List.of("--create", "--file", "ordering-app.jar", "-C", "ordering-app/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        var app = dir.resolve("ordering-app.jar");
+        try (var jar = new JarFile(app.toFile()); var language = new JarFile(runtime.toFile())) {
+            for (var entry : language.stream().filter(n -> n.getName().endsWith(".class")).toList()) {
+                assertFalse(Files.exists(output.resolve("classes").resolve(entry.getName())), entry.getName());
+                assertNull(jar.getJarEntry(entry.getName()), entry.getName());
+            }
+        }
+        String expected = """
+                compare 1
+                true
+                compare 2
+                true
+                compare 1
+                true
+                compare 2
+                false
+                compare 1
+                true
+                compare 2
+                false
+                compare 1
+                true
+                compare 1
+                true
+                compare 1
+                true
+                compare 2
+                true
+                override
+                true
+                override
+                true
+                true
+                local
+                true
+                """;
+        String entry = "org.eclipse.ceylon.fenix.generated.Program";
+        for (var application : List.of("ordering-app/classes", "ordering-app.jar"))
+            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                    application + File.pathSeparator + runtime, entry)));
+
+        fixture("""
+                import ceylon.language { Order=Comparable }
+                class Score() satisfies Order<Score> {
+                    shared actual Comparison compare(Score other) => equal;
+                }
+                Order<Score> witness() => Score();
+                shared void run() {}
+                """);
+        var second = command("--out", "ordering-other", "--entry", "run", "--language-runtime", "ordering.jar", "test.ceylon");
+        assertEquals(0, second.exit, second.err);
+        assertEquals("", second.err);
+        var secondClasses = dir.resolve("ordering-other/classes");
+        var urls = new URL[]{runtime.toUri().toURL()};
+        try (var language = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+             var firstChild = new URLClassLoader(new URL[]{app.toUri().toURL()}, language);
+             var secondChild = new URLClassLoader(new URL[]{secondClasses.toUri().toURL()}, language);
+             var isolated = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+             var isolatedChild = new URLClassLoader(new URL[]{secondClasses.toUri().toURL()}, isolated)) {
+            var contract = language.loadClass("ceylon.language.Comparable");
+            var same = language.loadClass("ceylon.language.equal_").getMethod("get_").invoke(null);
+            var first = invokeUniqueNoArgMethod(firstChild.loadClass(entry), contract);
+            var other = invokeUniqueNoArgMethod(secondChild.loadClass(entry), contract);
+            assertSame(firstChild, first.getClass().getClassLoader());
+            assertSame(secondChild, other.getClass().getClassLoader());
+            assertEquals(List.of(contract), List.of(first.getClass().getInterfaces()));
+            assertEquals(List.of(contract), List.of(other.getClass().getInterfaces()));
+            var compare = contract.getMethod("compare", Object.class);
+            assertSame(same, compare.invoke(first, first));
+            assertSame(same, compare.invoke(other, other));
+            assertFalse((boolean)contract.getMethod("smallerThan", Object.class).invoke(other, other));
+            var wrong = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> compare.invoke(first, other));
+            assertInstanceOf(ClassCastException.class, wrong.getCause());
+            var localContract = isolated.loadClass("ceylon.language.Comparable");
+            var local = invokeUniqueNoArgMethod(isolatedChild.loadClass(entry), localContract);
+            var localSame = isolated.loadClass("ceylon.language.equal_").getMethod("get_").invoke(null);
+            assertNotSame(same, localSame);
+            assertFalse(contract.isInstance(local));
+            assertSame(localSame, localContract.getMethod("compare", Object.class).invoke(local, local));
+        }
     }
 
     @Test void linkedComparisonBatchExitRunsInClassesAndJars() throws Exception {

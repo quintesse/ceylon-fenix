@@ -3027,6 +3027,8 @@ final class ScalarLowering {
                 linkedComparisonReversed = required(linkedComparison.base().getDeclarationModel()
                         .getDirectMember("reversed", null, false));
             }
+            if (runtime.owns(LanguageRuntime.COMPARABLE))
+                linkedComparable = Objects.requireNonNull(checked.executableComparableUnit()).declaration().getDeclarationModel();
         }
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
@@ -3113,7 +3115,8 @@ final class ScalarLowering {
                 }
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Comparable selection failed", e); }));
             if (selectedComparable[0]) {
-                originalComparable = ((Tree.InterfaceDefinition)comparable.unit().compilationUnit().getDeclarations().getFirst()).getDeclarationModel();
+                originalComparable = comparable.declaration().getDeclarationModel();
+                if (originalComparable == linkedComparable) bindComparableSlots(comparable);
                 libraryUnits.add(comparable.unit()); comparableOwners.addAll(comparable.metadataOwners());
                 syntax(comparable.unit().compilationUnit(), comparable.unit().sourceName(), comparable.metadata(), diagnostics);
                 units.add(comparable.unit());
@@ -3190,7 +3193,8 @@ final class ScalarLowering {
         var values = new ArrayList<TopLevelValue>();
         for (var u : units) {
             if (linkedFinished != null && u == linkedFinished.unit()
-                    || linkedComparison != null && u == linkedComparison.unit()) continue;
+                    || linkedComparison != null && u == linkedComparison.unit()
+                    || linkedComparable != null && u == comparable.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -6134,14 +6138,18 @@ final class ScalarLowering {
         registerReferenceDeclarations(List.of(current, comparison.unit()));
         registerReferenceParents();
         registerReferenceRefinements();
-        for (var member : comparable.declaration().getInterfaceBody().getStatements()) {
-            var declaration = ((Tree.MethodDeclaration)member).getDeclarationModel();
-            bindings.put(declaration, declaration.getName());
-        }
+        bindComparableSlots(comparable);
         try {
             return objectType(comparable.declaration());
         } catch (Rejected ignored) {
             return null;
+        }
+    }
+
+    private void bindComparableSlots(VerifiedComparableUnit comparable) {
+        for (var member : comparable.declaration().getInterfaceBody().getStatements()) {
+            var declaration = ((Tree.MethodDeclaration)member).getDeclarationModel();
+            bindings.put(declaration, declaration.getName());
         }
     }
 

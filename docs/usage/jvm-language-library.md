@@ -121,8 +121,8 @@ projection. [Spec 158](../../specs/158-standalone-ordering-extrema.md)
 
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer or boxed Comparison slice as above
-and pass its local path to `compile.java` once with
+Build the minimal, boxed Integer, boxed Comparison or boxed ordering
+slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.
 
@@ -139,9 +139,9 @@ the same sentinel. Applications compiled in this mode use the sentinel from
 the slice's defining class loader. Omitting the option keeps the embedded
 sentinel for ordinary application compilation.
 
-All three slice variants support positional `className` calls on checked Null
+All four slice variants support positional `className` calls on checked Null
 values and on the original Finished sentinel, including values narrowed to
-`Finished` after pulling from an iterator. Both boxed slices also support
+`Finished` after pulling from an iterator. The three boxed slices also support
 checked non-null Integer arguments.
 
 ~~~powershell
@@ -196,7 +196,7 @@ runtime-defining loader has its own instances. The earlier runtime
 products and embedded applications keep their private Comparison owners.
 [Spec 150](../../specs/150-linked-comparison-runtime.md)
 
-With the boxed Comparison JAR, `className(smaller.reversed)` prints
+With the boxed Comparison or boxed ordering JAR, `className(smaller.reversed)` prints
 `ceylon.language.larger_`. The call uses the same runtime-owned reference
 as comparison, reversal and switch dispatch. This form accepts the original
 non-null Comparison base and case types.
@@ -209,6 +209,23 @@ java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/comparison-witnes
 java --limit-modules java.base -cp 'build/comparison-witness/classes;build/ceylon-language-comparison.jar' org.eclipse.ceylon.fenix.generated.Program
 ~~~
 
-The portable program also runs with embedded Comparison and with either
-earlier slice. The linked entry requires the boxed Comparison JAR.
+The portable program also runs with embedded Comparison, the minimal
+slice and the boxed Integer slice. The linked entry accepts the boxed
+Comparison and boxed ordering JARs. For the ordering JAR, substitute
+its path in both commands.
 [Spec 151 and the conversion table](../../specs/151-linked-comparison-classname-and-batch-exit.md)
+
+## Share Comparable across applications
+
+With the boxed ordering JAR, an admitted source class satisfying
+exact original `Comparable<Rank>` implements the JAR's actual
+`ceylon.language.Comparable`. Its checked refinements use the
+external erased signatures and the same canonical Comparison cases.
+The runtime supplies inherited defaults. Application class
+directories and JARs carry their source implementations.
+
+The boxed ordering JAR uses the same Comparison and `className`
+ownership as the boxed Comparison slice. The three earlier products
+retain their existing Comparable behavior. Existing smallest and
+largest calls keep their application-lowered bodies in this milestone.
+[Spec 159](../../specs/159-linked-comparable-runtime.md)
