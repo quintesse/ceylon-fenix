@@ -8043,3 +8043,43 @@ staged compiler JAR had needed a refresh. The second focused check
 confirmed staging was current before the revised timed invocation.
 The first attempt's reports and start timestamp are under
 `build/m163/first/`.
+
+## 2026-11-24 M164 exhaustive type-case switches
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The first invocation passed all 651 tests with exit 0 in 719.5575244
+seconds. Build and staging tasks were current. The JVM and checker
+tests started about 1.5 seconds after launch and occupied the four
+slots. The CLI's first test started at 168.437 seconds and the CLI
+tests took 550.946 seconds. The delayed start accounts for the
+89.5575244-second overrun.
+
+The same command on the same frozen inputs passed in 583.1063903
+seconds with exit 0, 46.8936097 seconds below the limit. This time
+the CLI's first test started at 1.505 seconds. The CLI, JVM and
+typechecker ran 80, 406 and 165 tests freshly. Both runs had zero
+failures, errors or skips.
+
+All 649 M163 test identifiers remain. Two JVM cases cover exact
+type switches, case-local narrowing, lazy arms, argument ordering,
+failure cutoff, semantic exhaustiveness and overlap, and located
+rejection before publication. Existing singleton cases remain in
+the suite. The staged CLI witness ran under `java.base` with the
+expected stdout, empty stderr and exit 0.
+
+The 620-input before and after manifests match SHA-256
+`a7764053258ec4c46a3f25a38644a8700ceba8fd66f21d54041c1a9850cbb2e7`.
+The specification SHA-256 is
+`9060ee9e2150521f91d13bce4cb1bd30957a1506c45a31411a6b7dd72212a4de`.
+One JVM lowering file and one JVM test file differ from baseline
+`77f1c77fc9a8b4af25b78579ba88f31bbf593576`. The log, wrapper timing,
+archived XML, input manifests, test identifier delta, test start
+offsets and CLI witness are under `build/m164/`. The first run's
+evidence is under `build/m164/first/`.

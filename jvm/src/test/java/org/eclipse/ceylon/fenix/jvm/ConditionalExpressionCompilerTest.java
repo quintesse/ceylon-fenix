@@ -179,6 +179,111 @@ class ConditionalExpressionCompilerTest {
         }
     }
 
+    @Test void exactTypeSwitchesSnapshotSelectorsAndNarrowOnlyTheSelectedArm() throws Exception {
+        objects.execute("""
+            class Label(shared String text) {}
+            class Note(shared String text) {}
+            Integer|Label read(Boolean integer) {
+                print("select");
+                if (integer) { return 7; }
+                return Label("label");
+            }
+            void classify(Boolean integer) {
+                switch (read(integer))
+                case (Integer) { print("integer"); }
+                case (Label) { print("reference"); }
+            }
+            void display(Integer|Label item) {
+                switch (item)
+                case (is Integer) { print(item + 1); }
+                case (is Label) { print(item.text); }
+            }
+            String describe(Integer|Label item) =>
+                switch (item) case (is Label) item.text case (Integer) item.string;
+            String describeOther(Label|Note item) =>
+                switch (item) case (Label) item.text case (Note) item.text;
+            String mark(String tag, String item) { print(tag); return item; }
+            String fail() { print("fail"); throw OverflowException("chosen arm"); }
+            String join(String left, String middle, String right) => left + middle + right;
+            shared void run() {
+                classify(true);
+                classify(false);
+                display(read(true));
+                display(read(false));
+                print(describe(read(true)));
+                print(describe(read(false)));
+                print(describeOther(Note("note")));
+                print(join(mark("before", "["),
+                    switch (read(false)) case (Integer) fail() case (Label) mark("chosen", "ok"),
+                    mark("after", "]")));
+                try {
+                    print(join(mark("before", "["),
+                        switch (read(true)) case (Integer) fail() case (Label) mark("BAD", "bad"),
+                        mark("BAD", "]")));
+                } catch (OverflowException failure) { print("caught"); }
+            }
+            """, """
+            select
+            integer
+            select
+            reference
+            select
+            8
+            select
+            label
+            select
+            7
+            select
+            label
+            note
+            before
+            select
+            chosen
+            after
+            [ok]
+            before
+            select
+            fail
+            caught
+            """);
+    }
+
+    @Test void exactTypeSwitchesRejectUnsupportedShapesBeforePublication() throws Exception {
+        String types = "class Label() {}\n";
+        for (var example : List.of(
+                Map.entry("Integer|String item", "switch (item) case (Integer) 0 case (String) 1"),
+                Map.entry("Integer|Label|Null item", "switch (item) case (Integer) 0 case (Label) 1 case (Null) 2"))) {
+            var source = types + "Integer rejected(" + example.getKey() + ") =>\n    "
+                    + example.getValue() + ";\nshared void run() {}";
+            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("two disjoint alternatives")),
+                    example.getValue() + result.diagnostics());
+        }
+        for (var example : List.of(
+                Map.entry("switch (item) case (Integer|Label) 0", "distinct exact alternative"),
+                Map.entry("switch (item) case (1) 0 case (Integer) 1 case (Label) 2", "one named singleton or one type"),
+                Map.entry("switch (item) case (Integer) 0 else 1", "without else"),
+                Map.entry("switch (value selected = item) case (Integer) 0 case (Label) 1", "without a new binding"))) {
+            var source = types + "Integer rejected(Integer|Label item) =>\n    "
+                    + example.getKey() + ";\nshared void run() {}";
+            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains(example.getValue())),
+                    example.getKey() + result.diagnostics());
+        }
+        for (var example : List.of(
+                Map.entry("switch (item) case (Integer) 0", "case types must cover all cases"),
+                Map.entry("switch (item) case (Integer) 0 case (Label) 1 case (is Integer) 2", "disjoint"))) {
+            var source = types + "Integer rejected(Integer|Label item) =>\n    "
+                    + example.getKey() + ";\nshared void run() {}";
+            var result = objects.rejected(source, Diagnostic.Origin.SEMANTIC);
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
+                    && d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains(example.getValue())),
+                    example.getKey() + result.diagnostics());
+        }
+    }
+
     @Test void nothingResultsOutsideAdmittedValuePositionsFailBeforePublication() throws Exception {
         var frontend = objects.rejected("Nothing wrong() => \"value\";\nshared void run() {}",
                 Diagnostic.Origin.SEMANTIC);

@@ -107,7 +107,7 @@ current compiler behavior.
 | ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md), [147](../../specs/147-exhaustive-singleton-switch-statements.md) | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
 | InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
 | InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
-| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md), [163](../../specs/163-optional-reference-expressions.md) | Lazy conditional expressions, exhaustive singleton switch expressions, text and optional source-reference defaulting, branch-local narrowing |
+| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md), [163](../../specs/163-optional-reference-expressions.md), [164](../../specs/164-exhaustive-type-case-switches.md) | Lazy conditional expressions, exhaustive singleton and type-case switches, text and optional source-reference defaulting, branch-local narrowing |
 | GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
@@ -343,6 +343,15 @@ arm evaluates in place, so argument ordering and short-circuit behavior
 are preserved. The packaged Comparison fixture prints the selector,
 selected arm and result as three separate lines for each case.
 [Spec 148](../../specs/148-exhaustive-singleton-switch-expressions.md)
+
+An exhaustive type-case switch accepts a non-null union of two disjoint
+alternatives from `Integer` and admitted concrete nongeneric source classes.
+For a call such as `switch (read(flag))`, use `case (Integer)` and
+`case (Label)`. The call runs once and selects one arm. On a named selector,
+the checked case narrows that name inside the arm, so it can be used in
+Integer arithmetic or as a source-class receiver. Switch expressions use
+the same non-null Integer, Boolean and String result carriers.
+[Spec 164](../../specs/164-exhaustive-type-case-switches.md)
 
 ## Original Comparable defaults
 
