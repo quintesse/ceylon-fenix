@@ -30,13 +30,15 @@ public final class VerifiedLanguageSlice {
 
     private final VerifiedFinishedUnit finished;
     private final VerifiedComparisonUnit comparison;
+    private final VerifiedComparableUnit comparable;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
 
-    private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison,
+    private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<AnnotationProjection> annotations, String nativeName) {
         this.finished = finished;
         this.comparison = comparison;
+        this.comparable = comparable;
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
     }
@@ -50,6 +52,15 @@ public final class VerifiedLanguageSlice {
     public static VerifiedLanguageSlice checkWithComparison(Supplier<InputStream> comparison) {
         return check(name -> name.equals(VerifiedComparisonUnit.SOURCE) ? comparison.get()
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
+    }
+
+    /** Checks both pinned ordering sources in the same bootstrap model. */
+    public static VerifiedLanguageSlice checkWithOrdering(Supplier<InputStream> comparison, Supplier<InputStream> comparable) {
+        return check(name -> switch (name) {
+            case VerifiedComparisonUnit.SOURCE -> comparison.get();
+            case VerifiedComparableUnit.SOURCE -> comparable.get();
+            default -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
+        });
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
@@ -74,7 +85,7 @@ public final class VerifiedLanguageSlice {
             }
         });
         var annotations = declarations(language.units(), ANNOTATIONS);
-        return new VerifiedLanguageSlice(language.finished(), language.comparison(),
+        return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(),
                 List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
                 language.classNameHeader().getName());
     }
@@ -152,6 +163,7 @@ public final class VerifiedLanguageSlice {
 
     public VerifiedFinishedUnit finished() { return finished; }
     public VerifiedComparisonUnit comparison() { return comparison; }
+    public VerifiedComparableUnit comparable() { return comparable; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public static Map<String, String> sourceDigests() {
@@ -162,5 +174,9 @@ public final class VerifiedLanguageSlice {
     public static Map<String, String> comparisonSourceDigests() {
         return Map.of("language/src/" + VerifiedComparisonUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
                 VerifiedComparisonUnit.SHA256);
+    }
+    public static Map<String, String> comparableSourceDigests() {
+        return Map.of("language/src/" + VerifiedComparableUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
+                VerifiedComparableUnit.SHA256);
     }
 }

@@ -6117,6 +6117,31 @@ final class ScalarLowering {
         return owners;
     }
 
+    ObjectType lowerComparable(VerifiedComparableUnit comparable, VerifiedComparisonUnit comparison) {
+        current = comparable.unit();
+        unit = current.compilationUnit().getUnit();
+        libraryUnits.add(current);
+        libraryUnits.add(comparison.unit());
+        comparableOwners.addAll(comparable.metadataOwners());
+        originalComparable = comparable.declaration().getDeclarationModel();
+        selfProtocols.add(originalComparable);
+        linkedComparison = comparison;
+        syntax(current.compilationUnit(), current.sourceName(), comparable.metadata(), diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return null;
+        registerReferenceDeclarations(List.of(current, comparison.unit()));
+        registerReferenceParents();
+        registerReferenceRefinements();
+        for (var member : comparable.declaration().getInterfaceBody().getStatements()) {
+            var declaration = ((Tree.MethodDeclaration)member).getDeclarationModel();
+            bindings.put(declaration, declaration.getName());
+        }
+        try {
+            return objectType(comparable.declaration());
+        } catch (Rejected ignored) {
+            return null;
+        }
+    }
+
     private Expr floating(Tree.FloatLiteral n) {
         double value=Double.parseDouble(n.getText());
         if(Double.isInfinite(value)) reject(n,"Float literal exceeds JVM binary64 range");

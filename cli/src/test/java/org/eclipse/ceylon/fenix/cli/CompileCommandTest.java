@@ -302,6 +302,144 @@ class CompileCommandTest {
         assertEquals("smaller\nequal\nlarger\nisolated\n", run.out);
     }
 
+    @Test void buildsBoxedOrderingSliceAndRunsSeparateJavaConsumer() throws Exception {
+        var output = dir.resolve("ordering.jar");
+        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-ordering", output.toString()));
+        assertBatchExit("", built);
+        var api = dir.resolve("ordering-from-api.jar");
+        LanguageLibraryBuilder.buildWithBoxedOrdering(api);
+        assertArrayEquals(Files.readAllBytes(output), Files.readAllBytes(api));
+        var predecessor = dir.resolve("comparison.jar");
+        LanguageLibraryBuilder.buildWithBoxedComparison(predecessor);
+
+        String records = "META-INF/ceylon-fenix/";
+        String inventory = records + "library-entries.tsv";
+        String omissions = records + "library-omissions.tsv";
+        String provenance = records + "library-sources.tsv";
+        try (var jar = new JarFile(output.toFile()); var prior = new JarFile(predecessor.toFile())) {
+            var names = jar.stream().map(JarEntry::getName).sorted().toList();
+            var expected = new TreeSet<>(prior.stream().map(JarEntry::getName).toList());
+            assertTrue(expected.add("ceylon/language/Comparable.class"));
+            assertEquals(List.copyOf(expected), names);
+            var entries = new StringBuilder("path\tbytes\tsha256\n");
+            for (var name : names) {
+                if (name.equals(inventory)) continue;
+                byte[] bytes;
+                try (var input = jar.getInputStream(jar.getJarEntry(name))) { bytes = input.readAllBytes(); }
+                entries.append(name).append('\t').append(bytes.length).append('\t').append(sha256(bytes)).append('\n');
+                if (!name.startsWith(records) && !name.equals("ceylon/language/Comparable.class")) {
+                    try (var input = prior.getInputStream(prior.getJarEntry(name))) {
+                        assertArrayEquals(input.readAllBytes(), bytes, name);
+                    }
+                }
+            }
+            try (var input = jar.getInputStream(jar.getJarEntry(inventory))) {
+                assertEquals(entries.toString(), new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            }
+            try (var input = jar.getInputStream(jar.getJarEntry(provenance))) {
+                var sources = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                assertEquals(20, sources.lines().count(), sources);
+                assertTrue(sources.contains("15d74d3dd293132164bee6de52cb6655f8bb4e8a4ea9d6c98148b988cb2d6a57"
+                        + "\tlanguage/src/ceylon/language/Comparable.ceylon\n"), sources);
+            }
+            try (var input = jar.getInputStream(jar.getJarEntry(omissions))) {
+                var excluded = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                assertFalse(excluded.contains("ceylon.language.Comparable\t"), excluded);
+                assertTrue(excluded.contains("Comparable.Other\t"), excluded);
+                assertTrue(excluded.contains("Comparable see targets: sort, max, min, largest, smallest\t"), excluded);
+            }
+        }
+
+        Files.writeString(dir.resolve("OrderingConsumer.java"), """
+                import ceylon.language.Comparable;
+                import ceylon.language.Comparison;
+                import ceylon.language.equal_;
+                import ceylon.language.larger_;
+                import ceylon.language.smaller_;
+
+                public class OrderingConsumer {
+                    private static final Object ARGUMENT = new Object();
+
+                    static final class Probe implements Comparable {
+                        final Comparison result;
+                        int calls;
+
+                        Probe(Comparison result) { this.result = result; }
+                        public Comparison compare(Object other) {
+                            require(other == ARGUMENT, "compare argument identity");
+                            calls++;
+                            return result;
+                        }
+                    }
+
+                    static final class OverrideProbe implements Comparable {
+                        final Probe delegate = new Probe(larger_.get_());
+                        int overrides;
+
+                        public Comparison compare(Object other) { return delegate.compare(other); }
+                        public boolean largerThan(Object other) {
+                            overrides++;
+                            return !Comparable.super.largerThan(other);
+                        }
+                    }
+
+                    static void require(boolean result, String complaint) {
+                        if (!result) throw new AssertionError(complaint);
+                    }
+
+                    static void check(Comparison result, boolean... truth) {
+                        var calls = new Probe(result);
+                        Comparable source = calls;
+                        require(source.compare(ARGUMENT) == result && calls.calls == 1, "formal compare");
+                        boolean[] actual = new boolean[4];
+                        actual[0] = source.largerThan(ARGUMENT);
+                        require(calls.calls == 2, "largerThan compare count");
+                        actual[1] = source.smallerThan(ARGUMENT);
+                        require(calls.calls == 3, "smallerThan compare count");
+                        actual[2] = source.notSmallerThan(ARGUMENT);
+                        require(calls.calls == 4, "notSmallerThan compare count");
+                        actual[3] = source.notLargerThan(ARGUMENT);
+                        require(calls.calls == 5, "notLargerThan compare count");
+                        require(java.util.Arrays.equals(actual, truth), result.getString());
+                        System.out.println(result.getString() + " " + java.util.Arrays.toString(actual));
+                    }
+
+                    public static void main(String[] args) {
+                        var loader = Comparable.class.getClassLoader();
+                        require(loader == Probe.class.getClassLoader() && loader == Comparison.class.getClassLoader()
+                                && loader == smaller_.class.getClassLoader() && loader == equal_.class.getClassLoader()
+                                && loader == larger_.class.getClassLoader(), "same defining loader");
+                        var smaller = smaller_.get_();
+                        var equal = equal_.get_();
+                        var larger = larger_.get_();
+                        require(smaller.getReversed() == larger && equal.getReversed() == equal
+                                && larger.getReversed() == smaller, "canonical Comparison cases");
+                        check(smaller, false, true, false, true);
+                        check(equal, false, false, true, true);
+                        check(larger, true, false, true, false);
+                        var override = new OverrideProbe();
+                        Comparable source = override;
+                        require(!source.largerThan(ARGUMENT) && override.overrides == 1
+                                && override.delegate.calls == 1, "override and explicit default");
+                        System.out.println("override");
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
+                output.toString(), "--source-path", "empty", "--module-path", "empty", "-d", "consumer", "OrderingConsumer.java"));
+        assertBatchExit("", compiled);
+        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                "consumer" + File.pathSeparator + output, "OrderingConsumer"));
+        assertBatchExit("""
+                smaller [false, true, false, true]
+                equal [false, false, true, true]
+                larger [true, false, true, false]
+                override
+                """, run);
+    }
+
     @Test void buildsBoxedIntegerSliceAndRunsSeparateJavaConsumer() throws Exception {
         var output = dir.resolve("ceylon-language-boxed.jar");
         var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",

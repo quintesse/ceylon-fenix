@@ -104,6 +104,7 @@ public final class VerifiedComparableUnit {
     }
     private static void require(boolean condition) { if (!condition) throw new IllegalStateException("Unexpected pinned Comparable model"); }
     public CheckedUnit unit() { return unit; }
+    public Tree.InterfaceDefinition declaration() { return declaration; }
     public List<Tree.Declaration> metadataOwners() { return owners; }
     public Set<Node> metadata() { return metadata; }
     public boolean owns(org.eclipse.ceylon.model.typechecker.model.Declaration d) {

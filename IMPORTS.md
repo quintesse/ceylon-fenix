@@ -762,6 +762,12 @@ execution to twelve bodies in seven files within the admitted domains. This
 selects no permanent ABI or generalized library linker. See
 [spec 023](specs/023-comparable.md) and [M23 evidence](docs/history/milestone-23-comparable.md).
 
+M157 projects the same complete checked Comparable unit into the
+standalone ordering artifact. The formal compare and all four default
+bodies share the pinned standalone Comparison cases. No original
+Ceylon source or native Java resource is added or adapted.
+[M157 evidence](docs/history/milestone-157-standalone-comparable-runtime.md)
+
 ## M25 four original natural-order bodies
 
 The existing bundled resources under

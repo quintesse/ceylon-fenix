@@ -88,6 +88,26 @@ final class LanguageRuntime {
         this.entries = entries;
     }
 
+    static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
+        var expected = new TreeMap<>(COMPARISON_PINS);
+        expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
+        var names = new TreeSet<>(expected.keySet());
+        names.addAll(additions);
+        try (var paths = Files.walk(classes)) {
+            var actual = new TreeSet<String>();
+            for (var file : paths.filter(Files::isRegularFile).toList())
+                actual.add(classes.relativize(file).toString().replace(java.io.File.separatorChar, '/'));
+            if (!actual.equals(names))
+                throw new IllegalStateException("Unexpected boxed ordering payload: " + actual);
+        }
+        for (var entry : expected.entrySet()) {
+            var bytes = Files.readAllBytes(classes.resolve(entry.getKey()));
+            var pin = entry.getValue();
+            if (bytes.length != pin.size() || !digest(bytes).equals(pin.sha256()))
+                throw new IllegalStateException("Boxed comparison payload fingerprint mismatch: " + entry.getKey());
+        }
+    }
+
     static LanguageRuntime prepare(Path supplied, PreparedJavaDependencies dependencies) throws IOException {
         var entries = new TreeMap<String, byte[]>();
         try {

@@ -95,10 +95,28 @@ the rest of the JAR, and `library-omissions.tsv` gives the projection
 boundary. The same JAR can supply Comparison to a compiled application.
 [Spec 149](../../specs/149-standalone-comparison-runtime.md)
 
+## Build the boxed ordering slice for Java
+
+Pass `--boxed-ordering` or call
+`LanguageLibraryBuilder.buildWithBoxedOrdering(Path)` to add the
+checked original Comparable interface to the boxed Comparison slice.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-ordering build/ceylon-language-ordering.jar
+~~~
+
+A Java class can implement `ceylon.language.Comparable` by defining
+`Comparison compare(Object)`. Its `largerThan`, `smallerThan`,
+`notSmallerThan` and `notLargerThan` defaults each call that virtual
+method once and test the returned canonical case. Java callers need
+only the product and `java.base`. The source, entry and omission
+records describe this projection. [Spec 157](../../specs/157-standalone-comparable-runtime.md)
+
 ## Link the slice to a Ceylon application
 
-Build the slice as above and pass its local path to `compile.java` once
-with `--language-runtime`. At runtime, include that same slice and the
+Build the minimal, boxed Integer or boxed Comparison slice as above
+and pass its local path to `compile.java` once with
+`--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.
 
 ~~~powershell

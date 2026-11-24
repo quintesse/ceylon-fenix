@@ -3,6 +3,7 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.io.*;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.util.jar.*;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
@@ -27,7 +29,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -46,11 +48,12 @@ public final class LanguageLibraryBuilder {
         var product = args.length == 0 ? Product.MINIMAL : switch (args[0]) {
             case "--boxed-integer" -> Product.BOXED_INTEGER;
             case "--boxed-comparison" -> Product.BOXED_COMPARISON;
+            case "--boxed-ordering" -> Product.BOXED_ORDERING;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -75,8 +78,13 @@ public final class LanguageLibraryBuilder {
         buildWithBoxedComparison(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Extends the boxed Comparison slice with the standalone original Comparable protocol. */
+    public static void buildWithBoxedOrdering(Path outputJar) throws IOException {
+        buildWithBoxedOrdering(outputJar, LanguageLibraryBuilder::resource);
+    }
+
     static InputStream resource(String name) {
-        if (name.equals(VerifiedComparisonUnit.SOURCE))
+        if (name.equals(VerifiedComparisonUnit.SOURCE) || name.equals(VerifiedComparableUnit.SOURCE))
             return VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
         return LanguageLibraryBuilder.class.getResourceAsStream(name.startsWith(NUMERIC) ? name : "library/" + name);
     }
@@ -93,6 +101,10 @@ public final class LanguageLibraryBuilder {
         build(outputJar, resources, Product.BOXED_COMPARISON);
     }
 
+    static void buildWithBoxedOrdering(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.BOXED_ORDERING);
+    }
+
     private static void build(Path outputJar, Function<String, InputStream> resources, Product product)
             throws IOException {
         var output = outputJar.toAbsolutePath().normalize();
@@ -102,12 +114,16 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean boxedComparison = product == Product.BOXED_COMPARISON;
+        boolean boxedOrdering = product == Product.BOXED_ORDERING;
+        boolean boxedComparison = product == Product.BOXED_COMPARISON || boxedOrdering;
         var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name))
                 : Map.<String, byte[]>of();
-        var checked = boxedComparison
-                ? VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE))
-                : VerifiedLanguageSlice.check();
+        var checked = switch (product) {
+            case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(
+                    () -> resources.apply(VerifiedComparisonUnit.SOURCE), () -> resources.apply(VerifiedComparableUnit.SOURCE));
+            case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
+            default -> VerifiedLanguageSlice.check();
+        };
         var diagnostics = new ArrayList<Diagnostic>();
         var getter = new ScalarLowering(diagnostics).lowerFinishedGetter(checked.finished());
         var generated = new TreeMap<>(JavaEmitter.emitFinished(getter));
@@ -118,6 +134,12 @@ public final class LanguageLibraryBuilder {
             if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
                 throw new IllegalStateException("Cannot lower pinned Comparison: " + diagnostics);
             generated.putAll(JavaEmitter.emitComparison(comparison));
+        }
+        if (boxedOrdering) {
+            var comparable = new ScalarLowering(diagnostics).lowerComparable(checked.comparable(), checked.comparison());
+            if (comparable == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
+                throw new IllegalStateException("Cannot lower pinned Comparable: " + diagnostics);
+            generated.put("ceylon/language/Comparable.java", JavaEmitter.emitComparable(comparable));
         }
 
         Files.createDirectories(output.getParent());
@@ -136,6 +158,7 @@ public final class LanguageLibraryBuilder {
                 else write(classes.resolve(pin.resource()), entry.getValue());
             }
             if (boxedComparison) provenance.putAll(VerifiedLanguageSlice.comparisonSourceDigests());
+            if (boxedOrdering) provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -145,11 +168,13 @@ public final class LanguageLibraryBuilder {
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
+            if (boxedOrdering)
+                LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class"));
             verifyBindings(classes, checked.nativeName(), product);
             var record = new StringBuilder("upstream-revision\t").append(REVISION).append('\n');
             provenance.forEach((path, digest) -> record.append(digest).append('\t').append(path).append('\n'));
             write(classes.resolve(RECORDS + "library-sources.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
-            if (boxedComparison) writeComparisonRecords(classes);
+            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering);
             var jar = stage.resolve("library.jar");
             packageClasses(classes, jar);
             new OutputPublication().publish(jar, output);
@@ -207,7 +232,7 @@ public final class LanguageLibraryBuilder {
                 lookup.findStatic(integer, "instance", MethodType.methodType(integer, long.class));
                 lookup.findVirtual(integer, "longValue", MethodType.methodType(long.class));
             }
-            if (product == Product.BOXED_COMPARISON) {
+            if (product == Product.BOXED_COMPARISON || product == Product.BOXED_ORDERING) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
                 lookup.findVirtual(comparison, "getReversed", MethodType.methodType(comparison));
@@ -219,22 +244,42 @@ public final class LanguageLibraryBuilder {
                     if (!permitted.contains(singleton)) throw new IllegalStateException("Unexpected Comparison case: " + caseName);
                     lookup.findStatic(singleton, "get_", MethodType.methodType(singleton));
                 }
+                if (product == Product.BOXED_ORDERING) verifyComparableBinding(loader, comparison);
             }
         } catch (ReflectiveOperationException | LinkageError failure) {
-            var description = product == Product.BOXED_COMPARISON ? "Language binding mismatch" : "Native language binding mismatch";
+            var description = product == Product.BOXED_COMPARISON || product == Product.BOXED_ORDERING
+                    ? "Language binding mismatch" : "Native language binding mismatch";
             throw new IllegalStateException(description + ": " + failure, failure);
         }
     }
 
-    private static void writeComparisonRecords(Path classes) throws IOException {
+    private static void verifyComparableBinding(ClassLoader loader, Class<?> comparison) throws ReflectiveOperationException {
+        var comparable = Class.forName("ceylon.language.Comparable", false, loader);
+        var compare = comparable.getMethod("compare", Object.class);
+        if (!comparable.isInterface() || comparable.getInterfaces().length != 0 || comparable.getMethods().length != 5
+                || !Modifier.isAbstract(compare.getModifiers()) || compare.getReturnType() != comparison)
+            throw new IllegalStateException("Expected original Comparable formal compare(Object)");
+        for (var name : List.of("largerThan", "smallerThan", "notSmallerThan", "notLargerThan")) {
+            var method = comparable.getMethod(name, Object.class);
+            if (!method.isDefault() || method.getReturnType() != boolean.class)
+                throw new IllegalStateException("Expected original Comparable default " + name);
+        }
+    }
+
+    private static void writeOrderingRecords(Path classes, boolean comparable) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
-                ceylon.language.Comparable\tReferenced by documentation only
+                """ + (comparable ? "" : "ceylon.language.Comparable\tReferenced by documentation only\n") + """
                 ceylon.language.Object\tImplicit superclass uses java.lang.Object
                 ceylon.language.String\tString state and results use java.lang.String
                 ceylon.language.meta.*\tNo metamodel or reified type descriptors in this projection
                 Comparison annotations: by, see, since, tagged\tChecked metadata is omitted from the Java projection
+                """;
+        if (comparable) omissions += """
+                Comparable annotations: by, see, since, tagged\tChecked metadata is omitted from the Java projection
+                Comparable.Other\tChecked self bound and variance erase to java.lang.Object in Java method parameters
+                Comparable see targets: sort, max, min, largest, smallest\tReferenced by documentation only
                 """;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");

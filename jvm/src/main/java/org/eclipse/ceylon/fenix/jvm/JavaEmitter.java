@@ -82,6 +82,15 @@ final class JavaEmitter {
         }
         line("}", null);
     }
+    static String emitComparable(ObjectType comparable) {
+        var emitter = new JavaEmitter();
+        emitter.line("package ceylon.language;", null);
+        emitter.line("public interface Comparable {", comparable.location());
+        emitter.emitCondition();
+        for (var member : comparable.members()) emitter.function(member, false, true);
+        emitter.line("}", null);
+        return emitter.output().source();
+    }
     static Output emitInitializationError(VerifiedInitializationError error) {
         var emitter = new JavaEmitter();
         emitter.line("/* Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others", null);

@@ -7787,3 +7787,34 @@ The JVM lowerer, emitter and existing try/cleanup test files differ
 from baseline `8957d5ce44030dcfe8cd684e9902bcdc97c8f170`.
 Logs, timing, archived XML, manifests and probe outputs are under
 `build/m156/`.
+
+## 2026-11-24 M157 standalone Comparable runtime
+
+Run from the project root on Windows 11 Pro amd64 build 26200,
+Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 538.4104397 seconds with exit 0,
+91.5895603 seconds below the 630-second limit. The CLI, JVM and
+typechecker ran 75, 399 and 165 tests freshly, for 639 total.
+There were zero failures, errors or skips. The builder runs inside
+the application and the Gradle generation and distribution tasks
+retain their wiring.
+
+All 637 M156 test identifiers remain. The JVM addition checks pins of
+both ordering sources and preserves output on builder rejection.
+The CLI addition checks the byte-identical CLI and API products,
+the added owner and full entry record, and a separately compiled
+Java consumer exercising all four defaults under `java.base`.
+
+The 615-input before and after manifests match SHA-256
+`de8f96a4f1dcd5fea6562f178a7d3cdf7ea9a90868a9f1b76482495f762e7113`.
+The specification SHA-256 is
+`252ed7206478a486c9b862629748ed54e6e6f7cce4c84711b5589e6bbb4cf38a`.
+The runtime builder, JVM lowering and emitter, checked projection
+accessors and two existing builder test files differ from baseline
+`00cf932dd08843f1e9c6ddb669727d443cfba5a2`. Logs, timing, archived
+XML, manifests and probe outputs are under `build/m157/`.
