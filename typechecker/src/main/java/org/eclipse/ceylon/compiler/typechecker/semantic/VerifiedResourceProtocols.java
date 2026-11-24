@@ -31,15 +31,17 @@ public final class VerifiedResourceProtocols {
 
     private final org.eclipse.ceylon.model.typechecker.model.Class throwable;
     private final Value cause;
+    private final Function destroy;
     private final List<Protocol> protocols;
     private final Set<Declaration> declarations;
     private final Set<Tree.Declaration> metadataOwners;
     private final Set<Node> metadata;
 
-    private VerifiedResourceProtocols(org.eclipse.ceylon.model.typechecker.model.Class throwable, Value cause,
+    private VerifiedResourceProtocols(org.eclipse.ceylon.model.typechecker.model.Class throwable, Value cause, Function destroy,
             List<Protocol> protocols, Set<Tree.Declaration> metadataOwners, Set<Node> metadata) {
         this.throwable = throwable;
         this.cause = cause;
+        this.destroy = destroy;
         this.protocols = List.copyOf(protocols);
         this.metadataOwners = Set.copyOf(metadataOwners);
         this.metadata = Set.copyOf(metadata);
@@ -74,7 +76,7 @@ public final class VerifiedResourceProtocols {
         require(parent(destroyable, base.getType()) && parent(obtainable, base.getType()));
         require(destroyable.syntax().getInterfaceBody().getStatements().size() == 1
                 && obtainable.syntax().getInterfaceBody().getStatements().size() == 2);
-        slot(destroyable, 0, "destroy", List.of(optional));
+        var destroySlot = slot(destroyable, 0, "destroy", List.of(optional));
         slot(obtainable, 0, "obtain", List.of());
         slot(obtainable, 1, "release", List.of(optional));
 
@@ -92,7 +94,7 @@ public final class VerifiedResourceProtocols {
                 super.visit(declaration);
             }
         });
-        return new VerifiedResourceProtocols(throwable, (Value) cause, protocols, owners, metadata);
+        return new VerifiedResourceProtocols(throwable, (Value) cause, destroySlot, protocols, owners, metadata);
     }
 
     private static CheckedUnit unit(List<CheckedUnit> units, Pin pin) {
@@ -122,7 +124,7 @@ public final class VerifiedResourceProtocols {
         return parents.size() == 1 && parents.getFirst().isExactly(expected);
     }
 
-    private static void slot(Protocol protocol, int index, String name, List<Type> parameters) {
+    private static Function slot(Protocol protocol, int index, String name, List<Type> parameters) {
         var statement = protocol.syntax().getInterfaceBody().getStatements().get(index);
         var model = protocol.syntax().getDeclarationModel();
         require(statement instanceof Tree.MethodDeclaration method && method.getSpecifierExpression() == null
@@ -136,6 +138,7 @@ public final class VerifiedResourceProtocols {
             var input = inputs.get(i);
             require(!input.isDefaulted() && !input.isSequenced() && input.getType().isExactly(parameters.get(i)));
         }
+        return slot;
     }
 
     private static void require(boolean condition) {
@@ -144,6 +147,7 @@ public final class VerifiedResourceProtocols {
 
     public org.eclipse.ceylon.model.typechecker.model.Class throwable() { return throwable; }
     public Value cause() { return cause; }
+    public Function destroy() { return destroy; }
     public List<Protocol> protocols() { return protocols; }
     public boolean owns(Declaration declaration) { return declarations.contains(declaration); }
     public boolean ownsMetadata(Tree.Declaration declaration) { return metadataOwners.contains(declaration); }

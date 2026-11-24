@@ -691,9 +691,19 @@ protocols and be passed as `Usable`. A direct call through either exact
 protocol dispatches to its source implementation. The `destroy` and
 `release` methods accept a nullable cause. The protocol interfaces
 are private to the application, including when the failure classes
-come from an explicit ordering runtime. The `try` resource syntax and
-broader throwable operations remain outside this boundary.
+come from an explicit ordering runtime.
 [Spec 166](../../specs/166-throwable-transport-and-resource-protocols.md)
+
+### Single Destroyable resource
+
+`try (lease = Lease(...)) { ... }` constructs one admitted source
+Destroyable once. The protected block can read the immutable binding.
+After successful acquisition, `destroy()` runs once with null on
+normal completion or control transfer, and with the primary failure
+on unwind. A distinct cleanup failure becomes suppressed when a
+primary failure is pending. User catch and finally clauses see the
+outcome after resource cleanup and also cover acquisition failure.
+[Spec 167](../../specs/167-single-destroyable-resource.md)
 
 ## Numerical protocols and Byte
 

@@ -45,7 +45,7 @@ final class ScalarLowering {
         "OfOp", "IfExpression", "ThenOp", "DefaultOp", "ParExpression", "Return", "ExpressionStatement", "SpecifierStatement", "IfStatement", "IfClause", "ElseClause",
         "SwitchStatement", "SwitchExpression", "SwitchClause", "Switched", "SwitchCaseList", "CaseClause", "IsCase", "MatchCase", "MatchList",
         "WhileStatement", "WhileClause", "ConditionList", "BooleanCondition", "NaturalLiteral",
-        "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "FinallyClause", "Throw",
+        "TryCatchStatement", "TryClause", "CatchClause", "CatchVariable", "FinallyClause", "Throw", "ResourceList", "Resource",
         "ScaleOp", "FlipOp", "UnionOp", "IntersectionOp", "UnionAssignOp", "IntersectAssignOp", "FloatLiteral", "PowerOp", "AddAssignOp", "SubtractAssignOp", "MultiplyAssignOp", "DivideAssignOp", "RemainderAssignOp",
         "IncrementOp", "DecrementOp", "PostfixIncrementOp", "PostfixDecrementOp",
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
@@ -112,11 +112,17 @@ final class ScalarLowering {
                 }
                 @Override public void visit(Tree.TryCatchStatement n) {
                     var catches = n.getCatchClauses();
-                    if (n.getTryClause().getResourceList() != null
-                            || catches.isEmpty() && n.getFinallyClause() == null
+                    var resources = n.getTryClause().getResourceList();
+                    if (resources != null && (resources.getResources().size() != 1
+                            || resourceConstruction(resources.getResources().getFirst()) == null)) {
+                        diagnostics.add(diagnostic(sourceName, resources, Diagnostic.Origin.UNSUPPORTED,
+                                "Try resource requires one direct positional Destroyable construction"));
+                        return;
+                    }
+                    if (resources == null && catches.isEmpty() && n.getFinallyClause() == null
                             || catches.stream().anyMatch(handler -> handler.getCatchVariable().getVariable() == null)) {
                         diagnostics.add(diagnostic(sourceName, n, Diagnostic.Origin.UNSUPPORTED,
-                                "Try requires explicit catch bindings or finally, without resources"));
+                                "Try requires explicit catch bindings, finally or an admitted resource"));
                         return;
                     }
                     super.visit(n);
@@ -326,6 +332,16 @@ final class ScalarLowering {
             var list = match.getExpressionList();
             if (list.getExpressions().isEmpty() && list.getTypes().size() == 1) return list.getTypes().getFirst();
         }
+        return null;
+    }
+
+    private static Tree.InvocationExpression resourceConstruction(Tree.Resource resource) {
+        var variable = resource.getVariable();
+        var initializer = variable == null ? resource.getExpression()
+                : variable.getSpecifierExpression() == null ? null : variable.getSpecifierExpression().getExpression();
+        if (initializer != null && ungroup(initializer) instanceof Tree.InvocationExpression call
+                && call.getPrimary() instanceof Tree.BaseTypeExpression && call.getPositionalArgumentList() != null
+                && call.getNamedArgumentList() == null) return call;
         return null;
     }
 
@@ -5288,9 +5304,12 @@ final class ScalarLowering {
             caught.addAll(cleanup.caughtFailures());
             cleanup = new Cleanup(cleanup.frame(), cleanup.enclosingLoop(), caught);
         }
+        var tryClause = attempt.getTryClause();
+        var resources = tryClause.getResourceList();
         List<Statement> protectedBlock;
         try {
-            protectedBlock = block(attempt.getTryClause().getBlock());
+            protectedBlock = resources == null ? block(tryClause.getBlock())
+                    : destroyableResource(resources.getResources().getFirst(), tryClause.getBlock());
         } finally {
             // Sibling handlers only cover the protected block.
             cleanup = savedCleanup;
@@ -5316,7 +5335,67 @@ final class ScalarLowering {
                 cleanup = savedCleanup;
             }
         }
-        return stmt("try", null, null, null, protectedBlock, List.copyOf(clauses), attempt);
+        return stmt(clauses.isEmpty() ? "scope" : "try", null, null, null, protectedBlock, clauses, attempt);
+    }
+
+    private List<Statement> destroyableResource(Tree.Resource resource, Tree.Block protectedBlock) {
+        var constructor = required(resourceConstruction(resource));
+        var type = required(constructor.getTypeModel()).resolveAliases();
+        var destroy = originalResources.destroy();
+        var protocol = (ClassOrInterface) destroy.getContainer();
+        var variable = resource.getVariable();
+        var model = variable == null ? null : required(variable.getDeclarationModel());
+        if (!concreteNongenericSourceClass(type.getDeclaration())
+                || ((Tree.BaseTypeExpression) constructor.getPrimary()).getDeclaration() != type.getDeclaration()
+                || type.getSupertype(protocol) == null || !members.contains(destroy)
+                || model != null && (model.isVariable() || !variable.getParameterLists().isEmpty()
+                    || model.getType().getSupertype(protocol) == null))
+            reject(constructor, "Try resource requires a directly constructed concrete source Destroyable and an immutable binding");
+
+        var value = expr(constructor);
+        var carrier = model == null ? value.type() : scalar(model.getType(), variable);
+        consume(value, carrier, constructor);
+        var name = model == null ? "$s" + nextSnapshot++ : bind(model);
+        if (model != null) bindingKinds.put(model, carrier);
+        List<Statement> body;
+        try {
+            body = block(protectedBlock);
+        } finally {
+            if (model != null) bindingKinds.remove(model);
+        }
+        var scoped = new ArrayList<Statement>();
+        scoped.add(stmt("local", name, carrier, boundary(value, carrier, constructor), List.of(), List.of(), constructor));
+        var receiver = new LocalRead(carrier, name, loc(resource));
+        scoped.addAll(protectResource(receiver, memberBinding(destroy), body, resource));
+        return scoped;
+    }
+
+    private List<Statement> protectResource(Expr resource, String cleanupSlot, List<Statement> body, Node site) {
+        var at = loc(site);
+        String primary = "$s" + nextSnapshot++;
+        String failure = "$s" + nextSnapshot++;
+        String suppressed = "$s" + nextSnapshot++;
+        var pending = new LocalRead(ThrowableValue.OPTIONAL, primary, at);
+        var thrown = new LocalRead(ThrowableValue.PRESENT, failure, at);
+        var secondary = new LocalRead(ThrowableValue.PRESENT, suppressed, at);
+        var init = stmt("local", primary, pending.type(), new NullLiteral(at), List.of(), List.of(), site);
+        var save = stmt("assign", primary, null, thrown, List.of(), List.of(), site);
+        // Rethrow the effectively final catch variable so javac retains precise rethrow.
+        var rethrow = stmt("throw", null, null, thrown, List.of(), List.of(), site);
+        var remember = stmt("catch", failure, thrown.type(), null, List.of(save, rethrow), List.of(), site);
+
+        var cleanup = stmt("eval", null, null, new MemberCall(Kind.VOID, resource, cleanupSlot, List.of(pending), at),
+                List.of(), List.of(), site);
+        var different = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, new IdentityExpr(pending, secondary, at), at);
+        var add = stmt("eval", null, null, new MemberCall(Kind.VOID, pending, "addSuppressed", List.of(secondary), at),
+                List.of(), List.of(), site);
+        var attach = stmt("if", null, null, different, List.of(add), List.of(), site);
+        var suppress = stmt("catch", suppressed, secondary.type(), null, List.of(attach), List.of(), site);
+        var guardedCleanup = stmt("try", null, null, null, List.of(cleanup), List.of(suppress), site);
+        var cleanupChoice = stmt("if", null, null, new PresentExpr(pending, at),
+                List.of(guardedCleanup), List.of(cleanup), site);
+        var finalizer = stmt("finally", null, null, null, List.of(cleanupChoice), List.of(), site);
+        return List.of(init, stmt("try", null, null, null, body, List.of(remember, finalizer), site));
     }
     private Statement throwStatement(Tree.Throw thr, boolean terminal) {
         var expression = thr.getExpression();

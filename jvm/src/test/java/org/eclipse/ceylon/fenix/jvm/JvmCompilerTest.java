@@ -326,6 +326,137 @@ class JvmCompilerTest {
         }
     }
 
+    @Test void destroyableResourcesPreserveAcquisitionCleanupAndFailureIdentity() throws Exception {
+        var helper = new JavaInteropCompilerTest();
+        helper.temp = dir;
+        var dependency = dir.resolve("probe");
+        helper.javac(dependency, "demo.ResourceProbe", """
+                package demo;
+                public final class ResourceProbe {
+                    static RuntimeException primary;
+                    static Error cleanup;
+                    public static void failPrimary() { throw primary; }
+                    public static void failCleanup() { throw cleanup; }
+                }
+                """);
+        var observer = dir.resolve("observer");
+        helper.javac(observer, "demo.ResourceObserver", """
+                package demo;
+                import java.lang.reflect.*;
+                import java.util.*;
+                import static demo.ResourceProbe.*;
+                public final class ResourceObserver {
+                    private static void arm() throws Exception {
+                        primary = (RuntimeException) Class.forName("ceylon.language.OverflowException")
+                                .getConstructor(String.class).newInstance("primary");
+                        cleanup = (Error) Class.forName("ceylon.language.AssertionError")
+                                .getConstructor(String.class).newInstance("cleanup");
+                        primary.initCause(new Exception("cause"));
+                    }
+                    private static void check(Method operation, long mode, boolean fails, String label) throws Exception {
+                        arm();
+                        try {
+                            operation.invoke(null, mode, fails);
+                            throw new AssertionError("Expected " + label);
+                        } catch (InvocationTargetException failure) {
+                            var actual = failure.getCause();
+                            var expected = fails ? primary : cleanup;
+                            Throwable[] suppressed = actual.getSuppressed();
+                            boolean correctSuppression = fails && mode == 1
+                                    ? suppressed.length == 1 && suppressed[0] == cleanup : suppressed.length == 0;
+                            if (actual != expected || !correctSuppression)
+                                throw new AssertionError(label, actual);
+                            System.out.println(label);
+                        }
+                    }
+                    public static void main(String[] args) throws Exception {
+                        arm();
+                        Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
+                        var operation = Arrays.stream(program.getDeclaredMethods())
+                                .filter(m -> m.getReturnType() == void.class && Arrays.equals(m.getParameterTypes(),
+                                        new Class<?>[] {long.class, boolean.class})).findFirst().orElseThrow();
+                        operation.setAccessible(true);
+                        check(operation, 1, false, "cleanup only");
+                        check(operation, 1, true, "suppressed identity");
+                        check(operation, 2, true, "self suppression skipped");
+                    }
+                }
+                """, dependency);
+        String source;
+        try (var fixture = getClass().getResourceAsStream("/programs/single-destroyable.ceylon")) {
+            source = new String(fixture.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var compiled = helper.compile(source, dependency);
+        var classes = helper.classes(compiled);
+        var observed = helper.tool("java", "--limit-modules", "java.base", "--class-path",
+                classes + File.pathSeparator + dependency + File.pathSeparator + observer, "demo.ResourceObserver");
+        assertEquals(0, observed.exit(), observed.output());
+        assertEquals("""
+                argument fallthrough
+                acquire fallthrough
+                fallthrough
+                destroy fallthrough normal
+                acquire return
+                destroy return normal
+                return
+                acquire loop 0
+                destroy loop 0 normal
+                acquire loop 1
+                destroy loop 1 normal
+                after loop
+                acquire handler
+                destroy handler failure
+                user catch
+                user finally
+                acquire constructor failure
+                constructor caught
+                constructor finally
+                argument failed
+                argument caught
+                argument finally
+                acquire probe
+                body
+                destroy probe normal
+                cleanup only
+                acquire probe
+                body
+                destroy probe failure
+                has cause
+                suppressed identity
+                acquire probe
+                body
+                destroy probe failure
+                has cause
+                self suppression skipped
+                """, observed.output());
+    }
+
+    @Test void destroyableResourceAdmissionRejectsDeferredResourceForms() throws Exception {
+        String prefix = """
+                class Lease() satisfies Destroyable { shared actual void destroy(Throwable? error) {} }
+                class Lock() satisfies Obtainable {
+                    shared actual void obtain() {}
+                    shared actual void release(Throwable? error) {}
+                }
+                Lease factory() => Lease();
+                shared void run() {
+                """;
+        for (String unsupported : List.of("try (first = Lease(), second = Lease()) {}",
+                "try (Lock()) {}", "try (lock = Lock()) {}", "value lock = Lock(); try (lock) {}",
+                "try (lease = factory()) {}")) {
+            var target = options("run");
+            var result = CeylonJvmCompiler.compile(List.of(source(prefix + unsupported + "\n}")), target,
+                    app -> fail("Unsupported resource reached emission"), stage -> fail("Unsupported resource published"));
+            assertFalse(result.successful());
+            assertTrue(result.artifacts().isEmpty());
+            assertFalse(Files.exists(target.outputDirectory()));
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.line() == 8 && d.column() > 0 && d.message().contains("Try resource requires")),
+                    () -> unsupported + " " + result.diagnostics());
+        }
+    }
+
     @Test void nothingBlockGettersUseCheckedIdentityAndTheirOwnAssertionSource() throws Exception {
         var witness = new SourceUnit(VerifiedNothingGetter.SOURCE, "", """
                 import ceylon.language { unused=nothing }

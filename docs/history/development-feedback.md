@@ -8157,3 +8157,35 @@ differ from baseline `16188cf5008e1179074468cdd104815151423782`.
 The log, wrapper timing, archived XML, focused reports, input
 manifests, test identifier delta and start offsets are under
 `build/m166/`.
+
+## 2026-11-24 M167 single Destroyable resource
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 601.5914375 seconds with exit 0,
+28.4085625 seconds below the limit. The CLI, JVM and typechecker
+ran 81, 410 and 165 tests freshly, for 656 total. There were zero
+failures, errors or skips.
+
+All 654 M166 test identifiers remain. Two JVM cases verify acquisition
+and cleanup on fallthrough, return, loop transfer and failure. An
+observer under `java.base` verifies cleanup-only failure, suppression
+identity and self-suppression prevention. Located diagnostics preserve
+deferred resource-form boundaries. The staged CLI also typechecked,
+compiled and ran a direct resource application under `java.base`.
+
+The 623-input before and after manifests match SHA-256
+`69e022f492abde4deb2cd4df2b60a4f2aa059832e79a2729b9d3528d3d80dd92`.
+The specification SHA-256 is
+`738e0a9feb996a4850ba5af3cf0ae585e51e48e281f327b69ed5916fce31836e`.
+One checker source, one JVM lowering source, one JVM test and one
+new fixture differ from baseline `23d69815492922049a6fcf0ce7ba335f48b4c8ba`.
+The log, wrapper timing, archived XML, focused reports, input
+manifests, test identifier delta and start offsets are under
+`build/m167/`.
