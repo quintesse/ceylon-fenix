@@ -2146,6 +2146,103 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksIndependentIteratorLibrariesAndJavaProducer() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("producer/Producer.ceylon", "producer/Exhausted.ceylon", "consumer/Consumer.ceylon", "IterationObserver.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/iteration/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("iterator.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--iterator", runtime.toString())));
+        var producer = launch("--library", "--source-root", "sources", "--out", "producer.jar", "--language-runtime", runtime.toString(),
+                "sources/producer/Producer.ceylon", "sources/producer/Exhausted.ceylon");
+        var consumer = launch("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime", runtime.toString(),
+                "sources/consumer/Consumer.ceylon");
+        for (var compiled : List.of(producer, consumer)) {
+            assertEquals(0, compiled.exit, compiled.err);
+            assertEquals("", compiled.err);
+        }
+
+        String producerClass = "producer/Producer.class";
+        String consumerClass = "consumer/Consumer.class";
+        assertEquals(Set.of(producerClass, "producer/Exhausted.class"), jarClassDigests(dir.resolve("producer.jar")).keySet());
+        assertEquals(Set.of(consumerClass), jarClassDigests(dir.resolve("consumer.jar")).keySet());
+        try (var jar = new JarFile(dir.resolve("producer.jar").toFile())) {
+            var calls = invocations(jar.getInputStream(jar.getJarEntry(producerClass)).readAllBytes());
+            assertTrue(calls.stream().anyMatch(call -> memberKey(call).equals("ceylon/language/Integer.instance(J)Lceylon/language/Integer;")), calls::toString);
+            assertTrue(calls.stream().anyMatch(call -> memberKey(call).equals("ceylon/language/finished_.get_()Lceylon/language/Finished;")), calls::toString);
+            var declarations = new String(jar.getInputStream(jar.getJarEntry("META-INF/ceylon-fenix/declarations.tsv")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(declarations.contains("satisfies\tproducer.Producer\tceylon.language.Iterator<Integer?>"), declarations);
+            assertTrue(declarations.contains("\tInteger?|Finished\tceylon.language.Iterator.next"), declarations);
+        }
+        try (var jar = new JarFile(dir.resolve("consumer.jar").toFile())) {
+            var model = ClassFile.of().parse(jar.getInputStream(jar.getJarEntry(consumerClass)).readAllBytes());
+            var method = model.methods().stream().filter(m -> m.methodName().stringValue().equals("classify")).findFirst().orElseThrow();
+            var calls = method.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).toList();
+            assertEquals(1, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE &&
+                    memberKey(call).equals("ceylon/language/Iterator.next()Ljava/lang/Object;")).count());
+            assertTrue(calls.stream().anyMatch(call -> memberKey(call).equals("ceylon/language/Integer.longValue()J")), calls::toString);
+            assertEquals("(Lceylon/language/Iterator<Lceylon/language/Integer;>;)Ljava/lang/String;",
+                    method.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue());
+        }
+
+        String classPath = String.join(File.pathSeparator, runtime.toString(), "producer.jar", "consumer.jar");
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", classPath, "-d", "observer", "sources/IterationObserver.java")));
+        assertBatchExit("42\nnull\nfinished\nfinished\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                classPath + File.pathSeparator + "observer", "IterationObserver")));
+
+        String input = "sources/producer/Producer.ceylon";
+        var missing = command("--library", "--source-root", "sources", "--out", "missing.jar", input);
+        assertEquals(1, missing.exit, missing.err);
+        assertTrue(missing.err.contains("requires the Iterator language runtime JAR"), missing.err);
+        var wrongSource = Files.createDirectory(root.resolve("wrong")).resolve("Wrong.ceylon");
+        Files.writeString(wrongSource, """
+                shared class Wrong() satisfies Iterator<Integer?> {
+                    shared actual String next() => "wrong";
+                }
+                """);
+        var wrong = command("--library", "--source-root", "sources", "--out", "wrong.jar", "--language-runtime",
+                runtime.toString(), wrongSource.toString());
+        assertEquals(1, wrong.exit, wrong.err);
+        assertTrue(wrong.err.contains("Wrong.ceylon:2:") && wrong.err.contains("next"), wrong.err);
+        Files.writeString(wrongSource, """
+                shared class Wrong() satisfies Iterator<Integer?> {
+                    shared actual Integer next() => 42;
+                }
+                """);
+        var narrowed = command("--library", "--source-root", "sources", "--out", "wrong.jar", "--language-runtime",
+                runtime.toString(), wrongSource.toString());
+        assertEquals(1, narrowed.exit, narrowed.err);
+        assertTrue(narrowed.err.contains("Wrong.ceylon:2:") && narrowed.err.contains("exact Integer?|Finished"), narrowed.err);
+        var incompatible = ClassFile.of().build(ClassDesc.of("ceylon.language.Iterator"), cls -> cls
+                .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_INTERFACE | ClassFile.ACC_ABSTRACT)
+                .withMethod("next", MethodTypeDesc.of(ConstantDescs.CD_String), ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, method -> {}));
+        rewriteRuntime(runtime, dir.resolve("stale.jar"), "ceylon/language/Iterator.class", incompatible);
+        var stale = command("--library", "--source-root", "sources", "--out", "refused.jar", "--language-runtime", "stale.jar", input);
+        assertEquals(2, stale.exit, stale.err);
+        assertTrue(stale.err.contains("entry fingerprint mismatch: ceylon/language/Iterator.class"), stale.err);
+        var duplicate = command("--library", "--source-root", "sources", "--out", "duplicate.jar", "--language-runtime",
+                runtime.toString(), "--java-dependency", runtime.toString(), input);
+        assertEquals(2, duplicate.exit, duplicate.err);
+        assertTrue(duplicate.err.contains("Reserved binary package: ceylon.language"), duplicate.err);
+        var prior = Files.readAllBytes(dir.resolve("producer.jar"));
+        var existing = command("--library", "--source-root", "sources", "--out", "producer.jar", "--language-runtime", "stale.jar", input);
+        assertEquals(2, existing.exit, existing.err);
+        assertArrayEquals(prior, Files.readAllBytes(dir.resolve("producer.jar")));
+        for (var name : List.of("missing.jar", "wrong.jar", "refused.jar", "duplicate.jar")) assertFalse(Files.exists(dir.resolve(name)));
+    }
+
+    private static List<InvokeInstruction> invocations(byte[] bytes) {
+        return instructions(bytes).stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+    }
+
     private static Map<String, String> directoryClassDigests(Path root) throws Exception {
         var entries = new TreeMap<String, String>();
         try (var files = Files.walk(root)) {

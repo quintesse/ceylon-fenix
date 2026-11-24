@@ -68,9 +68,10 @@ java --limit-modules java.base -cp 'build/source-library-consumer;build/source-l
 The caller prints the [13-line oracle](../../cli/src/test/resources/programs/source-library/oracle.txt).
 Choose a fresh output JAR for each compilation. Use `--library` with named
 source packages and an explicit `--source-root`. Use `--entry` for an application.
-The source library includes the first-access runtime it uses. The
-`--language-runtime` option belongs to application mode. Explicit
-`--java-dependency` inputs are validated for conflicts. The first library
+The source library includes the first-access owners it emits. Use
+`--language-runtime` in library mode to link a verified runtime for
+[shared nullable Iterator](jvm-language-library.md#compile-independent-iterator-libraries).
+Explicit `--java-dependency` inputs are validated for conflicts. The library
 subset resolves source members and admitted language operations within the
 supplied batch.
 
@@ -89,7 +90,8 @@ The Java API is
 `CeylonJvmCompiler.compileLibrary(List<SourceUnit>, JvmLibraryCompileOptions)`.
 `new JvmLibraryCompileOptions(outputJar)` uses an empty explicit dependency
 list. Supply `JavaDependencyInputs` in the two-argument constructor to
-validate additional inputs. A successful result has one artifact, the JAR,
+validate additional inputs. Supply the verified runtime JAR path as the third
+argument for shared nullable Iterator linkage. A successful result has one artifact, the JAR,
 and a null main class. The bounded source and binary contract is in
 [spec 134](../../specs/134-source-libraries-and-reference-bridges.md).
 

@@ -130,6 +130,12 @@ final class JavaEmitter {
         emitter.line("}", null);
         return emitter.output();
     }
+    static String emitIterator(org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit iterator) {
+        var model = iterator.declaration();
+        return "package ceylon.language;\npublic interface " + model.getName() + "<"
+                + model.getTypeParameters().getFirst().getName() + "> {\n"
+                + "    java.lang.Object " + iterator.owners().getLast().getDeclarationModel().getName() + "();\n}\n";
+    }
     static Output emitInitializationError(VerifiedInitializationError error) {
         var emitter = new JavaEmitter();
         emitter.line("/* Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others", null);
@@ -218,10 +224,15 @@ final class JavaEmitter {
         var initializer = value.initializer();
         var at = initializer.location();
         var result = logicalType(owner.valueType());
+        var storage = switch (initializer.result()) {
+            case Scalar.INTEGER -> reference("java.lang.Long");
+            case Scalar.BOOLEAN -> reference("java.lang.Boolean");
+            default -> result;
+        };
         line(visibility(owner.shared()) + "final class " + owner.name() + " {", at);
         emitCondition();
         line("private " + owner.name() + "() {}", at);
-        firstAccessAccessor(result, result, visibility(owner.shared()), "get_", "$cell", value.name(),
+        firstAccessAccessor(result, storage, visibility(owner.shared()), "get_", "$cell", value.name(),
                 owner.name() + "::$initialize", at);
         functionBody(initializer, "private static " + result + " $initialize()", false);
         line("}", null);
@@ -911,6 +922,7 @@ final class JavaEmitter {
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
+            if (sharedIntegerBox(p.present())) return reference(LanguageRuntime.INTEGER);
             if (numeric(p.present())) return boxName(p.present());
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
         }
@@ -923,6 +935,8 @@ final class JavaEmitter {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));
             if (library != null) {
+                if (LanguageRuntime.standaloneReference(r.binding()) || library.sharedIteration() && r.binding().equals(LanguageRuntime.ITERATOR))
+                    return reference(r.binding());
                 var owner = Objects.requireNonNull(library.objects().get(r), "Unlinked library reference " + r);
                 return reference(owner.binaryName());
             }
@@ -950,14 +964,14 @@ final class JavaEmitter {
                     line("{",s.location());
                     line(type(s.expression().type())+" "+iterator+" = "+e+";",s.location());
                     line("boolean "+exhausted+" = true;",s.location());
-                    line(label(s.loop())+": while (condition(true)) {",s.location());
+                    line(label(s.loop())+": while (" + conditionName() + "(true)) {",s.location());
                     line("java.lang.Object "+result+" = "+iterator+"."+s.loop().next+"();",s.location());
-                    line("if (condition("+result+" == "+singleton(s.loop().finished)+")) { break; }",s.location());
+                    line("if (" + conditionName() + "("+result+" == "+singleton(s.loop().finished)+")) { break; }",s.location());
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
                     Expr converted=numeric(s.type())?new NumericCastExpr(s.type(),raw,s.location()):new CastExpr(s.type(),raw,s.location());
                     line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());
                     statements(s.body());line("}",null);
-                    if(!s.alternative().isEmpty()) { line("if (condition("+exhausted+")) {",s.location());statements(s.alternative());line("}",null); }
+                    if(!s.alternative().isEmpty()) { line("if (" + conditionName() + "("+exhausted+")) {",s.location());statements(s.alternative());line("}",null); }
                     line("}",null);
                 }
                 case "pack" -> {
@@ -967,11 +981,11 @@ final class JavaEmitter {
                     line("{", s.location());
                     line(type(s.expression().type()) + " " + pack + " = " + e + ";", s.location());
                     line("boolean " + exhausted + " = true;", s.location());
-                    line(label(s.loop()) + ": for (int " + cursor + " = 0; condition(" + cursor + " < " + pack + ".length); " + cursor + "++) {", s.location());
+                    line(label(s.loop()) + ": for (int " + cursor + " = 0; " + conditionName() + "(" + cursor + " < " + pack + ".length); " + cursor + "++) {", s.location());
                     line("final " + type(s.type()) + " " + s.binding() + " = " + pack + "[" + cursor + "];", s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
-                        line("if (condition(" + exhausted + ")) {", s.location()); statements(s.alternative()); line("}", null);
+                        line("if (" + conditionName() + "(" + exhausted + ")) {", s.location()); statements(s.alternative()); line("}", null);
                     }
                     line("}", null);
                 }
@@ -986,26 +1000,26 @@ final class JavaEmitter {
                     line("final long " + last + " = " + expression(span.last()) + ";", span.last().location());
                     line("boolean " + more + " = true;", s.location());
                     if (s.loop().tracksExhaustion) line("boolean " + exhausted + " = true;", s.location());
-                    line(label(s.loop()) + ": for (; condition(" + more + "); "
+                    line(label(s.loop()) + ": for (; " + conditionName() + "(" + more + "); "
                             + more + " = " + cursor + " != " + last + ", "
                             + cursor + " = " + more + " ? " + cursor + " + "
                             + (span.ascending() ? "1L" : "-1L") + " : " + cursor + ") {", s.location());
                     line("final long " + span.binding() + " = " + cursor + ";", s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
-                        line("if (condition(" + exhausted + ")) {", s.location());
+                        line("if (" + conditionName() + "(" + exhausted + ")) {", s.location());
                         statements(s.alternative());
                         line("}", null);
                     }
                     line("}", null);
                 }
-                case "break", "continue" -> line("if (condition(true)) { " + (s.operation().equals("break") && s.loop().tracksExhaustion ? "$exhausted" + s.loop().id + " = false; " : "") + s.operation() + " "
+                case "break", "continue" -> line("if (" + conditionName() + "(true)) { " + (s.operation().equals("break") && s.loop().tracksExhaustion ? "$exhausted" + s.loop().id + " = false; " : "") + s.operation() + " "
                         + label(s.loop()) + "; }", s.location());
                 case "view" -> { /* Identity alias of an already captured condition value. */ }
                 case "ifExists" -> {
                     var capture = s.captures().getFirst();
                     captureSnapshot(capture,s.location());
-                    line("if (condition(" + captureTest(capture) + ")) {", s.location());
+                    line("if (" + conditionName() + "(" + captureTest(capture) + ")) {", s.location());
                     capturedView(capture,capture.view(),s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
@@ -1020,7 +1034,7 @@ final class JavaEmitter {
                     for (var capture : s.captures()) {
                         var location = capture.test().location();
                         captureSnapshot(capture, location);
-                        line("if (condition(" + captureTest(capture) + ")) {", location);
+                        line("if (" + conditionName() + "(" + captureTest(capture) + ")) {", location);
                         capturedView(capture, capture.view(), location);
                     }
                     if (hasAlternative) line(matched + " = true;", s.location());
@@ -1028,16 +1042,16 @@ final class JavaEmitter {
                     for (var capture : s.captures()) line("}", null);
                     line("}", null);
                     if (hasAlternative) {
-                        line("if (condition(!" + matched + ")) {", s.location());
+                        line("if (" + conditionName() + "(!" + matched + ")) {", s.location());
                         statements(s.alternative()); line("}", null);
                     }
                 }
                 case "whileExists" -> {
-                    line(label(s.loop()) + ": while (condition(true)) {", s.location());
+                    line(label(s.loop()) + ": while (" + conditionName() + "(true)) {", s.location());
                     for (var capture : s.captures()) {
                         var location = capture.test() == null ? s.location() : capture.test().location();
                         captureSnapshot(capture, location);
-                        line("if (condition(!(" + captureTest(capture) + "))) { break; }", location);
+                        line("if (" + conditionName() + "(!(" + captureTest(capture) + "))) { break; }", location);
                         capturedView(capture, capture.view(), location);
                     }
                     statements(s.body()); line("}", null);
@@ -1075,13 +1089,13 @@ final class JavaEmitter {
                 }
                 case "return" -> line("if (" + conditionName() + "(true)) { return " + e + "; }", s.location());
                 case "while" -> {
-                    line(label(s.loop()) + ": while (condition(true)) {", s.location());
+                    line(label(s.loop()) + ": while (" + conditionName() + "(true)) {", s.location());
                     String test = expression(s.expression());
-                    line("if (condition(!(" + test + "))) { break; }", s.location());
+                    line("if (" + conditionName() + "(!(" + test + "))) { break; }", s.location());
                     statements(s.body()); line("}", null);
                 }
                 case "if" -> {
-                    line("if (condition(" + e + ")) {", s.location());
+                    line("if (" + conditionName() + "(" + e + ")) {", s.location());
                     statements(s.body()); line("}", null);
                     if (!s.alternative().isEmpty()) {
                         line("else {", s.location()); statements(s.alternative()); line("}", null);
@@ -1111,7 +1125,7 @@ final class JavaEmitter {
             case CaseTest x -> {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
-                var carrier=numeric(x.tested())?boxName(x.tested())
+                var carrier=sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean"):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
             }
@@ -1174,6 +1188,10 @@ final class JavaEmitter {
                     + "(" + arguments(x.arguments()) + ")";
             case NumericCastExpr x -> {
                 var source=x.operand().type(); var target=x.type(); var value=expression(x.operand());
+                if (sharedIntegerBox(source) && !numeric(target))
+                    yield mapped(x, reference(LanguageRuntime.INTEGER) + ".instance(" + value + ")");
+                if (!numeric(source) && sharedIntegerBox(target))
+                    yield mapped(x, "((" + reference(LanguageRuntime.INTEGER) + ")(" + value + ")).longValue()");
                 if(numeric(source) && !numeric(target)) yield mapped(x,"new "+boxName(source)+"("+value+")");
                 if(!numeric(source) && numeric(target)) yield mapped(x,"(("+boxName(target)+")("+value+")).$value");
                 yield mapped(x,"(("+type(target)+")("+value+"))");
@@ -1188,6 +1206,7 @@ final class JavaEmitter {
         };
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
+    private boolean sharedIntegerBox(Kind kind) { return library != null && library.sharedIteration() && kind == Kind.INTEGER; }
     private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
     private String tupleExpression(TupleExpr tuple) {
         var owner = type(FIXED_TUPLE);

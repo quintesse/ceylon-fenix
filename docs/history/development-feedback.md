@@ -8343,3 +8343,32 @@ The milestone specification SHA-256 is
 `2bfd73714ea5ad51490f476929119678f8c24407333d8dc72c1e037df12f03bd`.
 The wrapper log, XML reports, input and test deltas, and start offsets
 are under `build/m171/`.
+
+## M172 linked nullable Iterator
+
+Run on 2026-11-24 from the project root on Windows 11 Pro amd64
+build 26200 with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+The host has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first clean wrapper invocation exited 0 in **578.5651481 seconds**,
+51.4348519 seconds under budget. All 27 actionable tasks executed. CLI,
+JVM and checker ran 84, 413 and 167 tests freshly for 664 passes, with
+zero failures, errors or skips. Their first tests started at +11.609078,
++12.011078 and +10.666078 seconds respectively.
+
+All 663 M171 test identifiers remain. The added CLI test builds and links
+the independent producer and consumer JARs, compiles a separate Java
+observer and producer, launches with `java.base`, checks ABI and defining
+owners, and tests missing, incompatible and duplicate runtime inputs.
+
+The 637-input before and after manifests match SHA-256
+`de96cf998c45eaa3daecf0ab752237999271e6c41c4d8c9d550925133bfe9e6b`.
+The specification SHA-256 is
+`0504a685cc1f198e66511c5ff9883e43c5bca4d838181dc3b09bc08893abb99e`.
+The wrapper log, XML reports, input and test deltas and task start
+offsets are under `build/m172/`.
+[M172 milestone record](milestone-172-linked-iterator.md)

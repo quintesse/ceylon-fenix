@@ -22,6 +22,7 @@ final class LanguageRuntime {
             Set.of("ceylon.language.equal_", "ceylon.language.smaller_", "ceylon.language.larger_");
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
+    static final String ITERATOR = "ceylon.language.Iterator";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
     static final String EXCEPTION = "ceylon.language.Exception";
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
@@ -60,6 +61,9 @@ final class LanguageRuntime {
     private static final Pin JVM_LEAVES_PROVENANCE =
             new Pin(2831, "7b4ac2e5edd38177abbd058b7d3c3a6b838cc336456044595aa4724996c0f431");
     private static final Map<String, Pin> JVM_LEAVES_PINS = jvmLeavesPins();
+    private static final Pin ITERATOR_PROVENANCE =
+            new Pin(3087, "1ae08bd424517ee639e19fc9340c92546fe616d39106db87bc4b766149ce0ca2");
+    private static final Map<String, Pin> ITERATOR_PINS = iteratorPins();
 
     private static Map<String, Pin> boxedPins() {
         var pins = new HashMap<>(ORIGINAL_PINS);
@@ -133,6 +137,24 @@ final class LanguageRuntime {
         verifyPayload(classes, JVM_LEAVES_PINS, Set.of());
     }
 
+    private static Map<String, Pin> iteratorPins() {
+        var pins = new HashMap<>(JVM_LEAVES_PINS);
+        pins.put(PROVENANCE, ITERATOR_PROVENANCE);
+        pins.put(classEntry(INTEGER), new Pin(6736, "886d0f20a803a1df6641f27620dbcbd6fae950a5438f58646472b7e4699b70dd"));
+        pins.put(classEntry(ITERATOR), new Pin(220, "046e1b1bc5cf680ce56be8d2add613ceb4b6af2e4bb77b055768221bd9673339"));
+        pins.put("META-INF/ceylon-fenix/iterator-binding.tsv",
+                new Pin(138, "ac0c43c4316235b523df503d45140ced9040752d6a1fa0201b9209bb3dd8ed13"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(3824, "811e794e8f81c9d85066c3f8792d23ce9da1a614bb9bafe72accb1528ac22bab"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(1878, "1327c14438d7f16395116e854b3198da4e618ead75ba86614a7f46fedc8b211e"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyIteratorPayload(Path classes) throws IOException {
+        verifyPayload(classes, ITERATOR_PINS, Set.of());
+    }
+
     static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
         var expected = new TreeMap<>(COMPARISON_PINS);
         expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
@@ -167,7 +189,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == JVM_LEAVES_PROVENANCE.size() ? JVM_LEAVES_PINS
+                var pins = size == ITERATOR_PROVENANCE.size() ? ITERATOR_PINS
+                        : size == JVM_LEAVES_PROVENANCE.size() ? JVM_LEAVES_PINS
                         : size == ORDERING_PROVENANCE.size() ? ORDERING_PINS
                         : size == COMPARISON_PROVENANCE.size() ? COMPARISON_PINS
                         : size == BOXED_PROVENANCE.size() ? BOXED_PINS : ORIGINAL_PINS;

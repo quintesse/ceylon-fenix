@@ -16,6 +16,7 @@ import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 
@@ -29,7 +30,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -50,11 +51,12 @@ public final class LanguageLibraryBuilder {
             case "--boxed-comparison" -> Product.BOXED_COMPARISON;
             case "--boxed-ordering" -> Product.BOXED_ORDERING;
             case "--jvm-leaves" -> Product.JVM_LEAVES;
+            case "--iterator" -> Product.ITERATOR;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -89,8 +91,13 @@ public final class LanguageLibraryBuilder {
         buildWithJvmLeaves(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Adds the shared Iterator protocol and value-based Integer box. */
+    public static void buildWithIterator(Path outputJar) throws IOException {
+        build(outputJar, LanguageLibraryBuilder::resource, Product.ITERATOR);
+    }
+
     static InputStream resource(String name) {
-        if (VerifiedLanguageSlice.orderingSource(name)
+        if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || Arrays.stream(VerifiedJvmLeaves.Leaf.values()).anyMatch(leaf -> leaf.source().equals(name)))
             return VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name);
         return LanguageLibraryBuilder.class.getResourceAsStream(name.startsWith(NUMERIC) ? name : "library/" + name);
@@ -125,13 +132,15 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean jvmLeaves = product == Product.JVM_LEAVES;
+        boolean iterator = product == Product.ITERATOR;
+        boolean jvmLeaves = product == Product.JVM_LEAVES || iterator;
         boolean boxedOrdering = product == Product.BOXED_ORDERING || jvmLeaves;
         boolean boxedComparison = product == Product.BOXED_COMPARISON || boxedOrdering;
-        var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name))
+        var numericInputs = boxedInteger ? NativeNumbers.readBoxedIntegerInputs(name -> resources.apply(NUMERIC + name), iterator)
                 : Map.<String, byte[]>of();
         var checked = switch (product) {
             case JVM_LEAVES -> VerifiedLanguageSlice.checkWithJvmLeaves(resources);
+            case ITERATOR -> VerifiedLanguageSlice.checkWithJvmLeaves(resources, true);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -162,6 +171,7 @@ public final class LanguageLibraryBuilder {
             }
         }
 
+        if (iterator) generated.put("ceylon/language/Iterator.java", JavaEmitter.emitIterator(checked.iterator()));
         var leafBindings = new StringBuilder("source\tsha256\tdeclaration\tbackend\tjdk-owner\tjdk-member\tjdk-descriptor\towner\tmember\tdescriptor\n");
         var leafMap = new StringBuilder("owner\tgenerated-line\tsource\tline\tcolumn\n");
         for (var body : checked.jvmLeaves()) {
@@ -198,6 +208,7 @@ public final class LanguageLibraryBuilder {
                 provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
             }
             for (var body : checked.jvmLeaves()) provenance.put(body.leaf().upstream(), body.leaf().digest());
+            if (iterator) provenance.put("language/src/ceylon/language/Iterator.ceylon", VerifiedStreamUnit.RESOURCES.getFirst().sha256());
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -218,8 +229,11 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + "jvm-leaf-bindings.tsv"), leafBindings.toString().getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + "jvm-leaf-source-map.tsv"), leafMap.toString().getBytes(StandardCharsets.UTF_8));
             }
-            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves);
-            if (jvmLeaves) LanguageRuntime.verifyJvmLeavesPayload(classes);
+            if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
+                    + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
+            if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator);
+            if (iterator) LanguageRuntime.verifyIteratorPayload(classes);
+            if (jvmLeaves && !iterator) LanguageRuntime.verifyJvmLeavesPayload(classes);
             var jar = stage.resolve("library.jar");
             packageClasses(classes, jar);
             new OutputPublication().publish(jar, output);
@@ -277,13 +291,19 @@ public final class LanguageLibraryBuilder {
                 lookup.findStatic(integer, "instance", MethodType.methodType(integer, long.class));
                 lookup.findVirtual(integer, "longValue", MethodType.methodType(long.class));
             }
-            if (product == Product.JVM_LEAVES) {
+            if (product == Product.ITERATOR) {
+                var ownerType = Class.forName(LanguageRuntime.ITERATOR, false, loader);
+                if (!ownerType.isInterface() || ownerType.getTypeParameters().length != 1 || ownerType.getMethods().length != 1)
+                    throw new IllegalStateException("Expected the original Iterator interface and formal next");
+                lookup.findVirtual(ownerType, "next", MethodType.methodType(Object.class));
+            }
+            if (product == Product.JVM_LEAVES || product == Product.ITERATOR) {
                 for (var leaf : VerifiedJvmLeaves.Leaf.values()) {
                     var projected = Class.forName(leaf.owner(), false, loader);
                     lookup.findStatic(projected, leaf.member(), MethodType.fromMethodDescriptorString(leaf.descriptor(), loader));
                 }
             }
-            if (product == Product.BOXED_COMPARISON || product == Product.BOXED_ORDERING || product == Product.JVM_LEAVES) {
+            if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
                 lookup.findVirtual(comparison, "getReversed", MethodType.methodType(comparison));
@@ -295,7 +315,7 @@ public final class LanguageLibraryBuilder {
                     if (!permitted.contains(singleton)) throw new IllegalStateException("Unexpected Comparison case: " + caseName);
                     lookup.findStatic(singleton, "get_", MethodType.methodType(singleton));
                 }
-                if (product == Product.BOXED_ORDERING || product == Product.JVM_LEAVES) {
+                if (product != Product.BOXED_COMPARISON) {
                     var comparable = verifyComparableBinding(loader, comparison);
                     for (var method : List.of("smallest", "largest")) {
                         var extremum = Class.forName("ceylon.language." + method + "_", false, loader);
@@ -304,7 +324,7 @@ public final class LanguageLibraryBuilder {
                 }
             }
         } catch (ReflectiveOperationException | LinkageError failure) {
-            var description = product == Product.BOXED_COMPARISON || product == Product.BOXED_ORDERING || product == Product.JVM_LEAVES
+            var description = product != Product.MINIMAL && product != Product.BOXED_INTEGER
                     ? "Language binding mismatch" : "Native language binding mismatch";
             throw new IllegalStateException(description + ": " + failure, failure);
         }
@@ -324,7 +344,7 @@ public final class LanguageLibraryBuilder {
         return comparable;
     }
 
-    private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves) throws IOException {
+    private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -348,6 +368,11 @@ public final class LanguageLibraryBuilder {
                 Extrema annotations: see, tagged\tChecked metadata is omitted from the Java projection
                 Extrema.Element self bound\tThe Java generic bound uses the projected Comparable interface
                 Extrema see targets: min, max, Integer and Float overloads\tReferenced by documentation only
+                """;
+        if (iterator) omissions += """
+                Iterator annotations and documentation\tChecked metadata is omitted from the Java projection
+                Iterator.Element and Element|Finished reification\tJava generic signature retains Element, result uses Object, and nullability and variance are compile-time facts
+                Integer and Float boxed cross-type equality\tThe linked Iterator carrier supports Integer boxes only; existing scalar helpers retain their mixed comparison and strict precision bounds
                 """;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");

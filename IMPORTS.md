@@ -1688,3 +1688,22 @@ the Java `int` result to `long` and maps the Ceylon field spelling to
 `Double.POSITIVE_INFINITY`. The source files retain both JS bodies and
 the JS-only `_BasicId` declaration. No new native Java source was imported.
 The existing ordering adaptation and license records apply to the base product.
+
+## M172 shared Iterator and boxed Integer
+
+`language/src/ceylon/language/Iterator.ceylon` retains the original 1,874 bytes
+at `060c4faecbcf0f334565832354683b4bb1d31e2c`, Git blob
+`9898e0518d1d98649c122b85c2a47647a8f2f381`, SHA-256
+`205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422`.
+The generated JVM interface preserves the checked `Element` type parameter
+and formal name. Erasure uses `Object` for `Element|Finished`. The product
+records compile-time variance and the omitted runtime type descriptors.
+
+The `Integer.iterator-box` native excerpt uses the same-type comparison and
+instance hash fold from `language/runtime/ceylon/language/Integer.java`, Git
+blob `f7db14968568467c1d95cfd3ca0b79eb1a154aaf`, lines 923–945. It projects
+the comparison directly onto the box and implements the existing
+`NumericValue` carrier seam. The original `Name` annotation is retained.
+The instance hash's `Transient` metadata and the instance mixed Float
+branch belong to the deferred boxed Float surface. The existing scalar
+Integer and Float comparison code and prior slice class bytes are retained.

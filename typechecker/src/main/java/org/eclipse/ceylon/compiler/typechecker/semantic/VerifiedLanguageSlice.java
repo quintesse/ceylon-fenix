@@ -39,10 +39,11 @@ public final class VerifiedLanguageSlice {
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
+    private final VerifiedStreamUnit iterator;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
-            List<VerifiedJvmLeaves.Body> jvmLeaves) {
+            List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -50,6 +51,7 @@ public final class VerifiedLanguageSlice {
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
         this.jvmLeaves = List.copyOf(jvmLeaves);
+        this.iterator = iterator;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -76,7 +78,13 @@ public final class VerifiedLanguageSlice {
 
     /** Selects the JVM bodies only for the byte-pinned platform leaves. */
     public static VerifiedLanguageSlice checkWithJvmLeaves(java.util.function.Function<String, InputStream> sources) {
-        return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent() ? sources.apply(name)
+        return checkWithJvmLeaves(sources, false);
+    }
+
+    public static VerifiedLanguageSlice checkWithJvmLeaves(java.util.function.Function<String, InputStream> sources,
+            boolean iterator) {
+        return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
+                || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source()) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true);
     }
 
@@ -110,7 +118,7 @@ public final class VerifiedLanguageSlice {
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(),
                 extrema, List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
-                language.classNameHeader().getName(), language.jvmLeaves());
+                language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst());
     }
 
     static Function verifyClassNameHeader(List<CheckedUnit> units) {
@@ -191,6 +199,7 @@ public final class VerifiedLanguageSlice {
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
+    public VerifiedStreamUnit iterator() { return iterator; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();
         PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));

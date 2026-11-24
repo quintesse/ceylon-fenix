@@ -23,6 +23,8 @@ final class NativeNumbers {
         Map.entry("OverflowException.java","19df244c9f9456eb1fe3f4515367203a152e3bd98f76ed3c26bdd3746c2b8b0e"));
     private static final String BOX = "Integer.box";
     private static final String BOX_PIN = "9f89ff72c122aa515907e10f9f4a575f91de0a2348372d0494946497640ea334";
+    private static final String ITERATOR_BOX = "Integer.iterator-box";
+    private static final String ITERATOR_BOX_PIN = "9d82f48a8007700f6e2df0aa824a92ca0565a26a7acdbf4bc3f44c032f34e96b";
     private static final List<String> INTEGER_SOURCES =
             List.of("Integer.java", "NumericValue.java", "AssertionError.java", "Exception.java", "OverflowException.java");
     private static final Set<String> OWNERS = PINS.keySet().stream()
@@ -60,10 +62,11 @@ final class NativeNumbers {
         return files;
     }
 
-    static Map<String, byte[]> readBoxedIntegerInputs(Function<String, InputStream> resources) {
+    static Map<String, byte[]> readBoxedIntegerInputs(Function<String, InputStream> resources, boolean iterator) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
+        if (iterator) inputs.put(ITERATOR_BOX, readPinned(ITERATOR_BOX, ITERATOR_BOX_PIN, resources));
         return inputs;
     }
 
@@ -71,6 +74,10 @@ final class NativeNumbers {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
         var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
+        if (inputs.containsKey(ITERATOR_BOX)) {
+            integer = integer.replace("public final class Integer {", "public final class Integer implements NumericValue {");
+            box += new String(inputs.get(ITERATOR_BOX), StandardCharsets.UTF_8);
+        }
         // The verified static helper ends with the class closing brace.
         var combined = integer.substring(0, integer.lastIndexOf('}')) + "\n" + box + "}\n";
         for (var name : INTEGER_SOURCES) {

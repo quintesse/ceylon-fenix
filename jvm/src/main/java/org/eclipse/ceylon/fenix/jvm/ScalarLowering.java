@@ -1903,6 +1903,7 @@ final class ScalarLowering {
     private VerifiedResourceProtocols originalResources;
     private boolean loweringTopLevelValue;
     private boolean sourceLibrary;
+    private LinkedIterator linkedIterator;
     private JavaBindings javaBindings = JavaBindings.empty();
     private CheckedUnit current;
     private Unit unit;
@@ -3055,9 +3056,10 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         return lower(checked, entry, null);
     }
-    Application lowerLibrary(TypecheckResult checked) {
+    Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, LinkedIterator iterator) {
         sourceLibrary = true;
-        return lower(checked, null, null);
+        linkedIterator = iterator;
+        return lower(checked, null, runtime);
     }
     private void selectNothing(TypecheckResult checked, List<CheckedUnit> units) {
         var candidate = checked.executableNothingGetter();
@@ -3313,6 +3315,7 @@ final class ScalarLowering {
         var values = new ArrayList<TopLevelValue>();
         for (var u : units) {
             if (linkedFinished != null && u == linkedFinished.unit()
+                    || linkedIterator != null && u.compilationUnit().getUnit() == linkedIterator.owner().getUnit()
                     || linkedComparison != null && u == linkedComparison.unit()
                     || linkedComparable != null && u == comparable.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
@@ -3513,6 +3516,7 @@ final class ScalarLowering {
         }
     }
     private String linkedReferenceName(ClassOrInterface model) {
+        if (linkedIterator != null && model == linkedIterator.owner()) return LanguageRuntime.ITERATOR;
         if (model == linkedComparable) return LanguageRuntime.COMPARABLE;
         if (linkedFinished != null) {
             if (model == linkedFinished.baseDeclaration()) return LanguageRuntime.FINISHED;
@@ -6619,6 +6623,7 @@ final class ScalarLowering {
         var boxes=new ArrayList<NativeBox>();
         for(var item:nativeViews.entrySet()) {
             var kind=item.getKey(); var interfaces=new LinkedHashSet<Reference>(); var implementations=new LinkedHashMap<Declaration,Function>();
+            if (linkedIterator != null && kind == Kind.INTEGER && item.getValue().isEmpty()) continue;
             var nativeOwner=kind==Kind.INTEGER?nativeNumbers.integer():kind==Kind.FLOAT?nativeNumbers.floating():(ClassOrInterface)unit.getLanguageModuleDeclaration("Byte");
             var pending=new ArrayDeque<ClassOrInterface>(item.getValue());
             while(!pending.isEmpty()) {

@@ -138,9 +138,32 @@ The example prints `true` on two lines. Java can independently call
 `jvm-leaf-bindings.tsv` and `jvm-leaf-source-map.tsv` under
 `META-INF/ceylon-fenix/`. [Spec 171](../../specs/171-trusted-jvm-leaves.md)
 
+## Compile independent Iterator libraries
+
+`--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the
+original Iterator formal and a value-equal Integer carrier to the JVM leaves
+runtime. Compile each source library against the same explicit runtime JAR.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/iteration'
+$runtime = 'build/iteration/relocated/iterator.jar'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --iterator $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/producer.jar "$fixture/producer/Producer.ceylon" "$fixture/producer/Exhausted.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/consumer.jar "$fixture/consumer/Consumer.ceylon"
+$classpath = "$runtime;build/iteration/producer.jar;build/iteration/consumer.jar"
+javac --release 25 -proc:none -cp $classpath -d build/iteration/observer "$fixture/IterationObserver.java"
+java --limit-modules java.base -cp "$classpath;build/iteration/observer" IterationObserver
+~~~
+
+The four output lines are `42`, `null`, `finished`, `finished`. The Java
+observer uses both independent libraries, implements the same Iterator
+interface, and checks the shared owners and box equality. Supply the same
+runtime to javac and at launch. The Ceylon application and library commands
+take a single `--language-runtime` argument. [Spec 172](../../specs/172-linked-iterator.md)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering or JVM leaves
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves or Iterator
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.
@@ -158,9 +181,9 @@ the same sentinel. Applications compiled in this mode use the sentinel from
 the slice's defining class loader. Omitting the option keeps the embedded
 sentinel for ordinary application compilation.
 
-All four slice variants support positional `className` calls on checked Null
+All slice variants support positional `className` calls on checked Null
 values and on the original Finished sentinel, including values narrowed to
-`Finished` after pulling from an iterator. The three boxed slices also support
+`Finished` after pulling from an iterator. The boxed slices also support
 checked non-null Integer arguments.
 
 ~~~powershell

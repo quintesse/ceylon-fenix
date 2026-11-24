@@ -38,7 +38,7 @@ final class SourceLibrarySymbols {
         String binaryName() { return packageName + "." + name; }
     }
     record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
-                   Map<String, Member> implementations, Map<String, String> slots) {}
+                   Map<String, Member> implementations, Map<String, String> slots, boolean sharedIteration) {}
 
     private static final Set<String> CONTEXTUAL = Set.of("exports", "module", "open", "opens", "permits",
             "provides", "record", "requires", "sealed", "to", "transitive", "uses", "var", "when", "with", "yield");
@@ -55,11 +55,21 @@ final class SourceLibrarySymbols {
     private static final TypeUse STRING = new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
     private static final TypeUse NULLABLE_STRING = new TypeUse("java.lang.String", "java.lang.String", "String?", Set.of("java.lang.String"));
     private static final TypeUse VOID = new TypeUse("void", "void", "void", Set.of());
+    private static final TypeUse INTEGER = new TypeUse("long", "long", "Integer", Set.of());
+    private static final TypeUse BOOLEAN = new TypeUse("boolean", "boolean", "Boolean", Set.of());
+    private static final TypeUse NULLABLE_INTEGER = new TypeUse(LanguageRuntime.INTEGER, LanguageRuntime.INTEGER,
+            "Integer?", Set.of(LanguageRuntime.INTEGER));
+    private static final TypeUse NEXT_RESULT = new TypeUse("java.lang.Object", "java.lang.Object",
+            "Integer?|Finished", Set.of("java.lang.Object"));
+    private static final TypeUse ITERATOR = new TypeUse("ceylon.language.Iterator<ceylon.language.Integer>",
+            LanguageRuntime.ITERATOR, "ceylon.language.Iterator<Integer?>", Set.of(LanguageRuntime.ITERATOR, LanguageRuntime.INTEGER));
     private static final class Rejected extends RuntimeException {
         Rejected() { super(null, null, false, false); }
     }
 
     private final List<Diagnostic> diagnostics;
+    private final LinkedIterator iterator;
+    private final boolean sharedIteration;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -71,10 +81,15 @@ final class SourceLibrarySymbols {
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
 
-    private SourceLibrarySymbols(List<Diagnostic> diagnostics) { this.diagnostics = diagnostics; }
+    private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration) {
+        this.diagnostics = diagnostics;
+        this.iterator = iterator;
+        this.sharedIteration = sharedIteration;
+    }
 
-    static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics) {
-        var symbols = new SourceLibrarySymbols(diagnostics);
+    static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
+            LinkedIterator iterator, boolean sharedIteration) {
+        var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -121,8 +136,10 @@ final class SourceLibrarySymbols {
         var members = imported.getImportMemberOrTypeList();
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member ->
-                    member.getImportMemberOrTypeList() == null && Set.of("String", "null", "print", "shared", "formal",
-                            "default", "actual").contains(member.getDeclarationModel().getName()))) return;
+                    member.getImportMemberOrTypeList() == null && (Set.of("String", "null", "print", "shared", "formal",
+                            "default", "actual").contains(member.getDeclarationModel().getName()) || sharedIteration
+                            && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
+                                    .contains(member.getDeclarationModel().getName())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
 
@@ -252,7 +269,11 @@ final class SourceLibrarySymbols {
                 member(declaration, method, owner, model, inputs, declaration.isDeclaredVoid() ? null : declaration.getType());
             } else if (statement instanceof Tree.AttributeDeclaration attribute) {
                 var value = attribute.getDeclarationModel();
-                if (value.isVariable() || value.isLate() || value.getSetter() != null
+                boolean counter = sharedIteration && value.isVariable() && !value.isShared() && model instanceof org.eclipse.ceylon.model.typechecker.model.Class
+                        && value.getType().isExactly(attribute.getUnit().getIntegerType())
+                        && attribute.getSpecifierOrInitializerExpression() != null
+                        && !(attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression);
+                if (value.isVariable() && !counter || value.isLate() || value.getSetter() != null
                         || !value.isFormal() && attribute.getSpecifierOrInitializerExpression() == null)
                     reject(attribute, "Source library state and getters require immutable declarations");
                 member(value, attribute, owner, model, List.of(), value.getType());
@@ -267,13 +288,16 @@ final class SourceLibrarySymbols {
         requireName(declaration.getName(), false, syntax);
         var result = type == null ? VOID : type(type, owner, model, owner.shared() && declaration.isShared(), syntax);
         var root = root(declaration);
-        if (!owners.containsKey(root.getContainer())) reject(syntax, "Source library refinement requires a supplied source declaration");
+        boolean iteratorNext = sharedIteration && root == iterator.next();
+        if (!iteratorNext && !owners.containsKey(root.getContainer())) reject(syntax, "Source library refinement requires a supplied source declaration");
+        if (iteratorNext && (type == null || !type.isExactly(iterator.result())))
+            reject(syntax, "Linked Iterator.next requires the exact Integer?|Finished result");
         var name = declaration.getName();
         var javaName = declaration instanceof Value ? "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
-                name, result, inputs, owners.get(root.getContainer()).binaryName(), root.getName(), callable));
+                name, result, inputs, iteratorNext ? LanguageRuntime.ITERATOR : owners.get(root.getContainer()).binaryName(), root.getName(), callable));
         memberSites.put(declaration, syntax);
     }
 
@@ -281,8 +305,21 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (declaration == iterator.owner()) {
+            if (!sharedIteration) reject(site, "Iterator source-library linkage requires the Iterator language runtime JAR");
+            if (!iterator.accepts(type)) reject(site, "Source libraries admit the exact applied Iterator<Integer?> protocol");
+            return ITERATOR;
+        }
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
+        if (sharedIteration) {
+            if (type.isExactly(unit.getIntegerType())) return INTEGER;
+            if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
+            if (type.isExactly(iterator.element())) return NULLABLE_INTEGER;
+            if (type.isExactly(iterator.result())) return NEXT_RESULT;
+            if (type.getDeclaration() == unit.getLanguageModuleDeclaration("Finished"))
+                return new TypeUse(LanguageRuntime.FINISHED, LanguageRuntime.FINISHED, "Finished", Set.of(LanguageRuntime.FINISHED));
+        }
         if (declaration instanceof TypeParameter parameter && parameter.getContainer() == model
                 && model instanceof Interface)
             return new TypeUse(parameter.getName(), "java.lang.Object",
@@ -322,6 +359,7 @@ final class SourceLibrarySymbols {
             signature(occupied, erased(member), actual, syntax);
             var root = root(actual);
             if (root != actual) {
+                if (sharedIteration && root == iterator.next()) continue;
                 signature(occupied, erased(members.get(root)), actual, syntax);
                 var inherited = model.getType().getTypedReference((TypedDeclaration)root, List.of()).getType();
                 requireJavaApplication(((TypedDeclaration)actual).getType(), inherited, syntax,
@@ -332,6 +370,11 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (target.getDeclaration() == iterator.owner()) {
+            var view = source.resolveAliases().getSupertype(iterator.owner());
+            if (view == null || !iterator.accepts(view)) reject(site, message + ": expected explicit Iterator<Integer?> transport");
+            return;
+        }
         if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())) return;
         var view = source.resolveAliases().getSupertype(target.getDeclaration());
         if (view == null || !sameJavaType(view, target))
@@ -389,8 +432,28 @@ final class SourceLibrarySymbols {
                                 attribute.getDeclarationModel().getType());
                 }
                 case Tree.ExpressionStatement effect -> expression(effect.getExpression());
+                case Tree.SpecifierStatement assignment when sharedIteration && !assignment.getRefinement() -> {
+                    expression(assignment.getBaseMemberExpression());
+                    expression(assignment.getSpecifierExpression().getExpression());
+                }
                 case Tree.Return result -> {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
+                }
+                case Tree.IfStatement conditional when sharedIteration -> {
+                    for (var condition : conditional.getIfClause().getConditionList().getConditions()) {
+                        if (condition instanceof Tree.BooleanCondition test) expression(test.getExpression());
+                        else {
+                            var variable = condition instanceof Tree.IsCondition test ? test.getVariable()
+                                    : condition instanceof Tree.ExistsCondition test ? test.getVariable() : null;
+                            if (!(variable instanceof Tree.Variable value) || value.getSpecifierExpression() == null)
+                                reject(condition, "Source-library cursor guards require an explicit value binding");
+                            var value = (Tree.Variable) variable;
+                            expression(value.getSpecifierExpression().getExpression());
+                            parameters.add(value.getDeclarationModel());
+                        }
+                    }
+                    statements(conditional.getIfClause().getBlock(), returnType);
+                    if (conditional.getElseClause() != null) statements(conditional.getElseClause().getBlock(), returnType);
                 }
                 default -> reject(statement, "Unsupported source-library statement");
             }
@@ -406,16 +469,25 @@ final class SourceLibrarySymbols {
             case Tree.Expression expression -> expression(expression.getTerm());
             case Tree.StringLiteral ignored -> {}
             case Tree.This ignored -> {}
+            case Tree.NaturalLiteral ignored when sharedIteration -> {}
+            case Tree.NegativeOp negative when sharedIteration -> expression(negative.getTerm());
+            case Tree.SumOp sum when sharedIteration -> { expression(sum.getLeftTerm()); expression(sum.getRightTerm()); }
+            case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
+            case Tree.AssignOp assignment when sharedIteration -> { expression(assignment.getLeftTerm()); expression(assignment.getRightTerm()); }
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
                 if (declaration instanceof Function) reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
-                        && declaration != term.getUnit().getNullValueDeclaration())
+                        && declaration != term.getUnit().getNullValueDeclaration() && !(sharedIteration
+                        && List.of("finished", "true", "false").stream().anyMatch(name -> declaration == term.getUnit().getLanguageModuleDeclaration(name))))
                     reject(term, "Unsupported source-library reference");
             }
             case Tree.QualifiedMemberExpression member -> {
                 if (member.getDeclaration() instanceof Function) reject(term, "Source library methods require direct calls");
-                if (!members.containsKey(member.getDeclaration())) reject(term, "Unsupported source-library member access");
+                if (!members.containsKey(member.getDeclaration()) && !(sharedIteration
+                        && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
+                        && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false)))
+                    reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
             }
             case Tree.InvocationExpression invocation -> {
@@ -429,7 +501,8 @@ final class SourceLibrarySymbols {
                             || member.getDeclaration() == term.getUnit().getLanguageModuleDeclaration("print"))) {
                     // The supplied instance method or the compiler's print operation.
                 } else if (invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
-                        && member.getDeclaration() instanceof Function && members.containsKey(member.getDeclaration())
+                        && member.getDeclaration() instanceof Function && (members.containsKey(member.getDeclaration())
+                                || sharedIteration && member.getDeclaration() == iterator.next())
                         && !member.getStaticMethodReference()) {
                     expression(member.getPrimary());
                 } else reject(invocation.getPrimary(), "Source libraries support direct calls to supplied members and print");
@@ -464,7 +537,8 @@ final class SourceLibrarySymbols {
             var slot = bindings.get(root(model));
             if (slot != null && member.callable()) slots.put(slot, member.javaName());
         });
-        return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots));
+        if (sharedIteration && bindings.containsKey(iterator.next())) slots.put(bindings.get(iterator.next()), "next");
+        return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots), sharedIteration);
     }
 
     private static Declaration root(Declaration declaration) {

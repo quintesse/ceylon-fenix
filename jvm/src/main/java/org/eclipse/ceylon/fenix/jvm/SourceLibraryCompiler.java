@@ -29,6 +29,7 @@ final class SourceLibraryCompiler {
         output = resolveOutput(output);
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Library output overlaps an explicit dependency: " + dependency);
         var syntax = CeylonJvmCompiler.originalSyntax(sources);
@@ -40,11 +41,13 @@ final class SourceLibraryCompiler {
         }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
-        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics);
+        var iterator = LinkedIterator.from(checked);
+        boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
+        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
-        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked); }
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty() || !library.closures().isEmpty()
@@ -57,8 +60,12 @@ final class SourceLibraryCompiler {
         if (library.usesFirstAccess()) emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
                 JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
         var inventory = new TreeSet<>(emitted.keySet());
-        if (library.usesFirstAccess()) inventory.add(LanguageRuntime.ASSERTION_ERROR);
-        for (var owner : inventory) dependencies.rejectBinaryCollision(owner, "generated source library binary");
+        boolean embeddedAssertion = library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.ASSERTION_ERROR));
+        if (embeddedAssertion) inventory.add(LanguageRuntime.ASSERTION_ERROR);
+        for (var owner : inventory) {
+            dependencies.rejectBinaryCollision(owner, "generated source library binary");
+            if (runtime != null && runtime.owns(owner)) throw new IOException("Generated library binary conflicts with supplied language runtime: " + owner);
+        }
         var hazards = new TreeSet<String>();
         emitted.forEach((owner, unit) -> hazards.addAll(GeneratedJavaFileManager.prefixHazards(packageName(owner),
                 unit.referencedTypes())));
@@ -90,7 +97,7 @@ final class SourceLibraryCompiler {
                 unit.sourceMap().lines().forEach(line -> map.append(path).append('\t').append(line).append('\n'));
                 write(metadata.resolve("maps").resolve(path + ".tsv"), map.toString());
             }
-            if (library.usesFirstAccess()) {
+            if (embeddedAssertion) {
                 var nativeFiles = NativeNumbers.stage(javaRoot, Set.of(LanguageRuntime.ASSERTION_ERROR));
                 javaFiles.addAll(nativeFiles);
                 for (var file : nativeFiles) {
@@ -103,10 +110,12 @@ final class SourceLibraryCompiler {
             }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
-            if (!IsolatedJavac.compile(javaFiles, classes, dependencies.classPath(), listener, writer,
+            var classPath = new ArrayList<>(dependencies.classPath());
+            if (runtime != null) classPath.add(runtime.stage(stage));
+            if (!IsolatedJavac.compile(javaFiles, classes, classPath, listener, writer,
                     manager -> new GeneratedJavaFileManager(manager, hazards)))
                 throw new IllegalStateException("Source library javac failed: " + listener.getDiagnostics() + "\n" + writer);
-            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess()));
+            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion));
             write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
             var jar = stage.resolve("library.jar");
             LanguageLibraryBuilder.packageClasses(classes, jar);
@@ -141,7 +150,7 @@ final class SourceLibraryCompiler {
         return owners;
     }
     private static String provenance(List<SourceUnit> sources, SourceLibrarySymbols.Linkage linkage, Set<String> inventory,
-            boolean firstAccess) {
+            boolean firstAccess, boolean embeddedAssertion) {
         var out = new StringBuilder();
         sources.stream().sorted(Comparator.comparing(SourceUnit::sourceName)).forEach(source -> out.append("source\t")
                 .append(NativeNumbers.digest(source.source().getBytes(StandardCharsets.UTF_8))).append('\t')
@@ -149,9 +158,11 @@ final class SourceLibraryCompiler {
         for (var owner : owners(linkage))
             out.append("source-owner\t").append(owner.binaryName()).append('\t').append(owner.sourceName()).append('\n');
         for (var owner : inventory) out.append("emitted-owner\t").append(owner).append('\n');
+        if (linkage.sharedIteration()) out.append("runtime-protocol\t").append(LanguageRuntime.ITERATOR)
+                .append(".next\t()Ljava/lang/Object;\n");
         if (firstAccess) out.append("runtime-source\t").append(LanguageRuntime.INITIALIZATION_ERROR)
-                .append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n")
-                .append("runtime-source\t").append(LanguageRuntime.ASSERTION_ERROR)
+                .append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
+        if (embeddedAssertion) out.append("runtime-source\t").append(LanguageRuntime.ASSERTION_ERROR)
                 .append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
         return out.toString();
     }

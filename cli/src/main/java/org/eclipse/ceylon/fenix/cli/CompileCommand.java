@@ -10,7 +10,7 @@ import org.eclipse.ceylon.fenix.jvm.*;
 /** Source-launch command; all semantic/backend work belongs to the libraries. */
 public final class CompileCommand {
     private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... [--language-runtime <slice.jar>] <file.ceylon>..."
-            + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... <file.ceylon>..."
+            + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... [--language-runtime <slice.jar>] <file.ceylon>..."
             + "\ncompile.java --help";
     private CompileCommand() {}
     public static int run(String[] args, PrintStream out, PrintStream err) {
@@ -50,8 +50,6 @@ public final class CompileCommand {
                 throw new IllegalArgumentException("Choose either --library or --entry");
             if (!flags.containsKey("--out") || !library && !flags.containsKey("--entry"))
                 throw new IllegalArgumentException(library ? "--out is required with --library" : "--out and --entry are required");
-            if (library && flags.containsKey("--language-runtime"))
-                throw new IllegalArgumentException("--language-runtime is unsupported with --library");
             if (library && !flags.containsKey("--source-root"))
                 throw new IllegalArgumentException("--source-root is required with --library");
             Path root = flags.containsKey("--source-root") ? Path.of(flags.get("--source-root")).toRealPath() : null;
@@ -77,7 +75,7 @@ public final class CompileCommand {
             if (library) {
                 if (!canonical.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                     throw new IllegalArgumentException("Library output requires a .jar path");
-                libraryOptions = new JvmLibraryCompileOptions(canonical, javaInputs);
+                libraryOptions = new JvmLibraryCompileOptions(canonical, javaInputs, runtime);
             } else options = new JvmCompileOptions(entry, canonical, javaInputs, runtime);
         } catch (IOException | IllegalArgumentException e) {
             err.println("Cannot compile input: " + ParseCommand.escape(e.toString())); err.println(USAGE); return 2;
