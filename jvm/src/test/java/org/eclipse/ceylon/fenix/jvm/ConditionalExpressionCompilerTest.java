@@ -179,6 +179,50 @@ class ConditionalExpressionCompilerTest {
         }
     }
 
+    @Test void nothingResultsOutsideAdmittedValuePositionsFailBeforePublication() throws Exception {
+        var frontend = objects.rejected("Nothing wrong() => \"value\";\nshared void run() {}",
+                Diagnostic.Origin.SEMANTIC);
+        assertTrue(frontend.diagnostics().stream().anyMatch(d -> d.line() == 1
+                && d.origin() == Diagnostic.Origin.SEMANTIC && d.message().contains("Nothing")),
+                frontend.diagnostics().toString());
+        var backend = objects.rejected("""
+            Nothing stop(String label) { throw AssertionError(label); }
+            String? nullableResult() => stop("nullable");
+            void twoArms(Boolean flag) { print(if (flag) then stop("one") else stop("two")); }
+            String namedCall() => stop { label = "named"; };
+            void save() { value stored = stop("stored"); }
+            void reference() { value callback = stop; }
+            shared void run() {}
+            """, Diagnostic.Origin.UNSUPPORTED);
+        for (var failure : Map.of(2, "value position", 3, "normally completing arm",
+                4, "direct positional use", 5, "direct positional use", 6, "function values").entrySet()) {
+            assertTrue(backend.diagnostics().stream().anyMatch(d -> d.line() == failure.getKey() && d.column() > 0
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains(failure.getValue())),
+                    backend.diagnostics().toString());
+        }
+        for (var firstArm : List.of("stop()", "id(stop())")) {
+            var nested = objects.rejected("""
+                Nothing stop() { throw AssertionError("stop"); }
+                String id(String text) => text;
+                String pick(Boolean flag) => if (flag) then %s else id(stop());
+                shared void run() {}
+                """.formatted(firstArm), Diagnostic.Origin.UNSUPPORTED);
+            assertTrue(nested.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() == 30
+                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("normally completing arm")),
+                    nested.diagnostics().toString());
+        }
+        objects.execute("""
+            Nothing stop() { print("stop"); throw OverflowException("stop"); }
+            String id(String text) { print("BAD"); return text; }
+            String pick(Boolean flag) => if (flag) then id(stop()) else "ok";
+            shared void run() {
+                print(pick(false));
+                try { print(pick(true)); }
+                catch (OverflowException failure) { print("caught"); }
+            }
+            """, "ok\nstop\ncaught\n");
+    }
+
     @Test void snapshotsDefaultsAndPrimitivePairsAreLazy() throws Exception {
         objects.execute("""
             String? read(String? s){print("read");return s;}

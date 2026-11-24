@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M160 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M161 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -193,6 +193,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M158: standalone ordering extrema | Closed after independent round 1. Offline suite passed 640 fresh tests in 541.1400383 s | [Spec 158](specs/158-standalone-ordering-extrema.md) · [Review and closure](docs/history/milestone-158-standalone-ordering-extrema.md#2026-11-24-independent-review-and-closure) |
 | M159: linked Comparable runtime | Closed after independent round 2. Offline suite passed 642 fresh tests in 546.2168162 s | [Spec 159](specs/159-linked-comparable-runtime.md) · [Review and closure](docs/history/milestone-159-linked-comparable-runtime.md#2026-11-24-independent-review-round-2-and-closure) |
 | M160: linked extrema and asserted ranking | Closed after independent round 1. Offline suite passed 643 fresh tests in 554.0447512 s | [Spec 160](specs/160-linked-extrema-and-asserted-ranking.md) · [Review and closure](docs/history/milestone-160-linked-extrema-and-asserted-ranking.md#2026-11-24-independent-review-and-closure) |
+| M161: Nothing results in JVM applications | Closed after independent round 2. Offline suite passed 645 fresh tests in 557.1535537 s | [Spec 161](specs/161-nothing-results.md) · [Review and closure](docs/history/milestone-161-nothing-results.md#2026-11-24-independent-review-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -231,6 +232,14 @@ language library remain open.
 [R2 reassessment](docs/history/milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
+
+The user approved the [M161–M162 batch](specs/jvm-nothing-results-and-original-getter-proposal.md)
+at the closed M160 baseline, including independent review and one local commit
+per verified milestone. M161 is closed and covers selected application calls
+with checked `Nothing` results. The next action is to finalize and implement M162
+from the closed M161 baseline. M162 will execute the complete unchanged original
+`nothing` getter in a packaged application using the existing AssertionError
+owner. Standalone getter publication remains a later decision.
 
 The approved M152–M160 batch is closed after independent review and
 one local commit per milestone.

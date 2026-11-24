@@ -1864,6 +1864,7 @@ final class ScalarLowering {
     private int nextSnapshot;
     private final Set<Declaration> functions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> ordinaryApplicationFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> nonReturningFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Declaration, Integer> integerVariadicFunctions = new IdentityHashMap<>();
     private final List<Function> defaultExpressions = new ArrayList<>();
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2621,6 +2622,8 @@ final class ScalarLowering {
         return captures.stream().<Expr>map(c -> new LocalRead(c.type(), c.binding(), at)).toList();
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver, Tree.Term n) {
+        if (nonReturningFunctions.contains(f))
+            reject(n, "Nothing-result function values are unsupported");
         if (pairedStreams.containsKey(f))
             reject(n, pairedOperation(f) + " requires a direct call");
         if (unzipOwner(f) != null) reject(n, f.getName() + " requires a direct call");
@@ -3172,6 +3175,13 @@ final class ScalarLowering {
                     var formals = model.getFirstParameterList().getParameters();
                     if (formals.stream().noneMatch(p -> p.isSequenced()))
                         ordinaryApplicationFunctions.add(model);
+                    if (model.getType().isNothing()
+                            && formals.stream().noneMatch(p -> p.isDefaulted() || p.isSequenced())
+                            && m instanceof Tree.MethodDefinition definition
+                            && definition.getBlock().getDefinitelyReturns()
+                            && !definition.getBlock().getStatements().isEmpty()
+                            && definition.getBlock().getStatements().getLast() instanceof Tree.Throw)
+                        nonReturningFunctions.add(model);
                 }
                 for (int i = 0; i < model.getTypeParameters().size(); i++)
                     variables.put(model.getTypeParameters().get(i), new Variable(bind(model), i));
@@ -3273,8 +3283,17 @@ final class ScalarLowering {
         for (var declaration : linkedExtrema.keySet())
             if (!localExtremaUses.contains(declaration)) unusedLocalExtrema.add(bind(declaration));
         if (!unusedLocalExtrema.isEmpty()) lowered.removeIf(function -> unusedLocalExtrema.contains(function.binding()));
-        return new ExpressionRegions(integerCells).lower(new Application(lowered, entryBinding, objects, values, signatures, closures,
-                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner()));
+        var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
+                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner());
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
+        try {
+            return new ExpressionRegions(integerCells).lower(application);
+        } catch (ExpressionRegions.UnsupportedAbruptExpression failure) {
+            var at = failure.location;
+            diagnostics.add(new Diagnostic(at.source(), Diagnostic.Severity.ERROR, Diagnostic.Origin.UNSUPPORTED,
+                    at.line(), at.column(), failure.getMessage(), 0));
+            return application;
+        }
     }
     private FixedTupleOwner fixedTupleOwner() {
         if (!fixedTuples || sequences == null) return null;
@@ -4954,6 +4973,7 @@ final class ScalarLowering {
         return scalar(declaration.getType(), site);
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
+        if (nonReturningFunctions.contains(model)) return NonReturning.INSTANCE;
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), n);
         if (list >= model.getParameterLists().size()) return result;
         Logical logical = closed(model.getType(), n);
@@ -5064,18 +5084,23 @@ final class ScalarLowering {
                     var values = captureArguments(fields, loc(m));
                     body = List.of(stmt("return", null, result, new ConstructExpr(result, name, values, loc(m)), List.of(), List.of(), m));
                 } finally { frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); }
-            } else if (m instanceof Tree.MethodDefinition definition) body = block(definition.getBlock());
-            else {
+            } else if (m instanceof Tree.MethodDefinition definition) {
+                var block = definition.getBlock();
+                var terminal = result == NonReturning.INSTANCE ? (Tree.Throw)block.getStatements().getLast() : null;
+                body = block(block, terminal);
+            } else {
                 var spec = ((Tree.MethodDeclaration)m).getSpecifierExpression();
                 if (spec == null) {
                     if (model.isFormal() && (formalOwner || abstractSourceClass(owner)))
                         return new Function(memberBinding(model), result, parameters, List.of(), loc(m), BodyKind.ABSTRACT, bind(model));
                     reject(m, "Function must have a body"); throw new AssertionError();
                 }
-                exactStreams(spec.getExpression(),model.getType(),spec);
+                if (nonReturningInvocation(spec.getExpression()) == null)
+                    exactStreams(spec.getExpression(),model.getType(),spec);
                 var term = spec.getExpression().getTerm();
-                var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c ? call(c, true) : expr(spec.getExpression());
-                if (result != Kind.VOID) consume(e, result, spec);
+                var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c
+                        ? call(c, true) : valueExpr(spec.getExpression(), result);
+                if (result != Kind.VOID && e.type() != NonReturning.INSTANCE) consume(e, result, spec);
                 body = List.of(stmt(result == Kind.VOID ? "eval" : "return", null, result,
                     convertMemberResult(e,result,model,term), List.of(), List.of(), term));
             }
@@ -5141,10 +5166,14 @@ final class ScalarLowering {
         return new State(field, kind, mutable, loc(n), getter);
     }
     private List<Statement> block(Tree.Block block) {
+        return block(block, null);
+    }
+    private List<Statement> block(Tree.Block block, Tree.Throw terminal) {
         if (block.getImportList() != null) reject(block, "Block imports are unsupported");
         var result = new ArrayList<Statement>();
         for (var s : block.getStatements()) {
-            if (s instanceof Tree.LetStatement let) result.addAll(tupleLet(let));
+            if (s == terminal) result.add(throwStatement(terminal, true));
+            else if (s instanceof Tree.LetStatement let) result.addAll(tupleLet(let));
             // An assertion's checked bindings extend through the remaining source block.
             else if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
                 result.addAll(sourceAssertion(assertion));
@@ -5200,7 +5229,7 @@ final class ScalarLowering {
         }
         return stmt("try", null, null, null, protectedBlock, List.copyOf(clauses), attempt);
     }
-    private Statement throwStatement(Tree.Throw thr) {
+    private Statement throwStatement(Tree.Throw thr, boolean terminal) {
         var expression = thr.getExpression();
         var integral = arithmeticOwners.get("Integral");
         if (integral != null && owner == integral && libraryUnits.contains(current)
@@ -5223,7 +5252,7 @@ final class ScalarLowering {
             reject(thr, "Explicit throw cannot leave a finally block");
         var value = expr(expression);
         consume(value, failure, thr);
-        return stmt("throwExplicit", null, null, value, List.of(), List.of(), thr);
+        return stmt(terminal ? "throw" : "throwExplicit", null, null, value, List.of(), List.of(), thr);
     }
 
     private Statement switchStatement(Tree.SwitchStatement statement) {
@@ -5413,7 +5442,7 @@ final class ScalarLowering {
         }
         if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
             return stmt("scope", null, null, null, sourceAssertion(assertion), List.of(), assertion);
-        if (s instanceof Tree.Throw thr) return throwStatement(thr);
+        if (s instanceof Tree.Throw thr) return throwStatement(thr, false);
         if (s instanceof Tree.TryCatchStatement attempt) return tryStatement(attempt);
         if (s instanceof Tree.SwitchStatement choice) return switchStatement(choice);
         if (s instanceof Tree.Break || s instanceof Tree.Continue) {
@@ -5472,10 +5501,11 @@ final class ScalarLowering {
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
             if (!originalSequenceReturn && r != pairedCursorResult && r.getExpression() != null
+                    && nonReturningInvocation(r.getExpression()) == null
                     && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed)
                 exactStreams(r.getExpression(),typed.getType(),r);
-            var value = r.getExpression() == null ? null : expr(r.getExpression());
-            if (value != null) {
+            var value = r.getExpression() == null ? null : valueExpr(r.getExpression(), functionResult);
+            if (value != null && value.type() != NonReturning.INSTANCE) {
                 consume(value, functionResult, r);
                 value=boundary(boundary(value,functionResult,r),resultCarrier(r.getDeclaration(),functionResult,r),r);
             }
@@ -6361,6 +6391,22 @@ final class ScalarLowering {
     }
     private List<Expr> prepend(Expr first,List<Expr> rest) { var all=new ArrayList<Expr>(); all.add(first); all.addAll(rest); return all; }
 
+    private Tree.InvocationExpression nonReturningInvocation(Tree.Term term) {
+        return ungroup(term) instanceof Tree.InvocationExpression call
+                && call.getPrimary() instanceof Tree.BaseMemberExpression member
+                && nonReturningFunctions.contains(member.getDeclaration()) ? call : null;
+    }
+    private boolean nonReturningContext(Kind expected) {
+        return expected == Kind.STRING || expected == Kind.INTEGER || expected == Kind.BOOLEAN
+                || expected instanceof Reference reference && concreteNongenericSourceClass(referenceModels.get(reference));
+    }
+    private Expr valueExpr(Tree.Term term, Kind expected) {
+        var call = nonReturningInvocation(term);
+        if (call == null) return expr(term);
+        if (!nonReturningContext(expected))
+            reject(term, "Nothing call requires a String, Integer, Boolean or concrete source-class value position");
+        return call(call, false, true);
+    }
     private Expr expr(Tree.Term t) {
         if (assertionReads != null) {
             var saved = assertionReads.get(t);
@@ -7013,13 +7059,31 @@ final class ScalarLowering {
         try {
             var clause = required(i.getIfClause());
             var alternative = required(i.getElseClause());
+            var trueTerm = required(clause.getExpression());
+            var falseTerm = required(alternative.getExpression());
+            boolean abruptTrue = nonReturningInvocation(trueTerm) != null;
+            boolean abruptFalse = nonReturningInvocation(falseTerm) != null;
+            if (abruptTrue || abruptFalse) {
+                var test = condition(clause.getConditionList());
+                consume(test, Kind.BOOLEAN, i);
+                if (abruptTrue && abruptFalse)
+                    reject(i, "Conditional with a Nothing call requires a normally completing arm");
+                var result = scalar(i.getTypeModel(), i);
+                var yes = valueExpr(trueTerm, result);
+                var no = valueExpr(falseTerm, result);
+                var completingArm = abruptTrue ? no : yes;
+                consume(completingArm, result, i);
+                completingArm = boundary(completingArm, result, i);
+                return new SelectExpr(result, test, abruptTrue ? yes : completingArm,
+                        abruptFalse ? no : completingArm, loc(i));
+            }
             var snapshot = capture(clause.getConditionList());
             var test = snapshot == null ? condition(clause.getConditionList()) : snapshot.test()!=null ? snapshot.test()
                     : new PresentExpr(new LocalRead(snapshot.value().type(), snapshot.binding(), loc(clause.getConditionList())), loc(clause.getConditionList()));
-            var yes = expr(required(clause.getExpression()));
+            var yes = expr(trueTerm);
             if (snapshot != null && alternative.getVariable() != null)
                 view(alternative.getVariable(), snapshot, snapshot.other());
-            var no = expr(required(alternative.getExpression()));
+            var no = expr(falseTerm);
             if(snapshot!=null && snapshot.test()!=null) {
                 yes=conditionalView(snapshot,snapshot.view(),yes,clause);
                 no=conditionalView(snapshot,snapshot.other(),no,alternative);
@@ -7228,6 +7292,11 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement) {
+        return call(c, statement, false);
+    }
+    private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (nonReturningInvocation(c) != null && (!nonReturningValue || c.getNamedArgumentList() != null))
+            reject(c, "Nothing call requires direct positional use as a return, argument or Boolean conditional arm");
         var spread = finalCallSpread(c);
         if (spread != null) {
             var member = (Tree.BaseMemberExpression)c.getPrimary();
@@ -7519,13 +7588,17 @@ final class ScalarLowering {
         var prefixSize = integerVariadicFunctions.get(d);
         if (prefixSize != null) return integerVariadicCall(c, member, function, prefixSize, null, statement);
         var formals = function.getFirstParameterList().getParameters();
+        var positional = c.getPositionalArgumentList().getPositionalArguments();
+        boolean ordinaryPositional = ordinaryApplicationFunctions.contains(d) && positional.size() == formals.size();
         var args = new ArrayList<Expr>();
-        for (var a : c.getPositionalArgumentList().getPositionalArguments()) {
+        for (var a : positional) {
             if (!(a instanceof Tree.ListedArgument)) reject(a, "Only listed scalar arguments are supported");
             var expression = ((Tree.ListedArgument)a).getExpression();
             int index = args.size();
             var formal = !print && index < formals.size() ? formals.get(index) : null;
-            args.add(directArgument(expression, formal, member));
+            if (ordinaryPositional && nonReturningInvocation(expression) != null)
+                args.add(valueExpr(expression, parameterKind(formal, expression)));
+            else args.add(directArgument(expression, formal, member));
         }
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
@@ -7564,7 +7637,8 @@ final class ScalarLowering {
             var p = formals.get(i);
             if (p.isDefaulted() && !defaulted || p.isSequenced()) reject(c, "Defaulted and sequenced parameters are unsupported");
             var expression = ((Tree.ListedArgument)c.getPositionalArgumentList().getPositionalArguments().get(i)).getExpression();
-            args.set(i, checkDirectArgument(args.get(i), expression, p, member, c));
+            if (args.get(i).type() != NonReturning.INSTANCE)
+                args.set(i, checkDirectArgument(args.get(i), expression, p, member, c));
         }
         Kind result = functionResult(function, 1, c);
         if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
@@ -7577,7 +7651,7 @@ final class ScalarLowering {
             raw = completeCall(c, result, d, formals, supplied);
         }
         if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
-        return function.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
+        return function.isDeclaredVoid() || statement || result == NonReturning.INSTANCE ? raw : adapt(raw, c.getTypeModel(), c);
     }
 
     private Expr topLevelCall(Declaration target, Kind result, List<Expr> arguments, Tree.Term use, Node site) {

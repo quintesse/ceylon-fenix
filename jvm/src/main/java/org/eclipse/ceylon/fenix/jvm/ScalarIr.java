@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure {
         Kind BYTE = Scalar.BYTE, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
@@ -31,6 +31,7 @@ final class ScalarIr {
     enum Identity implements Kind { IDENTIFIABLE }
     enum Erased implements Kind { INSTANCE }
     enum Bottom implements Kind { INSTANCE }
+    enum NonReturning implements Kind { INSTANCE }
     // Private closure transport for a captured mutable Integer binding.
     enum IntegerCell implements Kind { INSTANCE }
     enum CaughtFailure implements Kind {
@@ -134,6 +135,7 @@ final class ScalarIr {
     record Location(String source, int line, int column) {}
     record Region(List<Statement> statements, Expr value) {
         Region { statements = List.copyOf(statements); }
+        boolean abrupt() { return value == null; }
     }
     sealed interface Expr {
         Kind type();

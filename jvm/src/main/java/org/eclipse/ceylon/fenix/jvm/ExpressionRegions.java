@@ -6,6 +6,16 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 /** Ordered, invocation-owned expression sequencing, independent of frontend models. */
 final class ExpressionRegions {
     private record Operands(List<Statement> prelude, List<Expr> values) {}
+    static final class UnsupportedAbruptExpression extends RuntimeException {
+        final Location location;
+        UnsupportedAbruptExpression(List<Statement> prelude) {
+            this(prelude.getLast().location(), "A Nothing call cannot cut off this JVM value position");
+        }
+        UnsupportedAbruptExpression(Location location, String message) {
+            super(message);
+            this.location = location;
+        }
+    }
     private final Set<String> integerCells;
     private int next;
     ExpressionRegions() { this(Set.of()); }
@@ -19,13 +29,14 @@ final class ExpressionRegions {
     }
     private Expr wrap(Region region) {
         var value = region.value();
+        if (region.abrupt()) throw new UnsupportedAbruptExpression(region.statements());
         return region.statements().isEmpty() ? value : new RegionExpr(region, value.location());
     }
     Application lower(Application app) {
         return new Application(app.functions().stream().map(this::function).toList(), app.entry(),
                 app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.abstractClass(), o.superclass(), o.interfaces(), superInvocation(o.superInvocation()),
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
-                        o.parameters(), statements(o.initializer()), o.members().stream().map(this::function).toList(),
+                        o.parameters(), initializer(o.initializer()), o.members().stream().map(this::function).toList(),
                         o.streamAbsence(), o.location(), o.singleton())).toList(),
                 app.values().stream().map(value -> new TopLevelValue(value.name(), function(value.initializer()),
                         value.stored())).toList(),
@@ -43,16 +54,47 @@ final class ExpressionRegions {
     private SuperInvocation superInvocation(SuperInvocation invocation) {
         if (invocation == null) return null;
         var operands = sequenced(invocation.arguments().stream().map(this::region).toList());
+        if (operands.values() == null) throw new UnsupportedAbruptExpression(operands.prelude());
         return new SuperInvocation(operands.values(), operands.prelude(), invocation.location());
     }
+    private List<Statement> initializer(List<Statement> input) {
+        var lowered = new ArrayList<Statement>();
+        if (lowerStatements(input, lowered, true)) throw new UnsupportedAbruptExpression(lowered);
+        return lowered;
+    }
     Function function(Function f) {
-        return new Function(f.binding(), f.result(), f.parameters(), statements(f.body()), f.location(), f.bodyKind(), f.implementation());
+        var body = new ArrayList<Statement>();
+        lowerStatements(f.body(), body, f.result() == NonReturning.INSTANCE);
+        return new Function(f.binding(), f.result(), f.parameters(), body, f.location(), f.bodyKind(), f.implementation());
     }
     private List<Statement> statements(List<Statement> input) {
-        return input.stream().map(s -> new Statement(storageOperation(s), s.binding(), s.type(),
-                s.expression() == null ? null : wrap(region(s.expression())), statements(s.body()), statements(s.alternative()),
-                s.location(), s.captures().stream().map(this::capture).toList(),
-                s.loop(), span(s.span()))).toList();
+        if (input.isEmpty()) return List.of();
+        var lowered = new ArrayList<Statement>();
+        lowerStatements(input, lowered, false);
+        return List.copyOf(lowered);
+    }
+    private boolean lowerStatements(List<Statement> input, List<Statement> lowered, boolean unconditional) {
+        for (var s : input) {
+            var expression = s.expression() == null ? null : region(s.expression());
+            if (expression != null && expression.abrupt()) {
+                if (unconditional) lowered.addAll(expression.statements());
+                else lowered.add(abruptStatement(s, expression));
+                // Later statements can only run if this expression produces a value.
+                return true;
+            }
+            lowered.add(new Statement(storageOperation(s), s.binding(), s.type(),
+                    expression == null ? null : wrap(expression), statements(s.body()), statements(s.alternative()),
+                    s.location(), s.captures().stream().map(this::capture).toList(), s.loop(), span(s.span())));
+        }
+        return false;
+    }
+    private Statement abruptStatement(Statement s, Region expression) {
+        if (s.operation().equals("throw"))
+            return new Statement("scope", null, null, null, expression.statements(), List.of(), s.location());
+        // Preserve javac reachability in enclosing blocks, as for explicit
+        // source throws. The expression itself terminates unconditionally.
+        return new Statement("if", null, null, new BooleanLiteral(true, s.location()),
+                expression.statements(), List.of(), s.location());
     }
     private String storageOperation(Statement statement) {
         // Full capture discovery precedes this pass, including for accesses before the first closure.
@@ -92,8 +134,10 @@ final class ExpressionRegions {
             case FieldRead x -> new Region(List.of(), x);
             case SingletonRead x -> new Region(List.of(), x);
             case RegionExpr x -> {
+                var prelude = new ArrayList<Statement>();
+                if (lowerStatements(x.region().statements(), prelude, true))
+                    yield new Region(prelude, null);
                 var value = region(x.region().value());
-                var prelude = new ArrayList<>(statements(x.region().statements()));
                 prelude.addAll(value.statements());
                 yield new Region(prelude, value.value());
             }
@@ -120,7 +164,13 @@ final class ExpressionRegions {
                 yield sequence(operands,
                         v -> new TupleExpr(v.subList(0, v.size() - 1), x.nullable(), v.getLast(), location));
             }
-            case DirectCall x -> sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
+            case DirectCall x -> {
+                var call = sequence(x.arguments(), v -> new DirectCall(type, x.binding(), v, location));
+                if (type != NonReturning.INSTANCE || call.abrupt()) yield call;
+                var prelude = new ArrayList<>(call.statements());
+                prelude.add(new Statement("throw", null, null, call.value(), List.of(), List.of(), location));
+                yield new Region(prelude, null);
+            }
             case RuntimeCall x -> sequence(x.arguments(), v -> new RuntimeCall(x.type(), x.owner(), x.method(), v, location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));
@@ -141,6 +191,7 @@ final class ExpressionRegions {
     }
     private Region sequenced(List<Region> operands, java.util.function.Function<List<Expr>, Expr> rebuild) {
         var sequenced = sequenced(operands);
+        if (sequenced.values() == null) return new Region(sequenced.prelude(), null);
         return new Region(sequenced.prelude(), rebuild.apply(sequenced.values()));
     }
     private Operands sequenced(List<Region> operands) {
@@ -149,6 +200,7 @@ final class ExpressionRegions {
         for (int i = 0; i < operands.size(); i++) {
             var operand = operands.get(i);
             prelude.addAll(operand.statements());
+            if (operand.abrupt()) return new Operands(prelude, null);
             var value = operand.value();
             // A later region may change a local or throw. Complete this operand first,
             // including receivers and simple reads, before running that region.
@@ -160,15 +212,20 @@ final class ExpressionRegions {
         return new Operands(prelude, values);
     }
     private Region select(Expr e, Region condition, Region yes, Region no) {
-        var name = temporary();
+        if (yes.abrupt() && no.abrupt())
+            throw new UnsupportedAbruptExpression(e.location(),
+                    "Conditional with a Nothing call requires a normally completing arm");
+        if (condition.abrupt()) return condition;
         var prelude = new ArrayList<>(condition.statements());
+        var name = temporary();
         prelude.add(new Statement("declare", name, e.type(), null, List.of(), List.of(), e.location()));
         prelude.add(new Statement("if", null, null, condition.value(), assign(name, yes), assign(name, no), e.location()));
         return new Region(prelude, read(e.type(), name, e.location()));
     }
     private List<Statement> assign(String name, Region region) {
         var statements = new ArrayList<>(region.statements());
-        statements.add(new Statement("assign", name, null, region.value(), List.of(), List.of(), region.value().location()));
+        if (!region.abrupt())
+            statements.add(new Statement("assign", name, null, region.value(), List.of(), List.of(), region.value().location()));
         return statements;
     }
 }

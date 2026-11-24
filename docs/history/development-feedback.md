@@ -7908,3 +7908,62 @@ the capstone source and expected output differ from baseline
 `30ebd5407e686923632ac25877518070691a8bcf`.
 Logs, timing, archived XML, manifests and probe outputs are under
 `build/m160/`.
+
+## 2026-11-24 M161 Nothing results
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 559.5254649 seconds with exit 0,
+70.4745351 seconds below the limit. The CLI, JVM and typechecker
+ran 79, 401 and 165 tests freshly, for 645 total. There were zero
+failures, errors or skips.
+
+All 643 M160 test identifiers remain. The CLI addition compiles
+the `nothing-results.ceylon` fixture and launches the class directory
+and executable JAR under `java.base`, checking source locations,
+effects, cleanup, failure identity, exit and streams. The JVM
+addition checks semantic rejection of a value returned from
+`Nothing` and located backend diagnostics before emission or
+publication for unsupported uses.
+
+The 618-input before and after manifests match SHA-256
+`4a49a95859637997f97042af71e2d8a791acd97178b68b70db36f1978143a9bc`.
+The specification SHA-256 is
+`a83ec6ce608d0a4ceec4e8349ad24d50a54d0b01b945cc3e76cfd358ae43343c`.
+Four JVM compiler source files, two Java test files and one Ceylon
+fixture differ from baseline `90515419df68aa2b8eb47817ecda2f36dfad0dab`.
+The log, wrapper timing, archived XML, input manifests and test
+identifier delta are under `build/m161/`.
+
+## 2026-11-24 M161 round 1 correction
+
+Run from the project root on Windows 11 Pro amd64 build 26200
+with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1. The host
+has an AMD Ryzen 9 5950X and 64 GiB of RAM.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper completed in 557.1535537 seconds with exit 0,
+72.8464463 seconds below the limit. The CLI, JVM and typechecker
+ran 79, 401 and 165 tests freshly, for 645 total. There were zero
+failures, errors or skips. Test identifiers match the first M161
+candidate. The JVM regression now also proves rejection of two
+abrupt conditional arms behind ordinary argument expressions and
+execution of a conditional with one nested abrupt arm.
+
+The revised 618-input before and after manifests both match SHA-256
+`fc68d15da3cbd9821ccfb50f66c3b5f51ca645aa7f35e7f5d2b02ea2e226fbdd`.
+`ExpressionRegions.java`, `ScalarLowering.java` and
+`ConditionalExpressionCompilerTest.java` changed from the first candidate.
+The specification SHA-256 remains
+`a83ec6ce608d0a4ceec4e8349ad24d50a54d0b01b945cc3e76cfd358ae43343c`.
+The log, wrapper timing, archived XML, input manifests and test
+identifier delta are under `build/m161/revision-1/`.

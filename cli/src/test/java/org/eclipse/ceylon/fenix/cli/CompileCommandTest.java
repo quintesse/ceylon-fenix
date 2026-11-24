@@ -1846,6 +1846,26 @@ class CompileCommandTest {
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
     }
 
+    @Test void nothingResultsPreserveOrderAndTheThrownInstanceInClassesAndJar() throws Exception {
+        try (var input = getClass().getResourceAsStream("/programs/nothing-results.ceylon")) {
+            fixture(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var built = compile();
+        assertEquals(0, built.exit, built.err);
+        assertEquals(7, built.err.lines().count(), built.err);
+        assertTrue(built.err.lines().allMatch(line -> line.contains("warning: discouraged 'catch' type: 'AssertionError'")), built.err);
+        var map = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t3\t"), map);
+        assertTrue(map.contains("test.ceylon\t25\t"), map);
+        String main = "org.eclipse.ceylon.fenix.generated.Program";
+        var packed = process("jar", List.of("--create", "--file", "app.jar", "--main-class", main, "-C", "app/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        var expected = "ok\nleft\nfail\ncleanup\ntrue\ndirect left\nown argument\nfail\ntrue\n"
+                + "fail\ntrue\nfail\ntrue\nfail\ntrue\nlocal argument\ntrue\ntrue\nfail\ntrue\n";
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}

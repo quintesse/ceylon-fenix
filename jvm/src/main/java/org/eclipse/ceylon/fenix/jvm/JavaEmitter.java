@@ -875,11 +875,14 @@ final class JavaEmitter {
         }
         line(signature + " {", f.location());
         statements(f.body());
-        if (f.result() != Kind.VOID)
+        if (f.result() != Kind.VOID && f.result() != NonReturning.INSTANCE)
             line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
         line("}", null);
     }
     private String type(Kind k) {
+        // A private implementation signature allows a call in a Java throw
+        // statement. The checked Ceylon body exits before any value can return.
+        if (k == NonReturning.INSTANCE) return reference("java.lang.RuntimeException");
         if (k instanceof NextResult || k instanceof UnionValue || k instanceof ReductionValue || k instanceof DefaultedElement)
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
