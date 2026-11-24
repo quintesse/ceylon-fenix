@@ -2,6 +2,7 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Java text is emitted exclusively from admitted typed operations. */
@@ -105,6 +106,29 @@ final class JavaEmitter {
                 + name + "(" + parameters + ")", false);
         emitter.line("}", null);
         return emitter.output().source();
+    }
+    static Output emitJvmLeaf(VerifiedJvmLeaves.Body body) {
+        var emitter = new JavaEmitter();
+        var leaf = body.leaf();
+        var owner = leaf.owner().substring("ceylon.language.".length());
+        var target = body.platform().owner() + "." + body.platform().name();
+        emitter.line("package ceylon.language;", null);
+        emitter.line("public final class " + owner + " {",
+                new Location(leaf.source(), body.implementation().getIdentifier().getToken().getLine(),
+                        body.implementation().getIdentifier().getToken().getCharPositionInLine() + 1));
+        emitter.line("    private " + owner + "() {}", null);
+        if (leaf == VerifiedJvmLeaves.Leaf.IDENTITY_HASH) {
+            emitter.line("    public static long " + leaf.member() + "(java.lang.Object " + body.parameter() + ") {", null);
+            target = "(long) " + target + "(" + body.parameter() + ")";
+        } else {
+            emitter.line("    public static double " + leaf.member() + "() {", null);
+        }
+        var token = body.member().getIdentifier().getToken();
+        emitter.line("        return " + target + ";",
+                new Location(leaf.source(), token.getLine(), token.getCharPositionInLine() + 1));
+        emitter.line("    }", null);
+        emitter.line("}", null);
+        return emitter.output();
     }
     static Output emitInitializationError(VerifiedInitializationError error) {
         var emitter = new JavaEmitter();

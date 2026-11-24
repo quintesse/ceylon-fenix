@@ -38,15 +38,18 @@ public final class VerifiedLanguageSlice {
     private final List<VerifiedLanguageFunction> extrema;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
+    private final List<VerifiedJvmLeaves.Body> jvmLeaves;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
-            List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName) {
+            List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
+            List<VerifiedJvmLeaves.Body> jvmLeaves) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
         this.extrema = List.copyOf(extrema);
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
+        this.jvmLeaves = List.copyOf(jvmLeaves);
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -71,15 +74,25 @@ public final class VerifiedLanguageSlice {
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
     }
 
+    /** Selects the JVM bodies only for the byte-pinned platform leaves. */
+    public static VerifiedLanguageSlice checkWithJvmLeaves(java.util.function.Function<String, InputStream> sources) {
+        return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent() ? sources.apply(name)
+                : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true);
+    }
+
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
+        return check(resources, false);
+    }
+
+    private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves) {
         try {
-            return TypeCache.doWithoutCaching(() -> verify(resources));
+            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves));
         } finally {
             Type.resetDepth(0);
         }
     }
 
-    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources) {
+    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves) {
         var language = LanguageBootstrap.load(name -> {
             if (!name.equals(ANNOTATIONS)) return resources.open(name);
             try (var input = resources.open(name)) {
@@ -91,13 +104,13 @@ public final class VerifiedLanguageSlice {
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
             }
-        });
+        }, checkJvmLeaves);
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(),
                 extrema, List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)),
-                language.classNameHeader().getName());
+                language.classNameHeader().getName(), language.jvmLeaves());
     }
 
     static Function verifyClassNameHeader(List<CheckedUnit> units) {
@@ -177,6 +190,7 @@ public final class VerifiedLanguageSlice {
     public List<VerifiedLanguageFunction> extrema() { return extrema; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
+    public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
     public static Map<String, String> sourceDigests() {
         var digests = new TreeMap<String, String>();
         PINS.forEach((name, digest) -> digests.put("language/src/" + name.substring(LanguageBootstrap.ROOT.length()), digest));

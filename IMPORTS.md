@@ -1671,3 +1671,20 @@ transformer. Reading the original `cause` uses the JVM's `getCause()`
 method, as in the two pinned native exception owners. The existing Fenix
 native owners and the source headers, annotations and formal slots are
 unchanged. No executable Throwable class is imported.
+
+## M171 original JVM identity hash and infinity
+
+The existing bootstrap resources are byte-identical to the files under
+`language/src/ceylon/language/` at `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| File | Upstream Git blob | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `identityHash.ceylon` | `a56082a04e118c9cb98e3aced8a57bf37bdecdbd` | 1265 | `205c97ad1aad4da6177c4206dc8cca1f876e8b0ed6afd8cd4f91d1e8c9f6c51e` |
+| `infinity.ceylon` | `116fc19bad569f79cdeef4dc67a12a2f3622676f` | 1299 | `50fad09e21e61fe8ceb923865c7b09a91ebb62d857bea5dadd159bb02d7800fa` |
+
+Fenix checks and projects their original `native("jvm")` bodies. The JVM
+projection carries `Identifiable` as the same Java Object reference, widens
+the Java `int` result to `long` and maps the Ceylon field spelling to
+`Double.POSITIVE_INFINITY`. The source files retain both JS bodies and
+the JS-only `_BasicId` declaration. No new native Java source was imported.
+The existing ordering adaptation and license records apply to the base product.

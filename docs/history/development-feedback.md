@@ -8295,3 +8295,51 @@ One CLI test file and two new fixtures differ from baseline
 `c8c977385ce1167a93e88806ebf96f3cdd361dca`. The wrapper log, timing,
 archived XML, input manifests and test identifier delta are under
 `build/m170/`.
+
+## M171 trusted JVM leaves
+
+Run on 2026-11-24 from the project root on Windows 11 Pro amd64
+build 26200 with Eclipse Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+The host has an AMD Ryzen 9 5950X and 64 GiB of RAM. A PowerShell
+stopwatch timed the wrapper through exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first invocation exited 0 in **991.570407 seconds**, 361.570407
+seconds over budget. Regeneration and staging completed. CLI, JVM and
+checker test tasks each executed freshly and passed 83, 413 and 167 tests,
+for 663 passes with zero failures, errors or skips. The three projects
+first ran tests +15.996425, +534.879425 and +885.472425 seconds after
+wrapper start, with serial project scheduling. Both 630-input manifests
+match SHA-256 `b9f1b1d1e3d99f8104fd2d4c01735d810ed1d7eba066e4b45e80881537d858b8`.
+The wrapper log, XML, freeze, input and test deltas, and start offsets
+are in `build/m171/serial/`.
+
+All 659 M170 test identifiers remain. The four additions verify a real
+linked CLI and independent Java launch, missing or altered trusted library
+inputs, JVM-body pairing in the presence of same-named JS implementations,
+and source diagnostics for incompatible bodies and platform member shapes.
+The [milestone record](milestone-171-trusted-jvm-leaves.md) describes the
+JAR contents, bytecode and linkage evidence.
+
+Project-level parallel scheduling is enabled in the revised candidate.
+The global four-worker limit, per-task test-fork limits, JUnit configuration,
+commands and test selection are retained.
+
+The same clean wrapper command exited 0 in **567.4480257 seconds**,
+62.5519743 seconds under budget. All 27 actionable tasks executed. The
+83 CLI, 413 JVM and 167 checker tests passed freshly with zero failures,
+errors or skips. The three projects started at +13.533190, +14.000190
+and +12.475190 seconds, respectively. The four additions and all 659
+baseline test identifiers match the serial candidate's evidence.
+
+The revised 631-input before and after manifests match SHA-256
+`c82c9c3d7eb3f669c39328dc60f144a2a68ca4f66f63a2534c4f3979788a3a86`.
+They include `gradle.properties` SHA-256
+`4d88f1149763506903e5befe822de183fc0e3b9168e0c7a01654707e87a891a0`.
+The milestone specification SHA-256 is
+`2bfd73714ea5ad51490f476929119678f8c24407333d8dc72c1e037df12f03bd`.
+The wrapper log, XML reports, input and test deltas, and start offsets
+are under `build/m171/`.

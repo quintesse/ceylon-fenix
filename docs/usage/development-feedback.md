@@ -34,10 +34,11 @@ For focused feedback:
 ~~~
 
 Run one suite invocation at a time and keep JUnit thread concurrency disabled.
-The incremental completion command allows independent project test tasks to
-overlap within a global limit of four Gradle workers. The JVM test task can use
-up to three isolated worker JVMs, and the other test tasks each use one. These
-per-task fork limits stay in effect when the tasks overlap. Test workers share
+Project-level parallel scheduling lets independent project test tasks overlap
+in both completion commands within a global limit of four Gradle workers. The
+JVM test task can use up to three isolated worker JVMs, and the other test
+tasks each use one. These per-task fork limits stay in effect when the tasks
+overlap. Test workers share
 no compiler models. Each compiler invocation owns fresh models and isolated
 outputs. Immutable fixtures may be shared. Diagnose expensive cases, processes
 and host I/O before retrying a stall. Keep existing test deadlines while

@@ -22,6 +22,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -251,6 +252,19 @@ class LanguageLibraryBuilderTest {
         assertThrows(FileAlreadyExistsException.class, () -> LanguageLibraryBuilder.buildWithBoxedOrdering(existing,
                 name -> { throw new AssertionError("Read input before rejecting an existing destination"); }));
         assertEquals("previous destination", Files.readString(existing));
+    }
+
+    @Test void rejectsAlteredOrMissingPinnedJvmLeafInputsBeforeStaging(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/leaves.jar");
+        var missing = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.source();
+        var error = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithJvmLeaves(output,
+                name -> name.equals(missing) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing bootstrap resource " + missing, error.getCause().getCause().getMessage());
+        var altered = VerifiedJvmLeaves.Leaf.INFINITY.source();
+        var mismatch = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithJvmLeaves(output,
+                name -> name.equals(altered) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + altered, mismatch.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
     }
 
     @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {

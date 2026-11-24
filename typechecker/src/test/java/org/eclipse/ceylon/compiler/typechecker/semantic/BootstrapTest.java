@@ -2,6 +2,13 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.junit.jupiter.api.Test;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.Type;
@@ -84,5 +91,70 @@ class BootstrapTest {
             }));
             assertTrue(error.getCause().getCause().getMessage().contains(filename), error::toString);
         }
+    }
+
+    @Test void selectsJvmNativeBodiesByCheckedHeaderDespiteSameNamedJsImplementations() {
+        var loader = getClass().getClassLoader();
+        var checked = VerifiedLanguageSlice.checkWithJvmLeaves(loader::getResourceAsStream);
+        assertEquals(List.of(VerifiedJvmLeaves.Leaf.IDENTITY_HASH, VerifiedJvmLeaves.Leaf.INFINITY),
+                checked.jvmLeaves().stream().map(VerifiedJvmLeaves.Body::leaf).toList());
+        for (var body : checked.jvmLeaves()) {
+            var header = body.leaf().declaration(body.implementation().getUnit());
+            assertSame(body.implementation().getDeclarationModel(), ModelUtil.getNativeDeclaration(header, Backend.Java));
+            assertNotNull(ModelUtil.getNativeDeclaration(header, Backend.JavaScript));
+            assertNotSame(body.implementation().getDeclarationModel(), ModelUtil.getNativeDeclaration(header, Backend.JavaScript));
+            assertEquals(body.leaf().platform, body.platform());
+            assertEquals("java.base", body.member().getDeclaration().getUnit().getPackage().getModule().getNameAsString());
+            assertTrue(body.member().getDeclaration().isJava());
+        }
+    }
+
+    @Test void rejectsMissingOrMismatchedJvmBodiesAndPlatformMembersWithSourceLocations() throws Exception {
+        var leaf = VerifiedJvmLeaves.Leaf.IDENTITY_HASH;
+        var wrongDescriptor = new Key(leaf.platform.owner(), leaf.platform.name(), "(Ljava/lang/Object;)J");
+        var missingMember = new Key(leaf.platform.owner(), "missingIdentityHashCode", leaf.platform.descriptor());
+        var members = PlatformJavaMembers.resolve(List.of(leaf.platform, wrongDescriptor, missingMember));
+        assertEquals(java.util.Set.of(leaf.platform), members.keySet());
+        Boolean previous = TypeCache.setEnabled(false);
+        try {
+            var model = LanguageBootstrap.load();
+            var pkg = model.module().getPackage("ceylon.language");
+            var original = model.units().stream().filter(unit -> unit.sourceName().equals(leaf.source())).findFirst().orElseThrow();
+            pkg.removeUnit(original.compilationUnit().getUnit());
+            var bindings = VerifiedJvmLeaves.attach(model.module(), members);
+            var header = "shared native Integer identityHash(Identifiable identifiable);\n";
+            var js = "shared native(\"js\") Integer identityHash(Identifiable identifiable) { return 0; }\n";
+            var cases = java.util.Map.of(
+                    header + js, "Expected matching JVM implementation",
+                    header + """
+                            shared native("jvm") Integer identityHash(Identifiable identifiable) {
+                                import java.lang { System }
+                                return 42;
+                            }
+                            """ + js, "Expected the original Identifiable parameter",
+                    header + """
+                            shared native("jvm") Integer identityHash(Identifiable identifiable) {
+                                import java.lang { System }
+                                return System.missingIdentityHashCode(identifiable);
+                            }
+                            """ + js, "missingIdentityHashCode");
+            for (var entry : cases.entrySet()) {
+                var parsed = CeylonParserFacade.parse(leaf.source(), entry.getKey());
+                assertTrue(parsed.successful(), parsed.diagnostics()::toString);
+                var unit = new CheckedUnit(leaf.source(), "ceylon.language", parsed.compilationUnit());
+                LanguageBootstrap.bind(unit, pkg);
+                unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
+                var units = List.of(unit);
+                var diagnostics = new SemanticDiagnostics();
+                SemanticPipeline.declarations(units);
+                SemanticPipeline.remaining(units);
+                diagnostics.collect(units);
+                if (!diagnostics.hasErrors()) assertNull(bindings.verify(leaf, unit, diagnostics));
+                assertTrue(diagnostics.sorted().stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR
+                        && d.sourceName().equals(leaf.source()) && d.line() > 0 && d.column() > 0
+                        && d.message().contains(entry.getValue())), diagnostics.sorted()::toString);
+                pkg.removeUnit(unit.compilationUnit().getUnit());
+            }
+        } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
     }
 }

@@ -218,7 +218,7 @@ final class ScalarIr {
     record DirectCall(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         DirectCall { arguments = List.copyOf(arguments); }
     }
-    record RuntimeCall(Reference type, String owner, String method, List<Expr> arguments, Location location) implements Expr {
+    record RuntimeCall(Kind type, String owner, String method, List<Expr> arguments, Location location) implements Expr {
         RuntimeCall { arguments = List.copyOf(arguments); }
     }
     record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {

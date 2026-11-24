@@ -1,6 +1,13 @@
 package org.eclipse.ceylon.fenix.cli;
 
 import java.io.*;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.Instruction;
+import java.lang.classfile.Opcode;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDescs;
+import java.lang.constant.MethodTypeDesc;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -2051,6 +2058,92 @@ class CompileCommandTest {
             assertTrue(embeddedClasses.containsKey(owner), owner);
             assertTrue(runtimeClasses.containsKey(owner), owner);
         }
+    }
+
+    @Test void linkedJvmLeavesCallVerifiedRuntimeOwnersFromCeylonAndJava() throws Exception {
+        String root = "/programs/language-slice/";
+        try (var source = getClass().getResourceAsStream(root + "jvm-leaves.ceylon")) {
+            fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var missing = command("--out", "missing", "--entry", "run", "test.ceylon");
+        assertEquals(1, missing.exit, missing.err);
+        assertTrue(missing.err.contains("test.ceylon:5:") && missing.err.contains("requires the JVM-leaves language runtime JAR"), missing.err);
+        assertFalse(Files.exists(dir.resolve("missing")));
+
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("leaves.jar");
+        var build = process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--jvm-leaves", runtime.toString()));
+        assertBatchExit("", build);
+        var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", runtime.toString(), "test.ceylon");
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals("", linked.err);
+        var classes = dir.resolve("linked/classes");
+        String main = "org/eclipse/ceylon/fenix/generated/Program";
+        var generated = Files.readString(dir.resolve("linked/src/" + main + ".java"));
+        var sourceMap = Files.readString(dir.resolve("linked/source-map.tsv"));
+        for (String call : List.of("ceylon.language.identityHash_.identityHash(", "ceylon.language.infinity_.get_(")) {
+            assertTrue(generated.contains(call), call);
+            int line = generated.substring(0, generated.indexOf(call)).lines().toArray().length;
+            assertTrue(sourceMap.lines().anyMatch(row -> row.startsWith(line + "\t")
+                    && row.contains("test.ceylon\t" + (call.contains("identityHash") ? "5\t" : "11\t"))), sourceMap);
+        }
+        var calls = instructions(Files.readAllBytes(classes.resolve(main + ".class"))).stream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(call -> call.owner().asInternalName().startsWith("ceylon/language/"))
+                .map(CompileCommandTest::memberKey).toList();
+        assertTrue(calls.contains("ceylon/language/identityHash_.identityHash(Ljava/lang/Object;)J"), calls::toString);
+        assertTrue(calls.contains("ceylon/language/infinity_.get_()D"), calls::toString);
+        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(runtime).keySet()));
+
+        String owner = "ceylon/language/identityHash_.class";
+        String record = "META-INF/ceylon-fenix/";
+        try (var jar = new JarFile(runtime.toFile())) {
+            byte[] hashClass = jar.getInputStream(jar.getJarEntry(owner)).readAllBytes();
+            var hashCode = instructions(hashClass);
+            assertTrue(java.util.stream.IntStream.range(0, hashCode.size() - 1).anyMatch(index ->
+                    hashCode.get(index) instanceof InvokeInstruction call
+                            && memberKey(call).equals("java/lang/System.identityHashCode(Ljava/lang/Object;)I")
+                            && hashCode.get(index + 1).opcode() == Opcode.I2L), hashCode::toString);
+            var bindings = new String(jar.getInputStream(jar.getJarEntry(record + "jvm-leaf-bindings.tsv")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(bindings.contains("\tjava.lang.Double\tPOSITIVE_INFINITY\tD\tceylon.language.infinity_\tget_\t()D"), bindings);
+            var leafMap = new String(jar.getInputStream(jar.getJarEntry(record + "jvm-leaf-source-map.tsv")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(leafMap.contains("identityHash.ceylon\t22\t19") && leafMap.contains("infinity.ceylon\t29\t19"), leafMap);
+        }
+        // A valid class with the wrong return descriptor has its own self-reported entry hash.
+        byte[] substitute = ClassFile.of().build(ClassDesc.of("ceylon.language.identityHash_"), ownerClass ->
+                ownerClass.withMethodBody("identityHash", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_Object),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> code.iconst_0().ireturn()));
+        var changed = dir.resolve("changed.jar");
+        var spoofed = dir.resolve("spoofed.jar");
+        rewriteRuntime(runtime, changed, owner, substitute);
+        try (var jar = new JarFile(changed.toFile())) {
+            var entries = new String(jar.getInputStream(jar.getJarEntry(record + "library-entries.tsv")).readAllBytes(), StandardCharsets.UTF_8);
+            var original = entries.lines().filter(line -> line.startsWith(owner + "\t")).findFirst().orElseThrow();
+            rewriteRuntime(changed, spoofed, record + "library-entries.tsv", entries.replace(original,
+                    owner + "\t" + substitute.length + "\t" + sha256(substitute)).getBytes(StandardCharsets.UTF_8));
+        }
+        var substituted = command("--out", "substituted", "--entry", "run", "--language-runtime", "spoofed.jar", "test.ceylon");
+        assertEquals(2, substituted.exit, substituted.err);
+        assertTrue(substituted.err.contains("entry fingerprint mismatch"), substituted.err);
+        assertFalse(Files.exists(dir.resolve("substituted")));
+
+        var java = dir.resolve("JvmLeafObserver.java");
+        try (var source = getClass().getResourceAsStream(root + "JvmLeafObserver.java")) { Files.copy(source, java); }
+        var observer = Files.createDirectory(dir.resolve("observer"));
+        var empty = Files.createDirectory(dir.resolve("empty"));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "25", "-proc:none",
+                "-sourcepath", empty.toString(), "-classpath", runtime.toString(), "-d", observer.toString(), java.toString()));
+        assertBatchExit("true\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+                String.join(File.pathSeparator, classes.toString(), runtime.toString(), observer.toString()), "JvmLeafObserver")));
+    }
+
+    private static List<Instruction> instructions(byte[] classBytes) {
+        return ClassFile.of().parse(classBytes).methods().stream().flatMap(method -> method.code().stream())
+                .flatMap(code -> code.elementStream()).filter(Instruction.class::isInstance).map(Instruction.class::cast).toList();
+    }
+
+    private static String memberKey(InvokeInstruction call) {
+        return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
     private static Map<String, String> directoryClassDigests(Path root) throws Exception {

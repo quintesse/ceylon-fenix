@@ -119,9 +119,28 @@ operand's virtual ordering method. A tie returns the original left
 instance. The source, entry and omission records describe this
 projection. [Spec 158](../../specs/158-standalone-ordering-extrema.md)
 
+## Build and link the JVM leaves
+
+`--jvm-leaves` or `LanguageLibraryBuilder.buildWithJvmLeaves(Path)` adds the
+original JVM implementations of `identityHash` and `infinity` to the ordering
+slice. The compiler and the generated application each take the runtime JAR
+as an explicit local input.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --jvm-leaves build/ceylon-language-leaves.jar
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/leaves-app --entry run --language-runtime build/ceylon-language-leaves.jar cli/src/test/resources/programs/language-slice/jvm-leaves.ceylon
+java --limit-modules java.base -cp 'build/leaves-app/classes;build/ceylon-language-leaves.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The example prints `true` on two lines. Java can independently call
+`ceylon.language.identityHash_.identityHash(Object)` and
+`ceylon.language.infinity_.get_()`. The JVM leaves product provides
+`jvm-leaf-bindings.tsv` and `jvm-leaf-source-map.tsv` under
+`META-INF/ceylon-fenix/`. [Spec 171](../../specs/171-trusted-jvm-leaves.md)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison or boxed ordering
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering or JVM leaves
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

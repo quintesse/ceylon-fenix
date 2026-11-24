@@ -1963,6 +1963,8 @@ final class ScalarLowering {
     private VerifiedComparisonUnit linkedComparison;
     private Declaration linkedComparisonReversed;
     private Declaration classNameHeader;
+    private Declaration identityHashHeader;
+    private boolean linkedJvmLeaves;
     private static final class Rejected extends RuntimeException {}
     private void reject(Node n, String text) {
         diagnostics.add(diagnostic(current.sourceName(), n, Diagnostic.Origin.UNSUPPORTED, text));
@@ -2921,7 +2923,7 @@ final class ScalarLowering {
     private boolean allowedImport(Declaration d) {
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
-        return (linkedFinished != null && d == classNameHeader)
+        return (linkedFinished != null && d == classNameHeader) || nativeDeclaration(d, identityHashHeader)
                 || !sourceLibrary && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
@@ -3111,7 +3113,9 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
         originalEntry = checked.executableEntry();
         classNameHeader = checked.classNameHeader();
+        identityHashHeader = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.declaration(checked.units().getFirst().compilationUnit().getUnit());
         if (runtime != null) {
+            linkedJvmLeaves = runtime.owns(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.owner());
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
             if (runtime.owns(LanguageRuntime.COMPARISON)) {
@@ -6855,7 +6859,10 @@ final class ScalarLowering {
                 return new DirectCall(scalar(((Value)d).getType(), t), bind(d), List.of(), loc(t));
             if (members.contains(d) || (objectString != null && d == objectString))
                 return property(d, self(t), t, t.getTypeModel());
-            if(nativeNumbers!=null && d==nativeNumbers.infinity()) return new FloatLiteral(Double.POSITIVE_INFINITY,loc(t));
+            if (nativeNumbers != null && nativeDeclaration(d, nativeNumbers.infinity())) {
+                if (linkedJvmLeaves) return jvmLeafCall(VerifiedJvmLeaves.Leaf.INFINITY, Kind.FLOAT, List.of(), t);
+                return new FloatLiteral(Double.POSITIVE_INFINITY, loc(t));
+            }
             if (language(d, "null")) return new NullLiteral(loc(t));
             var kind = bindingKinds.get(d);
             if (kind == FIXED_TUPLE) return tupleValue(t);
@@ -7602,6 +7609,8 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (c.getPrimary() instanceof Tree.BaseMemberExpression member
+                && nativeDeclaration(member.getDeclaration(), identityHashHeader)) return identityHashCall(c);
         if (nonReturningInvocation(c) != null && (!nonReturningValue || c.getNamedArgumentList() != null))
             reject(c, "Nothing call requires direct positional use as a return, argument or Boolean conditional arm");
         var spread = finalCallSpread(c);
@@ -8456,6 +8465,30 @@ final class ScalarLowering {
         return integerRangeOrEmpty && ungroup(term) instanceof Tree.BaseMemberExpression member
                 && IntegerSpanLowering.RANGE.equals(bindingKinds.get(member.getDeclaration()))
                 && (integerSpan.integerRangeOrEmpty(term.getTypeModel()) || integerSpan.expandedIntegerRange(term.getTypeModel()));
+    }
+
+    private static boolean nativeDeclaration(Declaration declaration, Declaration header) {
+        // Explicit aliases can resolve an overload of the same checked native header.
+        return declaration != null && header != null && (declaration == header
+                || declaration.isNativeImplementation() && ModelUtil.getNativeHeader(declaration) == header);
+    }
+
+    private Expr identityHashCall(Tree.InvocationExpression call) {
+        if (!linkedJvmLeaves) reject(call, "identityHash requires the JVM-leaves language runtime JAR");
+        var arguments = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || arguments == null || arguments.getPositionalArguments().size() != 1
+                || !(arguments.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "identityHash requires one positional argument");
+        var argument = ((Tree.ListedArgument) arguments.getPositionalArguments().getFirst()).getExpression();
+        if (!argument.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
+            reject(argument, "identityHash requires a checked Identifiable argument");
+        var value = expr(argument);
+        consume(value, Identity.IDENTIFIABLE, argument);
+        return jvmLeafCall(VerifiedJvmLeaves.Leaf.IDENTITY_HASH, Kind.INTEGER, List.of(value), call);
+    }
+
+    private RuntimeCall jvmLeafCall(VerifiedJvmLeaves.Leaf leaf, Kind type, List<Expr> args, Node site) {
+        return new RuntimeCall(type, leaf.owner(), leaf.member(), args, loc(site));
     }
 
     private Expr classNameCall(Tree.InvocationExpression call) {

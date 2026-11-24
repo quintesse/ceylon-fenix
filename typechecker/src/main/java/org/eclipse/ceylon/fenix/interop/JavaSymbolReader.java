@@ -4,6 +4,8 @@ import java.io.*;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.nio.file.Path;
+import java.util.function.BiFunction;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
 import javax.lang.model.type.*;
@@ -38,11 +40,25 @@ final class JavaSymbolReader {
     static Map<String, Owner> read(PreparedJavaDependencies inputs, Set<String> names) throws IOException {
         if (names.isEmpty()) return Map.of();
         inputs.recheck();
+        return analyze(inputs.classPath(), (task, diagnostics) -> {
+            var reader = new Reader(task.getElements(), task.getTypes(), inputs);
+            var facts = new TreeMap<String, Owner>();
+            for (var name : new TreeSet<>(names)) facts.put(name, reader.owner(name));
+            // Any expected missing references have been made source-associated above.
+            if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR)
+                    && facts.values().stream().noneMatch(Owner::missing))
+                throw new IllegalStateException("Unexpected Java symbol diagnostics: " + diagnostics.getDiagnostics());
+            return Map.copyOf(facts);
+        });
+    }
+
+    static <T> T analyze(List<Path> classPath,
+            BiFunction<JavacTask, DiagnosticCollector<JavaFileObject>, T> inspect) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         try (var fm = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
-            fm.setLocationFromPaths(StandardLocation.CLASS_PATH, inputs.classPath());
+            fm.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
             fm.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
             fm.setLocationFromPaths(StandardLocation.MODULE_PATH, List.of());
             fm.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
@@ -52,14 +68,7 @@ final class JavaSymbolReader {
             var task = (JavacTask) compiler.getTask(new StringWriter(), fm, diagnostics,
                     List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8"), null, List.of(anchor));
             task.parse(); task.analyze();
-            var reader = new Reader(task.getElements(), task.getTypes(), inputs);
-            var facts = new TreeMap<String, Owner>();
-            for (var name : new TreeSet<>(names)) facts.put(name, reader.owner(name));
-            // Any expected missing references have been made source-associated above.
-            if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR)
-                    && facts.values().stream().noneMatch(Owner::missing))
-                throw new IllegalStateException("Unexpected Java symbol diagnostics: " + diagnostics.getDiagnostics());
-            return Map.copyOf(facts);
+            return inspect.apply(task, diagnostics);
         }
     }
     private static final class Reader {

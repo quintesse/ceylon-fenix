@@ -1,0 +1,133 @@
+# R4 target and ordering-runtime inventory
+
+On 2026-11-24 the JDK 25 builder at Fenix `c39a473be843d998e00d465a6668869b2ad251e5`
+reproduced the ordering JAR with SHA-256
+`65c74388db5127f6d760bda8e766ae4809f756b31f493bfd3044f23f4baf2a7b`.
+It contains **25 classes and five resources**. The pinned JVM language target has
+**230 Ceylon source units, 162 runtime Java candidates after the IDE exclusion,
+one maintained wrapper template**, and a support closure that still needs to be
+determined. The current product packages an independent slice. The pinned source
+revision is `060c4faecbcf0f334565832354683b4bb1d31e2c`, version
+`ceylon.language/1.3.4-SNAPSHOT`. [R4 exit contract](../../specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build)
+
+## Files, declarations and outputs
+
+| Table | Coverage | Reading the evidence |
+| --- | --- | --- |
+| [Pinned inputs](r4-inventory/sources.tsv) | All 726 paths in the investigation envelope. SHA-256, selection role, native replacement or generator link, corresponding Fenix source copies and attributable ordering-JAR entries per path. | A dash in the output column means this product has no attributed class or resource for that input. The input role distinguishes target omissions, open support choices and deliberate infrastructure exclusions. Local source paths identify whole-file copies and the identified staged adaptations. Application-only inlining or specialization is documented in [IMPORTS](../../IMPORTS.md). |
+| [Declaration index](r4-inventory/declarations.tsv) | 395 top-level Ceylon declaration occurrences across all 230 parsed units, and 917 Java type declaration sites across the 475 Java source files in the comparison envelope. | Ceylon rows give the identifier line, AST kind and direct native annotation. Common declarations can contain backend-specific members. Headers, JVM and JS branches may repeat an identifier. Java rows include named, nested, local and anonymous syntax. The enclosing source name and line locate a site. Class emission, compiler-generated bridges, annotation/descriptor layouts and reachable code require a separate check. |
+| [Observed product](r4-inventory/product.tsv) | Each of the 30 actual JAR paths, size, SHA-256, origin and associated source paths, including the entry manifest's own digest. | 29 payload hashes in the entry manifest and 21 input hashes in the source manifest reconciled. The overall JAR digest matched M170. Earlier execution and symbolic reachability are recorded in the [M170 class audit](r3-executable-closure.md). |
+
+## Source selection and package coverage
+
+The pinned `language/build.xml` contains 25 named Ceylon exclusions. Only **24**
+match source files. Its `suppressedExceptions.ceylon` exclusion and adjoining
+`suppressedExceptions_.java` inclusion both name absent files. At this revision
+`Throwable.ceylon` declares the instance property `suppressed` and
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java` defines the JVM
+helper `suppressedExceptions`. The matched selection is **206 tracked Ceylon
+units, including seven descriptors and 199 non-descriptor units**. This
+corrects the 205/198 arithmetic in the October report. The 24 native-declaration
+units retain source API/semantic significance. The build names 27 present Java
+counterparts, including `true_`, `false_` and `arrayToTuple_` alongside their
+main owners. Source rows retain each pairing from the XML. [Original source inventory and selection account](../../specs/language-library-reuse-report.md#1-baseline-exact-target-and-source-inventory)
+
+| Package | Pinned Ceylon units, including descriptors | Byte-identical units in Fenix bootstrap | Attributable ordering JAR output |
+| --- | ---: | ---: | --- |
+| `ceylon.language` | 128 | 126 | Seven manifest Ceylon inputs and one additional declaration represented by a Java adaptation |
+| `ceylon.language.meta` | 8 | 7 | None |
+| `ceylon.language.meta.declaration` | 33 | 32 | None |
+| `ceylon.language.meta.model` | 36 | 35 | None |
+| `ceylon.language.serialization` | 18 | 0 | None |
+| `ceylon.language.impl` (private) | 7 | 0 | None |
+| **Total** | **230** | **200** | **8 original Ceylon paths with a measured projection, header or counterpart** |
+
+The 30 missing bootstrap streams comprise six private implementations, 17
+serialization implementations, six package descriptors and the module
+descriptor. The original module declares the JVM-only `java.base "7"` import.
+Reconstructing the module/package identities, annotations and visibility from
+these inputs is a distinct output obligation. Native body selection also has
+to operate within files. The parser found 44 explicit top-level native headers,
+19 JVM implementations, 19 JS implementations and 313 other declaration
+occurrences. This count does not classify nested member bodies or establish
+successful JVM checking. [Source/bootstrap provenance](../../IMPORTS.md)
+
+## Java, support and resources
+
+| Input group | Pinned paths | Current ordering-JAR coverage and remaining responsibility |
+| --- | ---: | --- |
+| Native Java in the language packages | 27 | Whole `className_.java`, adapted `Integer.java`, `Exception.java` and `AssertionError.java`. The other 23 inputs have no attributed ordering entry. |
+| Runtime helpers | 67 | None. Includes eight checked-in primitive-array wrappers traceable to the single `PrimitiveArray.java` template. Its filter sets are preserved in the [generator inventory](../../specs/experiments/language-library-reuse/inventory.json). Reproduce outputs from the maintained template with a documented JDK annotation adaptation. |
+| Metamodel, reification/loader, serialization Java, collection wrappers | 52 + 4 + 2 + 10 | None. Implementations refer to generated language owners, the semantic model and explicit local registration. Resolve the cyclic source/Java closure and replace obsolete loading seams. |
+| IDE launcher | 1 | Outside the JVM library target. The 163 runtime Java files together contain 327 type declaration sites including this launcher. |
+| Metadata Java | 64 | Five complete unchanged annotation sources. Map remaining metadata to emitted annotations, native consumers and reflection requirements. |
+| Remaining model and common | 148 + 39 Java, 6 + 2 resources | Compiler-side copies provide semantic and utility code. The ordering JAR contains none of these resources or model classes. The six JDK 7–9 package lists require a modern JDK information source. The two message bundles are candidate dependencies whose need follows their actual consumers. |
+| Relocated classfile reader | 61 Java | Excluded legacy infrastructure. Use the JDK class-file API at the future reader seam. The class declaration index includes this comparison group for traceability. |
+| License and notice material | Per component | The two packaged resources preserve the upstream language/model license bytes. The source table includes the other component licenses, build files and upstream notices from the investigation envelope. Extend attribution as inputs enter the product. |
+
+The pinned `language/src`, `language/runtime` and `language/template` directories
+contain only Ceylon and Java source files. There is no checked-in library
+resource tree there. Module/package metadata and any Fenix registration data
+need explicit output accounting when generated. The current three generated
+resource entries are `library-sources.tsv`, `library-entries.tsv` and
+`library-omissions.tsv`. The last records 11 bounded projection omissions,
+including Java Object and String carriers, erased bounds, missing metamodel and
+documentation annotations. It only describes this ordering product. Resource
+and service discovery for user-supplied artifacts must be exercised through
+local registration. [Integration seams](../../specs/language-library-reuse-report.md#concrete-loader-seams)
+
+## What the 25 packaged classes establish
+
+| Classes | Provenance and limit |
+| ---: | --- |
+| 14 | Projected from six unchanged Ceylon files. Finished and its singleton give two owners, Comparison and its cases/holders give seven, Comparable gives one, the extrema give two and `annotations.ceylon` gives two Java annotation projections. Their contracts, projected methods and omitted metadata are recorded separately. |
+| 6 | Javac compiled six complete byte-identical Java sources. The native `className_` also uses the unchanged Ceylon header. The remaining five define the Ceylon, Ignore, Method, Name and TypeInfo metadata annotations. |
+| 3 | Adapted upstream Java. Integer joins the bounded static helper to the pinned box excerpt, with selected native bodies and Fenix bridge signatures. Exception and AssertionError adapt boxed messages, rendering and JVM exception hierarchy. |
+| 1 | The staged Java `OverflowException` represents the original **Ceylon** declaration's bounded subclass relationship. Its Java constructor/rendering adaptation receives no credit for compiling the Ceylon body. Both the unchanged Ceylon file in the bootstrap and the adapted Java counterpart appear on its source row. |
+| 1 | Fenix-owned `NumericValue` supplies the private numeric bridge. |
+
+The ordering product's 21 source-manifest rows cover seven Ceylon units, six
+unchanged Java sources, two component licenses and six staged inputs under
+`numeric/`. `Integer.box` retains the field and three executable members
+with qualified metadata annotations. The method-level [native retention
+ledger](../../jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/numeric/retention.json)
+covers selections across numeric products, including Float. Byte and Float
+adaptations are present in compiler resources and omitted from this JAR.
+Application-level Array, Tuple, sequence, resource and other execution
+witnesses have independent provenance. [Native adaptation record](../../IMPORTS.md#m42-standalone-boxed-integer)
+and [application execution audit](r3-exit-audit.md)
+
+The final physical class/resource set remains open where generation or the
+support closure is unresolved. For instance, a source annotation class and its
+constructor can require multiple outputs, a native scalar header may use a
+carrier and several Java files declare anonymous implementations. An inventory
+of historical binary names would not settle these cases. At R4 exit the build
+needs a declaration-to-product mapping that explains native replacements,
+generated helpers, carriers and metadata, assigns every packaged class/resource
+to its inputs and reconciles actual JAR entries with that expected set. Until
+then the unmapped input rows retain these obligations. [Source and binary compatibility contract](../../AGENTS.md#source-reuse-and-boundaries)
+
+## Reproduction
+
+Run from the Fenix root with the baseline compiler staged and a read-only Git
+reference containing the pinned upstream objects. Only the inventory comparison
+reads that reference. This run used Windows and Temurin 25.0.4.1+1-LTS.
+The direct builder invocation generated a fresh runtime using only the staged
+compiler classpath. The inventory process parsed git-object bytes with the
+staged Fenix parser and JDK syntax-tree API. It performed no semantic analysis
+or test-suite invocation.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
+$audit = Join-Path build ('r4-inventory-' + [guid]::NewGuid().ToString('N'))
+java --class-path 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-ordering "$audit/ordering.jar"
+python docs/history/r4-inventory/audit.py --upstream ../ceylon-eclipse --jar "$audit/ordering.jar" --out "$audit/tables"
+foreach ($table in 'sources.tsv','product.tsv','declarations.tsv') {
+    git diff --no-index --ignore-cr-at-eol --exit-code --quiet -- "$audit/tables/$table" "docs/history/r4-inventory/$table"
+    if ($LASTEXITCODE -ne 0) { throw "Inventory differs in $table" }
+}
+~~~
+
+The inventory reported `726 pinned paths, 1312 source declarations, 30 product
+entries, 21 verified product input hashes`. Repeating the audit reproduced
+all three tables byte for byte.

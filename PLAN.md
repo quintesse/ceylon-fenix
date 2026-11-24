@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M170 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M171 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -203,6 +203,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M168: single Obtainable resource | Closed after independent round 1. Offline suite passed 657 fresh tests in 597.9840541 s | [Spec 168](specs/168-single-obtainable-resource.md) · [Review and closure](docs/history/milestone-168-single-obtainable-resource.md#2026-11-24-independent-review-and-closure) |
 | M169: ordered resource lists | Closed after independent round 1. Offline suite passed 658 fresh tests in 597.6811102 s | [Spec 169](specs/169-ordered-resource-lists.md) · [Review and closure](docs/history/milestone-169-ordered-resource-lists.md#2026-11-24-independent-review-and-closure) |
 | M170: packaged R3 witness | Closed after independent round 1. Offline suite passed 659 fresh tests in 601.0565489 s | [Spec 170](specs/170-packaged-r3-witness.md) · [Review and closure](docs/history/milestone-170-packaged-r3-witness.md#2026-11-24-independent-review-and-closure) |
+| M171: trusted JVM leaves | Closed after independent round 2. Clean offline check passed 663 fresh tests in 567.4480257 s | [Spec 171](specs/171-trusted-jvm-leaves.md) · [Review and closure](docs/history/milestone-171-trusted-jvm-leaves.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -241,6 +242,21 @@ language library remain open.
 [R2 reassessment](docs/history/milestone-134-source-libraries-and-reference-bridges.md#2026-11-23-r2-reassessment)
 
 ## Batch status and open scope
+
+**Current batch.** Full R4 source rebuild remains open. Investigation at
+M170 reproduced the ordering artifact and all five packaged launches, checked
+the pinned source selection, and reproduced 157 JVM semantic errors across
+13 original files. The user approved M171–M172 on 2026-11-24. M171 closed
+with the original JVM `identityHash` and `infinity` implementations in the
+verified runtime. M172 is next. Establish the cross-artifact JVM ABI for
+the original `Iterator<Integer?>` formal, the library-owned Finished
+singleton and the shared Integer carrier before wiring the independently
+compiled producer and consumer. M172 requires timed validation, independent
+review and a local closure commit. Later collection and complete-runtime
+stages remain provisional.
+[R4 program and batch](specs/r4-closure-program.md) ·
+[Gate audit and baseline evidence](docs/history/r4-gate-audit.md) ·
+[Target inventory](docs/history/r4-inventory.md)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

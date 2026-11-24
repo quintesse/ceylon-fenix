@@ -57,6 +57,9 @@ final class LanguageRuntime {
     private static final Pin ORDERING_PROVENANCE =
             new Pin(2607, "518dc3f0521730c2ca45f4c7844c8e6819e2352dbbbe805f3ea99f59aedff508");
     private static final Map<String, Pin> ORDERING_PINS = orderingPins();
+    private static final Pin JVM_LEAVES_PROVENANCE =
+            new Pin(2831, "7b4ac2e5edd38177abbd058b7d3c3a6b838cc336456044595aa4724996c0f431");
+    private static final Map<String, Pin> JVM_LEAVES_PINS = jvmLeavesPins();
 
     private static Map<String, Pin> boxedPins() {
         var pins = new HashMap<>(ORIGINAL_PINS);
@@ -108,9 +111,35 @@ final class LanguageRuntime {
         this.entries = entries;
     }
 
+    private static Map<String, Pin> jvmLeavesPins() {
+        var pins = new HashMap<>(ORDERING_PINS);
+        pins.put(PROVENANCE, JVM_LEAVES_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(3612, "377123afe76d6879da0fbc0b079b3b0467fb6f7e06ad4b7516f61805956a6b99"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(1441, "db8b85e2a43d005303712da183a1a3467f6d6cf9d1ef85bee69d08467bf657fe"));
+        pins.put("META-INF/ceylon-fenix/jvm-leaf-bindings.tsv",
+                new Pin(541, "52678d433864332184afe441a4d084edd70abca6dabde43d254436789748f861"));
+        pins.put("META-INF/ceylon-fenix/jvm-leaf-source-map.tsv",
+                new Pin(459, "56767d68814159d6daccfb5caa836e56aea47c295166a6421f27c69f7f1caaa8"));
+        pins.put("ceylon/language/identityHash_.class",
+                new Pin(374, "17bc6f276006d922047e20afe7813993089bc82712c891ac094da6273e3b24dc"));
+        pins.put("ceylon/language/infinity_.class",
+                new Pin(294, "bc758021ce5caf27b06c6c78bfbc3f028614846bde36133f9ee17d14e06bbcb4"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyJvmLeavesPayload(Path classes) throws IOException {
+        verifyPayload(classes, JVM_LEAVES_PINS, Set.of());
+    }
+
     static void verifyComparisonPayload(Path classes, Set<String> additions) throws IOException {
         var expected = new TreeMap<>(COMPARISON_PINS);
         expected.keySet().removeIf(name -> name.startsWith("META-INF/ceylon-fenix/"));
+        verifyPayload(classes, expected, additions);
+    }
+
+    private static void verifyPayload(Path classes, Map<String, Pin> expected, Set<String> additions) throws IOException {
         var names = new TreeSet<>(expected.keySet());
         names.addAll(additions);
         try (var paths = Files.walk(classes)) {
@@ -118,13 +147,13 @@ final class LanguageRuntime {
             for (var file : paths.filter(Files::isRegularFile).toList())
                 actual.add(classes.relativize(file).toString().replace(java.io.File.separatorChar, '/'));
             if (!actual.equals(names))
-                throw new IllegalStateException("Unexpected boxed ordering payload: " + actual);
+                throw new IllegalStateException("Unexpected language runtime payload: " + actual);
         }
         for (var entry : expected.entrySet()) {
             var bytes = Files.readAllBytes(classes.resolve(entry.getKey()));
             var pin = entry.getValue();
             if (bytes.length != pin.size() || !digest(bytes).equals(pin.sha256()))
-                throw new IllegalStateException("Boxed comparison payload fingerprint mismatch: " + entry.getKey());
+                throw new IllegalStateException("Language runtime payload fingerprint mismatch: " + entry.getKey());
         }
     }
 
@@ -138,7 +167,8 @@ final class LanguageRuntime {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == ORDERING_PROVENANCE.size() ? ORDERING_PINS
+                var pins = size == JVM_LEAVES_PROVENANCE.size() ? JVM_LEAVES_PINS
+                        : size == ORDERING_PROVENANCE.size() ? ORDERING_PINS
                         : size == COMPARISON_PROVENANCE.size() ? COMPARISON_PINS
                         : size == BOXED_PROVENANCE.size() ? BOXED_PINS : ORIGINAL_PINS;
                 var seen = new HashSet<String>();
