@@ -5,10 +5,15 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.jar.JarOutputStream;
 import javax.tools.ToolProvider;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
@@ -217,5 +222,94 @@ class LanguageLibraryBuilderTest {
         assertThrows(FileAlreadyExistsException.class, () -> LanguageLibraryBuilder.buildWithBoxedComparison(existing,
                 name -> { throw new AssertionError("Read input before rejecting an existing destination"); }));
         assertEquals("existing contents", Files.readString(existing));
+    }
+
+    @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
+        var runtime = directory.resolve("comparison.jar");
+        LanguageLibraryBuilder.buildWithBoxedComparison(runtime);
+        var owner = "ceylon/language/smaller_.class";
+        var holder = "ceylon/language/smaller_$$holder.class";
+        var provenance = "META-INF/ceylon-fenix/library-sources.tsv";
+        var inventory = "META-INF/ceylon-fenix/library-entries.tsv";
+        var extra = "ceylon/language/unknown_.class";
+        try (var input = new JarFile(runtime.toFile())) {
+            for (var name : List.of(owner, provenance, inventory)) {
+                byte[] changed;
+                try (var bytes = input.getInputStream(input.getJarEntry(name))) { changed = bytes.readAllBytes(); }
+                changed[changed.length - 1] ^= 1;
+                rewriteRuntime(input, directory.resolve(name.substring(name.lastIndexOf('/') + 1) + ".jar"), name, changed);
+            }
+            rewriteRuntime(input, directory.resolve("missing.jar"), holder, null);
+            try (var bytes = input.getInputStream(input.getJarEntry(owner))) {
+                rewriteRuntime(input, directory.resolve("extra.jar"), extra, bytes.readAllBytes());
+            }
+        }
+        // Rename an equally sized extra path in the local and central ZIP headers.
+        var raw = Files.readString(directory.resolve("extra.jar"), StandardCharsets.ISO_8859_1);
+        assertEquals(extra.length(), owner.length());
+        Files.writeString(directory.resolve("duplicate.jar"), raw.replace(extra, owner), StandardCharsets.ISO_8859_1);
+        var dependency = directory.resolve("collision");
+        var binary = "org/eclipse/ceylon/fenix/runtime/NumericValue.class";
+        Files.createDirectories(dependency.resolve(binary).getParent());
+        try (var jar = new JarFile(runtime.toFile()); var input = jar.getInputStream(jar.getJarEntry(binary))) {
+            Files.copy(input, dependency.resolve(binary));
+        }
+        var rejected = Map.of(
+                "smaller_.class.jar", "entry fingerprint mismatch: " + owner,
+                "library-sources.tsv.jar", "entry fingerprint mismatch: " + provenance,
+                "library-entries.tsv.jar", "entry fingerprint mismatch: " + inventory,
+                "missing.jar", "missing entries [" + holder + "]",
+                "extra.jar", "unexpected entry " + extra,
+                "duplicate.jar", "duplicate ZIP entry " + owner,
+                "comparison.jar", "NumericValue collides with language runtime binary");
+        var sources = List.of(new SourceUnit("run.ceylon", "app", "shared void run() {}"));
+        for (var probe : rejected.entrySet()) {
+            var output = directory.resolve("unpublished-" + probe.getKey());
+            var dependencies = probe.getKey().equals("comparison.jar")
+                    ? new JavaDependencyInputs(List.of(dependency)) : new JavaDependencyInputs(List.of());
+            var options = new JvmCompileOptions(new EntryPoint("app", "run"), output,
+                    dependencies, directory.resolve(probe.getKey()));
+            var failure = assertThrows(DependencyInputException.class,
+                    () -> CeylonJvmCompiler.compile(sources, options, app -> fail("Invalid runtime reached emission"),
+                            stage -> fail("Invalid runtime reached publication")));
+            assertTrue(failure.getMessage().contains(probe.getValue()), failure::getMessage);
+            assertFalse(Files.exists(output));
+        }
+    }
+
+    private static void rewriteRuntime(JarFile input, Path output, String replaced, byte[] replacement) throws IOException {
+        try (var jar = new JarOutputStream(Files.newOutputStream(output))) {
+            for (var entry : input.stream().toList()) {
+                if (entry.getName().equals(replaced)) continue;
+                jar.putNextEntry(new JarEntry(entry.getName()));
+                try (var bytes = input.getInputStream(entry)) { bytes.transferTo(jar); }
+                jar.closeEntry();
+            }
+            if (replacement != null) {
+                jar.putNextEntry(new JarEntry(replaced));
+                jar.write(replacement);
+                jar.closeEntry();
+            }
+        }
+    }
+
+    @Test void comparisonStaysEmbeddedWithHistoricalRuntimeProducts(@TempDir Path directory) throws Exception {
+        var minimal = directory.resolve("minimal.jar");
+        var boxed = directory.resolve("boxed.jar");
+        LanguageLibraryBuilder.build(minimal);
+        LanguageLibraryBuilder.buildWithBoxedInteger(boxed);
+        var source = List.of(new SourceUnit("run.ceylon", "app",
+                "Comparison pick()=>larger.reversed; shared void run(){print(pick().string);}"));
+        for (var runtime : List.of(minimal, boxed)) {
+            var output = directory.resolve(runtime.getFileName() + "-app");
+            var options = new JvmCompileOptions(new EntryPoint("app", "run"), output,
+                    new JavaDependencyInputs(List.of()), runtime);
+            var result = CeylonJvmCompiler.compile(source, options);
+            assertTrue(result.successful(), result.diagnostics()::toString);
+            assertTrue(Files.readString(output.resolve("source-map.tsv")).contains("/Comparison.ceylon\t"));
+            var generated = Files.readString(output.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+            assertTrue(generated.contains(".$instance()"), generated);
+            assertFalse(generated.contains("ceylon.language.smaller_.get_()"), generated);
+        }
     }
 }

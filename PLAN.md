@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-24. **M1–M149 are completed and closed after independent review.
+Updated 2026-11-24. **M1–M150 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -182,6 +182,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M147: exhaustive singleton switch statements | Closed after independent round 1. Offline suite passed 618 fresh tests in 452.3430082 s | [Spec 147](specs/147-exhaustive-singleton-switch-statements.md) · [Review and closure](docs/history/milestone-147-exhaustive-singleton-switch-statements.md#2026-11-24-independent-review-and-closure) |
 | M148: exhaustive singleton switch expressions | Closed after independent round 1. Offline suite passed 620 fresh tests in 449.3500735 s | [Spec 148](specs/148-exhaustive-singleton-switch-expressions.md) · [Review and closure](docs/history/milestone-148-exhaustive-singleton-switch-expressions.md#2026-11-24-independent-review-and-closure) |
 | M149: standalone Comparison runtime | Closed after independent round 1. Offline suite passed 622 fresh tests in 549.3782257 s | [Spec 149](specs/149-standalone-comparison-runtime.md) · [Review and closure](docs/history/milestone-149-standalone-comparison-runtime.md#2026-11-24-independent-review-and-closure) |
+| M150: linked Comparison runtime | Closed after independent round 1. Offline suite passed 625 fresh tests in 458.9685826 s | [Spec 150](specs/150-linked-comparison-runtime.md) · [Review and closure](docs/history/milestone-150-linked-comparison-runtime.md#2026-11-24-independent-review-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -221,14 +222,16 @@ language library remain open.
 
 ## Batch status and open scope
 
-The approved M147–M151 overnight batch is closed through M149.
+The approved M147–M151 overnight batch is closed through M150.
 [M147](specs/147-exhaustive-singleton-switch-statements.md) supports
 exhaustive switch statements on already supported source enumerations and the
 original Comparison. [M148](specs/148-exhaustive-singleton-switch-expressions.md)
 extends the same cases to non-null Integer, Boolean and String results.
 [M149](specs/149-standalone-comparison-runtime.md) emits the checked original
-Comparison owners in a standalone JVM library product. The next action is
-M150 for application linkage of the new product.
+Comparison owners in a standalone JVM library product.
+[M150](specs/150-linked-comparison-runtime.md) links that product in Ceylon
+applications. The next action is M151 for Comparison support in
+`className` and the packaged batch witness.
 Richer case and selector forms, wider result carriers and broader
 original-source reuse remain open at this checkpoint.
 

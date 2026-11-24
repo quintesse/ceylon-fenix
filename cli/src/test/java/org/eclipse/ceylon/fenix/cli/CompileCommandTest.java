@@ -670,6 +670,103 @@ class CompileCommandTest {
         }
     }
 
+    @Test void linksBoxedComparisonAcrossProcessesAndApplicationLoaders() throws Exception {
+        var runtime = dir.resolve("comparison.jar");
+        LanguageLibraryBuilder.buildWithBoxedComparison(runtime);
+        rewriteRuntime(runtime, dir.resolve("repacked-comparison.jar"), null, null);
+        try (var input = getClass().getResourceAsStream("/programs/comparison/run.ceylon")) {
+            var source = new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("shared void run() {", "shared void run() { linkedOperations();");
+            fixture(source + """
+
+                    class Rank(shared Integer n) satisfies Comparable<Rank> {
+                        shared actual Comparison compare(Rank other) => n <=> other.n;
+                    }
+                    Comparison runtimeLow() => 1 <=> 2;
+                    void linkedOperations() {
+                        print(runtimeLow() === low);
+                        print((3.5 <=> 2.5) === larger);
+                        print(decreasing(Rank(1), Rank(2)) === larger);
+                        print(increasing(Rank(1), Rank(2)) === low);
+                        print(Rank(1).smallerThan(Rank(2)));
+                        value project = byIncreasing<Rank,Rank>((Rank r) => r);
+                        print(project(Rank(1), Rank(2)) === low);
+                        Integer[] sorted = {3, 1, 2}.sequence().sort((Integer a, Integer b) => a <=> b);
+                        for (item in sorted) { print(item); }
+                    }
+                    """);
+        }
+        var compiled = launch("--out", "linked-comparison", "--entry", "run", "--language-runtime",
+                "repacked-comparison.jar", "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals("", compiled.err);
+        var linked = dir.resolve("linked-comparison");
+        var source = Files.readString(linked.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
+        assertTrue(source.contains("ceylon.language.smaller_.get_()"), source);
+        assertTrue(source.contains(".getReversed()"), source);
+        assertFalse(Files.readString(linked.resolve("source-map.tsv")).contains("/Comparison.ceylon\t"));
+        assertFalse(Files.exists(linked.resolve("language-runtime.jar")));
+        var packed = process("jar", List.of("--create", "--file", "comparison-app.jar",
+                "-C", "linked-comparison/classes", "."));
+        assertEquals(0, packed.exit, packed.err);
+        var app = dir.resolve("comparison-app.jar");
+        try (var jar = new JarFile(app.toFile()); var library = new JarFile(runtime.toFile())) {
+            for (var owner : library.stream().filter(e -> e.getName().endsWith(".class")).toList()) {
+                assertFalse(Files.exists(linked.resolve("classes").resolve(owner.getName())), owner.getName());
+                assertNull(jar.getJarEntry(owner.getName()), owner.getName());
+            }
+        }
+        String expected;
+        try (var input = getClass().getResourceAsStream("/programs/comparison/expected.txt")) {
+            expected = "true\n".repeat(6) + "1\n2\n3\n"
+                    + new String(input.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
+        var entry = "org.eclipse.ceylon.fenix.generated.Program";
+        for (var application : List.of("linked-comparison/classes", "comparison-app.jar")) {
+            var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+                    application + File.pathSeparator + runtime, entry));
+            assertEquals(0, run.exit, run.err);
+            assertEquals("", run.err);
+            assertEquals(expected, run.out);
+        }
+
+        fixture("Comparison runtimeLow() => larger.reversed; shared void run() {}");
+        var second = command("--out", "second-comparison", "--entry", "run", "--language-runtime",
+                "comparison.jar", "test.ceylon");
+        assertEquals(0, second.exit, second.err);
+        var classes = dir.resolve("second-comparison/classes");
+        var urls = new URL[]{runtime.toUri().toURL()};
+        try (var library = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+             var firstChild = new URLClassLoader(new URL[]{app.toUri().toURL()}, library);
+             var secondChild = new URLClassLoader(new URL[]{classes.toUri().toURL()}, library);
+             var isolated = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+             var isolatedChild = new URLClassLoader(new URL[]{app.toUri().toURL()}, isolated)) {
+            var comparison = library.loadClass("ceylon.language.Comparison");
+            var singleton = library.loadClass("ceylon.language.smaller_").getMethod("get_").invoke(null);
+            var firstProgram = firstChild.loadClass(entry);
+            var secondProgram = secondChild.loadClass(entry);
+            assertNotSame(firstProgram, secondProgram);
+            assertSame(firstChild, firstProgram.getClassLoader());
+            assertSame(secondChild, secondProgram.getClassLoader());
+            assertSame(singleton, comparisonResult(firstProgram, comparison));
+            assertSame(singleton, comparisonResult(secondProgram, comparison));
+            var isolatedBase = isolated.loadClass("ceylon.language.Comparison");
+            var isolatedSingleton = isolated.loadClass("ceylon.language.smaller_").getMethod("get_").invoke(null);
+            assertSame(isolatedSingleton, comparisonResult(isolatedChild.loadClass(entry), isolatedBase));
+            assertNotSame(singleton, isolatedSingleton);
+            assertFalse(comparison.isInstance(isolatedSingleton));
+        }
+    }
+
+    private static Object comparisonResult(Class<?> program, Class<?> comparison) throws Exception {
+        var candidates = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == comparison
+                && m.getParameterCount() == 0).toList();
+        assertEquals(1, candidates.size());
+        var method = candidates.getFirst();
+        method.setAccessible(true);
+        return method.invoke(null);
+    }
+
     @Test void rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments() throws Exception {
         var builder = List.of("-Duser.home=" + home, "-cp", lib + "/*",
                 "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder");

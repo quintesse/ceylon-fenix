@@ -7539,3 +7539,41 @@ verifier and two test families differ from baseline
 Logs, timing, archived XML, manifests and product fingerprints are
 under `build/m149/`. Live reports are under each module's
 `build/reports/tests/test/` and `build/test-results/test/`.
+
+## 2026-11-24 M150 linked Comparison runtime
+
+Windows 11 Pro amd64 build 26200, Temurin 25.0.4.1+1-LTS and Gradle 9.2.1.
+PowerShell timed the wrapper from the repository root through exit. Four
+global workers retained the fork caps of three for JVM and one each for CLI
+and checker.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The frozen candidate ran **625 fresh tests** (68 CLI, 392 JVM and 165
+checker) in **458.9685826 seconds**, 171.0314174 seconds under the limit,
+with exit 0 and zero failures, errors or skips. All 622 M149 test
+identifiers remain. The coverage delta was three tests.
+
+- `CompileCommandTest.linksBoxedComparisonAcrossProcessesAndApplicationLoaders()`
+  checks the 30-line Comparison trace in linked classes and a plain JAR
+  under `java.base`, shared identity across independent callers and
+  isolation in a fresh runtime loader.
+- `LanguageLibraryBuilderTest.rejectsUnverifiedComparisonRuntimeBeforeEmission(Path)`
+  checks altered class and record bytes, missing, extra and duplicate
+  entries, and a binary collision before emission or publication.
+- `LanguageLibraryBuilderTest.comparisonStaysEmbeddedWithHistoricalRuntimeProducts(Path)`
+  checks private Comparison lowering for the minimal and boxed Integer
+  products.
+
+Both 613-input manifests match SHA-256
+`c394185aeb667aa0ec8206988e3160caa76d5406d958ce8a43d771bf774c585e`.
+The specification has SHA-256
+`3a7ea11a61eb17e79f0460f2582158ce82353f3d1766159f2d590a4f2e01ddd2`.
+The runtime verifier, scalar lowerer, Java emitter and two test
+families differ from baseline `569ccd9c969c35d83309137967be9b55124861db`.
+
+Logs, timing, archived XML, manifests and archive hashes are under
+`build/m150/`. Live reports are under each module's
+`build/reports/tests/test/` and `build/test-results/test/`.

@@ -14,6 +14,9 @@ import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 final class LanguageRuntime {
     static final String FINISHED = "ceylon.language.Finished";
     static final String SINGLETON = "ceylon.language.finished_";
+    static final String COMPARISON = "ceylon.language.Comparison";
+    private static final Set<String> COMPARISON_CASES =
+            Set.of("ceylon.language.equal_", "ceylon.language.smaller_", "ceylon.language.larger_");
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
     static final String ASSERTION_ERROR = "ceylon.language.AssertionError";
@@ -45,6 +48,9 @@ final class LanguageRuntime {
     private static final Pin BOXED_PROVENANCE =
             new Pin(2164, "a21cc7d64b6619ecc53b109158b4edd7f47ccc33ba68be433292b9c56085ace4");
     private static final Map<String, Pin> BOXED_PINS = boxedPins();
+    private static final Pin COMPARISON_PROVENANCE =
+            new Pin(2276, "b787e4af036542fd35923a924570f9d5bde06fd6728cc9ae1bd91bd05e51c4f8");
+    private static final Map<String, Pin> COMPARISON_PINS = comparisonPins();
 
     private static Map<String, Pin> boxedPins() {
         var pins = new HashMap<>(ORIGINAL_PINS);
@@ -55,6 +61,24 @@ final class LanguageRuntime {
         pins.put(classEntry(OVERFLOW_EXCEPTION), new Pin(939, "54151a5717073b322bbc9230614dfed37fae83d833d9d3f8f83505c205ebb476"));
         pins.put("org/eclipse/ceylon/fenix/runtime/NumericValue.class",
                 new Pin(209, "7d9458c5ca71e65e1e490afa23583e1288e70e0cdf74d30fbf81adc439bea2bc"));
+        return Map.copyOf(pins);
+    }
+
+    // The reviewed M149 product adds four owners, three private holders and two records.
+    private static Map<String, Pin> comparisonPins() {
+        var pins = new HashMap<>(BOXED_PINS);
+        pins.put(PROVENANCE, COMPARISON_PROVENANCE);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(2873, "42d35b8aab3f3b444cdd521f97dce408b59c9fc8952918af929e2b8db9a0212c"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(463, "1068f49bac1bc4f1f8517579cb5a2d9fc5534a5220a2d72e91127b9b9ef34f88"));
+        pins.put(classEntry(COMPARISON), new Pin(775, "dbeece5082f755104a984c3f47bedb4ccb7a55a50eec924d1368e1c64a93298b"));
+        pins.put("ceylon/language/equal_.class", new Pin(786, "17ae771cb80cefb6b0d149da58d7093eaa48f0e682a0ddf4aa0c3b748d4074de"));
+        pins.put("ceylon/language/equal_$$holder.class", new Pin(417, "b6dbccde41763aba0e2aa0d1a1cdb4210a4911e7ce8c14d5e05168723272097d"));
+        pins.put("ceylon/language/larger_.class", new Pin(865, "da14cb4cc3ea311f689d0df926d96315f27a1412290f4f1a8519637b3844a4d8"));
+        pins.put("ceylon/language/larger_$$holder.class", new Pin(421, "8450dfb4db01940edaccfaea88083a6d243047e4d56c25d77ccab5dd63533fec"));
+        pins.put("ceylon/language/smaller_.class", new Pin(869, "c59baeb9d674b63866b37970ddce8ebc3d4e5f30ff8748a62ffd873a5cce37ab"));
+        pins.put("ceylon/language/smaller_$$holder.class", new Pin(425, "ab6f3ded8a1e1c0824429d0a1e475e7b0a56161cf4419121fe11bc7135d3c85e"));
         return Map.copyOf(pins);
     }
 
@@ -73,8 +97,9 @@ final class LanguageRuntime {
             try (var jar = new JarFile(path.toFile(), false)) {
                 // Size selects the candidate inventory. Every byte, including provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
-                var pins = provenance != null && provenance.getSize() == BOXED_PROVENANCE.size()
-                        ? BOXED_PINS : ORIGINAL_PINS;
+                var size = provenance == null ? -1 : provenance.getSize();
+                var pins = size == COMPARISON_PROVENANCE.size() ? COMPARISON_PINS
+                        : size == BOXED_PROVENANCE.size() ? BOXED_PINS : ORIGINAL_PINS;
                 var seen = new HashSet<String>();
                 var enumeration = jar.entries();
                 while (enumeration.hasMoreElements()) {
@@ -134,6 +159,14 @@ final class LanguageRuntime {
 
     boolean owns(String binaryName) {
         return entries.containsKey(classEntry(binaryName));
+    }
+
+    static boolean standaloneSingleton(String binding) {
+        return SINGLETON.equals(binding) || COMPARISON_CASES.contains(binding);
+    }
+
+    static boolean standaloneReference(String binding) {
+        return FINISHED.equals(binding) || COMPARISON.equals(binding) || standaloneSingleton(binding);
     }
 
     private static String classEntry(String binaryName) {

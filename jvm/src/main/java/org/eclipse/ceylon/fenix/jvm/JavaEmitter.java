@@ -874,7 +874,7 @@ final class JavaEmitter {
                 var owner = Objects.requireNonNull(library.objects().get(r), "Unlinked library reference " + r);
                 return reference(owner.binaryName());
             }
-            if (r.binding().equals(LanguageRuntime.FINISHED) || r.binding().equals(LanguageRuntime.SINGLETON))
+            if (LanguageRuntime.standaloneReference(r.binding()))
                 return reference(r.binding());
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
@@ -885,8 +885,8 @@ final class JavaEmitter {
     }
     private String singleton(Reference owner) {
         if (library != null || !comparisonOwners.isEmpty()) return type(owner) + ".get_()";
-        return owner.binding().equals(LanguageRuntime.SINGLETON)
-                ? reference(LanguageRuntime.SINGLETON) + ".get_()" : owner.binding() + ".$instance()";
+        return LanguageRuntime.standaloneSingleton(owner.binding())
+                ? reference(owner.binding()) + ".get_()" : owner.binding() + ".$instance()";
     }
     private void statements(List<Statement> body) {
         for (var s : body) {

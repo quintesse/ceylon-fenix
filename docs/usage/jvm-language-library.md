@@ -92,8 +92,7 @@ instance. Each case is unique within its defining loader.
 The JAR needs only `java.base` at runtime. Its source record includes
 the original Comparison digest. The `library-entries.tsv` record covers
 the rest of the JAR, and `library-omissions.tsv` gives the projection
-boundary. The local compiler linkage examples below use the existing
-minimal and boxed Integer products.
+boundary. The same JAR can supply Comparison to a compiled application.
 [Spec 149](../../specs/149-standalone-comparison-runtime.md)
 
 ## Link the slice to a Ceylon application
@@ -144,7 +143,7 @@ located source diagnostic and exit 1. Invalid or conflicting runtime inputs
 exit 2. Failed compilation publishes no application output.
 
 The compiler checks the supplied JAR against the complete reviewed inventory
-for either slice. JAR entry order, timestamps and compression can vary. A
+for each slice. JAR entry order, timestamps and compression can vary. A
 different JDK build is accepted if its javac emits the same pinned class
 bytes. Use a single local JAR without a manifest or multi-release entries
 and pass it separately from ordinary `--java-dependency` roots.
@@ -154,3 +153,20 @@ output directory, ordinary Java inputs and the runtime JAR path. Existing
 constructors use the embedded-sentinel mode.
 [Original linkage scope](../../specs/jvm-language-library-first-batch.md#m41--consume-the-library-through-the-public-compiler) ·
 [Boxed Integer scope](../../specs/jvm-language-library-next-batch.md#m43--link-and-use-the-boxed-owner-from-ceylon)
+
+## Share Comparison across applications
+
+Compile the existing Comparison program against the boxed Comparison JAR
+and keep that JAR on the Java classpath when running the program.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/linked-comparison --entry run --language-runtime build/ceylon-language-comparison.jar cli/src/test/resources/programs/comparison/run.ceylon
+java --limit-modules java.base -cp 'build/linked-comparison/classes;build/ceylon-language-comparison.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The original singleton references, reversals, numeric comparisons and
+switch arms use the JAR's case instances. Apps that delegate to the
+same runtime-defining loader share those instances. A separate
+runtime-defining loader has its own instances. The earlier runtime
+products and embedded applications keep their private Comparison owners.
+[Spec 150](../../specs/150-linked-comparison-runtime.md)

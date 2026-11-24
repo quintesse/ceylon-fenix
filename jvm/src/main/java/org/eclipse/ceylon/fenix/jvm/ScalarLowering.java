@@ -1873,6 +1873,8 @@ final class ScalarLowering {
     }
     private VerifiedFinishedUnit linkedFinished;
     private boolean linkedInteger;
+    private VerifiedComparisonUnit linkedComparison;
+    private Declaration linkedComparisonReversed;
     private Declaration classNameHeader;
     private static final class Rejected extends RuntimeException {}
     private void reject(Node n, String text) {
@@ -2964,6 +2966,11 @@ final class ScalarLowering {
         if (runtime != null) {
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
+            if (runtime.owns(LanguageRuntime.COMPARISON)) {
+                linkedComparison = Objects.requireNonNull(checked.executableComparisonUnit());
+                linkedComparisonReversed = required(linkedComparison.base().getDeclarationModel()
+                        .getDirectMember("reversed", null, false));
+            }
         }
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
@@ -3126,7 +3133,8 @@ final class ScalarLowering {
         var lowered = new ArrayList<Function>();
         var values = new ArrayList<TopLevelValue>();
         for (var u : units) {
-            if (linkedFinished != null && u == linkedFinished.unit()) continue;
+            if (linkedFinished != null && u == linkedFinished.unit()
+                    || linkedComparison != null && u == linkedComparison.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -3281,9 +3289,8 @@ final class ScalarLowering {
             } else continue;
             if (objectString == null)
                 objectString = required(d.getUnit().getObjectDeclaration().getDirectMember("string", null, false));
-            var ref = new Reference(linkedFinished != null && model == linkedFinished.baseDeclaration() ? LanguageRuntime.FINISHED
-                    : linkedFinished != null && model == linkedFinished.singleton().getAnonymousClass() ? LanguageRuntime.SINGLETON
-                    : "$t" + references.size());
+            var linkedName = linkedReferenceName(model);
+            var ref = new Reference(linkedName == null ? "$t" + references.size() : linkedName);
             references.put(model, ref); referenceModels.put(ref, model);
             if (!libraryUnits.contains(u)) sourceOwners.add(model);
             for (var member : model.getMembers()) {
@@ -3309,6 +3316,19 @@ final class ScalarLowering {
                             && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
                         registerString(model, value.getTypedDeclaration().getDeclarationModel());
         }
+    }
+    private String linkedReferenceName(ClassOrInterface model) {
+        if (linkedFinished != null) {
+            if (model == linkedFinished.baseDeclaration()) return LanguageRuntime.FINISHED;
+            if (model == linkedFinished.singleton().getAnonymousClass()) return LanguageRuntime.SINGLETON;
+        }
+        if (linkedComparison != null) {
+            if (model == linkedComparison.base().getDeclarationModel()) return LanguageRuntime.COMPARISON;
+            for (var singleton : linkedComparison.cases())
+                if (model == singleton.getAnonymousClass())
+                    return "ceylon.language." + singleton.getDeclarationModel().getName() + "_";
+        }
+        return null;
     }
     private void registerReferenceParents() {
         for (var enumeration : enumerations.values())
@@ -8964,8 +8984,8 @@ final class ScalarLowering {
         var physical = coalesced(slot) ? references.get(originalIterable)
                 : scalar((ordinarySourceSlot(slot) ? (Value)d : slot).getType(), n);
         var binding = slot == objectString && receiver.type() instanceof Reference ref
-                && (ref.binding().equals(LanguageRuntime.FINISHED) || ref.binding().equals(LanguageRuntime.SINGLETON))
-                ? "getString" : bind(slot);
+                && LanguageRuntime.standaloneReference(ref.binding()) ? "getString"
+                : slot == linkedComparisonReversed ? "getReversed" : bind(slot);
         var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n), binding, List.of(), loc(n));
         if (sequenceLastIndexSlot(slot)) return sequenceIndexResult(raw, scalar(semanticType, n), n);
         return adapt(raw, semanticType, n);
