@@ -3033,6 +3033,94 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("substituted")));
     }
 
+    @Test void invokesOriginalEveryPairAcrossIndependentLibraries() throws Exception {
+        var root = "every-pair";
+        var producerSource = root + "/producer/Producer.ceylon";
+        var consumerSource = root + "/consumer/Consumer.ceylon";
+        var observer = root + "/EveryPairObserver.java";
+        var application = root + "/run.ceylon";
+        for (var name : List.of(producerSource, consumerSource, observer, application)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var source = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(source, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("pairs.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--every-pair", runtime.toString())));
+        var producer = launch("--library", "--source-root", root, "--out", "producer.jar",
+                "--language-runtime", runtime.toString(), producerSource);
+        var consumer = launch("--library", "--source-root", root, "--out", "consumer.jar",
+                "--language-runtime", runtime.toString(), consumerSource);
+        for (var compiled : List.of(producer, consumer)) {
+            assertEquals(0, compiled.exit, compiled.err);
+            assertEquals("", compiled.err);
+        }
+        var runtimeAndLibraries = String.join(File.pathSeparator, runtime.toString(), "producer.jar", "consumer.jar");
+        assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none",
+                "-implicit:none", "-sourcepath", "empty", "--module-path", "empty", "-cp", runtimeAndLibraries,
+                "-d", "observer", observer)));
+        assertBatchExit("everyPair preserves binary descriptors, pull order, data null and failure identity\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        runtimeAndLibraries + File.pathSeparator + "observer", "EveryPairObserver",
+                        runtime.toString(), "producer.jar", "consumer.jar")));
+
+        var app = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
+        assertEquals(0, app.exit, app.err);
+        assertBatchExit("true\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                "-cp", "app/classes" + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
+        var binary = "ceylon/language/Callable.$call$(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+        var pair = "ceylon/language/everyPair_.everyPair(Lceylon/language/Iterable;Lceylon/language/Iterable;Lceylon/language/Callable;)Z";
+        try (var library = new JarFile(runtime.toFile()); var caller = new JarFile(dir.resolve("consumer.jar").toFile())) {
+            var body = library.getInputStream(library.getJarEntry("ceylon/language/everyPair_.class")).readAllBytes();
+            assertEquals(List.of("ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/Iterator.next()Ljava/lang/Object;", "ceylon/language/Iterator.next()Ljava/lang/Object;",
+                    binary, "ceylon/language/Boolean.booleanValue()Z"),
+                    methodInstructions(body, "everyPair").stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList());
+            var callSites = caller.getInputStream(caller.getJarEntry("consumer/Consumer.class")).readAllBytes();
+            assertTrue(methodInstructions(callSites, "matching").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).anyMatch(instruction -> memberKey(instruction).equals(pair)));
+            assertTrue(methodInstructions(callSites, "direct").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).anyMatch(instruction -> instruction.opcode() == Opcode.INVOKEINTERFACE
+                            && memberKey(instruction).equals(binary)));
+        }
+        var incompatible = dir.resolve(root + "/incompatible.ceylon");
+        Files.writeString(incompatible, """
+                shared void run() {
+                    print(everyPair("x", "y", (Integer left, Character right) => true));
+                }
+                """);
+        var rejected = command("--out", "refused-type", "--entry", "run", "--language-runtime",
+                runtime.toString(), root + "/incompatible.ceylon");
+        assertEquals(1, rejected.exit, rejected.err);
+        assertTrue(rejected.err.matches("(?s).*incompatible\\.ceylon:2:[1-9][0-9]*: error:.*"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("refused-type")));
+        Files.writeString(incompatible, """
+                shared void run() {
+                    print(everyPair({'x'}, "y", (Character left, Character right) => true));
+                }
+                """);
+        rejected = command("--out", "refused-iterable", "--entry", "run", "--language-runtime",
+                runtime.toString(), root + "/incompatible.ceylon");
+        assertEquals(1, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("Linked everyPair requires a checked Character iterable or canonical Empty"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("refused-iterable")));
+        Files.writeString(dir.resolve(root + "/producer/Unsupported.ceylon"), """
+                shared class Unsupported() {
+                    shared Boolean(Character*) variadic(Boolean(Character*) selecting) => selecting;
+                }
+                """);
+        var unsupported = command("--library", "--source-root", root, "--out", "refused.jar", "--language-runtime",
+                runtime.toString(), root + "/producer/Unsupported.ceylon");
+        assertEquals(1, unsupported.exit, unsupported.err);
+        assertTrue(unsupported.err.contains("Unsupported.ceylon:2:")
+                && unsupported.err.contains("admitted fixed binary Boolean predicate"), unsupported.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+    }
+
     @Test void invokesOriginalMapsAcrossIndependentLibraries() throws Exception {
         var root = "singleton-map";
         var producerSource = root + "/producer/Producer.ceylon";

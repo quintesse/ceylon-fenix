@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M186 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M187 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -219,6 +219,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M184: original lazy Iterable.map | Closed after independent round 2. Clean offline check passed 681 fresh tests in 603.3814052 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m184--link-and-execute-the-original-lazy-iterablemap-default) · [Review and closure](docs/history/milestone-184-iterable-map.md#2026-11-25-independent-round-2-and-closure) |
 | M185: packaged common map dispatch | Closed after independent round 3. Clean offline check passed 681 fresh tests in 601.9389039 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m185--dispatch-both-maps-through-one-packaged-ceylon-call-site) · [Review and closure](docs/history/milestone-185-packaged-map.md#2026-11-25-independent-round-3-and-closure) |
 | M186: linked native String construction, code-point reads and pad | Closed after independent round 2. Clean offline check passed 677 fresh tests in 520.5473445 s | [Approved scope](specs/r4-text-list-witness-proposal.md#m186--linked-string-construction-code-point-reads-and-padding) · [Review and closure](docs/history/milestone-186-linked-string.md#2026-11-25-independent-round-2-and-closure) |
+| M187: original everyPair and fixed-binary Callable | Closed after independent round 1. Clean offline check passed 678 fresh tests in 477.0801786 s and isolated replay matched | [Approved scope](specs/r4-text-list-witness-proposal.md#m187--fixed-binary-callable-through-original-everypair) · [Review and closure](docs/history/milestone-187-linked-every-pair.md#2026-11-25-independent-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -297,7 +298,7 @@ closed after independent review. M185's packaged common dispatch
 witness is closed after independent round 3. The M179–M185 batch
 approved on 2026-11-25 is complete. The user approved M186–M188
 on 2026-11-25 with independent review and closure at each milestone.
-M186 closed after independent review round 2. The clean wrapper passed 677 fresh tests in 520.5473445 s and the isolated replay matched. The next approved milestone is M187, fixed-binary Callable through the original everyPair body. [M186 review and closure](docs/history/milestone-186-linked-string.md#2026-11-25-independent-round-2-and-closure) · [Suite timings and coverage](docs/history/development-feedback.md#2026-11-25-m186-suite-timing-investigation) · [M187 scope](specs/r4-text-list-witness-proposal.md#m187--fixed-binary-callable-through-original-everypair)
+M186 closed after independent review round 2. M187 closed after independent review round 1, with 678 fresh tests in 477.0801786 s and matching isolated replay. The next approved milestone is M188, original List prefix dispatch in the packaged witness. [M186 review and closure](docs/history/milestone-186-linked-string.md#2026-11-25-independent-round-2-and-closure) · [M187 review and closure](docs/history/milestone-187-linked-every-pair.md#2026-11-25-independent-round-1-and-closure) · [M188 scope](specs/r4-text-list-witness-proposal.md#m188--original-list-prefix-dispatch-in-the-packaged-witness)
 Full collection dispatch,
 Ranged, wider Callable signatures and String/List
 interaction remain open. Descriptor subtype queries, model conversion and

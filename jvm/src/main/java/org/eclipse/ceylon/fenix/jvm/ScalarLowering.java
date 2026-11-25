@@ -1977,6 +1977,7 @@ final class ScalarLowering {
     private boolean linkedOptionalSingleton;
     private boolean linkedSingletonMap;
     private boolean linkedString;
+    private boolean linkedEveryPair;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2336,6 +2337,10 @@ final class ScalarLowering {
             var carrier = LinkedString.carrier(t, unit);
             if (carrier != null) return carrier;
         }
+        if (linkedEveryPair && sourceLibrary) {
+            var carrier = LinkedPairs.iterable(t, unit);
+            if (carrier != null) return carrier;
+        }
         if (sourceLibrary && linkedIterable != null) {
             var shared = linkedIterable.carrier(t);
             if (shared != null) return shared;
@@ -2612,6 +2617,10 @@ final class ScalarLowering {
             || n instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid();
     }
     private Callable callable(Type t, Node n) {
+        if (linkedEveryPair) {
+            var signature = LinkedCallable.binarySignature(t, unit);
+            if (signature != null) return signature;
+        }
         if (sourceLibrary) {
             var signature = LinkedCallable.signature(t, unit, linkedSingletonMap);
             if (!linkedCallable || signature == null)
@@ -2880,6 +2889,8 @@ final class ScalarLowering {
                 // The verified Empty predicate signature already represents its uninhabited input.
                 Kind k;
                 if (entryInput != null) k = entryKind(specializedType(pm.getType()).resolveAliases(), p);
+                else if (LinkedCallable.binary(signature) && input == Kind.ERASED && pm.getType().isExactly(unit.getAnythingType()))
+                    k = input;
                 else k = input == Kind.BOTTOM && pm.getType().isNothing() ? input : closed(pm.getType(), p).carrier();
                 bindingKinds.put(pm.getModel(), k); parameters.add(new Parameter(k, bind(pm.getModel())));
             }
@@ -2900,7 +2911,8 @@ final class ScalarLowering {
                 reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
             if (sourceLibrary && (!(owner instanceof org.eclipse.ceylon.model.typechecker.model.Class)
                     || !LinkedCallable.nativeSignature(signature)))
-                reject(n, "Runtime closures require an admitted fixed-unary Integer function in a source library class or object");
+                reject(n, linkedEveryPair ? "Runtime closures require an admitted native callable in a source library class or object"
+                        : "Runtime closures require an admitted fixed-unary Integer function in a source library class or object");
             closures.add(new Closure(name, signature, fields,
                     new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n),
                     sourceLibrary ? required(references.get(owner)) : null));
@@ -3437,6 +3449,7 @@ final class ScalarLowering {
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
+            linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
             }
@@ -5500,8 +5513,9 @@ final class ScalarLowering {
             var pm = required(p.getParameterModel());
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
-            boolean runtimeCallable = sourceLibrary && linkedCallable
-                    && LinkedCallable.signature(parameterType(pm), unit, linkedSingletonMap) != null
+            var nativeCallable = sourceLibrary && linkedCallable
+                    ? LinkedCallable.signature(parameterType(pm), unit, linkedSingletonMap, linkedEveryPair) : null;
+            boolean runtimeCallable = nativeCallable != null
                     || applicationIterable != null && LinkedCallable.nativeSignature(applicationIterable.parameter(pm.getModel()));
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (runtimeCallable || entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
@@ -5517,7 +5531,7 @@ final class ScalarLowering {
                 int arity = callback.getFirstParameterList().getParameters().size();
                 if(callback.isDeclaredVoid() && !paired && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
                         || (paired ? arity != model.getTypeParameters().size()
-                            : entryConstructor || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2
+                            : entryConstructor || sequenceSortSlot(sequenceSlots.get(model)) || LinkedCallable.binary(nativeCallable) ? arity != 2
                             : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
@@ -6697,6 +6711,7 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if (LinkedCallable.binary(expected) && expected.equals(value.type())) return;
         if (linkedIterable != null && linkedIterableTransport(value.type(), expected)) return;
         if (emptyRepresentationChange(value.type(), expected) || linkedEmptySequence && (widensPublicSequence(value.type(), expected)
                 || value.type().equals(expected) && (publicSequence(expected) || publicIntegerCursor(expected))))
@@ -8223,6 +8238,8 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))
+            return linkedPairCall(c);
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
         if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedString.slot(member);
@@ -8444,7 +8461,7 @@ final class ScalarLowering {
         }
         Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
         boolean callableProperty = sourceLibrary && linkedCallable && directTarget instanceof Value
-                && LinkedCallable.signature(c.getPrimary().getTypeModel(), unit, linkedSingletonMap) != null;
+                && LinkedCallable.signature(c.getPrimary().getTypeModel(), unit, linkedSingletonMap, linkedEveryPair) != null;
         boolean direct = functions.contains(directTarget) || members.contains(directTarget) && !callableProperty
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
         if (!direct) {
@@ -8454,6 +8471,11 @@ final class ScalarLowering {
                     ? localRead(callback.getDeclaration(), callback) : expr(c.getPrimary());
             if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type();
+            if (LinkedCallable.binary(signature)) {
+                var args = arguments(c);
+                if (args.size() != 2) reject(c, "Linked Boolean predicate requires two listed arguments");
+                return indirectCall(signature, callee, args, c);
+            }
             if (emptyCollectValues.contains(signature)) {
                 var expected = (Callable) signature.parameters().getFirst().carrier();
                 return new IndirectCall(signature.result().carrier(), callee, List.of(discardedCallbackArgument(c, expected)), loc(c));
@@ -10252,9 +10274,65 @@ final class ScalarLowering {
     }
 
     private Expr indirectCall(Callable signature, Expr callee, List<Expr> arguments, Node site) {
+        if (LinkedCallable.binary(signature)) {
+            var left = binaryPredicateArgument(arguments.getFirst(), signature.parameters().getFirst().carrier(), site);
+            var right = binaryPredicateArgument(arguments.getLast(), signature.parameters().getLast().carrier(), site);
+            arguments = List.of(left, right);
+        }
         if (!sourceLibrary && LinkedCallable.optionalInput(signature))
             arguments = List.of(linkedOptionalIntegerBox(arguments.getFirst(), site));
         return new IndirectCall(signature.result().carrier(), callee, arguments, loc(site));
+    }
+
+    private Expr binaryPredicateArgument(Expr input, Kind expected, Node site) {
+        if (expected != Kind.ERASED) consume(input, expected, site);
+        else if (input.type() != Kind.ERASED && input.type() != Kind.NULL && input.type() != Kind.CHARACTER
+                && !input.type().equals(LinkedString.OPTIONAL_CHARACTER))
+            reject(site, "Direct binary predicate arguments require Character, Character? or an erased Anything value");
+        return input.type() == Kind.CHARACTER ? boundary(input, LinkedCharacter.BOX, site) : input;
+    }
+
+    private boolean linkedPairApplication(Tree.InvocationExpression call) {
+        var positional = call.getPositionalArgumentList();
+        if (positional == null) return false;
+        var args = positional.getPositionalArguments();
+        if (args.size() == 3 && args.getLast() instanceof Tree.ListedArgument predicate
+                && LinkedCallable.binarySignature(predicate.getExpression().getTypeModel(), unit) != null) return true;
+        return args.stream().limit(2).anyMatch(argument ->
+                argument instanceof Tree.ListedArgument listed
+                    && LinkedPairs.input(listed.getExpression().getTypeModel(), unit)
+                    && !LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(listed.getExpression().getTypeModel())));
+    }
+
+    private Expr linkedPairCall(Tree.InvocationExpression call) {
+        var positional = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 3
+                || positional.getPositionalArguments().stream().anyMatch(argument -> !(argument instanceof Tree.ListedArgument)))
+            reject(call, "Linked everyPair requires three listed positional arguments");
+        var inputs = positional.getPositionalArguments().stream().map(Tree.ListedArgument.class::cast)
+                .map(Tree.ListedArgument::getExpression).toList();
+        var predicate = inputs.getLast();
+        var signature = LinkedCallable.binarySignature(predicate.getTypeModel(), unit);
+        if (signature == null) reject(predicate, "Linked everyPair requires an admitted fixed binary Boolean predicate");
+        var left = linkedPairIterable(inputs.getFirst());
+        var right = linkedPairIterable(inputs.get(1));
+        var callback = expr(predicate);
+        if (!signature.equals(callback.type())) reject(predicate, "Linked everyPair requires a public binary Callable");
+        return new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.EVERY_PAIR, "everyPair", List.of(left, right, callback), loc(call));
+    }
+
+    private Expr linkedPairIterable(Tree.Term site) {
+        var type = site.getTypeModel();
+        if (LinkedString.exact(type, unit)) return linkedStringBox(expr(site), site);
+        if (LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))) return linkedEmptyOperand(site);
+        var carrier = LinkedPairs.iterable(type, unit);
+        if (carrier == null && LinkedString.SINGLETON.equals(LinkedString.carrier(type, unit))) carrier = LinkedString.SINGLETON;
+        if (carrier != null) {
+            var input = expr(site);
+            if (carrier.equals(input.type())) return input;
+        }
+        reject(site, "Linked everyPair requires a checked Character iterable or canonical Empty");
+        throw new AssertionError();
     }
 
     private Expr linkedSingleton(Reference carrier, Tree.ListedArgument input, Tree.InvocationExpression site) {

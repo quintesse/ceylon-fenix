@@ -689,3 +689,26 @@ The original String prefix and membership operations and general
 Character iterable transport remain open. The bounded constructor
 selects only the three checked inputs above.
 [M186 contract](../../specs/r4-text-list-witness-proposal.md#m186--linked-string-construction-code-point-reads-and-padding)
+
+
+## Execute original everyPair with linked binary predicates
+
+Use the String successor runtime to compile the independent predicate
+producer and everyPair consumer. Choose new JAR paths.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
+$compilerClasspath = 'cli/build/parser/lib/*'
+$fixture = 'cli/src/test/resources/programs/language-slice/every-pair'
+java -cp $compilerClasspath org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --every-pair build/ceylon.language-every-pair.jar
+java -cp $compilerClasspath cli/compile.java --library --source-root $fixture --language-runtime build/ceylon.language-every-pair.jar --out build/pair-producer.jar "$fixture/producer/Producer.ceylon"
+java -cp $compilerClasspath cli/compile.java --library --source-root $fixture --language-runtime build/ceylon.language-every-pair.jar --out build/pair-consumer.jar "$fixture/consumer/Consumer.ceylon"
+javac -encoding UTF-8 --release 25 -proc:none -implicit:none -cp 'build/ceylon.language-every-pair.jar;build/pair-producer.jar;build/pair-consumer.jar' -d build/pair-observer "$fixture/EveryPairObserver.java"
+java --limit-modules java.base -Xverify:all -cp 'build/ceylon.language-every-pair.jar;build/pair-producer.jar;build/pair-consumer.jar;build/pair-observer' EveryPairObserver build/ceylon.language-every-pair.jar build/pair-producer.jar build/pair-consumer.jar
+~~~
+
+The observer uses the checked Character and Character? positions and the
+List-compatible Character/Anything predicate. It traces cursor acquisition
+and pulls, verifies null as data, and checks the original result when
+either iterator exhausts or the predicate returns false.
+[M187 contract](../../specs/r4-text-list-witness-proposal.md#m187--fixed-binary-callable-through-original-everypair)

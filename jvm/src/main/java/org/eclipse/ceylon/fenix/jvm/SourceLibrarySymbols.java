@@ -75,6 +75,7 @@ final class SourceLibrarySymbols {
     private final boolean singletonMap;
     private final LinkedIterable iterable;
     private final boolean iterableMap;
+    private final boolean everyPair;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -88,7 +89,8 @@ final class SourceLibrarySymbols {
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
-            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap) {
+            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
+            boolean everyPair) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -102,14 +104,15 @@ final class SourceLibrarySymbols {
         this.singletonMap = singletonMap;
         this.iterable = iterable;
         this.iterableMap = iterableMap;
+        this.everyPair = everyPair;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
-            LinkedIterable iterable, boolean iterableMap) {
+            LinkedIterable iterable, boolean iterableMap, boolean everyPair) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -168,6 +171,8 @@ final class SourceLibrarySymbols {
                                     || member.getDeclarationModel() == member.getUnit().getSequenceDeclaration())
                             || publicSingleton && LinkedSingleton.owner(member.getDeclarationModel(), member.getUnit())
                             || sharedCallable && member.getDeclarationModel() == member.getUnit().getCallableDeclaration()
+                            || everyPair && (member.getDeclarationModel() == member.getUnit().getLanguageModuleDeclaration("everyPair")
+                                    || member.getDeclarationModel() == member.getUnit().getAnythingType().getDeclaration())
                             || sharedSingleton && LinkedEmptyOrSingleton.declaration(member.getDeclarationModel(), member.getUnit())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
@@ -289,7 +294,7 @@ final class SourceLibrarySymbols {
                 for (var parameter : method.getParameterLists().getFirst().getParameters()) {
                     var checked = parameter.getParameterModel();
                     boolean functional = sharedCallable && parameter instanceof Tree.FunctionalParameterDeclaration
-                            && LinkedCallable.signature(checked.getModel().getTypedReference().getFullType(), method.getUnit(), singletonMap) != null;
+                            && linkedCallable(checked.getModel().getTypedReference().getFullType(), parameter);
                     if (checked.isDefaulted() || checked.isSequenced()
                             || !(parameter instanceof Tree.ValueParameterDeclaration && checked.getModel() instanceof Value) && !functional)
                         reject(parameter, "Source library methods require inline required reference parameters");
@@ -360,13 +365,15 @@ final class SourceLibrarySymbols {
 
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
         if (input.resolveAliases().getDeclaration() == site.getUnit().getCallableDeclaration()) {
-            var signature = LinkedCallable.signature(input, site.getUnit(), singletonMap);
+            var signature = LinkedCallable.signature(input, site.getUnit(), singletonMap, everyPair);
             if (signature == null)
-                reject(site, singletonMap ? "Source libraries support only fixed Integer(Integer) and Integer(Integer?) callable signatures"
+                reject(site, everyPair ? "Source libraries require a fixed unary Integer callable or an admitted fixed binary Boolean predicate"
+                        : singletonMap ? "Source libraries support only fixed Integer(Integer) and Integer(Integer?) callable signatures"
                         : "Source libraries support only the fixed Integer(Integer) callable signature");
             if (!sharedCallable) reject(site, "Integer(Integer) source library signatures require the fixed-unary callable language runtime");
-            return new TypeUse(LinkedCallable.JAVA, LanguageRuntime.CALLABLE, LinkedCallable.logical(signature),
-                    Set.of(LanguageRuntime.CALLABLE, LanguageRuntime.INTEGER));
+            var result = LinkedCallable.javaResult(signature);
+            return new TypeUse(applied(LanguageRuntime.CALLABLE, List.of(result)), LanguageRuntime.CALLABLE, LinkedCallable.logical(signature),
+                    Set.of(LanguageRuntime.CALLABLE, result));
         }
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
@@ -374,6 +381,16 @@ final class SourceLibrarySymbols {
         if (declaration == iterable.owner) {
             if (!iterableMap) reject(site, "Iterable source-library linkage requires the lazy Iterable.map language runtime");
             var applied = iterable.carrier(type);
+            if (everyPair && applied == null) {
+                var paired = LinkedPairs.iterable(type, unit);
+                if (paired != null) {
+                    var element = paired.arguments().getFirst();
+                    var ownerName = element == ScalarIr.Kind.ERASED ? "java.lang.Object" : LanguageRuntime.CHARACTER;
+                    return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(ownerName, LanguageRuntime.NULL_CLASS)),
+                            LanguageRuntime.ITERABLE, "Iterable<" + LinkedCallable.predicateName(element) + ",Null>",
+                            Set.of(LanguageRuntime.ITERABLE, ownerName, LanguageRuntime.NULL_CLASS));
+                }
+            }
             if (applied == null)
                 reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>");
             var logical = applied.equals(LinkedIterable.OPTIONAL) ? "Iterable<Integer?,Null>" : "Iterable<Integer,Null>";
@@ -483,6 +500,10 @@ final class SourceLibrarySymbols {
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
         if (iterableMap && target.getDeclaration() == iterable.owner) {
+            if (everyPair && LinkedPairs.iterable(target, site.getUnit()) != null) {
+                if (!source.isExactly(target)) reject(site, message + ": requires the exact paired Iterable carrier");
+                return;
+            }
             var actual = iterableReceiver(source);
             if (actual == null || iterable.carrier(target) == null || !source.isSubtypeOf(target))
                 reject(site, message + ": requires a projected Iterable carrier");
@@ -666,6 +687,20 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (everyPair && LinkedPairs.call(invocation)) {
+                    var args = listedArguments(invocation, 3, "Linked everyPair requires three listed positional arguments");
+                    for (var argument : args.subList(0, 2)) {
+                        var input = argument.getExpression();
+                        if (!LinkedPairs.input(input.getTypeModel(), term.getUnit()))
+                            reject(input, "Linked everyPair requires a checked Character iterable or canonical Empty");
+                        expression(input);
+                    }
+                    var predicate = args.getLast().getExpression();
+                    if (LinkedCallable.binarySignature(predicate.getTypeModel(), term.getUnit()) == null)
+                        reject(predicate, "Linked everyPair requires an admitted fixed binary Boolean predicate");
+                    expression(predicate);
+                    break;
+                }
                 if (publicSingleton && primary instanceof Tree.QualifiedMemberExpression member && LinkedSingleton.map(member)) {
                     if (!singletonMap) reject(invocation, "Singleton.map requires the eager Singleton.map language runtime");
                     if (!LinkedSingleton.integerMap(invocation, member)) reject(invocation,
@@ -694,8 +729,13 @@ final class SourceLibrarySymbols {
                         && reference.getDeclaration() instanceof Function function && members.containsKey(function))
                         && linkedCallable(primary.getTypeModel(), term)) {
                     expression(primary);
-                    var argument = unaryArgument(invocation, "Runtime callable invocation requires one listed Integer argument");
-                    typedExpression(argument.getExpression(), term.getUnit().getCallableArgumentTypes(primary.getTypeModel()).getFirst());
+                    var signature = LinkedCallable.signature(primary.getTypeModel(), term.getUnit(), singletonMap, everyPair);
+                    var binary = LinkedCallable.binary(signature);
+                    var arguments = listedArguments(invocation, binary ? 2 : 1, binary
+                            ? "Runtime binary predicate invocation requires two listed arguments"
+                            : "Runtime callable invocation requires one listed Integer argument");
+                    var expected = term.getUnit().getCallableArgumentTypes(primary.getTypeModel());
+                    for (int i = 0; i < arguments.size(); i++) typedExpression(arguments.get(i).getExpression(), expected.get(i));
                     break;
                 }
                 if (invocation.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
@@ -745,7 +785,7 @@ final class SourceLibrarySymbols {
     }
 
     private boolean linkedCallable(Type type, Node site) {
-        return sharedCallable && LinkedCallable.signature(type, site.getUnit(), singletonMap) != null;
+        return sharedCallable && LinkedCallable.signature(type, site.getUnit(), singletonMap, everyPair) != null;
     }
 
     private ScalarIr.Reference iterableReceiver(Type type) {
@@ -761,11 +801,15 @@ final class SourceLibrarySymbols {
     }
 
     private Tree.ListedArgument unaryArgument(Tree.InvocationExpression invocation, String message) {
+        return listedArguments(invocation, 1, message).getFirst();
+    }
+
+    private List<Tree.ListedArgument> listedArguments(Tree.InvocationExpression invocation, int arity, String message) {
         var listed = invocation.getPositionalArgumentList();
-        if (invocation.getNamedArgumentList() != null || listed == null || listed.getPositionalArguments().size() != 1
-                || !(listed.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+        if (invocation.getNamedArgumentList() != null || listed == null || listed.getPositionalArguments().size() != arity
+                || listed.getPositionalArguments().stream().anyMatch(argument -> !(argument instanceof Tree.ListedArgument)))
             reject(invocation, message);
-        return (Tree.ListedArgument) listed.getPositionalArguments().getFirst();
+        return listed.getPositionalArguments().stream().map(Tree.ListedArgument.class::cast).toList();
     }
 
     Linkage link(Map<Declaration, ScalarIr.Reference> references, Map<Declaration, String> bindings) {

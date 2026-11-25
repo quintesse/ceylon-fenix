@@ -250,6 +250,10 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
+        if (LinkedCallable.binary(closure.signature())) {
+            binaryClosure(closure);
+            return;
+        }
         var at = closure.location();
         var integer = reference(LanguageRuntime.INTEGER);
         var typeDescriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
@@ -281,6 +285,62 @@ final class JavaEmitter {
         functionBody(closure.body(), "private long $invoke(" + type(parameter.type()) + " " + parameter.binding() + ")", false);
         instance = "this";
         line("}", null);
+    }
+
+    private void binaryClosure(Closure closure) {
+        var at = closure.location();
+        var bool = reference(NominalRuntimeProduct.BOOLEAN);
+        var signature = closure.signature();
+        var left = signature.parameters().getFirst().carrier();
+        var right = signature.parameters().getLast().carrier();
+        var leftType = predicateDescriptor(left);
+        var rightType = predicateDescriptor(right);
+        var elementType = left == Kind.ERASED || right == Kind.ERASED ? predicateDescriptor(Kind.ERASED)
+                : left.equals(LinkedString.OPTIONAL_CHARACTER) || right.equals(LinkedString.OPTIONAL_CHARACTER)
+                    ? predicateDescriptor(LinkedString.OPTIONAL_CHARACTER) : leftType;
+        var tail = descriptor(LanguageRuntime.TUPLE, rightType, rightType, descriptor(LanguageRuntime.EMPTY));
+        var arguments = descriptor(LanguageRuntime.TUPLE, elementType, leftType, tail);
+        line("private static final class " + closure.binding() + " extends "
+                + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + bool + "> {", at);
+        for (var capture : closure.captures())
+            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
+        line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
+                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
+        line("super(" + descriptor(NominalRuntimeProduct.BOOLEAN) + ", " + arguments + ", \""
+                + LinkedCallable.logical(signature) + "\", (short)-1);", at);
+        for (var capture : closure.captures())
+            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        line("}", null);
+        var object = reference("java.lang.Object");
+        line("@Override public " + bool + " $call$(" + object + " left, " + object + " right) {", at);
+        line("return " + bool + ".instance($invoke(" + predicateOperand(left, "left")
+                + ", " + predicateOperand(right, "right") + "));", at);
+        line("}", null);
+        instance = closure.ownerCapture() ? "this.$owner" : "this";
+        var inputs = closure.body().parameters().stream()
+                .map(parameter -> type(parameter.type()) + " " + parameter.binding()).toList();
+        functionBody(closure.body(), "private boolean $invoke(" + String.join(", ", inputs) + ")", false);
+        instance = "this";
+        line("}", null);
+    }
+
+    private String descriptor(String owner, String... parameters) {
+        return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".klass(" + reference(owner) + ".class"
+                + (parameters.length == 0 ? "" : ", " + String.join(", ", parameters)) + ")";
+    }
+
+    private String predicateDescriptor(Kind kind) {
+        if (kind == Kind.ERASED) return descriptor(LanguageRuntime.ANYTHING);
+        var character = descriptor(LanguageRuntime.CHARACTER);
+        return kind == Kind.CHARACTER ? character
+                : reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + character + ", "
+                    + descriptor(LanguageRuntime.NULL_CLASS) + ")";
+    }
+
+    private String predicateOperand(Kind kind, String name) {
+        if (kind == Kind.ERASED) return name;
+        var character = "((" + reference(LanguageRuntime.CHARACTER) + ")" + name + ")";
+        return kind == Kind.CHARACTER ? character + ".intValue()" : character;
     }
     private void libraryMember(Function function, boolean iface) {
         var shape = Objects.requireNonNull(library.implementations().get(function.implementation()));
@@ -1052,7 +1112,7 @@ final class JavaEmitter {
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
             if (LinkedCallable.nativeSignature(c))
-                return reference(LanguageRuntime.CALLABLE) + "<" + reference(LanguageRuntime.INTEGER) + ">";
+                return reference(LanguageRuntime.CALLABLE) + "<" + reference(LinkedCallable.javaResult(c)) + ">";
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
@@ -1321,6 +1381,8 @@ final class JavaEmitter {
                 var callee = "(" + expression(x.callable()) + ")";
                 if (!LinkedCallable.nativeSignature(x.callable().type()))
                     yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
+                if (LinkedCallable.binary(x.callable().type()))
+                    yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");
                 var input = expression(x.arguments().getFirst());
                 if (!LinkedCallable.optionalInput(x.callable().type()))
                     input = reference(LanguageRuntime.INTEGER) + ".instance(" + input + ")";

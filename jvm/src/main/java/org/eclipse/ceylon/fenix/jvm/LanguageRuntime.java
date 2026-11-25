@@ -17,6 +17,8 @@ final class LanguageRuntime {
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
     static final String COMPARABLE = "ceylon.language.Comparable";
+    static final String ANYTHING = "ceylon.language.Anything";
+    static final String EVERY_PAIR = "ceylon.language.everyPair_";
     static final String STRING = "ceylon.language.String";
     static final String CHARACTER = "ceylon.language.Character";
     static final String ORDINAL = "ceylon.language.Ordinal";
@@ -499,6 +501,32 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final String EVERY_PAIR_RECORD = "META-INF/ceylon-fenix/" + EveryPairRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> EVERY_PAIR_PINS = everyPairPins();
+
+    private static Map<String, Pin> everyPairPins() {
+        var pins = new HashMap<>(STRING_PINS);
+        pins.put(EVERY_PAIR_RECORD,
+                new Pin(498, "ed8a18b1cab6260feb7e900f982b7ae83e469ee9329ab1db9a29d4ccd3a6aa13"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(11487, "6d7e644ce0a44fa2a2128660f2bd89f85170368e4380b6fb9d5ff56bbed0c523"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(7830, "426db92d570ecd58c6b0591ce4daed044be119cbd6ad0ec14de16ce0ac6d00fe"));
+        pins.put(PROVENANCE,
+                new Pin(9029, "93b133f23c5191a8d1909ca11e1faf0c2e39d34ffa263ab2c0a2147ed2caf0b2"));
+        pins.put("ceylon/language/Anything.class",
+                new Pin(206, "a6e4cd037fe878fb856ca22bd52c180399c2c8992960f1d1c13f69128ad157c6"));
+        pins.put("ceylon/language/everyPair_.class",
+                new Pin(965, "83309290f46123e7ef6123d8672a0bfd282467b2c2234f4b35f3a99304c5b072"));
+        pins.put("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class",
+                new Pin(4845, "950c54131940d0cbac5943ce0969e7f860a295052b2c413324fc539463fbb781"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyEveryPairPayload(Path classes) throws IOException {
+        verifyPayload(classes, EVERY_PAIR_PINS, Set.of());
+    }
+
     static void verifyStringPayload(Path classes) throws IOException {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
@@ -542,7 +570,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
+                var pins = jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
                         : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
                         : jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS
                         : size == FIXED_UNARY_CALLABLE_PROVENANCE.size() ? FIXED_UNARY_CALLABLE_PINS

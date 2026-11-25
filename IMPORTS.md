@@ -2017,3 +2017,29 @@ native omitted-argument overload, its default member and the full-arity
 body. The size alias metadata is omitted from the projection; the checked
 Ceylon declaration retains it. No original Ceylon body was edited.
 [Implementation and validation](docs/history/milestone-186-linked-string.md)
+
+
+## M187 original everyPair and fixed-binary descriptors
+
+The existing upstream `language/src/ceylon/language/pairs.ceylon` and
+`language/src/ceylon/language/Anything.ceylon` are unchanged from
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Their SHA-256 values are
+`731d5406f9aa8f17502c13dd89f9bcf254dde2c7a6387a9ce90a0f414449dce3`
+and `5e4bb8de30adf3bebfa85c66208311e4f0c3d3e38b9cd5b9e0eb6e671f91efdb`.
+The builder checks the original method's typed iterator acquisitions,
+ordered Finished guards and selecting call, and lowers that body to the
+public Iterable, Iterator and Callable slots. It projects only everyPair
+from the pinned pairs unit. Its generated Anything owner records the
+logical descriptor independently of java.lang.Object, which remains the
+erased carrier for all Anything payloads.
+
+The `binary-callable` variant of the Fenix TypeDescriptor projection
+has SHA-256
+`5fb2f13014ad8f0bc7695507da4d75b4a05194188897499df0ff1d9f472b0a80`.
+It extends the existing callable variant with the exact Character|Null
+union. A two-position predicate descriptor uses nested applications of
+the existing nominal Tuple owner. This requires no new Tuple values.
+The native Callable interface and AbstractCallable implementation come
+from the previous products. The fixed-binary predicate uses their existing
+two-Object overload and boxes Boolean through the native Boolean owner.
+[Implementation and validation](docs/history/milestone-187-linked-every-pair.md)

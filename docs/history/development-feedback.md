@@ -9205,3 +9205,25 @@ the focused comparison on either revision:
 ~~~powershell
 .\gradlew.bat :jvm:test --tests '*JvmCompilerTest.unsupportedExceptionShapesStopBeforeEmissionAndPublication' :cli:test --tests '*CompileCommandTest.isolatedSourceStreamsClassesJarAndTransactionalFailures' --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --offline --rerun --no-build-cache --console=plain --max-workers=4
 ~~~
+
+
+### 2026-11-25 M187 everyPair clean validation
+
+On Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1, the PowerShell stopwatch measured **477.0801786 seconds**
+through wrapper exit 0. All 27 actionable tasks executed freshly.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **678** tests passed (90 CLI, 419 JVM and 169 typechecker) with
+zero failures, errors or skips. The new CLI case took 15.655 seconds.
+It checks independently built artifacts, exact mixed Character and
+Anything predicate descriptors, the original paired pull order, both
+exhaustion paths, data null, the false cutoff, propagated exceptions
+and located source refusals. All 677 prior test identifiers remain.
+The 733-input manifests match SHA-256
+`5981e31f3e48bc2885d07a1de8484d19b60b5af9e7a0ab14088942290d2bce5f`.
+Reports, task timing and the coverage delta are in `build/m187/completion/`.
+[M187 implementation and evidence](milestone-187-linked-every-pair.md)

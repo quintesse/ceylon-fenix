@@ -19,8 +19,12 @@ final class CallableRuntimeProduct {
 
     private CallableRuntimeProduct() {}
 
-    static String omissions(boolean optionalInput) {
-        return OMISSIONS.formatted(optionalInput ? "Integer(Integer) and Integer(Integer?)" : "Integer(Integer)");
+    static String omissions(boolean optionalInput, boolean fixedBinary) {
+        var selected = optionalInput ? "Integer(Integer) and Integer(Integer?)" : "Integer(Integer)";
+        if (!fixedBinary) return OMISSIONS.formatted(selected);
+        return OMISSIONS.formatted(selected + " and the checked everyPair Boolean predicates")
+                .replace("General spread, tuple shapes and binary callable emission remain open for source libraries",
+                        "General spread, other tuple shapes and other binary callables remain open for source libraries");
     }
 
     static void verify(ClassLoader loader) throws ReflectiveOperationException {

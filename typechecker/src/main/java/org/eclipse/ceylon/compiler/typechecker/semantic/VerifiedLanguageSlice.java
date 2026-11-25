@@ -22,6 +22,10 @@ public final class VerifiedLanguageSlice {
     private static final String ANNOTATIONS = LanguageBootstrap.ROOT + PACKAGE + "annotations.ceylon";
     public static final String STRING_SOURCE = LanguageBootstrap.ROOT + PACKAGE + "String.ceylon";
     public static final String STRING_SHA256 = "4c695cf6a306b228a6bbebe6d29e2bf7eade61f80278aad6ecb2fa7eafa44208";
+    public static final String ANYTHING_SOURCE = LanguageBootstrap.ROOT + PACKAGE + "Anything.ceylon";
+    public static final String ANYTHING_SHA256 = "5e4bb8de30adf3bebfa85c66208311e4f0c3d3e38b9cd5b9e0eb6e671f91efdb";
+    public static final VerifiedLanguageFunction.Descriptor EVERY_PAIR = VerifiedLanguageFunction.DESCRIPTORS.stream()
+            .filter(descriptor -> descriptor.name().equals("everyPair")).findFirst().orElseThrow();
     private static final String CALLABLE = LanguageBootstrap.ROOT + PACKAGE + "Callable.ceylon";
     private static final String CALLABLE_SHA256 = "fcd655d09666490794a01474d0eb272bfb7362b27a236427598ec2acd8118b2e";
     private static final Map<String, String> PINS = Map.of(
@@ -41,6 +45,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedComparisonUnit comparison;
     private final VerifiedComparableUnit comparable;
     private final List<VerifiedLanguageFunction> extrema;
+    private final VerifiedLanguageFunction everyPair;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
@@ -56,7 +61,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedNullRuntime nullRuntime;
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
-            List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
+            List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
@@ -65,6 +70,7 @@ public final class VerifiedLanguageSlice {
         this.comparison = comparison;
         this.comparable = comparable;
         this.extrema = List.copyOf(extrema);
+        this.everyPair = everyPair;
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
         this.jvmLeaves = List.copyOf(jvmLeaves);
@@ -161,6 +167,11 @@ public final class VerifiedLanguageSlice {
                 VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE);
     }
 
+    public static VerifiedLanguageSlice checkWithEveryPairRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true,
+                VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE, ANYTHING_SOURCE, EVERY_PAIR.source());
+    }
+
     public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
             .filter(pin -> pin.name().equals("Singleton")).findFirst().orElseThrow();
 
@@ -235,19 +246,19 @@ public final class VerifiedLanguageSlice {
                 || optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects,
-                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected.contains(STRING_SOURCE));
+                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected);
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false, false, false, false, false, false, false, false);
+        return check(resources, false, false, false, false, false, false, false, Set.of());
     }
 
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton, boolean string) {
+            boolean emptyOrSingleton, boolean optionalSingleton, Set<String> selected) {
         try {
             return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime,
-                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, string));
+                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected));
         } finally {
             Type.resetDepth(0);
         }
@@ -255,11 +266,12 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton, boolean string) {
+            boolean emptyOrSingleton, boolean optionalSingleton, Set<String> selected) {
         var language = LanguageBootstrap.load(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
             var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
-                    : string && name.equals(STRING_SOURCE) ? STRING_SHA256
+                    : name.equals(STRING_SOURCE) && selected.contains(name) ? STRING_SHA256
+                    : name.equals(ANYTHING_SOURCE) && selected.contains(name) ? ANYTHING_SHA256
                     : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
                     : optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE) ? VerifiedNullRuntime.SHA256
                     : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;
@@ -288,7 +300,9 @@ public final class VerifiedLanguageSlice {
         }
         if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", false));
         if (emptySequence) verifyCallable(language.units());
-        return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, projections,
+        var everyPair = selected.contains(EVERY_PAIR.source()) ? language.executable().stream()
+                .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
+        return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
                 language.classNameHeader().getName(), language.jvmLeaves(), language.streams(), language.runtimeObjects(),
                 language.nativeNumbers(), language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -389,6 +403,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedComparisonUnit comparison() { return comparison; }
     public VerifiedComparableUnit comparable() { return comparable; }
     public List<VerifiedLanguageFunction> extrema() { return extrema; }
+    public VerifiedLanguageFunction everyPair() { return everyPair; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
