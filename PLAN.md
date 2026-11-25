@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M202 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M203 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -230,6 +230,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M200: source Float Iterable | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.993741 s and matched timing resolved wrapper growth | [Contract](specs/r4-source-float-iterable.md) · [Review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure) |
 | M201: linked Float sum and product | Closed after independent round 1. Clean offline check passed 688 fresh tests in 532.834938 s | [Contract](specs/r4-linked-float-aggregates.md) · [Review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure) |
 | M202: deterministic private scalar helpers | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.7399824 s and isolated class outputs matched | [Contract](specs/r4-deterministic-scalar-helpers.md) · [Review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure) |
+| M203: rebuilt successor witness replay | Closed after independent round 1. Offline incremental suite passed 688 fresh tests in 527.9467171 s and both isolated witness replays matched | [Contract](specs/r4-successor-witness-replay.md) · [Review and batch closure](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -413,10 +414,25 @@ source-only isolated compiler runs agree on every emitted scalar class,
 generated source, source map and the 41-line oracle.
 [M202 review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure)
 
-Investigate the [approved M203 successor replay](specs/r4-float-witness-next-batch.md#m203--replay-both-witnesses-against-the-rebuilt-successor).
-Establish the unchanged scalar and extended combined oracles on the
-independently rebuilt Float runtime. Reconcile the artifact and remaining
-omissions, and identify the next measured dependency group.
+M203 closed after independent round 1, completing the approved M198–M203
+batch. Working and source-only isolated builds reproduce the 130-entry
+successor runtime and both witness oracles in four verified launch forms.
+Each combined replay preserves the first 65 lines and adds five Float
+observations. The scalar oracle remains 41 lines. The combined package uses
+an explicit Java fixture adapter and a checked copy of the scalar launcher.
+General Ceylon binary imports and registration of external dependency graphs
+remain open.
+[M203 review and batch closure](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-closure)
+
+R4 remains open for full JVM declaration selection, the mixed implementation
+and artifact inventory, and both witnesses on the complete independently
+rebuilt runtime. The measured next candidate is the original Float
+`smallest` and `largest` two-operand methods. Their native bodies compiled
+against the successor without new runtime owners and passed finite,
+signed-zero and NaN checks. Native Array, Float-precision Array accumulation,
+stream extrema and parse/format remain separate dependency groups. Further
+milestone scope awaits a separate request and approval.
+[Batch reassessment and timing](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-batch-reassessment)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

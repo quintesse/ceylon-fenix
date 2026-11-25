@@ -10408,3 +10408,62 @@ precompiled-launcher control changed the phase by +0.003 and −0.129
 seconds. The retained cost covers independent startup states and the
 source-launcher path. The timing finding was resolved and the frozen
 candidate approved in round 1. [Independent review](milestone-202-deterministic-scalar-helpers.md#2026-11-25-independent-review-round-1)
+
+## 2026-11-25 M203 successor witness replay incremental validation
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The wrapper exited 0 in **527.9467171 seconds**, 102.0532829 seconds
+below the limit. The host was Windows 11 Pro build 26200, Ryzen 9
+5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers. All 688
+tests ran freshly with zero failures, errors or skips (96 CLI, 421 JVM
+and 171 typechecker). Test identities match M197 and M202. The only
+execution input changes are the existing CLI test and three fixtures.
+The two 791-path manifests match at
+`426e797b6ed49e520675067cb299358bff00582ae3b35a05ee8e46b7c7d935bc`.
+Logs, XML, task timeline, test identifiers and input inventory are under
+`build/m203/completion/`.
+
+The expanded replay retains the full 65-line combined prefix and the
+41-line scalar oracle, appends five Float observations through separately
+compiled Ceylon libraries, and exercises both witnesses in four verified
+launch forms. It reuses one runtime build and one javac invocation and
+checks fixture class collisions, the actual embedded runtime index and
+loader ownership.
+
+| Seconds | M197 clean | M202 clean | M203 incremental |
+| --- | ---: | ---: | ---: |
+| Wrapper | 524.359 | 533.740 | 527.947 |
+| Expanded Byte, scalar and combined replay | 14.933 | 24.226 | 27.553 |
+| Other 95 CLI cases, summed | 494.807 | 495.696 | 498.568 |
+| All 421 JVM cases, summed | 766.865 | 759.744 | 773.621 |
+| All 171 typechecker cases, summed | 108.046 | 106.692 | 100.540 |
+
+The wrapper paths differ in preparation and the CLI finished last in
+all three runs. M170 provides the last accepted same-command wrapper
+reference at 601.0565489 seconds with 659 tests. The affected case rose
+3.327 seconds (13.73%) from M202 and 12.620 seconds (84.51%) from M197.
+No other case crossed the threshold. JUnit sums measure overlapping
+fork work. [Frozen candidate, controls and critical path](milestone-203-successor-witness-replay.md#2026-11-25-frozen-incremental-validation)
+
+### 2026-11-25 M203 matched timing comparison
+
+The same warmed three-case CLI command ran on all three input sets.
+The replay case took 14.349 seconds on M197, 22.293 on M202 and
+25.624 on M203. The two unchanged controls summed to 21.223, 22.863
+and 22.516 seconds. The affected case grew by 3.331 seconds (14.94%)
+from M202. The expansion covers separately built Float libraries,
+both application packaging forms and runtime refusal from the actual
+combined entry. It reuses the prior runtime build and Java observer
+invocation. Previous M202 timing evidence accounts for the independent
+scalar compile cost in the cumulative M197 comparison. The M203
+incremental run remains the frozen completion evidence.
+[Matched evidence and artifacts](milestone-203-successor-witness-replay.md#matched-runtime-growth-comparison)
+
+Independent review confirmed the matched case and control timings from
+their XML and the exact inputs in both baseline worktrees. Of the
+11.275-second matched growth from M197, 7.944 seconds were present at M202
+and 3.331 seconds cover the additional M203 replay. The incremental
+completion remained within budget. [Independent review](milestone-203-successor-witness-replay.md#2026-11-25-independent-review-round-1)
