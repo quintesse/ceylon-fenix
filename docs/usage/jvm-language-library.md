@@ -772,3 +772,32 @@ argument `jvm`. The declared version is `7`, and the resolved module URI
 is `jrt:/java.base`. The existing entries and provenance records include
 the metadata resource and the seven original source digests, respectively.
 [M189 scope](../../specs/r4-language-descriptors-proposal.md#m189--build-and-verify-the-original-descriptors)
+
+## Launch with explicit language runtime registration
+
+Compile the combined witness above with the descriptor-bearing JAR as
+`--language-runtime`. Applications compiled without extra Java dependency
+inputs receive `org.eclipse.ceylon.fenix.generated.RegisteredProgram` in
+their classes directory. Package it with the other application classes.
+Choose the registered launcher and pass the local language JAR as its
+single argument. The application JAR alone supplies the JVM classpath.
+
+~~~powershell
+java --limit-modules java.base -Xverify:all -cp build/combined-witness.jar org.eclipse.ceylon.fenix.generated.RegisteredProgram build/ceylon.language-descriptors.jar
+~~~
+
+The registered launcher verifies all payload entries before loading the
+application. It defines language classes from a snapshot of the verified
+JAR, with the JDK platform loader as its parent. The application has
+its own defining loader. A registration refusal exits with status 2
+and a diagnostic on standard error. The existing `Program` main class
+supports ordinary classpath launch.
+
+Java callers of the generated launcher can call `RegisteredProgram.register(Path)`
+to obtain a registration. It provides the declared module name, version and
+package visibility, along with `owns(Class<?>)` to test actual defining
+ownership. `resource(String)` accepts an exact, case-sensitive JAR entry name
+such as `META-INF/licenses/language-LICENSE`, with no leading slash.
+It returns an optional stream over the verified bytes. An absent path produces
+an empty result. Each registration gets a distinct runtime loader.
+[M190 scope](../../specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup)

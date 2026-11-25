@@ -200,3 +200,21 @@ source selection and mixed implementation closure, class and resource
 reconciliation, and the collection and scalar witnesses on that complete
 reproducible product remain R4 requirements.
 [Approved M189–M190 scope](../../specs/r4-language-descriptors-proposal.md)
+
+## 2026-11-25 Reassessment after explicit runtime registration
+
+The M189–M190 batch is complete. The verified local artifact supplies
+module and package facts, language class owners and resource bytes to
+the registered launch of the bounded combined witness. Independent
+review confirmed that the loader uses verified bytes after registration
+and that the ordinary launch remains available.
+[M190 review and closure](milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure)
+
+The complete JVM product still requires the remaining trusted source
+selection and mixed implementation closure, class and resource
+reconciliation, and the collection and scalar witnesses against the
+complete reproducible artifact. Measure the dependency closure and
+execution cost of a first model-bearing consumer or an original JVM
+native group before proposing the next milestone. Implementation of
+the next milestone requires scope approval.
+[Batch reassessment](milestone-190-runtime-registration.md#2026-11-25-batch-reassessment)

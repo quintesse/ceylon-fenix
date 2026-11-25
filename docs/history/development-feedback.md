@@ -9431,3 +9431,46 @@ the growth threshold. The case times and peer names are in
 `build/m188/setup-timing/`.
 [M188 accepted baseline](#2026-11-25-m188-cli-fixture-setup-recovery) ·
 [M189 scope and evidence](milestone-189-language-descriptors.md)
+
+### 2026-11-25 M190 registered runtime clean validation
+
+The clean offline wrapper exited 0 in **461.8085026 seconds** on Windows
+11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+All 27 tasks executed with four workers. The suite ran all 681 preceding
+cases freshly (90 CLI, 420 JVM and 171 typechecker), with zero failures,
+errors or skips. The combined CLI case retains the earlier checks and
+adds a real registered launch, a Java loader and resource observer,
+and launch refusals before application output.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The 749 frozen inputs match before and after at manifest SHA-256
+`2dc40baf9acf1e20a730fb3d8cc2b9269e6b684ade911ac438d644c2ad74130f`
+from baseline `59c2f0717469b3d59e41de87b822929e4ffd1a8d`. Logs, task
+timeline, manifests, JUnit XML and identifier comparison are in
+`build/m190/completion/`.
+
+The wrapper took 6.310 seconds less than M189 and 62.374 seconds less
+than the batch baseline. The CLI finished last in all three runs.
+The expanded combined case took 33.108 JUnit seconds, up 1.618 seconds
+(5.1%) from M189 and down 0.657 seconds from the batch baseline.
+Its focused duration was 31.924 JUnit seconds. No test or wrapper
+comparison reached a growth review threshold.
+
+| Seconds | Batch start M188 | M189 | M190 |
+| --- | ---: | ---: | ---: |
+| Wrapper | 524.182 | 468.118 | 461.809 |
+| `invokesOriginalMapsAcrossIndependentLibraries` | 33.765 | 31.490 | 33.108 |
+| Unchanged 89 CLI cases, summed | 476.364 | 420.441 | 415.352 |
+| JVM cases shared with M188, summed | 872.783 | — | 760.367 |
+| JVM cases shared with M189, summed | — | 754.837 | 760.377 |
+| Typechecker cases shared with M188, summed | 118.676 | — | 107.294 |
+| Typechecker cases shared with M189, summed | — | 109.038 | 107.297 |
+
+The per-case comparison and task order are in
+`build/m190/completion/timing.json`.
+[Batch baseline](#2026-11-25-m188-cli-fixture-setup-recovery) ·
+[M189 preceding clean run](#2026-11-25-m189-language-descriptors-clean-validation) ·
+[M190 scope and evidence](milestone-190-runtime-registration.md)

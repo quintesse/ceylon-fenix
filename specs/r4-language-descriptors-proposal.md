@@ -27,3 +27,20 @@ oracles.
 Use the verified M189 artifact to exercise local module and package metadata
 registration and runtime lookup. Keep registration tied to the explicit
 artifact and its defining loader.
+
+The relocated combined application must run through an opt-in registered
+launcher on JDK 25 with `java.base` and `-Xverify:all`. The launcher verifies
+the local runtime against the identity established by the compiler before
+any application output. An observer checks declared package visibility,
+boxed String and canonical Finished ownership, and exact registered
+resource bytes. A missing resource remains absent in the presence of
+ambient and adjacent copies. Two registrations of the same artifact
+use distinct defining loaders, and a conflicting registration leaves the
+original state intact. Plain classpath launch retains the M188 oracle.
+
+Refuse missing, substituted, predecessor and altered artifacts before
+application execution, including altered artifacts that recompute their
+own index. Use the verified snapshot for subsequent class and resource
+lookup. The milestone covers this one language runtime and the existing
+combined witness. A general module loader, model-backed reflection and
+Ceylon resource or service APIs remain outside this milestone.

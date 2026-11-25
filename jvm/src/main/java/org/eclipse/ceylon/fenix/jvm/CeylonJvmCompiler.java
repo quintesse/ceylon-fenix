@@ -148,6 +148,18 @@ public final class CeylonJvmCompiler {
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             var classPath = new ArrayList<>(dependencies.classPath());
+            if (runtime != null && classPath.isEmpty()) {
+                var fingerprint = runtime.registrationFingerprint();
+                if (fingerprint.isPresent()) {
+                    var launcher = source.resolveSibling("RegisteredProgram.java");
+                    try (var template = CeylonJvmCompiler.class.getResourceAsStream("RegisteredProgram.java")) {
+                        if (template == null) throw new IOException("Missing registered launch source");
+                        var text = new String(template.readAllBytes(), StandardCharsets.UTF_8);
+                        Files.writeString(launcher, text.replace("@ENTRY_INDEX_SHA256@", fingerprint.get()), StandardCharsets.UTF_8);
+                    }
+                    javaSources.add(launcher);
+                }
+            }
             var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
             if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
             boolean success;

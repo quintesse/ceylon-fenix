@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M189 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M190 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -222,6 +222,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M187: original everyPair and fixed-binary Callable | Closed after independent round 1. Clean offline check passed 678 fresh tests in 477.0801786 s and isolated replay matched | [Approved scope](specs/r4-text-list-witness-proposal.md#m187--fixed-binary-callable-through-original-everypair) · [Review and closure](docs/history/milestone-187-linked-every-pair.md#2026-11-25-independent-round-1-and-closure) |
 | M188: native String and original List prefix in the packaged witness | Closed after independent round 1. Clean offline check passed 678 fresh tests in 574.5317948 s and isolated replay matched | [Approved scope](specs/r4-text-list-witness-proposal.md#m188--original-list-prefix-dispatch-in-the-packaged-witness) · [Review and closure](docs/history/milestone-188-packaged-text-list.md#2026-11-25-independent-round-1-and-closure) |
 | M189: original language module and package descriptors | Closed after independent round 1. Clean offline check passed 681 fresh tests in 468.1182339 s and isolated replay matched | [Approved scope](specs/r4-language-descriptors-proposal.md#m189--build-and-verify-the-original-descriptors) · [Review and closure](docs/history/milestone-189-language-descriptors.md#2026-11-25-independent-round-1-and-closure) |
+| M190: explicit language runtime registration and lookup | Closed after independent round 1. Clean offline check passed 681 fresh tests in 461.8085026 s and isolated replay matched | [Approved scope](specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup) · [Review and closure](docs/history/milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -306,13 +307,16 @@ packaged witness covers the native text and original List paths alongside
 the earlier map checks. R4 remains open for the complete JVM product.
 The accepted M188 timing baseline passed all 678 tests in 524.182 s after sharing CLI fixture setup. [Timing and coverage](docs/history/development-feedback.md#2026-11-25-m188-cli-fixture-setup-recovery)
 The [M189–M190 batch](specs/r4-language-descriptors-proposal.md) is
-approved. M189 closed after independent round 1. Its trusted build
-processes the seven pinned descriptors and the packaged witness runs
-against the verified descriptor-bearing product. The latest clean
-suite passed all 681 tests in 468.118 s. Next, M190 exercises local
-registration and runtime lookup with the explicit artifact and its
-defining loader.
+complete after independent round 1 for each milestone. M189 processes
+the seven pinned descriptors. M190 runs the packaged witness through
+registration and lookup tied to the explicit verified artifact and its
+defining loader. The latest clean suite passed all 681 tests in
+461.809 s. Before proposing the next scope, measure the dependency
+closure and execution cost of a first model-bearing consumer or a
+bounded original JVM native group. Implementation requires further
+scope approval.
 [M189 review and closure](docs/history/milestone-189-language-descriptors.md#2026-11-25-independent-round-1-and-closure)
+[M190 review and closure](docs/history/milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure)
 [M186 review and closure](docs/history/milestone-186-linked-string.md#2026-11-25-independent-round-2-and-closure) ·
 [M187 review and closure](docs/history/milestone-187-linked-every-pair.md#2026-11-25-independent-round-1-and-closure) ·
 [M188 review and closure](docs/history/milestone-188-packaged-text-list.md#2026-11-25-independent-round-1-and-closure)
@@ -328,7 +332,7 @@ scalar witnesses against the complete reproducible product.
 [M173 proposal](specs/r4-runtime-system-proposal.md) ·
 [M179–M185 batch reassessment](docs/history/milestone-185-packaged-map.md#2026-11-25-batch-reassessment) ·
 [Approved M186–M188 text and List witness](specs/r4-text-list-witness-proposal.md) ·
-[Gate audit and current reassessment](docs/history/r4-gate-audit.md#2026-11-25-reassessment-after-original-descriptor-processing) ·
+[Gate audit and current reassessment](docs/history/r4-gate-audit.md#2026-11-25-reassessment-after-explicit-runtime-registration) ·
 [Target inventory](docs/history/r4-inventory.md)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)

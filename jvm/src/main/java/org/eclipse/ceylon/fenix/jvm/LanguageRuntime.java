@@ -52,6 +52,7 @@ final class LanguageRuntime {
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
+    private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
     private static final String LICENSE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
     private record Pin(int size, String sha256) {}
@@ -555,7 +556,7 @@ final class LanguageRuntime {
         var pins = new HashMap<>(LIST_PREFIX_PINS);
         pins.put(LanguageDescriptorRecord.PATH,
                 new Pin(21661, "990e3ed7245b1c7257e79bf2e9499e8eb9c06f0d02a69b5ecf847758cc6a02d3"));
-        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+        pins.put(ENTRY_INDEX,
                 new Pin(11948, "192bf7f89f3765da33244abe4b2711ce67e9e3edf72eb7de96be913b9f1763f4"));
         pins.put(PROVENANCE,
                 new Pin(9843, "2639670f07f46a6b52b1654c92bf2c2f3033fca5f222bac60a6691919a069bfa"));
@@ -692,6 +693,11 @@ final class LanguageRuntime {
 
     boolean owns(String binaryName) {
         return entries.containsKey(classEntry(binaryName));
+    }
+
+    Optional<String> registrationFingerprint() {
+        return entries.containsKey(LanguageDescriptorRecord.PATH)
+                ? Optional.of(digest(entries.get(ENTRY_INDEX))) : Optional.empty();
     }
 
     boolean hasSingletonMap() {

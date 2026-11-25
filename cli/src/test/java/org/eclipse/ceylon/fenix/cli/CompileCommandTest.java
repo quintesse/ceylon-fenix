@@ -3418,8 +3418,9 @@ class CompileCommandTest {
             Path predecessor, String slot, String defaultSlot) throws Exception {
         var source = root + "/combined.ceylon";
         var observer = root + "/TextListObserver.java";
+        var registeredObserver = root + "/RegisteredLanguageObserver.java";
         var oracle = root + "/combined.out";
-        for (var name : List.of(source, observer, oracle)) {
+        for (var name : List.of(source, observer, registeredObserver, oracle)) {
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -3465,18 +3466,27 @@ class CompileCommandTest {
         var packaged = dir.resolve("relocated/combined.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", packaged.toString(), "-C", "combined/classes", ".")));
         assertEquals(appClasses, jarClassDigests(packaged));
-        assertBatchExit(Files.readString(dir.resolve(oracle)).replace("\r\n", "\n"), process("java",
+        var expected = Files.readString(dir.resolve(oracle)).replace("\r\n", "\n");
+        assertBatchExit(expected, process("java",
                 List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + packaged, program)));
+        assertBatchExit(expected, registeredLaunch(packaged, runtime.toString()));
+        var decoy = "META-INF/ceylon-fenix/absent-resource.txt";
+        for (var location : List.of(runtime.getParent(), dir.resolve("observer"))) {
+            var decoyPath = location.resolve(decoy);
+            Files.createDirectories(decoyPath.getParent());
+            Files.writeString(decoyPath, "unowned decoy");
+        }
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", "empty", "--module-path", "empty", "-cp", cp + File.pathSeparator + "observer", "-d", "observer", observer)));
+                "-sourcepath", "empty", "--module-path", "empty", "-cp",
+                String.join(File.pathSeparator, cp, packaged.toString(), "observer"), "-d", "observer", observer, registeredObserver)));
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n"
                         + "native text and original List prefix retain boxed owners, size guard and pair order\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, cp, packaged.toString(), "observer"),
-                        "TextListObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString())));
+                        "RegisteredLanguageObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString())));
 
         for (var input : List.of(dir.resolve("absent-combined.jar"), predecessor)) {
             var missing = input.equals(predecessor) ? 1 : 2;
@@ -3492,6 +3502,7 @@ class CompileCommandTest {
         assertEquals(2, substituted.exit, substituted.err);
         assertTrue(substituted.err.contains("entry fingerprint mismatch: ceylon/language/String.class"), substituted.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
+        verifyRegistrationRefusals(packaged, runtime, predecessor, producer, corrupt);
         var corruptDescriptor = dir.resolve("substituted-descriptor.jar");
         var descriptorPath = "META-INF/ceylon-fenix/language-descriptors.properties";
         rewriteRuntime(runtime, corruptDescriptor, descriptorPath, new byte[]{0});
@@ -3510,6 +3521,42 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused-combined")));
         assertEquals(appClasses, jarClassDigests(packaged));
         assertEquals(appClasses, directoryClassDigests(classes));
+    }
+
+    private Run registeredLaunch(Path application, String... args) throws Exception {
+        var command = new ArrayList<>(List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                application.toString(), "org.eclipse.ceylon.fenix.generated.RegisteredProgram"));
+        command.addAll(List.of(args));
+        return process("java", command);
+    }
+
+    private void verifyRegistrationRefusals(Path application, Path runtime, Path predecessor, Path unrelated, Path altered)
+            throws Exception {
+        var indexPath = "META-INF/ceylon-fenix/library-entries.tsv";
+        var owner = "ceylon/language/String.class";
+        String index;
+        try (var jar = new JarFile(runtime.toFile()); var stream = jar.getInputStream(jar.getJarEntry(indexPath))) {
+            index = new String(stream.readAllBytes(), UTF_8);
+        }
+        var original = index.lines().filter(line -> line.startsWith(owner + "\t")).findFirst().orElseThrow();
+        var reindexed = dir.resolve("reindexed-prefix.jar");
+        rewriteRuntime(altered, reindexed, indexPath,
+                index.replace(original, owner + "\t1\t" + sha256(new byte[]{0})).getBytes(UTF_8));
+        assertRegistrationRefused(registeredLaunch(application), "Supply one explicit");
+        for (var failure : Map.of(
+                dir.resolve("absent-combined.jar"), "absent-combined.jar",
+                predecessor, "entry index fingerprint mismatch",
+                unrelated, "Missing language runtime entry index",
+                altered, "entry fingerprint mismatch: " + owner,
+                reindexed, "entry index fingerprint mismatch").entrySet()) {
+            assertRegistrationRefused(registeredLaunch(application, failure.getKey().toString()), failure.getValue());
+        }
+    }
+
+    private static void assertRegistrationRefused(Run actual, String diagnostic) {
+        assertEquals(2, actual.exit, actual.err);
+        assertEquals("", actual.out, actual.err);
+        assertTrue(actual.err.contains("Cannot register language runtime:") && actual.err.contains(diagnostic), actual.err);
     }
 
     private static void verifyLanguageDescriptors(JarFile jar) throws IOException {
