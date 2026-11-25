@@ -1894,3 +1894,29 @@ class with the captured element and its own Boolean `done` state. The
 omission ledger records the other source members, both `string`
 refinements, and serialization.
 [M180 implementation and validation](docs/history/milestone-180-singleton.md)
+
+## M181 optional Singleton and Null descriptor
+
+The checked bootstrap resource for `language/src/ceylon/language/Null.ceylon`
+matches upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`,
+Git blob `02de654c54321938d69f10a8d76061c711466707` and SHA-256
+`d740c32ebd4fd4c2861f246f754dbe15990e8aa916ab08ce0b1de60c0b1cfd6b`.
+The builder verifies the abstract nominal declaration, its Anything
+supertype and single `null` case. The class supplies the descriptor's
+defining class identity and the one value travels as JVM null.
+
+The selected project-owned TypeDescriptor variant is a bounded adaptation
+of the existing nominal projection. Upstream `TypeDescriptor.Union`
+and its `getMembers` and `union` entry points establish the representation
+and the order-independent equality contract. The selected variant
+retains nominal arity and loader checks and represents the two alternative
+descriptors for `Integer|Null`. The broader upstream union, tuple,
+intersection and metamodel machinery remains outside the slice. The
+builder validates and records the variant separately so predecessor
+products still select their artifacts byte-for-byte.
+
+Singleton adds the bounded constructor input check for the optional
+argument. The original captured Integer or null and cursor state
+bodies remain selected from the same pinned Singleton source. Full
+serialization, subtype queries and metamodel conversion remain open.
+[M181 implementation and validation](docs/history/milestone-181-optional-singleton.md)

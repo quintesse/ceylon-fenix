@@ -8830,3 +8830,23 @@ the missing private helper bindings. Its log and manifest remain under
 unread parameter and the located diagnostic when one helper would mix
 the two representations.
 [M180 implementation and validation](milestone-180-singleton.md)
+
+### 2026-11-25 M181 optional Singleton clean validation
+
+On Windows 11 build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1, the wrapper exited 0 in **562.9731517 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **678** fresh tests passed (91 CLI, 418 JVM and 169 typechecker)
+with no failures, errors or skips. All 676 predecessor identifiers
+remain. The optional cross-artifact case took 15.225 seconds and
+the builder source and descriptor rejection case took 0.040 seconds.
+The run finished 67.027 seconds under the 630-second limit. Wrapper
+logs, XML, suite counts and test inventories are in `build/m181/completion/`.
+The 706-input before and after manifests match SHA-256
+`0492b0f1d125c76c674d47c3019bb14e4315179519edfbbf57cf32136854ef40`.
+[M181 implementation and validation](milestone-181-optional-singleton.md)

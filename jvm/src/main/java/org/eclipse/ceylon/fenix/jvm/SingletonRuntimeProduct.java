@@ -3,23 +3,33 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNullRuntime;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 
 /** Public projection of the checked source-defined Singleton and its captured iterator object. */
 final class SingletonRuntimeProduct {
     static final String BINDINGS = "singleton-bindings.tsv";
-    static final String OMISSIONS = """
-            Singleton Element applications outside Integer	The compiler and public constructor admit the closed nonnullable Integer application
+    private static final String OMITTED_MEMBERS = """
             Singleton members outside first, size, rest, getFromFirst and iterator	Other source refinements, including indexed and map, are outside this projection
             Singleton.string and iterator object string	String interpolation, stringify and outer.string are outside the projection
             Singleton serializable annotation and serialization hooks	The emitted projection has no Ceylon or Java serialization implementation
             Singleton documentation, tagged and unselected annotations	Selected implementation and the generic JVM linkage are retained
             """;
+    static final String OMISSIONS = """
+            Singleton Element applications outside Integer	The compiler and public constructor admit the closed nonnullable Integer application
+            """ + OMITTED_MEMBERS;
+    static final String OPTIONAL_BINDINGS = "optional-descriptor-bindings.tsv";
+    static final String OPTIONAL_OMISSIONS = """
+            Singleton Element applications outside Integer and Integer?	Public construction admits only the checked Integer and Integer|Null applications
+            """ + OMITTED_MEMBERS + """
+            Descriptor unions other than Integer|Null	Nested or larger unions, general intersections, variance overrides and tuple descriptors remain outside this projection
+            Null metadata and inherited language operations	The single null value uses JVM null and the abstract class supplies nominal identity
+            """;
 
     private SingletonRuntimeProduct() {}
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional) {
         var indexed = checked.indexed();
         var owner = indexed.singleton();
         var unit = owner.declaration().getUnit();
@@ -57,6 +67,16 @@ final class SingletonRuntimeProduct {
         var cursor = indexed.cursor();
         var finished = ((Tree.BaseMemberExpression) cursor.exhausted().getExpression().getTerm()).getDeclaration().getName();
         var state = cursor.done().getDeclarationModel().getName();
+        var constructionCheck = optional ? """
+                        var integer = TypeDescriptor.klass(Integer.class);
+                        var nullable = TypeDescriptor.union(integer, TypeDescriptor.klass(Null.class));
+                        if (!(integer.equals(elementType) && %1$s instanceof Integer
+                                || nullable.equals(elementType) && (%1$s == null || %1$s instanceof Integer)))
+                            throw new IllegalArgumentException("Singleton requires an Integer or Integer? descriptor and matching payload");
+                """.formatted(captured.getName()).stripTrailing() : """
+                        if (!TypeDescriptor.klass(Integer.class).equals(elementType) || !(%1$s instanceof Integer))
+                            throw new IllegalArgumentException("Singleton requires an Integer box and its nominal descriptor");
+                """.formatted(captured.getName()).stripTrailing();
         generated.put("ceylon/language/Singleton.java", """
                 package ceylon.language;
 
@@ -69,8 +89,7 @@ final class SingletonRuntimeProduct {
                     private final %1$s %2$s;
 
                     public Singleton(TypeDescriptor elementType, %1$s %2$s) {
-                        if (!TypeDescriptor.klass(Integer.class).equals(elementType) || !(%2$s instanceof Integer))
-                            throw new IllegalArgumentException("Singleton requires an Integer box and its nominal descriptor");
+                %7$s
                         this.$reified$Element = elementType;
                         this.%2$s = %2$s;
                     }
@@ -111,7 +130,7 @@ final class SingletonRuntimeProduct {
                         }
                     }
                 }
-                """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished));
+                """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished, constructionCheck));
         return """
                 source	selection	owner	member	logical-signature
                 language/src/ceylon/language/Singleton.ceylon	captured initializer	ceylon.language.Singleton	<init>	<Element>(Element) -> Singleton<Element>
@@ -119,6 +138,25 @@ final class SingletonRuntimeProduct {
                 language/src/ceylon/language/Singleton.ceylon	original object expression	ceylon.language.Singleton	iterator	() -> Iterator<Element>
                 language/src/ceylon/language/Singleton.ceylon	iterator captured element and independent Boolean done	ceylon.language.Singleton$Cursor	next	() -> Element|Finished
                 language/src/ceylon/language/List.ceylon	inherited checked delegation to getFromFirst	ceylon.language.List	get	(Integer) -> Element?
+                """;
+    }
+
+    static String emitNull(VerifiedNullRuntime checked, Map<String, String> generated) {
+        var name = checked.owner().getName();
+        generated.put("ceylon/language/" + name + ".java", """
+                package ceylon.language;
+
+                /** The type of the one language value carried as JVM null. */
+                public abstract class %s {
+                    private %s() {}
+                }
+                """.formatted(name, name));
+        return """
+                selection	owner	member	logical-signature
+                checked Null and its single null case	ceylon.language.Null	class	Null
+                bounded descriptor projection	org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor	union	(Integer,Null) or (Null,Integer) -> Integer|Null
+                retained checked application	ceylon.language.Singleton	$getType$	Singleton<Integer?>
+                retained captured application	ceylon.language.impl.BaseIterator	$getType$	BaseIterator<Integer?>
                 """;
     }
 
@@ -149,6 +187,32 @@ final class SingletonRuntimeProduct {
                 && sequence.getMethod("getFirst").invoke(value) == item
                 && singleton.getMethod("getSize").invoke(value).equals(1L)
                 && list.getMethod("get", long.class).invoke(value, 0L) == item, "JVM binding");
+    }
+
+    static void verifyOptional(ClassLoader loader) throws ReflectiveOperationException {
+        var singleton = loader.loadClass(LanguageRuntime.SINGLETON_CLASS);
+        var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
+        var integer = loader.loadClass(LanguageRuntime.INTEGER);
+        var nil = loader.loadClass(LanguageRuntime.NULL_CLASS);
+        var descriptorArray = descriptor.arrayType();
+        var klass = descriptor.getMethod("klass", Class.class, descriptorArray);
+        var noArguments = java.lang.reflect.Array.newInstance(descriptor, 0);
+        var intType = klass.invoke(null, integer, noArguments);
+        var nilType = klass.invoke(null, nil, noArguments);
+        var alternatives = java.lang.reflect.Array.newInstance(descriptor, 2);
+        java.lang.reflect.Array.set(alternatives, 0, nilType);
+        java.lang.reflect.Array.set(alternatives, 1, intType);
+        var optional = descriptor.getMethod("union", descriptorArray).invoke(null, alternatives);
+        var value = singleton.getConstructor(descriptor, Object.class).newInstance(optional, null);
+        var cursor = singleton.getMethod("iterator").invoke(value);
+        var next = loader.loadClass(LanguageRuntime.ITERATOR).getMethod("next");
+        var finished = loader.loadClass(LanguageRuntime.SINGLETON).getMethod("get_").invoke(null);
+        var arguments = descriptor.getMethod("arguments");
+        require(arguments.invoke(singleton.getMethod("$getType$").invoke(value)).equals(List.of(optional))
+                && arguments.invoke(loader.loadClass("ceylon.language.impl.BaseIterator").getMethod("$getType$").invoke(cursor))
+                        .equals(List.of(optional))
+                && next.invoke(cursor) == null && next.invoke(cursor) == finished && next.invoke(cursor) == finished,
+                "optional JVM binding");
     }
 
     private static void require(boolean condition, String location) {

@@ -24,6 +24,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNullRuntime;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -317,6 +318,19 @@ class LanguageLibraryBuilderTest {
         var changed = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithSingleton(output,
                 name -> name.equals(path) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
         assertEquals("Pinned bootstrap resource mismatch: " + path, changed.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
+    @Test void rejectsAbsentNullSourceAndChangedOptionalDescriptorBeforePublication(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/optional-singleton.jar");
+        var missing = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithOptionalSingleton(output,
+                name -> name.equals(VerifiedNullRuntime.SOURCE) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing library source " + VerifiedNullRuntime.SOURCE, missing.getCause().getCause().getMessage());
+        var descriptor = "optional/org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java";
+        var changed = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithOptionalSingleton(output,
+                name -> name.equals(descriptor) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertTrue(changed.getMessage().startsWith("Pinned library input mismatch: "));
+        assertTrue(changed.getMessage().endsWith(descriptor));
         assertFalse(Files.exists(output.getParent()));
     }
 

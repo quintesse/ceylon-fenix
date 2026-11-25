@@ -399,9 +399,44 @@ each Singleton parameter and result. A helper call that mixes the
 public and private indexed paths receives a located diagnostic.
 [M180 scope](../../specs/r4-singleton-map-nightly-proposal.md#m180--construct-and-traverse-the-original-singleton-of-integer)
 
+## Construct and traverse a Singleton of optional Integer
+
+`--optional-singleton` or `LanguageLibraryBuilder.buildWithOptionalSingleton(Path)`
+adds the checked `Singleton<Integer?>` application. A singleton created
+with either null or a boxed Integer has size one and retains `Integer|Null`
+in its descriptor and in every cursor. A null element is returned once
+before canonical Finished. The original `emptyOrSingleton<Integer?>(null)`
+still returns the canonical Empty of size zero.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/optional-singleton'
+$work = 'build/optional-singleton'
+New-Item -ItemType Directory -Force "$work/relocated","$work/empty" | Out-Null
+$runtime = "$work/relocated/optional-singleton.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --optional-singleton $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/OptionalSingletonObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" OptionalSingletonObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/mixed" --entry run "$fixture/run.ceylon"
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/mixed/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The runtime uses the checked `Null` owner and has an order-independent
+`TypeDescriptor.union` restricted to the nominal Integer and Null
+alternatives. Use `getMembers()` to read the alternatives. Ordinary
+nominal descriptors retain owner and arity checks. Widening a
+`Singleton<Integer>` or its cursor to an optional public view retains
+the descriptor supplied when the object was created. The two logical
+applications share Java signatures where both use the Integer reference.
+The separately compiled libraries record their checked logical types in
+`META-INF/ceylon-fenix/declarations.tsv`.
+[M181 scope](../../specs/r4-singleton-map-nightly-proposal.md#m181--retain-optional-element-identity-through-singleton-and-its-cursor)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, or Singleton
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, or optional Singleton
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

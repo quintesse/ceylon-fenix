@@ -17,8 +17,7 @@ final class NominalRuntimeProduct {
     private static final String SUPPORT = "org.eclipse.ceylon.compiler.java.";
     private static final String DESCRIPTOR = SUPPORT + "runtime.model.TypeDescriptor";
     static final String BINDINGS = "nominal-bindings.tsv";
-    static final String OMISSIONS = """
-            Unions, intersections, null, variance overrides and tuple descriptors\tThe descriptor ABI accepts only closed nominal JVM applications
+    private static final String OMISSIONS = """
             Descriptor subtype queries and metamodel conversion\tNo declaration or supertype model is provided by this projection
             Nonstatic member, local, anonymous, hidden, primitive and array owners\tThese JVM owners require shapes outside the closed nominal ABI
             Source-generated reification and other native collections\tOnly the selected Boolean owners and BaseIterator supply reified descriptors
@@ -26,6 +25,12 @@ final class NominalRuntimeProduct {
             ParseException, parseBoolean and BaseIterator documentation\tChecked source metadata is omitted from these Java projections
             AbstractAnnotation and StaticAnnotation class and constructor shells\tOnly Java annotation interfaces used by native sources are emitted
             """;
+
+    static String omissions(boolean optional) {
+        return optional ? OMISSIONS
+                : "Unions, intersections, null, variance overrides and tuple descriptors\tThe descriptor ABI accepts only closed nominal JVM applications\n"
+                    + OMISSIONS;
+    }
 
     private NominalRuntimeProduct() {}
 

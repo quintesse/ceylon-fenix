@@ -2733,6 +2733,97 @@ class CompileCommandTest {
         assertArrayEquals(priorProducer, Files.readAllBytes(producer));
     }
 
+    @Test void retainsOptionalSingletonDescriptorsAndCursorNullAcrossArtifacts() throws Exception {
+        String root = "optional-singleton";
+        String producerSource = root + "/producer/Producer.ceylon";
+        String consumerSource = root + "/consumer/Consumer.ceylon";
+        String application = root + "/run.ceylon";
+        String observer = root + "/OptionalSingletonObserver.java";
+        for (var name : List.of(producerSource, consumerSource, application, observer)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("optional-singleton.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--optional-singleton", runtime.toString())));
+        var producer = dir.resolve("producer.jar");
+        var consumer = dir.resolve("consumer.jar");
+        for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
+            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue());
+            assertEquals(0, result.exit, result.err);
+            assertEquals("", result.err);
+        }
+        assertEquals(Set.of("producer/Producer.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
+        String descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        String union = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.union([" + descriptor + ")" + descriptor;
+        String constructor = "ceylon/language/Singleton.<init>(" + descriptor + "Ljava/lang/Object;)V";
+        String collapse = "ceylon/language/emptyOrSingleton_.emptyOrSingleton(" + descriptor
+                + "Ljava/lang/Object;)Lceylon/language/Sequential;";
+        try (var produced = new JarFile(producer.toFile()); var consumed = new JarFile(consumer.toFile())) {
+            String declarations = "META-INF/ceylon-fenix/declarations.tsv";
+            var producerBindings = new String(produced.getInputStream(produced.getJarEntry(declarations)).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            var consumerBindings = new String(consumed.getInputStream(consumed.getJarEntry(declarations)).readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(producerBindings.contains("\tmake\tmake\tshared\tInteger?\tSingleton<Integer?>\t"), producerBindings);
+            assertTrue(consumerBindings.contains("\twidenCursor\twidenCursor\tshared\tceylon.language.Iterator<Integer>\tceylon.language.Iterator<Integer?>\t"),
+                    consumerBindings);
+            assertTrue(consumerBindings.contains("\twiden\twiden\tshared\tSingleton<Integer?>\tSequence<Integer?>\t"), consumerBindings);
+            assertTrue(consumerBindings.contains("\tsequential\tsequential\tshared\tSequence<Integer?>\tSequential<Integer?>\t"), consumerBindings);
+            var producerBytes = produced.getInputStream(produced.getJarEntry("producer/Producer.class")).readAllBytes();
+            var producerCalls = invocations(producerBytes).stream().map(CompileCommandTest::memberKey).toList();
+            assertEquals(2, Collections.frequency(producerCalls, union), producerCalls::toString);
+            assertEquals(3, Collections.frequency(producerCalls, constructor), producerCalls::toString);
+            assertEquals(1, Collections.frequency(producerCalls, collapse), producerCalls::toString);
+            var consumerBytes = consumed.getInputStream(consumed.getJarEntry("consumer/Consumer.class")).readAllBytes();
+            var consumerCalls = invocations(consumerBytes).stream().map(CompileCommandTest::memberKey).toList();
+            for (var slot : List.of("Sequence.getSize()J", "Sequence.getFirst()Ljava/lang/Object;",
+                    "Sequential.get(J)Ljava/lang/Object;", "Sequence.iterator()Lceylon/language/Iterator;",
+                    "Sequential.iterator()Lceylon/language/Iterator;", "Iterator.next()Ljava/lang/Object;"))
+                assertTrue(consumerCalls.contains("ceylon/language/" + slot), consumerCalls::toString);
+        }
+        Files.createDirectory(dir.resolve("empty"));
+        String cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("Integer? null then Finished, present original box, equal union descriptors, empty comparison\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                        "OptionalSingletonObserver", runtime.toString(), producer.toString(), consumer.toString())));
+
+        var mixed = command("--out", "mixed", "--entry", "run", "--language-runtime", runtime.toString(), application);
+        assertEquals(0, mixed.exit, mixed.err);
+        var classes = dir.resolve("mixed/classes");
+        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(runtime).keySet()));
+        assertBatchExit("evaluate\n1\n1\n-1\n42\ntrue\ntrue\ntrue\n0\ntrue\n19\n23\n-1\ntrue\n0\n17\n25\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + classes,
+                        "org.eclipse.ceylon.fenix.generated.Program")));
+
+        var badSource = root + "/producer/Unsupported.ceylon";
+        Files.writeString(dir.resolve(badSource), """
+                shared class Unsupported() {
+                    shared void make() { print(Singleton<String?>(null)); }
+                }
+                """);
+        var wrongType = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--out", "refused.jar", badSource);
+        assertEquals(1, wrongType.exit, wrongType.err);
+        assertTrue(wrongType.err.contains("Unsupported.ceylon:2:")
+                && wrongType.err.contains("Singleton<Integer> or Singleton<Integer?>"), wrongType.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+        var invalid = dir.resolve("missing-null.jar");
+        rewriteRuntime(runtime, invalid, "ceylon/language/Null.class", null);
+        var missing = command("--library", "--source-root", root, "--language-runtime", invalid.toString(),
+                "--out", "refused.jar", producerSource);
+        assertEquals(2, missing.exit, missing.err);
+        assertTrue(missing.err.contains(invalid.toString()) && missing.err.contains("missing entries [ceylon/language/Null.class]"), missing.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+    }
+
     @Test void linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment() throws Exception {
         String input = "environment.ceylon";
         for (var name : List.of(input, "RuntimeObjectsObserver.java")) {

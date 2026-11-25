@@ -47,8 +47,9 @@ final class SourceLibraryCompiler {
         boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
         boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
         boolean publicSingleton = runtime != null && runtime.owns(LanguageRuntime.SINGLETON_CLASS);
+        boolean optionalSingleton = runtime != null && runtime.owns(LanguageRuntime.NULL_CLASS);
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton);
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
