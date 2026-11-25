@@ -8850,3 +8850,45 @@ logs, XML, suite counts and test inventories are in `build/m181/completion/`.
 The 706-input before and after manifests match SHA-256
 `0492b0f1d125c76c674d47c3019bb14e4315179519edfbbf57cf32136854ef40`.
 [M181 implementation and validation](milestone-181-optional-singleton.md)
+
+### 2026-11-25 M182 fixed-unary Callable clean validation
+
+On Windows 11 build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1, the wrapper exited 0 in **583.8350774 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **680** fresh tests passed (92 CLI, 419 JVM and 169 typechecker)
+with no failures, errors or skips. All 678 predecessor identifiers
+remain. The independent callable artifact case took 19.877 seconds
+and the builder pin rejection case took 0.011 seconds. Total time
+was 46.165 seconds under the limit. Wrapper logs, XML, suite counts
+and test inventories are in `build/m182/completion/`. The 713-input
+before and after manifests match SHA-256
+`d820beae9234a0e3ad42ea0585fd9a02ae3bdee49cc494a1d1e20fc87098935e`.
+[M182 implementation and validation](milestone-182-fixed-unary-callable.md)
+
+### 2026-11-25 M182 corrected fixed-unary Callable clean validation
+
+After independent review identified the property invocation gap, the
+corrected candidate ran on Windows 11 build 26200, Ryzen 9 5950X,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The wrapper exited 0 in
+**581.6924375 seconds**. All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **680** fresh tests passed (92 CLI, 419 JVM and 169 typechecker)
+with zero failures, errors or skips. The callable CLI case now covers
+both direct property spellings and aliased invocation with a receiver
+evaluation count. It took 20.175 seconds, and the builder rejection
+case took 0.018 seconds. All 678 predecessor identifiers remain.
+The wrapper finished 48.308 seconds below the limit. Reports,
+logs and test inventories are in `build/m182/round-2/`. The 713-input
+before and after manifests match SHA-256
+`2a104f925abd03d713068a158fe950e993f74dcdd32fb917f54c3bce6e1070ac`.
+[M182 corrected validation](milestone-182-fixed-unary-callable.md#2026-11-25-corrected-validation)

@@ -23,13 +23,14 @@ final class EmptySequenceRuntimeProduct {
             List defaults for size, rest and iterator	The bounded projection uses the checked Empty refinements; nonempty List execution is outside this product
             Other collection parents and refinements, and sequence reification	Full collection dispatch, %s, Ranged and String/List remain open
             emptyIterator.string and collection documentation and annotations	The cursor projects next; the native Callable metadata is retained unchanged
-            Callable capture, invocation from Ceylon and logical descriptor arity	The native overloads link at their original JVM signatures; AbstractCallable and descriptor application remain open
             """;
 
     private EmptySequenceRuntimeProduct() {}
 
-    static String omissions(boolean tuple) {
-        return OMISSIONS.formatted(tuple ? "general Tuple shapes" : "Tuple");
+    static String omissions(boolean tuple, boolean fixedUnaryCallable) {
+        return OMISSIONS.formatted(tuple ? "general Tuple shapes" : "Tuple") + (fixedUnaryCallable ? "" : """
+                Callable capture, invocation from Ceylon and logical descriptor arity	The native overloads link at their original JVM signatures; AbstractCallable and descriptor application remain open
+                """);
     }
 
     static String emit(VerifiedSequences checked, Map<String, String> generated) {

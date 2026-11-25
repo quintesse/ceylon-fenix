@@ -71,6 +71,7 @@ final class SourceLibrarySymbols {
     private final boolean publicSingleton;
     private final boolean optionalSingleton;
     private final boolean sharedSingleton;
+    private final boolean sharedCallable;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -83,7 +84,8 @@ final class SourceLibrarySymbols {
     private String source;
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
-            boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton) {
+            boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
+            boolean optionalSingleton, boolean sharedCallable) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -93,13 +95,14 @@ final class SourceLibrarySymbols {
         this.publicSingleton = publicSingleton;
         this.optionalSingleton = optionalSingleton;
         this.sharedSingleton = sharedSingleton;
+        this.sharedCallable = sharedCallable;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
-            boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton) {
+            boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -155,6 +158,7 @@ final class SourceLibrarySymbols {
                             || sharedTuple && (member.getDeclarationModel() == member.getUnit().getTupleDeclaration()
                                     || member.getDeclarationModel() == member.getUnit().getSequenceDeclaration())
                             || publicSingleton && LinkedSingleton.owner(member.getDeclarationModel(), member.getUnit())
+                            || sharedCallable && member.getDeclarationModel() == member.getUnit().getCallableDeclaration()
                             || sharedSingleton && LinkedEmptyOrSingleton.declaration(member.getDeclarationModel(), member.getUnit())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
@@ -275,11 +279,14 @@ final class SourceLibrarySymbols {
                 boolean exported = owner.shared() && declaration.isShared();
                 for (var parameter : method.getParameterLists().getFirst().getParameters()) {
                     var checked = parameter.getParameterModel();
-                    if (!(parameter instanceof Tree.ValueParameterDeclaration) || checked.isDefaulted()
-                            || checked.isSequenced() || !(checked.getModel() instanceof Value))
+                    boolean functional = sharedCallable && parameter instanceof Tree.FunctionalParameterDeclaration
+                            && LinkedCallable.admits(checked.getModel().getTypedReference().getFullType(), method.getUnit());
+                    if (checked.isDefaulted() || checked.isSequenced()
+                            || !(parameter instanceof Tree.ValueParameterDeclaration && checked.getModel() instanceof Value) && !functional)
                         reject(parameter, "Source library methods require inline required reference parameters");
                     requireName(checked.getName(), false, parameter);
-                    inputs.add(type(checked.getType(), owner, model, exported, parameter));
+                    inputs.add(type(functional ? checked.getModel().getTypedReference().getFullType() : checked.getType(),
+                            owner, model, exported, parameter));
                     parameters.add(checked.getModel());
                 }
                 member(declaration, method, owner, model, inputs, declaration.isDeclaredVoid() ? null : declaration.getType());
@@ -333,6 +340,13 @@ final class SourceLibrarySymbols {
     }
 
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
+        if (input.resolveAliases().getDeclaration() == site.getUnit().getCallableDeclaration()) {
+            if (!LinkedCallable.admits(input, site.getUnit()))
+                reject(site, "Source libraries support only the fixed Integer(Integer) callable signature");
+            if (!sharedCallable) reject(site, "Integer(Integer) source library signatures require the fixed-unary callable language runtime");
+            return new TypeUse(LinkedCallable.JAVA, LanguageRuntime.CALLABLE, LinkedCallable.LOGICAL,
+                    Set.of(LanguageRuntime.CALLABLE, LanguageRuntime.INTEGER));
+        }
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
@@ -494,7 +508,8 @@ final class SourceLibrarySymbols {
     }
     private void statements(Tree.Body body, Type returnType) {
         for (var statement : body.getStatements()) {
-            if (statement instanceof Tree.Declaration && returnType != null)
+            if (statement instanceof Tree.Declaration && returnType != null
+                    && !(sharedCallable && statement instanceof Tree.AttributeDeclaration))
                 reject(statement, "Source library bodies do not support local declarations");
             switch (statement) {
                 case Tree.MethodDefinition method -> statements(method.getBlock(), method.getDeclarationModel().getType());
@@ -503,6 +518,15 @@ final class SourceLibrarySymbols {
                         typedExpression(method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType());
                 }
                 case Tree.AttributeDeclaration attribute -> {
+                    if (returnType != null) {
+                        var local = attribute.getDeclarationModel();
+                        var initializer = attribute.getSpecifierOrInitializerExpression();
+                        boolean integer = local.getType().isExactly(attribute.getUnit().getIntegerType());
+                        if (!(integer || !local.isVariable() && LinkedCallable.admits(local.getType(), attribute.getUnit()))
+                                || initializer == null || initializer instanceof Tree.LazySpecifierExpression)
+                            reject(attribute, "Source library locals require an initialized Integer or fixed Integer(Integer) value");
+                        parameters.add(local);
+                    }
                     if (attribute.getSpecifierOrInitializerExpression() != null)
                         typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
                                 attribute.getDeclarationModel().getType());
@@ -570,9 +594,18 @@ final class SourceLibrarySymbols {
             }
             case Tree.Tuple tuple when sharedEmpty && LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(tuple.getTypeModel())) -> {}
             case Tree.AssignOp assignment when sharedIteration -> { expression(assignment.getLeftTerm()); expression(assignment.getRightTerm()); }
+            case Tree.FunctionArgument lambda when sharedCallable && LinkedCallable.admits(lambda.getTypeModel(), lambda.getUnit()) -> {
+                var list = lambda.getParameterLists().getFirst();
+                for (var parameter : list.getParameters()) parameters.add(parameter.getParameterModel().getModel());
+                var result = lambda.getUnit().getCallableReturnType(lambda.getTypeModel());
+                if (lambda.getExpression() != null) typedExpression(lambda.getExpression(), result);
+                else statements(lambda.getBlock(), result);
+            }
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
-                if (declaration instanceof Function) reject(term, "Source library methods require direct calls");
+                if (declaration instanceof Function && !(sharedCallable && parameters.contains(declaration)
+                        && LinkedCallable.admits(member.getTypeModel(), term.getUnit())))
+                    reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
                         && declaration != term.getUnit().getNullValueDeclaration()
                         && !(sharedEmpty && LinkedEmptySequence.singleton(declaration, term.getUnit()) != null) && !(sharedIteration
@@ -593,6 +626,19 @@ final class SourceLibrarySymbols {
                 expression(member.getPrimary());
             }
             case Tree.InvocationExpression invocation -> {
+                var primary = invocation.getPrimary();
+                if (sharedCallable && !(primary instanceof Tree.StaticMemberOrTypeExpression reference
+                        && reference.getDeclaration() instanceof Function function && members.containsKey(function))
+                        && LinkedCallable.admits(primary.getTypeModel(), term.getUnit())) {
+                    expression(primary);
+                    var listed = invocation.getPositionalArgumentList();
+                    if (listed == null || listed.getPositionalArguments().size() != 1
+                            || !(listed.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+                        reject(invocation, "Runtime callable invocation requires one listed Integer argument");
+                    var argument = (Tree.ListedArgument) listed.getPositionalArguments().getFirst();
+                    typedExpression(argument.getExpression(), term.getUnit().getIntegerType());
+                    break;
+                }
                 if (invocation.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
                     var owner = owners.get(constructor.getDeclaration());
                     if (publicSingleton && LinkedSingleton.constructor(invocation)) {

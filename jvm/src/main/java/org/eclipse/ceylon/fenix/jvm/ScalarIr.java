@@ -97,7 +97,11 @@ final class ScalarIr {
         Callable { parameters = List.copyOf(parameters); }
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
-                   boolean ownerCapture, Location location) {
+                   boolean ownerCapture, Location location, Reference libraryOwner) {
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location) {
+            this(binding, signature, captures, body, ownerCapture, location, null);
+        }
         Closure { captures = List.copyOf(captures); }
     }
     // Deferred regions retain typed slots and captures, never frontend trees.

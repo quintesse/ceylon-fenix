@@ -434,9 +434,41 @@ The separately compiled libraries record their checked logical types in
 `META-INF/ceylon-fenix/declarations.tsv`.
 [M181 scope](../../specs/r4-singleton-map-nightly-proposal.md#m181--retain-optional-element-identity-through-singleton-and-its-cursor)
 
+## Export and invoke a captured fixed-unary Callable
+
+Build the slice with `--fixed-unary-callable` or
+`LanguageLibraryBuilder.buildWithFixedUnaryCallable(Path)`. Source libraries
+can pass and return checked `Integer(Integer)` values through the native
+`ceylon.language.Callable<ceylon.language.Integer>` interface. Closures in
+classes and objects extend the pinned native `AbstractCallable` projection.
+They dispatch through `$call$(Object)`, retain the Integer return and
+`Tuple<Integer,Integer,Empty>` argument descriptors, and report a variadic
+parameter index of `-1`. Closures from the same lexical binding share a mutable
+Integer cell, and each factory invocation creates its own cell.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/fixed-unary-callable'
+$work = 'build/fixed-unary-callable'
+New-Item -ItemType Directory -Force "$work/relocated","$work/empty" | Out-Null
+$runtime = "$work/relocated/callable.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --fixed-unary-callable $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/CallableObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" CallableObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+~~~
+
+The observer exercises independent artifacts, both immutable and mutable
+captures, exception identity and variadic forwarding to canonical Empty.
+The source-library witness covers fixed unary Integer input and output.
+General spread, other tuple argument shapes and binary callable emission
+remain open. Standalone application compilation continues to use its private
+callable ABI. [M182 scope](../../specs/r4-singleton-map-nightly-proposal.md#m182--export-a-captured-fixed-unary-native-callable)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, or optional Singleton
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, optional Singleton, or fixed-unary Callable
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

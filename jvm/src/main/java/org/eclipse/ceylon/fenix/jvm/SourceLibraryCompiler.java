@@ -48,15 +48,18 @@ final class SourceLibraryCompiler {
         boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
         boolean publicSingleton = runtime != null && runtime.owns(LanguageRuntime.SINGLETON_CLASS);
         boolean optionalSingleton = runtime != null && runtime.owns(LanguageRuntime.NULL_CLASS);
+        boolean sharedCallable = runtime != null && runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton);
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
         try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
-        if (!library.functions().isEmpty() || !library.signatures().isEmpty() || !library.closures().isEmpty()
+        if (!library.functions().isEmpty() || !library.signatures().isEmpty()
+                || library.closures().stream().anyMatch(closure -> closure.libraryOwner() == null
+                        || !closure.signature().equals(LinkedCallable.SIGNATURE))
                 || !library.producers().isEmpty()
                 || !library.listedProducers().isEmpty() || !library.boxes().isEmpty()
                 || library.array() != null || library.fixedTuple() != null || library.entry() != null)
@@ -67,6 +70,13 @@ final class SourceLibraryCompiler {
             emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
                     JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
         var inventory = new TreeSet<>(emitted.keySet());
+        var closureBinaries = new TreeSet<String>();
+        for (var closure : library.closures()) {
+            var owner = Objects.requireNonNull(linkage.objects().get(closure.libraryOwner()));
+            var binary = owner.binaryName() + "$" + closure.binding();
+            if (!inventory.add(binary)) throw new IllegalStateException("Duplicate generated closure binary " + binary);
+            closureBinaries.add(binary);
+        }
         boolean embeddedAssertion = library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.ASSERTION_ERROR));
         if (embeddedAssertion) inventory.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : inventory) {
@@ -122,6 +132,9 @@ final class SourceLibraryCompiler {
             if (!IsolatedJavac.compile(javaFiles, classes, classPath, listener, writer,
                     manager -> new GeneratedJavaFileManager(manager, hazards)))
                 throw new IllegalStateException("Source library javac failed: " + listener.getDiagnostics() + "\n" + writer);
+            for (var binary : closureBinaries)
+                if (!Files.isRegularFile(classes.resolve(binary.replace('.', '/') + ".class")))
+                    throw new IllegalStateException("Missing generated closure binary " + binary);
             write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion));
             write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
             var jar = stage.resolve("library.jar");

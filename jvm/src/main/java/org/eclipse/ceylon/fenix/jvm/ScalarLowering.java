@@ -1952,6 +1952,7 @@ final class ScalarLowering {
     private VerifiedResourceProtocols originalResources;
     private boolean loweringTopLevelValue;
     private boolean sourceLibrary;
+    private boolean linkedCallable;
     private LinkedIterator linkedIterator;
     private boolean linkedEmptySequence;
     private boolean linkedTuple;
@@ -2573,6 +2574,11 @@ final class ScalarLowering {
             || n instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid();
     }
     private Callable callable(Type t, Node n) {
+        if (sourceLibrary) {
+            if (!linkedCallable || !LinkedCallable.admits(t, unit))
+                reject(n, "Source libraries require the fixed Integer(Integer) runtime callable");
+            return LinkedCallable.SIGNATURE;
+        }
         var tuple = required(unit.getCallableTuple(t));
         var types = unit.getCallableArgumentTypes(t);
         // Nothing-input callbacks have declared inputs but no inhabitable argument tuple.
@@ -2853,8 +2859,12 @@ final class ScalarLowering {
             }
             if (fields.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > 254)
                 reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
+            if (sourceLibrary && (!(owner instanceof org.eclipse.ceylon.model.typechecker.model.Class)
+                    || !signature.equals(LinkedCallable.SIGNATURE)))
+                reject(n, "Runtime closures require a fixed Integer(Integer) function in a source library class or object");
             closures.add(new Closure(name, signature, fields,
-                    new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n)));
+                    new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n),
+                    sourceLibrary ? required(references.get(owner)) : null));
             return new ConstructExpr(signature, name, values, loc(n));
         } finally {
             frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); initializerContext = savedInitializer;
@@ -3386,6 +3396,7 @@ final class ScalarLowering {
             linkedEmptyOrSingleton = runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
+            linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
                 linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
                 linkedCharacter.protocols.forEach((protocol, reference) -> referenceModels.put(reference, protocol));
@@ -5434,8 +5445,9 @@ final class ScalarLowering {
             var pm = required(p.getParameterModel());
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
+            boolean runtimeCallable = sourceLibrary && linkedCallable && LinkedCallable.admits(parameterType(pm), unit);
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
-                    && (entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
+                    && (runtimeCallable || entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !binarySet(model) && !ordinaryApplicationFunctions.contains(model)
@@ -8321,7 +8333,9 @@ final class ScalarLowering {
             return nativeMethod(m,expr(m.getPrimary()),arguments(c),c);
         }
         Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
-        boolean direct = functions.contains(directTarget) || members.contains(directTarget)
+        boolean callableProperty = sourceLibrary && linkedCallable && directTarget instanceof Value
+                && LinkedCallable.admits(c.getPrimary().getTypeModel(), unit);
+        boolean direct = functions.contains(directTarget) || members.contains(directTarget) && !callableProperty
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
         if (!direct) {
             var term = ungroup(c.getPrimary());
@@ -10748,6 +10762,7 @@ final class ScalarLowering {
     }
     private Kind stateScalar(Type type, Node n) {
         var kind = scalar(type, n);
+        if (kind.equals(LinkedCallable.SIGNATURE)) return kind;
         if (kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                 && kind != Kind.ERASED && !(kind instanceof Reference) && !(kind instanceof NextResult)
                 && !(kind instanceof OptionalReference) && !(kind instanceof OptionalValue) && kind!=Kind.NULLABLE_STRING)

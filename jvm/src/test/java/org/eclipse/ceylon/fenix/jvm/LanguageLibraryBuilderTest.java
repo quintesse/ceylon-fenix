@@ -334,6 +334,20 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsMissingCallableSourceAndChangedCallableDescriptorBeforePublication(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/fixed-unary-callable.jar");
+        var source = "org/eclipse/ceylon/compiler/java/language/AbstractCallable.java";
+        var missing = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithFixedUnaryCallable(output,
+                name -> name.equals(source) ? null : LanguageLibraryBuilder.resource(name)));
+        assertTrue(missing.getMessage().contains(source), missing.getMessage());
+        var descriptor = "callable/org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java";
+        var changed = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithFixedUnaryCallable(output,
+                name -> name.equals(descriptor) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertTrue(changed.getMessage().startsWith("Pinned library input mismatch: "));
+        assertTrue(changed.getMessage().endsWith(descriptor));
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
         var runtime = directory.resolve("comparison.jar");
         LanguageLibraryBuilder.buildWithBoxedComparison(runtime);

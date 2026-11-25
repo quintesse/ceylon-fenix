@@ -36,7 +36,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -52,6 +52,11 @@ public final class LanguageLibraryBuilder {
     private static final String DESCRIPTOR_SOURCE = JAVAC_RUNTIME + "runtime/model/TypeDescriptor.java";
     private static final Pin OPTIONAL_DESCRIPTOR_PIN = new Pin("optional/" + DESCRIPTOR_SOURCE, RESOURCE_ROOT + "library/optional/" + DESCRIPTOR_SOURCE,
             "53e77d9d0a429916e5475f241ef2f88826bbb4f07a53acecb0c30daebb247996");
+    private static final Pin CALLABLE_DESCRIPTOR_PIN = new Pin("callable/" + DESCRIPTOR_SOURCE, RESOURCE_ROOT + "library/callable/" + DESCRIPTOR_SOURCE,
+            "2fb9b73c39ee8be5884a0b4186dc671b7adefd410f1ce755e62d654310694161");
+    private static final String ABSTRACT_CALLABLE_SOURCE = JAVAC_RUNTIME + "language/AbstractCallable.java";
+    private static final Pin ABSTRACT_CALLABLE_PIN = new Pin(ABSTRACT_CALLABLE_SOURCE, RESOURCE_ROOT + "library/" + ABSTRACT_CALLABLE_SOURCE,
+            "9173f01baa692be3c611cab7429b43b3b00eb9e1ae49d7c8b1fd569db057e88f");
     private static final String UTIL_SOURCE = JAVAC_RUNTIME + "Util.java";
     private static final List<Pin> CHARACTER_PINS = List.of(
             languageNative("ceylon/language/Character.java", "c2726241836a40bf2a928f0569712bd6c65ffea887ac6082ddf12769d1fc0aad"),
@@ -98,11 +103,12 @@ public final class LanguageLibraryBuilder {
             case "--empty-or-singleton" -> Product.EMPTY_OR_SINGLETON;
             case "--singleton" -> Product.SINGLETON;
             case "--optional-singleton" -> Product.OPTIONAL_SINGLETON;
+            case "--fixed-unary-callable" -> Product.FIXED_UNARY_CALLABLE;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -192,6 +198,14 @@ public final class LanguageLibraryBuilder {
         build(outputJar, resources, Product.OPTIONAL_SINGLETON);
     }
 
+    public static void buildWithFixedUnaryCallable(Path outputJar) throws IOException {
+        buildWithFixedUnaryCallable(outputJar, LanguageLibraryBuilder::resource);
+    }
+
+    static void buildWithFixedUnaryCallable(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.FIXED_UNARY_CALLABLE);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || VerifiedNominalRuntime.selects(name) || VerifiedCharacterRuntime.selects(name)
@@ -247,7 +261,8 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean optionalSingleton = product == Product.OPTIONAL_SINGLETON;
+        boolean fixedUnaryCallable = product == Product.FIXED_UNARY_CALLABLE;
+        boolean optionalSingleton = product == Product.OPTIONAL_SINGLETON || fixedUnaryCallable;
         boolean singleton = product == Product.SINGLETON || optionalSingleton;
         boolean emptyOrSingleton = product == Product.EMPTY_OR_SINGLETON || singleton;
         boolean tuple = product == Product.ONE_ELEMENT_TUPLE || emptyOrSingleton;
@@ -255,12 +270,14 @@ public final class LanguageLibraryBuilder {
         boolean character = product == Product.CHARACTER || emptySequence;
         boolean nominal = product == Product.NOMINAL_DESCRIPTORS || character;
         if (nominal) for (var pin : NOMINAL_PINS) {
-            var selected = optionalSingleton && pin.resource().equals(DESCRIPTOR_SOURCE) ? OPTIONAL_DESCRIPTOR_PIN : pin;
+            var selected = !pin.resource().equals(DESCRIPTOR_SOURCE) ? pin
+                    : fixedUnaryCallable ? CALLABLE_DESCRIPTOR_PIN : optionalSingleton ? OPTIONAL_DESCRIPTOR_PIN : pin;
             inputs.put(selected, readPinned(selected, resources));
         }
         if (character) for (var pin : CHARACTER_PINS) inputs.put(pin, readPinned(pin, resources));
         if (tuple) inputs.put(TUPLE_PIN, readPinned(TUPLE_PIN, resources));
         if (emptySequence) for (var pin : EMPTY_SEQUENCE_PINS) inputs.put(pin, readPinned(pin, resources));
+        if (fixedUnaryCallable) inputs.put(ABSTRACT_CALLABLE_PIN, readPinned(ABSTRACT_CALLABLE_PIN, resources));
         boolean runtimeObjects = product == Product.RUNTIME_OBJECTS || nominal;
         boolean iterator = product == Product.ITERATOR || runtimeObjects;
         boolean jvmLeaves = product == Product.JVM_LEAVES || iterator;
@@ -278,7 +295,7 @@ public final class LanguageLibraryBuilder {
             case ONE_ELEMENT_TUPLE -> VerifiedLanguageSlice.checkWithTupleRuntime(resources);
             case EMPTY_OR_SINGLETON -> VerifiedLanguageSlice.checkWithEmptyOrSingletonRuntime(resources);
             case SINGLETON -> VerifiedLanguageSlice.checkWithSingletonRuntime(resources);
-            case OPTIONAL_SINGLETON -> VerifiedLanguageSlice.checkWithOptionalSingletonRuntime(resources);
+            case OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE -> VerifiedLanguageSlice.checkWithOptionalSingletonRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -388,6 +405,8 @@ public final class LanguageLibraryBuilder {
             if (emptyOrSingleton) provenance.put("language/src/ceylon/language/emptyOrSingleton.ceylon", VerifiedEmptyOrSingleton.SHA256);
             if (singleton) provenance.put("language/src/ceylon/language/Singleton.ceylon", VerifiedLanguageSlice.SINGLETON_SOURCE.sha256());
             if (optionalSingleton) provenance.put("language/src/ceylon/language/Null.ceylon", VerifiedNullRuntime.SHA256);
+            if (fixedUnaryCallable) provenance.put("language/runtime/" + ABSTRACT_CALLABLE_SOURCE,
+                    "7e39d34fed6c01edff14849f9ca9664e767fbc40d029a0d6759651823e2aebf3");
             if (boxedInteger) {
                 javaFiles.addAll(NativeNumbers.stageBoxedInteger(sources, numericInputs));
                 numericInputs.forEach((name, bytes) ->
@@ -420,9 +439,12 @@ public final class LanguageLibraryBuilder {
             if (emptyOrSingleton) write(classes.resolve(RECORDS + EmptyOrSingletonRuntimeProduct.BINDINGS), optionalBindings.getBytes(StandardCharsets.UTF_8));
             if (singleton) write(classes.resolve(RECORDS + SingletonRuntimeProduct.BINDINGS), singletonBindings.getBytes(StandardCharsets.UTF_8));
             if (optionalSingleton) write(classes.resolve(RECORDS + SingletonRuntimeProduct.OPTIONAL_BINDINGS), optionalDescriptorBindings.getBytes(StandardCharsets.UTF_8));
+            if (fixedUnaryCallable) write(classes.resolve(RECORDS + CallableRuntimeProduct.BINDINGS),
+                    CallableRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
-                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton);
-            if (optionalSingleton) LanguageRuntime.verifyOptionalSingletonPayload(classes);
+                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable);
+            if (fixedUnaryCallable) LanguageRuntime.verifyFixedUnaryCallablePayload(classes);
+            else if (optionalSingleton) LanguageRuntime.verifyOptionalSingletonPayload(classes);
             else if (singleton) LanguageRuntime.verifySingletonPayload(classes);
             else if (emptyOrSingleton) LanguageRuntime.verifyEmptyOrSingletonPayload(classes);
             else if (tuple) LanguageRuntime.verifyTuplePayload(classes);
@@ -513,7 +535,8 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.ONE_ELEMENT_TUPLE.ordinal()) TupleRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.EMPTY_OR_SINGLETON.ordinal()) EmptyOrSingletonRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.SINGLETON.ordinal()) SingletonRuntimeProduct.verify(loader);
-            if (product == Product.OPTIONAL_SINGLETON) SingletonRuntimeProduct.verifyOptional(loader);
+            if (product.ordinal() >= Product.OPTIONAL_SINGLETON.ordinal()) SingletonRuntimeProduct.verifyOptional(loader);
+            if (product == Product.FIXED_UNARY_CALLABLE) CallableRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
@@ -557,7 +580,7 @@ public final class LanguageLibraryBuilder {
 
     private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator,
             boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence, boolean tuple,
-            boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton) throws IOException {
+            boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, boolean fixedUnaryCallable) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -591,10 +614,11 @@ public final class LanguageLibraryBuilder {
         if (runtimeObjects) omissions += RuntimeObjectProduct.OMISSIONS;
         if (nominal) omissions += NominalRuntimeProduct.omissions(optionalSingleton);
         if (character) omissions += CharacterRuntimeProduct.OMISSIONS;
-        if (emptySequence) omissions += EmptySequenceRuntimeProduct.omissions(tuple);
+        if (emptySequence) omissions += EmptySequenceRuntimeProduct.omissions(tuple, fixedUnaryCallable);
         if (tuple) omissions += TupleRuntimeProduct.OMISSIONS;
         if (emptyOrSingleton) omissions += EmptyOrSingletonRuntimeProduct.OMISSIONS;
         if (singleton) omissions += optionalSingleton ? SingletonRuntimeProduct.OPTIONAL_OMISSIONS : SingletonRuntimeProduct.OMISSIONS;
+        if (fixedUnaryCallable) omissions += CallableRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

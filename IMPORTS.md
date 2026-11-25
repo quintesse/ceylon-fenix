@@ -1920,3 +1920,27 @@ argument. The original captured Integer or null and cursor state
 bodies remain selected from the same pinned Singleton source. Full
 serialization, subtype queries and metamodel conversion remain open.
 [M181 implementation and validation](docs/history/milestone-181-optional-singleton.md)
+
+## M182 native AbstractCallable and logical argument descriptor
+
+The fixed-unary runtime projection adds
+`language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractCallable.java`
+from upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`. The original bytes
+have SHA-256 `7e39d34fed6c01edff14849f9ca9664e767fbc40d029a0d6759651823e2aebf3`.
+The checked-in projection has SHA-256
+`9173f01baa692be3c611cab7429b43b3b00eb9e1ae49d7c8b1fd569db057e88f`.
+It removes only both `$spreadVarargs$` helpers and their unused `Util` import.
+The helpers depend on general sequence copying through
+`Util.sequentialCopy` and `ObjectArrayIterable`. The original header,
+metadata, constructor, call methods, forwarding, descriptor, equality,
+and string behavior remain byte-for-byte in the retained source.
+
+The callable-specific Fenix `TypeDescriptor.java` projection extends the
+optional Singleton variant with the two-argument logical arity for the
+exact defining `AbstractCallable.class`. Its Java declaration uses one
+type parameter while its Ceylon metadata and inherited `$getType$` retain
+Return and Arguments in that order. Other class owners follow their existing
+arity rules, including the Callable interface and equal names from other
+loaders. No Ceylon source was changed. AbstractCallable's native Callable,
+Sequential, Empty and reification dependencies come from the same slice.
+[M182 implementation and validation](docs/history/milestone-182-fixed-unary-callable.md)

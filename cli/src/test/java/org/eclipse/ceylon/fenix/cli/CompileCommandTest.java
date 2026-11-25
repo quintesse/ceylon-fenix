@@ -22,6 +22,7 @@ import javax.tools.ToolProvider;
 import org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CompileCommandTest {
@@ -2821,6 +2822,117 @@ class CompileCommandTest {
                 "--out", "refused.jar", producerSource);
         assertEquals(2, missing.exit, missing.err);
         assertTrue(missing.err.contains(invalid.toString()) && missing.err.contains("missing entries [ceylon/language/Null.class]"), missing.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+    }
+
+    @Test void invokesCapturedFixedUnaryCallablesAcrossIndependentLibraries() throws Exception {
+        String root = "fixed-unary-callable";
+        String producerSource = root + "/producer/Producer.ceylon";
+        String consumerSource = root + "/consumer/Consumer.ceylon";
+        String observer = root + "/CallableObserver.java";
+        for (var name : List.of(producerSource, consumerSource, observer)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("callable.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--fixed-unary-callable", runtime.toString())));
+        var producer = dir.resolve("producer.jar");
+        var consumer = dir.resolve("consumer.jar");
+        for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
+            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue());
+            assertEquals(0, result.exit, result.err);
+            assertEquals("", result.err);
+        }
+        var firstClosure = "producer/Producer$$closure0.class";
+        var wrapper = "consumer/Consumer$$closure0.class";
+        assertEquals(Set.of("producer/Producer.class", "producer/Projections.class", firstClosure,
+                "producer/Producer$$closure1.class", "producer/Producer$$closure2.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class", wrapper), jarClassDigests(consumer).keySet());
+        assertTrue(Collections.disjoint(jarClassDigests(producer).keySet(), jarClassDigests(runtime).keySet()));
+        var collision = dir.resolve("collision").resolve(firstClosure);
+        Files.createDirectories(collision.getParent());
+        try (var produced = new JarFile(producer.toFile()); var consumed = new JarFile(consumer.toFile())) {
+            var declarations = "META-INF/ceylon-fenix/declarations.tsv";
+            var producerBindings = new String(produced.getInputStream(produced.getJarEntry(declarations)).readAllBytes(), UTF_8);
+            var consumerBindings = new String(consumed.getInputStream(consumed.getJarEntry(declarations)).readAllBytes(), UTF_8);
+            assertTrue(producerBindings.contains("\toffset\toffset\tshared\tInteger\tInteger(Integer)\t"), producerBindings);
+            assertTrue(consumerBindings.contains("\tapply\tapply\tshared\tInteger(Integer),Integer\tInteger\t"), consumerBindings);
+            var sourceOwners = "META-INF/ceylon-fenix/library-sources.tsv";
+            var inventory = new String(produced.getInputStream(produced.getJarEntry(sourceOwners)).readAllBytes(), UTF_8);
+            assertTrue(inventory.contains("emitted-owner\tproducer.Producer$$closure0\n"), inventory);
+            var bytes = produced.getInputStream(produced.getJarEntry(firstClosure)).readAllBytes();
+            Files.write(collision, bytes);
+            var closure = ClassFile.of().parse(bytes);
+            assertEquals("org/eclipse/ceylon/compiler/java/language/AbstractCallable",
+                    closure.superclass().orElseThrow().asInternalName());
+            assertTrue(closure.methods().stream().anyMatch(method -> method.methodName().equalsString("$call$")
+                    && method.methodType().equalsString("(Ljava/lang/Object;)Ljava/lang/Object;")));
+            var slot = "ceylon/language/Callable.$call$(Ljava/lang/Object;)Ljava/lang/Object;";
+            var producerBytes = produced.getInputStream(produced.getJarEntry("producer/Producer.class")).readAllBytes();
+            for (var method : List.of("applyStep", "applyRead")) {
+                var calls = methodInstructions(producerBytes, method).stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+                assertEquals(1, Collections.frequency(calls, "producer/Producer.counters(J)Lproducer/Projections;"), calls::toString);
+                assertEquals(1, Collections.frequency(calls, slot), calls::toString);
+            }
+            for (var entry : List.of("consumer/Consumer.class", wrapper)) {
+                var calls = invocations(consumed.getInputStream(consumed.getJarEntry(entry)).readAllBytes());
+                assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals(slot)),
+                        () -> calls.stream().map(CompileCommandTest::memberKey).toList().toString());
+            }
+        }
+        Files.createDirectory(dir.resolve("empty"));
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("42 through native Callable, shared cells, isolated factories, original failure and forwarding\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                        "CallableObserver", runtime.toString(), producer.toString(), consumer.toString())));
+
+        var before = Files.readAllBytes(producer);
+        var existing = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--out", producer.toString(), producerSource);
+        assertEquals(2, existing.exit, existing.err);
+        assertArrayEquals(before, Files.readAllBytes(producer));
+        var shadowed = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--java-dependency", "collision", "--out", "refused.jar", producerSource);
+        assertEquals(2, shadowed.exit, shadowed.err);
+        assertTrue(shadowed.err.contains("Source/binary package conflict: producer"), shadowed.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+
+        Map<String, String> rejected = Map.of(
+                "WrongArgument", "shared Integer apply(Integer(Integer) callback) => callback(\"41\");",
+                "WrongResult", "shared Integer(Integer) make() => (Integer item) => \"42\";",
+                "UnsupportedSignature", "shared String(Integer) make() => (Integer item) => \"42\";");
+        for (var item : rejected.entrySet()) {
+            var source = root + "/producer/" + item.getKey() + ".ceylon";
+            Files.writeString(dir.resolve(source), "shared class " + item.getKey() + "() {\n    " + item.getValue() + "\n}\n");
+            var result = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                    "--out", "refused.jar", source);
+            assertEquals(1, result.exit, result.err);
+            assertTrue(result.err.contains(item.getKey() + ".ceylon:2:") && result.err.contains("Integer"), result.err);
+            assertFalse(Files.exists(dir.resolve("refused.jar")));
+        }
+        var predecessor = dir.resolve("optional-singleton.jar");
+        LanguageLibraryBuilder.buildWithOptionalSingleton(predecessor);
+        var missingCapability = command("--library", "--source-root", root, "--language-runtime", predecessor.toString(),
+                "--out", "refused.jar", producerSource);
+        assertEquals(1, missingCapability.exit, missingCapability.err);
+        assertTrue(missingCapability.err.contains("Producer.ceylon:1:")
+                && missingCapability.err.contains("require the fixed-unary callable language runtime"), missingCapability.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+        var invalid = dir.resolve("missing-callable.jar");
+        var owner = "org/eclipse/ceylon/compiler/java/language/AbstractCallable.class";
+        rewriteRuntime(runtime, invalid, owner, null);
+        var missing = command("--library", "--source-root", root, "--language-runtime", invalid.toString(),
+                "--out", "refused.jar", producerSource);
+        assertEquals(2, missing.exit, missing.err);
+        assertTrue(missing.err.contains("missing entries [" + owner + "]"), missing.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
     }
 
