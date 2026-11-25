@@ -56,6 +56,7 @@ final class SourceLibrarySymbols {
     private static final TypeUse NULLABLE_STRING = new TypeUse("java.lang.String", "java.lang.String", "String?", Set.of("java.lang.String"));
     private static final TypeUse VOID = new TypeUse("void", "void", "void", Set.of());
     private static final TypeUse FLOAT = new TypeUse("double", "double", "Float", Set.of());
+    private static final TypeUse BYTE = new TypeUse("byte", "byte", "Byte", Set.of());
     private static final TypeUse INTEGER = new TypeUse("long", "long", "Integer", Set.of());
     private static final TypeUse BOOLEAN = new TypeUse("boolean", "boolean", "Boolean", Set.of());
     private static final TypeUse CHARACTER = new TypeUse("int", "int", "Character", Set.of());
@@ -67,7 +68,7 @@ final class SourceLibrarySymbols {
     private final LinkedIterator iterator;
     private final boolean sharedIteration;
     private final boolean sharedCharacter;
-    private final boolean floatTransport;
+    private final Set<LinkedSingleton.Numeric> numericSingletons;
     private final boolean sharedEmpty;
     private final boolean sharedTuple;
     private final boolean publicSingleton;
@@ -98,7 +99,7 @@ final class SourceLibrarySymbols {
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
         this.sharedCharacter = iterator.elements().stream().anyMatch(element -> element.box().equals(LanguageRuntime.CHARACTER));
-        this.floatTransport = iterator.floatTransport();
+        this.numericSingletons = iterator.numeric();
         this.sharedEmpty = sharedEmpty;
         this.sharedTuple = sharedTuple;
         this.publicSingleton = publicSingleton;
@@ -169,7 +170,8 @@ final class SourceLibrarySymbols {
                             && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
                                     .contains(member.getDeclarationModel().getName())
                             || sharedCharacter && member.getDeclarationModel().getName().equals("Character")
-                            || floatTransport && member.getDeclarationModel() == member.getUnit().getFloatType().getDeclaration()
+                            || numericSingletons.stream().anyMatch(transport ->
+                                    member.getDeclarationModel() == transport.element(member.getUnit()).getDeclaration())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
                                     || member.getDeclarationModel() == member.getUnit().getNullDeclaration())
@@ -251,8 +253,9 @@ final class SourceLibrarySymbols {
                 var parent = model.getSatisfiedTypes().getFirst().resolveAliases();
                 if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
                     reject(klass, "Source library class satisfaction requires one closed source interface");
-                if (floatTransport && LinkedSingleton.FLOAT_CURSOR.equals(LinkedSingleton.carrier(parent, false, true)))
-                    reject(klass, "Linked Iterator<Float> transport requires the runtime Singleton cursor");
+                var transport = LinkedSingleton.numericCursor(LinkedSingleton.carrier(parent, false, numericSingletons));
+                if (transport != null)
+                    reject(klass, "Linked Iterator<" + transport.logical + "> transport requires the runtime Singleton cursor");
                 if (numericProtocols.binaryName(parent.getDeclaration()) != null
                         && !parent.getTypeArgumentList().getFirst().isExactly(model.getType()))
                     reject(klass, "Linked numeric protocol satisfaction requires the implementing class as its self type");
@@ -429,10 +432,11 @@ final class SourceLibrarySymbols {
             return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS)),
                     LanguageRuntime.ITERABLE, logical, Set.of(LanguageRuntime.ITERABLE, LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS));
         }
-        var singleton = publicSingleton ? LinkedSingleton.carrier(type, optionalSingleton, floatTransport) : null;
-        if (LinkedSingleton.FLOAT_OWNER.equals(singleton))
-            return new TypeUse(applied(LanguageRuntime.SINGLETON_CLASS, List.of(LanguageRuntime.FLOAT)), LanguageRuntime.SINGLETON_CLASS,
-                    "Singleton<Float>", Set.of(LanguageRuntime.SINGLETON_CLASS, LanguageRuntime.FLOAT));
+        var singleton = publicSingleton ? LinkedSingleton.carrier(type, optionalSingleton, numericSingletons) : null;
+        var transport = LinkedSingleton.numericSingleton(singleton);
+        if (transport != null)
+            return new TypeUse(applied(LanguageRuntime.SINGLETON_CLASS, List.of(transport.box.binding())), LanguageRuntime.SINGLETON_CLASS,
+                    "Singleton<" + transport.logical + ">", Set.of(LanguageRuntime.SINGLETON_CLASS, transport.box.binding()));
         if (LinkedSingleton.OPTIONAL_SEQUENTIAL.equals(singleton))
             return new TypeUse(LanguageRuntime.SEQUENTIAL + "<?>", LanguageRuntime.SEQUENTIAL,
                     "Sequential<Integer?>", Set.of(LanguageRuntime.SEQUENTIAL));
@@ -471,7 +475,8 @@ final class SourceLibrarySymbols {
         }
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
-        if (floatTransport && type.isExactly(unit.getFloatType())) return FLOAT;
+        if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
+        if (numericSingletons.contains(LinkedSingleton.Numeric.BYTE) && type.isExactly(LinkedSingleton.Numeric.BYTE.element(unit))) return BYTE;
         if (sharedIteration) {
             if (type.isExactly(unit.getIntegerType())) return INTEGER;
             if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
@@ -671,7 +676,7 @@ final class SourceLibrarySymbols {
             case Tree.StringLiteral ignored -> {}
             case Tree.This ignored -> {}
             case Tree.NaturalLiteral ignored when sharedIteration -> {}
-            case Tree.FloatLiteral ignored when floatTransport -> {}
+            case Tree.FloatLiteral ignored when numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) -> {}
             case Tree.CharLiteral ignored when sharedCharacter -> {}
             case Tree.NegativeOp negative when sharedIteration -> expression(negative.getTerm());
             case Tree.SumOp sum when sharedIteration -> { expression(sum.getLeftTerm()); expression(sum.getRightTerm()); }
@@ -724,9 +729,10 @@ final class SourceLibrarySymbols {
                         && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
                         && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false))
                         && !(sharedCharacter && LinkedCharacter.property(member))
+                        && !linkedByteProperty(member)
                         && !(sharedEmpty && LinkedEmptySequence.slot(member) != null)
                         && !(sharedTuple && LinkedTuple.slot(member) != null)
-                        && !(publicSingleton && LinkedSingleton.slot(member, optionalSingleton, floatTransport) != null)
+                        && !(publicSingleton && LinkedSingleton.slot(member, optionalSingleton, numericSingletons) != null)
                         && !(sharedSingleton && LinkedEmptyOrSingleton.slot(member) != null))
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
@@ -787,11 +793,11 @@ final class SourceLibrarySymbols {
                 if (invocation.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
                     var owner = owners.get(constructor.getDeclaration());
                     if (publicSingleton && LinkedSingleton.constructor(invocation)) {
-                        var carrier = LinkedSingleton.carrier(invocation.getTypeModel(), optionalSingleton, floatTransport);
-                        if (!LinkedSingleton.singleton(carrier) && !LinkedSingleton.FLOAT_OWNER.equals(carrier))
+                        var carrier = LinkedSingleton.carrier(invocation.getTypeModel(), optionalSingleton, numericSingletons);
+                        if (!LinkedSingleton.singleton(carrier) && LinkedSingleton.numericSingleton(carrier) == null)
                             reject(constructor, "Linked Singleton construction requires exact Singleton<Integer>"
                                     + (optionalSingleton ? " or Singleton<Integer?>" : "")
-                                    + (floatTransport ? " or Singleton<Float>" : ""));
+                                    + LinkedSingleton.numericApplications(numericSingletons));
                     } else if (sharedTuple && LinkedTuple.constructor(invocation)) {
                         if (!LinkedTuple.TUPLE.equals(LinkedTuple.carrier(invocation.getTypeModel())))
                             reject(constructor, "Linked Tuple construction requires exact Tuple<Integer,Integer,Empty>");
@@ -813,7 +819,7 @@ final class SourceLibrarySymbols {
                                         && iterableReceiver(member.getPrimary().getTypeModel()) != null
                                 || sharedEmpty && LinkedEmptySequence.slot(member) != null
                                 || sharedTuple && LinkedTuple.slot(member) != null
-                                || publicSingleton && LinkedSingleton.slot(member, optionalSingleton, floatTransport) != null
+                                || publicSingleton && LinkedSingleton.slot(member, optionalSingleton, numericSingletons) != null
                                 || sharedSingleton && LinkedEmptyOrSingleton.slot(member) != null)
                         && !member.getStaticMethodReference()) {
                     expression(member.getPrimary());
@@ -836,6 +842,14 @@ final class SourceLibrarySymbols {
 
     private boolean linkedCallable(Type type, Node site) {
         return sharedCallable && LinkedCallable.signature(type, site.getUnit(), singletonMap, everyPair) != null;
+    }
+
+    private boolean linkedByteProperty(Tree.QualifiedMemberExpression member) {
+        if (!numericSingletons.contains(LinkedSingleton.Numeric.BYTE)) return false;
+        var bytes = LinkedSingleton.Numeric.BYTE.element(member.getUnit());
+        return member.getPrimary().getTypeModel().isExactly(bytes)
+                && member.getDeclaration().getContainer() == bytes.getDeclaration()
+                && Set.of("signed", "unsigned").contains(member.getDeclaration().getName());
     }
 
     private ScalarIr.Reference iterableReceiver(Type type) {

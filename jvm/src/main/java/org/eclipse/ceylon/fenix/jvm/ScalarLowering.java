@@ -740,7 +740,6 @@ final class ScalarLowering {
         var physical=resultCarrier(member,target,site);
         return physical.equals(target) ? converted : boundary(converted,physical,site);
     }
-    private static final NextResult LINKED_FLOAT_NEXT = new NextResult(Kind.FLOAT, true);
     private NextResult nextResult(Kind element) { return nextResults.computeIfAbsent(element,NextResult::new); }
     private Kind element(Type type,Node n) {
         var t=type.resolveAliases();
@@ -782,9 +781,12 @@ final class ScalarLowering {
         if (applicationIterable != null && linkedIterable.carrier(expected) != null
                 && LinkedSingleton.singleton(linkedTupleReceiver(expression)) && actual.isSubtypeOf(expected)) return;
         var linkedSource = usesLinkedEmptySlots() ? linkedTupleReceiver(expression) : null;
-        if (LinkedSingleton.floatTransport(linkedSource)) {
+        var transport = LinkedSingleton.numericSingleton(linkedSource);
+        if (transport == null) transport = LinkedSingleton.numericCursor(linkedSource);
+        if (transport != null) {
             if (!linkedSource.equals(linkedTupleType(expected)))
-                reject(n, "Public Float transport requires the exact checked Singleton<Float> or Iterator<Float> view");
+                reject(n, "Public " + transport.logical + " transport requires the exact checked Singleton<"
+                        + transport.logical + "> or Iterator<" + transport.logical + "> view");
             return;
         }
         if (publicIntegerSequence(linkedSource) || linkedOptionalSingleton && publicIntegerCursor(linkedSource)) {
@@ -1981,7 +1983,7 @@ final class ScalarLowering {
     private boolean linkedEmptyOrSingleton;
     private boolean linkedSingleton;
     private boolean linkedOptionalSingleton;
-    private boolean linkedFloatSingleton;
+    private Set<LinkedSingleton.Numeric> linkedNumericSingletons = Set.of();
     private boolean linkedSingletonMap;
     private boolean linkedString;
     private boolean linkedListPrefix;
@@ -1994,7 +1996,7 @@ final class ScalarLowering {
     private boolean publicSingletonConstructor(Tree.InvocationExpression call) {
         return linkedSingleton && LinkedSingleton.constructor(call) && !privateSingletonRoots.contains(call)
                 && (sourceLibrary || LinkedSingleton.singleton(LinkedSingleton.carrier(call.getTypeModel(), linkedOptionalSingleton))
-                    || linkedFloatSingleton && LinkedSingleton.FLOAT_OWNER.equals(linkedTupleType(call.getTypeModel()))
+                    || LinkedSingleton.numericSingleton(linkedTupleType(call.getTypeModel())) != null
                     || linkedString && LinkedString.SINGLETON.equals(LinkedString.carrier(call.getTypeModel(), call.getUnit())));
     }
 
@@ -2005,7 +2007,7 @@ final class ScalarLowering {
 
     private Reference linkedTupleType(Type type) {
         if (!linkedTuple) return null;
-        var singleton = linkedSingleton ? LinkedSingleton.carrier(type, linkedOptionalSingleton, linkedFloatSingleton) : null;
+        var singleton = linkedSingleton ? LinkedSingleton.carrier(type, linkedOptionalSingleton, linkedNumericSingletons) : null;
         if (singleton != null) return singleton;
         if (linkedEmptyOrSingleton && LinkedEmptyOrSingleton.view(type)) return LinkedEmptyOrSingleton.RESULT;
         return LinkedTuple.integerIterator(type) ? LinkedEmptySequence.CURSOR : LinkedTuple.carrier(type);
@@ -2020,7 +2022,7 @@ final class ScalarLowering {
             case Tree.InvocationExpression call when publicSingletonConstructor(call) -> carrier;
             case Tree.InvocationExpression call when linkedSingletonMap && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                     && LinkedSingleton.map(member) && LinkedSingleton.integerMap(call, member) -> carrier;
-            case Tree.InvocationExpression call when (LinkedSingleton.singleton(carrier) || LinkedSingleton.FLOAT_OWNER.equals(carrier))
+            case Tree.InvocationExpression call when (LinkedSingleton.singleton(carrier) || LinkedSingleton.numericSingleton(carrier) != null)
                     && call.getPrimary() instanceof Tree.BaseMemberExpression method
                     && functions.contains(method.getDeclaration()) && !privateSingletonBindings.contains(method.getDeclaration()) -> carrier;
             case Tree.InvocationExpression call when linkedEmptyOrSingleton && LinkedEmptyOrSingleton.call(call) -> carrier;
@@ -2033,7 +2035,7 @@ final class ScalarLowering {
             case Tree.InvocationExpression call when call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                     && linkedSequenceSlot(member) == LinkedEmptySequence.Slot.ITERATOR
                     && (publicIntegerSequence(linkedTupleReceiver(member.getPrimary()))
-                        || LinkedSingleton.FLOAT_OWNER.equals(linkedTupleReceiver(member.getPrimary()))) -> carrier;
+                        || LinkedSingleton.numericSingleton(linkedTupleReceiver(member.getPrimary())) != null) -> carrier;
             case Tree.InvocationExpression call when applicationIterable != null
                     && call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
                     && applicationIterableIterator(member) -> carrier;
@@ -2048,7 +2050,7 @@ final class ScalarLowering {
             return LinkedEmptySequence.Slot.NEXT;
         var tuple = linkedTuple ? LinkedTuple.slot(member) : null;
         if (tuple == null && linkedEmptyOrSingleton) tuple = LinkedEmptyOrSingleton.slot(member);
-        if (tuple == null && linkedSingleton) tuple = LinkedSingleton.slot(member, linkedOptionalSingleton, linkedFloatSingleton);
+        if (tuple == null && linkedSingleton) tuple = LinkedSingleton.slot(member, linkedOptionalSingleton, linkedNumericSingletons);
         return tuple == null ? LinkedEmptySequence.slot(member) : tuple;
     }
 
@@ -2105,7 +2107,7 @@ final class ScalarLowering {
             case Tree.BaseMemberExpression read -> LinkedEmptySequence.EMPTY.equals(bindingKinds.get(read.getDeclaration()));
             case Tree.QualifiedMemberExpression member when LinkedEmptySequence.exactEmptyRest(member)
                     || linkedTuple && LinkedTuple.slot(member) == LinkedEmptySequence.Slot.REST
-                    || linkedSingleton && LinkedSingleton.slot(member, linkedOptionalSingleton, linkedFloatSingleton) == LinkedEmptySequence.Slot.REST ->
+                    || linkedSingleton && LinkedSingleton.slot(member, linkedOptionalSingleton, linkedNumericSingletons) == LinkedEmptySequence.Slot.REST ->
                     linkedEmptyLiteralMember(member) || linkedEmptyReceiver(member.getPrimary());
             default -> false;
         };
@@ -2358,10 +2360,10 @@ final class ScalarLowering {
             if (shared != null) return shared;
         }
         if (usesLinkedEmptySlots()) {
-            var singleton = linkedSingleton ? LinkedSingleton.carrier(t, linkedOptionalSingleton, linkedFloatSingleton) : null;
-            if ((LinkedSingleton.singleton(singleton) || LinkedSingleton.FLOAT_OWNER.equals(singleton))
+            var singleton = linkedSingleton ? LinkedSingleton.carrier(t, linkedOptionalSingleton, linkedNumericSingletons) : null;
+            if ((LinkedSingleton.singleton(singleton) || LinkedSingleton.numericSingleton(singleton) != null)
                     && !privateSingletonSite(n)) return singleton;
-            if (sourceLibrary && LinkedSingleton.FLOAT_CURSOR.equals(singleton)) return singleton;
+            if (sourceLibrary && LinkedSingleton.numericCursor(singleton) != null) return singleton;
             var shared = linkedSequenceCarrier(t);
             if (shared != null && (!shared.equals(LinkedEmptySequence.EMPTY) || sourceLibrary || sequences == null)) return shared;
         }
@@ -2396,8 +2398,9 @@ final class ScalarLowering {
             if(cases.stream().anyMatch(c->c.getDeclaration()==finished)) {
                 var payload=org.eclipse.ceylon.model.typechecker.model.ModelUtil.union(cases.stream().filter(c->c.getDeclaration()!=finished).toList(),unit);
                 var element = streamElement(payload, n);
-                return sourceLibrary && linkedFloatSingleton && element == Kind.FLOAT
-                        ? LINKED_FLOAT_NEXT : nextResult(element);
+                var transport = LinkedSingleton.Numeric.forPrimitive(element);
+                return sourceLibrary && transport != null && linkedNumericSingletons.contains(transport)
+                        ? transport.next : nextResult(element);
             }
             if(originalIterable!=null && cases.size()==2
                     && cases.stream().anyMatch(c->c.getDeclaration()==originalIterable.getTypeParameters().getFirst())
@@ -3467,7 +3470,7 @@ final class ScalarLowering {
             linkedEmptyOrSingleton = runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
-            linkedFloatSingleton = runtime.hasFloatSingleton();
+            linkedNumericSingletons = LinkedSingleton.Numeric.admitted(runtime);
             if (sourceLibrary) linkedNumericProtocols = LinkedNumericProtocols.from(runtime);
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
@@ -6662,7 +6665,7 @@ final class ScalarLowering {
         }
         Kind present=is.getNot()?complement:matching;
         Kind other=is.getNot()?matching:complement;
-        if (numeric(present) && !(present == Kind.FLOAT && runtimeFloatResult(value.type())))
+        if (numeric(present) && !runtimeNumericResult(value.type()))
             nativeViews.computeIfAbsent(present,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         var captured=new Capture(name,value,present,other,test);
         view(variable,captured,present);
@@ -7792,8 +7795,8 @@ final class ScalarLowering {
             if (LinkedSingleton.OWNER.equals(carrier) && value.type().equals(references.get(originalIterable))) return value.type();
         }
         var type = declaration.getType();
-        if (!declaration.isVariable() && runtimeFloatResult(value.type()) && type.isExactly(initializer.getTypeModel()))
-            return LINKED_FLOAT_NEXT;
+        if (!declaration.isVariable() && runtimeNumericResult(value.type()) && type.isExactly(initializer.getTypeModel()))
+            return value.type();
         if (!sourceLibrary && !declaration.isVariable()) {
             var failure = caughtFailure(type);
             if (failure != null) return failure;
@@ -8317,15 +8320,16 @@ final class ScalarLowering {
         }
         if (usesLinkedEmptySlots() && publicSingletonConstructor(c)) {
             var positional = c.getPositionalArgumentList();
-            var carrier = LinkedSingleton.carrier(c.getTypeModel(), linkedOptionalSingleton, linkedFloatSingleton);
+            var carrier = LinkedSingleton.carrier(c.getTypeModel(), linkedOptionalSingleton, linkedNumericSingletons);
             var character = linkedString && LinkedString.SINGLETON.equals(LinkedString.carrier(c.getTypeModel(), c.getUnit()));
             if (character) carrier = LinkedString.SINGLETON;
-            if ((!character && !LinkedSingleton.singleton(carrier) && !LinkedSingleton.FLOAT_OWNER.equals(carrier))
+            if ((!character && !LinkedSingleton.singleton(carrier) && LinkedSingleton.numericSingleton(carrier) == null)
                     || c.getNamedArgumentList() != null || positional == null
                     || positional.getPositionalArguments().size() != 1
                     || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-                reject(c, linkedFloatSingleton
-                        ? "Linked Singleton construction requires exact Singleton<Integer>, Singleton<Integer?> or Singleton<Float> and one listed argument"
+                reject(c, !linkedNumericSingletons.isEmpty()
+                        ? "Linked Singleton construction requires exact Singleton<Integer>, Singleton<Integer?>"
+                                + LinkedSingleton.numericApplications(linkedNumericSingletons) + " and one listed argument"
                         : linkedOptionalSingleton
                         ? "Linked Singleton construction requires exact Singleton<Integer> or Singleton<Integer?> and one listed argument"
                         : "Linked Singleton construction requires exact Singleton<Integer> and one listed Integer");
@@ -10419,10 +10423,11 @@ final class ScalarLowering {
             return new ConstructExpr(carrier, LanguageRuntime.SINGLETON_CLASS,
                     List.of(descriptor, boundary(payload, LinkedCharacter.BOX, input)), location);
         }
-        if (LinkedSingleton.FLOAT_OWNER.equals(carrier)) {
-            consume(payload, Kind.FLOAT, input);
-            var descriptor = new NominalDescriptor(LanguageRuntime.FLOAT, location);
-            var boxed = new RuntimeCall(new Reference(LanguageRuntime.FLOAT), LanguageRuntime.FLOAT, "instance",
+        var transport = LinkedSingleton.numericSingleton(carrier);
+        if (transport != null) {
+            consume(payload, transport.primitive, input);
+            var descriptor = new NominalDescriptor(transport.box.binding(), location);
+            var boxed = new RuntimeCall(transport.box, transport.box.binding(), "instance",
                     List.of(payload), location);
             return new ConstructExpr(carrier, LanguageRuntime.SINGLETON_CLASS, List.of(descriptor, boxed), location);
         }
@@ -10682,9 +10687,11 @@ final class ScalarLowering {
     }
 
     private Expr linkedEmptyMember(LinkedEmptySequence.Slot slot, Expr receiver, List<Expr> inputs, Tree.Term site, boolean discard) {
+        var numericCursor = LinkedSingleton.numericCursor(receiver.type());
+        var numericSingleton = LinkedSingleton.numericSingleton(receiver.type());
         if (slot == LinkedEmptySequence.Slot.NEXT
-                ? !publicIntegerCursor(receiver.type()) && !LinkedSingleton.FLOAT_CURSOR.equals(receiver.type())
-                : !publicSequence(receiver.type()) && !LinkedSingleton.FLOAT_OWNER.equals(receiver.type()))
+                ? !publicIntegerCursor(receiver.type()) && numericCursor == null
+                : !publicSequence(receiver.type()) && numericSingleton == null)
             reject(site, "Linked sequence calls require the corresponding public receiver");
         var result = discard ? Kind.VOID : switch (slot) {
             case REST -> {
@@ -10695,10 +10702,10 @@ final class ScalarLowering {
                     yield LinkedSingleton.OPTIONAL_SEQUENTIAL;
                 yield linkedSequenceCarrier(site.getTypeModel());
             }
-            case ITERATOR -> LinkedSingleton.FLOAT_OWNER.equals(receiver.type()) ? LinkedSingleton.FLOAT_CURSOR
+            case ITERATOR -> numericSingleton != null ? numericSingleton.cursor
                     : LinkedSingleton.OPTIONAL_CURSOR.equals(linkedTupleType(site.getTypeModel()))
                         ? LinkedSingleton.OPTIONAL_CURSOR : LinkedEmptySequence.CURSOR;
-            case NEXT -> LinkedSingleton.FLOAT_CURSOR.equals(receiver.type()) ? LINKED_FLOAT_NEXT : scalar(site.getTypeModel(), site);
+            case NEXT -> numericCursor != null ? numericCursor.next : scalar(site.getTypeModel(), site);
             default -> scalar(site.getTypeModel(), site);
         };
         if (result == null) reject(site, "Rest requires the exact projected Empty result");
@@ -10707,7 +10714,10 @@ final class ScalarLowering {
                 if (slot != LinkedEmptySequence.Slot.FIRST) consume(inputs.getFirst(), Kind.INTEGER, site);
                 var read = new RuntimeMemberCall(Kind.ERASED, receiver, slot.method, inputs, loc(site));
                 if (discard) yield read;
-                if (LinkedSingleton.FLOAT_OWNER.equals(receiver.type())) yield linkedFloatRead(read, site);
+                if (numericSingleton != null) {
+                    var box = new CastExpr(numericSingleton.box, read, loc(site));
+                    yield new RuntimeMemberCall(numericSingleton.primitive, box, numericSingleton.read, List.of(), loc(site));
+                }
                 yield !sourceLibrary && publicIntegerSequence(receiver.type())
                         ? linkedIntegerRead(read, result, site)
                         : boundary(new CastExpr(Kind.ERASED, read, loc(site)), result, site);
@@ -10740,20 +10750,14 @@ final class ScalarLowering {
                 && LinkedTuple.integerIterator(member.getPrimary().getTypeModel());
     }
 
-    private Expr floatNextBoundary(Expr raw, NextResult target, Node site) {
+    private Expr numericNextBoundary(Expr raw, NextResult target, Node site) {
         var location = loc(site);
         var name = "$s" + nextSnapshot++;
         var saved = new LocalRead(raw.type(), name, location);
         var finished = new FinishedTest(saved, finishedSingleton(site), false, location);
-        var item = boundary(boundary(saved, Kind.FLOAT, site), target, site);
+        var item = boundary(boundary(saved, target.element(), site), target, site);
         return region(List.of(stmt("local", name, raw.type(), raw, List.of(), List.of(), site)),
                 new SelectExpr(target, finished, new CastExpr(target, saved, location), item, location), site);
-    }
-
-    private Expr linkedFloatRead(Expr value, Node site) {
-        var location = loc(site);
-        var box = new CastExpr(new Reference(LanguageRuntime.FLOAT), value, location);
-        return new RuntimeMemberCall(Kind.FLOAT, box, "doubleValue", List.of(), location);
     }
 
     private Expr linkedIntegerRead(Expr value, Kind target, Node site) {
@@ -11076,7 +11080,8 @@ final class ScalarLowering {
     private Expr adapt(Expr raw, Type semanticType, Node n) {
         var target = scalar(semanticType, n);
         if (emptyRepresentationChange(raw.type(), target)) return convertEmptyRepresentation(raw, target, n);
-        if (runtimeFloatResult(raw.type()) && target instanceof NextResult next && next.element() == Kind.FLOAT) return raw;
+        if (raw.type() instanceof NextResult from && from.runtimeNumeric()
+                && target instanceof NextResult next && from.element().equals(next.element())) return raw;
         if ((target.equals(SEQUENTIAL) || target == FIXED_TUPLE) && !raw.type().equals(target)) return boundary(raw,target,n);
         return raw.type() instanceof Callable || raw.type() instanceof Variable || raw.type() == Kind.ERASED || raw.type() instanceof NextResult
                 || raw.type().equals(OPEN_STREAM_OPTIONAL) || raw.type() instanceof ReductionValue
@@ -11117,15 +11122,16 @@ final class ScalarLowering {
         if(raw.type()==Kind.NULL && (target instanceof OptionalValue || target instanceof OptionalReference))
             return new CastExpr(target,new CastExpr(Kind.ERASED,raw,loc(n)),loc(n));
         if(target instanceof NextResult next) {
-            if (raw.type() instanceof NextResult from && from.element() == Kind.FLOAT && next.element() == Kind.FLOAT)
-                return floatNextBoundary(raw, next, n);
-            if (runtimeFloatResult(target) && raw.type() == Kind.FLOAT)
+            if (raw.type() instanceof NextResult from && from.element().equals(next.element())
+                    && from.runtimeNumeric() != next.runtimeNumeric())
+                return numericNextBoundary(raw, next, n);
+            if (next.runtimeNumeric() && next.element().equals(raw.type()))
                 return new NumericCastExpr(target, raw, loc(n));
             if(numeric(raw.type())) { nativeViews.computeIfAbsent(raw.type(),k->Collections.newSetFromMap(new IdentityHashMap<>()));return new NumericCastExpr(target,raw,loc(n)); }
             return new CastExpr(target,raw,loc(n));
         }
-        if(raw.type() instanceof NextResult) {
-            if (runtimeFloatResult(raw.type()) && target == Kind.FLOAT)
+        if(raw.type() instanceof NextResult from) {
+            if (from.runtimeNumeric() && from.element().equals(target))
                 return new NumericCastExpr(target, raw, loc(n));
             if(numeric(target)) {
                 nativeViews.computeIfAbsent(target,k->Collections.newSetFromMap(new IdentityHashMap<>()));

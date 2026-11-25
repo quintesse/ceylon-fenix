@@ -9935,3 +9935,83 @@ and finished 0.419 seconds faster in aggregate. The batch's
 additional measured coverage accounts for the timing increase.
 The code, fixtures and separate-process coverage stayed frozen.
 [M195 isolated replay and handoff](milestone-195-boxed-byte.md#2026-11-25-runtime-growth-investigation-and-review-handoff)
+
+### 2026-11-25 M196 Byte Singleton clean validation
+
+The clean offline wrapper exited 0 in **523.0258487 seconds**
+on Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1
+and Gradle 9.2.1 with four workers. All 27 tasks executed. All
+688 tests ran freshly with zero failures, errors or skips
+(96 CLI, 421 JVM and 171 typechecker). M196 adds one case for
+the independent Byte Singleton transport and its private boundaries.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 776 input paths and hashes match before and after at manifest
+SHA-256 `7f90b9a257187179b5b84da2f07f0775a8253acac0413e9b8960bedd3a2e9923`.
+Command, timeline and XML copies are under `build/m196/completion/`.
+Module reports are under `cli/build/reports/tests/test/`,
+`jvm/build/reports/tests/test/` and `typechecker/build/reports/tests/test/`.
+
+| Seconds | M192 batch start | M195 | M196 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 486.007 | 513.865 | 523.026 |
+| 92 carried-forward CLI cases, summed | 471.269 | 469.290 | 468.331 |
+| Additive protocol CLI case | — | 10.301 | 10.354 |
+| Binary protocol CLI case | — | 7.362 | 7.380 |
+| Byte owner CLI case | — | 10.788 | 10.739 |
+| Byte Singleton CLI case | — | — | 12.864 |
+| 421 carried-forward JVM cases, summed | 762.016 | 767.056 | 762.467 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 107.833 | 107.581 |
+
+The CLI finished last in all three runs. The wrapper increased by
+9.160 seconds (1.783%) against M195 and 37.019 seconds (7.617%)
+against the M192 batch baseline. Only the cumulative increase
+crossed the wrapper threshold. The 12.864-second new case compared
+with the M195 peer median of 11.470 seconds for independent Character
+cursors, Singleton, everyPair, Callable and numeric artifact tests.
+No individual case crossed its threshold.
+
+### 2026-11-25 M196 cumulative runtime growth investigation
+
+The four batch CLI additions accounted for 41.337 JUnit seconds
+in M196 against 37.019 seconds of wrapper growth. The 92
+M192 cases took 2.938 fewer JUnit seconds and the 95
+M195 cases took 0.937 fewer. The CLI finished last.
+
+The isolated replay measured 3.859–4.148 seconds for building
+and verifying the runtime, 2.691–2.770 seconds for the
+source-launched producer and 0.558–0.559 seconds for independent
+Java compilation. Packaging took 0.200–0.342 seconds and the
+observer took 0.228–0.264 seconds. The in-process CLI API probe
+compiled the consumer and the combined witness at 2.288 and
+1.900 seconds. The maintained case reuses the staged runtime,
+compiles the two libraries independently, and packages their
+original class bytes once for both launch modes. The receiver
+identity and loader checks run in the independent observer.
+Detailed phase measurements are under `build/m196/replay/products/`
+and in `build/m196/timing-byte.log`.
+
+Four carried-forward cases ran under identical focused commands
+on the exact isolated M192 and M196 inputs, one invocation at
+a time. Their logs, command and XML are in
+`build/m196/matched-timing/`.
+
+| Focused seconds | M192 | M196 |
+| --- | ---: | ---: |
+| Wrapper | 43.454 | 44.452 |
+| Four carried-forward cases, summed | 41.346 | 40.929 |
+| Character cursors | 13.099 | 12.984 |
+| Float Singleton | 10.893 | 10.742 |
+| Boxed Float | 8.287 | 8.264 |
+| Boxed Integer and streams | 9.067 | 8.939 |
+
+The focused M196 invocation includes test source compilation.
+The four matched cases all took less time in M196, by 0.417
+seconds in aggregate. Their stable work and the scope-specific
+runtime build, compilation and packaged execution account for
+the cumulative increase. The frozen code and coverage were
+used in full for the matching validation.
+[M196 review handoff](milestone-196-byte-singleton.md#2026-11-25-runtime-growth-investigation-and-review-handoff)

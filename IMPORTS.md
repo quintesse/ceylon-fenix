@@ -2199,3 +2199,14 @@ helper class. Private protocol and stream adapters still transport
 their existing primitive or `ByteValue` carriers. A protocol adapter
 uses the runtime Byte box at the public slot boundary.
 [M195 implementation and evidence](docs/history/milestone-195-boxed-byte.md)
+
+## M196 original Singleton with a runtime Byte element
+
+The pinned original Singleton and its cursor retain their storage,
+first element, iteration and exhaustion bodies. The builder admits
+the exact nominal Byte descriptor with the runtime Byte box in the
+existing public constructor guard. The runtime uses the unchanged
+native Byte implementation and metadata from M195. The additional
+binding record identifies the selected Byte constructor, first
+element, cursor and pull slots.
+[M196 implementation and evidence](docs/history/milestone-196-byte-singleton.md)

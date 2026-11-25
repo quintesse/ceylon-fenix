@@ -1002,6 +1002,124 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("bad.jar")));
     }
 
+    @Test void transportsByteThroughIndependentlyCompiledSingletonConsumers() throws Exception {
+        String root = "byte-singleton";
+        String producerSource = root + "/byteproducer/Producer.ceylon";
+        String consumerSource = root + "/byteconsumer/Consumer.ceylon";
+        String observer = root + "/ByteSingletonObserver.java";
+        String mapSource = "singleton-map/run.ceylon";
+        String combinedSource = "singleton-map/combined.ceylon";
+        String floatSource = "float-singleton/withFloat.ceylon";
+        String byteSource = root + "/withByte.ceylon";
+        var oracles = List.of("singleton-map/combined.out", "float-singleton/float.out", root + "/byte.out");
+        var fixtures = new ArrayList<>(List.of(producerSource, consumerSource, observer, mapSource, combinedSource,
+                floatSource, byteSource));
+        fixtures.addAll(oracles);
+        for (var name : fixtures) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated runtime %")).resolve("byte-singleton.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--byte-singleton", runtime.toString())));
+        var producer = dir.resolve("producer.jar");
+        var consumer = dir.resolve("consumer.jar");
+        var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
+                runtime.toString(), producerSource);
+        assertEquals(0, made.exit, made.err);
+        var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
+                runtime.toString(), consumerSource);
+        assertEquals(0, consumed.exit, consumed.err);
+        assertEquals(Set.of("byteproducer/Producer.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("byteconsumer/Consumer.class"), jarClassDigests(consumer).keySet());
+        verifyByteSingletonBytecode(producer, consumer);
+
+        var compiled = command("--out", "byte-combined", "--entry", "withByte", "--language-runtime", runtime.toString(),
+                mapSource, combinedSource, floatSource, byteSource);
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("byte-combined/classes");
+        var appClasses = directoryClassDigests(classes);
+        assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
+        assertTrue(appClasses.containsKey("org/eclipse/ceylon/fenix/generated/Program$$byteBox.class"));
+
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
+        for (var dependency : List.of(producer, consumer)) {
+            try (var archive = new JarFile(dependency.toFile())) {
+                var entry = jarClassDigests(dependency).keySet().iterator().next();
+                Files.createDirectories(classes.resolve(entry).getParent());
+                try (var input = archive.getInputStream(archive.getJarEntry(entry))) {
+                    Files.copy(input, classes.resolve(entry));
+                }
+            }
+        }
+        Files.copy(dir.resolve("observer/ByteSingletonObserver.class"), classes.resolve("ByteSingletonObserver.class"));
+        var app = runtime.resolveSibling("combined.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", app.toString(), "-C", classes.toString(), ".")));
+        var packaged = jarClassDigests(app);
+        for (var dependency : List.of(producer, consumer))
+            assertTrue(packaged.entrySet().containsAll(jarClassDigests(dependency).entrySet()));
+        var expected = new StringBuilder();
+        for (var oracle : oracles) expected.append(Files.readString(dir.resolve(oracle)));
+        assertEquals(55, expected.toString().lines().count());
+        assertBatchExit(expected.toString(), verifiedClasses(app, runtime));
+        assertBatchExit(expected.toString(), registeredLaunch(app, runtime.toString()));
+        assertBatchExit("independent Byte Singleton transport preserves payload, descriptors and Finished\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        String.join(File.pathSeparator, "observer", cp, app.toString()), "ByteSingletonObserver",
+                        runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+
+        var bad = root + "/byteconsumer/Wrong.ceylon";
+        Files.writeString(dir.resolve(bad), """
+                shared class Wrong() {
+                    shared Singleton<Byte> mismatch(Singleton<Float> item) => item;
+                    shared Integer wrongCursor(Iterator<Integer> cursor) => Consumer().signedPull(cursor);
+                }
+                """);
+        var rejected = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
+                runtime.toString(), consumerSource, bad);
+        assertEquals(1, rejected.exit, rejected.err);
+        for (int line : new int[] {2, 3})
+            assertTrue(rejected.err.lines().anyMatch(error -> error.contains("Wrong.ceylon:" + line + ":")
+                    && error.contains("assignable")), rejected.err);
+        assertFalse(Files.exists(dir.resolve("bad.jar")));
+        Files.writeString(dir.resolve(bad), """
+                shared class Wrong() satisfies Iterator<Byte> {
+                    shared actual Byte|Finished next() => finished;
+                }
+                """);
+        var privateCursor = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
+                runtime.toString(), bad);
+        assertEquals(1, privateCursor.exit, privateCursor.err);
+        assertTrue(privateCursor.err.contains("requires the runtime Singleton cursor"), privateCursor.err);
+        assertFalse(Files.exists(dir.resolve("bad.jar")));
+    }
+
+    private static void verifyByteSingletonBytecode(Path producer, Path consumer) throws IOException {
+        try (var producerJar = new JarFile(producer.toFile()); var consumerJar = new JarFile(consumer.toFile())) {
+            var producerClass = producerJar.getInputStream(producerJar.getJarEntry("byteproducer/Producer.class")).readAllBytes();
+            var consumerClass = consumerJar.getInputStream(consumerJar.getJarEntry("byteconsumer/Consumer.class")).readAllBytes();
+            var model = ClassFile.of().parse(producerClass);
+            assertTrue(model.methods().stream().anyMatch(method -> method.methodName().equalsString("one")
+                    && method.methodType().equalsString("(B)Lceylon/language/Singleton;")));
+            assertTrue(invokedMembers(producerClass).containsAll(List.of(
+                    "ceylon/language/Byte.instance(B)Lceylon/language/Byte;",
+                    "ceylon/language/Singleton.<init>(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Ljava/lang/Object;)V")));
+            assertEquals(List.of("ceylon/language/Iterator.next()Ljava/lang/Object;"), interfaceCalls(consumerClass, "pull"));
+            var calls = invokedMembers(consumerClass);
+            assertTrue(calls.containsAll(List.of("ceylon/language/Singleton.getFirst()Ljava/lang/Object;",
+                    "ceylon/language/Singleton.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/Byte.byteValue()B", "ceylon/language/Byte.getSigned(B)J",
+                    "ceylon/language/Byte.getUnsigned(B)J")), calls::toString);
+            assertFalse(calls.stream().anyMatch(call -> call.contains("$byteBox")), calls::toString);
+        }
+    }
+
     @Test void linksOriginalAdditiveDefaultsAcrossIndependentArtifacts() throws Exception {
         String root = "additive-protocols";
         String source = root + "/witness/Step.ceylon";

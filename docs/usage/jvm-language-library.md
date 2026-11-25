@@ -920,3 +920,29 @@ streams retain their existing transport, including `ByteValue`
 where they need an erased Byte. Compile without an explicit
 runtime to use the standalone scalar helpers.
 [Approved M195 scope](../../specs/r4-linked-numeric-witness-proposal.md#m195-close-the-original-native-byte-implementation)
+
+## Link Byte through the original Singleton
+
+Stage the compiler, build the Byte Singleton variant and compile each
+source library against that explicit runtime.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/byte-singleton'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --byte-singleton build/ceylon.language-byte-singleton.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/byte-producer.jar --language-runtime build/ceylon.language-byte-singleton.jar "$fixture/byteproducer/Producer.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/byte-consumer.jar --language-runtime build/ceylon.language-byte-singleton.jar "$fixture/byteconsumer/Consumer.ceylon"
+~~~
+
+The producer takes a primitive byte and stores the runtime Byte box
+with its nominal descriptor. The original Singleton returns the same
+box through `first` and its first iterator pull. The cursor returns
+canonical Finished on each subsequent pull. The consumer checks
+Finished before recovering the signed byte and dispatching a Byte
+operation.
+
+The accepted public collection views are exact `Singleton<Byte>`
+and the runtime Singleton's `Iterator<Byte>`. Public cursor results
+use the runtime Byte or Finished. The compiler converts the payload
+at explicit boundaries to its existing private `Byte|Finished`
+carrier, while retaining canonical Finished.
+[Approved M196 scope](../../specs/r4-linked-numeric-witness-proposal.md#m196-transport-byte-through-the-original-singleton)

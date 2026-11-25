@@ -1,19 +1,52 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.List;
+import java.util.Set;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 
 /** Checked uses of the public source-defined Singleton. */
 final class LinkedSingleton {
     static final ScalarIr.Reference OWNER = new ScalarIr.Reference(LanguageRuntime.SINGLETON_CLASS);
-    static final ScalarIr.Reference FLOAT_OWNER =
-            new ScalarIr.Reference(LanguageRuntime.SINGLETON_CLASS, List.of(ScalarIr.Kind.FLOAT));
-    static final ScalarIr.Reference FLOAT_CURSOR =
-            new ScalarIr.Reference(LanguageRuntime.ITERATOR, List.of(ScalarIr.Kind.FLOAT));
+    enum Numeric {
+        FLOAT(ScalarIr.Kind.FLOAT, "Float", LanguageRuntime.FLOAT, "doubleValue"),
+        BYTE(ScalarIr.Kind.BYTE, "Byte", LanguageRuntime.BYTE, "byteValue");
+
+        final ScalarIr.Kind primitive;
+        final String logical;
+        final ScalarIr.Reference box;
+        final String read;
+        final ScalarIr.Reference singleton;
+        final ScalarIr.Reference cursor;
+        final ScalarIr.NextResult next;
+
+        Numeric(ScalarIr.Kind primitive, String logical, String binary, String read) {
+            this.primitive = primitive;
+            this.logical = logical;
+            this.box = new ScalarIr.Reference(binary);
+            this.read = read;
+            singleton = new ScalarIr.Reference(LanguageRuntime.SINGLETON_CLASS, List.of(primitive));
+            cursor = new ScalarIr.Reference(LanguageRuntime.ITERATOR, List.of(primitive));
+            next = new ScalarIr.NextResult(primitive, true);
+        }
+
+        Type element(Unit unit) {
+            return ((TypeDeclaration) unit.getLanguageModuleDeclaration(logical)).getType();
+        }
+
+        static Numeric forPrimitive(ScalarIr.Kind kind) {
+            return kind == ScalarIr.Kind.FLOAT ? FLOAT : kind == ScalarIr.Kind.BYTE ? BYTE : null;
+        }
+
+        static Set<Numeric> admitted(LanguageRuntime runtime) {
+            if (runtime == null || !runtime.hasFloatSingleton()) return Set.of();
+            return runtime.hasByteSingleton() ? Set.of(FLOAT, BYTE) : Set.of(FLOAT);
+        }
+    }
     static final ScalarIr.OptionalValue OPTIONAL_ELEMENT = new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER);
     static final ScalarIr.Reference OPTIONAL_OWNER = optional(LanguageRuntime.SINGLETON_CLASS);
     static final ScalarIr.Reference OPTIONAL_SEQUENCE = optional(LanguageRuntime.SEQUENCE);
@@ -35,10 +68,10 @@ final class LinkedSingleton {
     }
 
     static ScalarIr.Reference carrier(Type input, boolean optional) {
-        return carrier(input, optional, false);
+        return carrier(input, optional, Set.of());
     }
 
-    static ScalarIr.Reference carrier(Type input, boolean optional, boolean floating) {
+    static ScalarIr.Reference carrier(Type input, boolean optional, Set<Numeric> numeric) {
         if (input == null) return null;
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
@@ -50,9 +83,9 @@ final class LinkedSingleton {
         if (arguments.size() != 1) return null;
         var element = arguments.getFirst();
         if (owner(declaration, unit) && element.isExactly(unit.getIntegerType())) return OWNER;
-        if (floating && element.isExactly(unit.getFloatType())) {
-            if (owner(declaration, unit)) return FLOAT_OWNER;
-            if (declaration == unit.getIteratorDeclaration()) return FLOAT_CURSOR;
+        for (var transport : numeric) if (element.isExactly(transport.element(unit))) {
+            if (owner(declaration, unit)) return transport.singleton;
+            if (declaration == unit.getIteratorDeclaration()) return transport.cursor;
         }
         if (!optional || !element.isExactly(unit.getOptionalType(unit.getIntegerType()))) return null;
         if (declaration == unit.getSequenceDeclaration()) return OPTIONAL_SEQUENCE;
@@ -65,8 +98,16 @@ final class LinkedSingleton {
         return OWNER.equals(kind) || OPTIONAL_OWNER.equals(kind);
     }
 
-    static boolean floatTransport(ScalarIr.Kind kind) {
-        return FLOAT_OWNER.equals(kind) || FLOAT_CURSOR.equals(kind);
+    static Numeric numericSingleton(ScalarIr.Kind kind) {
+        return Numeric.FLOAT.singleton.equals(kind) ? Numeric.FLOAT : Numeric.BYTE.singleton.equals(kind) ? Numeric.BYTE : null;
+    }
+
+    static Numeric numericCursor(ScalarIr.Kind kind) {
+        return Numeric.FLOAT.cursor.equals(kind) ? Numeric.FLOAT : Numeric.BYTE.cursor.equals(kind) ? Numeric.BYTE : null;
+    }
+
+    static String numericApplications(Set<Numeric> numeric) {
+        return String.join("", numeric.stream().sorted().map(transport -> " or Singleton<" + transport.logical + ">").toList());
     }
 
     static boolean optionalSequence(ScalarIr.Kind kind) {
@@ -113,18 +154,20 @@ final class LinkedSingleton {
                 && sequence(carrier(index.getPrimary().getTypeModel(), optional));
     }
 
-    static LinkedEmptySequence.Slot slot(Tree.QualifiedMemberExpression member, boolean optional, boolean floating) {
-        var receiver = carrier(member.getPrimary().getTypeModel(), optional, floating);
+    static LinkedEmptySequence.Slot slot(Tree.QualifiedMemberExpression member, boolean optional, Set<Numeric> numeric) {
+        var receiver = carrier(member.getPrimary().getTypeModel(), optional, numeric);
+        var cursor = numericCursor(receiver);
+        var singleton = numericSingleton(receiver);
         if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || (!sequence(receiver) && !floatTransport(receiver)) || member.getDeclaration() == null) return null;
+                || (!sequence(receiver) && cursor == null && singleton == null) || member.getDeclaration() == null) return null;
         var unit = member.getUnit();
         var owner = member.getPrimary().getTypeModel().resolveAliases().getDeclaration();
         var declaration = member.getDeclaration();
-        if (FLOAT_CURSOR.equals(receiver))
+        if (cursor != null)
             return declaration == unit.getIteratorDeclaration().getDirectMember("next", null, false)
                     ? LinkedEmptySequence.Slot.NEXT : null;
         for (var slot : LinkedEmptySequence.Slot.values()) {
-            if (FLOAT_OWNER.equals(receiver) && slot != LinkedEmptySequence.Slot.FIRST && slot != LinkedEmptySequence.Slot.ITERATOR)
+            if (singleton != null && slot != LinkedEmptySequence.Slot.FIRST && slot != LinkedEmptySequence.Slot.ITERATOR)
                 continue;
             if (slot == LinkedEmptySequence.Slot.NEXT
                     || slot == LinkedEmptySequence.Slot.FIRST && OPTIONAL_SEQUENTIAL.equals(receiver)) continue;

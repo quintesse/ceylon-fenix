@@ -14,11 +14,11 @@ final class ScalarIr {
     record OptionalReference(Reference element) implements Kind {}
     // The open Iterable slot uses Object. Closed scalar results use the existing private boxes.
     record OptionalValue(Kind present) implements Kind {}
-    static boolean runtimeFloatResult(Kind kind) {
-        return kind instanceof NextResult result && result.runtimeFloat();
+    static boolean runtimeNumericResult(Kind kind) {
+        return kind instanceof NextResult result && result.runtimeNumeric();
     }
 
-    record NextResult(Kind element, boolean runtimeFloat) implements Kind {
+    record NextResult(Kind element, boolean runtimeNumeric) implements Kind {
         NextResult(Kind element) { this(element, false); }
     }
     record UnionValue(Set<Kind> cases, boolean nullable) implements Kind {
