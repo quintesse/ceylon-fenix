@@ -68,6 +68,7 @@ final class SourceLibrarySymbols {
     private final boolean sharedCharacter;
     private final boolean sharedEmpty;
     private final boolean sharedTuple;
+    private final boolean publicSingleton;
     private final boolean sharedSingleton;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -80,19 +81,23 @@ final class SourceLibrarySymbols {
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
 
-    private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton) {
+    private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
+            boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
         this.sharedCharacter = iterator.elements().stream().anyMatch(element -> element.box().equals(LanguageRuntime.CHARACTER));
         this.sharedEmpty = sharedEmpty;
         this.sharedTuple = sharedTuple;
+        this.publicSingleton = publicSingleton;
         this.sharedSingleton = sharedSingleton;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
-            LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton) {
-        var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple, sharedSingleton);
+            LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
+            boolean sharedSingleton, boolean publicSingleton) {
+        var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
+                sharedSingleton, publicSingleton);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -147,6 +152,7 @@ final class SourceLibrarySymbols {
                             || sharedEmpty && LinkedEmptySequence.languageOwner(member.getDeclarationModel(), member.getUnit())
                             || sharedTuple && (member.getDeclarationModel() == member.getUnit().getTupleDeclaration()
                                     || member.getDeclarationModel() == member.getUnit().getSequenceDeclaration())
+                            || publicSingleton && LinkedSingleton.owner(member.getDeclarationModel(), member.getUnit())
                             || sharedSingleton && LinkedEmptyOrSingleton.declaration(member.getDeclarationModel(), member.getUnit())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
@@ -328,6 +334,9 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (publicSingleton && LinkedSingleton.application(type))
+            return new TypeUse(applied(LanguageRuntime.SINGLETON_CLASS, List.of(LanguageRuntime.INTEGER)),
+                    LanguageRuntime.SINGLETON_CLASS, "Singleton<Integer>", Set.of(LanguageRuntime.SINGLETON_CLASS, LanguageRuntime.INTEGER));
         if (sharedSingleton && LinkedEmptyOrSingleton.view(type))
             return new TypeUse(LanguageRuntime.SEQUENTIAL + "<?>", LanguageRuntime.SEQUENTIAL,
                     type.asString(), Set.of(LanguageRuntime.SEQUENTIAL));
@@ -535,6 +544,7 @@ final class SourceLibrarySymbols {
                     || sharedSingleton && LinkedEmptyOrSingleton.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     -> expression(test.getTerm());
             case Tree.IndexExpression index when sharedTuple && LinkedTuple.indexed(index)
+                    || publicSingleton && LinkedSingleton.indexed(index)
                     || sharedEmpty && LinkedEmptySequence.indexed(index)
                     || sharedSingleton && LinkedEmptyOrSingleton.indexed(index) -> {
                 expression(index.getPrimary());
@@ -565,6 +575,7 @@ final class SourceLibrarySymbols {
                         && !(sharedCharacter && LinkedCharacter.property(member))
                         && !(sharedEmpty && LinkedEmptySequence.slot(member) != null)
                         && !(sharedTuple && LinkedTuple.slot(member) != null)
+                        && !(publicSingleton && LinkedSingleton.slot(member) != null)
                         && !(sharedSingleton && LinkedEmptyOrSingleton.slot(member) != null))
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
@@ -572,7 +583,10 @@ final class SourceLibrarySymbols {
             case Tree.InvocationExpression invocation -> {
                 if (invocation.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
                     var owner = owners.get(constructor.getDeclaration());
-                    if (sharedTuple && LinkedTuple.constructor(invocation)) {
+                    if (publicSingleton && LinkedSingleton.constructor(invocation)) {
+                        if (!LinkedSingleton.application(invocation.getTypeModel()))
+                            reject(constructor, "Linked Singleton construction requires exact Singleton<Integer>");
+                    } else if (sharedTuple && LinkedTuple.constructor(invocation)) {
                         if (!LinkedTuple.TUPLE.equals(LinkedTuple.carrier(invocation.getTypeModel())))
                             reject(constructor, "Linked Tuple construction requires exact Tuple<Integer,Integer,Empty>");
                     } else if (owner == null || owner.shape() != Shape.CLASS) {
@@ -589,6 +603,7 @@ final class SourceLibrarySymbols {
                                 || sharedIteration && member.getDeclaration() == iterator.next()
                                 || sharedEmpty && LinkedEmptySequence.slot(member) != null
                                 || sharedTuple && LinkedTuple.slot(member) != null
+                                || publicSingleton && LinkedSingleton.slot(member) != null
                                 || sharedSingleton && LinkedEmptyOrSingleton.slot(member) != null)
                         && !member.getStaticMethodReference()) {
                     expression(member.getPrimary());

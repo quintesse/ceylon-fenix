@@ -8804,3 +8804,29 @@ and the only changed test input is `CompileCommandTest.java`.
 Commands, counts, XML reports, input and test identifier manifests
 and timing comparisons are archived at `build/m179/round-2/`.
 [M179 final validation](milestone-179-suite-runtime.md#2026-11-25-final-frozen-clean-validation)
+
+### 2026-11-25 M180 Singleton clean validation
+
+On Windows 11 build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle
+9.2.1, the wrapper exited 0 in **551.579505 seconds** with all 27
+actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **676** fresh tests passed (90 CLI, 417 JVM and 169 typechecker)
+with no failures, errors or skips. The CLI Singleton case took 18.014
+seconds and the builder input rejection case took 0.112 seconds.
+All 674 predecessor identifiers remain. The final run finished 78.420
+seconds below the 630-second limit. The canonical outputs and timing
+logs are under `build/m180/completion/`, with XML also in each module's
+`build/test-results/test/`. The 700-input before and after manifests
+match SHA-256 `a768eeae27953d145d2cabb84779a8e2594ccff4bcd23955a34582ac88587722`.
+
+The first candidate was stopped at 93.626 seconds when review identified
+the missing private helper bindings. Its log and manifest remain under
+`build/m180/interrupted/`. The final run covers the unused result, the
+unread parameter and the located diagnostic when one helper would mix
+the two representations.
+[M180 implementation and validation](milestone-180-singleton.md)

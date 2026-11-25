@@ -212,6 +212,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M177: public one-element Tuple | Closed after independent round 2. Clean offline check passed 674 fresh tests in 619.0117047 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m177--construct-and-traverse-a-public-one-element-tuple) · [Review and closure](docs/history/milestone-177-one-element-tuple.md#2026-11-24-independent-round-2-and-closure) |
 | M178: original emptyOrSingleton | Closed after independent round 2. Clean offline check passed 674 fresh tests in 625.5973674 s | [Approved scope](specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts) · [Review and closure](docs/history/milestone-178-empty-or-singleton.md#2026-11-24-independent-round-2-and-closure) |
 | M179: clean-suite runtime | Closed after independent review. Final clean offline check passed the same 674 tests in 557.4902437 s | [Approved scope](specs/r4-suite-runtime-investigation.md) · [Review and closure](docs/history/milestone-179-suite-runtime.md#2026-11-25-independent-review-and-closure) |
+| M180: original Singleton of Integer | Closed after independent round 2. Clean offline check passed 676 fresh tests in 551.579505 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m180--construct-and-traverse-the-original-singleton-of-integer) · [Review and closure](docs/history/milestone-180-singleton.md#2026-11-25-independent-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -283,8 +284,10 @@ M179 is closed after independent review. The second canonical clean run
 passed all 674 prior tests in 557.490 seconds, 68.107 seconds faster than
 M178 and below the 560-second target.
 [M179 review and closure](docs/history/milestone-179-suite-runtime.md#2026-11-25-independent-review-and-closure)
-The next action is M180's construction and traversal of the original
-Singleton of Integer. M181–M185 then cover the nullable original iterator,
+M180's original Singleton of Integer is closed after independent review.
+The next action is M181's optional Integer application, including the
+retained optional descriptor and the original iterator yielding null.
+M182–M185 then cover
 a captured unary Callable, and eager and lazy map through one packaged
 call site. The user approved M179–M185 on 2026-11-25.
 Full collection dispatch,

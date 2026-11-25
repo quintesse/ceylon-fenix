@@ -137,6 +137,13 @@ public final class VerifiedLanguageSlice {
         return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true);
     }
 
+    public static VerifiedLanguageSlice checkWithSingletonRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true);
+    }
+
+    public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
+            .filter(pin -> pin.name().equals("Singleton")).findFirst().orElseThrow();
+
     private static final Set<String> TUPLE_SOURCES = Set.of("Sequence", "Tuple");
 
     public static boolean tupleRuntimeSource(String name) {
@@ -181,6 +188,13 @@ public final class VerifiedLanguageSlice {
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
             boolean tupleRuntime, boolean emptyOrSingleton) {
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime,
+                emptySequence, tupleRuntime, emptyOrSingleton, false);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
+            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
@@ -188,6 +202,7 @@ public final class VerifiedLanguageSlice {
                 || emptySequence && emptySequenceSource(name)
                 || tupleRuntime && tupleRuntimeSource(name)
                 || emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE)
+                || singleton && name.equals(SINGLETON_SOURCE.source())
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects, nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton);
     }

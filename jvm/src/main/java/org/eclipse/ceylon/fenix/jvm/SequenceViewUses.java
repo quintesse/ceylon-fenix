@@ -57,6 +57,7 @@ final class SequenceViewUses {
         }
     }
     private BoundedStreamUses boundedStream;
+    private Set<Declaration> privateStreamBindings;
     private Predicate<Type> streamPairs;
     private boolean exactStreamTransport;
     record DefaultOwners(Predicate<Tree.Term> producer,
@@ -224,6 +225,27 @@ final class SequenceViewUses {
                 diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                         "Fixed-pair projection requires a receiver using the original lazy Iterable.map default"));
         });
+    }
+
+    /** Select transport already supported by the private stream lowering. */
+    void selectPrivateStreamRoots(List<CheckedUnit> units, List<? extends Tree.Term> roots,
+            java.util.function.BiConsumer<Tree.Term, Set<Declaration>> select) {
+        if (roots.isEmpty()) return;
+        index(units, Set.of(), Set.of());
+        var bindings = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        privateStreamBindings = bindings;
+        try {
+            for (var root : roots) {
+                visited.clear();
+                reported.clear();
+                diagnostics.clear();
+                bindings.clear();
+                follow(root, null, Flow.ORIGINAL);
+                if (diagnostics.isEmpty()) select.accept(root, bindings);
+            }
+        } finally {
+            privateStreamBindings = null;
+        }
     }
 
     void checkStreamPairs(List<CheckedUnit> units, List<Tree.Term> roots, Predicate<Type> pairs) {
@@ -731,6 +753,7 @@ final class SequenceViewUses {
     }
 
     private void followBinding(Declaration binding, Node body, Call call, Flow flow) {
+        if (privateStreamBindings != null) privateStreamBindings.add(binding);
         for (var read : references.getOrDefault(binding, List.of())) {
             if (enclosingBody(read) == body) follow(read, call, flow);
             else reject(read);
@@ -826,6 +849,7 @@ final class SequenceViewUses {
             return;
         }
         var target = method.getDeclarationModel();
+        if (privateStreamBindings != null) privateStreamBindings.add(target);
         if (exactStreamTransport && !flow.isPair()) {
             var result = site instanceof Tree.Return returned ? returned.getExpression()
                     : ((Tree.SpecifierOrInitializerExpression) site).getExpression();

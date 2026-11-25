@@ -1872,3 +1872,25 @@ The generated body calls the shared native Tuple constructor or canonical
 Empty accessor and forwards the original payload reference on the present
 arm. All earlier runtime classes keep their definitions.
 [M178 implementation and validation](docs/history/milestone-178-empty-or-singleton.md)
+
+## M180 source-defined Singleton
+
+The checked bootstrap resource for `language/src/ceylon/language/Singleton.ceylon`
+matches the upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`,
+Git blob `4c1505b7d27051261fb648b46880a048d31d4be4` and SHA-256
+`9ad8644ef76c735bcf5d0dbe0263551eeae6508b86d6ce8a2c9d10d4861141b3`.
+The runtime builder checks the pinned initializer parameter and captured
+element identities and selects the original `first`, `size`, `rest`,
+`getFromFirst`, `iterator` and cursor `next` bodies. It inherits the
+already checked List.get delegation to getFromFirst.
+
+The public Java projection retains its generic `Element` parameter and
+uses the existing `Sequence`, `BaseIterator` and nominal descriptor
+owners. A runtime precondition restricts construction to the closed
+Integer box and descriptor. The canonical Empty reference crosses
+the checked covariant `Sequential<Nothing>` return through a confined
+Java cast. The object expression is represented by a private static cursor
+class with the captured element and its own Boolean `done` state. The
+omission ledger records the other source members, both `string`
+refinements, and serialization.
+[M180 implementation and validation](docs/history/milestone-180-singleton.md)

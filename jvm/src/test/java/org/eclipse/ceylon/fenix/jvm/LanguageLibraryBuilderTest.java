@@ -308,6 +308,18 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsAbsentOrChangedSingletonSourceBeforePublication(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/singleton.jar");
+        var path = VerifiedLanguageSlice.SINGLETON_SOURCE.source();
+        var missing = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithSingleton(output,
+                name -> name.equals(path) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing bootstrap resource " + path, missing.getCause().getCause().getMessage());
+        var changed = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithSingleton(output,
+                name -> name.equals(path) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned bootstrap resource mismatch: " + path, changed.getCause().getCause().getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsUnverifiedComparisonRuntimeBeforeEmission(@TempDir Path directory) throws Exception {
         var runtime = directory.resolve("comparison.jar");
         LanguageLibraryBuilder.buildWithBoxedComparison(runtime);

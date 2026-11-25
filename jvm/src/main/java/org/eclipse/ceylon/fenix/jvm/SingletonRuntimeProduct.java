@@ -1,0 +1,157 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.util.List;
+import java.util.Map;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
+
+/** Public projection of the checked source-defined Singleton and its captured iterator object. */
+final class SingletonRuntimeProduct {
+    static final String BINDINGS = "singleton-bindings.tsv";
+    static final String OMISSIONS = """
+            Singleton Element applications outside Integer	The compiler and public constructor admit the closed nonnullable Integer application
+            Singleton members outside first, size, rest, getFromFirst and iterator	Other source refinements, including indexed and map, are outside this projection
+            Singleton.string and iterator object string	String interpolation, stringify and outer.string are outside the projection
+            Singleton serializable annotation and serialization hooks	The emitted projection has no Ceylon or Java serialization implementation
+            Singleton documentation, tagged and unselected annotations	Selected implementation and the generic JVM linkage are retained
+            """;
+
+    private SingletonRuntimeProduct() {}
+
+    static String emit(VerifiedSequences checked, Map<String, String> generated) {
+        var indexed = checked.indexed();
+        var owner = indexed.singleton();
+        var unit = owner.declaration().getUnit();
+        var element = indexed.element();
+        var captured = indexed.captured();
+        var sequence = unit.getSequenceDeclaration();
+        require(owner.declaration().isShared() && owner.declaration().isFinal()
+                && owner.declaration().getType().getSupertype(sequence).isExactly(
+                        sequence.appliedType(null, List.of(element.getType()))), "Sequence application");
+        var first = (Tree.AttributeDeclaration) body(owner, "first");
+        var size = (Tree.AttributeDeclaration) body(owner, "size");
+        var rest = (Tree.AttributeDeclaration) body(owner, "rest");
+        var fromFirst = (Tree.MethodDeclaration) body(owner, "getFromFirst");
+        var index = fromFirst.getDeclarationModel().getFirstParameterList().getParameters().getFirst().getModel();
+        var choose = (Tree.IfExpression) fromFirst.getSpecifierExpression().getExpression().getTerm();
+        var condition = (Tree.BooleanCondition) choose.getIfClause().getConditionList().getConditions().getFirst();
+        var equality = (Tree.EqualOp) condition.getExpression().getTerm();
+        require(first.getDeclarationModel().isActual() && first.getDeclarationModel().getType().isExactly(element.getType())
+                && read(first.getSpecifierOrInitializerExpression().getExpression().getTerm(), captured), "first");
+        var count = size.getSpecifierOrInitializerExpression().getExpression().getTerm();
+        require(size.getDeclarationModel().isActual() && size.getDeclarationModel().getType().isExactly(unit.getIntegerType())
+                && count instanceof Tree.NaturalLiteral one && one.getText().equals("1"), "size");
+        require(rest.getDeclarationModel().isActual() && rest.getDeclarationModel().getType().isExactly(unit.getEmptyType())
+                && rest.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.Tuple empty
+                && empty.getSequencedArgument() == null, "rest");
+        require(fromFirst.getDeclarationModel().getRefinedDeclaration()
+                    == unit.getListDeclaration().getDirectMember("getFromFirst", null, false).getRefinedDeclaration()
+                && fromFirst.getDeclarationModel().getType().isExactly(unit.getOptionalType(element.getType()))
+                && index.getType().isExactly(unit.getIntegerType())
+                && choose.getIfClause().getConditionList().getConditions().size() == 1
+                && read(equality.getLeftTerm(), index) && equality.getRightTerm() instanceof Tree.NaturalLiteral zero
+                && zero.getText().equals("0") && read(choose.getIfClause().getExpression().getTerm(), captured)
+                && read(choose.getElseClause().getExpression().getTerm(), unit.getNullValueDeclaration()), "getFromFirst");
+
+        var cursor = indexed.cursor();
+        var finished = ((Tree.BaseMemberExpression) cursor.exhausted().getExpression().getTerm()).getDeclaration().getName();
+        var state = cursor.done().getDeclarationModel().getName();
+        generated.put("ceylon/language/Singleton.java", """
+                package ceylon.language;
+
+                import ceylon.language.impl.BaseIterator;
+                import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
+                import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+
+                public final class Singleton<%1$s> implements Sequence<%1$s>, ReifiedType {
+                    private final TypeDescriptor $reified$Element;
+                    private final %1$s %2$s;
+
+                    public Singleton(TypeDescriptor elementType, %1$s %2$s) {
+                        if (!TypeDescriptor.klass(Integer.class).equals(elementType) || !(%2$s instanceof Integer))
+                            throw new IllegalArgumentException("Singleton requires an Integer box and its nominal descriptor");
+                        this.$reified$Element = elementType;
+                        this.%2$s = %2$s;
+                    }
+
+                    public TypeDescriptor $getType$() {
+                        return TypeDescriptor.klass(Singleton.class, $reified$Element);
+                    }
+
+                    public %1$s getFirst() { return %2$s; }
+                    public long getSize() { return %3$s; }
+
+                    @SuppressWarnings("unchecked")
+                    public Sequential<%1$s> getRest() {
+                        // The checked [] result is Sequential<Nothing>, covariant in Ceylon.
+                        return (Sequential<%1$s>) (Sequential<?>) empty_.get_();
+                    }
+
+                    public %1$s getFromFirst(long %4$s) { return %4$s == 0 ? %2$s : null; }
+
+                    public Iterator<%1$s> iterator() { return new Cursor<>($reified$Element, %2$s); }
+
+                    private static final class Cursor<%1$s> extends BaseIterator<%1$s> {
+                        private final %1$s %2$s;
+                        private boolean %5$s = false;
+
+                        private Cursor(TypeDescriptor elementType, %1$s %2$s) {
+                            super(elementType);
+                            this.%2$s = %2$s;
+                        }
+
+                        public Object next() {
+                            if (%5$s) {
+                                return %6$s_.get_();
+                            } else {
+                                %5$s = true;
+                                return %2$s;
+                            }
+                        }
+                    }
+                }
+                """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished));
+        return """
+                source	selection	owner	member	logical-signature
+                language/src/ceylon/language/Singleton.ceylon	captured initializer	ceylon.language.Singleton	<init>	<Element>(Element) -> Singleton<Element>
+                language/src/ceylon/language/Singleton.ceylon	original selected refinements	ceylon.language.Singleton	getFirst,getSize,getRest,getFromFirst	Element,Integer,Empty,(Integer) -> Element?
+                language/src/ceylon/language/Singleton.ceylon	original object expression	ceylon.language.Singleton	iterator	() -> Iterator<Element>
+                language/src/ceylon/language/Singleton.ceylon	iterator captured element and independent Boolean done	ceylon.language.Singleton$Cursor	next	() -> Element|Finished
+                language/src/ceylon/language/List.ceylon	inherited checked delegation to getFromFirst	ceylon.language.List	get	(Integer) -> Element?
+                """;
+    }
+
+    private static Tree.Statement body(VerifiedSequences.Owner owner, String name) {
+        var declaration = owner.declaration().getDirectMember(name, null, false);
+        return ((Tree.ClassDefinition) owner.syntax()).getClassBody().getStatements().stream()
+                .filter(statement -> VerifiedSequences.declaration(statement) == declaration).findFirst().orElseThrow();
+    }
+
+    private static boolean read(Tree.Term term, Declaration declaration) {
+        return term instanceof Tree.BaseMemberExpression member && member.getDeclaration() == declaration;
+    }
+
+    static void verify(ClassLoader loader) throws ReflectiveOperationException {
+        var singleton = loader.loadClass(LanguageRuntime.SINGLETON_CLASS);
+        var sequence = loader.loadClass(LanguageRuntime.SEQUENCE);
+        var list = loader.loadClass(LanguageRuntime.LIST);
+        var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
+        var integer = loader.loadClass(LanguageRuntime.INTEGER);
+        var item = integer.getMethod("instance", long.class).invoke(null, 42L);
+        var element = descriptor.getMethod("klass", Class.class, descriptor.arrayType())
+                .invoke(null, integer, java.lang.reflect.Array.newInstance(descriptor, 0));
+        var value = singleton.getConstructor(descriptor, Object.class).newInstance(element, item);
+        var type = singleton.getMethod("$getType$").invoke(value);
+        require(sequence.isInstance(value)
+                && descriptor.getMethod("getKlass").invoke(type) == singleton
+                && descriptor.getMethod("arguments").invoke(type).equals(List.of(element))
+                && sequence.getMethod("getFirst").invoke(value) == item
+                && singleton.getMethod("getSize").invoke(value).equals(1L)
+                && list.getMethod("get", long.class).invoke(value, 0L) == item, "JVM binding");
+    }
+
+    private static void require(boolean condition, String location) {
+        if (!condition) throw new IllegalStateException("Unexpected checked Singleton " + location);
+    }
+}

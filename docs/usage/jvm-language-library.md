@@ -360,9 +360,48 @@ libraries and the application disassemble to calls to the runtime function.
 `META-INF/ceylon-fenix/empty-or-singleton-bindings.tsv` records its logical
 and JVM signatures. [M178 scope](../../specs/r4-one-element-tuple-proposal.md#m178--execute-the-original-emptyorsingleton-function-across-artifacts)
 
+## Construct and traverse the original Singleton
+
+`--singleton` or `LanguageLibraryBuilder.buildWithSingleton(Path)` adds
+the original source-defined `Singleton<Integer>` to the previous slice.
+The public owner retains the checked generic `Element` parameter and
+implements `Sequence<Element>`. Its admitted constructor requires an
+Integer box and the closed nominal Integer descriptor. A Ceylon producer
+receives a primitive Integer and boxes it at construction. A Java caller
+can pass an existing box and observe the same reference at `first`, index
+zero and the cursor's first pull.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/singleton'
+$work = 'build/singleton'
+New-Item -ItemType Directory -Force "$work/relocated","$work/empty" | Out-Null
+$runtime = "$work/relocated/singleton.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --singleton $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/SingletonObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" SingletonObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/mixed" --entry run "$fixture/mixed.ceylon"
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/mixed/classes" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The observer checks size one, null bounds, the canonical Empty rest, two
+independent cursors and stable exhaustion by the canonical Finished. The
+mixed executable also uses the private Singleton `indexed` and Tuple
+paths. The public projection covers `first`, `size`, `rest`,
+`getFromFirst`, the inherited `List.get` and `iterator`. The product
+records the source selections and omitted refinements in
+`META-INF/ceylon-fenix/singleton-bindings.tsv` and
+`META-INF/ceylon-fenix/library-omissions.tsv`.
+A typed helper in a standalone application uses one representation for
+each Singleton parameter and result. A helper call that mixes the
+public and private indexed paths receives a located diagnostic.
+[M180 scope](../../specs/r4-singleton-map-nightly-proposal.md#m180--construct-and-traverse-the-original-singleton-of-integer)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, or emptyOrSingleton
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, or Singleton
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.
