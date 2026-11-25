@@ -854,3 +854,26 @@ same `Singleton<ceylon.language.Float>` and `Iterator<ceylon.language.Float>`
 generic signatures. The Java return descriptor of `next()` is
 `Object` for the `Float|Finished` result.
 [Approved M192 scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton)
+
+## Link a source-library implementation of Invertible
+
+Stage the compiler, build the additive slice and compile the checked
+source witness against that explicit runtime.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/additive-protocols'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --additive-protocols build/ceylon.language-additive.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/additive-witness.jar --language-runtime build/ceylon.language-additive.jar "$fixture/witness/Step.ceylon"
+javac --release 25 -proc:none -implicit:none -cp "build/ceylon.language-additive.jar;build/additive-witness.jar" -d build/additive-observer "$fixture/AdditiveObserver.java"
+java --limit-modules java.base -Xverify:all -cp "build/ceylon.language-additive.jar;build/additive-witness.jar;build/additive-observer" AdditiveObserver
+~~~
+
+The runtime owns `Summable<Other>`, `Invertible<Other>` and the
+companion for the original `minus` default. The source library
+supplies addition and negation for its exact self type. Subtraction
+can call the default through an `Invertible<Step>` view or use the
+`-` operator on concrete operands. The observer checks the exact
+results and prints the evaluation order. Application-private numeric
+protocols and native scalar operations continue to use their
+existing representations.
+[Approved M193 scope](../../specs/r4-linked-numeric-witness-proposal.md#m193-publish-summable-and-invertible)

@@ -1001,6 +1001,109 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("bad.jar")));
     }
 
+    @Test void linksOriginalAdditiveDefaultsAcrossIndependentArtifacts() throws Exception {
+        String root = "additive-protocols";
+        String source = root + "/witness/Step.ceylon";
+        String observer = root + "/AdditiveObserver.java";
+        for (var name : List.of(source, observer)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated runtime")).resolve("language.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--additive-protocols", runtime.toString())));
+        var made = launch("--library", "--source-root", root, "--out", "witness.jar", "--language-runtime",
+                runtime.toString(), source);
+        assertEquals(0, made.exit, made.err);
+        var witness = dir.resolve("witness.jar");
+        assertEquals(Set.of("witness/Step.class"), jarClassDigests(witness).keySet());
+        try (var jar = new JarFile(witness.toFile()); var language = new JarFile(runtime.toFile())) {
+            var step = jar.getInputStream(jar.getJarEntry("witness/Step.class")).readAllBytes();
+            String subtract = "ceylon/language/Invertible.minus(Ljava/lang/Object;)Ljava/lang/Object;";
+            for (var method : List.of("subtract", "subtractSelf", "operator"))
+                assertEquals(List.of(subtract), additiveInterfaceCalls(step, method));
+            assertEquals(List.of("ceylon/language/Summable.plus(Ljava/lang/Object;)Ljava/lang/Object;"),
+                    additiveInterfaceCalls(step, "add"));
+            assertEquals(List.of("ceylon/language/Invertible.getNegated()Ljava/lang/Object;"),
+                    additiveInterfaceCalls(step, "negateThrough"));
+            var companion = language.getInputStream(language.getJarEntry("ceylon/language/Invertible$impl.class")).readAllBytes();
+            assertEquals(List.of("ceylon/language/Invertible.getNegated()Ljava/lang/Object;",
+                    "ceylon/language/Invertible.plus(Ljava/lang/Object;)Ljava/lang/Object;"),
+                    additiveInterfaceCalls(companion, "minus"));
+        }
+        var cp = String.join(File.pathSeparator, runtime.toString(), witness.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("""
+                right
+                right.negated
+                left.plus
+                right
+                right.negated
+                left.plus
+                left
+                right
+                right.negated
+                left.plus
+                right.negated
+                left.plus
+                left.plus
+                left.negated
+                left.negated
+                independent additive dispatch
+                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                cp + File.pathSeparator + "observer", "AdditiveObserver")));
+
+        var bad = root + "/witness/Wrong.ceylon";
+        Files.writeString(dir.resolve(bad), """
+                shared class Wrong() satisfies Summable<Step> {
+                    shared actual Step plus(Step other) => other;
+                }
+                shared class Projection() {
+                    shared Summable<out Step> projected(Step item) => item;
+                }
+                """);
+        var wrong = command("--library", "--source-root", root, "--out", "wrong-self.jar",
+                "--language-runtime", runtime.toString(), source, bad);
+        assertEquals(1, wrong.exit, wrong.err);
+        assertTrue(wrong.err.contains("Wrong.ceylon:1:") && wrong.err.contains("Step"), wrong.err);
+        assertFalse(Files.exists(dir.resolve("wrong-self.jar")));
+        Files.writeString(dir.resolve(bad), """
+                shared class Projection() {
+                    shared Summable<out Step> projected(Step item) => item;
+                }
+                """);
+        var projection = command("--library", "--source-root", root, "--out", "wrong-self.jar",
+                "--language-runtime", runtime.toString(), source, bad);
+        assertEquals(1, projection.exit, projection.err);
+        assertTrue(projection.err.contains("Wrong.ceylon:2:")
+                && projection.err.contains("exact source-library self type"), projection.err);
+        assertFalse(Files.exists(dir.resolve("wrong-self.jar")));
+
+        String invertible = "ceylon/language/Invertible.class";
+        byte[] wrongDescriptor = ClassFile.of().build(ClassDesc.of("ceylon.language.Invertible"), owner ->
+                owner.withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT | ClassFile.ACC_INTERFACE)
+                        .withMethod("minus", MethodTypeDesc.of(ConstantDescs.CD_int, ConstantDescs.CD_Object),
+                                ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, method -> {}));
+        var altered = dir.resolve("altered.jar");
+        rewriteRuntime(runtime, altered, invertible, wrongDescriptor);
+        var incompatible = command("--library", "--source-root", root, "--out", "incompatible.jar",
+                "--language-runtime", altered.toString(), source);
+        assertEquals(2, incompatible.exit, incompatible.err);
+        assertTrue(incompatible.err.contains("entry fingerprint mismatch: " + invertible), incompatible.err);
+        assertFalse(Files.exists(dir.resolve("incompatible.jar")));
+    }
+
+    private static List<String> additiveInterfaceCalls(byte[] owner, String method) {
+        return methodInstructions(owner, method).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).toList();
+    }
+
     private static void verifyFloatSingletonBytecode(Path producer, Path consumer) throws IOException {
         byte[] producerClass;
         byte[] consumerClass;

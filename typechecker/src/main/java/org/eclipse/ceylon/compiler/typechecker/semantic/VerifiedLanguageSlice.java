@@ -53,6 +53,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedStreamUnit iterable;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
+    private final List<VerifiedNumericUnit> numericProtocols;
     private final VerifiedInitializationError initializationError;
     private final VerifiedNominalRuntime nominalRuntime;
     private final VerifiedCharacterRuntime characterRuntime;
@@ -63,7 +64,7 @@ public final class VerifiedLanguageSlice {
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
-            VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError,
+            VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime) {
         this.finished = finished;
@@ -78,6 +79,7 @@ public final class VerifiedLanguageSlice {
         this.iterable = streams.getLast();
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
+        this.numericProtocols = List.copyOf(numericProtocols);
         this.initializationError = initializationError;
         this.nominalRuntime = nominalRuntime;
         this.characterRuntime = characterRuntime;
@@ -167,9 +169,12 @@ public final class VerifiedLanguageSlice {
                 VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE);
     }
 
-    public static VerifiedLanguageSlice checkWithEveryPairRuntime(java.util.function.Function<String, InputStream> sources) {
+    public static VerifiedLanguageSlice checkWithEveryPairRuntime(java.util.function.Function<String, InputStream> sources,
+            String... additionalSources) {
+        var selected = new ArrayList<>(List.of(VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE, ANYTHING_SOURCE, EVERY_PAIR.source()));
+        selected.addAll(List.of(additionalSources));
         return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true,
-                VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE, ANYTHING_SOURCE, EVERY_PAIR.source());
+                selected.toArray(String[]::new));
     }
 
     public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
@@ -304,7 +309,8 @@ public final class VerifiedLanguageSlice {
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
                 language.classNameHeader().getName(), language.jvmLeaves(), language.streams(), language.runtimeObjects(),
-                language.nativeNumbers(), language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
+                language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
+                language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
@@ -409,6 +415,7 @@ public final class VerifiedLanguageSlice {
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
     public List<VerifiedRuntimeObjects> runtimeObjects() { return runtimeObjects; }
     public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }
+    public List<VerifiedNumericUnit> numericProtocols() { return numericProtocols; }
     public VerifiedInitializationError initializationError() { return initializationError; }
     public VerifiedStreamUnit iterator() { return iterator; }
     public VerifiedStreamUnit iterable() { return iterable; }

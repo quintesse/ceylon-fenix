@@ -2134,3 +2134,23 @@ implementation and upstream declaration inputs are unchanged from
 M191. The standalone Float transport binding record names the selected
 original Singleton slots and their checked types.
 [M192 implementation and evidence](docs/history/milestone-192-float-singleton.md)
+
+## M193 original Summable and Invertible projections
+
+The builder reuses the unadapted declarations under the existing
+`typechecker/src/main/resources/org/eclipse/ceylon/fenix/bootstrap/ceylon/language/`
+path. Both are byte-identical to their counterparts in
+`language/src/ceylon/language/` at `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| File | SHA-256 |
+| --- | --- |
+| `Summable.ceylon` | `24db457adcf25064cdf37e0f2c4d93ace21094122efcd298f687ef5d683812d9` |
+| `Invertible.ceylon` | `d9571ac6326bc60e97fbac775a03b3bb53d6ac879616f0b7bb2b836caa189764` |
+
+The checked self bounds and parent edge become Java generic signatures
+with Object-erased slots. The JVM projection of `this + -other`
+calls the checked negation and addition slots in that order through
+`Invertible$impl`. The runtime binding record attributes each slot to
+its original unit. Documentation and annotation metadata are recorded as
+omissions.
+[M193 implementation and evidence](docs/history/milestone-193-additive-protocols.md)

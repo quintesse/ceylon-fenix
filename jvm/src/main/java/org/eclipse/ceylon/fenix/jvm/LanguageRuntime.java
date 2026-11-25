@@ -23,6 +23,8 @@ final class LanguageRuntime {
     static final String CHARACTER = "ceylon.language.Character";
     static final String ORDINAL = "ceylon.language.Ordinal";
     static final String ENUMERABLE = "ceylon.language.Enumerable";
+    static final String SUMMABLE = "ceylon.language.Summable";
+    static final String INVERTIBLE = "ceylon.language.Invertible";
     static final String SMALLEST = "ceylon.language.smallest_";
     static final String LARGEST = "ceylon.language.largest_";
     private static final Set<String> COMPARISON_CASES =
@@ -52,6 +54,7 @@ final class LanguageRuntime {
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
     private static final String FLOAT_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.FLOAT_BINDINGS;
+    private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
@@ -599,6 +602,25 @@ final class LanguageRuntime {
         verifyPayload(classes, FLOAT_SINGLETON_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> ADDITIVE_PINS = additivePins();
+
+    private static Map<String, Pin> additivePins() {
+        var pins = new HashMap<>(FLOAT_SINGLETON_PINS);
+        pins.put(ADDITIVE_RECORD, new Pin(555, "bbc113cf5169477308fcc99cc975a432228f4ffe781ce078f9ff15f16cc1f080"));
+        pins.put(ENTRY_INDEX, new Pin(12598, "c80e3dbae7cf518ef19c475bec57e612d85cb43e8de12abba6e17898792bda00"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8509, "d13c66a1db0efac6bc982049189b6b2e5d9dd1245b2d65088c1806968df5dc1d"));
+        pins.put(PROVENANCE, new Pin(10440, "fed5fa2553a5717dc5dfb5cdfa52a493c57cbc92216a9945c12c33693d376669"));
+        pins.put(classEntry(INVERTIBLE + "$impl"), new Pin(748, "a38911f35a535861d40321b31afe2b46b5c335b1fa1bd1e460b284bea83346e3"));
+        pins.put(classEntry(INVERTIBLE), new Pin(788, "e858c847e38e6efa9206c347892249b85add0c3e2e1ba062ba20da90c9b68b8a"));
+        pins.put(classEntry(SUMMABLE), new Pin(299, "0c26fefeb23f327902cfdea6d155ebe0dd12b59fcb1cf239a29597257615d2c4"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyAdditivePayload(Path classes) throws IOException {
+        verifyPayload(classes, ADDITIVE_PINS, Set.of());
+    }
+
     static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
         verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
     }
@@ -650,7 +672,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_SINGLETON_RECORD) != null ? FLOAT_SINGLETON_PINS
+                var pins = jar.getJarEntry(ADDITIVE_RECORD) != null ? ADDITIVE_PINS
+                        : jar.getJarEntry(FLOAT_SINGLETON_RECORD) != null ? FLOAT_SINGLETON_PINS
                         : jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
@@ -742,6 +765,10 @@ final class LanguageRuntime {
         return entries.containsKey(FLOAT_SINGLETON_RECORD);
     }
 
+    boolean hasAdditiveProtocols() {
+        return entries.containsKey(ADDITIVE_RECORD);
+    }
+
     boolean hasSingletonMap() {
         return entries.containsKey(SINGLETON_MAP_RECORD);
     }
@@ -760,6 +787,7 @@ final class LanguageRuntime {
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
+                || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || standaloneSingleton(binding);
     }
 

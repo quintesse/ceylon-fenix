@@ -3305,6 +3305,15 @@ final class ScalarLowering {
         units.add(candidate.unit());
     }
     private final Map<String, ClassOrInterface> arithmeticOwners = new HashMap<>();
+    private boolean linkedAdditiveProtocols;
+    private String linkedAdditiveName(Declaration model) {
+        return linkedAdditiveProtocols ? AdditiveRuntimeProduct.binaryName(model, model.getUnit()) : null;
+    }
+    private Reference linkedAdditiveSlot(Declaration slot) {
+        if (!linkedAdditiveProtocols || !(slot.getContainer() instanceof ClassOrInterface model)
+                || linkedAdditiveName(model) == null) return null;
+        return references.get(model);
+    }
     private static boolean libraryMetadata(String name) {
         return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
                 || VerifiedLanguageFunction.arithmeticName(name) || name.equals("comparing")
@@ -3462,6 +3471,7 @@ final class ScalarLowering {
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedFloatSingleton = runtime.hasFloatSingleton();
+            linkedAdditiveProtocols = sourceLibrary && runtime.hasAdditiveProtocols();
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
@@ -3679,7 +3689,8 @@ final class ScalarLowering {
                     || linkedIterator != null && u.compilationUnit().getUnit() == linkedIterator.owner().getUnit()
                     || sourceLibrary && linkedIterable != null && u.compilationUnit().getUnit() == linkedIterable.owner.getUnit()
                     || linkedComparison != null && u == linkedComparison.unit()
-                    || linkedComparable != null && u == comparable.unit()) continue;
+                    || linkedComparable != null && u == comparable.unit()
+                    || linkedAdditiveProtocols && AdditiveRuntimeProduct.selects(u.sourceName())) continue;
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -3878,6 +3889,8 @@ final class ScalarLowering {
         }
     }
     private String linkedReferenceName(ClassOrInterface model) {
+        var additive = linkedAdditiveName(model);
+        if (additive != null) return additive;
         if (linkedIterator != null && model == linkedIterator.owner()) return LanguageRuntime.ITERATOR;
         if (sourceLibrary && linkedIterable != null && model == linkedIterable.owner) return LanguageRuntime.ITERABLE;
         if (model == linkedComparable) return LanguageRuntime.COMPARABLE;
@@ -5582,7 +5595,8 @@ final class ScalarLowering {
                     var input=bind(pm.getModel())+"$input";parameters.add(new Parameter(physical,input));
                     recovery.add(stmt("local",bind(pm.getModel()),kind,boundary(new LocalRead(physical,input,loc(p)),kind,p,true),List.of(),List.of(),p));
                 } else parameters.add(new Parameter(kind,bind(pm.getModel())));
-            } else if (owner != null && protocolMember(root(model)) && kind != Kind.ERASED) {
+            } else if (owner != null && protocolMember(root(model)) && linkedAdditiveSlot(root(model)) == null
+                    && kind != Kind.ERASED) {
                 String erased = bind(pm.getModel()) + "$input";
                 if(numeric(kind) && ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()).getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
                     nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -8562,6 +8576,8 @@ final class ScalarLowering {
             var recv = primary instanceof Tree.QualifiedMemberExpression m ? receiver(m) : self(c);
             checkStreamSlotReceiver(method, recv, primary);
             var slot = root(method);
+            var additiveSlot = linkedAdditiveSlot(slot);
+            if (additiveSlot != null) recv = new CastExpr(additiveSlot, recv, loc(primary));
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
             if (emptySequenceCallback(method)) {
@@ -10978,6 +10994,8 @@ final class ScalarLowering {
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && LanguageRuntime.standaloneReference(ref.binding()) ? "getString"
                 : slot == linkedComparisonReversed ? "getReversed" : bind(slot);
+        var additiveSlot = linkedAdditiveSlot(slot);
+        if (additiveSlot != null) receiver = new CastExpr(additiveSlot, receiver, loc(n));
         var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n),
                 linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
         if (sequenceLastIndexSlot(slot)) return sequenceIndexResult(raw, scalar(semanticType, n), n);

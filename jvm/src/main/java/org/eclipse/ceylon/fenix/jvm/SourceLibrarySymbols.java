@@ -15,6 +15,7 @@ import org.eclipse.ceylon.model.typechecker.model.Interface;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Checked declarations and their library linkage, independent of application bindings. */
@@ -78,6 +79,7 @@ final class SourceLibrarySymbols {
     private final LinkedIterable iterable;
     private final boolean iterableMap;
     private final boolean everyPair;
+    private final boolean additive;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -92,7 +94,7 @@ final class SourceLibrarySymbols {
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
-            boolean everyPair) {
+            boolean everyPair, boolean additive) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -108,14 +110,15 @@ final class SourceLibrarySymbols {
         this.iterable = iterable;
         this.iterableMap = iterableMap;
         this.everyPair = everyPair;
+        this.additive = additive;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
-            LinkedIterable iterable, boolean iterableMap, boolean everyPair) {
+            LinkedIterable iterable, boolean iterableMap, boolean everyPair, boolean additive) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, additive);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -168,6 +171,7 @@ final class SourceLibrarySymbols {
                                     .contains(member.getDeclarationModel().getName())
                             || sharedCharacter && member.getDeclarationModel().getName().equals("Character")
                             || floatTransport && member.getDeclarationModel() == member.getUnit().getFloatType().getDeclaration()
+                            || additive && AdditiveRuntimeProduct.binaryName(member.getDeclarationModel(), member.getUnit()) != null
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
                                     || member.getDeclarationModel() == member.getUnit().getNullDeclaration())
                             || sharedEmpty && LinkedEmptySequence.languageOwner(member.getDeclarationModel(), member.getUnit())
@@ -250,6 +254,9 @@ final class SourceLibrarySymbols {
                     reject(klass, "Source library class satisfaction requires one closed source interface");
                 if (floatTransport && LinkedSingleton.FLOAT_CURSOR.equals(LinkedSingleton.carrier(parent, false, true)))
                     reject(klass, "Linked Iterator<Float> transport requires the runtime Singleton cursor");
+                if (additive && AdditiveRuntimeProduct.binaryName(parent.getDeclaration(), klass.getUnit()) != null
+                        && !parent.getTypeArgumentList().getFirst().isExactly(model.getType()))
+                    reject(klass, "Linked additive protocol satisfaction requires the implementing class as its self type");
                 parents = List.of(type(parent, owner, model, owner.shared(), klass));
             }
             var inputs = new ArrayList<ConstructorParameter>();
@@ -344,7 +351,8 @@ final class SourceLibrarySymbols {
         var root = root(declaration);
         boolean iteratorNext = sharedIteration && root == iterator.next();
         boolean iterableIterator = iterableMap && root == iterable.iterator;
-        if (!iteratorNext && !iterableIterator && !owners.containsKey(root.getContainer()))
+        var additiveOwner = additive ? additiveOwner(root, syntax.getUnit()) : null;
+        if (!iteratorNext && !iterableIterator && additiveOwner == null && !owners.containsKey(root.getContainer()))
             reject(syntax, "Source library refinement requires a supplied source declaration");
         if (iteratorNext) {
             var application = iterator.application(model.getType().getSupertype(iterator.owner()));
@@ -363,10 +371,15 @@ final class SourceLibrarySymbols {
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
         var rootOwner = iteratorNext ? LanguageRuntime.ITERATOR : iterableIterator ? LanguageRuntime.ITERABLE
-                : owners.get(root.getContainer()).binaryName();
+                : additiveOwner != null ? additiveOwner : owners.get(root.getContainer()).binaryName();
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
                 name, result, inputs, rootOwner, root.getName(), callable));
         memberSites.put(declaration, syntax);
+    }
+
+    private String additiveOwner(Declaration member, Unit unit) {
+        return additive && member.getContainer() instanceof Interface protocol
+                ? AdditiveRuntimeProduct.binaryName(protocol, unit) : null;
     }
 
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
@@ -384,6 +397,19 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        var additiveOwner = additive ? AdditiveRuntimeProduct.binaryName(declaration, unit) : null;
+        if (additiveOwner != null) {
+            var self = type.getTypeArgumentList().getFirst().resolveAliases();
+            if (!type.getVarianceOverrides().isEmpty() || !(self.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class)
+                    || !owners.containsKey(self.getDeclaration()) || !self.getDeclaration().getTypeParameters().isEmpty()
+                    || !type.isExactly(self.getSupertype(declaration)))
+                reject(site, "Linked additive protocols require an exact source-library self type");
+            var inputType = type(self, owner, model, exported, site);
+            var references = new TreeSet<>(inputType.references());
+            references.add(additiveOwner);
+            return new TypeUse(applied(additiveOwner, List.of(inputType.javaName())), additiveOwner,
+                    applied(declaration.getName(), List.of(inputType.logical())), references);
+        }
         if (declaration == iterable.owner) {
             if (!iterableMap) reject(site, "Iterable source-library linkage requires the lazy Iterable.map language runtime");
             var applied = iterable.carrier(type);
@@ -499,6 +525,11 @@ final class SourceLibrarySymbols {
             var root = root(actual);
             if (root != actual) {
                 if (sharedIteration && root == iterator.next() || iterableMap && root == iterable.iterator) continue;
+                if (additiveOwner(root, syntax.getUnit()) != null) {
+                    var erasedParameters = root instanceof Function ? List.of("java.lang.Object") : List.<String>of();
+                    signature(occupied, signature(member.javaName(), erasedParameters), actual, syntax);
+                    continue;
+                }
                 signature(occupied, erased(members.get(root)), actual, syntax);
                 var inherited = model.getType().getTypedReference((TypedDeclaration)root, List.of()).getType();
                 requireJavaApplication(((TypedDeclaration)actual).getType(), inherited, syntax,
@@ -532,7 +563,8 @@ final class SourceLibrarySymbols {
                 reject(site, message + ": expected explicit " + iterator.admitted() + " transport");
             return;
         }
-        if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())) return;
+        if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())
+                && (!additive || AdditiveRuntimeProduct.binaryName(target.getDeclaration(), site.getUnit()) == null)) return;
         var view = source.resolveAliases().getSupertype(target.getDeclaration());
         if (view == null || !sameJavaType(view, target))
             reject(site, message + ": " + source.asString() + " cannot be represented as " + expected.asString());
@@ -644,6 +676,10 @@ final class SourceLibrarySymbols {
             case Tree.CharLiteral ignored when sharedCharacter -> {}
             case Tree.NegativeOp negative when sharedIteration -> expression(negative.getTerm());
             case Tree.SumOp sum when sharedIteration -> { expression(sum.getLeftTerm()); expression(sum.getRightTerm()); }
+            case Tree.DifferenceOp difference when additive -> {
+                expression(difference.getLeftTerm());
+                expression(difference.getRightTerm());
+            }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.IdenticalOp comparison when sharedEmpty -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.AndOp and when sharedEmpty -> { expression(and.getLeftTerm()); expression(and.getRightTerm()); }
@@ -685,7 +721,7 @@ final class SourceLibrarySymbols {
             }
             case Tree.QualifiedMemberExpression member -> {
                 if (member.getDeclaration() instanceof Function) reject(term, "Source library methods require direct calls");
-                if (!members.containsKey(member.getDeclaration()) && !(sharedIteration
+                if (!members.containsKey(member.getDeclaration()) && additiveOwner(member.getDeclaration(), term.getUnit()) == null && !(sharedIteration
                         && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
                         && member.getDeclaration() == member.getUnit().getIntegerDeclaration().getMember("string", null, false))
                         && !(sharedCharacter && LinkedCharacter.property(member))
@@ -766,11 +802,13 @@ final class SourceLibrarySymbols {
                 } else if (invocation.getPrimary() instanceof Tree.BaseMemberExpression member
                         && member.getDeclaration() instanceof Function
                         && (members.containsKey(member.getDeclaration())
+                            || additiveOwner(member.getDeclaration(), term.getUnit()) != null
                             || member.getDeclaration() == term.getUnit().getLanguageModuleDeclaration("print")
                             || sharedSingleton && LinkedEmptyOrSingleton.call(invocation))) {
-                    // The supplied instance method or the compiler's print operation.
+                    // A supplied or linked instance method, or an admitted top-level call.
                 } else if (invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && member.getDeclaration() instanceof Function && (members.containsKey(member.getDeclaration())
+                                || additiveOwner(member.getDeclaration(), term.getUnit()) != null
                                 || sharedIteration && member.getDeclaration() == iterator.next()
                                 || iterableMap && iterable.slot(member, iterable.iterator)
                                         && iterableReceiver(member.getPrimary().getTypeModel()) != null
@@ -841,6 +879,10 @@ final class SourceLibrarySymbols {
             if (slot != null && member.callable()) slots.put(slot, member.javaName());
         });
         if (sharedIteration && bindings.containsKey(iterator.next())) slots.put(bindings.get(iterator.next()), "next");
+        if (additive) bindings.forEach((model, slot) -> {
+            if (model instanceof TypedDeclaration member && additiveOwner(model, model.getUnit()) != null)
+                slots.put(slot, AdditiveRuntimeProduct.javaName(member));
+        });
         return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots), sharedIteration);
     }
 

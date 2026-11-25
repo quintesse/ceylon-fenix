@@ -9696,3 +9696,71 @@ cumulative timing finding. The measured additional CLI coverage and
 the matched evidence for carried-forward variation account for the
 batch-start difference.
 [Review and closure](milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure)
+
+### 2026-11-25 M193 additive protocols clean validation
+
+The clean offline wrapper exited 0 in **495.2140529 seconds** on
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1. All 27 tasks executed with four workers. All 685 tests
+ran freshly with zero failures, errors or skips (93 CLI, 421 JVM
+and 171 typechecker). M193 adds the independent runtime, Ceylon
+library and Java observer case and removes no test identifiers.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 761 frozen input paths and hashes match before and after at
+manifest SHA-256 `57c4c4b80c030145e8c2809e7d940f3c860f0018713d1c6cf20ee42e84f8f665`.
+The command, timeline and XML copies are under
+`build/m193/completion/`. Module reports are under
+`cli/build/reports/tests/test/`, `jvm/build/reports/tests/test/` and
+`typechecker/build/reports/tests/test/`.
+
+| Seconds | M192 and batch start | M193 |
+| --- | ---: | ---: |
+| Clean wrapper | 486.007 | 495.214 |
+| 92 carried-forward CLI cases, summed | 471.269 | 469.424 |
+| New additive protocol CLI case | — | 10.300 |
+| 421 carried-forward JVM cases, summed | 762.016 | 772.509 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 108.116 |
+
+The CLI check finished last in both clean runs. The wrapper grew by
+9.207 seconds (1.894%). The new case took 10.300 seconds against
+the 12.313-second median of the independent Character cursor,
+optional Singleton, Integer Singleton, everyPair and fixed-unary
+Callable cases from M192. The new case builds a verified runtime
+and a Ceylon library, compiles and runs Java against both, checks JVM
+instructions, and separately exercises invalid compiler inputs.
+No comparable individual or wrapper result crossed the timing
+thresholds. JUnit sums measure work in overlapping forks.
+[M193 implementation and evidence](milestone-193-additive-protocols.md)
+
+### 2026-11-25 M193 round 2 implicit receiver validation
+
+The same clean offline command, JDK, host and four-worker setup
+passed all 685 cases in **491.6371831 seconds**. All 27 tasks
+executed. The CLI ran 93 tests, the JVM 421 and the typechecker
+171, with zero failures, errors or skips. The additive witness
+now checks an unqualified inherited subtraction call without
+changing the test identifiers. The CLI check finished last.
+
+All 761 inputs matched before and after at SHA-256
+`a67760e1f81743666bf11fad945e75f3676a772fcd10f605f764e6f32edd589b`.
+The before and after manifests, comparison with round 1, timed
+command, timeline and reports are in `build/m193/completion-round2/`.
+
+| Seconds | M192 and batch start | M193 round 1 | M193 round 2 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 486.007 | 495.214 | 491.637 |
+| 92 carried-forward CLI cases, summed | 471.269 | 469.424 | 466.976 |
+| Additive protocol CLI case | — | 10.300 | 10.160 |
+| 421 carried-forward JVM cases, summed | 762.016 | 772.509 | 766.072 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 108.116 | 107.482 |
+
+The wrapper took 5.630 seconds more than M192 (1.159%) and
+3.577 seconds less than round 1. The expanded case took 0.140
+seconds less than round 1 and remained below the 12.313-second
+M192 peer median. No comparable case or wrapper timing crossed
+the investigation thresholds.
+[M193 finding and fix](milestone-193-additive-protocols.md#2026-11-25-independent-round-1-finding-and-fix)

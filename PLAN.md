@@ -345,6 +345,18 @@ scalar witnesses against the complete reproducible product.
 [Gate audit and current reassessment](docs/history/r4-gate-audit.md#2026-11-25-reassessment-after-float-singleton-transport) ·
 [Target inventory](docs/history/r4-inventory.md)
 
+The [approved M193–M197 numeric witness batch](specs/r4-linked-numeric-witness-proposal.md)
+will move Byte into the verified runtime, close its native implementation,
+transport it through the original Singleton, and replay both R4 witnesses
+with the expanded runtime. The user approved M193–M197 on 2026-11-25
+for implementation, independent review and local closure at each milestone.
+M193 implements the original runtime `Summable` and `Invertible` projections.
+An independently compiled Ceylon source library exercises the inherited
+`minus` body through the runtime interface. M193 closed after independent
+round 2. Next, M194 publishes the original Binary declaration, its inherited
+`clear` body and the `set` default argument provider.
+[M193 review and closure](docs/history/milestone-193-additive-protocols.md#2026-11-25-independent-round-2-and-closure)
+
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including
 resource lifetime. It ends with a packaged witness and an audit of reference

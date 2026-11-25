@@ -254,3 +254,29 @@ reproduced artifact. The next proposal should identify a bounded
 remaining implementation closure and measure its native, generated
 and resource dependencies.
 [M191–M192 batch reassessment](milestone-192-float-singleton.md#2026-11-25-m191m192-batch-reassessment)
+
+## 2026-11-25 Post-M192 numeric planning probe
+
+Fenix baseline `d647ab0`, legacy reference HEAD
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Temurin 25.0.4.1+1.
+The M192 replay's `build/m192/replay/products/working.jar` had SHA-256
+`1617b59165d8b5850de3f8e5c62f985aa69589658a2c69f8413099b30fba7f55`.
+With empty source/module paths and output directory, ran:
+
+~~~powershell
+$probe = 'build/r4-post192-numeric'
+New-Item -ItemType Directory -Force "$probe/empty","$probe/classes" | Out-Null
+foreach ($owner in 'Byte','Float') {
+    javac --release 25 -proc:none -implicit:none -XDrawDiagnostics -Xmaxerrs 1000 -sourcepath "$probe/empty" --module-path "$probe/empty" -cp build/m192/replay/products/working.jar -d "$probe/classes" "../ceylon-eclipse/language/runtime/ceylon/language/$owner.java"
+}
+~~~
+
+Each exited 1 and emitted zero classes. Byte produced 26 diagnostics,
+including cascades from absent Binary, Invertible, their companions and
+metadata. Float produced 54 diagnostics, including cascades from missing
+numeric protocol owners, Array, the Iterable indexed slot and parse and
+format holders. Source inspection identified three paths in Float.sum,
+through primitive Array, List indexed reads and general Iterator.
+The counts describe standalone compilations against the M192 slice.
+No compiler changes or fresh suite validation were performed.
+[Approved batch](../../specs/r4-linked-numeric-witness-proposal.md)
