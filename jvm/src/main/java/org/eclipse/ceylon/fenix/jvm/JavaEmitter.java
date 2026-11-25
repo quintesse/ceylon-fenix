@@ -22,6 +22,7 @@ final class JavaEmitter {
     private final StringBuilder map = new StringBuilder();
     private int line = 1;
     private String instance = "this";
+    private String genericReturn;
     private SourceLibrarySymbols.Linkage library;
     private Map<Reference, String> comparisonOwners = Map.of();
     private Variable extremumElement;
@@ -124,6 +125,45 @@ final class JavaEmitter {
         return Map.of("ceylon/language/Comparable.java", emitter.output().source(),
                 "ceylon/language/Comparable$impl.java", companion.output().source());
     }
+    static Map<String, String> emitNumber(ObjectType number,
+            org.eclipse.ceylon.model.typechecker.model.Interface model) {
+        var bounds = NumberRuntimeProduct.parameters(model);
+        var other = model.getTypeParameters().getFirst().getName();
+        var applied = model.getName() + "<" + other + ">";
+        var emitter = new JavaEmitter();
+        emitter.line(NumberRuntimeProduct.header(model) + " {", number.location());
+        emitter.line("default Number$impl<" + other + "> $ceylon$language$Number$impl() {"
+                + " return new Number$impl<>(this); }", null);
+        var companion = new JavaEmitter();
+        companion.instance = "this.$owner";
+        companion.line("package ceylon.language;", null);
+        companion.line("public final class Number$impl" + bounds + " {", number.location());
+        companion.line("private final " + applied + " $owner;", null);
+        companion.line("public Number$impl(" + applied + " owner) { this.$owner = owner; }", null);
+        companion.emitCondition();
+        var regions = new ExpressionRegions();
+        for (var member : number.members()) {
+            var name = member.binding();
+            var checked = (org.eclipse.ceylon.model.typechecker.model.TypedDeclaration) model.getMembers().stream()
+                    .filter(candidate -> candidate instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                            && LinkedNumericProtocols.javaName(typed).equals(name))
+                    .findFirst().orElseThrow();
+            var arguments = member.parameters().stream().map(Parameter::binding).toList();
+            var signature = NumberRuntimeProduct.signature(checked, arguments);
+            if (member.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", member.location());
+            else {
+                emitter.line("default " + signature + " { return $ceylon$language$Number$impl()." + name
+                        + "(" + String.join(", ", arguments) + "); }", member.location());
+                companion.genericReturn = checked.getType().getDeclaration()
+                        instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter ? other : null;
+                companion.functionBody(regions.function(member), "public " + signature, false);
+            }
+        }
+        emitter.line("}", null);
+        companion.line("}", null);
+        return Map.of("ceylon/language/Number.java", emitter.output().source(),
+                "ceylon/language/Number$impl.java", companion.output().source());
+    }
     static String emitExtremum(String name, Function function) {
         var emitter = new JavaEmitter();
         emitter.extremumElement = (Variable)function.result();
@@ -221,7 +261,8 @@ final class JavaEmitter {
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
-        var parents = owner.parents().isEmpty() ? "" : " implements " + logicalType(owner.parents().getFirst());
+        var parents = owner.parents().isEmpty() ? "" : " implements "
+                + String.join(", ", owner.parents().stream().map(this::logicalType).toList());
         line(visibility(owner.shared()) + (iface ? "interface " : "final class ") + declaration + parents + " {",
                 object.location());
         emitCondition();
@@ -1273,7 +1314,8 @@ final class JavaEmitter {
                     statements(s.body());
                     line("}", null);
                 }
-                case "return" -> line("if (" + conditionName() + "(true)) { return " + e + "; }", s.location());
+                case "return" -> line("if (" + conditionName() + "(true)) { return "
+                        + (genericReturn == null ? e : "(" + genericReturn + ") (" + e + ")") + "; }", s.location());
                 case "while" -> {
                     line(label(s.loop()) + ": while (" + conditionName() + "(true)) {", s.location());
                     String test = expression(s.expression());

@@ -173,6 +173,7 @@ final class SourceLibrarySymbols {
                             || numericSingletons.stream().anyMatch(transport ->
                                     member.getDeclarationModel() == transport.element(member.getUnit()).getDeclaration())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
+                            || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
                                     || member.getDeclarationModel() == member.getUnit().getNullDeclaration())
                             || sharedEmpty && LinkedEmptySequence.languageOwner(member.getDeclarationModel(), member.getUnit())
@@ -247,10 +248,11 @@ final class SourceLibrarySymbols {
             var model = klass.getDeclarationModel();
             if (model.isAbstract() || !model.getTypeParameters().isEmpty() || klass.getCaseTypes() != null
                     || klass.getExtendedType() != null || klass.getParameterList() == null
-                    || model.getSatisfiedTypes().size() > 1)
+                    || model.getSatisfiedTypes().size() > 1 && !numberParents(model))
                 reject(klass, "Source library classes require a concrete nongeneric positional initializer and at most one source interface");
-            if (!model.getSatisfiedTypes().isEmpty()) {
-                var parent = model.getSatisfiedTypes().getFirst().resolveAliases();
+            var appliedParents = new ArrayList<TypeUse>();
+            for (var edge : model.getSatisfiedTypes()) {
+                var parent = edge.resolveAliases();
                 if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
                     reject(klass, "Source library class satisfaction requires one closed source interface");
                 var transport = LinkedSingleton.numericCursor(LinkedSingleton.carrier(parent, false, numericSingletons));
@@ -259,8 +261,9 @@ final class SourceLibrarySymbols {
                 if (numericProtocols.binaryName(parent.getDeclaration()) != null
                         && !parent.getTypeArgumentList().getFirst().isExactly(model.getType()))
                     reject(klass, "Linked numeric protocol satisfaction requires the implementing class as its self type");
-                parents = List.of(type(parent, owner, model, owner.shared(), klass));
+                appliedParents.add(type(parent, owner, model, owner.shared(), klass));
             }
+            parents = List.copyOf(appliedParents);
             var inputs = new ArrayList<ConstructorParameter>();
             for (var parameter : klass.getParameterList().getParameters()) {
                 if (!(parameter instanceof Tree.ValueParameterDeclaration))
@@ -295,6 +298,19 @@ final class SourceLibrarySymbols {
         }
         declarations.put(ownerModel, new DeclarationShape(owner.packageName(), owner.name(), owner.shape(),
                 owner.shared(), owner.sourceName(), variables, parents, constructor, valueType));
+    }
+
+    private boolean numberParents(ClassOrInterface model) {
+        if (!numericProtocols.number() || model.getSatisfiedTypes().size() != 2) return false;
+        var unit = model.getUnit();
+        var parents = model.getSatisfiedTypes().stream().map(Type::resolveAliases).map(Type::getDeclaration).toList();
+        return parents.contains(unit.getLanguageModuleDeclaration("Number"))
+                && parents.contains(unit.getLanguageModuleDeclaration("Exponentiable"));
+    }
+
+    private static boolean comparisonDeclaration(Declaration model) {
+        return List.of("Comparison", "smaller", "equal", "larger").stream()
+                .anyMatch(name -> model == model.getUnit().getLanguageModuleDeclaration(name));
     }
 
     private void memberShapes(Tree.Body body, Owner owner, ClassOrInterface model) {
@@ -402,16 +418,28 @@ final class SourceLibrarySymbols {
         var unit = site.getUnit();
         var numericOwner = numericProtocols.binaryName(declaration);
         if (numericOwner != null) {
+            if (type.getTypeArgumentList().size() == 2) {
+                var exponent = type.getTypeArgumentList().getLast().resolveAliases();
+                var numeric = (Interface) unit.getLanguageModuleDeclaration("Numeric");
+                var witness = exponent.getSupertype(numeric);
+                if (!(exponent.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class)
+                        || !owners.containsKey(exponent.getDeclaration()) || !exponent.getTypeArgumentList().isEmpty()
+                        || witness == null || !witness.getVarianceOverrides().isEmpty()
+                        || !witness.getTypeArgumentList().getFirst().isExactly(exponent))
+                    reject(site, "Linked Exponentiable requires an exact Numeric exponent source type");
+            }
             var self = type.getTypeArgumentList().getFirst().resolveAliases();
             if (!type.getVarianceOverrides().isEmpty() || !(self.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class)
                     || !owners.containsKey(self.getDeclaration()) || !self.getDeclaration().getTypeParameters().isEmpty()
                     || !type.isExactly(self.getSupertype(declaration)))
                 reject(site, "Linked numeric protocols require an exact source-library self type");
-            var inputType = type(self, owner, model, exported, site);
-            var references = new TreeSet<>(inputType.references());
+            var arguments = type.getTypeArgumentList().stream()
+                    .map(argument -> type(argument, owner, model, exported, site)).toList();
+            var references = new TreeSet<String>();
+            arguments.forEach(argument -> references.addAll(argument.references()));
             references.add(numericOwner);
-            return new TypeUse(applied(numericOwner, List.of(inputType.javaName())), numericOwner,
-                    applied(declaration.getName(), List.of(inputType.logical())), references);
+            return new TypeUse(applied(numericOwner, arguments.stream().map(TypeUse::javaName).toList()), numericOwner,
+                    applied(declaration.getName(), arguments.stream().map(TypeUse::logical).toList()), references);
         }
         if (declaration == iterable.owner) {
             if (!iterableMap) reject(site, "Iterable source-library linkage requires the lazy Iterable.map language runtime");
@@ -473,6 +501,8 @@ final class SourceLibrarySymbols {
             return new TypeUse(applied(LanguageRuntime.ITERATOR, List.of(element.box())), LanguageRuntime.ITERATOR,
                     applied(LanguageRuntime.ITERATOR, List.of(element.logical())), Set.of(LanguageRuntime.ITERATOR, element.box()));
         }
+        if (numericProtocols.number() && declaration == unit.getLanguageModuleDeclaration("Comparison"))
+            return new TypeUse(LanguageRuntime.COMPARISON, LanguageRuntime.COMPARISON, "Comparison", Set.of(LanguageRuntime.COMPARISON));
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
@@ -522,6 +552,27 @@ final class SourceLibrarySymbols {
                     signature(occupied, signature(member.javaName(), parameters), inherited, owner.syntax());
                 }
             }
+        if (numericProtocols.number() && model.getSatisfiedTypes().stream()
+                .anyMatch(parent -> numericProtocols.binaryName(parent.getDeclaration()) != null)) {
+            // Use exact inherited applications to reserve both the erased slot and its typed implementation.
+            // The checker gives both paths through Numeric the same refinement identity.
+            for (var applied : model.getType().getSupertypes()) {
+                if (applied.getDeclaration() == model) continue;
+                for (var declared : applied.getDeclaration().getMembers()) {
+                    if (!(declared instanceof TypedDeclaration member) || numericProtocols.memberOwner(member) == null)
+                        continue;
+                    var name = LinkedNumericProtocols.javaName(member);
+                    signature(occupied, signature(name, LinkedNumericProtocols.erasedParameters(member)), member, owner.syntax());
+                    if (member instanceof Function method) {
+                        var reference = applied.getTypedReference(method, List.of());
+                        var parameters = method.getFirstParameterList().getParameters().stream()
+                                .map(parameter -> type(reference.getTypedParameter(parameter).getFullType(), owner, model,
+                                        owner.shared(), owner.syntax()).erasure()).toList();
+                        signature(occupied, signature(name, parameters), member, owner.syntax());
+                    }
+                }
+            }
+        }
         for (var actual : model.getMembers()) {
             var member = members.get(actual);
             if (member == null || !member.callable()) continue;
@@ -684,6 +735,18 @@ final class SourceLibrarySymbols {
                 expression(difference.getLeftTerm());
                 expression(difference.getRightTerm());
             }
+            case Tree.ArithmeticOp operation when numericProtocols.number()
+                    && operation.getLeftTerm().getTypeModel().isExactly(term.getUnit().getIntegerType())
+                    && operation.getRightTerm().getTypeModel().isExactly(term.getUnit().getIntegerType()) -> {
+                expression(operation.getLeftTerm());
+                expression(operation.getRightTerm());
+            }
+            case Tree.ComparisonOp comparison when numericProtocols.number()
+                    && comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getIntegerType())
+                    && comparison.getRightTerm().getTypeModel().isExactly(term.getUnit().getIntegerType()) -> {
+                expression(comparison.getLeftTerm());
+                expression(comparison.getRightTerm());
+            }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.IdenticalOp comparison when sharedEmpty -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.AndOp and when sharedEmpty -> { expression(and.getLeftTerm()); expression(and.getRightTerm()); }
@@ -719,6 +782,7 @@ final class SourceLibrarySymbols {
                     reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
                         && declaration != term.getUnit().getNullValueDeclaration()
+                        && !(numericProtocols.number() && comparisonDeclaration(declaration))
                         && !(sharedEmpty && LinkedEmptySequence.singleton(declaration, term.getUnit()) != null) && !(sharedIteration
                         && List.of("finished", "true", "false").stream().anyMatch(name -> declaration == term.getUnit().getLanguageModuleDeclaration(name))))
                     reject(term, "Unsupported source-library reference");

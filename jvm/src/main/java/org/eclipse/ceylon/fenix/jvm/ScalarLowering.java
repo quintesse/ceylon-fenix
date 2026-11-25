@@ -3576,7 +3576,8 @@ final class ScalarLowering {
         selectNumeric(checked, units);
         selectFinished(checked, units);
         var comparable = checked.executableComparableUnit();
-        boolean[] selectedComparable = {selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> VerifiedLanguageFunction.naturalOrderName(m.getDeclarationModel().getName()) || VerifiedLanguageFunction.projectedName(m.getDeclarationModel().getName()))};
+        boolean[] selectedComparable = {linkedNumericProtocols.number()
+                && arithmeticOwners.containsKey("Number") || selectedOwners.values().stream().flatMap(Set::stream).anyMatch(m -> VerifiedLanguageFunction.naturalOrderName(m.getDeclarationModel().getName()) || VerifiedLanguageFunction.projectedName(m.getDeclarationModel().getName()))};
         if (comparable != null) {
             for (var u : List.copyOf(units)) visitDemand(u, new Visitor() {
                 @Override public void visit(Tree.AnnotationList n) {}
@@ -7005,6 +7006,44 @@ final class ScalarLowering {
         }
     }
 
+    ObjectType lowerNumber(List<VerifiedNumericUnit> protocols, VerifiedComparableUnit comparable,
+            VerifiedComparisonUnit comparison) {
+        var number = protocols.stream().filter(protocol -> protocol.declaration().getName().equals("Number"))
+                .findFirst().orElseThrow();
+        current = number.unit();
+        unit = current.compilationUnit().getUnit();
+        originalComparable = comparable.declaration().getDeclarationModel();
+        linkedComparable = originalComparable;
+        linkedComparison = comparison;
+        linkedNumericProtocols = new LinkedNumericProtocols(true, false, true);
+        selfProtocols.add(originalComparable);
+        var units = new ArrayList<>(List.of(comparable.unit(), comparison.unit()));
+        for (var protocol : protocols) {
+            var model = protocol.declaration();
+            if (linkedNumericProtocols.binaryName(model) == null) continue;
+            arithmeticOwners.put(model.getName(), model);
+            numericProtocols.add(model);
+            selfProtocols.add(model);
+            units.add(protocol.unit());
+        }
+        libraryUnits.addAll(units);
+        comparableOwners.addAll(number.metadataOwners());
+        syntax(current.compilationUnit(), current.sourceName(), number.metadata(), diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return null;
+        registerReferenceDeclarations(units);
+        registerReferenceParents();
+        registerReferenceRefinements();
+        for (var member : members) {
+            if (member instanceof TypedDeclaration typed && linkedNumericProtocols.memberOwner(member) != null)
+                bindings.put(member, LinkedNumericProtocols.javaName(typed));
+        }
+        try {
+            return objectType((Tree.InterfaceDefinition) number.metadataOwners().getFirst());
+        } catch (Rejected ignored) {
+            return null;
+        }
+    }
+
     private void bindComparableSlots(VerifiedComparableUnit comparable) {
         for (var member : comparable.declaration().getInterfaceBody().getStatements()) {
             var declaration = ((Tree.MethodDeclaration)member).getDeclarationModel();
@@ -8645,7 +8684,8 @@ final class ScalarLowering {
                 for (int i = 0; i < args.size(); i++) {
                     var expected = scalar(applied.getTypedParameter(ps.get(i)).getFullType(), c);
                     consume(args.get(i), expected, c);
-                    if (linkedBinary && (expected == Kind.INTEGER || expected == Kind.BOOLEAN)) continue;
+                    if (linkedSlot != null && !LinkedNumericProtocols.erasedParameters(slot).get(i).equals("java.lang.Object"))
+                        continue;
                     args.set(i, nativeType(((org.eclipse.ceylon.model.typechecker.model.Function)slot).getFirstParameterList().getParameters().get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
                 }
             } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);

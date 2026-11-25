@@ -127,6 +127,18 @@ public final class VerifiedNumericUnit {
             require(d.getDeclarationModel()==model.getDirectMember(resource.members().get(i),null,false)
                 && d.getDeclarationModel().getContainer()==model && d.getDeclarationModel().isShared()); owners.add(d);
         }
+        if (resource.name().equals("Exponentiable")) {
+            var power = (Tree.MethodDeclaration) owners.getLast();
+            var method = power.getDeclarationModel();
+            require(method.isFormal() && !method.isActual() && power.getSpecifierExpression() == null
+                    && method.getType().getDeclaration() == ps.getFirst()
+                    && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1);
+            var parameters = method.getFirstParameterList().getParameters();
+            require(parameters.size() == 1);
+            var exponent = parameters.getFirst();
+            require(!exponent.isDefaulted() && !exponent.isSequenced()
+                    && exponent.getType().getDeclaration() == ps.getLast());
+        }
         if (resource.name().equals("Binary")) verifyBinary(owners, ps.getFirst(), unit.compilationUnit().getUnit());
         Set<Node> metadata=Collections.newSetFromMap(new IdentityHashMap<>());
         for(var d:owners) if(d.getAnnotationList()!=null)

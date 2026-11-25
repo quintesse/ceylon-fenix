@@ -1013,9 +1013,13 @@ class CompileCommandTest {
         String byteSource = root + "/withByte.ceylon";
         String numericSource = root + "/numeric.ceylon";
         String numericOracle = root + "/numeric.out";
+        String numberRoot = "number-protocols";
+        String numberSource = numberRoot + "/witness/Step.ceylon";
+        String numberObserver = numberRoot + "/NumberProtocolObserver.java";
         var oracles = List.of("singleton-map/combined.out", "float-singleton/float.out", root + "/byte.out");
         var fixtures = new ArrayList<>(List.of(producerSource, consumerSource, observer, mapSource, combinedSource,
-                floatSource, byteSource, numericSource, numericOracle, "boxed.ceylon", "boxed.out"));
+                floatSource, byteSource, numericSource, numericOracle, "boxed.ceylon", "boxed.out",
+                numberSource, numberObserver));
         fixtures.addAll(oracles);
         for (var name : fixtures) {
             var target = dir.resolve(name);
@@ -1024,9 +1028,9 @@ class CompileCommandTest {
                 Files.copy(input, target);
             }
         }
-        var runtime = Files.createDirectory(dir.resolve("relocated runtime %")).resolve("byte-singleton.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated runtime %")).resolve("number-protocols.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--byte-singleton", runtime.toString())));
+                "--number-protocols", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
@@ -1038,6 +1042,11 @@ class CompileCommandTest {
         assertEquals(Set.of("byteproducer/Producer.class"), jarClassDigests(producer).keySet());
         assertEquals(Set.of("byteconsumer/Consumer.class"), jarClassDigests(consumer).keySet());
         verifyByteSingletonBytecode(producer, consumer);
+        var numberLibrary = dir.resolve("number-library.jar");
+        var numbers = command("--library", "--source-root", numberRoot, "--out", "number-library.jar",
+                "--language-runtime", runtime.toString(), numberSource);
+        assertEquals(0, numbers.exit, numbers.err);
+        verifyNumberProtocolBytecode(runtime, numberLibrary);
 
         var sources = List.of(mapSource, combinedSource, floatSource, byteSource, numericSource);
         var compiled = compileNumericReplay("byte-combined", runtime, null, sources);
@@ -1060,7 +1069,9 @@ class CompileCommandTest {
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", "empty", "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
+                "-sourcepath", "empty", "--module-path", "empty",
+                "-cp", String.join(File.pathSeparator, cp, classes.toString(), numberLibrary.toString()),
+                "-d", "observer", observer, numberObserver)));
         for (var dependency : List.of(producer, consumer)) {
             try (var archive = new JarFile(dependency.toFile())) {
                 var entry = jarClassDigests(dependency).keySet().iterator().next();
@@ -1087,6 +1098,12 @@ class CompileCommandTest {
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "ByteSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+
+        assertBatchExit("linked numeric defaults and distinct exponent dispatch\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        String.join(File.pathSeparator, "observer", numberLibrary.toString(), runtime.toString()),
+                        "NumberProtocolObserver", runtime.toString(), numberLibrary.toString())));
+        verifyNumberProtocolRefusals(runtime, numberLibrary, numberRoot, numberSource);
 
         var appDigest = sha256(Files.readAllBytes(app));
         verifyNumericReplayRefusals(runtime, app, sources);
@@ -1118,6 +1135,125 @@ class CompileCommandTest {
         assertEquals(1, privateCursor.exit, privateCursor.err);
         assertTrue(privateCursor.err.contains("requires the runtime Singleton cursor"), privateCursor.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
+    }
+
+    private void verifyNumberProtocolRefusals(Path runtime, Path library, String root, String source) throws Exception {
+        var wrong = root + "/witness/Wrong.ceylon";
+        Files.writeString(dir.resolve(wrong), """
+                shared abstract class WrongSelf() satisfies Number<Step> {}
+                shared class Wrong() {
+                    shared Step wrongArgument(Exponentiable<Step,Count> number, Step exponent) => number.power(exponent);
+                }
+                """);
+        var rejected = command("--library", "--source-root", root, "--out", "refused-number.jar",
+                "--language-runtime", runtime.toString(), source, wrong);
+        assertEquals(1, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("self type constraint on type parameter 'Other' of 'Number'"), rejected.err);
+        assertTrue(rejected.err.contains("'Step' is not assignable to 'Count'"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("refused-number.jar")));
+
+        Files.writeString(dir.resolve(wrong), Files.readString(dir.resolve(source)).replace(
+                "Exponentiable<Step,Count>", "Exponentiable<Step,Integer>").replace("Count exponent", "Integer exponent")
+                .replace("n ^ exponent.n", "n ^ exponent") + """
+                shared class WrongBound() {
+                    shared Exponentiable<Step,String> fail(Exponentiable<Step,String> number) => number;
+                }
+                """);
+        var primitiveExponent = command("--library", "--source-root", root, "--out", "refused-number.jar",
+                "--language-runtime", runtime.toString(), wrong);
+        assertEquals(1, primitiveExponent.exit, primitiveExponent.err);
+        assertEquals(2, primitiveExponent.err.lines().filter(line -> line.contains(
+                "Linked Exponentiable requires an exact Numeric exponent source type")).count(), primitiveExponent.err);
+        assertFalse(Files.exists(dir.resolve("refused-number.jar")));
+
+        var exponentiable = "ceylon/language/Exponentiable.class";
+        var substitution = ClassFile.of().build(ClassDesc.of("ceylon.language.Exponentiable"), owner -> owner
+                .withFlags(ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT | ClassFile.ACC_INTERFACE)
+                .withMethod("power", MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_String),
+                        ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, ignored -> {}));
+        var changed = dir.resolve("changed-exponentiable.jar");
+        rewriteRuntime(runtime, changed, exponentiable, substitution);
+        var digest = sha256(Files.readAllBytes(library));
+        var refused = command("--library", "--source-root", root, "--out", "refused-number.jar",
+                "--language-runtime", changed.toString(), source);
+        assertEquals(2, refused.exit, refused.err);
+        assertTrue(refused.err.contains("entry fingerprint mismatch: " + exponentiable), refused.err);
+        assertFalse(Files.exists(dir.resolve("refused-number.jar")));
+        assertEquals(digest, sha256(Files.readAllBytes(library)));
+    }
+
+    private static void verifyNumberProtocolBytecode(Path runtime, Path library) throws Exception {
+        var signature = java.lang.classfile.Attributes.signature();
+        var selfSlot = "(Ljava/lang/Object;)Ljava/lang/Object;";
+        var compareSlot = "(Ljava/lang/Object;)Lceylon/language/Comparison;";
+        try (var jar = new JarFile(runtime.toFile()); var witness = new JarFile(library.toFile())) {
+            var protocols = Map.of(
+                    "Multiplicable", "<Other:Ljava/lang/Object;:Lceylon/language/Multiplicable<TOther;>;>Ljava/lang/Object;",
+                    "Numeric", "<Other:Ljava/lang/Object;:Lceylon/language/Numeric<TOther;>;>Ljava/lang/Object;"
+                            + "Lceylon/language/Invertible<TOther;>;Lceylon/language/Multiplicable<TOther;>;",
+                    "Number", "<Other:Ljava/lang/Object;:Lceylon/language/Number<TOther;>;>Ljava/lang/Object;"
+                            + "Lceylon/language/Numeric<TOther;>;Lceylon/language/Comparable<TOther;>;",
+                    "Exponentiable", "<This:Ljava/lang/Object;:Lceylon/language/Exponentiable<TThis;TOther;>;"
+                            + "Other:Ljava/lang/Object;:Lceylon/language/Numeric<TOther;>;>Ljava/lang/Object;Lceylon/language/Numeric<TThis;>;");
+            for (var protocol : protocols.entrySet()) {
+                var model = ClassFile.of().parse(jarBytes(jar, "ceylon/language/" + protocol.getKey() + ".class"));
+                assertEquals(protocol.getValue(), model.findAttribute(signature).orElseThrow().signature().stringValue());
+                var slots = model.methods().stream()
+                        .map(method -> method.methodName().stringValue() + method.methodType().stringValue()).toList();
+                var expected = switch (protocol.getKey()) {
+                    case "Multiplicable" -> List.of("times" + selfSlot);
+                    case "Numeric" -> List.of("divided" + selfSlot);
+                    case "Exponentiable" -> List.of("power" + selfSlot);
+                    case "Number" -> List.of("$ceylon$language$Number$impl()Lceylon/language/Number$impl;",
+                            "getMagnitude()Ljava/lang/Object;", "getSign()J", "getPositive()Z", "getNegative()Z",
+                            "getFractionalPart()Ljava/lang/Object;", "getWholePart()Ljava/lang/Object;",
+                            "timesInteger(J)Ljava/lang/Object;", "plusInteger(J)Ljava/lang/Object;",
+                            "powerOfInteger(J)Ljava/lang/Object;", "compare" + compareSlot);
+                    default -> throw new AssertionError(protocol);
+                };
+                assertEquals(new HashSet<>(expected), new HashSet<>(slots));
+                if (protocol.getKey().equals("Exponentiable"))
+                    assertEquals("(TOther;)TThis;", model.methods().getFirst().findAttribute(signature).orElseThrow()
+                            .signature().stringValue());
+            }
+            var companion = jarBytes(jar, "ceylon/language/Number$impl.class");
+            assertEquals(List.of("ceylon/language/Invertible.minus" + selfSlot, "ceylon/language/Number.getPositive()Z",
+                    "ceylon/language/Number.getNegative()Z"), interfaceCalls(companion, "compare"));
+            assertTrue(invokedMembers(companion).containsAll(List.of("ceylon/language/larger_.get_()Lceylon/language/larger_;", "ceylon/language/smaller_.get_()Lceylon/language/smaller_;",
+                    "ceylon/language/equal_.get_()Lceylon/language/equal_;")));
+            var step = jarBytes(witness, "witness/Step.class");
+            var model = ClassFile.of().parse(step);
+            assertEquals("Ljava/lang/Object;Lceylon/language/Number<Lwitness/Step;>;"
+                    + "Lceylon/language/Exponentiable<Lwitness/Step;Lwitness/Count;>;",
+                    model.findAttribute(signature).orElseThrow().signature().stringValue());
+            var raised = model.methods().stream().filter(method -> method.methodName().equalsString("raised")).findFirst().orElseThrow();
+            assertEquals("(Lceylon/language/Exponentiable<Lwitness/Step;Lwitness/Count;>;Lwitness/Count;)Lwitness/Step;",
+                    raised.findAttribute(signature).orElseThrow().signature().stringValue());
+            assertEquals(List.of("ceylon/language/Exponentiable.power" + selfSlot), interfaceCalls(step, "raised"));
+            assertEquals(List.of("ceylon/language/Comparable.compare" + compareSlot), interfaceCalls(step, "compareThroughNumber"));
+            var bridge = model.methods().stream().filter(method -> method.methodName().equalsString("power")
+                    && method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)).findFirst().orElseThrow();
+            assertEquals(selfSlot, bridge.methodType().stringValue());
+            var instructions = bridge.code().orElseThrow().elementStream().toList();
+            assertTrue(instructions.stream().anyMatch(element -> element instanceof TypeCheckInstruction cast
+                    && cast.opcode() == Opcode.CHECKCAST && cast.type().asInternalName().equals("witness/Count")));
+            assertTrue(instructions.stream().anyMatch(element -> element instanceof InvokeInstruction call
+                    && memberKey(call).equals("witness/Step.power(Lwitness/Count;)Lwitness/Step;")));
+            assertEquals(Set.of("witness/Step.class", "witness/Count.class"), jarClassDigests(library).keySet());
+            var declarations = jarText(witness, "META-INF/ceylon-fenix/declarations.tsv");
+            assertTrue(declarations.contains("satisfies\twitness.Step\tNumber<witness.Step>"));
+            assertTrue(declarations.contains("satisfies\twitness.Step\tExponentiable<witness.Step,witness.Count>"));
+            var provenance = jarText(jar, "META-INF/ceylon-fenix/library-sources.tsv");
+            for (var owner : protocols.keySet())
+                assertTrue(provenance.lines().anyMatch(row -> row.endsWith("\tlanguage/src/ceylon/language/"
+                        + owner + ".ceylon")), provenance);
+        }
+    }
+
+    private static byte[] jarBytes(JarFile jar, String entry) throws IOException {
+        try (var input = jar.getInputStream(jar.getJarEntry(entry))) {
+            return input.readAllBytes();
+        }
     }
 
     private Run compileNumericReplay(String output, Path runtime, Path dependency, List<String> sources) throws Exception {

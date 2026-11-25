@@ -59,6 +59,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String NUMBER_PROTOCOLS_RECORD = "META-INF/ceylon-fenix/" + NumberRuntimeProduct.BINDINGS;
     private static final String BYTE_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.BYTE_BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
@@ -679,6 +680,32 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> NUMBER_PROTOCOLS_PINS = numberProtocolsPins();
+
+    private static Map<String, Pin> numberProtocolsPins() {
+        var pins = new HashMap<>(BYTE_SINGLETON_PINS);
+        pins.put(NUMBER_PROTOCOLS_RECORD, new Pin(1877, "de27768b5890a127d8b75fe25ca1274cb6088b6ef208cdd157e01ea8d077bd3d"));
+        pins.put(ENTRY_INDEX, new Pin(14135, "be34fdc8f29e771d68d15e13ce1bd59779e012479a4bc37d5035f0619833924a"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(9058, "896e0872474d348da17cbc5ead2b2afd9758f9eaf7ed96aaf9327e9b5e74d99e"));
+        pins.put(PROVENANCE, new Pin(11341, "6ac4dafa1e7db0ecc0fc8d4dcafcc71acd76acf82caf4b4da97f4d049903fb7a"));
+        pins.put(classEntry("ceylon.language.Exponentiable"),
+                new Pin(442, "6579de683be9c013e8a320a92b8a8c314147da8ed075be194e5963c0bd655837"));
+        pins.put(classEntry("ceylon.language.Multiplicable"),
+                new Pin(315, "d7d393cfd303285fad6d7c0088db9808a2852485c66dd3e15f7643b7fd9a6dfb"));
+        pins.put(classEntry("ceylon.language.Number"),
+                new Pin(1232, "eb2d37f8c33ca7aa47797f258e9d4de4912f37637e5b3a1e87766425e32934e3"));
+        pins.put(classEntry("ceylon.language.Number$impl"),
+                new Pin(1794, "fe713da23f092f9a17daafbfe9af2eaad00d3eb5a2874f97d04338e7342fd0d8"));
+        pins.put(classEntry("ceylon.language.Numeric"),
+                new Pin(447, "d6e67812c692e966fab2c60e36f82472fa51ed40eaae409c53dfeb0f39f439b8"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyNumberProtocolsPayload(Path classes) throws IOException {
+        verifyPayload(classes, NUMBER_PROTOCOLS_PINS, Set.of());
+    }
+
     static void verifyByteSingletonPayload(Path classes) throws IOException {
         verifyPayload(classes, BYTE_SINGLETON_PINS, Set.of());
     }
@@ -734,7 +761,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(BYTE_SINGLETON_RECORD) != null ? BYTE_SINGLETON_PINS
+                var pins = jar.getJarEntry(NUMBER_PROTOCOLS_RECORD) != null ? NUMBER_PROTOCOLS_PINS
+                        : jar.getJarEntry(BYTE_SINGLETON_RECORD) != null ? BYTE_SINGLETON_PINS
                         : jar.getJarEntry(BOXED_BYTE_RECORD) != null ? BOXED_BYTE_PINS
                         : jar.getJarEntry(BINARY_RECORD) != null ? BINARY_PINS
                         : jar.getJarEntry(ADDITIVE_RECORD) != null ? ADDITIVE_PINS
@@ -838,6 +866,10 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasNumberProtocols() {
+        return entries.containsKey(NUMBER_PROTOCOLS_RECORD);
+    }
+
     boolean hasBinaryProtocol() {
         return entries.containsKey(BINARY_RECORD);
     }
@@ -862,6 +894,8 @@ final class LanguageRuntime {
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)
+                || "ceylon.language.Multiplicable".equals(binding) || "ceylon.language.Numeric".equals(binding)
+                || "ceylon.language.Number".equals(binding) || "ceylon.language.Exponentiable".equals(binding)
                 || BYTE.equals(binding)
                 || standaloneSingleton(binding);
     }

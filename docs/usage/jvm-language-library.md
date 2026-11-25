@@ -946,3 +946,31 @@ use the runtime Byte or Finished. The compiler converts the payload
 at explicit boundaries to its existing private `Byte|Finished`
 carrier, while retaining canonical Finished.
 [Approved M196 scope](../../specs/r4-linked-numeric-witness-proposal.md#m196-transport-byte-through-the-original-singleton)
+
+## Link a source-library implementation of Number and Exponentiable
+
+Build the numeric protocol runtime and compile the Ceylon witness with
+that explicit runtime. Compile the Java observer separately and launch
+it with the source library and runtime on the classpath.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$fixture = 'cli/src/test/resources/programs/language-slice/number-protocols'
+$runtime = 'build/ceylon.language-number-protocols.jar'
+$witness = 'build/number-witness.jar'
+New-Item -ItemType Directory -Force build/number-empty | Out-Null
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --number-protocols $runtime
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out $witness --language-runtime $runtime "$fixture/witness/Step.ceylon"
+javac --release 25 -proc:none -implicit:none -sourcepath build/number-empty --module-path build/number-empty -cp "$runtime;$witness" -d build/number-observer "$fixture/NumberProtocolObserver.java"
+java --limit-modules java.base -Xverify:all -cp "$runtime;$witness;build/number-observer" NumberProtocolObserver $runtime $witness
+~~~
+
+The runtime publishes the original `Multiplicable`, `Numeric`, `Number`
+and `Exponentiable` interfaces. The `Number` defaults for magnitude, sign
+and comparison delegate to a companion generated from the checked Ceylon
+bodies. `Step` implements `Number<Step>` and `Exponentiable<Step,Count>`,
+sharing the `Numeric<Step>` ancestor. The compiler retains both parent
+applications in the JAR. Java's erased power bridge takes `Object`, checks
+for `Count` and calls the typed implementation. `Count` also implements
+`Numeric<Count>`. The observer exercises both Ceylon and Java call sites.
+[Approved M198 contract](../../specs/r4-linked-number-protocols.md)

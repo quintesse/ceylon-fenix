@@ -5,27 +5,36 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 
-record LinkedNumericProtocols(boolean additive, boolean binary) {
-    static final LinkedNumericProtocols NONE = new LinkedNumericProtocols(false, false);
+record LinkedNumericProtocols(boolean additive, boolean binary, boolean number) {
+    static final LinkedNumericProtocols NONE = new LinkedNumericProtocols(false, false, false);
 
     static LinkedNumericProtocols from(LanguageRuntime runtime) {
-        return runtime == null ? NONE : new LinkedNumericProtocols(runtime.hasAdditiveProtocols(), runtime.hasBinaryProtocol());
+        return runtime == null ? NONE : new LinkedNumericProtocols(runtime.hasAdditiveProtocols(), runtime.hasBinaryProtocol(),
+                runtime.hasNumberProtocols());
     }
 
     String binaryName(Declaration model) {
-        if (model == null || !additive && !binary) return null;
+        if (model == null || !additive && !binary && !number) return null;
         var unit = model.getUnit();
         if (binary && model == unit.getLanguageModuleDeclaration("Binary")) return LanguageRuntime.BINARY;
+        if (number && NumberRuntimeProduct.NAMES.contains(model.getName())
+                && model == unit.getLanguageModuleDeclaration(model.getName()))
+            return "ceylon.language." + model.getName();
         return additive ? AdditiveRuntimeProduct.binaryName(model, unit) : null;
     }
 
     String memberOwner(Declaration member) {
-        return member.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Interface protocol
-                ? binaryName(protocol) : null;
+        if (!(member.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Interface protocol))
+            return null;
+        if (number && protocol == member.getUnit().getLanguageModuleDeclaration("Comparable"))
+            return LanguageRuntime.COMPARABLE;
+        return binaryName(protocol);
     }
 
     boolean ownsSource(String source) {
-        return additive && AdditiveRuntimeProduct.selects(source) || binary && BinaryRuntimeProduct.SOURCE.source().equals(source);
+        return additive && AdditiveRuntimeProduct.selects(source)
+                || binary && BinaryRuntimeProduct.SOURCE.source().equals(source)
+                || number && NumberRuntimeProduct.selects(source);
     }
 
     static String javaName(TypedDeclaration member) {

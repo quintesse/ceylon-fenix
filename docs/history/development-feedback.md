@@ -10090,3 +10090,44 @@ comparison. The four controls used 0.232 fewer summed seconds than
 M192. The CLI remained on the critical path
 and the extra measured work follows the witness coverage.
 [M197 review handoff](milestone-197-numeric-replay.md#2026-11-25-runtime-growth-investigation-and-review-handoff)
+
+## 2026-11-25 M198 linked Number protocols clean validation
+
+The wrapper exited 0 in **533.3498381 seconds**, 96.6501619 seconds
+below the limit. Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin
+25.0.4.1+1 and Gradle 9.2.1 used four workers. All 27 tasks executed.
+All 688 cases ran freshly with zero failures, errors or skips (96 CLI,
+421 JVM and 171 typechecker). Test identifiers match M197.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The expanded CLI case reuses the Byte replay's runtime build and
+javac invocation. It adds the Number and Exponentiable source-library
+witness, separate Java observation, signature and bridge inspection,
+and refusal cases. The scalar and combined oracle launches and Byte
+Singleton checks ran on the same expanded runtime.
+
+| Seconds | M197 | M198 | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 533.350 | +8.991 |
+| Byte Singleton and Number protocol CLI case | 14.933 | 18.199 | +3.266 |
+| Other 95 CLI cases, summed | 494.807 | 501.646 | +6.839 |
+| All 421 JVM cases, summed | 766.865 | 779.923 | +13.058 |
+| All 171 typechecker cases, summed | 108.046 | 109.746 | +1.700 |
+
+The CLI check completed last, followed by compiler staging. M197
+is both the preceding and batch-start baseline. The wrapper grew
+1.715% and the expanded case grew 21.9%. The wrapper and expanded
+case stayed below their respective investigation thresholds, and
+no existing case triggered the individual threshold. JUnit sums
+measure overlapping case work.
+
+The 781-path before and after input manifests match at
+`df5fb1c3ab49955004e038bcd0056215b4073b10a9f20224751ce24c69fc87dc`.
+Logs, task order, JUnit XML copies and the timing comparison are
+under `build/m198/completion/`. Module reports are under
+`cli/build/reports/tests/test/`, `jvm/build/reports/tests/test/` and
+`typechecker/build/reports/tests/test/`.
+[M198 review handoff](milestone-198-linked-number-protocols.md#frozen-clean-validation-and-review-handoff)

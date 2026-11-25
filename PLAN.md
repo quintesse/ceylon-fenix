@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M192 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M198 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -225,6 +225,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M190: explicit language runtime registration and lookup | Closed after independent round 1. Clean offline check passed 681 fresh tests in 461.8085026 s and isolated replay matched | [Approved scope](specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup) · [Review and closure](docs/history/milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure) |
 | M191: verified runtime-owned boxed Float | Closed after independent round 1. Clean offline check passed 683 fresh tests in 498.7587156 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m191--verify-one-runtime-owned-float) · [Review and closure](docs/history/milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure) |
 | M192: separately compiled Singleton<Float> transport | Closed after independent round 2. Clean offline check passed 684 fresh tests in 486.0067559 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) · [Review and closure](docs/history/milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure) |
+| M198: original linked numeric protocols | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.3498381 s | [Contract](specs/r4-linked-number-protocols.md) · [Review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -365,13 +366,29 @@ runtime and reconciles the numeric slice's class and resource inventory.
 Independent round 1 approved M197 and the M193–M197 batch is closed.
 R4 remains open for complete JVM source selection, the mixed runtime closure
 and both witnesses on the complete artifact. The next Float group's Array
-dependencies are recorded in the reassessment. Further milestone scope
-awaits a separate request and approval.
+dependencies are recorded in the reassessment.
 [M193 review and closure](docs/history/milestone-193-additive-protocols.md#2026-11-25-independent-round-2-and-closure)
 [M194 review and closure](docs/history/milestone-194-binary-protocol.md#2026-11-25-independent-round-1-and-closure)
 [M195 review and closure](docs/history/milestone-195-boxed-byte.md#2026-11-25-independent-round-1-and-closure)
 [M196 review and closure](docs/history/milestone-196-byte-singleton.md#2026-11-25-independent-round-1-and-closure)
 [M197 review and batch closure](docs/history/milestone-197-numeric-replay.md#2026-11-25-independent-round-1-and-batch-closure)
+
+The [approved M198–M203 batch](specs/r4-float-witness-next-batch.md) adds
+linked Float protocol dispatch and aggregation through the original Ceylon
+loop bodies, stabilizes private scalar helper naming, and replays both R4
+witnesses against the independently rebuilt successor. Native Array fast
+paths and Float parse and format remain open. The user approved the batch
+on 2026-11-25 for implementation, independent review and local closure
+at each milestone. M198 closed after independent round 1. It publishes
+the original Multiplicable, Numeric, Number and Exponentiable interfaces,
+executes Number's checked defaults and links a distinct exponent through
+a separately compiled Ceylon library and Java observer.
+[M198 review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure)
+
+The next action is the [M199 investigation](specs/r4-float-witness-next-batch.md#m199--dispatch-boxed-float-through-the-published-protocols).
+Compare the original native Float members with the published Number and
+Exponentiable signatures, then measure the necessary adaptations on an
+isolated boxed-Float dispatch witness.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

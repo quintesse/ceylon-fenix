@@ -2210,3 +2210,23 @@ native Byte implementation and metadata from M195. The additional
 binding record identifies the selected Byte constructor, first
 element, cursor and pull slots.
 [M196 implementation and evidence](docs/history/milestone-196-byte-singleton.md)
+
+## M198 original numeric protocols
+
+The runtime uses the existing, byte-pinned sources from
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Each provenance path is under
+`language/src/ceylon/language/`.
+
+| Source | SHA-256 |
+| --- | --- |
+| `Multiplicable.ceylon` | `9ec1121c8d918f9fff5b8ead086355f848d78b7054df52182a2f0c99dff38067` |
+| `Numeric.ceylon` | `f2f8f8cf82be1b70b2cbcc9a5446ed1526d808052e4f131fc6d8bd8b3a6074d0` |
+| `Number.ceylon` | `f3a9746b22d3e5118072ca8acbbdf5f71add75081febca3cdda329dd64c8e324` |
+| `Exponentiable.ceylon` | `940fa1123af8e4d954141239995c9abae0e5a4f63a4a1df77467ea659f3a4951` |
+
+The JVM projections retain the applied parent edges and recursive
+bounds in generic signatures. The first Java bound is Object, which
+preserves the established erased signature layout. The default companion
+uses the lowered original Number bodies and dispatches to the published
+Invertible slot and Comparison singleton owners.
+[M198 implementation and evidence](docs/history/milestone-198-linked-number-protocols.md)
