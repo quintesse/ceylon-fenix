@@ -8933,3 +8933,45 @@ inventories are in `build/m183/round-2/`. The 718-input before and
 after manifests match SHA-256
 `315d503e040ea89fdf32bdad5155027c3de589b5943b97b2014fca6199ef4910`.
 [M183 corrected validation](milestone-183-singleton-map.md#2026-11-25-corrected-validation)
+
+### 2026-11-25 M184 lazy Iterable.map clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 build 26200,
+Ryzen 9 5950X. The wrapper exited 0 in **600.0769469 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker)
+with zero failures, errors or skips. The eager map CLI case was
+renamed and extended to cover the independent lazy producer and
+consumer, cursor effects, descriptors and runtime capability
+diagnostics. The combined case took 28.136 seconds. All other test
+identifiers remain. The wrapper finished 29.923 seconds below the
+limit. Reports, logs and inventories are in `build/m184/completion/`.
+The 720-input before and after manifests match SHA-256
+`9a42fd3ae97237ce92df91ba93ccc6e264bd5faa3984026ba175ad602bf68aae`.
+[M184 implementation and validation](milestone-184-iterable-map.md)
+
+### 2026-11-25 M184 corrected lazy Iterable.map clean validation
+
+After the independent review corrections, the same canonical command
+on Windows 11 build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 exited 0 in **603.3814052 seconds**. All 27 actionable
+tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker)
+with no failures, errors or skips. The combined case retained its
+existing checks and added local Iterable and Iterator transport,
+implicit inherited map, and the checked optional view. It took
+27.933 seconds. All round-1 identifiers remain. The wrapper finished
+26.619 seconds below the limit. The 720-input manifests match
+SHA-256 `ef20c7597b807cfdc231122ddf06b985285f350d9ddb1a5ad2cd1255825d6a98`.
+Reports, logs and inventories are in `build/m184/round-2/`.
+[M184 corrected validation](milestone-184-iterable-map.md#2026-11-25-corrected-validation)

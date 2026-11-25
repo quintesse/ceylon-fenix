@@ -1,6 +1,7 @@
 import ceylon.language.Callable;
 import ceylon.language.Empty;
 import ceylon.language.Integer;
+import ceylon.language.Iterable;
 import ceylon.language.Null;
 import ceylon.language.Singleton;
 import ceylon.language.Tuple;
@@ -10,8 +11,10 @@ import consumer.Consumer;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
+import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import producer.Producer;
+import producer.LazyInput;
 
 final class SingletonMapObserver {
     private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
@@ -89,6 +92,70 @@ final class SingletonMapObserver {
         owner(optional.getClass(), args[1]);
         owner(Consumer.class, args[2]);
         System.out.println("eager map 41 and null to 42, one invocation, original box and failure");
+        lazyMap(consumer, args);
+    }
+
+    private static void lazyMap(Consumer consumer, String[] args) throws Exception {
+        demand(Iterable.class.isAssignableFrom(Singleton.class));
+        demand(!Iterable.class.isAssignableFrom(Empty.class) && !Iterable.class.isAssignableFrom(Tuple.class));
+        var source = new LazyInput();
+        var callback = source.projection();
+        descriptor(callback, OPTIONAL);
+        var result = consumer.projectLazy(source, callback);
+        demand(source.acquisitions() == 0 && source.calls() == 0);
+        var type = ((ReifiedType) result).$getType$();
+        demand(type.equals(TypeDescriptor.klass(Iterable.class, INTEGER, TypeDescriptor.klass(Null.class))));
+        demand(consumer.optionalView(result) == result && ((ReifiedType) consumer.optionalView(result)).$getType$().equals(type));
+        var first = consumer.traverse(result);
+        var second = result.iterator();
+        demand(first != second && source.acquisitions() == 2 && source.calls() == 0);
+        demand(((ReifiedType) first).$getType$().equals(TypeDescriptor.klass(BaseIterator.class, INTEGER)));
+
+        var done = finished_.get_();
+        demand(((Integer) first.next()).longValue() == 42 && source.calls() == 1 && source.nullCount() == 0);
+        demand(((Integer) first.next()).longValue() == 99 && source.calls() == 2 && source.nullCount() == 1);
+        demand(((Integer) second.next()).longValue() == 42 && source.calls() == 3 && source.nullCount() == 1);
+        demand(first.next() == done && first.next() == done && source.calls() == 3);
+        demand(((Integer) second.next()).longValue() == 99 && source.calls() == 4 && source.nullCount() == 2);
+        demand(second.next() == done && second.next() == done && source.calls() == 4);
+
+        var failure = new IllegalStateException("original lazy failure");
+        var sent = Integer.instance(19);
+        var calls = new int[1];
+        var throwing = new AbstractCallable<Integer>(INTEGER, tuple(OPTIONAL), "throwing", (short) -1) {
+            @Override public Integer $call$(Object value) {
+                calls[0]++;
+                if (value == null) throw failure;
+                return sent;
+            }
+        };
+        var delayed = consumer.projectLazy(source, throwing);
+        demand(calls[0] == 0 && source.acquisitions() == 2);
+        var cursor = delayed.iterator();
+        demand(calls[0] == 0 && source.acquisitions() == 3);
+        demand(cursor.next() == sent && calls[0] == 1);
+        try {
+            cursor.next();
+            throw new AssertionError("Expected the callback to fail on the null pull");
+        } catch (IllegalStateException caught) {
+            demand(caught == failure && calls[0] == 2);
+        }
+        demand(cursor.next() == done && cursor.next() == done && calls[0] == 2);
+        demand(((Integer) consumer.pullLazy(source, callback)).longValue() == 42);
+        demand(source.acquisitions() == 4 && source.calls() == 5 && source.nullCount() == 2);
+
+        var inherited = source.transformed(callback);
+        demand(source.acquisitions() == 4 && source.calls() == 5);
+        var implicit = inherited.iterator();
+        demand(source.acquisitions() == 5 && source.calls() == 5);
+        demand(((Integer) implicit.next()).longValue() == 42 && source.calls() == 6);
+        demand(((Integer) implicit.next()).longValue() == 99 && source.calls() == 7 && source.nullCount() == 3);
+        demand(implicit.next() == done && implicit.next() == done && source.calls() == 7);
+        for (var owner : List.of(Iterable.class, result.getClass(), first.getClass()))
+            owner(owner, args[0]);
+        owner(source.getClass(), args[1]);
+        owner(source.iterator().getClass(), args[1]);
+        System.out.println("lazy map 41 and null to 42 and 99, independent cursors and delayed failure");
     }
 
     private static TypeDescriptor tuple(TypeDescriptor element) {
@@ -119,6 +186,6 @@ final class SingletonMapObserver {
     }
 
     private static void demand(boolean condition) {
-        if (!condition) throw new AssertionError("Eager Singleton.map witness failed");
+        if (!condition) throw new AssertionError("Map witness failed");
     }
 }

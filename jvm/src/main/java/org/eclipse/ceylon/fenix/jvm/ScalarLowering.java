@@ -775,6 +775,9 @@ final class ScalarLowering {
         }
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
+        if (linkedIterable != null && linkedIterable.carrier(expected) != null
+                && (linkedIterable.carrier(actual) != null || linkedIterable.sourceProducer(actual) != null)
+                && actual.isSubtypeOf(expected)) return;
         var linkedSource = usesLinkedEmptySlots() ? linkedTupleReceiver(expression) : null;
         if (publicIntegerSequence(linkedSource) || linkedOptionalSingleton && publicIntegerCursor(linkedSource)) {
             var linkedTarget = linkedTupleType(expected);
@@ -1009,6 +1012,9 @@ final class ScalarLowering {
                             && demandsPrivateEmptyMember(member);
                     if (privateMember) sequences = sequenceCandidate;
                     else if (n instanceof Tree.Term term && linkedSequenceCarrier(term.getTypeModel()) != null
+                            || n instanceof Tree.StaticMemberOrTypeExpression reference && linkedIterable != null
+                                    && (linkedIterable.slot(reference, linkedIterable.map)
+                                            || linkedIterable.slot(reference, linkedIterable.iterator))
                             || n instanceof Tree.QualifiedMemberExpression member && (LinkedEmptySequence.slot(member) != null
                                     || sourceLibrary && linkedSequenceSlot(member) != null
                                     || linkedSingletonMap && LinkedSingleton.map(member)
@@ -1962,6 +1968,7 @@ final class ScalarLowering {
     private boolean linkedSingleton;
     private boolean linkedOptionalSingleton;
     private boolean linkedSingletonMap;
+    private LinkedIterable linkedIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> privateSingletonBindings = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -2311,6 +2318,10 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedIterable != null) {
+            var shared = linkedIterable.carrier(t);
+            if (shared != null) return shared;
+        }
         if (usesLinkedEmptySlots()) {
             var singleton = linkedSingleton ? LinkedSingleton.carrier(t, linkedOptionalSingleton) : null;
             if (LinkedSingleton.singleton(singleton) && !privateSingletonSite(n)) return singleton;
@@ -3403,6 +3414,8 @@ final class ScalarLowering {
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedSingletonMap = runtime.hasSingletonMap();
+            if (sourceLibrary && runtime.hasIterableMap())
+                linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
                 linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
@@ -3611,6 +3624,7 @@ final class ScalarLowering {
         for (var u : units) {
             if (linkedFinished != null && u == linkedFinished.unit()
                     || linkedIterator != null && u.compilationUnit().getUnit() == linkedIterator.owner().getUnit()
+                    || linkedIterable != null && u.compilationUnit().getUnit() == linkedIterable.owner.getUnit()
                     || linkedComparison != null && u == linkedComparison.unit()
                     || linkedComparable != null && u == comparable.unit()) continue;
             current = u; unit = u.compilationUnit().getUnit();
@@ -3812,6 +3826,7 @@ final class ScalarLowering {
     }
     private String linkedReferenceName(ClassOrInterface model) {
         if (linkedIterator != null && model == linkedIterator.owner()) return LanguageRuntime.ITERATOR;
+        if (linkedIterable != null && model == linkedIterable.owner) return LanguageRuntime.ITERABLE;
         if (model == linkedComparable) return LanguageRuntime.COMPARABLE;
         if (linkedFinished != null) {
             if (model == linkedFinished.baseDeclaration()) return LanguageRuntime.FINISHED;
@@ -6644,6 +6659,7 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if (linkedIterable != null && linkedIterableTransport(value.type(), expected)) return;
         if (emptyRepresentationChange(value.type(), expected) || linkedEmptySequence && (widensPublicSequence(value.type(), expected)
                 || value.type().equals(expected) && (publicSequence(expected) || publicIntegerCursor(expected))))
             return;
@@ -8173,10 +8189,17 @@ final class ScalarLowering {
                 reject(c, "Linked Tuple construction requires two listed arguments");
             return linkedTuple((Tree.ListedArgument) args.get(0), ((Tree.ListedArgument) args.get(1)).getExpression(), c);
         }
+        if (usesLinkedEmptySlots() && linkedIterable != null && c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
+                && linkedIterable.slot(member, linkedIterable.map))
+            return linkedIterableMap(c, member);
         if (usesLinkedEmptySlots() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (linkedSingleton && LinkedSingleton.map(member)
                     && LinkedSingleton.singleton(linkedTupleType(member.getPrimary().getTypeModel())))
                 return linkedSingletonMap(c, member);
+            if (linkedIterable != null && linkedIterable.slot(member, linkedIterable.iterator)) {
+                var receiver = linkedIterableOperand(member);
+                return new RuntimeMemberCall(scalar(c.getTypeModel(), c), receiver, linkedIterable.iterator.getName(), List.of(), loc(c));
+            }
             var slot = linkedSequenceSlot(member);
             if (slot != null && (linkedEmptyReceiver(member.getPrimary()) || linkedEmptyLiteralMember(member)))
                 return linkedEmptyMember(slot, linkedEmptyOperand(member.getPrimary()), arguments(c), c, statement);
@@ -10172,21 +10195,60 @@ final class ScalarLowering {
             reject(call, "Singleton.map requires the eager Singleton.map language runtime");
         if (!LinkedSingleton.integerMap(call, member))
             reject(call, "Linked Singleton.map requires an Integer result");
+        var callback = linkedMapCallback(call, member, "Singleton");
+        var receiver = expr(member.getPrimary());
+        if (!LinkedSingleton.singleton(receiver.type()))
+            reject(member.getPrimary(), "Singleton.map requires the public Singleton receiver");
+        return new RuntimeMemberCall(LinkedSingleton.OWNER, receiver, member.getDeclaration().getName(),
+                List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+    }
+
+    private Expr linkedIterableMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
+        if (!linkedIterable.integerMap(call, member))
+            reject(call, "Linked Iterable.map requires an Integer result");
+        var receiver = linkedIterableOperand(member);
+        var callback = linkedMapCallback(call, member, "Iterable");
+        return new RuntimeMemberCall(LinkedIterable.INTEGER, receiver, linkedIterable.map.getName(),
+                List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+    }
+
+    private Expr linkedIterableOperand(Tree.StaticMemberOrTypeExpression member) {
+        var receiver = member instanceof Tree.QualifiedMemberExpression qualified ? expr(qualified.getPrimary()) : self(member);
+        var type = linkedIterable.receiverType(member);
+        var carrier = linkedIterable.carrier(type);
+        if (carrier == null) carrier = linkedIterable.sourceProducer(type);
+        if (carrier == null || !linkedIterableTransport(receiver.type(), carrier))
+            reject(member, "Iterable member requires the public Iterable receiver");
+        return receiver.type().equals(carrier) ? receiver : new CastExpr(carrier, receiver, loc(member));
+    }
+
+    private boolean linkedIterableTransport(Kind source, Kind target) {
+        boolean stream = LinkedIterable.INTEGER.equals(target) || LinkedIterable.OPTIONAL.equals(target);
+        if (!stream && !publicIntegerCursor(target)) return false;
+        if (stream && (source.equals(target) || LinkedIterable.INTEGER.equals(source) && LinkedIterable.OPTIONAL.equals(target)))
+            return true;
+        if (!(source instanceof Reference reference) || !(referenceModels.get(reference) instanceof ClassOrInterface model)) return false;
+        if (!stream) {
+            var cursor = model.getType().getSupertype(linkedIterator.owner());
+            var element = linkedIterator.application(cursor);
+            return element != null && element.box().equals(LanguageRuntime.INTEGER)
+                    && (LinkedSingleton.OPTIONAL_CURSOR.equals(target) || element.type().isExactly(unit.getIntegerType()));
+        }
+        var carrier = linkedIterable.sourceProducer(model.getType());
+        return target.equals(carrier) || LinkedIterable.INTEGER.equals(carrier) && LinkedIterable.OPTIONAL.equals(target);
+    }
+
+    private Expr linkedMapCallback(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member, String owner) {
         var listed = call.getPositionalArgumentList();
         if (call.getNamedArgumentList() != null || listed == null || listed.getPositionalArguments().size() != 1
                 || !(listed.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Linked Singleton.map requires one listed callback argument");
+            reject(call, "Linked " + owner + ".map requires one listed callback argument");
         var projection = ((Tree.ListedArgument) listed.getPositionalArguments().getFirst()).getExpression();
         var actual = ungroup(projection).getTypeModel();
         var signature = LinkedCallable.signature(actual, unit, true);
         if (signature == null || !actual.isSubtypeOf(LinkedSingleton.projection(member)))
-            reject(projection, "Linked Singleton.map requires a compatible fixed Integer(Integer) or Integer(Integer?) callback");
-        var receiver = expr(member.getPrimary());
-        if (!LinkedSingleton.singleton(receiver.type()))
-            reject(member.getPrimary(), "Singleton.map requires the public Singleton receiver");
-        var callback = boundary(expr(projection), signature, projection);
-        return new RuntimeMemberCall(LinkedSingleton.OWNER, receiver, member.getDeclaration().getName(),
-                List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+            reject(projection, "Linked " + owner + ".map requires a compatible fixed Integer(Integer) or Integer(Integer?) callback");
+        return boundary(expr(projection), signature, projection);
     }
 
     private Expr linkedEmptySingleton(String owner, Tree.Term site) {
@@ -10617,6 +10679,7 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
+        if (linkedIterable != null && linkedIterableTransport(raw.type(), target)) return raw;
         if (emptyRepresentationChange(raw.type(), target)) return convertEmptyRepresentation(raw, target, n);
         if (linkedEmptySequence && widensPublicSequence(raw.type(), target)) return raw;
         if (raw.type() == Kind.CHARACTER || target == Kind.CHARACTER)

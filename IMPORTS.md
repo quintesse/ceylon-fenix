@@ -1959,3 +1959,21 @@ slot. The new binding record identifies this selection. The retained
 AbstractCallable native source and TypeDescriptor variant are those
 recorded for M182.
 [M183 implementation and validation](docs/history/milestone-183-singleton-map.md)
+
+## M184 original lazy Iterable.map
+
+The lazy map projection selects the existing, byte-identical
+`language/src/ceylon/language/Iterable.ceylon` from upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Its SHA-256 is
+`444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd`.
+The checked source selection verifies `this`, the comprehension's
+bound element and callback, and the result's Element and Absent
+arguments. The JVM projection emits the original iterator formal
+and a deferred comprehension that advances the source cursor and
+applies the callback through the native fixed-unary slot. The
+public Singleton implements the interface and javac supplies the
+covariant bridge to its original eager override. The projected
+default uses the checked Null absence of the admitted source
+producers. The runtime binding, omission and source records
+identify this selection. No imported source or native adapter changes.
+[M184 implementation and validation](docs/history/milestone-184-iterable-map.md)

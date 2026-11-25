@@ -1046,6 +1046,9 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
+        if (LinkedIterable.INTEGER.equals(k) || LinkedIterable.OPTIONAL.equals(k))
+            return reference(LanguageRuntime.ITERABLE) + "<" + reference(LanguageRuntime.INTEGER)
+                    + "," + reference(LanguageRuntime.NULL_CLASS) + ">";
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));

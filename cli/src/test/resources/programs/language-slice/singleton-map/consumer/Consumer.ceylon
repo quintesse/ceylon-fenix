@@ -13,4 +13,18 @@ shared class Consumer() {
     shared Integer(Integer) definiteView(Integer(Integer?) collecting) => collecting;
 
     shared Integer invokeOptional(Integer(Integer?) collecting) => collecting(null);
+
+    shared Iterable<Integer,Null> projectLazy(Iterable<Integer?,Null> source, Integer(Integer?) collecting)
+            => source.map<Integer>(collecting);
+
+    shared Iterator<Integer> traverse(Iterable<Integer,Null> source) => source.iterator();
+
+    shared Iterable<Integer?,Null> optionalView(Iterable<Integer,Null> source) => source;
+
+    shared Integer?|Finished pullLazy(Iterable<Integer?,Null> source, Integer(Integer?) collecting) {
+        value mapped = source.map<Integer>(collecting);
+        Iterable<Integer?,Null> widened = mapped;
+        value cursor = widened.iterator();
+        return cursor.next();
+    }
 }

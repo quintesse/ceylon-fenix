@@ -73,6 +73,8 @@ final class SourceLibrarySymbols {
     private final boolean sharedSingleton;
     private final boolean sharedCallable;
     private final boolean singletonMap;
+    private final LinkedIterable iterable;
+    private final boolean iterableMap;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -86,7 +88,7 @@ final class SourceLibrarySymbols {
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
-            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap) {
+            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -98,13 +100,16 @@ final class SourceLibrarySymbols {
         this.sharedSingleton = sharedSingleton;
         this.sharedCallable = sharedCallable;
         this.singletonMap = singletonMap;
+        this.iterable = iterable;
+        this.iterableMap = iterableMap;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
-            boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap) {
+            boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
+            LinkedIterable iterable, boolean iterableMap) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -156,6 +161,8 @@ final class SourceLibrarySymbols {
                             && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
                                     .contains(member.getDeclarationModel().getName())
                             || sharedCharacter && member.getDeclarationModel().getName().equals("Character")
+                            || iterableMap && (member.getDeclarationModel() == iterable.owner
+                                    || member.getDeclarationModel() == member.getUnit().getNullDeclaration())
                             || sharedEmpty && LinkedEmptySequence.languageOwner(member.getDeclarationModel(), member.getUnit())
                             || sharedTuple && (member.getDeclarationModel() == member.getUnit().getTupleDeclaration()
                                     || member.getDeclarationModel() == member.getUnit().getSequenceDeclaration())
@@ -325,19 +332,29 @@ final class SourceLibrarySymbols {
         var result = type == null ? VOID : type(type, owner, model, owner.shared() && declaration.isShared(), syntax);
         var root = root(declaration);
         boolean iteratorNext = sharedIteration && root == iterator.next();
-        if (!iteratorNext && !owners.containsKey(root.getContainer())) reject(syntax, "Source library refinement requires a supplied source declaration");
+        boolean iterableIterator = iterableMap && root == iterable.iterator;
+        if (!iteratorNext && !iterableIterator && !owners.containsKey(root.getContainer()))
+            reject(syntax, "Source library refinement requires a supplied source declaration");
         if (iteratorNext) {
             var application = iterator.application(model.getType().getSupertype(iterator.owner()));
             if (application == null || type == null || !type.isExactly(application.result()))
                 reject(syntax, "Linked Iterator.next requires the exact "
                         + (application == null ? "applied element" : application.logical()) + "|Finished result");
         }
+        if (iterableIterator) {
+            var applied = model.getType().getSupertype(iterable.owner);
+            if (iterable.carrier(applied) == null || type == null
+                    || !type.isExactly(applied.getTypedReference(iterable.iterator, List.of()).getType()))
+                reject(syntax, "Linked Iterable.iterator requires the exact Iterator of the applied Element");
+        }
         var name = declaration.getName();
         var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
+        var rootOwner = iteratorNext ? LanguageRuntime.ITERATOR : iterableIterator ? LanguageRuntime.ITERABLE
+                : owners.get(root.getContainer()).binaryName();
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
-                name, result, inputs, iteratorNext ? LanguageRuntime.ITERATOR : owners.get(root.getContainer()).binaryName(), root.getName(), callable));
+                name, result, inputs, rootOwner, root.getName(), callable));
         memberSites.put(declaration, syntax);
     }
 
@@ -354,6 +371,15 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (declaration == iterable.owner) {
+            if (!iterableMap) reject(site, "Iterable source-library linkage requires the lazy Iterable.map language runtime");
+            var applied = iterable.carrier(type);
+            if (applied == null)
+                reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>");
+            var logical = applied.equals(LinkedIterable.OPTIONAL) ? "Iterable<Integer?,Null>" : "Iterable<Integer,Null>";
+            return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS)),
+                    LanguageRuntime.ITERABLE, logical, Set.of(LanguageRuntime.ITERABLE, LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS));
+        }
         var singleton = publicSingleton ? LinkedSingleton.carrier(type, optionalSingleton) : null;
         if (LinkedSingleton.OPTIONAL_SEQUENTIAL.equals(singleton))
             return new TypeUse(LanguageRuntime.SEQUENTIAL + "<?>", LanguageRuntime.SEQUENTIAL,
@@ -445,7 +471,7 @@ final class SourceLibrarySymbols {
             signature(occupied, erased(member), actual, syntax);
             var root = root(actual);
             if (root != actual) {
-                if (sharedIteration && root == iterator.next()) continue;
+                if (sharedIteration && root == iterator.next() || iterableMap && root == iterable.iterator) continue;
                 signature(occupied, erased(members.get(root)), actual, syntax);
                 var inherited = model.getType().getTypedReference((TypedDeclaration)root, List.of()).getType();
                 requireJavaApplication(((TypedDeclaration)actual).getType(), inherited, syntax,
@@ -456,6 +482,12 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (iterableMap && target.getDeclaration() == iterable.owner) {
+            var actual = iterableReceiver(source);
+            if (actual == null || iterable.carrier(target) == null || !source.isSubtypeOf(target))
+                reject(site, message + ": requires a projected Iterable carrier");
+            return;
+        }
         if (sharedEmpty && LinkedEmptySequence.CURSOR.equals(LinkedEmptySequence.carrier(target))) {
             if (!LinkedEmptySequence.CURSOR.equals(LinkedEmptySequence.carrier(source))) reject(site, message);
             return;
@@ -526,9 +558,12 @@ final class SourceLibrarySymbols {
                         var local = attribute.getDeclarationModel();
                         var initializer = attribute.getSpecifierOrInitializerExpression();
                         boolean integer = local.getType().isExactly(attribute.getUnit().getIntegerType());
-                        if (!(integer || !local.isVariable() && linkedCallable(local.getType(), attribute))
+                        if (!(integer || !local.isVariable() && (linkedCallable(local.getType(), attribute)
+                                || iterableMap && projectedStreamLocal(local.getType())))
                                 || initializer == null || initializer instanceof Tree.LazySpecifierExpression)
-                            reject(attribute, "Source library locals require an initialized Integer or fixed Integer(Integer) value");
+                            reject(attribute, iterableMap
+                                    ? "Source library locals require an initialized Integer, fixed Integer callable or immutable projected Iterable or Iterator"
+                                    : "Source library locals require an initialized Integer or fixed Integer(Integer) value");
                         parameters.add(local);
                     }
                     if (attribute.getSpecifierOrInitializerExpression() != null)
@@ -643,6 +678,18 @@ final class SourceLibrarySymbols {
                     typedExpression(projection, LinkedSingleton.projection(member));
                     break;
                 }
+                if (primary instanceof Tree.StaticMemberOrTypeExpression member && iterable.slot(member, iterable.map)) {
+                    if (!iterableMap) reject(invocation, "Iterable.map requires the lazy Iterable.map language runtime");
+                    if (iterableReceiver(iterable.receiverType(member)) == null || !iterable.integerMap(invocation, member))
+                        reject(invocation, "Linked Iterable.map requires a projected receiver and Integer result");
+                    if (member instanceof Tree.QualifiedMemberExpression qualified) expression(qualified.getPrimary());
+                    var argument = unaryArgument(invocation, "Linked Iterable.map requires one listed callback argument");
+                    var projection = argument.getExpression();
+                    if (!linkedCallable(projection.getTypeModel(), projection))
+                        reject(projection, "Linked Iterable.map requires a fixed Integer(Integer) or Integer(Integer?) callback");
+                    typedExpression(projection, LinkedSingleton.projection(member));
+                    break;
+                }
                 if (sharedCallable && !(primary instanceof Tree.StaticMemberOrTypeExpression reference
                         && reference.getDeclaration() instanceof Function function && members.containsKey(function))
                         && linkedCallable(primary.getTypeModel(), term)) {
@@ -672,6 +719,8 @@ final class SourceLibrarySymbols {
                 } else if (invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && member.getDeclaration() instanceof Function && (members.containsKey(member.getDeclaration())
                                 || sharedIteration && member.getDeclaration() == iterator.next()
+                                || iterableMap && iterable.slot(member, iterable.iterator)
+                                        && iterableReceiver(member.getPrimary().getTypeModel()) != null
                                 || sharedEmpty && LinkedEmptySequence.slot(member) != null
                                 || sharedTuple && LinkedTuple.slot(member) != null
                                 || publicSingleton && LinkedSingleton.slot(member, optionalSingleton) != null
@@ -697,6 +746,18 @@ final class SourceLibrarySymbols {
 
     private boolean linkedCallable(Type type, Node site) {
         return sharedCallable && LinkedCallable.signature(type, site.getUnit(), singletonMap) != null;
+    }
+
+    private ScalarIr.Reference iterableReceiver(Type type) {
+        var carrier = iterable.carrier(type);
+        if (carrier != null) return carrier;
+        return owners.containsKey(type.resolveAliases().getDeclaration()) ? iterable.sourceProducer(type) : null;
+    }
+
+    private boolean projectedStreamLocal(Type type) {
+        if (iterable.carrier(type) != null) return true;
+        var cursor = iterator.application(type.resolveAliases());
+        return cursor != null && cursor.box().equals(LanguageRuntime.INTEGER);
     }
 
     private Tree.ListedArgument unaryArgument(Tree.InvocationExpression invocation, String message) {

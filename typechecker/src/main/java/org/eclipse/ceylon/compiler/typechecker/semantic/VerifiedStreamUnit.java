@@ -13,9 +13,11 @@ public final class VerifiedStreamUnit {
     }
     public static final Resource CHAINED_ITERATOR = new Resource("ChainedIterator", 1249,
             "9ec3d30ef65d6a3579306e8a3fb83c453810556d96aee6bc4066dabcca356d59");
+    public static final Resource ITERABLE = new Resource("Iterable",71556,
+            "444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd");
     public static final List<Resource> RESOURCES=List.of(
         new Resource("Iterator",1874,"205d8145f4f3cabb171c0a746fbd8555f2a12eb1ecbf5b36c300a9e098890422"),
-        new Resource("Iterable",71556,"444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd"),
+        ITERABLE,
         new Resource("Category",4401,"8d1795598b62bf331783648ae89a826656f51def8d6ea756707ed3bea6514878"), CHAINED_ITERATOR);
     public static final Set<String> ELEMENT_ACCESS=Set.of("first","last","getFromFirst","find","findLast");
     public static final Set<String> DEFAULTS=Set.of("empty","size","each","count","any","every","fold","filter","map",

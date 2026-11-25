@@ -1,0 +1,68 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.util.List;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Interface;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+
+/** Checked transport for source-library Iterable and its separately projected slots. */
+final class LinkedIterable {
+    static final ScalarIr.Reference INTEGER = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
+            List.of(ScalarIr.Kind.INTEGER));
+    static final ScalarIr.Reference OPTIONAL = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
+            List.of(LinkedSingleton.OPTIONAL_ELEMENT));
+
+    final Interface owner;
+    final Function map;
+    final Function iterator;
+
+    LinkedIterable(Interface owner) {
+        this.owner = owner;
+        map = (Function) owner.getDirectMember("map", null, false);
+        iterator = (Function) owner.getDirectMember("iterator", null, false);
+    }
+
+    ScalarIr.Reference carrier(Type input) {
+        if (input == null) return null;
+        var type = input.resolveAliases();
+        if (type.getDeclaration() != owner || !type.getVarianceOverrides().isEmpty()) return null;
+        var unit = owner.getUnit();
+        var arguments = type.getTypeArgumentList();
+        if (arguments.size() != 2 || !arguments.getLast().isExactly(unit.getNullType())) return null;
+        var element = arguments.getFirst();
+        if (element.isExactly(unit.getIntegerType())) return INTEGER;
+        return element.isExactly(unit.getOptionalType(unit.getIntegerType())) ? OPTIONAL : null;
+    }
+
+    ScalarIr.Reference sourceProducer(Type input) {
+        if (input == null) return null;
+        var type = input.resolveAliases();
+        if (!(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class producer)
+                || producer.getSatisfiedTypes().size() != 1) return null;
+        return carrier(producer.getSatisfiedTypes().getFirst());
+    }
+
+    boolean slot(Tree.StaticMemberOrTypeExpression member, Function slot) {
+        if (member.getDeclaration() != slot) return false;
+        return switch (member) {
+            case Tree.QualifiedMemberExpression qualified -> !qualified.getStaticMethodReference()
+                    && qualified.getMemberOperator() instanceof Tree.MemberOp;
+            case Tree.BaseMemberExpression base -> slot == map && sourceProducer(receiverType(base)) != null;
+            default -> false;
+        };
+    }
+
+    Type receiverType(Tree.StaticMemberOrTypeExpression member) {
+        if (member instanceof Tree.QualifiedMemberExpression qualified) return qualified.getPrimary().getTypeModel();
+        var enclosing = ModelUtil.getContainingClassOrInterface(member.getScope());
+        return enclosing == null ? null : enclosing.getType();
+    }
+
+    boolean integerMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
+        var target = member.getTarget();
+        return INTEGER.equals(carrier(call.getTypeModel())) && target != null && target.getTypeArgumentList().size() == 1
+                && target.getTypeArgumentList().getFirst().isExactly(owner.getUnit().getIntegerType());
+    }
+}

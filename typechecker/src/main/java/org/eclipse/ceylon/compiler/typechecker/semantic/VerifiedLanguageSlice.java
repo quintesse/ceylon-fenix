@@ -43,6 +43,7 @@ public final class VerifiedLanguageSlice {
     private final String nativeName;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
     private final VerifiedStreamUnit iterator;
+    private final VerifiedStreamUnit iterable;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
     private final VerifiedInitializationError initializationError;
@@ -54,7 +55,7 @@ public final class VerifiedLanguageSlice {
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, List<AnnotationProjection> annotations, String nativeName,
-            List<VerifiedJvmLeaves.Body> jvmLeaves, VerifiedStreamUnit iterator, List<VerifiedRuntimeObjects> runtimeObjects,
+            List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime) {
@@ -65,7 +66,8 @@ public final class VerifiedLanguageSlice {
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
         this.jvmLeaves = List.copyOf(jvmLeaves);
-        this.iterator = iterator;
+        this.iterator = streams.getFirst();
+        this.iterable = streams.getLast();
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
         this.initializationError = initializationError;
@@ -147,6 +149,11 @@ public final class VerifiedLanguageSlice {
         return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true);
     }
 
+    public static VerifiedLanguageSlice checkWithIterableMapRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true,
+                VerifiedStreamUnit.ITERABLE.source());
+    }
+
     public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
             .filter(pin -> pin.name().equals("Singleton")).findFirst().orElseThrow();
 
@@ -208,7 +215,15 @@ public final class VerifiedLanguageSlice {
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
             boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton) {
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime, emptySequence,
+                tupleRuntime, emptyOrSingleton, singleton, optionalSingleton, null);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
+            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, String additionalSource) {
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
+                || name.equals(additionalSource)
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
                 || characterRuntime && VerifiedCharacterRuntime.selects(name)
@@ -272,7 +287,7 @@ public final class VerifiedLanguageSlice {
         if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", false));
         if (emptySequence) verifyCallable(language.units());
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, projections,
-                language.classNameHeader().getName(), language.jvmLeaves(), language.streams().getFirst(), language.runtimeObjects(),
+                language.classNameHeader().getName(), language.jvmLeaves(), language.streams(), language.runtimeObjects(),
                 language.nativeNumbers(), language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
                 emptySequence ? language.sequences() : null,
@@ -379,6 +394,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }
     public VerifiedInitializationError initializationError() { return initializationError; }
     public VerifiedStreamUnit iterator() { return iterator; }
+    public VerifiedStreamUnit iterable() { return iterable; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }

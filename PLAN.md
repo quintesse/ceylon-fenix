@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M183 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M184 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -216,6 +216,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M181: optional Singleton element descriptor | Closed after independent round 1. Clean offline check passed 678 fresh tests in 562.9731517 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m181--retain-optional-element-identity-through-singleton-and-its-cursor) · [Review and closure](docs/history/milestone-181-optional-singleton.md#2026-11-25-independent-round-1-and-closure) |
 | M182: captured fixed-unary Callable | Closed after independent round 2. Clean offline check passed 680 fresh tests in 581.6924375 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m182--export-a-captured-fixed-unary-native-callable) · [Review and closure](docs/history/milestone-182-fixed-unary-callable.md#2026-11-25-independent-round-2-and-closure) |
 | M183: original eager Singleton.map | Closed after independent round 2. Clean offline check passed 681 fresh tests in 595.4325293 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m183--link-and-execute-the-original-eager-singletonmap-override) · [Review and closure](docs/history/milestone-183-singleton-map.md#2026-11-25-independent-round-2-and-closure) |
+| M184: original lazy Iterable.map | Closed after independent round 2. Clean offline check passed 681 fresh tests in 603.3814052 s | [Approved scope](specs/r4-singleton-map-nightly-proposal.md#m184--link-and-execute-the-original-lazy-iterablemap-default) · [Review and closure](docs/history/milestone-184-iterable-map.md#2026-11-25-independent-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -289,9 +290,9 @@ M178 and below the 560-second target.
 [M179 review and closure](docs/history/milestone-179-suite-runtime.md#2026-11-25-independent-review-and-closure)
 M180's original Singleton of Integer is closed after independent review.
 M181's optional Integer Singleton, M182's captured fixed-unary Callable
-and M183's eager Singleton.map are closed after independent review.
-The next action is M184's original lazy Iterable.map default.
-M185 covers dispatch through one packaged call site. The user approved
+M183's eager Singleton.map, and M184's original lazy Iterable.map are
+closed after independent review. The next action is M185's dispatch
+through one packaged call site. The user approved
 M179–M185 on 2026-11-25.
 Full collection dispatch,
 Ranged, wider Callable signatures and String/List

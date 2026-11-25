@@ -2936,7 +2936,7 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused.jar")));
     }
 
-    @Test void invokesOriginalSingletonMapEagerlyAcrossIndependentLibraries() throws Exception {
+    @Test void invokesOriginalMapsAcrossIndependentLibraries() throws Exception {
         var root = "singleton-map";
         var producerSource = root + "/producer/Producer.ceylon";
         var consumerSource = root + "/consumer/Consumer.ceylon";
@@ -2949,9 +2949,9 @@ class CompileCommandTest {
                 Files.copy(input, target);
             }
         }
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("singleton-map.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("iterable-map.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--singleton-map", runtime.toString())));
+                "--iterable-map", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
@@ -2961,16 +2961,22 @@ class CompileCommandTest {
             assertEquals("", result.err);
         }
         assertEquals(Set.of("producer/Producer.class", "producer/Producer$$closure0.class",
-                "producer/Producer$$closure1.class"), jarClassDigests(producer).keySet());
+                "producer/Producer$$closure1.class", "producer/LazyInput.class",
+                "producer/LazyInput$$closure2.class", "producer/NullableCursor.class"), jarClassDigests(producer).keySet());
         assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
         var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
         var slot = "ceylon/language/Singleton.map(" + descriptor + "Lceylon/language/Callable;)Lceylon/language/Singleton;";
+        var defaultSlot = "ceylon/language/Iterable.map(" + descriptor + "Lceylon/language/Callable;)Lceylon/language/Iterable;";
         var call = "ceylon/language/Callable.$call$(Ljava/lang/Object;)Ljava/lang/Object;";
-        try (var library = new JarFile(runtime.toFile()); var consumed = new JarFile(consumer.toFile())) {
+        try (var library = new JarFile(runtime.toFile()); var consumed = new JarFile(consumer.toFile());
+                var produced = new JarFile(producer.toFile())) {
             var singleton = library.getInputStream(library.getJarEntry("ceylon/language/Singleton.class")).readAllBytes();
             assertEquals(List.of(call, "ceylon/language/Singleton.<init>(" + descriptor + "Ljava/lang/Object;)V"),
                     methodInstructions(singleton, "map").stream().filter(InvokeInstruction.class::isInstance)
                             .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList());
+            assertTrue(ClassFile.of().parse(singleton).methods().stream().anyMatch(method ->
+                    method.methodName().equalsString("map") && method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)
+                            && method.methodType().equalsString(defaultSlot.substring(defaultSlot.indexOf('(')))));
             var bytes = consumed.getInputStream(consumed.getJarEntry("consumer/Consumer.class")).readAllBytes();
             for (var method : List.of("project", "projectOptional", "projectAliased")) {
                 var calls = methodInstructions(bytes, method).stream().filter(InvokeInstruction.class::isInstance)
@@ -2979,16 +2985,39 @@ class CompileCommandTest {
                         && memberKey(insn).equals(slot)), calls::toString);
                 assertTrue(calls.stream().noneMatch(insn -> memberKey(insn).equals(call)), calls::toString);
             }
+            assertEquals(Opcode.INVOKEINTERFACE, methodInstructions(bytes, "projectLazy").stream()
+                    .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                    .filter(insn -> memberKey(insn).equals(defaultSlot)).findFirst().orElseThrow().opcode());
+            assertEquals(List.of(defaultSlot, "ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                            "ceylon/language/Iterator.next()Ljava/lang/Object;"),
+                    methodInstructions(bytes, "pullLazy").stream().filter(InvokeInstruction.class::isInstance)
+                            .map(InvokeInstruction.class::cast).filter(insn -> insn.opcode() == Opcode.INVOKEINTERFACE)
+                            .map(CompileCommandTest::memberKey).toList());
+            var producerBytes = produced.getInputStream(produced.getJarEntry("producer/LazyInput.class")).readAllBytes();
+            assertEquals(List.of(defaultSlot), methodInstructions(producerBytes, "transformed").stream()
+                    .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                    .filter(insn -> insn.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList());
+            var iterable = library.getInputStream(library.getJarEntry("ceylon/language/Iterable.class")).readAllBytes();
+            assertTrue(methodInstructions(iterable, "map").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                    .noneMatch(member -> member.equals(call) || member.contains(".iterator(")));
+            var cursor = library.getInputStream(library.getJarEntry("ceylon/language/Mapped$Cursor.class")).readAllBytes();
+            assertTrue(methodInstructions(cursor, "next").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                    .anyMatch(call::equals));
             var declarations = "META-INF/ceylon-fenix/declarations.tsv";
             var shapes = new String(consumed.getInputStream(consumed.getJarEntry(declarations)).readAllBytes(), UTF_8);
             assertTrue(shapes.contains("\tprojectOptional\tprojectOptional\tshared\tSingleton<Integer?>,Integer(Integer?)\tSingleton<Integer>\t"),
+                    shapes);
+            assertTrue(shapes.contains("\tprojectLazy\tprojectLazy\tshared\tIterable<Integer?,Null>,Integer(Integer?)\tIterable<Integer,Null>\t"),
                     shapes);
         }
         Files.createDirectory(dir.resolve("empty"));
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
                 "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
-        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n",
+        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
+                        + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
                         "SingletonMapObserver", runtime.toString(), producer.toString(), consumer.toString())));
 
@@ -3019,6 +3048,19 @@ class CompileCommandTest {
         assertTrue(incompatible.err.contains("Bad.ceylon:3:") && incompatible.err.contains("assignable"), incompatible.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
 
+        var unsupported = root + "/consumer/NonProjected.ceylon";
+        Files.writeString(dir.resolve(unsupported), """
+                shared class NonProjected() {
+                    shared Iterable<Integer,Null> emptyView() => [];
+                }
+                """);
+        var nonProjected = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--out", "refused.jar", unsupported);
+        assertEquals(1, nonProjected.exit, nonProjected.err);
+        assertTrue(nonProjected.err.contains("NonProjected.ceylon:2:")
+                && nonProjected.err.contains("requires a projected Iterable carrier"), nonProjected.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+
         var reverse = root + "/consumer/Reverse.ceylon";
         Files.writeString(dir.resolve(reverse), """
                 shared class Reverse() {
@@ -3026,12 +3068,22 @@ class CompileCommandTest {
                         Integer(Integer?) saved = collecting;
                         return saved;
                     }
+                    shared Iterable<Integer,Null> narrow(Iterable<Integer?,Null> source) => source;
                 }
                 """);
         var wrongView = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
                 "--out", "refused.jar", reverse);
         assertEquals(1, wrongView.exit, wrongView.err);
         assertTrue(wrongView.err.contains("Reverse.ceylon:3:") && wrongView.err.contains("assignable"), wrongView.err);
+        assertTrue(wrongView.err.contains("Reverse.ceylon:6:"), wrongView.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+        var eagerRuntime = dir.resolve("singleton-map.jar");
+        LanguageLibraryBuilder.buildWithSingletonMap(eagerRuntime);
+        var missingDefault = command("--library", "--source-root", root, "--language-runtime", eagerRuntime.toString(),
+                "--out", "refused.jar", consumerSource);
+        assertEquals(1, missingDefault.exit, missingDefault.err);
+        assertTrue(missingDefault.err.contains("Consumer.ceylon:")
+                && missingDefault.err.contains("requires the lazy Iterable.map language runtime"), missingDefault.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
 
         var predecessor = dir.resolve("callable.jar");

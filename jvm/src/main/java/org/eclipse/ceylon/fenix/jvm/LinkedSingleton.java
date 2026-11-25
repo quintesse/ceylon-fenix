@@ -87,7 +87,7 @@ final class LinkedSingleton {
                 && target.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType());
     }
 
-    static Type projection(Tree.QualifiedMemberExpression member) {
+    static Type projection(Tree.MemberOrTypeExpression member) {
         var map = (Function) member.getDeclaration();
         return member.getTarget().getTypedParameter(map.getFirstParameterList().getParameters().getFirst()).getFullType();
     }

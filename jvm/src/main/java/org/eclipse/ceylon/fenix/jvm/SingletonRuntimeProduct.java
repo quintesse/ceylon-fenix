@@ -36,7 +36,7 @@ final class SingletonRuntimeProduct {
                 """;
     }
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map, boolean iterable) {
         var indexed = checked.indexed();
         var owner = indexed.singleton();
         var unit = owner.declaration().getUnit();
@@ -91,7 +91,7 @@ final class SingletonRuntimeProduct {
                 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
                 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
-                public final class Singleton<%1$s> implements Sequence<%1$s>, ReifiedType {
+                public final class Singleton<%1$s> implements Sequence<%1$s>, ReifiedType%9$s {
                     private final TypeDescriptor $reified$Element;
                     private final %1$s %2$s;
 
@@ -138,7 +138,8 @@ final class SingletonRuntimeProduct {
                     }
                 %8$s}
                 """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished,
-                        constructionCheck, map ? SingletonMapRuntimeProduct.emit(indexed) : ""));
+                        constructionCheck, map ? SingletonMapRuntimeProduct.emit(indexed) : "",
+                        iterable ? ", Iterable<" + element.getName() + ", java.lang.Void>" : ""));
         return """
                 source	selection	owner	member	logical-signature
                 language/src/ceylon/language/Singleton.ceylon	captured initializer	ceylon.language.Singleton	<init>	<Element>(Element) -> Singleton<Element>

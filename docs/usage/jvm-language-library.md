@@ -475,12 +475,33 @@ Build the slice with `--singleton-map` or
 The runtime invokes the callback before returning and keeps that result
 box in the new Singleton and its cursors.
 
+Source libraries can also pass and return fixed `Integer(Integer?)`
+callbacks. Such a callback takes the optional Integer box or JVM null
+and advertises a `Tuple<Integer?,Integer?,Empty>` argument descriptor.
+Standalone applications wrap their private callable at the call site
+for native dispatch. The combined example below verifies this override
+alongside the lazy default using the runtime that supplies both.
+[M183 scope](../../specs/r4-singleton-map-nightly-proposal.md#m183--link-and-execute-the-original-eager-singletonmap-override)
+
+## Execute the lazy Iterable.map default
+
+Build with `--iterable-map` or `LanguageLibraryBuilder.buildWithIterableMap(Path)`.
+The JVM projection provides the checked iterator formal and the map
+default. A Ceylon source library can implement `Iterable<Integer?,Null>` or
+`Iterable<Integer,Null>` to compose its own iterator with that default.
+A mapped view acquires a fresh upstream cursor when iterated, applies the
+callback to each element as it is pulled, and preserves the canonical
+Finished sentinel. The mapped result and cursor retain the Result descriptor.
+In this slice the lazy result uses `Absent=Null`. Singleton implements the
+same JVM interface with its eager refinement. Empty and Tuple keep their
+existing JVM interfaces.
+
 ~~~powershell
 $fixture = 'cli/src/test/resources/programs/language-slice/singleton-map'
-$work = 'build/singleton-map'
+$work = 'build/iterable-map'
 New-Item -ItemType Directory -Force "$work/relocated","$work/empty" | Out-Null
-$runtime = "$work/relocated/singleton-map.jar"
-java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --singleton-map $runtime
+$runtime = "$work/relocated/iterable-map.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --iterable-map $runtime
 java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
 java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
 $classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
@@ -491,17 +512,11 @@ jar --create --file "$work/app.jar" -C "$work/app/classes" .
 java -Xverify:all --limit-modules java.base -cp "$runtime;$work/app.jar" org.eclipse.ceylon.fenix.generated.Program
 ~~~
 
-Source libraries can also pass and return fixed `Integer(Integer?)`
-callbacks. Such a callback takes the optional Integer box or JVM null
-and advertises a `Tuple<Integer?,Integer?,Empty>` argument descriptor.
-Standalone applications wrap their private callable at the call site
-for native dispatch. The public Iterable default and other checked
-Result applications are separate scope.
-[M183 scope](../../specs/r4-singleton-map-nightly-proposal.md#m183--link-and-execute-the-original-eager-singletonmap-override)
+[M184 scope](../../specs/r4-singleton-map-nightly-proposal.md#m184--link-and-execute-the-original-lazy-iterablemap-default)
 
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, optional Singleton, fixed-unary Callable, or eager Singleton.map
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, optional Singleton, fixed-unary Callable, eager Singleton.map, or lazy Iterable.map
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

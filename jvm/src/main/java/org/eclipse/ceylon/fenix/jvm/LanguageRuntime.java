@@ -29,6 +29,7 @@ final class LanguageRuntime {
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
     static final String ITERATOR = "ceylon.language.Iterator";
+    static final String ITERABLE = "ceylon.language.Iterable";
     static final String LIST = "ceylon.language.List";
     static final String TUPLE = "ceylon.language.Tuple";
     static final String SEQUENCE = "ceylon.language.Sequence";
@@ -446,6 +447,31 @@ final class LanguageRuntime {
         verifyPayload(classes, SINGLETON_MAP_PINS, Set.of());
     }
 
+    private static final String ITERABLE_MAP_RECORD = "META-INF/ceylon-fenix/" + IterableMapRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> ITERABLE_MAP_PINS = iterableMapPins();
+
+    private static Map<String, Pin> iterableMapPins() {
+        var pins = new HashMap<>(SINGLETON_MAP_PINS);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(10845, "0d86e3f36effb1971698601b4226294a414dddd56a9db3ebda710d60d46ed995"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(6744, "2d6b020288d48d1e6e601bbfc64010c70b684497631beea186b3326fb03246b5"));
+        pins.put(PROVENANCE, new Pin(8587, "1f318d388aebde2b1209aca84bbc1739a060381123c602a4167bbf90c7083f8e"));
+        pins.put(ITERABLE_MAP_RECORD, new Pin(469, "aa9aea153d8bbd57e2f15ce14e0efc01894164f8b8549501b77f47eabc0c069d"));
+        pins.put(classEntry(SINGLETON_CLASS),
+                new Pin(3338, "59c523efaf548706caa9bbc471779e8d2ae73c008d247c08e3a9db886ebd0c5a"));
+        pins.put(classEntry(ITERABLE), new Pin(859, "2e6afa57091fa7e0ad9eb69622714f02f8166c70bbc379fb2f1db107739a5871"));
+        pins.put("ceylon/language/Mapped.class",
+                new Pin(1867, "1f8c5e71a44b4670a05f187bfbe5b68a73151affb958f36f019a7e2bdd03802a"));
+        pins.put("ceylon/language/Mapped$Cursor.class",
+                new Pin(1374, "91330d0df17de87c69ae21ca3a85bde4e9609c926660b158adf66ba809d2c5e1"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyIterableMapPayload(Path classes) throws IOException {
+        verifyPayload(classes, ITERABLE_MAP_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -485,7 +511,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS
+                var pins = jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
+                        : jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS
                         : size == FIXED_UNARY_CALLABLE_PROVENANCE.size() ? FIXED_UNARY_CALLABLE_PINS
                         : size == OPTIONAL_SINGLETON_PROVENANCE.size() ? OPTIONAL_SINGLETON_PINS
                         : size == SINGLETON_PROVENANCE.size() ? SINGLETON_PINS
@@ -565,6 +592,10 @@ final class LanguageRuntime {
         return entries.containsKey(SINGLETON_MAP_RECORD);
     }
 
+    boolean hasIterableMap() {
+        return entries.containsKey(ITERABLE_MAP_RECORD);
+    }
+
     static boolean standaloneSingleton(String binding) {
         return SINGLETON.equals(binding) || COMPARISON_CASES.contains(binding) || RUNTIME_SINGLETONS.contains(binding);
     }
@@ -574,7 +605,7 @@ final class LanguageRuntime {
                 || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
-                || SINGLETON_CLASS.equals(binding)
+                || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding)
                 || standaloneSingleton(binding);
     }
 
