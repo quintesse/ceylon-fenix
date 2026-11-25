@@ -9764,3 +9764,91 @@ seconds less than round 1 and remained below the 12.313-second
 M192 peer median. No comparable case or wrapper timing crossed
 the investigation thresholds.
 [M193 finding and fix](milestone-193-additive-protocols.md#2026-11-25-independent-round-1-finding-and-fix)
+
+### 2026-11-25 M194 Binary protocol clean validation
+
+The clean offline wrapper exited 0 in **507.8844774 seconds**
+on Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1
+and Gradle 9.2.1 with four workers. All 27 tasks executed and all
+686 tests ran freshly with zero failures, errors or skips
+(94 CLI, 421 JVM and 171 typechecker). The independently compiled
+Binary default dispatch test is the one added case.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 765 frozen input paths and hashes match before and after at
+manifest SHA-256 `b30c95f975f3399afee9ee13324b5b1c7414d1130edb9325693759ec5b75a825`.
+Command, timeline and XML copies are under `build/m194/completion/`.
+Module reports are under `cli/build/reports/tests/test/`,
+`jvm/build/reports/tests/test/` and `typechecker/build/reports/tests/test/`.
+
+| Seconds | M192 batch start | M193 | M194 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 486.007 | 491.637 | 507.884 |
+| 92 carried-forward CLI cases, summed | 471.269 | 466.976 | 475.621 |
+| Additive protocol CLI case | — | 10.160 | 10.409 |
+| Binary protocol CLI case | — | — | 7.704 |
+| 421 carried-forward JVM cases, summed | 762.016 | 766.072 | 771.412 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 107.482 | 108.526 |
+
+The CLI check finished last in all three runs. The wrapper grew
+16.247 seconds (3.305%) against M193 and 21.878 seconds (4.502%)
+against the M192 batch baseline. Both changes meet the wrapper
+investigation threshold. The new case took 7.704 seconds compared
+with the M193 peer median of 11.828 seconds for independent
+Character cursor, optional Singleton, Integer Singleton, everyPair,
+fixed-unary Callable and additive protocol tests. No carried-forward
+case crossed its individual threshold.
+[M194 implementation and replay](milestone-194-binary-protocol.md)
+
+### 2026-11-25 M194 runtime growth investigation
+
+The clean runs reached the CLI test task within 0.371 seconds
+of one another and the CLI check finished last. Against M193,
+the new Binary case added 7.704 JUnit seconds and the 93 existing
+CLI cases added 8.894 seconds in aggregate. Against M192, the two
+new protocol cases accounted for 18.113 JUnit seconds while the
+92 existing CLI cases added 4.352 seconds. The largest individual
+carried-forward increase against M193 was 0.698 seconds. Seventy-eight
+of the 93 timings rose, with a median change of 0.083 seconds.
+
+The independent replay measured 3.930–4.128 seconds to build
+and verify the Binary runtime, 2.912–2.959 seconds to compile
+its Ceylon witness, 0.497 seconds for separate Java compilation
+and 0.172–0.184 seconds for verified Java execution. The totals
+of 7.511 and 7.768 seconds bracket the integrated case's 7.704
+seconds. Building the runtime with the staged entry point tests
+trusted payload publication. Separate Ceylon and Java processes
+exercise default dispatch across actual artifact boundaries.
+The two descriptor rejection checks reuse that runtime and
+witness setup and check refusal in process.
+
+To investigate the carried-forward increase, the same six real
+CLI tests ran in order on the isolated 761-input M193 and
+765-input M194 candidates. They cover the original Maps, additive,
+Character cursor, everyPair, boxed Float and boxed Integer paths.
+Both focused wrappers used the same JDK, four workers and
+`:cli:test --rerun --offline --no-build-cache`, with filters for
+those cases. The exact command, XML and wrapper logs are in
+`build/m194/matched-timing/`.
+
+| Focused seconds | M193 | M194 |
+| --- | ---: | ---: |
+| Wrapper | 86.317 | 84.311 |
+| Six carried-forward cases, summed | 82.540 | 81.330 |
+| Original Maps | 30.840 | 30.274 |
+| Additive protocols | 9.198 | 8.823 |
+| Character cursors | 13.526 | 13.267 |
+| everyPair | 11.472 | 11.565 |
+| Boxed Float | 8.476 | 8.387 |
+| Boxed Integer and streams | 9.028 | 9.014 |
+
+Five of the six controls ran faster with the M194 inputs. Their
+aggregate fell 1.210 seconds and the median paired change was
+−0.174 seconds. The extra Binary runtime, witness and observer
+account for the new case's work, and the widespread control
+increase in the clean run did not reproduce in the matched
+focused runs. The reviewed inputs and test coverage stayed frozen.
+[M194 clean candidate handoff](milestone-194-binary-protocol.md#2026-11-25-runtime-growth-investigation-and-review-handoff)

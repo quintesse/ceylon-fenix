@@ -25,6 +25,7 @@ final class LanguageRuntime {
     static final String ENUMERABLE = "ceylon.language.Enumerable";
     static final String SUMMABLE = "ceylon.language.Summable";
     static final String INVERTIBLE = "ceylon.language.Invertible";
+    static final String BINARY = "ceylon.language.Binary";
     static final String SMALLEST = "ceylon.language.smallest_";
     static final String LARGEST = "ceylon.language.largest_";
     private static final Set<String> COMPARISON_CASES =
@@ -55,6 +56,7 @@ final class LanguageRuntime {
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
     private static final String FLOAT_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.FLOAT_BINDINGS;
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
+    private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
@@ -621,6 +623,24 @@ final class LanguageRuntime {
         verifyPayload(classes, ADDITIVE_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> BINARY_PINS = binaryPins();
+
+    private static Map<String, Pin> binaryPins() {
+        var pins = new HashMap<>(ADDITIVE_PINS);
+        pins.put(BINARY_RECORD, new Pin(1665, "675a8a381c3d5ab4cead9f0d77582fe9d7bd0e349dcd88d9fdcd62f6f6ef7368"));
+        pins.put(ENTRY_INDEX, new Pin(12921, "d073d7d97cef3ca192adbb8b1b314df2b1f72e35df44f0cc3fb008b56f82870a"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8701, "5091d8cf633222fb917c88d3994a6fedd7265c6927bf36af08daedf4e08bda1f"));
+        pins.put(PROVENANCE, new Pin(10548, "d41a9f39874c3cbe95a9f828f99e91662c03533f5e72a45289aaaab378757675"));
+        pins.put(classEntry(BINARY + "$impl"), new Pin(721, "b90d8548c6b4ec39846da099cb0b82fa2dc24af9098a80a483af6bbbb9d72dfc"));
+        pins.put(classEntry(BINARY), new Pin(1147, "a745fe555a926dd60bffdfc9558981341ed191cd7e950a7e630b5027ebecbe9a"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyBinaryPayload(Path classes) throws IOException {
+        verifyPayload(classes, BINARY_PINS, Set.of());
+    }
+
     static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
         verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
     }
@@ -672,7 +692,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(ADDITIVE_RECORD) != null ? ADDITIVE_PINS
+                var pins = jar.getJarEntry(BINARY_RECORD) != null ? BINARY_PINS
+                        : jar.getJarEntry(ADDITIVE_RECORD) != null ? ADDITIVE_PINS
                         : jar.getJarEntry(FLOAT_SINGLETON_RECORD) != null ? FLOAT_SINGLETON_PINS
                         : jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
@@ -769,6 +790,10 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasBinaryProtocol() {
+        return entries.containsKey(BINARY_RECORD);
+    }
+
     boolean hasSingletonMap() {
         return entries.containsKey(SINGLETON_MAP_RECORD);
     }
@@ -788,6 +813,7 @@ final class LanguageRuntime {
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
+                || BINARY.equals(binding)
                 || standaloneSingleton(binding);
     }
 

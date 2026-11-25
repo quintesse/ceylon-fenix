@@ -877,3 +877,24 @@ results and prints the evaluation order. Application-private numeric
 protocols and native scalar operations continue to use their
 existing representations.
 [Approved M193 scope](../../specs/r4-linked-numeric-witness-proposal.md#m193-publish-summable-and-invertible)
+
+## Link a source-library implementation of Binary
+
+Build the Binary variant and compile the example against that explicit
+runtime. Compile and run the Java observer with the emitted library.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/binary-protocol'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --binary-protocol build/ceylon.language-binary.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/binary-witness.jar --language-runtime build/ceylon.language-binary.jar "$fixture/witness/Bit.ceylon"
+javac --release 25 -proc:none -implicit:none -cp "build/ceylon.language-binary.jar;build/binary-witness.jar" -d build/binary-observer "$fixture/BinaryObserver.java"
+java --limit-modules java.base -Xverify:all -cp "build/ceylon.language-binary.jar;build/binary-witness.jar;build/binary-observer" BinaryObserver
+~~~
+
+The Ceylon class supplies the formal slots for its exact self type.
+The runtime supplies inherited `clear(index)` and the provider
+for `set(index)`. The omitted form calls `set$bit(long)` before
+the two-argument slot. An explicit Boolean or inherited `clear`
+passes its Boolean directly to that slot. The Java observer
+checks provider dispatch and receiver and argument evaluation order.
+[Approved M194 scope](../../specs/r4-linked-numeric-witness-proposal.md#m194-publish-binary-and-its-default-argument)

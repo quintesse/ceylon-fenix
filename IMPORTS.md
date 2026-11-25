@@ -2154,3 +2154,21 @@ calls the checked negation and addition slots in that order through
 its original unit. Documentation and annotation metadata are recorded as
 omissions.
 [M193 implementation and evidence](docs/history/milestone-193-additive-protocols.md)
+
+## M194 original Binary projection
+
+The builder uses the existing byte-identical
+`language/src/ceylon/language/Binary.ceylon` from
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Its pinned SHA-256
+is `538bd1f4d08fcbdb6125764d0a5eea9b762ceef4b76ccc8da8dde20bd6a18025`.
+The checked default calls the formal `set(index, false)` with the
+original index parameter and language Boolean singleton. The checked
+`set` default argument references the language `true` singleton.
+
+The JVM projection preserves a bounded `Binary<Other>` Java signature,
+Object-erased self slots, primitive Integer and Boolean parameters,
+and a companion with the checked default bodies. A JVM overload calls
+the runtime default provider and forwards the same index to the formal
+two-argument slot. The runtime provenance and binding records attribute
+the declaration and slots to the original Ceylon source.
+[M194 implementation and evidence](docs/history/milestone-194-binary-protocol.md)

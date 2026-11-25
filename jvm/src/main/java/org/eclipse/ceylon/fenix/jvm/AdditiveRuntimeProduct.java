@@ -82,7 +82,7 @@ final class AdditiveRuntimeProduct {
                     public %s { return owner.%s(((%s)%s).%s()); }
                 }
                 """.formatted(companion, parameters(model), applied, companion, applied,
-                signature(minus.getDeclarationModel()), plus.getName(), applied, parameter, javaName(negated)));
+                signature(minus.getDeclarationModel()), plus.getName(), applied, parameter, LinkedNumericProtocols.javaName(negated)));
     }
 
     private static VerifiedNumericUnit protocol(List<VerifiedNumericUnit> checked, String name) {
@@ -93,13 +93,9 @@ final class AdditiveRuntimeProduct {
         return (TypedDeclaration) protocol.declaration().getDirectMember(name, null, false);
     }
 
-    static String javaName(TypedDeclaration member) {
-        return member instanceof Function ? member.getName() : SourceLibrarySymbols.getter(member.getName());
-    }
-
     private static String signature(TypedDeclaration member) {
         var input = member instanceof Function function ? function.getFirstParameterList().getParameters().getFirst() : null;
-        return member.getType().getDeclaration().getName() + " " + javaName(member) + "("
+        return member.getType().getDeclaration().getName() + " " + LinkedNumericProtocols.javaName(member) + "("
                 + (input == null ? "" : input.getType().getDeclaration().getName() + " " + input.getName()) + ")";
     }
 

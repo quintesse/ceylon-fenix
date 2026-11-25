@@ -3,6 +3,7 @@ package org.eclipse.ceylon.fenix.cli;
 import java.io.*;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
+import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LoadInstruction;
@@ -1024,15 +1025,15 @@ class CompileCommandTest {
             var step = jar.getInputStream(jar.getJarEntry("witness/Step.class")).readAllBytes();
             String subtract = "ceylon/language/Invertible.minus(Ljava/lang/Object;)Ljava/lang/Object;";
             for (var method : List.of("subtract", "subtractSelf", "operator"))
-                assertEquals(List.of(subtract), additiveInterfaceCalls(step, method));
+                assertEquals(List.of(subtract), interfaceCalls(step, method));
             assertEquals(List.of("ceylon/language/Summable.plus(Ljava/lang/Object;)Ljava/lang/Object;"),
-                    additiveInterfaceCalls(step, "add"));
+                    interfaceCalls(step, "add"));
             assertEquals(List.of("ceylon/language/Invertible.getNegated()Ljava/lang/Object;"),
-                    additiveInterfaceCalls(step, "negateThrough"));
+                    interfaceCalls(step, "negateThrough"));
             var companion = language.getInputStream(language.getJarEntry("ceylon/language/Invertible$impl.class")).readAllBytes();
             assertEquals(List.of("ceylon/language/Invertible.getNegated()Ljava/lang/Object;",
                     "ceylon/language/Invertible.plus(Ljava/lang/Object;)Ljava/lang/Object;"),
-                    additiveInterfaceCalls(companion, "minus"));
+                    interfaceCalls(companion, "minus"));
         }
         var cp = String.join(File.pathSeparator, runtime.toString(), witness.toString());
         Files.createDirectory(dir.resolve("empty"));
@@ -1098,7 +1099,109 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("incompatible.jar")));
     }
 
-    private static List<String> additiveInterfaceCalls(byte[] owner, String method) {
+    @Test void linksOriginalBinaryDefaultsAcrossIndependentArtifacts() throws Exception {
+        String root = "binary-protocol";
+        String source = root + "/witness/Bit.ceylon";
+        String observer = root + "/BinaryObserver.java";
+        for (var name : List.of(source, observer)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated runtime")).resolve("language.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--binary-protocol", runtime.toString())));
+        var made = launch("--library", "--source-root", root, "--out", "witness.jar", "--language-runtime",
+                runtime.toString(), source);
+        assertEquals(0, made.exit, made.err);
+        var witness = dir.resolve("witness.jar");
+        assertEquals(Set.of("witness/Bit.class"), jarClassDigests(witness).keySet());
+        String prefix = "ceylon/language/Binary.";
+        String binaryEntry = "ceylon/language/Binary.class";
+        String erasedResult = "Ljava/lang/Object;";
+        String set = "set(JZ)" + erasedResult;
+        byte[] binary;
+        try (var jar = new JarFile(witness.toFile()); var language = new JarFile(runtime.toFile())) {
+            var bit = jar.getInputStream(jar.getJarEntry("witness/Bit.class")).readAllBytes();
+            binary = language.getInputStream(language.getJarEntry(binaryEntry)).readAllBytes();
+            for (var method : List.of("clearSelf", "clearThrough"))
+                assertEquals(List.of(prefix + "clear(J)" + erasedResult), interfaceCalls(bit, method));
+            for (var method : List.of("setSelf", "omitted"))
+                assertEquals(List.of(prefix + "set(J)" + erasedResult), interfaceCalls(bit, method));
+            assertEquals(List.of(prefix + set), interfaceCalls(bit, "explicit"));
+            assertEquals(List.of(prefix + "get(J)Z"), interfaceCalls(bit, "readSlot"));
+            assertEquals(List.of(prefix + "xor(Ljava/lang/Object;)" + erasedResult), interfaceCalls(bit, "selfSlot"));
+            var companion = language.getInputStream(language.getJarEntry("ceylon/language/Binary$impl.class")).readAllBytes();
+            assertEquals(List.of(prefix + set), interfaceCalls(companion, "clear"));
+            var omitted = ClassFile.of().parse(binary).methods().stream()
+                    .filter(method -> method.methodName().equalsString("set") && method.methodType().equalsString("(J)" + erasedResult))
+                    .findFirst().orElseThrow();
+            assertEquals(List.of(prefix + "set$bit(J)Z", prefix + set),
+                    omitted.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                            .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList());
+        }
+        var cp = String.join(File.pathSeparator, runtime.toString(), witness.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("""
+                index
+                set.false
+                index
+                set.true
+                receiver
+                index
+                set.false
+                receiver
+                index
+                provider
+                set.true
+                receiver
+                index
+                bit
+                set.false
+                receiver
+                index
+                provider
+                set.true
+                set.false
+                set.true
+                independent Binary defaults
+                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                cp + File.pathSeparator + "observer", "BinaryObserver")));
+
+        var published = Files.readAllBytes(witness);
+        var classFile = ClassFile.of();
+        var model = classFile.parse(binary);
+        for (var name : List.of("set", "set$bit")) {
+            boolean provider = name.equals("set$bit");
+            String descriptor = provider ? "(J)Z" : "(JZ)" + erasedResult;
+            var changed = classFile.transformClass(model, (owner, element) -> {
+                if (!(element instanceof MethodModel method) || !method.methodName().equalsString(name)
+                        || !method.methodType().equalsString(descriptor)) {
+                    owner.with(element);
+                } else if (provider) {
+                    owner.withMethodBody(name, MethodTypeDesc.of(ConstantDescs.CD_long, ConstantDescs.CD_long),
+                            ClassFile.ACC_PUBLIC, code -> code.lconst_0().lreturn());
+                } else {
+                    owner.withMethod(name, MethodTypeDesc.of(ConstantDescs.CD_Object, ConstantDescs.CD_long, ConstantDescs.CD_long),
+                            ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, ignored -> {});
+                }
+            });
+            var altered = dir.resolve(name + "-altered.jar");
+            rewriteRuntime(runtime, altered, binaryEntry, changed);
+            var incompatible = command("--library", "--source-root", root, "--out", "incompatible.jar",
+                    "--language-runtime", altered.toString(), source);
+            assertEquals(2, incompatible.exit, incompatible.err);
+            assertTrue(incompatible.err.contains("entry fingerprint mismatch: " + binaryEntry), incompatible.err);
+            assertFalse(Files.exists(dir.resolve("incompatible.jar")));
+            assertArrayEquals(published, Files.readAllBytes(witness));
+        }
+    }
+
+    private static List<String> interfaceCalls(byte[] owner, String method) {
         return methodInstructions(owner, method).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
                 .map(CompileCommandTest::memberKey).toList();

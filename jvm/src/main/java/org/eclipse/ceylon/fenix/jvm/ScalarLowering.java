@@ -3305,14 +3305,9 @@ final class ScalarLowering {
         units.add(candidate.unit());
     }
     private final Map<String, ClassOrInterface> arithmeticOwners = new HashMap<>();
-    private boolean linkedAdditiveProtocols;
-    private String linkedAdditiveName(Declaration model) {
-        return linkedAdditiveProtocols ? AdditiveRuntimeProduct.binaryName(model, model.getUnit()) : null;
-    }
-    private Reference linkedAdditiveSlot(Declaration slot) {
-        if (!linkedAdditiveProtocols || !(slot.getContainer() instanceof ClassOrInterface model)
-                || linkedAdditiveName(model) == null) return null;
-        return references.get(model);
+    private LinkedNumericProtocols linkedNumericProtocols = LinkedNumericProtocols.NONE;
+    private Reference linkedNumericSlot(Declaration slot) {
+        return linkedNumericProtocols.memberOwner(slot) == null ? null : references.get(slot.getContainer());
     }
     private static boolean libraryMetadata(String name) {
         return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
@@ -3471,7 +3466,7 @@ final class ScalarLowering {
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedFloatSingleton = runtime.hasFloatSingleton();
-            linkedAdditiveProtocols = sourceLibrary && runtime.hasAdditiveProtocols();
+            if (sourceLibrary) linkedNumericProtocols = LinkedNumericProtocols.from(runtime);
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
@@ -3690,7 +3685,7 @@ final class ScalarLowering {
                     || sourceLibrary && linkedIterable != null && u.compilationUnit().getUnit() == linkedIterable.owner.getUnit()
                     || linkedComparison != null && u == linkedComparison.unit()
                     || linkedComparable != null && u == comparable.unit()
-                    || linkedAdditiveProtocols && AdditiveRuntimeProduct.selects(u.sourceName())) continue;
+                    || linkedNumericProtocols.ownsSource(u.sourceName())) continue;
             current = u; unit = u.compilationUnit().getUnit();
             if (u.compilationUnit().getImportList() != null)
                 u.compilationUnit().getImportList().visit(new Visitor() {
@@ -3889,8 +3884,8 @@ final class ScalarLowering {
         }
     }
     private String linkedReferenceName(ClassOrInterface model) {
-        var additive = linkedAdditiveName(model);
-        if (additive != null) return additive;
+        var numeric = linkedNumericProtocols.binaryName(model);
+        if (numeric != null) return numeric;
         if (linkedIterator != null && model == linkedIterator.owner()) return LanguageRuntime.ITERATOR;
         if (sourceLibrary && linkedIterable != null && model == linkedIterable.owner) return LanguageRuntime.ITERABLE;
         if (model == linkedComparable) return LanguageRuntime.COMPARABLE;
@@ -5595,7 +5590,7 @@ final class ScalarLowering {
                     var input=bind(pm.getModel())+"$input";parameters.add(new Parameter(physical,input));
                     recovery.add(stmt("local",bind(pm.getModel()),kind,boundary(new LocalRead(physical,input,loc(p)),kind,p,true),List.of(),List.of(),p));
                 } else parameters.add(new Parameter(kind,bind(pm.getModel())));
-            } else if (owner != null && protocolMember(root(model)) && linkedAdditiveSlot(root(model)) == null
+            } else if (owner != null && protocolMember(root(model)) && linkedNumericSlot(root(model)) == null
                     && kind != Kind.ERASED) {
                 String erased = bind(pm.getModel()) + "$input";
                 if(numeric(kind) && ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()).getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
@@ -8576,8 +8571,9 @@ final class ScalarLowering {
             var recv = primary instanceof Tree.QualifiedMemberExpression m ? receiver(m) : self(c);
             checkStreamSlotReceiver(method, recv, primary);
             var slot = root(method);
-            var additiveSlot = linkedAdditiveSlot(slot);
-            if (additiveSlot != null) recv = new CastExpr(additiveSlot, recv, loc(primary));
+            var linkedSlot = linkedNumericSlot(slot);
+            if (linkedSlot != null) recv = new CastExpr(linkedSlot, recv, loc(primary));
+            boolean linkedBinary = linkedSlot != null && linkedSlot.binding().equals(LanguageRuntime.BINARY);
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
             if (emptySequenceCallback(method)) {
@@ -8600,14 +8596,17 @@ final class ScalarLowering {
                         checkCallArgument(args.get(i), expected, selectionMethod(method) && emptyPredicateType(argumentType), c);
                     args.set(i,boundary(args.get(i),parameterKind(rootFunction.getFirstParameterList().getParameters().get(i),c),c));
                 }
-            } else if (protocolMember(root(method))) {
+            } else if (protocolMember(slot)) {
                 var applied = required(primary.getTarget());
                 var ps = method.getFirstParameterList().getParameters();
-                if(binarySet(method) && args.size()==1) args.add(binaryDefault(c));
-                if (args.size() != ps.size()) reject(c, "Protocol calls require exact arity");
+                boolean omittedBit = binarySet(method) && args.size() == 1;
+                if (omittedBit && !linkedBinary) args.add(binaryDefault(c));
+                if (args.size() != ps.size() && !(linkedBinary && omittedBit)) reject(c, "Protocol calls require exact arity");
                 for (int i = 0; i < args.size(); i++) {
-                    consume(args.get(i), scalar(applied.getTypedParameter(ps.get(i)).getFullType(), c), c);
-                    args.set(i, nativeType(((org.eclipse.ceylon.model.typechecker.model.Function)root(method)).getFirstParameterList().getParameters().get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
+                    var expected = scalar(applied.getTypedParameter(ps.get(i)).getFullType(), c);
+                    consume(args.get(i), expected, c);
+                    if (linkedBinary && (expected == Kind.INTEGER || expected == Kind.BOOLEAN)) continue;
+                    args.set(i, nativeType(((org.eclipse.ceylon.model.typechecker.model.Function)slot).getFirstParameterList().getParameters().get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
                 }
             } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);
             if (sequences != null && reduction(method)) args.add(reductionNullability(primary));
@@ -10994,8 +10993,8 @@ final class ScalarLowering {
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && LanguageRuntime.standaloneReference(ref.binding()) ? "getString"
                 : slot == linkedComparisonReversed ? "getReversed" : bind(slot);
-        var additiveSlot = linkedAdditiveSlot(slot);
-        if (additiveSlot != null) receiver = new CastExpr(additiveSlot, receiver, loc(n));
+        var linkedSlot = linkedNumericSlot(slot);
+        if (linkedSlot != null) receiver = new CastExpr(linkedSlot, receiver, loc(n));
         var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n),
                 linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
         if (sequenceLastIndexSlot(slot)) return sequenceIndexResult(raw, scalar(semanticType, n), n);

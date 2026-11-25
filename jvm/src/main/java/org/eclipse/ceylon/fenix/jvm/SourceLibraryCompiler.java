@@ -53,10 +53,10 @@ final class SourceLibraryCompiler {
         boolean singletonMap = runtime != null && runtime.hasSingletonMap();
         boolean iterableMap = runtime != null && runtime.hasIterableMap();
         boolean everyPair = runtime != null && runtime.owns(LanguageRuntime.EVERY_PAIR);
-        boolean additive = runtime != null && runtime.hasAdditiveProtocols();
+        var numericProtocols = LinkedNumericProtocols.from(runtime);
         var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, additive);
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

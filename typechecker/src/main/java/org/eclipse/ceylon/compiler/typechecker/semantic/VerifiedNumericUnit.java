@@ -127,20 +127,64 @@ public final class VerifiedNumericUnit {
             require(d.getDeclarationModel()==model.getDirectMember(resource.members().get(i),null,false)
                 && d.getDeclarationModel().getContainer()==model && d.getDeclarationModel().isShared()); owners.add(d);
         }
-        if(resource.name().equals("Binary")) {
-            var set=(Tree.MethodDeclaration)owners.get(resource.members().indexOf("set")+1);
-            var modelSet=set.getDeclarationModel();var parameters=modelSet.getFirstParameterList().getParameters();
-            require(modelSet.isFormal() && parameters.size()==2 && !parameters.getFirst().isDefaulted() && parameters.getLast().isDefaulted()
-                && parameters.getFirst().getType().getDeclaration()==pkg.getDirectMember("Integer",null,false)
-                && parameters.getLast().getType().getDeclaration()==pkg.getDirectMember("Boolean",null,false));
-            var bit=(Tree.AttributeDeclaration)((Tree.ValueParameterDeclaration)set.getParameterLists().getFirst().getParameters().getLast()).getTypedDeclaration();
-            require(bit.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression truth
-                && truth.getDeclaration()==unit.compilationUnit().getUnit().getTrueValueDeclaration());
-        }
+        if (resource.name().equals("Binary")) verifyBinary(owners, ps.getFirst(), unit.compilationUnit().getUnit());
         Set<Node> metadata=Collections.newSetFromMap(new IdentityHashMap<>());
         for(var d:owners) if(d.getAnnotationList()!=null)
             d.getAnnotationList().visit(new Visitor(){@Override public void visitAny(Node n){metadata.add(n);super.visitAny(n);}});
         return new VerifiedNumericUnit(unit,syntax,owners,metadata);
+    }
+
+    private static void verifyBinary(List<Tree.Declaration> owners, TypeParameter self, Unit unit) {
+        var integer = unit.getIntegerDeclaration();
+        var bool = unit.getBooleanDeclaration();
+        for (var owner : owners.subList(1, owners.size())) {
+            var member = (TypedDeclaration) owner.getDeclarationModel();
+            var name = member.getName();
+            require(member.getType().getDeclaration() == (name.equals("get") ? bool : self) && !member.isActual());
+            if (name.equals("not")) {
+                require(member instanceof Value value && value.isFormal() && !value.isVariable()
+                        && owner instanceof Tree.AttributeDeclaration getter && getter.getSpecifierOrInitializerExpression() == null);
+                continue;
+            }
+            var method = (Tree.MethodDeclaration) owner;
+            var function = method.getDeclarationModel();
+            require(function.getTypeParameters().isEmpty() && function.getParameterLists().size() == 1);
+            var parameters = function.getFirstParameterList().getParameters();
+            var types = switch (name) {
+                case "and", "or", "xor" -> List.of(self);
+                case "set" -> List.of(integer, bool);
+                default -> List.of(integer);
+            };
+            require(parameters.size() == types.size());
+            for (int i = 0; i < parameters.size(); i++) {
+                var parameter = parameters.get(i);
+                require(parameter.getType().getDeclaration() == types.get(i) && !parameter.isSequenced()
+                        && parameter.isDefaulted() == (name.equals("set") && i == 1));
+            }
+            if (name.equals("clear")) {
+                require(function.isDefault());
+                var call = (Tree.InvocationExpression) method.getSpecifierExpression().getExpression().getTerm();
+                var set = ((ClassOrInterface) function.getContainer()).getDirectMember("set", null, false);
+                require(call.getPrimary() instanceof Tree.BaseMemberExpression target && target.getDeclaration() == set
+                        && call.getNamedArgumentList() == null && call.getTypeModel().getDeclaration() == self);
+                var arguments = call.getPositionalArgumentList().getPositionalArguments();
+                require(arguments.size() == 2
+                        && arguments.getFirst() instanceof Tree.ListedArgument index
+                        && index.getExpression().getTerm() instanceof Tree.BaseMemberExpression read
+                        && read.getDeclaration() == parameters.getFirst().getModel()
+                        && arguments.getLast() instanceof Tree.ListedArgument bit
+                        && bit.getExpression().getTerm() instanceof Tree.BaseMemberExpression falsity
+                        && falsity.getDeclaration() == unit.getFalseValueDeclaration());
+            } else {
+                require(function.isFormal() && method.getSpecifierExpression() == null);
+            }
+            if (name.equals("set")) {
+                var bit = (Tree.AttributeDeclaration) ((Tree.ValueParameterDeclaration)
+                        method.getParameterLists().getFirst().getParameters().getLast()).getTypedDeclaration();
+                require(bit.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression truth
+                        && truth.getDeclaration() == unit.getTrueValueDeclaration());
+            }
+        }
     }
     private static void verifyNumberMember(Tree.Declaration d, TypeParameter t, org.eclipse.ceylon.model.typechecker.model.Package pkg) {
         var m=(TypedDeclaration)d.getDeclarationModel(); var name=m.getName();
