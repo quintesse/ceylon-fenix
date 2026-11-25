@@ -1320,7 +1320,7 @@ final class JavaEmitter {
             case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+singleton(x.singleton())+")";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
-            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?"ceylon.language.Byte":"ceylon.language.Float")+"."+x.method()+"("+arguments(x.arguments())+")");
+            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?LanguageRuntime.BYTE:LanguageRuntime.FLOAT)+"."+x.method()+"("+arguments(x.arguments())+")");
             case ClassNameCall x -> {
                 var argument = expression(x.argument());
                 if (x.argument().type() == Kind.INTEGER)

@@ -298,12 +298,13 @@ public final class VerifiedLanguageSlice {
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
-        var projections = new ArrayList<>(List.of(project(annotations, "SharedAnnotation", false), project(annotations, "NativeAnnotation", true)));
+        var projections = new ArrayList<>(List.of(project(annotations, "SharedAnnotation", null), project(annotations, "NativeAnnotation", "backends")));
         if (nominalRuntime) {
-            projections.add(project(annotations, "AbstractAnnotation", false));
-            projections.add(project(annotations, "StaticAnnotation", false));
+            projections.add(project(annotations, "AbstractAnnotation", null));
+            projections.add(project(annotations, "StaticAnnotation", null));
         }
-        if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", false));
+        if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", null));
+        if (selected.contains(VerifiedNativeNumbers.BYTE.source())) projections.add(project(annotations, "AliasesAnnotation", "aliases"));
         if (emptySequence) verifyCallable(language.units());
         var everyPair = selected.contains(EVERY_PAIR.source()) ? language.executable().stream()
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
@@ -362,7 +363,7 @@ public final class VerifiedLanguageSlice {
                 .compilationUnit().getDeclarations();
     }
 
-    private static AnnotationProjection project(List<Tree.Declaration> declarations, String name, boolean hasSequence) {
+    private static AnnotationProjection project(List<Tree.Declaration> declarations, String name, String sequenceName) {
         var syntax = declarations.stream().filter(Tree.ClassDefinition.class::isInstance)
                 .map(Tree.ClassDefinition.class::cast).filter(c -> name.equals(c.getDeclarationModel().getName()))
                 .findFirst().orElseThrow();
@@ -372,11 +373,11 @@ public final class VerifiedLanguageSlice {
                 && model.getType().getSupertype((TypeDeclaration) unit.getLanguageModuleDeclaration("OptionalAnnotation")) != null,
                 name + " optional annotation");
         var parameters = model.getParameterList().getParameters();
-        require(parameters.size() == (hasSequence ? 1 : 0), name + " parameters");
+        require(parameters.size() == (sequenceName == null ? 0 : 1), name + " parameters");
         Optional<String> sequence = Optional.empty();
-        if (hasSequence) {
+        if (sequenceName != null) {
             var parameter = parameters.getFirst();
-            require(parameter.getName().equals("backends") && parameter.isSequenced() && !parameter.isAtLeastOne()
+            require(parameter.getName().equals(sequenceName) && parameter.isSequenced() && !parameter.isAtLeastOne()
                     && unit.getIteratedType(parameter.getType()).isExactly(unit.getStringType()), name + " String* parameter");
             sequence = Optional.of(parameter.getName());
         }

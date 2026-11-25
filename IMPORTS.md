@@ -2172,3 +2172,30 @@ the runtime default provider and forwards the same index to the formal
 two-argument slot. The runtime provenance and binding records attribute
 the declaration and slots to the original Ceylon source.
 [M194 implementation and evidence](docs/history/milestone-194-binary-protocol.md)
+
+## M195 complete native JVM Byte
+
+The two new library resources retain their upstream bytes at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| Upstream path | SHA-256 |
+| --- | --- |
+| `language/runtime/ceylon/language/Byte.java` | `39171aadf7845649d3373334c06f6443323263cd9a34e3cc259ecaf120b01ce3` |
+| `model/src/org/eclipse/ceylon/compiler/java/metadata/Defaulted.java` | `203dd8e27c7acb5df7e4bc8793359f3483f0ef81435fd29bee55097776ebe722` |
+
+The original Byte declaration remains in the bootstrap resources at
+SHA-256 `ad49d4b57f5b025b9bf07167a01a77d1bcf22f40d6582719c61ebf76bad5a66a`.
+The builder generates `AliasesAnnotation$annotation$` from the
+checked `String* aliases` parameter and target constraints of the
+existing original annotations source. It verifies the two shift
+aliases, the defaulted Boolean parameter, the native constructors,
+the complete JVM method inventory and the checked native declaration
+mapping. The verified interfaces let javac derive the erased
+bridges from the unmodified Byte implementation.
+
+The compiler's private Byte helpers remain in the existing numeric
+resource group. Programs linked to the complete owner omit that
+helper class. Private protocol and stream adapters still transport
+their existing primitive or `ByteValue` carriers. A protocol adapter
+uses the runtime Byte box at the public slot boundary.
+[M195 implementation and evidence](docs/history/milestone-195-boxed-byte.md)

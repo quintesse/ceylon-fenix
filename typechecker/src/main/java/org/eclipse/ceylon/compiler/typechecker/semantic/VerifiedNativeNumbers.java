@@ -10,6 +10,7 @@ public final class VerifiedNativeNumbers {
     public record Pin(String name, int bytes, String sha256) {
         public String source() { return LanguageBootstrap.ROOT+"ceylon/language/"+name+".ceylon"; }
     }
+    public static final Pin BYTE = new Pin("Byte",6787,"ad49d4b57f5b025b9bf07167a01a77d1bcf22f40d6582719c61ebf76bad5a66a");
     public static final List<Pin> PINS=List.of(
         new Pin("Integer",17980,"c76d6697c08e19a8844fa13b570808f03e3c82a66529f35b930f5764ba273f4b"),
         new Pin("Float",19320,"827328c6d9e1a4c240e1537587e1527b6ea3989ed333a44dbbcdbbfb2c01b4bc"),
@@ -17,7 +18,7 @@ public final class VerifiedNativeNumbers {
         new Pin("AssertionError",1240,"3ed6dc32ab5abc908bb92263fb7dc7cb3ca9cc211a156ef0e7a13363a623c4d8"),
         new Pin("Exception",1439,"ed4a859dc3e4737cc3ccead06928ca7f385ebbbe2747b5378a27f0fb817c4ad1"),
         new Pin("OverflowException",1086,"3bd2a82009ff4634dfda9d9ccda176bd5610cc45a2164428f085527052c58f17"),
-        new Pin("Byte",6787,"ad49d4b57f5b025b9bf07167a01a77d1bcf22f40d6582719c61ebf76bad5a66a"));
+        BYTE);
     private final ClassOrInterface integer, floating;
     private final Value infinity;
     private final CheckedUnit unit;
@@ -39,7 +40,7 @@ public final class VerifiedNativeNumbers {
         require(integer.isNative() && floating.isNative() && integer.isFinal() && floating.isFinal());
         var bytes=(ClassOrInterface)pkg.getDirectMember("Byte",null,false);
         require(bytes.isNative() && bytes.isFinal());
-        var byteUnits=units.stream().filter(x->x.sourceName().equals(PINS.stream().filter(p->p.name().equals("Byte")).findFirst().orElseThrow().source())).toList();
+        var byteUnits=units.stream().filter(x->x.sourceName().equals(BYTE.source())).toList();
         require(byteUnits.size()==1 && byteUnits.getFirst().compilationUnit().getDeclarations().size()==1
             && byteUnits.getFirst().compilationUnit().getDeclarations().getFirst() instanceof Tree.ClassDefinition b && b.getDeclarationModel()==bytes);
         require(bytes.getSatisfiedTypes().size()==3);

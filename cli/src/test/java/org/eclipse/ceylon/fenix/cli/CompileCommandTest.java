@@ -1201,6 +1201,115 @@ class CompileCommandTest {
         }
     }
 
+    @Test void linksOriginalByteOwnerAndPreservesPrivateScalarCarriers() throws Exception {
+        String root = "boxed-byte";
+        String edgeSource = root + "/edges.ceylon";
+        String observer = root + "/ByteObserver.java";
+        for (var name : List.of(edgeSource, root + "/edges.out", observer, "boxed.ceylon", "boxed.out")) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated runtime")).resolve("language.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--boxed-byte", runtime.toString())));
+        assertTrue(jarClassDigests(runtime).containsKey("ceylon/language/Byte.class"));
+
+        var scalar = launch("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
+        assertEquals(0, scalar.exit, scalar.err);
+        var scalarClasses = dir.resolve("scalar/classes");
+        var inventory = directoryClassDigests(scalarClasses);
+        assertTrue(Collections.disjoint(inventory.keySet(), jarClassDigests(runtime).keySet()));
+        assertTrue(inventory.keySet().stream().noneMatch(path -> path.contains("$byteBox") || path.endsWith("/ByteValue.class")),
+                inventory::toString);
+        var programPath = "org/eclipse/ceylon/fenix/generated/Program.class";
+        var calls = invokedMembers(Files.readAllBytes(scalarClasses.resolve(programPath)));
+        assertTrue(calls.contains("ceylon/language/Byte.toString(B)Ljava/lang/String;"));
+        var scalarExpected = Files.readString(dir.resolve("boxed.out"));
+        assertEquals(41, scalarExpected.lines().count());
+        assertBatchExit(scalarExpected, verifiedClasses(scalarClasses, runtime));
+        assertBatchExit(scalarExpected, registeredLaunch(scalarClasses, runtime.toString()));
+
+        var linked = command("--out", "linked", "--entry", "run", "--language-runtime", runtime.toString(), edgeSource);
+        assertEquals(0, linked.exit, linked.err);
+        var linkedClasses = dir.resolve("linked/classes");
+        var linkedInventory = directoryClassDigests(linkedClasses);
+        assertTrue(Collections.disjoint(linkedInventory.keySet(), jarClassDigests(runtime).keySet()));
+        var byteMethods = invokedMembers(Files.readAllBytes(linkedClasses.resolve(programPath)));
+        assertTrue(byteMethods.containsAll(List.of("ceylon/language/Byte.set(BJ)B", "ceylon/language/Byte.set(BJZ)B",
+                "ceylon/language/Byte.instance(B)Lceylon/language/Byte;", "ceylon/language/Byte.equals(BLjava/lang/Object;)Z",
+                "ceylon/language/Integer.equals(JLjava/lang/Object;)Z", "ceylon/language/Float.equals(DLjava/lang/Object;)Z")),
+                byteMethods::toString);
+        var adapter = linkedClasses.resolve("org/eclipse/ceylon/fenix/generated/Program$$byteBox.class");
+        var adapterBytes = Files.readAllBytes(adapter);
+        var slots = instructions(adapterBytes).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).collect(java.util.stream.Collectors.toSet());
+        assertTrue(slots.containsAll(List.of("ceylon/language/Binary.set(JZ)Ljava/lang/Object;",
+                "ceylon/language/Binary.clear(J)Ljava/lang/Object;", "ceylon/language/Binary.xor(Ljava/lang/Object;)Ljava/lang/Object;",
+                "ceylon/language/Summable.plus(Ljava/lang/Object;)Ljava/lang/Object;", "ceylon/language/Invertible.minus(Ljava/lang/Object;)Ljava/lang/Object;",
+                "ceylon/language/Ordinal.getSuccessor()Ljava/lang/Object;", "ceylon/language/Ordinal.getPredecessor()Ljava/lang/Object;",
+                "ceylon/language/Enumerable.offset(Ljava/lang/Object;)J")), slots::toString);
+        assertTrue(invokedMembers(adapterBytes).containsAll(List.of(
+                "ceylon/language/Byte.instance(B)Lceylon/language/Byte;", "ceylon/language/Byte.byteValue()B")));
+        var expected = Files.readString(dir.resolve(root + "/edges.out"));
+        assertBatchExit(expected, verifiedClasses(linkedClasses, runtime));
+        assertBatchExit(expected, registeredLaunch(linkedClasses, runtime.toString()));
+
+        var embedded = command("--out", "embedded", "--entry", "run", edgeSource);
+        assertEquals(0, embedded.exit, embedded.err);
+        var embeddedClasses = dir.resolve("embedded/classes");
+        var embeddedInventory = directoryClassDigests(embeddedClasses);
+        assertTrue(embeddedInventory.keySet().containsAll(List.of("ceylon/language/Byte.class",
+                "org/eclipse/ceylon/fenix/runtime/ByteValue.class")));
+        assertBatchExit(expected, verifiedClasses(embeddedClasses, null));
+
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", runtime.toString(), "-d", "observer", observer)));
+        assertBatchExit("native Byte verified across 256 carriers\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        runtime + File.pathSeparator + "observer", "ByteObserver")));
+
+        String byteEntry = "ceylon/language/Byte.class";
+        var parser = ClassFile.of();
+        byte[] alteredByte;
+        try (var jar = new JarFile(runtime.toFile())) {
+            var owner = parser.parse(jar.getInputStream(jar.getJarEntry(byteEntry)).readAllBytes());
+            alteredByte = parser.transformClass(owner, (builder, element) -> {
+                if (element instanceof MethodModel method && method.methodName().equalsString("instance")
+                        && method.methodType().equalsString("(B)Lceylon/language/Byte;"))
+                    builder.withMethodBody("instance", MethodTypeDesc.of(ClassDesc.of("ceylon.language.Byte"), ConstantDescs.CD_int),
+                            ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC, code -> code.aconst_null().areturn());
+                else builder.with(element);
+            });
+        }
+        var alteredRuntime = dir.resolve("altered-byte.jar");
+        rewriteRuntime(runtime, alteredRuntime, byteEntry, alteredByte);
+        var refused = command("--out", "refused", "--entry", "run", "--language-runtime", alteredRuntime.toString(), edgeSource);
+        assertEquals(2, refused.exit, refused.err);
+        assertTrue(refused.err.contains("entry fingerprint mismatch: " + byteEntry), refused.err);
+        assertFalse(Files.exists(dir.resolve("refused")));
+        var existing = command("--out", "linked", "--entry", "run", "--language-runtime", alteredRuntime.toString(), edgeSource);
+        assertEquals(2, existing.exit, existing.err);
+        assertEquals(linkedInventory, directoryClassDigests(linkedClasses));
+        assertEquals(inventory, directoryClassDigests(scalarClasses));
+    }
+
+    private Run verifiedClasses(Path classes, Path runtime) throws Exception {
+        var cp = runtime == null ? classes.toString() : classes + File.pathSeparator + runtime;
+        return process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                cp, "org.eclipse.ceylon.fenix.generated.Program"));
+    }
+
+    private static Set<String> invokedMembers(byte[] owner) {
+        return instructions(owner).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     private static List<String> interfaceCalls(byte[] owner, String method) {
         return methodInstructions(owner, method).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)

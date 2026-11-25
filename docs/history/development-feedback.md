@@ -9852,3 +9852,86 @@ account for the new case's work, and the widespread control
 increase in the clean run did not reproduce in the matched
 focused runs. The reviewed inputs and test coverage stayed frozen.
 [M194 clean candidate handoff](milestone-194-binary-protocol.md#2026-11-25-runtime-growth-investigation-and-review-handoff)
+
+### 2026-11-25 M195 native Byte clean validation
+
+The first clean run exposed a nondeterministic inherited invocation
+owner for one Byte adapter test. The corrected candidate passed
+the same clean offline command in **513.8654083 seconds** on
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1. With four workers, all 27 tasks executed and all 687
+tests ran freshly with zero failures, errors or skips (95 CLI,
+421 JVM and 171 typechecker). The Byte owner and private-carrier
+witness is the one added case.
+[Initial failure and fix](milestone-195-boxed-byte.md#2026-11-25-first-clean-run-and-dispatch-owner-correction)
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 771 input paths and hashes match before and after at
+manifest SHA-256 `a8e037be9ca7ed8b08637bb5644803583a51060fc838c4da8440d4094493a3d4`.
+Command, timeline and XML copies are under
+`build/m195/completion-owner-fix/`. Module reports are under
+`cli/build/reports/tests/test/`, `jvm/build/reports/tests/test/`
+and `typechecker/build/reports/tests/test/`.
+
+| Seconds | M192 batch start | M194 | M195 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 486.007 | 507.884 | 513.865 |
+| 92 carried-forward CLI cases, summed | 471.269 | 475.621 | 469.290 |
+| Additive protocol CLI case | — | 10.409 | 10.301 |
+| Binary protocol CLI case | — | 7.704 | 7.362 |
+| Byte owner CLI case | — | — | 10.788 |
+| 421 carried-forward JVM cases, summed | 762.016 | 771.412 | 767.056 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 108.526 | 107.833 |
+
+The CLI finished last. The wrapper grew 5.981 seconds (1.178%)
+against M194 and 27.859 seconds (5.732%) against the M192 batch
+baseline. Only the cumulative change crossed the wrapper threshold.
+The 10.788-second case was below the 11.698-second M194 median
+for comparable independent Character, Singleton, everyPair, Callable,
+additive and Binary tests. No individual case crossed its threshold.
+
+### 2026-11-25 M195 cumulative runtime growth investigation
+
+The three cases added in this batch took 28.451 JUnit seconds in
+M195. The 92 cases carried forward from M192 took 1.979 seconds
+less in aggregate. The 94 cases carried forward from M194 also
+took 6.781 seconds less. The CLI finished last, and the new cases
+account for the observed cumulative increase.
+
+The isolated replay measured 3.898–4.066 seconds for building
+and verifying the runtime, 3.215–3.216 seconds for the real
+source-launchable scalar compiler, 0.518–0.545 seconds to compile
+the independent Java observer and 0.178–0.182 seconds to execute
+it. Ordinary and registered application runs took 0.157–0.251
+seconds each. The direct CLI API probe timed the linked and
+embedded edge compilation together in one JVM at 2.534 and
+1.711 seconds. The maintained test shares one runtime build.
+It uses the API for the two edge compilations and the source
+launcher for the unchanged scalar witness. Both execution
+modes and the separate exhaustive Java observer carry distinct
+linkage and ownership checks. The phase measurements are in
+`build/m195/replay-owner-fix/products/summary.json` and
+`build/m195/timing-edges.log`.
+
+Four controls on the exact isolated M192 and M195 candidates
+used identical `:cli:test --rerun --offline --no-build-cache`
+invocations with four workers, one invocation at a time. The
+reports and commands are in `build/m195/matched-timing/`.
+
+| Focused seconds | M192 | M195 |
+| --- | ---: | ---: |
+| Wrapper | 45.042 | 43.906 |
+| Four carried-forward cases, summed | 41.387 | 40.968 |
+| Character cursors | 13.144 | 13.041 |
+| Float Singleton | 10.848 | 10.750 |
+| Boxed Float | 8.306 | 8.222 |
+| Boxed Integer and streams | 9.089 | 8.955 |
+
+All four controls ran within 0.134 seconds of their old timings
+and finished 0.419 seconds faster in aggregate. The batch's
+additional measured coverage accounts for the timing increase.
+The code, fixtures and separate-process coverage stayed frozen.
+[M195 isolated replay and handoff](milestone-195-boxed-byte.md#2026-11-25-runtime-growth-investigation-and-review-handoff)

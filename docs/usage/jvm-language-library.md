@@ -898,3 +898,25 @@ the two-argument slot. An explicit Boolean or inherited `clear`
 passes its Boolean directly to that slot. The Java observer
 checks provider dispatch and receiver and argument evaluation order.
 [Approved M194 scope](../../specs/r4-linked-numeric-witness-proposal.md#m194-publish-binary-and-its-default-argument)
+
+## Link the native Byte runtime
+
+The `--boxed-byte` variant owns the complete original JVM Byte
+class. Compile the scalar witness against its explicit local JAR.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-byte build/ceylon.language-byte.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --out build/byte-witness --entry run --language-runtime build/ceylon.language-byte.jar "$fixture/boxed.ceylon"
+java --limit-modules java.base -Xverify:all -cp "build/byte-witness/classes;build/ceylon.language-byte.jar" org.eclipse.ceylon.fenix.generated.Program
+java --limit-modules java.base -Xverify:all -cp build/byte-witness/classes org.eclipse.ceylon.fenix.generated.RegisteredProgram build/ceylon.language-byte.jar
+~~~
+
+Concrete Byte expressions call the original primitive helpers.
+An application-private protocol adapter boxes its payload and
+Byte arguments at the boundary, invokes the verified runtime
+interface and recovers its scalar result. Private closures and
+streams retain their existing transport, including `ByteValue`
+where they need an erased Byte. Compile without an explicit
+runtime to use the standalone scalar helpers.
+[Approved M195 scope](../../specs/r4-linked-numeric-witness-proposal.md#m195-close-the-original-native-byte-implementation)

@@ -26,6 +26,7 @@ final class LanguageRuntime {
     static final String SUMMABLE = "ceylon.language.Summable";
     static final String INVERTIBLE = "ceylon.language.Invertible";
     static final String BINARY = "ceylon.language.Binary";
+    static final String BYTE = "ceylon.language.Byte";
     static final String SMALLEST = "ceylon.language.smallest_";
     static final String LARGEST = "ceylon.language.largest_";
     private static final Set<String> COMPARISON_CASES =
@@ -57,6 +58,7 @@ final class LanguageRuntime {
     private static final String FLOAT_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.FLOAT_BINDINGS;
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
+    private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
@@ -641,6 +643,27 @@ final class LanguageRuntime {
         verifyPayload(classes, BINARY_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> BOXED_BYTE_PINS = boxedBytePins();
+
+    private static Map<String, Pin> boxedBytePins() {
+        var pins = new HashMap<>(BINARY_PINS);
+        pins.put(BOXED_BYTE_RECORD, new Pin(9343, "2fd2428982a052dfe8ebf5ae5e7c6e1c38fc766c2550c4753906848dda41fb48"));
+        pins.put(ENTRY_INDEX, new Pin(13383, "79debebb7370d331a0935c313b5882c2f826c5abd9e96550db6979fa0e7a9446"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8906, "f93dc15f443744d6539aebdeeebe1276a64d0a0997fba22065a4eb092dc67ad9"));
+        pins.put(PROVENANCE, new Pin(10894, "80e8a0ff770eaabc0c1e4697aa7e406fa474e4b990da4395aa1ab20da8d14310"));
+        pins.put(classEntry("ceylon.language.AliasesAnnotation$annotation$"),
+                new Pin(616, "d840daaafcc13decdc1ba1c9791cb4b5e9d00b7ea63ddab53cd34816297d913a"));
+        pins.put(classEntry(BYTE), new Pin(10402, "0a6f9be74618bfdede29caf14aa3db9b8ad240061dba0e29f7e9578126e1131a"));
+        pins.put(classEntry("org.eclipse.ceylon.compiler.java.metadata.Defaulted"),
+                new Pin(416, "c0774d699a69fef92573e67476f1b2e42a6c0bd45ea10ad63f97adca28398ff4"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyBoxedBytePayload(Path classes) throws IOException {
+        verifyPayload(classes, BOXED_BYTE_PINS, Set.of());
+    }
+
     static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
         verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
     }
@@ -692,7 +715,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(BINARY_RECORD) != null ? BINARY_PINS
+                var pins = jar.getJarEntry(BOXED_BYTE_RECORD) != null ? BOXED_BYTE_PINS
+                        : jar.getJarEntry(BINARY_RECORD) != null ? BINARY_PINS
                         : jar.getJarEntry(ADDITIVE_RECORD) != null ? ADDITIVE_PINS
                         : jar.getJarEntry(FLOAT_SINGLETON_RECORD) != null ? FLOAT_SINGLETON_PINS
                         : jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
@@ -814,6 +838,7 @@ final class LanguageRuntime {
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)
+                || BYTE.equals(binding)
                 || standaloneSingleton(binding);
     }
 

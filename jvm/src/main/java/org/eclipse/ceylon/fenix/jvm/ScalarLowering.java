@@ -2167,6 +2167,8 @@ final class ScalarLowering {
     }
     private VerifiedFinishedUnit linkedFinished;
     private boolean linkedInteger;
+    private boolean linkedByte;
+    private static final Reference BYTE_BOX = new Reference(LanguageRuntime.BYTE);
     private LinkedCharacter linkedCharacter;
     private VerifiedComparisonUnit linkedComparison;
     private Declaration linkedComparisonReversed;
@@ -3485,6 +3487,7 @@ final class ScalarLowering {
             linkedJvmLeaves = runtime.owns(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.owner());
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = runtime.owns(LanguageRuntime.INTEGER);
+            linkedByte = runtime.owns(LanguageRuntime.BYTE);
             if (runtime.owns(LanguageRuntime.COMPARISON)) {
                 linkedComparison = Objects.requireNonNull(checked.executableComparisonUnit());
                 linkedComparisonReversed = required(linkedComparison.base().getDeclarationModel()
@@ -7098,7 +7101,9 @@ final class ScalarLowering {
         var values=new ArrayList<Expr>(); values.add(receiver); values.addAll(args);
         if(method.equals("equals")) {
             if(args.size()!=1 || !numeric(args.getFirst().type())) reject(site,"Numeric equals requires a statically numeric argument");
-            values.set(1,boundary(args.getFirst(),Kind.ERASED,site));
+            var argument = args.getFirst();
+            values.set(1, linkedByte && argument.type() == Kind.BYTE
+                    ? runtimeByteBox(argument, site) : boundary(argument, Kind.ERASED, site));
         }
         if(method.equals("compare")) {
             for(var name:List.of("smaller","equal","larger")) {
@@ -7114,8 +7119,10 @@ final class ScalarLowering {
         if(d!=owner.getMember(d.getName(),null,false) || !Set.of("plus","minus","times","divided","power","compare",
             "largerThan","smallerThan","notLargerThan","notSmallerThan","plusInteger","timesInteger","powerOfInteger","equals",
             "remainder","modulo","divides","neighbour","offset","offsetSign","leftLogicalShift","rightLogicalShift","rightArithmeticShift","and","or","xor","get","set","clear","flip").contains(d.getName())) reject(site,"Unselected native numeric member");
-        if(d.getName().equals("set") && arguments.size()==1) arguments.add(binaryDefault(site));
-        if(arguments.size()!=(d.getName().equals("set")?2:1)) reject(site,"Native numeric method requires its selected arity");
+        boolean set = d.getName().equals("set");
+        boolean linkedOmittedBit = set && arguments.size() == 1 && linkedByte && receiver.type() == Kind.BYTE;
+        if (set && arguments.size() == 1 && !linkedOmittedBit) arguments.add(binaryDefault(site));
+        if (arguments.size() != (set && !linkedOmittedBit ? 2 : 1)) reject(site,"Native numeric method requires its selected arity");
         return nativeOperation(d.getName(),receiver,arguments,site==m ? callable(m.getTypeModel(),m).result().carrier() : scalar(((Tree.Term)site).getTypeModel(),site),site);
     }
     private Expr nativeProperty(Tree.QualifiedMemberExpression m) {
@@ -7158,13 +7165,37 @@ final class ScalarLowering {
             }
         } finally { primitiveReceiver=null; current=saved; unit=savedUnit; }
     }
+
+    private RuntimeCall runtimeByteBox(Expr value, Node site) {
+        return new RuntimeCall(BYTE_BOX, LanguageRuntime.BYTE, "instance", List.of(value), loc(site));
+    }
+
+    private Expr runtimeByteProtocol(ClassOrInterface protocol, String method, Expr payload, List<Expr> arguments, Kind result) {
+        var owner = switch (protocol.getName()) {
+            case "Summable" -> LanguageRuntime.SUMMABLE;
+            case "Invertible" -> LanguageRuntime.INVERTIBLE;
+            case "Binary" -> LanguageRuntime.BINARY;
+            case "Ordinal" -> LanguageRuntime.ORDINAL;
+            case "Enumerable" -> LanguageRuntime.ENUMERABLE;
+            default -> throw new IllegalStateException("Unexpected Byte protocol " + protocol.getName());
+        };
+        var receiver = new CastExpr(new Reference(owner), runtimeByteBox(payload, null), null);
+        var inputs = arguments.stream().map(argument -> argument.type() == Kind.BYTE ? runtimeByteBox(argument, null) : argument).toList();
+        var call = new RuntimeMemberCall(result == Kind.BYTE ? Kind.ERASED : result, receiver, method, inputs, null);
+        return result == Kind.BYTE
+                ? new RuntimeMemberCall(Kind.BYTE, new CastExpr(BYTE_BOX, call, null), "byteValue", List.of(), null)
+                : call;
+    }
+
     private List<NativeBox> nativeBoxes() {
         var boxes=new ArrayList<NativeBox>();
         for(var item:nativeViews.entrySet()) {
             var kind=item.getKey(); var interfaces=new LinkedHashSet<Reference>(); var implementations=new LinkedHashMap<Declaration,Function>();
             if (linkedIterator != null && kind == Kind.INTEGER && item.getValue().isEmpty()) continue;
             var nativeOwner=kind==Kind.INTEGER?nativeNumbers.integer():kind==Kind.FLOAT?nativeNumbers.floating():(ClassOrInterface)unit.getLanguageModuleDeclaration("Byte");
-            var pending=new ArrayDeque<ClassOrInterface>(item.getValue());
+            boolean runtimeByte = linkedByte && kind == Kind.BYTE;
+            var selected = runtimeByte ? item.getValue().stream().sorted(Comparator.comparing(Declaration::getName)).toList() : item.getValue();
+            var pending = new ArrayDeque<>(selected);
             while(!pending.isEmpty()) {
                 var protocol=pending.removeFirst(); var ref=required(references.get(protocol));
                 if(!interfaces.add(ref)) continue;
@@ -7186,7 +7217,12 @@ final class ScalarLowering {
                     }
                     String method=member instanceof Value?"get"+Character.toUpperCase(member.getName().charAt(0))+member.getName().substring(1):member.getName();
                     var actualResult=scalar(signature.getType(),null); var slotResult=scalar(typed.getType(),null);
-                    var result=nativeOperation(method,new FieldRead(kind,"$value",null),args,actualResult,null);
+                    var payload = new FieldRead(kind, "$value", null);
+                    // Enumerable refines the Ordinal properties. The checked root
+                    // fixes their public dispatch owner independent of visitation order.
+                    var result = runtimeByte
+                            ? runtimeByteProtocol((ClassOrInterface) root.getContainer(), method, payload, args, actualResult)
+                            : nativeOperation(method, payload, args, actualResult, null);
                     implementations.put(root,new Function(memberBinding(member),slotResult,params,
                         List.of(new Statement("return",null,null,boundary(result,slotResult,null),List.of(),List.of(),null)),null));
                 }

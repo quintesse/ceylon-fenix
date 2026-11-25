@@ -355,10 +355,13 @@ An independently compiled Ceylon source library exercises the inherited
 `minus` body through the runtime interface. M193 closed after independent
 round 2. M194 publishes the original Binary declaration, its inherited
 `clear` body and the `set` default argument provider. M194 closed after
-independent round 1. Next, M195 compiles the pinned native Byte against
-these runtime protocols and the existing Enumerable contract.
+independent round 1. M195 publishes the complete pinned native Byte
+with these runtime protocols and the existing Enumerable contract.
+M195 closed after independent round 1. Next, M196 transports the
+runtime Byte through the original Singleton's first and iterator slots.
 [M193 review and closure](docs/history/milestone-193-additive-protocols.md#2026-11-25-independent-round-2-and-closure)
 [M194 review and closure](docs/history/milestone-194-binary-protocol.md#2026-11-25-independent-round-1-and-closure)
+[M195 review and closure](docs/history/milestone-195-boxed-byte.md#2026-11-25-independent-round-1-and-closure)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

@@ -39,12 +39,16 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR, LIST_PREFIX, MODULE_DESCRIPTORS, BOXED_FLOAT, FLOAT_SINGLETON, ADDITIVE_PROTOCOLS, BINARY_PROTOCOL }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR, LIST_PREFIX, MODULE_DESCRIPTORS, BOXED_FLOAT, FLOAT_SINGLETON, ADDITIVE_PROTOCOLS, BINARY_PROTOCOL, BOXED_BYTE }
     private record Pin(String resource, String upstream, String digest) {}
     private static final Pin FLOAT_DECLARATION = VerifiedNativeNumbers.PINS.stream()
             .filter(pin -> pin.name().equals("Float")).findFirst()
             .map(pin -> new Pin(pin.source(), "language/src/ceylon/language/Float.ceylon", pin.sha256()))
             .orElseThrow();
+    private static final Pin BYTE_NATIVE = languageNative("ceylon/language/Byte.java",
+            "39171aadf7845649d3373334c06f6443323263cd9a34e3cc259ecaf120b01ce3");
+    private static final Pin DEFAULTED = metadata("Defaulted",
+            "203dd8e27c7acb5df7e4bc8793359f3483f0ef81435fd29bee55097776ebe722");
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
                     "01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"),
@@ -125,11 +129,12 @@ public final class LanguageLibraryBuilder {
             case "--float-singleton" -> Product.FLOAT_SINGLETON;
             case "--additive-protocols" -> Product.ADDITIVE_PROTOCOLS;
             case "--binary-protocol" -> Product.BINARY_PROTOCOL;
+            case "--boxed-byte" -> Product.BOXED_BYTE;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix | --module-descriptors | --boxed-float | --float-singleton | --additive-protocols | --binary-protocol] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix | --module-descriptors | --boxed-float | --float-singleton | --additive-protocols | --binary-protocol | --boxed-byte] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -275,9 +280,14 @@ public final class LanguageLibraryBuilder {
         build(outputJar, LanguageLibraryBuilder::resource, Product.BINARY_PROTOCOL);
     }
 
+    public static void buildWithBoxedByte(Path outputJar) throws IOException {
+        build(outputJar, LanguageLibraryBuilder::resource, Product.BOXED_BYTE);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageDescriptors.selects(name) || name.equals(FLOAT_DECLARATION.resource()) || AdditiveRuntimeProduct.selects(name)
                 || BinaryRuntimeProduct.SOURCE.source().equals(name)
+                || VerifiedNativeNumbers.BYTE.source().equals(name)
                 || VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || name.equals(VerifiedStreamUnit.ITERABLE.source()) || name.equals(VerifiedLanguageSlice.STRING_SOURCE)
                 || name.equals(VerifiedLanguageSlice.ANYTHING_SOURCE) || name.equals(VerifiedLanguageSlice.EVERY_PAIR.source())
@@ -331,7 +341,8 @@ public final class LanguageLibraryBuilder {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
 
-        boolean binary = product == Product.BINARY_PROTOCOL;
+        boolean boxedByte = product == Product.BOXED_BYTE;
+        boolean binary = product == Product.BINARY_PROTOCOL || boxedByte;
         boolean additive = product == Product.ADDITIVE_PROTOCOLS || binary;
         var numericSources = new ArrayList<VerifiedNumericUnit.Resource>();
         if (additive) numericSources.addAll(AdditiveRuntimeProduct.SOURCES);
@@ -341,6 +352,7 @@ public final class LanguageLibraryBuilder {
         var descriptors = product == Product.MODULE_DESCRIPTORS || boxedFloat ? VerifiedLanguageDescriptors.check(resources) : null;
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
+        if (boxedByte) for (var pin : List.of(BYTE_NATIVE, DEFAULTED)) inputs.put(pin, readPinned(pin, resources));
         if (boxedFloat) readPinned(FLOAT_DECLARATION, resources);
         boolean boxedInteger = product != Product.MINIMAL;
         boolean listPrefix = product == Product.LIST_PREFIX || descriptors != null;
@@ -390,6 +402,9 @@ public final class LanguageLibraryBuilder {
             case EVERY_PAIR, LIST_PREFIX, MODULE_DESCRIPTORS, BOXED_FLOAT, FLOAT_SINGLETON -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources);
             case ADDITIVE_PROTOCOLS, BINARY_PROTOCOL -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources,
                     numericSources.stream().map(source -> source.source()).toArray(String[]::new));
+            case BOXED_BYTE -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources,
+                    java.util.stream.Stream.concat(numericSources.stream().map(source -> source.source()),
+                            java.util.stream.Stream.of(VerifiedNativeNumbers.BYTE.source())).toArray(String[]::new));
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -529,6 +544,7 @@ public final class LanguageLibraryBuilder {
             if (boxedFloat) provenance.put(FLOAT_DECLARATION.upstream(), FLOAT_DECLARATION.digest());
             numericSources.forEach(source ->
                     provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256()));
+            if (boxedByte) provenance.put("language/src/ceylon/language/Byte.ceylon", VerifiedNativeNumbers.BYTE.sha256());
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -573,10 +589,13 @@ public final class LanguageLibraryBuilder {
             if (additive) write(classes.resolve(RECORDS + AdditiveRuntimeProduct.BINDINGS),
                     AdditiveRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (binary) write(classes.resolve(RECORDS + BinaryRuntimeProduct.BINDINGS), binaryBindings.getBytes(StandardCharsets.UTF_8));
+            if (boxedByte) write(classes.resolve(RECORDS + ByteRuntimeProduct.BINDINGS),
+                    ByteRuntimeProduct.bindings(checked.nativeNumbers().bytes()).getBytes(StandardCharsets.UTF_8));
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
-                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary);
-            if (binary) LanguageRuntime.verifyBinaryPayload(classes);
+                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte);
+            if (boxedByte) LanguageRuntime.verifyBoxedBytePayload(classes);
+            else if (binary) LanguageRuntime.verifyBinaryPayload(classes);
             else if (additive) LanguageRuntime.verifyAdditivePayload(classes);
             else if (floatSingleton) LanguageRuntime.verifyFloatSingletonPayload(classes);
             else if (boxedFloat) LanguageRuntime.verifyBoxedFloatPayload(classes);
@@ -693,6 +712,7 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.FLOAT_SINGLETON.ordinal()) SingletonRuntimeProduct.verifyFloat(loader);
             if (product.ordinal() >= Product.ADDITIVE_PROTOCOLS.ordinal()) AdditiveRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.BINARY_PROTOCOL.ordinal()) BinaryRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.BOXED_BYTE.ordinal()) ByteRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.FIXED_UNARY_CALLABLE.ordinal()) CallableRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
@@ -744,7 +764,7 @@ public final class LanguageLibraryBuilder {
             boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence, boolean tuple,
             boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, boolean fixedUnaryCallable,
             boolean singletonMap, boolean iterableMap, boolean string, boolean everyPair, boolean listPrefix, boolean boxedFloat, boolean floatSingleton,
-            boolean additive, boolean binary) throws IOException {
+            boolean additive, boolean binary, boolean boxedByte) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -817,6 +837,7 @@ public final class LanguageLibraryBuilder {
         }
         if (additive) omissions += AdditiveRuntimeProduct.OMISSIONS;
         if (binary) omissions += BinaryRuntimeProduct.OMISSIONS;
+        if (boxedByte) omissions += ByteRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {
