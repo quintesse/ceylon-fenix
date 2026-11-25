@@ -1,5 +1,8 @@
+import ceylon.language.Comparable;
+import ceylon.language.Exponentiable;
 import ceylon.language.Float;
 import ceylon.language.Integer;
+import ceylon.language.Number;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
 import consumer.Consumer;
@@ -69,14 +72,68 @@ public final class FloatSingletonObserver {
                && recovered.hashCode() == integer.hashCode(), "traversed Float and Integer equality and hash");
         require(consumer.recover(consumer.cursor(positive)) == 42.5, "Ceylon unboxes and adds to traversed Float");
 
+        verifyProtocols(producer, consumer);
+
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
         rejects(element, integer);
         rejects(element, Double.valueOf(-0.0));
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
-        return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass());
+        return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
+                Number.class, Exponentiable.class, Comparable.class);
     }
+
+    private static void verifyProtocols(Producer producer, Consumer consumer) throws Exception {
+        var singleton = producer.one(-0.25);
+        var box = singleton.getFirst();
+        require(consumer.pull(consumer.cursor(singleton)) == box, "protocol witness shares the Singleton box");
+        Number<Float> number = box;
+        Exponentiable<Float, Float> power = box;
+        require((Object) number == power && box.$getType$() == Float.$TypeDescriptor$, "one box across both views");
+        require(consumer.sign(number) == -1 && number.getSign() == -1, "ordinary and Ceylon sign");
+        require(consumer.fraction(number) == -0.25 && number.getFractionalPart() == box
+                && consumer.fractionAsNumber(number) == number, "native pure fraction reuses box across Ceylon and Java");
+        require(consumer.powerOf(power, 2.0) == 0.0625 && power.power(Float.instance(2.0)).doubleValue() == 0.0625,
+                "ordinary and Ceylon power");
+        require(consumer.powerAsProtocol(power, 2.0) instanceof Float result && result.doubleValue() == 0.0625,
+                "power returns the runtime Float through the protocol");
+        var direct = producer.asNumber(0.25);
+        require(direct.getClass() == Float.class && consumer.sign(direct) == 1, "producer widens one runtime box");
+
+        var bridge = Float.class.getDeclaredMethod("power", Object.class);
+        var typed = Float.class.getDeclaredMethod("power", Float.class);
+        require(bridge.isBridge() && bridge.isSynthetic() && bridge.getReturnType() == Object.class
+                && !typed.isBridge() && typed.getReturnType() == Float.class, "native typed power and erased bridge");
+
+        var zero = Float.instance(-0.0);
+        Number<Float> zeroNumber = zero;
+        require(consumer.sign(zeroNumber) == 0 && raw(consumer.fraction(zeroNumber)) == Long.MIN_VALUE
+                && raw(zeroNumber.getWholePart().doubleValue()) == Long.MIN_VALUE
+                && raw(consumer.powerOf(zero, 3.0)) == Long.MIN_VALUE
+                && raw(zeroNumber.getMagnitude().doubleValue()) == 0, "signed zero through protocol slots");
+
+        var nan = Float.instance(Double.NaN);
+        Number<Float> nanNumber = nan;
+        Comparable<Float> ordered = nan;
+        require(consumer.sign(nanNumber) == 0 && Double.isNaN(consumer.fraction(nanNumber))
+                && Double.isNaN(consumer.powerOf(nan, 2.0)) && consumer.powerOf(nan, 0.0) == 1.0, "NaN through protocol slots");
+        try {
+            ordered.compare(box);
+            throw new AssertionError("compared NaN");
+        } catch (ceylon.language.Exception expected) {
+            require("NaN is not comparable".equals(expected.getMessage()), "native compare message");
+        }
+        require(!ordered.largerThan(box) && !ordered.smallerThan(box)
+                && !ordered.notLargerThan(box) && !ordered.notSmallerThan(box), "NaN native ordering predicates");
+        var infinity = Float.instance(Double.NEGATIVE_INFINITY);
+        Number<Float> infiniteNumber = infinity;
+        require(consumer.sign(infiniteNumber) == -1 && raw(consumer.fraction(infiniteNumber)) == Long.MIN_VALUE
+                && infiniteNumber.getWholePart() == infinity
+                && consumer.powerOf(infinity, 2.0) == Double.POSITIVE_INFINITY, "infinity through protocol slots");
+    }
+
+    private static long raw(double value) { return Double.doubleToRawLongBits(value); }
 
     private static void rejects(TypeDescriptor descriptor, Object value) {
         try {

@@ -3,14 +3,15 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.List;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 
-record LinkedNumericProtocols(boolean additive, boolean binary, boolean number) {
-    static final LinkedNumericProtocols NONE = new LinkedNumericProtocols(false, false, false);
+record LinkedNumericProtocols(boolean additive, boolean binary, boolean number, boolean floating) {
+    static final LinkedNumericProtocols NONE = new LinkedNumericProtocols(false, false, false, false);
 
     static LinkedNumericProtocols from(LanguageRuntime runtime) {
         return runtime == null ? NONE : new LinkedNumericProtocols(runtime.hasAdditiveProtocols(), runtime.hasBinaryProtocol(),
-                runtime.hasNumberProtocols());
+                runtime.hasNumberProtocols(), runtime.hasFloatProtocols());
     }
 
     String binaryName(Declaration model) {
@@ -21,6 +22,21 @@ record LinkedNumericProtocols(boolean additive, boolean binary, boolean number) 
                 && model == unit.getLanguageModuleDeclaration(model.getName()))
             return "ceylon.language." + model.getName();
         return additive ? AdditiveRuntimeProduct.binaryName(model, unit) : null;
+    }
+
+    boolean floatApplication(Type input) {
+        if (!floating) return false;
+        var type = input.resolveAliases();
+        var declaration = type.getDeclaration();
+        return floatProtocolOwner(declaration) && type.getVarianceOverrides().isEmpty()
+                && type.isExactly(declaration.getUnit().getFloatType().getSupertype(declaration));
+    }
+
+    boolean floatProtocolOwner(Declaration declaration) {
+        if (!floating || declaration == null) return false;
+        var unit = declaration.getUnit();
+        return declaration == unit.getLanguageModuleDeclaration("Number")
+                || declaration == unit.getLanguageModuleDeclaration("Exponentiable");
     }
 
     String memberOwner(Declaration member) {

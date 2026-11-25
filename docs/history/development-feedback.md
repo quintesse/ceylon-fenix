@@ -10131,3 +10131,86 @@ under `build/m198/completion/`. Module reports are under
 `cli/build/reports/tests/test/`, `jvm/build/reports/tests/test/` and
 `typechecker/build/reports/tests/test/`.
 [M198 review handoff](milestone-198-linked-number-protocols.md#frozen-clean-validation-and-review-handoff)
+
+## 2026-11-25 M199 boxed Float protocols clean validation
+
+The timed wrapper exited 0 in **524.2976714 seconds** with 105.7023286
+seconds remaining to the limit. The host was Windows 11 Pro build
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four
+workers. All 27 tasks executed. All 688 cases ran freshly with zero
+failures, errors or skips (96 CLI, 421 JVM and 171 typechecker).
+Test identities match M198 and M197.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The expanded Float CLI case reuses the runtime build and separate
+Ceylon and Java compilation. It adds boxed Number and Exponentiable
+dispatch, exact generic signatures and bridge instructions,
+signed-zero bits, NaN and infinity, and incompatible runtime
+refusals. The ordinary and registered launches retain the existing
+combined output, Singleton identity and cursor exhaustion checks.
+
+| Seconds | M197 batch start | M198 | M199 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 533.350 | 524.298 |
+| Expanded Float CLI case | 12.268 | 13.568 | 12.475 |
+| Other 95 CLI cases, summed | 497.472 | 506.277 | 497.392 |
+| All 421 JVM cases, summed | 766.865 | 779.923 | 769.861 |
+| All 171 typechecker cases, summed | 108.046 | 109.746 | 107.548 |
+
+The CLI check finished last before staging in all three runs.
+The wrapper took 9.052 seconds less than M198 and 0.061 seconds
+less than M197. The expanded case took 1.093 seconds less than
+M198 and 0.207 seconds more than M197. The comparable CLI peer
+group of nine separate-compilation and packaged-launch tests
+had medians of 11.466 seconds at M198 and 11.392 seconds at M197.
+Neither the wrapper nor any individual case crossed a growth
+threshold. Test sums measure overlapping work.
+
+The 783-path before and after manifests match at SHA-256
+`7a44389a6dd5b4617259665a6fc0b5c13311bd7ac23ea7374029d0f4c0d642f7`.
+Logs, test and input deltas, XML reports and comparisons are under
+`build/m199/completion/`. Module reports are in the respective
+`build/reports/tests/test/` directories.
+[M199 review handoff](milestone-199-boxed-float-protocols.md#frozen-clean-validation-and-review-handoff)
+
+## 2026-11-25 M199 boxed Float result identity clean validation
+
+The expanded Float CLI case verifies direct protocol returns as well
+as scalar returns. The pure fraction retains the same native receiver
+in ordinary and registered loads. Bytecode coverage checks a single
+getter with no scalar conversion and distinguishes reuse of the boxed power
+result from scalar recovery.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **528.5389336 seconds**, 101.4610664 seconds
+below the limit. The host remained Windows 11 Pro build 26200 with a
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers.
+All 27 tasks executed, and the same 688 tests ran freshly with zero
+failures, errors or skips (96 CLI, 421 JVM and 171 typechecker).
+
+| Seconds | M197 batch start | M198 | M199 round 1 | M199 round 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 533.350 | 524.298 | 528.539 |
+| Expanded Float CLI case | 12.268 | 13.568 | 12.475 | 12.556 |
+| Other 95 CLI cases, summed | 497.472 | 506.277 | 497.392 | 500.218 |
+| All 421 JVM cases, summed | 766.865 | 779.923 | 769.861 | 761.357 |
+| All 171 typechecker cases, summed | 108.046 | 109.746 | 107.548 | 107.258 |
+
+CLI check remained the last check task and compiler staging followed.
+The wrapper increased 4.241 seconds (0.809%) from round 1,
+decreased 4.811 seconds (0.902%) from M198 and increased 4.180 seconds
+(0.797%) from M197. The expanded Float case changed by +0.081, -1.012
+and +0.288 seconds against those same baselines. No wrapper or individual
+case crossed a growth threshold. JUnit sums include overlapping work.
+
+The 783-path before and after input manifests match at
+SHA-256 `8615b395d287b8e5fabf6580c4188382e77a37d8cf8c9621b319a14e15a0c57e`.
+The logs, XML, timing and the four changed input hashes from round 1
+are under `build/m199/completion-round2/`.
+[Revision and review handoff](milestone-199-boxed-float-protocols.md#revised-frozen-validation-and-review-handoff)

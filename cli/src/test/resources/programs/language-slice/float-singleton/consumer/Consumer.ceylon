@@ -2,6 +2,12 @@ shared class Consumer() {
     shared Float first(Singleton<Float> source) => source.first;
     shared Iterator<Float> cursor(Singleton<Float> source) => source.iterator();
     shared Float|Finished pull(Iterator<Float> cursor) => cursor.next();
+    shared Integer sign(Number<Float> item) => item.sign;
+    shared Float fraction(Number<Float> item) => item.fractionalPart;
+    shared Number<Float> fractionAsNumber(Number<Float> item) => item.fractionalPart;
+    shared Float powerOf(Exponentiable<Float,Float> item, Float factor) => item.power(factor);
+    shared Exponentiable<Float,Float> powerAsProtocol(Exponentiable<Float,Float> item, Float factor) => item.power(factor);
+
     shared Float recover(Iterator<Float> cursor) {
         if (!is Finished item = cursor.next()) {
             return item + 0.5;

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M198 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M199 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -226,6 +226,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M191: verified runtime-owned boxed Float | Closed after independent round 1. Clean offline check passed 683 fresh tests in 498.7587156 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m191--verify-one-runtime-owned-float) · [Review and closure](docs/history/milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure) |
 | M192: separately compiled Singleton<Float> transport | Closed after independent round 2. Clean offline check passed 684 fresh tests in 486.0067559 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) · [Review and closure](docs/history/milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure) |
 | M198: original linked numeric protocols | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.3498381 s | [Contract](specs/r4-linked-number-protocols.md) · [Review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure) |
+| M199: boxed Float protocol dispatch | Closed after independent round 2. Clean offline check passed 688 fresh tests in 528.5389336 s | [Contract](specs/r4-boxed-float-protocols.md) · [Review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -385,10 +386,16 @@ executes Number's checked defaults and links a distinct exponent through
 a separately compiled Ceylon library and Java observer.
 [M198 review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure)
 
-The next action is the [M199 investigation](specs/r4-float-witness-next-batch.md#m199--dispatch-boxed-float-through-the-published-protocols).
-Compare the original native Float members with the published Number and
-Exponentiable signatures, then measure the necessary adaptations on an
-isolated boxed-Float dispatch witness.
+M199 closed after independent round 2. The verified runtime's Float
+box implements Number<Float> and Exponentiable<Float,Float> through
+selected native methods. Separate Ceylon and Java artifacts exercise
+both views and retain native box identity at direct protocol boundaries.
+[M199 review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure)
+
+The next action is the [M200 investigation](specs/r4-float-witness-next-batch.md#m200--traverse-runtime-float-values-through-a-source-iterable).
+Trace the checked Iterable and Iterator carrier paths, then probe a
+separately compiled source Iterable producing exact runtime Float
+values with independent cursors and canonical Finished.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

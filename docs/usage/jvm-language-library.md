@@ -830,14 +830,14 @@ collection transport are outside this slice.
 
 ## Link Float through the original Singleton
 
-Build the Float Singleton variant after staging the compiler. Compile
-each source library separately against that explicit runtime.
+Build the boxed Float protocol runtime after staging the compiler.
+Compile each source library separately against that explicit runtime.
 
 ~~~powershell
 $fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
-java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-singleton build/ceylon.language-float-singleton.jar
-java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-producer.jar --language-runtime build/ceylon.language-float-singleton.jar "$fixture/producer/Producer.ceylon"
-java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-consumer.jar --language-runtime build/ceylon.language-float-singleton.jar "$fixture/consumer/Consumer.ceylon"
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-protocols build/ceylon.language-float-protocols.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-producer.jar --language-runtime build/ceylon.language-float-protocols.jar "$fixture/producer/Producer.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-consumer.jar --language-runtime build/ceylon.language-float-protocols.jar "$fixture/consumer/Consumer.ceylon"
 ~~~
 
 The producer accepts a binary64 primitive and puts one runtime Float
@@ -848,12 +848,24 @@ consumer exposes the underlying `Iterator<Float>` and checks Finished
 before recovering the Float as a scalar. The runtime constructor
 requires a matching nominal descriptor and runtime box.
 
-The projected Ceylon operations for Float are the exact Singleton
-constructor, `first`, `iterator()` and `next()`. Java callers use the
-same `Singleton<ceylon.language.Float>` and `Iterator<ceylon.language.Float>`
+The transport covers the exact Singleton constructor, `first`,
+`iterator()` and `next()`. Java callers use the same
+`Singleton<ceylon.language.Float>` and `Iterator<ceylon.language.Float>`
 generic signatures. The Java return descriptor of `next()` is
 `Object` for the `Float|Finished` result.
-[Approved M192 scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton)
+
+Both consumers can pass the box through `Number<Float>` and
+`Exponentiable<Float,Float>`. The source-library signatures use the
+runtime Float class inside both generic applications. Scalar parameters
+still use `double`. A call such as `item.power(factor)` boxes the scalar
+factor, dispatches through the erased interface slot, and recovers a
+scalar when the caller expects a scalar result. A direct protocol result
+retains the box returned by the native method, including the original
+receiver for a nonzero pure fraction. The source producer's `asNumber`
+boxes its scalar once. The existing `--float-singleton` runtime remains
+available for the collection boundary.
+[M192 transport scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) ·
+[M199 protocol contract](../../specs/r4-boxed-float-protocols.md)
 
 ## Link a source-library implementation of Invertible
 

@@ -2230,3 +2230,23 @@ preserves the established erased signature layout. The default companion
 uses the lowered original Number bodies and dispatches to the published
 Invertible slot and Comparison singleton owners.
 [M198 implementation and evidence](docs/history/milestone-198-linked-number-protocols.md)
+
+## M199 original boxed Float protocol methods
+
+`Float.protocols` records 23 methods selected from
+`language/runtime/ceylon/language/Float.java` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The upstream file's SHA-256 is
+`794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+The excerpt uses LF, preserves the method text and attribution, and
+trims trailing spaces in the license header. Its SHA-256 is
+`c62cb33108ba93fcbc12b6a8690be2d129466258db4a91bb9db737fceb82b7fa`.
+
+The staged Float class combines the scalar and box inputs with the
+selected methods, their annotation and Util imports, and the two
+applied interfaces. The staging step passes the Java literal directly
+to the current Ceylon Exception constructor in the NaN branch of
+`compare`. The other 22 selected methods retain their original bodies.
+Javac emits the 17 erased bridges. The checked upstream Float.ceylon
+source stays byte-identical. The runtime records both native source
+fingerprints and the typed dispatch and bridge descriptors.
+[M199 implementation and evidence](docs/history/milestone-199-boxed-float-protocols.md)

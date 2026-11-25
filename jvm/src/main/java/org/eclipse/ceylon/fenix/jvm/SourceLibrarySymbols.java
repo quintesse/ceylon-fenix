@@ -418,6 +418,12 @@ final class SourceLibrarySymbols {
         var unit = site.getUnit();
         var numericOwner = numericProtocols.binaryName(declaration);
         if (numericOwner != null) {
+            if (numericProtocols.floatApplication(type)) {
+                var arguments = type.getTypeArgumentList();
+                return new TypeUse(applied(numericOwner, arguments.stream().map(ignored -> LanguageRuntime.FLOAT).toList()),
+                        numericOwner, applied(declaration.getName(), arguments.stream().map(ignored -> "Float").toList()),
+                        Set.of(numericOwner, LanguageRuntime.FLOAT));
+            }
             if (type.getTypeArgumentList().size() == 2) {
                 var exponent = type.getTypeArgumentList().getLast().resolveAliases();
                 var numeric = (Interface) unit.getLanguageModuleDeclaration("Numeric");

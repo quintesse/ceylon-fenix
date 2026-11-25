@@ -3169,7 +3169,7 @@ final class ScalarLowering {
                         && c.getType().getSupertype(protocol)!=null && c.getType().getSupertype(protocol).isExactly(t)) return;
             if (!exactWitness(argument,protocol) || !argument.getSupertype(protocol).isExactly(t))
                 reject(n, "Protocol applications require an exact concrete direct self-application");
-            if(nativeType(argument)) nativeView(nativeKind(argument),protocol);
+            if (nativeType(argument) && !linkedNumericProtocols.floatApplication(t)) nativeView(nativeKind(argument), protocol);
         }
         for (var argument : arguments) if(!selfProtocols.contains(declaration) || !nativeType(argument)) validateGenericArgument(argument, n);
     }
@@ -7015,7 +7015,7 @@ final class ScalarLowering {
         originalComparable = comparable.declaration().getDeclarationModel();
         linkedComparable = originalComparable;
         linkedComparison = comparison;
-        linkedNumericProtocols = new LinkedNumericProtocols(true, false, true);
+        linkedNumericProtocols = new LinkedNumericProtocols(true, false, true, false);
         selfProtocols.add(originalComparable);
         var units = new ArrayList<>(List.of(comparable.unit(), comparison.unit()));
         for (var protocol : protocols) {
@@ -7210,6 +7210,22 @@ final class ScalarLowering {
 
     private RuntimeCall runtimeByteBox(Expr value, Node site) {
         return new RuntimeCall(BYTE_BOX, LanguageRuntime.BYTE, "instance", List.of(value), loc(site));
+    }
+
+    private Expr runtimeFloatBox(Expr value, Node site) {
+        var transport = LinkedSingleton.Numeric.FLOAT;
+        // A direct scalar view of a known runtime box can cross back without allocating a fresh one.
+        if (value instanceof RuntimeMemberCall read && read.type() == Kind.FLOAT
+                && read.receiver().type().equals(transport.box)
+                && read.method().equals(transport.read) && read.arguments().isEmpty())
+            return read.receiver();
+        return new RuntimeCall(transport.box, transport.box.binding(), "instance", List.of(value), loc(site));
+    }
+
+    private Expr unboxFloatProtocolResult(Expr value, Node site) {
+        var transport = LinkedSingleton.Numeric.FLOAT;
+        return new RuntimeMemberCall(Kind.FLOAT, new CastExpr(transport.box, value, loc(site)),
+                transport.read, List.of(), loc(site));
     }
 
     private Expr runtimeByteProtocol(ClassOrInterface protocol, String method, Expr payload, List<Expr> arguments, Kind result) {
@@ -8652,6 +8668,8 @@ final class ScalarLowering {
             var slot = root(method);
             var linkedSlot = linkedNumericSlot(slot);
             if (linkedSlot != null) recv = new CastExpr(linkedSlot, recv, loc(primary));
+            boolean linkedFloat = linkedSlot != null && linkedNumericProtocols.floating()
+                    && linkedNumericProtocols.floatApplication(memberReceiverType(primary));
             boolean linkedBinary = linkedSlot != null && linkedSlot.binding().equals(LanguageRuntime.BINARY);
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
@@ -8686,6 +8704,10 @@ final class ScalarLowering {
                     consume(args.get(i), expected, c);
                     if (linkedSlot != null && !LinkedNumericProtocols.erasedParameters(slot).get(i).equals("java.lang.Object"))
                         continue;
+                    if (linkedFloat && expected == Kind.FLOAT) {
+                        args.set(i, runtimeFloatBox(args.get(i), c));
+                        continue;
+                    }
                     args.set(i, nativeType(((org.eclipse.ceylon.model.typechecker.model.Function)slot).getFirstParameterList().getParameters().get(i).getType()) ? new CastExpr(Kind.ERASED,args.get(i),loc(c)) : boundary(args.get(i), Kind.ERASED, c));
                 }
             } else consumeArguments(args, method.getFirstParameterList().getParameters(), c);
@@ -8699,6 +8721,8 @@ final class ScalarLowering {
             if (indexSearch && !statement) return sequenceIndexResult(raw, scalar(c.getTypeModel(), c), c);
             if (sequenceListResultSlot(root(method)) && listType(c.getTypeModel(), sequences)) return raw;
             if(statement && !method.isDeclaredVoid() && streamDispatch(method)) scalar(c.getTypeModel(),c);
+            if (linkedFloat && !statement && c.getTypeModel().isExactly(unit.getFloatType()))
+                return unboxFloatProtocolResult(raw, c);
             return method.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
         }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
@@ -11078,6 +11102,9 @@ final class ScalarLowering {
         var raw = new MemberCall(physical, sequenceSlotReceiver(slot, receiver, n),
                 linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
         if (sequenceLastIndexSlot(slot)) return sequenceIndexResult(raw, scalar(semanticType, n), n);
+        if (linkedSlot != null && linkedNumericProtocols.floating() && semanticType.isExactly(unit.getFloatType())
+                && linkedNumericProtocols.floatApplication(memberReceiverType(n)))
+            return unboxFloatProtocolResult(raw, n);
         return adapt(raw, semanticType, n);
     }
     private Expr sequenceIndexResult(Expr raw, Kind target, Node site) {
@@ -11141,6 +11168,9 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
+        if (raw.type() == Kind.FLOAT && target instanceof Reference protocol
+                && linkedNumericProtocols.floatProtocolOwner(referenceModels.get(protocol)))
+            return runtimeFloatBox(raw, n);
         if (linkedIterable != null && linkedIterableTransport(raw.type(), target)) return raw;
         if (emptyRepresentationChange(raw.type(), target)) return convertEmptyRepresentation(raw, target, n);
         if (linkedEmptySequence && widensPublicSequence(raw.type(), target)) return raw;

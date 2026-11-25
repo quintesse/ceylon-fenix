@@ -927,9 +927,9 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-singleton.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-protocols.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-singleton", runtime.toString())));
+                "--float-protocols", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
@@ -940,7 +940,7 @@ class CompileCommandTest {
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class"), jarClassDigests(producer).keySet());
         assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
-        verifyFloatSingletonBytecode(producer, consumer);
+        verifyFloatSingletonBytecode(runtime, producer, consumer);
 
         var compiled = command("--out", "float-combined", "--entry", "withFloat", "--language-runtime",
                 runtime.toString(), map, combined, witness);
@@ -960,7 +960,8 @@ class CompileCommandTest {
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", "empty", "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
+                "-sourcepath", "empty", "--module-path", "empty",
+                "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
         for (var dependency : List.of(producer, consumer)) {
             try (var archive = new JarFile(dependency.toFile())) {
                 var entry = jarClassDigests(dependency).keySet().iterator().next();
@@ -991,15 +992,40 @@ class CompileCommandTest {
                 shared class Wrong() {
                     shared Singleton<Float> mismatch(Singleton<Integer> item) => item;
                     shared Float wrongCursor(Iterator<Integer> cursor) => Consumer().recover(cursor);
+                    shared Float wrongPower(Exponentiable<Float,Float> item) => item.power("wrong");
                 }
                 """);
         var rejected = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
                 runtime.toString(), consumerSource, bad);
         assertEquals(1, rejected.exit, rejected.err);
-        for (int line : new int[] {2, 3})
+        for (int line : new int[] {2, 3, 4})
             assertTrue(rejected.err.lines().anyMatch(error -> error.contains("Wrong.ceylon:" + line + ":")
                     && error.contains("assignable")), rejected.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
+        verifyFloatProtocolRefusals(runtime, consumer, root, consumerSource);
+    }
+
+    private void verifyFloatProtocolRefusals(Path runtime, Path consumer, String root, String source) throws Exception {
+        var binding = "META-INF/ceylon-fenix/boxed-float-protocol-bindings.tsv";
+        var floating = "ceylon/language/Float.class";
+        var stripped = dir.resolve("missing-float-protocol-binding.jar");
+        var changedBinding = dir.resolve("changed-float-protocol-binding.jar");
+        var changedOwner = dir.resolve("changed-float-protocol-owner.jar");
+        rewriteRuntime(runtime, stripped, binding, null);
+        rewriteRuntime(runtime, changedBinding, binding, new byte[] {0});
+        try (var jar = new JarFile(runtime.toFile())) {
+            rewriteRuntime(runtime, changedOwner, floating, jarBytes(jar, "ceylon/language/Integer.class"));
+        }
+        var accepted = sha256(Files.readAllBytes(consumer));
+        var provenance = "META-INF/ceylon-fenix/library-sources.tsv";
+        for (var rejected : Map.of(stripped, provenance, changedBinding, binding, changedOwner, floating).entrySet()) {
+            var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
+                    "--language-runtime", rejected.getKey().toString(), source);
+            assertEquals(2, refused.exit, refused.err);
+            assertTrue(refused.err.contains("entry fingerprint mismatch: " + rejected.getValue()), refused.err);
+            assertFalse(Files.exists(dir.resolve("refused-float.jar")));
+        }
+        assertEquals(accepted, sha256(Files.readAllBytes(consumer)));
     }
 
     @Test void transportsByteThroughIndependentlyCompiledSingletonConsumers() throws Exception {
@@ -1663,7 +1689,7 @@ class CompileCommandTest {
                 .map(CompileCommandTest::memberKey).toList();
     }
 
-    private static void verifyFloatSingletonBytecode(Path producer, Path consumer) throws IOException {
+    private static void verifyFloatSingletonBytecode(Path runtime, Path producer, Path consumer) throws IOException {
         byte[] producerClass;
         byte[] consumerClass;
         try (var jar = new JarFile(producer.toFile())) {
@@ -1681,11 +1707,63 @@ class CompileCommandTest {
                 .map(InvokeInstruction.class::cast).filter(insn -> insn.opcode() == Opcode.INVOKEINTERFACE)
                 .map(CompileCommandTest::memberKey).toList();
         assertEquals(List.of("ceylon/language/Iterator.next()Ljava/lang/Object;"), pull);
-        for (var method : List.of("first", "recover")) {
+        for (var method : List.of("first", "recover", "fraction", "powerOf")) {
             var calls = methodInstructions(consumerClass, method).stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
             assertTrue(calls.contains("ceylon/language/Float.doubleValue()D"), calls::toString);
         }
+
+        var factory = "ceylon/language/Float.instance(D)Lceylon/language/Float;";
+        var erasedPower = "ceylon/language/Exponentiable.power(Ljava/lang/Object;)Ljava/lang/Object;";
+        var producerMethods = ClassFile.of().parse(producerClass).methods();
+        var asNumber = producerMethods.stream().filter(method -> method.methodName().equalsString("asNumber")).findFirst().orElseThrow();
+        assertEquals("(D)Lceylon/language/Number<Lceylon/language/Float;>;", genericSignature(asNumber));
+        var factoryCalls = methodInstructions(producerClass, "asNumber").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                .filter(call -> call.startsWith("ceylon/language/")).toList();
+        assertEquals(List.of(factory), factoryCalls);
+        assertEquals(List.of("ceylon/language/Number.getSign()J"), interfaceCalls(consumerClass, "sign"));
+        assertEquals(List.of("ceylon/language/Number.getFractionalPart()Ljava/lang/Object;"), interfaceCalls(consumerClass, "fraction"));
+        assertEquals(List.of(erasedPower), interfaceCalls(consumerClass, "powerOf"));
+        assertEquals(List.of("ceylon/language/Number.getFractionalPart()Ljava/lang/Object;"),
+                floatProtocolCalls(consumerClass, "fractionAsNumber"));
+        assertEquals(List.of(factory, erasedPower), floatProtocolCalls(consumerClass, "powerAsProtocol"));
+        var power = ClassFile.of().parse(consumerClass).methods().stream()
+                .filter(method -> method.methodName().equalsString("powerOf")).findFirst().orElseThrow();
+        assertEquals("(Lceylon/language/Exponentiable<Lceylon/language/Float;Lceylon/language/Float;>;D)D",
+                genericSignature(power));
+        assertEquals("(Lceylon/language/Exponentiable;D)D", power.methodType().stringValue());
+        assertEquals(List.of(factory, erasedPower, "ceylon/language/Float.doubleValue()D"),
+                floatProtocolCalls(consumerClass, "powerOf"));
+
+        try (var jar = new JarFile(runtime.toFile())) {
+            var floating = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Float.class"));
+            assertEquals("Ljava/lang/Object;Lorg/eclipse/ceylon/fenix/runtime/NumericValue;"
+                            + "Lorg/eclipse/ceylon/compiler/java/runtime/model/ReifiedType;"
+                            + "Lceylon/language/Number<Lceylon/language/Float;>;"
+                            + "Lceylon/language/Exponentiable<Lceylon/language/Float;Lceylon/language/Float;>;",
+                    floating.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue());
+            var bridges = floating.methods().stream().filter(method -> method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)).toList();
+            assertEquals(17, bridges.size());
+            var bridge = bridges.stream().filter(method -> method.methodName().equalsString("power")).findFirst().orElseThrow();
+            assertTrue(bridge.flags().has(java.lang.reflect.AccessFlag.SYNTHETIC));
+            assertEquals("(Ljava/lang/Object;)Ljava/lang/Object;", bridge.methodType().stringValue());
+            var elements = bridge.code().orElseThrow().elementStream().toList();
+            assertTrue(elements.stream().anyMatch(element -> element instanceof TypeCheckInstruction cast
+                    && cast.opcode() == Opcode.CHECKCAST && cast.type().asInternalName().equals("ceylon/language/Float")));
+            assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
+                    && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
+        }
+    }
+
+    private static List<String> floatProtocolCalls(byte[] owner, String method) {
+        return methodInstructions(owner, method).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                .filter(call -> call.startsWith("ceylon/language/")).toList();
+    }
+
+    private static String genericSignature(MethodModel method) {
+        return method.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue();
     }
 
     @Test void linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses() throws Exception {

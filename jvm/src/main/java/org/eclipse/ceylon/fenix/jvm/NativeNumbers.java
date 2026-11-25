@@ -66,7 +66,7 @@ final class NativeNumbers {
         return files;
     }
 
-    static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat) {
+    static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
@@ -77,6 +77,8 @@ final class NativeNumbers {
         } else if (iterator) {
             inputs.put(ITERATOR_BOX, readPinned(ITERATOR_BOX, ITERATOR_BOX_PIN, resources));
         }
+        if (floatProtocols) inputs.put(FloatProtocolRuntimeProduct.SOURCE,
+                readPinned(FloatProtocolRuntimeProduct.SOURCE, FloatProtocolRuntimeProduct.SOURCE_DIGEST, resources));
         return inputs;
     }
 
@@ -106,6 +108,18 @@ final class NativeNumbers {
                     .replace(" No runtime box.", "")
                     .replace("public final class Float {", "public final class Float implements NumericValue, ReifiedType {");
             var floatBox = new String(inputs.get(FLOAT_BOX), StandardCharsets.UTF_8);
+            var protocols = inputs.get(FloatProtocolRuntimeProduct.SOURCE);
+            if (protocols != null) {
+                floating = floating.replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
+                        import org.eclipse.ceylon.fenix.runtime.NumericValue;
+                        import org.eclipse.ceylon.compiler.java.Util;
+                        import org.eclipse.ceylon.compiler.java.metadata.Transient;""")
+                        .replace("implements NumericValue, ReifiedType {",
+                                "implements NumericValue, ReifiedType, Number<Float>, Exponentiable<Float,Float> {");
+                floatBox += "\n" + new String(protocols, StandardCharsets.UTF_8)
+                        .replace("new Exception(new String(\"NaN is not comparable\"))",
+                                "new Exception(\"NaN is not comparable\")");
+            }
             sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox).getBytes(StandardCharsets.UTF_8)));
         }
         return sources;
