@@ -369,7 +369,8 @@ final class JavaEmitter {
                     : extended.contains(object.type()) ? "class " : "final class ";
             line("private static " + declaration + name
                     + (object.superclass() == null ? "" : " extends " + type(object.superclass()))
-                    + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ") + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
+                    + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ")
+                            + String.join(", ", object.interfaces().stream().map(this::implementedInterface).toList())) + " {", object.location());
             if (!object.formal()) {
                 objectConstructor(object, name, "private ", object.parameters().stream()
                         .map(p -> type(p.type()) + " " + p.binding()).toList());
@@ -399,6 +400,15 @@ final class JavaEmitter {
         line("}", null);
         return output();
     }
+    private String implementedInterface(Reference owner) {
+        return LinkedIterable.projected(owner) ? linkedIterableType(false) : type(owner);
+    }
+
+    private String linkedIterableType(boolean wildcardAbsent) {
+        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LanguageRuntime.INTEGER)
+                + "," + (wildcardAbsent ? "?" : reference(LanguageRuntime.NULL_CLASS)) + ">";
+    }
+
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
         for (var state : object.state())
             line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
@@ -1046,9 +1056,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
-        if (LinkedIterable.INTEGER.equals(k) || LinkedIterable.OPTIONAL.equals(k))
-            return reference(LanguageRuntime.ITERABLE) + "<" + reference(LanguageRuntime.INTEGER)
-                    + "," + reference(LanguageRuntime.NULL_CLASS) + ">";
+        if (LinkedIterable.projected(k)) return linkedIterableType(library == null);
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));

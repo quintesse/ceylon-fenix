@@ -504,15 +504,24 @@ $runtime = "$work/relocated/iterable-map.jar"
 java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --iterable-map $runtime
 java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
 java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/app" --entry run "$fixture/run.ceylon"
+jar --create --file "$work/relocated/app.jar" -C "$work/app/classes" .
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/relocated/app.jar" org.eclipse.ceylon.fenix.generated.Program
 $classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
 javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/SingletonMapObserver.java"
-java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" SingletonMapObserver $runtime "$work/producer.jar" "$work/consumer.jar"
-java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/app" --entry run "$fixture/run.ceylon"
-jar --create --file "$work/app.jar" -C "$work/app/classes" .
-java -Xverify:all --limit-modules java.base -cp "$runtime;$work/app.jar" org.eclipse.ceylon.fenix.generated.Program
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/relocated/app.jar;$work/observer" SingletonMapObserver $runtime "$work/producer.jar" "$work/consumer.jar" "$work/relocated/app.jar"
 ~~~
 
-[M184 scope](../../specs/r4-singleton-map-nightly-proposal.md#m184--link-and-execute-the-original-lazy-iterablemap-default)
+The packaged Ceylon application passes the same callback to one
+`Iterable.map` site with both receiver types. The Singleton increments
+the counter during map. The source producer increments it on its first
+data pull. The standalone producer's iterator formal returns a linked
+runtime Iterator. The standalone slice supports direct iterator calls and
+map in the checked common helper. The program runs with only the application and runtime
+JARs on the classpath. In a separate launch, the observer checks descriptor and class
+origin information from that site and the two independent libraries.
+[M184 scope](../../specs/r4-singleton-map-nightly-proposal.md#m184--link-and-execute-the-original-lazy-iterablemap-default) ·
+[M185 scope](../../specs/r4-singleton-map-nightly-proposal.md#m185--dispatch-both-maps-through-one-packaged-ceylon-call-site)
 
 ## Link the slice to a Ceylon application
 

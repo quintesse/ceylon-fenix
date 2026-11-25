@@ -9,6 +9,7 @@ import ceylon.language.finished_;
 import ceylon.language.impl.BaseIterator;
 import consumer.Consumer;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
@@ -93,6 +94,53 @@ final class SingletonMapObserver {
         owner(Consumer.class, args[2]);
         System.out.println("eager map 41 and null to 42, one invocation, original box and failure");
         lazyMap(consumer, args);
+        packagedMap(args);
+    }
+
+    private static void packagedMap(String[] args) throws Exception {
+        var application = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+        owner(application, args[3]);
+        var dispatch = Arrays.stream(application.getDeclaredMethods())
+                .filter(method -> Arrays.equals(method.getParameterTypes(), new Class<?>[]{Iterable.class, Callable.class})
+                        && method.getReturnType() == Iterable.class)
+                .findFirst().orElseThrow();
+        dispatch.setAccessible(true);
+        var producer = Arrays.stream(application.getDeclaredClasses())
+                .filter(Iterable.class::isAssignableFrom).findFirst().orElseThrow();
+        owner(producer, args[3]);
+        var constructor = producer.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        var input = constructor.newInstance((Object) null);
+
+        var calls = new int[1];
+        var eagerValue = Integer.instance(42);
+        var lazyValue = Integer.instance(99);
+        var projection = new AbstractCallable<Integer>(INTEGER, tuple(OPTIONAL), "shared", (short) -1) {
+            @Override public Integer $call$(Object item) {
+                calls[0]++;
+                if (item == null) return lazyValue;
+                demand(((Integer) item).longValue() == 41);
+                return eagerValue;
+            }
+        };
+        var eager = (Iterable<?, ?>) dispatch.invoke(null, new Singleton<>(INTEGER, Integer.instance(41)), projection);
+        demand(calls[0] == 1 && eager.getClass() == Singleton.class);
+        demand(((ReifiedType) eager).$getType$().equals(RESULT));
+        var done = finished_.get_();
+        var eagerCursor = eager.iterator();
+        demand(eagerValue.equals(eagerCursor.next()) && eagerCursor.next() == done && calls[0] == 1);
+
+        var lazy = (Iterable<?, ?>) dispatch.invoke(null, input, projection);
+        demand(calls[0] == 1);
+        var type = ((ReifiedType) lazy).$getType$();
+        demand(type.getKlass() == Iterable.class && type.arguments().getFirst() == ((ReifiedType) lazy.iterator()).$getType$().arguments().getFirst()
+                && type.arguments().equals(List.of(INTEGER, TypeDescriptor.klass(Null.class))));
+        var cursor = lazy.iterator();
+        demand(calls[0] == 1 && lazyValue.equals(cursor.next()) && calls[0] == 2);
+        demand(cursor.next() == done && cursor.next() == done && calls[0] == 2);
+        for (var typeOwner : List.of(Iterable.class, eager.getClass(), lazy.getClass(), eagerCursor.getClass(), cursor.getClass()))
+            owner(typeOwner, args[0]);
+        System.out.println("packaged common map slot preserves result descriptors, owners and dispatch timing");
     }
 
     private static void lazyMap(Consumer consumer, String[] args) throws Exception {

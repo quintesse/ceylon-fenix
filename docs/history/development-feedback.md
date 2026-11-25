@@ -8975,3 +8975,65 @@ implicit inherited map, and the checked optional view. It took
 SHA-256 `ef20c7597b807cfdc231122ddf06b985285f350d9ddb1a5ad2cd1255825d6a98`.
 Reports, logs and inventories are in `build/m184/round-2/`.
 [M184 corrected validation](milestone-184-iterable-map.md#2026-11-25-corrected-validation)
+
+### 2026-11-25 M185 packaged map clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 build 26200,
+Ryzen 9 5950X. The wrapper exited 0 in **600.3127498 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker)
+with zero failures, errors or skips. All M184 test identifiers remain.
+The combined map case took 30.084 seconds. It added the packaged
+shared call site and callback identity check, runtime and app
+descriptor and class-origin checks, and application refusals for
+missing and substituted runtime inputs. The wrapper finished
+29.687 seconds below the limit. Reports are in
+`build/m185/completion/`. The 721-input manifests match SHA-256
+`cbdc763e7266529ff9a4d112ebc786643791bfc0e40aa6903556252499918818`.
+[M185 implementation and validation](milestone-185-packaged-map.md)
+
+### 2026-11-25 M185 corrected packaged map clean validation
+
+The corrected candidate used Temurin 25.0.4.1+1 and Gradle 9.2.1 on
+Windows 11 build 26200, Ryzen 9 5950X. The canonical wrapper exited
+0 in **602.8751445 seconds** and all 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker),
+with no errors, failures or skips and all existing identifiers present.
+The combined map case took 31.597 seconds. It added a single-return
+helper block, forwarding of a present Integer or null into the native
+callback, direct calls on the linked producer cursor, and rejection of
+a private cursor at that same boundary. The wrapper finished 27.125
+seconds below the limit. Reports are in `build/m185/round-2/`.
+The 721-input manifests match SHA-256
+`f39ece5129107fb1db62ea87707e0b3feb0f06fc7c555c4c68ee026784c834ed`.
+[M185 corrected validation](milestone-185-packaged-map.md#2026-11-25-corrected-validation)
+
+### 2026-11-25 M185 round-3 packaged map clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 build 26200,
+Ryzen 9 5950X. The wrapper exited 0 in **601.9389039 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker),
+with zero failures, errors or skips. The combined map case took
+36.008 seconds. It retains predecessor coverage and checks implicit
+iterator calls and the located refusals of bound member references
+and extra standalone map calls. The wrapper finished 28.061 seconds
+below the limit. Reports and manifests are in `build/m185/round-3/`.
+The 721-input before and after manifests match SHA-256
+`700d60d1007bd56a45665523b8e41af0e57c5ba3dd2bb1d462aba8080740b6cd`.
+[M185 round-3 validation](milestone-185-packaged-map.md#2026-11-25-round-3-validation)

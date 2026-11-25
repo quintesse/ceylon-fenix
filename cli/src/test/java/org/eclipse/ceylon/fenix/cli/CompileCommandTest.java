@@ -5,6 +5,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LoadInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -3014,26 +3015,134 @@ class CompileCommandTest {
         }
         Files.createDirectory(dir.resolve("empty"));
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
-        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
-                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
-        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
-                        + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
-                        "SingletonMapObserver", runtime.toString(), producer.toString(), consumer.toString())));
-
         var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("app/classes");
-        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(runtime).keySet()));
+        var appClasses = directoryClassDigests(classes);
+        assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
+        assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(producer).keySet()));
+        assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(consumer).keySet()));
         var program = "org.eclipse.ceylon.fenix.generated.Program";
-        var programCalls = invocations(Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class")))
+        var programBytes = Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"));
+        var programCalls = invocations(programBytes)
                 .stream().map(CompileCommandTest::memberKey).toList();
         assertEquals(2, Collections.frequency(programCalls, slot), programCalls::toString);
+        assertEquals(1, Collections.frequency(programCalls, defaultSlot), programCalls::toString);
+        var project = ClassFile.of().parse(programBytes).methods().stream().filter(method -> method.methodType()
+                .equalsString("(Lceylon/language/Iterable;Lceylon/language/Callable;)Lceylon/language/Iterable;")).findFirst().orElseThrow();
+        var projectCalls = project.code().orElseThrow().elementStream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+        assertEquals(List.of(defaultSlot), projectCalls.stream().filter(callInsn -> callInsn.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).toList());
+        var projectSite = program.replace('.', '/') + "." + project.methodName().stringValue()
+                + project.methodType().stringValue();
+        assertEquals(2, Collections.frequency(programCalls, projectSite), programCalls::toString);
         assertTrue(programCalls.stream().noneMatch(member -> member.startsWith("ceylon/language/Tuple.<init>")), programCalls::toString);
-        assertBatchExit("", process("jar", List.of("--create", "--file", "app.jar", "-C", "app/classes", ".")));
-        assertBatchExit("1\n42\n1\n2\n42\n1\n42\n2\n",
+        var callbackLoads = new ArrayList<Integer>();
+        for (var method : ClassFile.of().parse(programBytes).methods()) {
+            var instructions = method.code().orElseThrow().elementStream().filter(Instruction.class::isInstance).toList();
+            for (int index = 0; index < instructions.size(); index++) {
+                if (instructions.get(index) instanceof InvokeInstruction callInsn && memberKey(callInsn).equals(projectSite))
+                    callbackLoads.add(assertInstanceOf(LoadInstruction.class, instructions.get(index - 1)).slot());
+            }
+        }
+        assertEquals(2, callbackLoads.size());
+        assertEquals(callbackLoads.getFirst(), callbackLoads.getLast());
+        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/emptyOrSingleton_.")), programCalls::toString);
+        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/infinity_.")), programCalls::toString);
+        var appJar = dir.resolve("relocated/app.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", appJar.toString(), "-C", "app/classes", ".")));
+        assertEquals(appClasses, jarClassDigests(appJar));
+        assertBatchExit("""
+                        1
+                        42
+                        1
+                        2
+                        42
+                        1
+                        42
+                        2
+                        1
+                        1
+                        42
+                        1
+                        true
+                        41
+                        41
+                        1
+                        1
+                        42
+                        2
+                        true
+                        0
+                        1
+                        1
+                        null element
+                        true
+                        true
+                        42
+                        """,
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
-                        runtime + File.pathSeparator + "app.jar", program)));
+                        runtime + File.pathSeparator + appJar, program)));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
+                        + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
+                        + "packaged common map slot preserves result descriptors, owners and dispatch timing\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        String.join(File.pathSeparator, cp, appJar.toString(), "observer"), "SingletonMapObserver",
+                        runtime.toString(), producer.toString(), consumer.toString(), appJar.toString())));
+        var missingRuntime = command("--out", "unlinked-app", "--entry", "run", "--language-runtime",
+                "absent-runtime.jar", application);
+        assertEquals(2, missingRuntime.exit, missingRuntime.err);
+        assertTrue(missingRuntime.err.contains("absent-runtime.jar"), missingRuntime.err);
+        assertFalse(Files.exists(dir.resolve("unlinked-app")));
+        var omittedRuntime = command("--out", "unlinked-app", "--entry", "run", application);
+        assertEquals(1, omittedRuntime.exit, omittedRuntime.err);
+        assertTrue(omittedRuntime.err.contains("run.ceylon:6:"), omittedRuntime.err);
+        assertFalse(Files.exists(dir.resolve("unlinked-app")));
+        var tampered = dir.resolve("substituted-map.jar");
+        try (var trusted = new JarFile(runtime.toFile())) {
+            var substitute = trusted.getInputStream(trusted.getJarEntry("ceylon/language/Iterator.class")).readAllBytes();
+            rewriteRuntime(runtime, tampered, "ceylon/language/Iterable.class", substitute);
+        }
+        var substituted = command("--out", "refused-app", "--entry", "run", "--language-runtime",
+                tampered.toString(), application);
+        assertEquals(2, substituted.exit, substituted.err);
+        assertTrue(substituted.err.contains("entry fingerprint mismatch: ceylon/language/Iterable.class"), substituted.err);
+        assertFalse(Files.exists(dir.resolve("refused-app")));
+        var applicationSource = Files.readString(dir.resolve(application));
+        var privateCursor = root + "/PrivateCursor.ceylon";
+        Files.writeString(dir.resolve(privateCursor), applicationSource.replace(
+                "class Input(Integer? item)", """
+                class FreshCursor() satisfies Iterator<Integer?> {
+                    shared actual Integer?|Finished next() => finished;
+                }
+                class Input(Integer? item)""").replace("Singleton<Integer?>(item).iterator()", "FreshCursor()"));
+        var unsupportedCursor = command("--out", "refused-app", "--entry", "run", "--language-runtime",
+                runtime.toString(), privateCursor);
+        assertEquals(1, unsupportedCursor.exit, unsupportedCursor.err);
+        assertTrue(unsupportedCursor.err.contains("PrivateCursor.ceylon:9:")
+                && unsupportedCursor.err.contains("Projected Iterable.iterator must return a linked runtime Iterator"), unsupportedCursor.err);
+        assertFalse(Files.exists(dir.resolve("refused-app")));
+        for (var shape : Map.of(
+                "BoundIterator", applicationSource.replace("value directCursor = input.iterator();",
+                        "value open = input.iterator; value directCursor = open();"),
+                "ImplicitMap", applicationSource.replace("shared Integer?|Finished directNext()", """
+                        shared Iterable<Integer,Null> mapped(Integer(Integer?) callback) => map<Integer>(callback);
+                            shared Integer?|Finished directNext()"""),
+                "QualifiedMap", applicationSource.replace("value directCursor = input.iterator();",
+                        "value directCursor = input.map<Integer>(collecting).iterator();")).entrySet()) {
+            var probe = root + "/" + shape.getKey() + ".ceylon";
+            Files.writeString(dir.resolve(probe), shape.getValue());
+            var rejected = command("--out", "refused-app", "--entry", "run", "--language-runtime", runtime.toString(), probe);
+            assertEquals(1, rejected.exit, rejected.err);
+            assertTrue(rejected.err.contains(shape.getKey() + ".ceylon:")
+                    && rejected.err.contains("Projected standalone Iterable"), rejected.err);
+            assertFalse(Files.exists(dir.resolve("refused-app")));
+        }
+        assertEquals(appClasses, jarClassDigests(appJar));
+        assertEquals(appClasses, directoryClassDigests(classes));
 
         var bad = root + "/consumer/Bad.ceylon";
         Files.writeString(dir.resolve(bad), """

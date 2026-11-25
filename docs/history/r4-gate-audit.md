@@ -78,3 +78,33 @@ graph includes annotations and declarations, omits unresolved Java references,
 and cannot by itself predict emitted owners or runtime reachability. Compare
 it with the actual outputs, native compilation and separate-process class
 linkage when admitting an executable set.
+
+## 2026-11-25 Reassessment after the packaged map witness
+
+The M185 application approved in independent round 3 uses one public `Iterable.map` slot for
+Singleton and a source producer. A relocated JVM sees eager and lazy
+timing, the boxed result and its descriptor, canonical Finished,
+one-null Singleton, both `emptyOrSingleton` branches and the linked
+scalar `infinity`. The independent libraries and separate Java observer
+cover the optional callback and defining artifacts. The latest slice
+still has 98 entries. This application and the independent libraries
+establish those paths against that slice.
+[M185 review and closure](milestone-185-packaged-map.md#2026-11-25-independent-round-3-and-closure)
+
+The collection and scalar obligation remains open for the complete
+runtime. The combined application still needs the native text and List
+paths, supplementary Character through that text/List path, and
+default-argument behavior and effects. The standalone native Character
+artifact exercised by M175 is separate evidence.
+
+The target has 230 Ceylon units, 162 JVM runtime Java candidates after
+the IDE exclusion, one maintained wrapper template and an unresolved
+support closure. The next complete build must select all trusted JVM
+sources and process the seven module/package descriptors, compile or
+bind the real implementation closure, and reconcile every required
+class and resource with the complete expected inventory. It must also
+run the representative collection and scalar paths from independently
+built complete artifacts. Source declarations, binary owners and
+packaged resources remain separately accounted for.
+[R4 target inventory](r4-inventory.md) ·
+[R4 acceptance contract](../../specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build)

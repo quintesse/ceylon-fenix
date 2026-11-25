@@ -24,6 +24,10 @@ final class LinkedIterable {
         iterator = (Function) owner.getDirectMember("iterator", null, false);
     }
 
+    static boolean projected(ScalarIr.Kind kind) {
+        return INTEGER.equals(kind) || OPTIONAL.equals(kind);
+    }
+
     ScalarIr.Reference carrier(Type input) {
         if (input == null) return null;
         var type = input.resolveAliases();
