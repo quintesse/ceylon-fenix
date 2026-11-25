@@ -9254,3 +9254,131 @@ The 737 matching frozen inputs have SHA-256
 `e409a90c3878fa7516e7663d698838de3742d5e6ffc0eee4fac583614a59af45`.
 Logs, reports and before/after manifests are in `build/m188/completion/`.
 [M188 implementation and evidence](milestone-188-packaged-text-list.md)
+
+
+### 2026-11-25 M186–M188 elapsed-time comparison
+
+The archived canonical clean wrappers took 520.5473445 s at M186,
+477.0801786 s at M187 and 574.5317948 s at M188. Each run used the same
+offline clean command and worker limits. The M186-to-M188 delta is
+53.9844503 s. The CLI task remained the critical path in each run.
+
+| JUnit case or group | M186 seconds | M187 seconds | M188 seconds |
+| --- | ---: | ---: | ---: |
+| New everyPair CLI case | — | 15.655 | 21.190 |
+| Existing map CLI case, expanded at M188 | 31.323 | 25.541 | 45.214 |
+| Other 88 CLI cases, summed | 471.704 | 421.604 | 490.734 |
+| CLI cases, summed | 503.027 | 462.800 | 557.138 |
+| JVM cases, summed across forks | 972.752 | 780.538 | 1075.534 |
+| Typechecker cases, summed | 151.506 | 111.826 | 149.059 |
+
+JUnit totals for the single CLI fork account for 54.111 s of the
+53.984 s wrapper increase, within reporting and task-overhead differences.
+In M188 versus M186, the new case accounted for 21.190 s, the expanded
+case added 13.891 s, and other CLI case times increased 19.030 s net.
+Against M187, 414 of 419 JVM cases were slower at M188, even though JVM
+test sources and Gradle scheduling settings were unchanged. These
+overlapping JVM durations are not additive to the wrapper. The archived
+runs establish broad timing variation without establishing its host or
+compiler cause.
+
+A focused M188 run in a detached worktree at 25dab60 measured the new
+prefix helper with a monotonic timer around its existing call. The
+helper took 10.668 s of the 39.746 s map case. The everyPair case took
+16.688 s in that run. Both passed. The probe was diagnostic and did
+not modify the main checkout's test sources. Its JUnit XML is in
+`build/timing-investigation/m188/cli/build/test-results/test/`. The
+wrapper was:
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --tests '*CompileCommandTest.invokesOriginalEveryPairAcrossIndependentLibraries' --offline --no-build-cache --rerun --console=plain --max-workers=4
+~~~
+
+### 2026-11-25 M188 CLI fixture setup recovery
+
+The clean offline wrapper exited 0 in **524.182291 seconds** on Windows 11
+Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+All 27 tasks executed. The JUnit XML matched all 678 M188 test identifiers
+(90 CLI, 419 JVM, 169 typechecker), with zero errors, failures or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Elapsed seconds | M188 clean | Revised clean |
+| --- | ---: | ---: |
+| Wrapper | 574.532 | 524.182 |
+| everyPair CLI case | 21.190 | 12.679 |
+| Map and packaged prefix CLI case | 45.214 | 33.765 |
+| Other 88 CLI cases, summed | 490.734 | 463.685 |
+
+Both producers and the combined application still compile through the
+relocated source launcher. The everyPair consumer and the two standalone
+applications now invoke the same command in the test worker. All three
+compile independently with fresh models and outputs. The prefix observer
+uses the map observer classes already compiled against the predecessor
+runtime. Both observers still execute against their respective products.
+Three standalone map call refusals share one compilation, with a located,
+specific diagnostic for each. Two library variance refusal files share a
+separate compilation and retain all three required error locations.
+The tests still check publication failure and run the real runtime builder,
+packaging tools, applications and Java observers.
+
+Before the clean run, the two focused cases passed in 12.340 and 32.678
+JUnit seconds, respectively, using the two selectors documented above.
+In the clean runs the edited cases account for 19.960 seconds of the
+50.350-second wrapper improvement. Other CLI cases ran 27.049 seconds
+faster in aggregate. The CLI finished last in each run. The resulting
+wrapper time is 3.635 seconds above M186. Run logs, task timeline, XML,
+and the identifier and timing comparison are in `build/m188/setup-timing/`.
+
+### 2026-11-25 Milestone runtime review rule
+
+Checked the new review triggers against the archived M187 and M188 clean
+completion logs and CLI XML. M188 passed the absolute budget at 574.532 s.
+The wrapper rose by 97.452 s (20.4%) and the expanded map test rose from
+25.541 to 45.214 s (77.0%). Either signal would have opened an investigation
+before approval. The later setup recovery documents the affected cases,
+coverage and residual run-to-run differences. This was a retrospective check
+of the review procedure using existing reports.
+[Runtime growth review](../usage/development-feedback.md#runtime-growth-review)
+
+### 2026-11-25 Independent review of the M188 runtime increases
+
+Round 1 approved both timing findings against the setup-recovery candidate.
+The M188 inventory has 737 build, code and fixture inputs. Only
+`CompileCommandTest.java` differs from the original frozen M188 inputs.
+Its reviewed SHA-256 is `2f39fc4095d8a63fd171b6519fc7287c351ecc125d47d4cbf217120f9a3b1841`.
+The review reused the matching 524.182 s clean run (678 tests) and ran a
+focused comparison. All 733 M187 inputs matched its archived manifest.
+
+Four sequential runs used the M187 replay checkout, current checkout,
+current checkout and M187 replay checkout, respectively. Each used
+`:cli:test --offline --rerun --no-build-cache --console=plain --max-workers=4`
+with one `--tests '*CompileCommandTest.<method>'` selector per row below.
+The figures are JUnit seconds. All 16 case executions passed. Logs and XML
+are in `build/m188/retro-timing/`.
+
+| Method | M187 | Current | Current | M187 |
+| --- | ---: | ---: | ---: | ---: |
+| invokesOriginalMapsAcrossIndependentLibraries | 25.437 | 32.405 | 29.981 | 24.155 |
+| invokesOriginalEveryPairAcrossIndependentLibraries | 16.524 | 11.776 | 11.986 | 15.891 |
+| sourceFailuresAndEntryFailures | 14.901 | 16.377 | 14.224 | 14.216 |
+| isolatedSourceStreamsClassesJarAndTransactionalFailures | 25.425 | 20.700 | 21.011 | 20.927 |
+
+**Map test — APPROVED.** Its clean time fell from 45.214 to 33.765 s.
+The remaining matched increase over M187 averaged 6.397 s. The expanded
+case constructs the list-prefix runtime, compiles and launches the combined
+application from a relocated JAR, runs the Java observer against the new
+owners, and checks incompatible runtime inputs. Using only the predecessor
+product would omit the new dispatch checks. The separately measured prefix
+helper took 10.668 s before fixture sharing.
+
+**Wrapper — APPROVED.** Recovery removed 50.350 s from the original
+574.532 s clean run. It remained 47.102 s slower than M187, of which
+42.081 s was in the other 88 CLI cases. Those same cases were 50.100 s
+slower at M186 than at M187, and 27.049 s faster between the two M188
+runs with identical production code. The four-case focused totals differed
+by about half a second on average. The comparisons support substantial
+run-to-run variation; they do not isolate its host cause. Recovery was
+3.635 s above M186 and 77.757 s below the accepted M185 batch baseline.

@@ -87,6 +87,11 @@ report its measured cost and leave the plan open. Historical M1–M19 acceptance
 the M11 coordinator and standalone infrastructure scripts are archival evidence,
 not additional required commands.
 
+Milestone implementation handoffs and independent reviews must also apply the
+[runtime growth review](docs/usage/development-feedback.md#runtime-growth-review).
+A passing run below 630 seconds can still require a timing investigation and
+fix round. Resolve or justify the measured cost before approval and closure.
+
 A successful fresh clean check completes suite validation for those inputs. Test-only wiring
 changes use task discovery and affected tests. Diagnose host stalls before
 retrying. Independent review may reuse full evidence

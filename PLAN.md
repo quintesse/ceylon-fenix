@@ -303,6 +303,7 @@ M186 closed after independent review round 2, and M187 and M188 closed
 after independent round 1. The approved batch is complete. The combined
 packaged witness covers the native text and original List paths alongside
 the earlier map checks. R4 remains open for the complete JVM product.
+The latest clean suite passed all 678 tests in 524.182 s after sharing CLI fixture setup. [Timing and coverage](docs/history/development-feedback.md#2026-11-25-m188-cli-fixture-setup-recovery)
 The next milestone requires scope approval.
 [M186 review and closure](docs/history/milestone-186-linked-string.md#2026-11-25-independent-round-2-and-closure) ·
 [M187 review and closure](docs/history/milestone-187-linked-every-pair.md#2026-11-25-independent-round-1-and-closure) ·

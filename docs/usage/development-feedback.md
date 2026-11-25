@@ -51,6 +51,57 @@ The full maintained suite must finish in **less than 630 seconds** on the normal
 JDK 25 development machine. Diagnose/revise an over-budget run; if necessary
 behavior blocks the budget, report its measured cost and leave completion open.
 
+### Runtime growth review
+
+For each milestone, the implementor includes a timing comparison in the
+handoff and the independent reviewer checks it before approval. Use the
+existing timed completion log and JUnit XML. Compare with the last accepted
+run of the same command on a comparable host, JDK and worker configuration.
+Identify both candidates and link their reports. Also check the batch-start
+baseline for accumulated growth across individually small milestones.
+If comparable evidence is missing, record the mismatch and use a matched
+focused comparison of the affected cases where possible. Keep clean and
+incremental wall times separate.
+
+Record wrapper seconds and delta, which task finished last, and the times of
+new, expanded or unexpectedly slower cases. Compare an expanded case with
+its own prior time and a new case with the median of tests doing similar
+work (for example, separate compilation plus a verified packaged launch).
+Name the peer group. Use the remaining, unchanged cases to see whether the
+slowdown was widespread. Forks overlap, so their summed JUnit seconds measure
+work and cannot be added to predict wrapper time.
+
+Use these starting thresholds to **open an investigation** if any applies:
+
+- The wrapper grows by at least 15 seconds and 3% against the preceding or
+  batch-start baseline.
+- An existing case takes at least 5 seconds longer and grows by at least 25%.
+- A new case takes at least twice the median of its peers and exceeds that
+  median by at least 5 seconds.
+
+An expensive new case can trigger review even when the full suite gets faster.
+The reviewer can also flag a smaller increase when repeated setup or sustained
+growth across a behavior family shows avoidable cost. These thresholds trigger
+diagnosis. The existing 630-second completion limit still applies independently.
+
+For a flagged increase, record a timing finding and run an investigation and
+implementation round before approval. The investigator compares the changed
+cases and unchanged controls, identifies the expensive step, and proposes a
+coverage-preserving fix or a focused way to test the suspected cause. The
+implementor measures that step, tries the viable change, and reports before
+and after timings and which observable behaviors still run. Keep real process,
+packaging and isolation checks wherever those behaviors are under test.
+
+The independent reviewer closes the finding when the evidence shows one of
+three outcomes: the avoidable work was removed, the residual cost is needed
+for a named behavior and a cheaper approach would lose specific coverage, or
+matched measurements account for the signal as run-to-run variation. Record
+the measured seconds and supporting evidence in the milestone record and
+feedback history. A faster retry alone does not establish variation. An
+unexplained increase receives **CHANGES REQUIRED** and follows the existing
+review/fix cycle. Use the normal completion command after code, build or
+fixture changes. An evidence-only round may reuse the matching full run.
+
 ### Report-only CPU accounting on Windows
 
 Use the collector for a diagnostic run in a PowerShell child process. Leave

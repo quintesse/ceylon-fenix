@@ -3051,7 +3051,7 @@ class CompileCommandTest {
                 "--every-pair", runtime.toString())));
         var producer = launch("--library", "--source-root", root, "--out", "producer.jar",
                 "--language-runtime", runtime.toString(), producerSource);
-        var consumer = launch("--library", "--source-root", root, "--out", "consumer.jar",
+        var consumer = command("--library", "--source-root", root, "--out", "consumer.jar",
                 "--language-runtime", runtime.toString(), consumerSource);
         for (var compiled : List.of(producer, consumer)) {
             assertEquals(0, compiled.exit, compiled.err);
@@ -3066,7 +3066,7 @@ class CompileCommandTest {
                         runtimeAndLibraries + File.pathSeparator + "observer", "EveryPairObserver",
                         runtime.toString(), "producer.jar", "consumer.jar")));
 
-        var app = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
+        var app = command("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
         assertEquals(0, app.exit, app.err);
         assertBatchExit("true\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", "app/classes" + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
@@ -3200,7 +3200,7 @@ class CompileCommandTest {
         }
         Files.createDirectory(dir.resolve("empty"));
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
-        var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
+        var compiled = command("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("app/classes");
         var appClasses = directoryClassDigests(classes);
@@ -3285,22 +3285,29 @@ class CompileCommandTest {
         assertTrue(unsupportedCursor.err.contains("PrivateCursor.ceylon:9:")
                 && unsupportedCursor.err.contains("Projected Iterable.iterator must return a linked runtime Iterator"), unsupportedCursor.err);
         assertFalse(Files.exists(dir.resolve("refused-app")));
-        for (var shape : Map.of(
-                "BoundIterator", applicationSource.replace("value directCursor = input.iterator();",
-                        "value open = input.iterator; value directCursor = open();"),
-                "ImplicitMap", applicationSource.replace("shared Integer?|Finished directNext()", """
-                        shared Iterable<Integer,Null> mapped(Integer(Integer?) callback) => map<Integer>(callback);
-                            shared Integer?|Finished directNext()"""),
-                "QualifiedMap", applicationSource.replace("value directCursor = input.iterator();",
-                        "value directCursor = input.map<Integer>(collecting).iterator();")).entrySet()) {
-            var probe = root + "/" + shape.getKey() + ".ceylon";
-            Files.writeString(dir.resolve(probe), shape.getValue());
-            var rejected = command("--out", "refused-app", "--entry", "run", "--language-runtime", runtime.toString(), probe);
-            assertEquals(1, rejected.exit, rejected.err);
-            assertTrue(rejected.err.contains(shape.getKey() + ".ceylon:")
-                    && rejected.err.contains("Projected standalone Iterable"), rejected.err);
-            assertFalse(Files.exists(dir.resolve("refused-app")));
+        var implicit = root + "/ImplicitMap.ceylon";
+        Files.writeString(dir.resolve(implicit), applicationSource.replace("shared Integer?|Finished directNext()", """
+                shared Iterable<Integer,Null> mapped(Integer(Integer?) callback) => map<Integer>(callback);
+                    shared Integer?|Finished directNext()"""));
+        var calls = root + "/MapCalls.ceylon";
+        Files.writeString(dir.resolve(calls), """
+                void boundIterator(Input input) {
+                    value open = input.iterator; value cursor = open();
+                }
+                void qualifiedMap(Input input, Integer(Integer?) collecting) {
+                    value directCursor = input.map<Integer>(collecting).iterator();
+                }
+                """);
+        var rejectedCalls = command("--out", "refused-app", "--entry", "run", "--language-runtime",
+                runtime.toString(), implicit, calls);
+        assertEquals(1, rejectedCalls.exit, rejectedCalls.err);
+        for (var site : Map.of("ImplicitMap.ceylon:8:", "supports direct iterator calls and map in the checked common helper",
+                "MapCalls.ceylon:2:", "members require a direct call",
+                "MapCalls.ceylon:5:", "supports direct iterator calls and map in the checked common helper").entrySet()) {
+            assertTrue(rejectedCalls.err.lines().anyMatch(line -> line.contains(site.getKey())
+                    && line.contains("error: Projected standalone Iterable " + site.getValue())), rejectedCalls.err);
         }
+        assertFalse(Files.exists(dir.resolve("refused-app")));
         assertEquals(appClasses, jarClassDigests(appJar));
         assertEquals(appClasses, directoryClassDigests(classes));
 
@@ -3311,12 +3318,6 @@ class CompileCommandTest {
                             => source.map<Integer>(collecting);
                 }
                 """);
-        var incompatible = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
-                "--out", "refused.jar", bad);
-        assertEquals(1, incompatible.exit, incompatible.err);
-        assertTrue(incompatible.err.contains("Bad.ceylon:3:") && incompatible.err.contains("assignable"), incompatible.err);
-        assertFalse(Files.exists(dir.resolve("refused.jar")));
-
         var unsupported = root + "/consumer/NonProjected.ceylon";
         Files.writeString(dir.resolve(unsupported), """
                 shared class NonProjected() {
@@ -3341,9 +3342,12 @@ class CompileCommandTest {
                 }
                 """);
         var wrongView = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
-                "--out", "refused.jar", reverse);
+                "--out", "refused.jar", bad, reverse);
         assertEquals(1, wrongView.exit, wrongView.err);
-        assertTrue(wrongView.err.contains("Reverse.ceylon:3:") && wrongView.err.contains("assignable"), wrongView.err);
+        for (String location : List.of("Bad.ceylon:3:", "Reverse.ceylon:3:")) {
+            assertTrue(wrongView.err.lines().anyMatch(line -> line.contains(location) && line.contains("assignable")),
+                    wrongView.err);
+        }
         assertTrue(wrongView.err.contains("Reverse.ceylon:6:"), wrongView.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
         var eagerRuntime = dir.resolve("singleton-map.jar");
@@ -3377,7 +3381,7 @@ class CompileCommandTest {
         assertEquals(2, missing.exit, missing.err);
         assertTrue(missing.err.contains("missing entries [ceylon/language/Singleton.class]"), missing.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
-        verifyPackagedListPrefix(root, application, observer, producer, consumer, runtime, slot, defaultSlot);
+        verifyPackagedListPrefix(root, application, producer, consumer, runtime, slot, defaultSlot);
     }
 
     private List<String> verifyPackagedMapCalls(String program, byte[] programBytes, String slot, String defaultSlot) {
@@ -3410,7 +3414,7 @@ class CompileCommandTest {
         return programCalls;
     }
 
-    private void verifyPackagedListPrefix(String root, String mapSource, String mapObserver, Path producer, Path consumer,
+    private void verifyPackagedListPrefix(String root, String mapSource, Path producer, Path consumer,
             Path predecessor, String slot, String defaultSlot) throws Exception {
         var source = root + "/combined.ceylon";
         var observer = root + "/TextListObserver.java";
@@ -3464,13 +3468,13 @@ class CompileCommandTest {
                 List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + packaged, program)));
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", "empty", "--module-path", "empty", "-cp", cp, "-d", "combined-observer", mapObserver, observer)));
+                "-sourcepath", "empty", "--module-path", "empty", "-cp", cp + File.pathSeparator + "observer", "-d", "observer", observer)));
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n"
                         + "native text and original List prefix retain boxed owners, size guard and pair order\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
-                        String.join(File.pathSeparator, cp, packaged.toString(), "combined-observer"),
+                        String.join(File.pathSeparator, cp, packaged.toString(), "observer"),
                         "TextListObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString())));
 
         for (var input : List.of(dir.resolve("absent-combined.jar"), predecessor)) {

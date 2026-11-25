@@ -136,3 +136,12 @@ lookup for the used paths, two-way class and resource reconciliation,
 and rerunning the collection and scalar witnesses against the complete
 reproduced artifact. The next milestone requires scope approval.
 [R4 reassessment](r4-gate-audit.md#2026-11-25-reassessment-after-the-combined-packaged-witness)
+
+## 2026-11-25 Retrospective runtime review
+
+An independent reviewer approved both the full-suite and expanded map-test
+findings after the setup recovery. The accepted clean evidence was 524.182 s
+for 678 tests. Four focused runs measured a remaining 6.397 s average map
+cost over M187 for the new packaged runtime, observer and refusal coverage.
+The broader wrapper increase varied across unchanged controls. Both timing
+findings are closed. [Evidence and verdicts](development-feedback.md#2026-11-25-independent-review-of-the-m188-runtime-increases)
