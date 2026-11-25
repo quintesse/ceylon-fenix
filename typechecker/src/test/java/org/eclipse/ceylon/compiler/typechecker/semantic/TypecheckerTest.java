@@ -64,14 +64,18 @@ class TypecheckerTest {
             """);
         var invalid = new SourceUnit("flow.ceylon", "flow",
             "void run(Boolean b){Integer a;Integer c;while(b){if(b){a=1;continue;}else{c=2;break;}}print(a);print(c);}"
-            + "void adjacent(){Integer a;a=1;print(a);}");
+            + "void adjacent(){Integer a;a=1;print(a);}\n"
+            + "void guaranteed({Integer+} items) { Integer n; for (i in items) { n=i; break; } print(n); }\n"
+            + "void maybe({Integer*} items) { Integer n; for (i in items) { n=i; break; } print(n); }");
         var expected = List.of(
             new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 56,
                 "value is neither variable nor late and is not definitely unspecified in loop: 'a'", 803),
             new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 93,
                 "not definitely specified: 'a' has not been assigned a value by every conditional branch", 0),
             new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 102,
-                "not definitely specified: 'c' has not been assigned a value by every conditional branch", 0));
+                "not definitely specified: 'c' has not been assigned a value by every conditional branch", 0),
+            new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 3, 82,
+                "not definitely specified: 'n' has not been assigned a value by every conditional branch", 0));
         var first = CeylonTypechecker.check(List.of(valid, invalid));
         var second = CeylonTypechecker.check(List.of(invalid, valid));
         assertTrue(first.analysisCompleted()); assertFalse(first.successful());

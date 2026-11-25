@@ -665,3 +665,27 @@ shows that a nonreflexive rank bypasses comparison and a failing
 first call argument skips the second argument. The compiler's
 AssertionError catch warning remains visible.
 [Spec 160](../../specs/160-linked-extrema-and-asserted-ranking.md)
+
+## Execute linked native String construction and padding
+
+Build the bounded String runtime from the staged compiler and link the
+Ceylon witness to that explicit local JAR. Use new output paths.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
+$compilerClasspath = 'cli/build/parser/lib/*'
+java -cp $compilerClasspath org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --string build/ceylon.language-string.jar
+java -cp $compilerClasspath cli/compile.java --language-runtime build/ceylon.language-string.jar --out build/string-witness --entry run cli/src/test/resources/programs/language-slice/string/run.ceylon
+java --limit-modules java.base -Xverify:all -cp 'build/string-witness/classes;build/ceylon.language-string.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The Ceylon fixture constructs from String, canonical Empty and
+Singleton<Character>. It reads the supplementary code point in `"A😀"`,
+checks omitted and supplied padding, and traces evaluation order. The
+runtime boxes String at public native operations. Application scalars
+continue to use java.lang.String.
+
+The original String prefix and membership operations and general
+Character iterable transport remain open. The bounded constructor
+selects only the three checked inputs above.
+[M186 contract](../../specs/r4-text-list-witness-proposal.md#m186--linked-string-construction-code-point-reads-and-padding)

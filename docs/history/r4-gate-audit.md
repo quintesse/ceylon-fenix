@@ -108,3 +108,51 @@ built complete artifacts. Source declarations, binary owners and
 packaged resources remain separately accounted for.
 [R4 target inventory](r4-inventory.md) ·
 [R4 acceptance contract](../../specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build)
+
+## 2026-11-25 Text witness planning probes
+
+Baseline `ce29aed435ea859d433f2642cfc75b3ab722473a`, pinned legacy checkout
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, Temurin 25.0.4.1+1.
+Used the M185 round-3 replay's `products/working.jar`, SHA-256
+`321e7f8f0d4df2f75b55f0b0cdb5c3bc6b96ee34e646c82fdf45a81aa6f791d6`.
+Fresh isolated javac invocation, with scratch paths substituted below:
+
+~~~powershell
+javac --release 25 -proc:none -implicit:none -XDrawDiagnostics -Xmaxerrs 1000 -sourcepath <empty> --module-path <empty> -cp <runtime> -d <classes> ../ceylon-eclipse/language/runtime/ceylon/language/String.java
+~~~
+
+Exit 1, 323 diagnostics including cascades, zero classes. The log is in
+`build/r4-post185-planning-d79b99b6/String-javac.txt`. A scratch Java
+carrier with the original static getSize, pad default provider and two
+static pad overload bodies compiled with `javac --release 25`. Running
+`java --limit-modules java.base -Xverify:all -cp <classes> PadProbe`
+exited 0. The four assertions cover supplementary size, space padding,
+supplementary padding and receiver identity at the requested size.
+
+A second scratch Java probe used the real binary name
+`ceylon.language.String`, 12 verbatim native methods and the native
+StringIterator with a reduced List<Character> header. Javac and a fresh
+`java.base`-only, fully verified observer both exited 0 against the
+M185 runtime. The observer checked supplementary indexed reads through
+List.get, size and rest, out-of-range null and overflow, independent
+cursors and canonical Finished, boxed equality/hash and membership,
+and null-preserving boxing. This establishes compatibility of those
+selected bodies with the tested List slots in isolation.
+
+The investigator ran six independent staged CLI probes. Each
+`cli/typecheck.java --source-root` call exited 0. Each
+`cli/compile.java --library --source-root … --language-runtime … --out …`
+call exited 1 and published no JAR.
+
+| Probe | First reported boundary |
+| --- | --- |
+| String.pad with omitted fill | Direct calls to supplied members only |
+| String.contains with Character | Direct calls to supplied members only |
+| String.startsWith with List<Character> | Source-reference parameter types |
+| String constructor with a Character stream | Linked Integer Iterable shapes only |
+| Fixed-binary Boolean predicate factory | Fixed-unary Integer Callable shapes only |
+| everyPair wrapper | Inline required reference parameter boundary |
+
+These planning runs used the staged compiler and scratch inputs. No new
+compiler behavior or suite result was established.
+[Proposed batch](../../specs/r4-text-list-witness-proposal.md)

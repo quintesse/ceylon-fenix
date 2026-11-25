@@ -33,7 +33,7 @@ final class EmptySequenceRuntimeProduct {
                 """);
     }
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean stringInput) {
         var list = checked.list().declaration();
         var seq = checked.sequential().declaration();
         var empty = checked.empty().declaration();
@@ -100,7 +100,8 @@ final class EmptySequenceRuntimeProduct {
         require(empty.getCaseTypes().size() == 1
                 && empty.getCaseTypes().getFirst().getDeclaration() == checked.emptyObject().declaration(), "Empty enumerated case");
         body = new StringBuilder("package ceylon.language;\npublic sealed interface ").append(empty.getName())
-                .append(" extends ").append(seq.getName()).append("<java.lang.Void> permits ")
+                .append(" extends ").append(seq.getName()).append("<java.lang.Void>")
+                .append(stringInput ? ", Iterable<java.lang.Void, Null> permits " : " permits ")
                 .append(emptyValue.getName()).append("_ {\n");
         var selectedSize = checkedBody(checked.empty(), size.getName());
         var selectedIndexed = checkedBody(checked.empty(), indexed.getName());
@@ -118,6 +119,22 @@ final class EmptySequenceRuntimeProduct {
         emitSlot(body, true, empty.getName(), getter((Value) VerifiedSequences.declaration(selectedRest)), "", render(term(selectedRest)));
         var iteratorType = cursor.getName() + "<java.lang.Void>";
         emitSlot(body, true, iteratorType, VerifiedSequences.declaration(selectedIterator).getName(), "", render(term(selectedIterator)));
+        if (stringInput) {
+            var syntax = (Tree.MethodDeclaration) checkedBody(checked.empty(), "map");
+            var map = syntax.getDeclarationModel();
+            require(map.isActual() && map.getRefinedDeclaration() == unit.getIterableDeclaration().getDirectMember("map", null, false)
+                    && term(syntax) instanceof Tree.This && map.getType().isExactly(empty.getType()), "Empty.map refinement");
+            body.append("""
+                        @Override
+                        @SuppressWarnings("unchecked")
+                        default <Result> Iterable<Result, Null> map(
+                                org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor resultType,
+                                Callable<? extends Result> collecting) {
+                            // Empty has no elements, which makes the Ceylon Nothing view valid for every Result.
+                            return (Iterable<Result, Null>) (Iterable<?, Null>) this;
+                        }
+                    """);
+        }
         put(generated, empty.getName(), body);
 
         singleton(generated, emptyValue.getName(), empty.getName(), empty.getName(), "");

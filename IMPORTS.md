@@ -506,6 +506,14 @@ Significant adaptations:
 
 - `SpecificationVisitor` (upstream `typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/SpecificationVisitor.java`, revision `060c4faecbcf0f334565832354683b4bb1d31e2c`): retain all declaration-specific flow checks and original termination rules, but share pure statement-continue and block-termination facts by AST identity for one compilation unit's final flow pass. The existing nested traversal exclusions and exception behavior are preserved; immutable continue summaries replace repeated scans. `SemanticPipeline` creates/closes the fact owner inside each unit loop after hierarchy/control-flow prerequisites. Cross-unit/closed reuse is rejected; no static/model/AST sharing across checks, semantic pass pruning, library/native adaptation or original-source credit increase.
 
+The 2026-11-25 timing changes extend the same per-unit flow facts to the
+nonempty iteration test on a typed for clause. The subtype predicate and the
+definite-assignment analysis retain their original implementations. In
+`model/src/org/eclipse/ceylon/model/typechecker/model/ModelUtil.java` at the
+same pinned revision, three member scans check the requested name before
+testing resolvability. Candidate order, signature matching and native
+backend selection are preserved.
+
 - `AnnotationTarget`: removed the four loader-dependent helpers and their unused imports. Enum constants and output mappings remain real. Future Java annotation extraction belongs in a dedicated interop adapter; no placeholder implementation was added.
 - `PrintVisitor`: added an optional diagnostic-suppression constructor for CLI `--ast` output. Existing constructors retain diagnostic annotations; the CLI suppresses them to keep diagnostics on stderr. Syntax printing works with unpopulated semantic fields.
 - `Generate`: explicit input/output arguments, UTF-8, resource closing, output-directory creation, lexer/parser error detection (including recovered errors), and write-error detection for all five generated helpers. It is build-only.
@@ -1977,3 +1985,35 @@ default uses the checked Null absence of the admitted source
 producers. The runtime binding, omission and source records
 identify this selection. No imported source or native adapter changes.
 [M184 implementation and validation](docs/history/milestone-184-iterable-map.md)
+
+## M186 bounded native String
+
+The pinned upstream source `language/runtime/ceylon/language/String.java`
+from `060c4faecbcf0f334565832354683b4bb1d31e2c` is stored byte-for-byte at
+`jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/ceylon/language/String.java`
+with SHA-256
+`95764f1365d389cacf47850f8c0866e4fe52789ba238d64dd32d893792e14740`.
+The already imported `language/src/ceylon/language/String.ceylon` is
+unchanged and pinned at SHA-256
+`4c695cf6a306b228a6bbebe6d29e2bf7eade61f80278aad6ecb2fa7eafa44208`.
+The existing language license applies.
+
+During the product build, the native compilation source selects the
+String constructor's boxed String fast path and generic Iterator loop
+with the original accumulation and Finished termination. It omits the
+Array.ArrayIterable optimization. Its Java Iterable and local Iterator
+use wildcard element types because the Java Void projection of canonical
+Empty cannot express Ceylon's covariant Nothing as a subtype of Character.
+The checked compiler admits only String, canonical Empty and
+Singleton<Character> at this entry point.
+
+The selected size, indexed read, StringIterator, rest, boxing, descriptor,
+unboxing and padding bodies are preserved. The generated shell selects
+List, Iterable and ReifiedType. It omits the other parents, companion
+accessors, metadata and unrelated methods, including searchable-list
+prefix, native membership, equality and tokenization. The extracted
+pad declaration omits the JVM Defaulted metadata while retaining the
+native omitted-argument overload, its default member and the full-arity
+body. The size alias metadata is omitted from the projection; the checked
+Ceylon declaration retains it. No original Ceylon body was edited.
+[Implementation and validation](docs/history/milestone-186-linked-string.md)

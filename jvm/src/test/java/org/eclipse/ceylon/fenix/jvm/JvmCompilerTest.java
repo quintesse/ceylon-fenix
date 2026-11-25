@@ -105,7 +105,7 @@ class JvmCompilerTest {
     }
 
     @Test void unsupportedExceptionShapesStopBeforeEmissionAndPublication() throws Exception {
-        for (var body : List.of(
+        var bodies = List.of(
                 "try { print(1); } catch (Exception failure) {}",
                 "try { print(1); } catch (Throwable failure) {}",
                 "try { print(1); } catch (value failure) {}",
@@ -134,17 +134,25 @@ class JvmCompilerTest {
                 "value failure = AssertionError(\"cause\", null);",
                 "value failure = AssertionError { message = \"named\"; };",
                 "variable AssertionError failure = AssertionError(\"mutable\");",
-                "try { assert (false); } catch (AssertionError failure) { print(failure.message); }")) {
-            var options = options("run");
-            var compiled = CeylonJvmCompiler.compile(List.of(source("void unused() { " + body + " } shared void run() {}")), options,
-                    app -> fail("Unsupported exception shape reached emission"), stage -> fail("Unsupported exception shape published"));
-            assertFalse(compiled.successful(), body);
-            assertTrue(compiled.artifacts().isEmpty());
-            assertFalse(Files.exists(options.outputDirectory()), body);
-            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals("test.ceylon") && d.line() == 1 && d.column() > 0),
-                    () -> body + " " + compiled.diagnostics());
+                "try { assert (false); } catch (AssertionError failure) { print(failure.message); }");
+        var program = new StringBuilder();
+        for (int i = 0; i < bodies.size(); i++) {
+            program.append("void probe").append(i).append("() { ").append(bodies.get(i)).append(" }\n");
         }
+        program.append("shared void run() {}");
+        var batch = options("run");
+        var result = CeylonJvmCompiler.compile(List.of(source(program.toString())), batch,
+                app -> fail("Unsupported exception shape reached emission"), stage -> fail("Unsupported exception shape published"));
+        assertFalse(result.successful());
+        assertTrue(result.artifacts().isEmpty());
+        assertFalse(Files.exists(batch.outputDirectory()));
+        for (int i = 0; i < bodies.size(); i++) {
+            int line = i + 1;
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.severity() == Diagnostic.Severity.ERROR && d.sourceName().equals("test.ceylon")
+                    && d.line() == line && d.column() > 0), () -> bodies.get(line - 1) + " " + result.diagnostics());
+        }
+
         var options = options("run");
         var sibling = CeylonJvmCompiler.compile(List.of(source("""
                 shared void run() {

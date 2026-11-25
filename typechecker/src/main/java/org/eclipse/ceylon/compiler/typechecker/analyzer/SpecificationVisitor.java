@@ -13,7 +13,6 @@ import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getL
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getLastExecutableStatement;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getLastStatic;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAlwaysSatisfied;
-import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAtLeastOne;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isNeverSatisfied;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.message;
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.isEffectivelyBaseMemberExpression;
@@ -123,6 +122,14 @@ public class SpecificationVisitor extends Visitor {
         private final Map<Tree.Block, Boolean> returnsOrBreaks = new IdentityHashMap<>();
         private final Map<Tree.Statement, ContinueSummary> continues = new IdentityHashMap<>();
 
+        // Expression types are final throughout this unit's specification pass.
+        private final Map<Tree.ForClause, Boolean> nonemptyLoops = new IdentityHashMap<>();
+
+        private boolean isAtLeastOne(Tree.ForClause clause) {
+            requireOpen();
+            return nonemptyLoops.computeIfAbsent(clause, AnalyzerUtil::isAtLeastOne);
+        }
+
         private FlowFacts() {}
         public FlowFacts(Tree.CompilationUnit root) { this.root = Objects.requireNonNull(root); }
         private void requireOpen() {
@@ -153,6 +160,7 @@ public class SpecificationVisitor extends Visitor {
             returns.clear();
             returnsOrBreaks.clear();
             continues.clear();
+            nonemptyLoops.clear();
         }
     }
 
@@ -895,7 +903,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (AnalyzerUtil.isAtLeastOne(fc)) {
                         return blockEndsInBreak(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -977,7 +985,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (flowFacts.isAtLeastOne(fc)) {
                         return blockEndsInReturnThrow(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -1055,7 +1063,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (flowFacts.isAtLeastOne(fc)) {
                         return blockEndsInReturnThrowBreak(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -2475,7 +2483,7 @@ public class SpecificationVisitor extends Visitor {
                 allOuterLoopsBreak = aolb;
             }
         }
-        atLeastOneIteration = isAtLeastOne(forClause);
+        atLeastOneIteration = flowFacts.isAtLeastOne(forClause);
         boolean possiblyAssignedByForClause = 
                 possibly;
         boolean definitelyAssignedByForClause = 

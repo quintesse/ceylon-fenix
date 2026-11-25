@@ -17,6 +17,7 @@ final class LanguageRuntime {
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
     static final String COMPARABLE = "ceylon.language.Comparable";
+    static final String STRING = "ceylon.language.String";
     static final String CHARACTER = "ceylon.language.Character";
     static final String ORDINAL = "ceylon.language.Ordinal";
     static final String ENUMERABLE = "ceylon.language.Enumerable";
@@ -47,6 +48,7 @@ final class LanguageRuntime {
     static final String EXCEPTION = "ceylon.language.Exception";
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
+    private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
     private static final String LICENSE = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30";
@@ -472,6 +474,35 @@ final class LanguageRuntime {
         verifyPayload(classes, ITERABLE_MAP_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> STRING_PINS = stringPins();
+
+    private static Map<String, Pin> stringPins() {
+        var pins = new HashMap<>(ITERABLE_MAP_PINS);
+        pins.put("ceylon/language/Empty.class",
+                new Pin(1450, "082446c4cd0282bdeba4534200b891684533fe7447698813a062f470395db6c9"));
+        pins.put("ceylon/language/Singleton$Cursor.class",
+                new Pin(981, "23039f419d7a7d1a1676845352e2b6cbdea998e2cbc39a60f5ba8b85d078c22f"));
+        pins.put("ceylon/language/Singleton.class",
+                new Pin(3408, "a2ec407b02f3c991b47bfc0b9baf5d4bfd2032623248b8644aa3ee55e5e01d64"));
+        pins.put("ceylon/language/String$StringIterator.class",
+                new Pin(2406, "d5a9b5435899b8c7bed529e58c70d980bee7ea93425b610a4e5c95b3c2a6be2f"));
+        pins.put("ceylon/language/String.class",
+                new Pin(5211, "db73b7331e9c49ba0808990e0054fad8fa2f67f8a9546749d178c2e21b503c29"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(11170, "0c00ee0b5bc796a04fdbb3ec5bdc67bd7335369fb24e5e6ca084ed4f69a3ff24"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(7384, "a764570c310fdecadd1679bdfaf85dc30086eaf2cb37fc03790075f356ef619e"));
+        pins.put(PROVENANCE,
+                new Pin(8805, "aadfa76f5ed8319ac8b822e1e13553a00565ded145956108b08fc288d39ce172"));
+        pins.put(STRING_RECORD,
+                new Pin(854, "14c9b417cdb978048d22dd549edf619d5716e8e84d1177a1d13526f4fb7636d3"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyStringPayload(Path classes) throws IOException {
+        verifyPayload(classes, STRING_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -511,7 +542,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
+                var pins = jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
+                        : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
                         : jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS
                         : size == FIXED_UNARY_CALLABLE_PROVENANCE.size() ? FIXED_UNARY_CALLABLE_PINS
                         : size == OPTIONAL_SINGLETON_PROVENANCE.size() ? OPTIONAL_SINGLETON_PINS
@@ -602,7 +634,7 @@ final class LanguageRuntime {
 
     static boolean standaloneReference(String binding) {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
-                || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
+                || STRING.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding)

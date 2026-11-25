@@ -36,7 +36,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -62,6 +62,8 @@ public final class LanguageLibraryBuilder {
             languageNative("ceylon/language/Character.java", "c2726241836a40bf2a928f0569712bd6c65ffea887ac6082ddf12769d1fc0aad"),
             new Pin(UTIL_SOURCE, RESOURCE_ROOT + "library/" + UTIL_SOURCE,
                     "6c2ca25d55872a9026894ddcb57476f877210edf5fc00d69fc435fb8cd70b502"));
+    private static final Pin STRING_PIN = languageNative(StringRuntimeProduct.SOURCE,
+            "95764f1365d389cacf47850f8c0866e4fe52789ba238d64dd32d893792e14740");
     private static final Pin TUPLE_PIN = new Pin("ceylon/language/Tuple.java",
             RESOURCE_ROOT + "library/ceylon/language/Tuple.java",
             "a07af5dd3195d47629d53df254ef9d73d405b956e8b07ad272808fd286d98841");
@@ -106,11 +108,12 @@ public final class LanguageLibraryBuilder {
             case "--fixed-unary-callable" -> Product.FIXED_UNARY_CALLABLE;
             case "--singleton-map" -> Product.SINGLETON_MAP;
             case "--iterable-map" -> Product.ITERABLE_MAP;
+            case "--string" -> Product.STRING;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -216,9 +219,13 @@ public final class LanguageLibraryBuilder {
         build(outputJar, LanguageLibraryBuilder::resource, Product.ITERABLE_MAP);
     }
 
+    public static void buildWithString(Path outputJar) throws IOException {
+        build(outputJar, LanguageLibraryBuilder::resource, Product.STRING);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
-                || name.equals(VerifiedStreamUnit.ITERABLE.source())
+                || name.equals(VerifiedStreamUnit.ITERABLE.source()) || name.equals(VerifiedLanguageSlice.STRING_SOURCE)
                 || VerifiedNominalRuntime.selects(name) || VerifiedCharacterRuntime.selects(name)
                 || VerifiedLanguageSlice.emptySequenceSource(name) || VerifiedLanguageSlice.tupleRuntimeSource(name)
                 || name.equals(VerifiedEmptyOrSingleton.SOURCE)
@@ -272,7 +279,8 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean iterableMap = product == Product.ITERABLE_MAP;
+        boolean string = product == Product.STRING;
+        boolean iterableMap = product == Product.ITERABLE_MAP || string;
         boolean singletonMap = product == Product.SINGLETON_MAP || iterableMap;
         boolean fixedUnaryCallable = product == Product.FIXED_UNARY_CALLABLE || singletonMap;
         boolean optionalSingleton = product == Product.OPTIONAL_SINGLETON || fixedUnaryCallable;
@@ -288,6 +296,7 @@ public final class LanguageLibraryBuilder {
             inputs.put(selected, readPinned(selected, resources));
         }
         if (character) for (var pin : CHARACTER_PINS) inputs.put(pin, readPinned(pin, resources));
+        var stringNative = string ? readPinned(STRING_PIN, resources) : null;
         if (tuple) inputs.put(TUPLE_PIN, readPinned(TUPLE_PIN, resources));
         if (emptySequence) for (var pin : EMPTY_SEQUENCE_PINS) inputs.put(pin, readPinned(pin, resources));
         if (fixedUnaryCallable) inputs.put(ABSTRACT_CALLABLE_PIN, readPinned(ABSTRACT_CALLABLE_PIN, resources));
@@ -311,6 +320,7 @@ public final class LanguageLibraryBuilder {
             case OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP ->
                     VerifiedLanguageSlice.checkWithOptionalSingletonRuntime(resources);
             case ITERABLE_MAP -> VerifiedLanguageSlice.checkWithIterableMapRuntime(resources);
+            case STRING -> VerifiedLanguageSlice.checkWithStringRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -370,13 +380,17 @@ public final class LanguageLibraryBuilder {
         }
         var nominalRecords = nominal ? NominalRuntimeProduct.emit(checked.nominalRuntime(), generated) : Map.<String, String>of();
         var characterBindings = character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
-        var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
+        var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated, string) : null;
 
         var tupleBindings = tuple ? TupleRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
         var optionalBindings = emptyOrSingleton ? EmptyOrSingletonRuntimeProduct.emit(checked.emptyOrSingleton(), generated) : null;
         var singletonBindings = singleton ? SingletonRuntimeProduct.emit(checked.emptySequenceRuntime(), generated,
-                optionalSingleton, singletonMap, iterableMap) : null;
+                optionalSingleton, singletonMap, iterableMap, string) : null;
         if (iterableMap) IterableMapRuntimeProduct.emit(checked.iterable(), generated);
+        if (string) {
+            StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration());
+            generated.put(StringRuntimeProduct.SOURCE, StringRuntimeProduct.extract(stringNative));
+        }
         var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated) : null;
 
         Files.createDirectories(output.getParent());
@@ -402,6 +416,10 @@ public final class LanguageLibraryBuilder {
             for (var body : checked.jvmLeaves()) provenance.put(body.leaf().upstream(), body.leaf().digest());
             if (iterator) provenance.put("language/src/ceylon/language/Iterator.ceylon", VerifiedStreamUnit.RESOURCES.getFirst().sha256());
             if (iterableMap) provenance.put(IterableMapRuntimeProduct.UPSTREAM, VerifiedStreamUnit.ITERABLE.sha256());
+            if (string) {
+                provenance.put(STRING_PIN.upstream(), STRING_PIN.digest());
+                provenance.put("language/src/ceylon/language/String.ceylon", VerifiedLanguageSlice.STRING_SHA256);
+            }
             if (runtimeObjects) {
                 for (var object : VerifiedRuntimeObjects.Source.values()) provenance.put(object.upstream(), object.digest());
                 provenance.put("language/src/ceylon/language/InitializationError.ceylon", VerifiedInitializationError.SHA256);
@@ -463,9 +481,12 @@ public final class LanguageLibraryBuilder {
                     SingletonMapRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (iterableMap) write(classes.resolve(RECORDS + IterableMapRuntimeProduct.BINDINGS),
                     IterableMapRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
+            if (string) write(classes.resolve(RECORDS + StringRuntimeProduct.BINDINGS),
+                    StringRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
-                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap);
-            if (iterableMap) LanguageRuntime.verifyIterableMapPayload(classes);
+                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string);
+            if (string) LanguageRuntime.verifyStringPayload(classes);
+            else if (iterableMap) LanguageRuntime.verifyIterableMapPayload(classes);
             else if (singletonMap) LanguageRuntime.verifySingletonMapPayload(classes);
             else if (fixedUnaryCallable) LanguageRuntime.verifyFixedUnaryCallablePayload(classes);
             else if (optionalSingleton) LanguageRuntime.verifyOptionalSingletonPayload(classes);
@@ -561,8 +582,9 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.SINGLETON.ordinal()) SingletonRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.OPTIONAL_SINGLETON.ordinal()) SingletonRuntimeProduct.verifyOptional(loader);
             if (product.ordinal() >= Product.FIXED_UNARY_CALLABLE.ordinal()) CallableRuntimeProduct.verify(loader);
-            if (product == Product.SINGLETON_MAP || product == Product.ITERABLE_MAP) SingletonMapRuntimeProduct.verify(loader);
-            if (product == Product.ITERABLE_MAP) IterableMapRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
+            if (product == Product.STRING) StringRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
@@ -607,14 +629,13 @@ public final class LanguageLibraryBuilder {
     private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator,
             boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence, boolean tuple,
             boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, boolean fixedUnaryCallable,
-            boolean singletonMap, boolean iterableMap) throws IOException {
+            boolean singletonMap, boolean iterableMap, boolean string) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
                 """ + (comparable ? "" : "ceylon.language.Comparable\tReferenced by documentation only\n") + """
                 ceylon.language.Object\tImplicit superclass uses java.lang.Object
-                ceylon.language.String\tString state and results use java.lang.String
-                """ + (nominal ? "ceylon.language.meta.*\tNo metamodel in this projection\n"
+                """ + (string ? "" : "ceylon.language.String\tString state and results use java.lang.String\n") + (nominal ? "ceylon.language.meta.*\tNo metamodel in this projection\n"
                         : "ceylon.language.meta.*\tNo metamodel or reified type descriptors in this projection\n") + """
                 Comparison annotations: by, see, since, tagged\tChecked metadata is omitted from the Java projection
                 """;
@@ -640,13 +661,21 @@ public final class LanguageLibraryBuilder {
                 """;
         if (runtimeObjects) omissions += RuntimeObjectProduct.OMISSIONS;
         if (nominal) omissions += NominalRuntimeProduct.omissions(optionalSingleton);
-        if (character) omissions += CharacterRuntimeProduct.OMISSIONS;
+        if (character) omissions += string ? CharacterRuntimeProduct.OMISSIONS.replace("ranges, String and full collections", "ranges and full collections")
+                : CharacterRuntimeProduct.OMISSIONS;
         if (emptySequence) omissions += EmptySequenceRuntimeProduct.omissions(tuple, fixedUnaryCallable);
         if (tuple) omissions += TupleRuntimeProduct.OMISSIONS;
         if (emptyOrSingleton) omissions += EmptyOrSingletonRuntimeProduct.OMISSIONS;
-        if (singleton) omissions += optionalSingleton ? SingletonRuntimeProduct.optionalOmissions(singletonMap) : SingletonRuntimeProduct.OMISSIONS;
+        if (singleton) omissions += string ? SingletonRuntimeProduct.optionalOmissions(singletonMap)
+                .replace("outside Integer and Integer?", "outside Integer, Integer? and Character")
+                .replace("only the checked Integer and Integer|Null applications", "only the checked Integer, Integer|Null and Character applications")
+                : optionalSingleton ? SingletonRuntimeProduct.optionalOmissions(singletonMap) : SingletonRuntimeProduct.OMISSIONS;
         if (fixedUnaryCallable) omissions += CallableRuntimeProduct.omissions(singletonMap);
-        if (iterableMap) omissions += IterableMapRuntimeProduct.OMISSIONS;
+        if (iterableMap) omissions += string ? IterableMapRuntimeProduct.OMISSIONS.replace(
+                "Empty and other sequence implementations do not expose this JVM interface.",
+                "Empty exposes its original map refinement and String uses this JVM interface for construction and traversal.")
+                : IterableMapRuntimeProduct.OMISSIONS;
+        if (string) omissions += StringRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

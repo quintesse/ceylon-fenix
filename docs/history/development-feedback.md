@@ -9037,3 +9037,171 @@ below the limit. Reports and manifests are in `build/m185/round-3/`.
 The 721-input before and after manifests match SHA-256
 `700d60d1007bd56a45665523b8e41af0e57c5ba3dd2bb1d462aba8080740b6cd`.
 [M185 round-3 validation](milestone-185-packaged-map.md#2026-11-25-round-3-validation)
+
+### 2026-11-25 M186 initial linked String clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 Pro build 26200,
+Ryzen 9 5950X. The canonical wrapper exited 0 in **631.7768574
+seconds** and all 27 actionable tasks executed.
+
+~~~powershell
+.gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **682** fresh tests passed (94 CLI, 419 JVM and 169 typechecker),
+with zero failures, errors or skips. The additional real CLI case
+verifies linked String construction, code-point access and traversal,
+padding dispatch and ordering, and no publication on rejected inputs.
+It took 13.326 seconds. All 681 M185 test identifiers remain. The
+unchanged CLI tests collectively took 15.330 seconds more than in
+M185 round 3, and the unchanged JVM tests took 47.209 aggregate seconds
+more across three forks. The wrapper exceeded the 630-second limit
+by 1.7768574 seconds, so this run leaves completion open.
+The reports and matching 726-input manifests are in `build/m186/completion/`.
+The manifest SHA-256 is
+`1de2e3c2a2d00be419bb0f577d7a75be22c930b792d8f321794215ab7d4482cf`.
+[Implementation and replay](milestone-186-linked-string.md#2026-11-25-initial-clean-validation-and-isolated-replay)
+
+### 2026-11-25 M186 revised linked String clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 Pro build 26200,
+Ryzen 9 5950X. The canonical wrapper exited 0 in **641.3483724
+seconds** and all 27 actionable tasks executed.
+
+~~~powershell
+.gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **682** fresh tests passed (94 CLI, 419 JVM and 169 typechecker),
+with zero failures, errors or skips and the same test identifiers.
+The String case combined the two located refusals in one checked
+input and shared the CLI test worker for artifact preparation. Its
+actual CLI, javac and verified Java runs remained. It took 10.083
+seconds, 3.243 seconds less than in the initial run. The other CLI
+cases took another 14.406 seconds in aggregate. The wrapper
+exceeded the 630-second limit by 11.3483724 seconds.
+The matching 726 inputs have SHA-256
+`588dc13d4cb878948cb17ab196962e0e96b9fad4914c066b0eb12a3b19771566`.
+Reports are in `build/m186/round-2/`.
+[Second replay](milestone-186-linked-string.md#2026-11-25-revised-string-test-timing-and-replay)
+
+### 2026-11-25 M186 CLI fixture recovery clean validation
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on Windows 11 Pro build 26200,
+Ryzen 9 5950X. The canonical wrapper exited 0 in **647.800387
+seconds** and all 27 actionable tasks executed.
+
+~~~powershell
+.gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **682** fresh tests passed (94 CLI, 419 JVM, 169 typechecker),
+with zero failures, errors or skips. All 681 M185 identifiers and the
+new String case remain. The focused nine-case wrapper passed in
+157.1675045 seconds before and 128.4427857 seconds after the fixture
+change. In the complete suite those nine cases went from 171.524
+to 163.866 summed seconds. The remaining CLI cases took 12.641 seconds
+more in aggregate. The CLI ended at 647.774 seconds, after the JVM
+check at 578.405 and the typechecker check at 432.804. The wrapper
+remains 17.800387 seconds over budget and completion stays open.
+Reports are in `build/m186/round-3/`. The matching 726-input manifests
+have SHA-256
+`f8ac1115705c3dc60d944f99b1449651abd0a5cacccafae78c71d0fd068323ce`.
+[Timing recovery and checkpoint](milestone-186-linked-string.md#2026-11-25-third-clean-timing-and-checkpoint)
+
+### 2026-11-25 M186 suite timing investigation
+
+The third M186 clean run supplied the baseline. Its CLI test classes ran
+serially for 631 summed case seconds. The compiler command class alone took
+591.42 seconds. The JVM classes used two forks while the typechecker ran,
+then three. Typechecker case activity ended at about 201 seconds, JVM case
+activity at 578 seconds and CLI activity at 648 seconds. Gradle reported the typechecker lifecycle task later, at 433 seconds.
+
+A staged-compiler JFR probe checked `shared void run(){ print(1); }` ten
+times to warm a 512 MiB JVM, then recorded twenty fresh checks. It enabled
+the JDK profile configuration and the Fenix compiler phase event. The table gives mean
+seconds per check.
+
+| Phase | Baseline | Optimized |
+| --- | ---: | ---: |
+| Bootstrap resource reads and validation | 0.010 | 0.011 |
+| Bundled language parsing | 0.033 | 0.034 |
+| Bundled language semantic analysis | 1.096 | 0.820 |
+| Entire bootstrap | 1.153 | 0.877 |
+
+Samples included repeated loop nonemptiness queries per declaration and
+resolvability checks on unrelated names during member lookup. The final flow
+pass now asks the subtype question once per loop per compilation unit. Member
+lookup tests the name first, retaining overload selection order and backend
+filtering. Both runs created fresh language models. The existing reversed-unit
+flow test now distinguishes guaranteed from possibly empty iteration at the
+same assignment and read sites.
+
+The largest JVM case compiles 29 one-line exception shapes together and
+requires an unsupported error on every corresponding line. The sibling catch
+and semantic duplicate-catch probes still compile separately. The CLI stream
+case checks its thirteen source refusals in three batches. Each source line
+must produce its expected error and each batch must leave its output absent.
+Syntax, semantic checking and lowering stop at different phases, so mixing
+all thirteen in one compilation would hide refusals. All four tampered
+compiler-JAR probes still run in fresh launcher processes with independent
+copies of the original archive.
+
+The paired three-case wrapper exited 0 in 83.049 seconds before the changes
+and 62.084 seconds after the lookup, flow and refusal changes. The before
+run had incremental compilation, and the after run rebuilt affected modules.
+The exception case took 44.280 and 5.308 seconds, the isolated stream case
+43.239 and 24.153 seconds, and the map linkage case 37.475 and 30.630
+seconds. These focused runs preceded the packaging consolidation.
+
+Eight successful CLI cases now run as three. Each original fixture body runs
+in order and its expected output contributes to the full comparison. The
+first group covers stream projection, fixed tuples and chaining. The second
+covers sequence views, ranges and joins. The third covers sequence/tuple
+operations and direct-call arguments, including the linked executable JAR.
+Each group builds both embedded and linked products and exercises its
+previous class directory and JAR launch forms. Cases with distinct
+source-map requirements retain their own products. This removes five JUnit
+identifiers and five repetitions of packaging setup. The four-worker cap,
+per-project forks, JUnit threading and process deadlines are unchanged.
+
+The canonical clean wrapper ran on Windows 11 Pro build 26200, Ryzen 9
+5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. A PowerShell stopwatch timed
+the wrapper through exit. All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Full clean run | M186 round 3 | Timing recovery |
+| --- | ---: | ---: |
+| Wrapper wall time | 647.800387 s | 520.5473445 s |
+| CLI case seconds, summed | 630.937 | 503.027 |
+| JVM case seconds, summed | 1331.150 | 972.752 |
+| Typechecker case seconds, summed | 186.842 | 151.506 |
+| CLI isolated stream case | 52.051 | 28.636 |
+| JVM unsupported exception case | 44.442 | 3.844 |
+| CLI map linkage case | 39.866 | 31.323 |
+| Eight CLI packaging fixtures | 38.274 | 17.298 |
+
+The wrapper exited 0. All **677** tests passed (89 CLI, 419 JVM, 169
+typechecker), with zero failures, errors or skips. The identifier delta is
+exactly the eight packaging methods replaced by three. End-to-end savings
+were 127.253 seconds (19.6%), leaving 29.453 seconds below 550. CLI still
+determined the tail. JVM check finished at 441.758 seconds. The two longest
+remaining cases were CLI map linkage and the isolated stream case. The
+single CLI fork runs its classes sequentially, so splitting those cases
+alone would provide no extra worker. The JVM task distributed its existing
+classes across the available forks and finished 78.8 seconds before CLI.
+
+The frozen 726-input manifest has SHA-256
+`36333baa57a1327e7a3276d93a5e5c06fdd99daee1db34bd615062a7d7eed529`.
+Compared with M186 round 3 it differs only in the two compiler Java sources
+and three test sources. Logs, task timeline, XML and identifier/timing
+comparisons are in `build/m186/timing-recovery/`. Focused wrapper logs,
+the bootstrap probe and its recordings are in `build/perf186/`. To rerun
+the focused comparison on either revision:
+
+~~~powershell
+.\gradlew.bat :jvm:test --tests '*JvmCompilerTest.unsupportedExceptionShapesStopBeforeEmissionAndPublication' :cli:test --tests '*CompileCommandTest.isolatedSourceStreamsClassesJarAndTransactionalFailures' --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --offline --rerun --no-build-cache --console=plain --max-workers=4
+~~~

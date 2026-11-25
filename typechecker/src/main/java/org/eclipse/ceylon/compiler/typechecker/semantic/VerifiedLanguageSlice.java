@@ -20,6 +20,8 @@ public final class VerifiedLanguageSlice {
     static final String CLASS_NAME = LanguageBootstrap.ROOT + PACKAGE + "className.ceylon";
     static final String CLASS_NAME_SHA256 = "5ac64b9a67915aa223872241448e383a3c581d257992b9498cae0e3dab29a118";
     private static final String ANNOTATIONS = LanguageBootstrap.ROOT + PACKAGE + "annotations.ceylon";
+    public static final String STRING_SOURCE = LanguageBootstrap.ROOT + PACKAGE + "String.ceylon";
+    public static final String STRING_SHA256 = "4c695cf6a306b228a6bbebe6d29e2bf7eade61f80278aad6ecb2fa7eafa44208";
     private static final String CALLABLE = LanguageBootstrap.ROOT + PACKAGE + "Callable.ceylon";
     private static final String CALLABLE_SHA256 = "fcd655d09666490794a01474d0eb272bfb7362b27a236427598ec2acd8118b2e";
     private static final Map<String, String> PINS = Map.of(
@@ -154,6 +156,11 @@ public final class VerifiedLanguageSlice {
                 VerifiedStreamUnit.ITERABLE.source());
     }
 
+    public static VerifiedLanguageSlice checkWithStringRuntime(java.util.function.Function<String, InputStream> sources) {
+        return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true,
+                VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE);
+    }
+
     public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
             .filter(pin -> pin.name().equals("Singleton")).findFirst().orElseThrow();
 
@@ -214,16 +221,10 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton) {
-        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime, emptySequence,
-                tupleRuntime, emptyOrSingleton, singleton, optionalSingleton, null);
-    }
-
-    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
-            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, String additionalSource) {
+            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, String... additionalSources) {
+        var selected = Set.of(additionalSources);
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
-                || name.equals(additionalSource)
+                || selected.contains(name)
                 || iterator && name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || runtimeObjects && VerifiedRuntimeObjects.selection(name).isPresent()
                 || characterRuntime && VerifiedCharacterRuntime.selects(name)
@@ -234,19 +235,19 @@ public final class VerifiedLanguageSlice {
                 || optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects,
-                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton);
+                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected.contains(STRING_SOURCE));
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false, false, false, false, false, false, false);
+        return check(resources, false, false, false, false, false, false, false, false);
     }
 
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton) {
+            boolean emptyOrSingleton, boolean optionalSingleton, boolean string) {
         try {
             return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime,
-                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton));
+                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, string));
         } finally {
             Type.resetDepth(0);
         }
@@ -254,10 +255,11 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton) {
+            boolean emptyOrSingleton, boolean optionalSingleton, boolean string) {
         var language = LanguageBootstrap.load(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
             var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
+                    : string && name.equals(STRING_SOURCE) ? STRING_SHA256
                     : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
                     : optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE) ? VerifiedNullRuntime.SHA256
                     : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;

@@ -36,7 +36,7 @@ final class SingletonRuntimeProduct {
                 """;
     }
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map, boolean iterable) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map, boolean iterable, boolean character) {
         var indexed = checked.indexed();
         var owner = indexed.singleton();
         var unit = owner.declaration().getUnit();
@@ -84,6 +84,10 @@ final class SingletonRuntimeProduct {
                         if (!TypeDescriptor.klass(Integer.class).equals(elementType) || !(%1$s instanceof Integer))
                             throw new IllegalArgumentException("Singleton requires an Integer box and its nominal descriptor");
                 """.formatted(captured.getName()).stripTrailing();
+        if (character) constructionCheck = constructionCheck
+                .replace("|| nullable.equals", "|| TypeDescriptor.klass(Character.class).equals(elementType) && %1$s instanceof Character\n"
+                        .formatted(captured.getName()) + "                || nullable.equals")
+                .replace("an Integer or Integer? descriptor", "an Integer, Integer? or Character descriptor");
         generated.put("ceylon/language/Singleton.java", """
                 package ceylon.language;
 

@@ -1976,6 +1976,7 @@ final class ScalarLowering {
     private boolean linkedSingleton;
     private boolean linkedOptionalSingleton;
     private boolean linkedSingletonMap;
+    private boolean linkedString;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -1983,7 +1984,8 @@ final class ScalarLowering {
 
     private boolean publicSingletonConstructor(Tree.InvocationExpression call) {
         return linkedSingleton && LinkedSingleton.constructor(call) && !privateSingletonRoots.contains(call)
-                && (sourceLibrary || LinkedSingleton.singleton(LinkedSingleton.carrier(call.getTypeModel(), linkedOptionalSingleton)));
+                && (sourceLibrary || LinkedSingleton.singleton(LinkedSingleton.carrier(call.getTypeModel(), linkedOptionalSingleton))
+                    || linkedString && LinkedString.SINGLETON.equals(LinkedString.carrier(call.getTypeModel(), call.getUnit())));
     }
 
     private Reference linkedSequenceCarrier(Type type) {
@@ -2330,6 +2332,10 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedString) {
+            var carrier = LinkedString.carrier(t, unit);
+            if (carrier != null) return carrier;
+        }
         if (sourceLibrary && linkedIterable != null) {
             var shared = linkedIterable.carrier(t);
             if (shared != null) return shared;
@@ -3430,6 +3436,7 @@ final class ScalarLowering {
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedSingletonMap = runtime.hasSingletonMap();
+            linkedString = runtime.owns(LanguageRuntime.STRING);
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
             }
@@ -7186,6 +7193,20 @@ final class ScalarLowering {
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (t instanceof Tree.StaticMemberOrTypeExpression member && applicationIterableMember(member))
             reject(member, "Projected standalone Iterable members require a direct call");
+        if (linkedString && t instanceof Tree.QualifiedMemberExpression member) {
+            var slot = LinkedString.slot(member);
+            if (slot != null) {
+                if (!(member.getDeclaration() instanceof Value))
+                    reject(member, "Linked String and Character collection members require a direct call");
+                return linkedStringMember(slot, member.getPrimary(), List.of(), member, false);
+            }
+        }
+        if (linkedString && t instanceof Tree.IndexExpression index && !index.getAssigned()
+                && index.getElementOrRange() instanceof Tree.Element element
+                && (LinkedString.exact(index.getPrimary().getTypeModel(), unit)
+                    || LinkedString.SINGLETON.equals(LinkedString.carrier(index.getPrimary().getTypeModel(), unit)))) {
+            return linkedStringMember(LinkedString.Slot.GET, index.getPrimary(), List.of(expr(element.getExpression())), index, false);
+        }
         if (usesLinkedEmptySlots()) {
             if (t instanceof Tree.BaseMemberExpression member) {
                 var singleton = LinkedEmptySequence.singleton(member.getDeclaration(), unit);
@@ -8202,10 +8223,21 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
+        if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var slot = LinkedString.slot(member);
+            if (slot != null) {
+                if (c.getNamedArgumentList() != null)
+                    reject(c, "Linked String and Character collection methods require positional arguments");
+                return linkedStringMember(slot, member.getPrimary(), arguments(c), c, statement);
+            }
+        }
         if (usesLinkedEmptySlots() && publicSingletonConstructor(c)) {
             var positional = c.getPositionalArgumentList();
             var carrier = LinkedSingleton.carrier(c.getTypeModel(), linkedOptionalSingleton);
-            if (!LinkedSingleton.singleton(carrier) || c.getNamedArgumentList() != null || positional == null
+            var character = linkedString && LinkedString.SINGLETON.equals(LinkedString.carrier(c.getTypeModel(), c.getUnit()));
+            if (character) carrier = LinkedString.SINGLETON;
+            if ((!character && !LinkedSingleton.singleton(carrier)) || c.getNamedArgumentList() != null || positional == null
                     || positional.getPositionalArguments().size() != 1
                     || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
                 reject(c, linkedOptionalSingleton
@@ -10228,6 +10260,12 @@ final class ScalarLowering {
     private Expr linkedSingleton(Reference carrier, Tree.ListedArgument input, Tree.InvocationExpression site) {
         var payload = expr(input.getExpression());
         var location = loc(site);
+        if (LinkedString.SINGLETON.equals(carrier)) {
+            consume(payload, Kind.CHARACTER, input);
+            var descriptor = new NominalDescriptor(LanguageRuntime.CHARACTER, location);
+            return new ConstructExpr(carrier, LanguageRuntime.SINGLETON_CLASS,
+                    List.of(descriptor, boundary(payload, LinkedCharacter.BOX, input)), location);
+        }
         var integer = new NominalDescriptor(LanguageRuntime.INTEGER, location);
         if (LinkedSingleton.OPTIONAL_OWNER.equals(carrier)) {
             var optional = new RuntimeCall(new Reference(LanguageRuntime.TYPE_DESCRIPTOR), LanguageRuntime.TYPE_DESCRIPTOR,
@@ -10239,6 +10277,67 @@ final class ScalarLowering {
         var boxed = new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER, "instance",
                 List.of(boundary(payload, Kind.INTEGER, input)), loc(input));
         return new ConstructExpr(carrier, LanguageRuntime.SINGLETON_CLASS, List.of(integer, boxed), location);
+    }
+
+    private Expr linkedStringConstructor(Tree.InvocationExpression call) {
+        var arguments = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || arguments == null || arguments.getPositionalArguments().size() != 1
+                || !(arguments.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Linked String construction requires one listed Character iterable");
+        var input = ((Tree.ListedArgument) arguments.getPositionalArguments().getFirst()).getExpression();
+        var type = input.getTypeModel();
+        var location = loc(call);
+        Expr source;
+        if (LinkedString.exact(type, unit)) {
+            source = linkedStringBox(expr(input), input);
+        } else if (LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))) {
+            source = linkedEmptyOperand(input);
+        } else if (LinkedString.SINGLETON.equals(LinkedString.carrier(type, unit))) {
+            source = expr(input);
+        } else {
+            reject(input, "Linked String construction requires String, canonical Empty or Singleton<Character>");
+            throw new AssertionError();
+        }
+        return linkedStringText(new ConstructExpr(LinkedString.BOX, LanguageRuntime.STRING, List.of(source), location), call);
+    }
+
+    private Expr linkedStringBox(Expr text, Node site) {
+        consume(text, Kind.STRING, site);
+        return new RuntimeCall(LinkedString.BOX, LanguageRuntime.STRING, "instance", List.of(text), loc(site));
+    }
+
+    private Expr linkedStringText(Expr box, Node site) {
+        return new RuntimeMemberCall(Kind.STRING, box, "toString", List.of(), loc(site));
+    }
+
+    private Expr linkedStringMember(LinkedString.Slot slot, Tree.Term target, List<Expr> arguments, Tree.Term site,
+            boolean discard) {
+        var receiver = expr(target);
+        var string = LinkedString.exact(target.getTypeModel(), unit);
+        if (string) receiver = linkedStringBox(receiver, target);
+        else if (!receiver.type().equals(slot == LinkedString.Slot.NEXT ? LinkedString.CURSOR : LinkedString.SINGLETON))
+            reject(target, "Linked Character collection member requires its public runtime receiver");
+        if (slot == LinkedString.Slot.GET || slot == LinkedString.Slot.INDEXED || slot == LinkedString.Slot.PAD)
+            consume(arguments.getFirst(), Kind.INTEGER, site);
+        if (slot == LinkedString.Slot.PAD && arguments.size() == 2) consume(arguments.getLast(), Kind.CHARACTER, site);
+        var result = switch (slot) {
+            case SIZE -> Kind.INTEGER;
+            case REST -> string ? LinkedString.BOX : Kind.ERASED;
+            case FIRST -> Kind.ERASED;
+            case GET, INDEXED -> LinkedString.OPTIONAL_CHARACTER;
+            case ITERATOR -> LinkedString.CURSOR;
+            case NEXT -> nextResult(Kind.CHARACTER);
+            case PAD -> Kind.STRING;
+        };
+        var read = new RuntimeMemberCall(result, receiver, slot.method, arguments, loc(site));
+        if (discard) return read;
+        return switch (slot) {
+            case REST -> string ? linkedStringText(read, site)
+                    : new CastExpr(LinkedEmptySequence.EMPTY, new CastExpr(Kind.ERASED, read, loc(site)), loc(site));
+            case FIRST -> boundary(read, Kind.CHARACTER, site);
+            case GET, INDEXED -> new CastExpr(result, read, loc(site));
+            default -> read;
+        };
     }
 
     private Expr linkedSingletonMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {

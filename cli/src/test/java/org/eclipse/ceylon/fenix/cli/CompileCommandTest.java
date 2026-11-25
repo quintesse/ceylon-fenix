@@ -1435,24 +1435,12 @@ class CompileCommandTest {
             }
         }
     }
-    @Test void streamProjectionNavigationAndSortRunInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("batch-exit");
+    @Test void streamProjectionFixedTupleAndChainRunInClassesAndJars() throws Exception {
+        assertPackagedStreamFixtures("batch-exit", "fixed-tuple", "stream-chain");
     }
 
-    @Test void sequenceViewStageExitRunsInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("view-stage-exit");
-    }
-
-    @Test void fixedTupleReadsRunInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("fixed-tuple");
-    }
-
-    @Test void rangeTupleBatchExitRunsInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("range-tuple-batch-exit");
-    }
-
-    @Test void streamChainRunsInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("stream-chain");
+    @Test void sequenceViewsRangesAndJoinsRunInClassesAndJars() throws Exception {
+        assertPackagedStreamFixtures("view-stage-exit", "range-tuple-batch-exit", "joined-sequence");
     }
 
     @Test void entryNullKeyGetsLocatedCheckerDiagnostic() throws Exception {
@@ -1466,10 +1454,6 @@ class CompileCommandTest {
         assertEquals("", rejected.out);
         assertTrue(rejected.err.matches("(?s).*test\\.ceylon:2:19: error: .*operand expression must not be an optional type.*"), rejected.err);
         assertFalse(Files.exists(dir.resolve("app")));
-    }
-
-    @Test void joinedSequencesRunInClassesAndJars() throws Exception {
-        assertStreamExitRunsInClassesAndJars("joined-sequence");
     }
 
     @Test void collectionCompositionBatchExitRunsInClassesAndJars() throws Exception {
@@ -1504,12 +1488,9 @@ class CompileCommandTest {
         }
     }
 
-    @Test void sequenceAndTupleOvernightBatchExitRunsInClassesAndJars() throws Exception {
-        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("sequence-and-tuple-overnight-batch-exit"));
-    }
-
-    @Test void directCallArgumentsBatchExitRunsInClassesAndExecutableJars() throws Exception {
-        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("direct-call-arguments-batch-exit"));
+    @Test void sequenceTupleAndCallArgumentsRunInClassesAndExecutableJars() throws Exception {
+        assertLinkedExecutableJar(assertPackagedStreamFixtures(
+                "sequence-and-tuple-overnight-batch-exit", "direct-call-arguments-batch-exit"));
     }
 
     @Test void pairedStreamBatchExitRunsInClassesAndExecutableJars() throws Exception {
@@ -1526,13 +1507,8 @@ class CompileCommandTest {
     }
 
     @Test void originalEntryProducersRunInClassesAndExecutableJars() throws Exception {
-        var stage = streamFixture("indexed-producer-stage-exit", ".ceylon").replace("shared void run()", "void producerStage()");
-        var batch = streamFixture("entry-indexed-batch-exit", ".ceylon").replace("shared void run()", "void entryBatch()");
-        var pairs = streamFixture("fixed-pair-projection-batch-exit", ".ceylon").replace("shared void run()", "void pairBatch()");
-        var source = stage + "\n" + batch + "\n" + pairs + "\nshared void run() { producerStage(); entryBatch(); pairBatch(); }\n";
-        var expected = streamFixture("indexed-producer-stage-exit", ".txt") + streamFixture("entry-indexed-batch-exit", ".txt")
-                + streamFixture("fixed-pair-projection-batch-exit", ".txt");
-        assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars(source, expected));
+        assertLinkedExecutableJar(assertPackagedStreamFixtures(
+                "indexed-producer-stage-exit", "entry-indexed-batch-exit", "fixed-pair-projection-batch-exit"));
         var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
         for (String original : List.of("Entry.ceylon\t20\t", "zip.ceylon\t32\t34", "pairs.ceylon\t50\t",
                 "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t",
@@ -1560,6 +1536,21 @@ class CompileCommandTest {
 
     private String assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
         return assertStreamExitRunsInClassesAndJars(streamFixture(fixtureName, ".ceylon"), streamFixture(fixtureName, ".txt"));
+    }
+
+    private String assertPackagedStreamFixtures(String... names) throws Exception {
+        var source = new StringBuilder();
+        var run = new StringBuilder("shared void run() {");
+        var expected = new StringBuilder();
+        for (int i = 0; i < names.length; i++) {
+            String entry = "scenario" + i + "()";
+            String fixture = streamFixture(names[i], ".ceylon");
+            assertTrue(fixture.contains("shared void run()"), names[i]);
+            source.append(fixture.replace("shared void run()", "void " + entry)).append('\n');
+            run.append(entry).append(';');
+            expected.append(streamFixture(names[i], ".txt"));
+        }
+        return assertStreamExitRunsInClassesAndJars(source.append(run).append('}').toString(), expected.toString());
     }
 
     private String streamFixture(String name, String extension) throws IOException {
@@ -2235,8 +2226,10 @@ class CompileCommandTest {
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
                 "--character", runtime.toString())));
         for (var name : List.of("producer", "consumer")) {
-            var result = launch("--library", "--source-root", "character", "--out", name + ".jar",
-                    "--language-runtime", runtime.toString(), "character/" + (name.equals("producer") ? producerSource : consumerSource));
+            boolean producing = name.equals("producer");
+            String[] arguments = {"--library", "--source-root", "character", "--out", name + ".jar",
+                    "--language-runtime", runtime.toString(), "character/" + (producing ? producerSource : consumerSource)};
+            var result = producing ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2358,8 +2351,9 @@ class CompileCommandTest {
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
                 "--empty-sequence", runtime.toString())));
         for (var source : Map.of("producer.jar", producerSource, "consumer.jar", consumerSource).entrySet()) {
-            var result = launch("--library", "--source-root", "empty-sequence", "--out", source.getKey(),
-                    "--language-runtime", runtime.toString(), source.getValue());
+            String[] arguments = {"--library", "--source-root", "empty-sequence", "--out", source.getKey(),
+                    "--language-runtime", runtime.toString(), source.getValue()};
+            var result = source.getKey().equals("producer.jar") ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2480,8 +2474,9 @@ class CompileCommandTest {
         var consumer = dir.resolve("consumer.jar");
         for (var source : Map.of(producer, List.of(producerSource, optionalProducer),
                 consumer, List.of(consumerSource, optionalConsumer)).entrySet()) {
-            var result = launch("--library", "--source-root", root, "--out", source.getKey().toString(),
-                    "--language-runtime", runtime.toString(), source.getValue().getFirst(), source.getValue().getLast());
+            String[] arguments = {"--library", "--source-root", root, "--out", source.getKey().toString(),
+                    "--language-runtime", runtime.toString(), source.getValue().getFirst(), source.getValue().getLast()};
+            var result = source.getKey().equals(producer) ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2634,8 +2629,9 @@ class CompileCommandTest {
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
-            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
-                    "--language-runtime", runtime.toString(), artifact.getValue());
+            String[] arguments = {"--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue()};
+            var result = artifact.getKey().equals(producer) ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2754,8 +2750,9 @@ class CompileCommandTest {
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
-            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
-                    "--language-runtime", runtime.toString(), artifact.getValue());
+            String[] arguments = {"--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue()};
+            var result = artifact.getKey().equals(producer) ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2844,8 +2841,9 @@ class CompileCommandTest {
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
-            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
-                    "--language-runtime", runtime.toString(), artifact.getValue());
+            String[] arguments = {"--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue()};
+            var result = artifact.getKey().equals(producer) ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -2937,6 +2935,104 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused.jar")));
     }
 
+    @Test void invokesLinkedNativeStringThroughCheckedCalls() throws Exception {
+        var root = "/programs/language-slice/string/";
+        for (var name : List.of("run.ceylon", "StringObserver.java")) {
+            try (var source = getClass().getResourceAsStream(root + name)) {
+                Files.copy(source, dir.resolve(name));
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("string.jar");
+        LanguageLibraryBuilder.buildWithString(runtime);
+        var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), "run.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        var app = dir.resolve("app/classes");
+        assertBatchExit("""
+                😀
+                0
+                2
+                128512
+                missing
+                overflow
+                65
+                128512
+                finished
+                128512
+                128512
+                0
+                receiver
+                size
+                 x\s
+                receiver
+                size
+                fill
+                😀x😀
+                receiver
+                size
+                throwing fill
+                argument rejected
+                scalar A😀
+                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                        "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
+
+        assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none",
+                "-implicit:none", "-sourcepath", "empty", "--module-path", "empty", "-cp", runtime.toString(),
+                "-d", "observer", "StringObserver.java")));
+        assertBatchExit("native String, List, Character, Singleton and canonical traversal\n", process("java",
+                List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + "observer",
+                        "StringObserver", runtime.toString())));
+
+        var program = app.resolve("org/eclipse/ceylon/fenix/generated/Program.class");
+        var invocationSites = ClassFile.of().parse(Files.readAllBytes(program)).methods().stream()
+                .flatMap(method -> method.code().stream()).flatMap(code -> code.elementStream())
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .map(CompileCommandTest::memberKey).toList();
+        assertEquals(4, Collections.frequency(invocationSites, "ceylon/language/String.<init>(Lceylon/language/Iterable;)V"),
+                invocationSites::toString);
+        assertEquals(1, Collections.frequency(invocationSites, "ceylon/language/String.pad(J)Ljava/lang/String;"));
+        assertEquals(2, Collections.frequency(invocationSites, "ceylon/language/String.pad(JI)Ljava/lang/String;"));
+        try (var jar = new JarFile(runtime.toFile())) {
+            var owner = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
+            assertTrue(ClassFile.of().parse(owner).methods().stream().anyMatch(method -> method.methodName().equalsString("pad")
+                    && method.methodType().equalsString("(J)Ljava/lang/String;")
+                    && method.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                        .anyMatch(site -> site.equals("ceylon/language/String.pad$character(J)I"))));
+        }
+
+        var unsupported = dir.resolve("unsupported.ceylon");
+        Files.writeString(unsupported, """
+                shared void unsupportedCarrier() {
+                    print(String({'a'}));
+                }
+                shared void unsupportedMember() {
+                    print("a".startsWith("a"));
+                }
+                shared void run() {
+                    unsupportedCarrier();
+                    unsupportedMember();
+                }
+                """);
+        var refused = command("--out", "refused", "--entry", "run", "--language-runtime",
+                dir.relativize(runtime).toString(), "unsupported.ceylon");
+        assertEquals(1, refused.exit, refused.err);
+        assertTrue(refused.err.contains("unsupported.ceylon:2:") && refused.err.contains("canonical Empty or Singleton<Character>"),
+                refused.err);
+        assertTrue(refused.err.matches("(?s).*unsupported\\.ceylon:5:[1-9][0-9]*: error:.*"), refused.err);
+        assertFalse(Files.exists(dir.resolve("refused")));
+        Files.writeString(unsupported, "shared void run() { print(String(\"A😀\")); }");
+        var absent = command("--out", "absent", "--entry", "run", "unsupported.ceylon");
+        assertEquals(1, absent.exit, absent.err);
+        assertTrue(absent.err.matches("(?s).*unsupported\\.ceylon:1:[1-9][0-9]*: error:.*"), absent.err);
+        assertFalse(Files.exists(dir.resolve("absent")));
+        rewriteRuntime(runtime, dir.resolve("substituted.jar"), "ceylon/language/String.class", new byte[] {0});
+        var substituted = command("--out", "substituted", "--entry", "run", "--language-runtime",
+                "substituted.jar", "run.ceylon");
+        assertEquals(2, substituted.exit, substituted.err);
+        assertTrue(substituted.err.contains("entry fingerprint mismatch: ceylon/language/String.class"), substituted.err);
+        assertFalse(Files.exists(dir.resolve("substituted")));
+    }
+
     @Test void invokesOriginalMapsAcrossIndependentLibraries() throws Exception {
         var root = "singleton-map";
         var producerSource = root + "/producer/Producer.ceylon";
@@ -2956,8 +3052,9 @@ class CompileCommandTest {
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
-            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
-                    "--language-runtime", runtime.toString(), artifact.getValue());
+            String[] arguments = {"--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue()};
+            var result = artifact.getKey().equals(producer) ? launch(arguments) : command(arguments);
             assertEquals(0, result.exit, result.err);
             assertEquals("", result.err);
         }
@@ -3390,7 +3487,7 @@ class CompileCommandTest {
                 "--iterator", runtime.toString())));
         var producer = launch("--library", "--source-root", "sources", "--out", "producer.jar", "--language-runtime", runtime.toString(),
                 "sources/producer/Producer.ceylon", "sources/producer/Exhausted.ceylon");
-        var consumer = launch("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime", runtime.toString(),
+        var consumer = command("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime", runtime.toString(),
                 "sources/consumer/Consumer.ceylon");
         for (var compiled : List.of(producer, consumer)) {
             assertEquals(0, compiled.exit, compiled.err);
@@ -3494,6 +3591,25 @@ class CompileCommandTest {
         return entries;
     }
 
+    private record Refusal(String declaration, String message) {}
+
+    // Each declaration has its own diagnostic location. An earlier compiler phase can mask later ones.
+    private void assertStreamRejections(List<Refusal> refusals) throws Exception {
+        var source = new StringBuilder();
+        for (var refusal : refusals) source.append(refusal.declaration()).append('\n');
+        fixture(source + "shared void run() {}");
+        var result = command("--out", "refused-stream", "--entry", "run", "test.ceylon");
+        assertEquals(1, result.exit, result.err);
+        assertEquals("", result.out);
+        assertFalse(Files.exists(dir.resolve("refused-stream")));
+        for (int i = 0; i < refusals.size(); i++) {
+            var expected = refusals.get(i);
+            String location = "test\\.ceylon:" + (i + 1) + ":[1-9][0-9]*: error: ";
+            assertTrue(result.err.lines().anyMatch(line -> line.matches(".*" + location + ".*")
+                    && line.contains(expected.message())), () -> expected + "\n" + result.err);
+        }
+    }
+
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}
@@ -3534,80 +3650,42 @@ class CompileCommandTest {
         assertEquals(0,brokenSnapshot.exit,brokenSnapshot.err);
         assertTrue(Files.isRegularFile(dir.resolve("broken-embedded-sequence/classes/ceylon/language/AssertionError.class")));
         assertStreamAssertionProcess("broken-embedded-sequence/classes", SEQUENCE_ASSERTION);
-        fixture("void unused({String?*} stream){value search=stream.find;search((String? text)=>true);} shared void run(){}");
-        var widenedSearch=command("--out","widenedSearch","--entry","run","test.ceylon");
-        assertEquals(1,widenedSearch.exit,widenedSearch.err);assertEquals("",widenedSearch.out);
-        assertTrue(widenedSearch.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*value carrier.*"),widenedSearch.err);
-        assertFalse(Files.exists(dir.resolve("widenedSearch")));
-        fixture("void unused({Integer*} stream){stream.map<String>((String s)=>s);} shared void run(){}");
-        var wrongMapper=command("--out","wrongMapper","--entry","run","test.ceylon");
-        assertEquals(1,wrongMapper.exit,wrongMapper.err);assertEquals("",wrongMapper.out);
-        assertTrue(wrongMapper.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*not assignable.*"),wrongMapper.err);
-        assertFalse(Files.exists(dir.resolve("wrongMapper")));
-        fixture("void unused({Integer*} stream){{Integer?*} wide=stream.map((Integer n)=>n);} shared void run(){}");
-        var wrongResult=command("--out","wrongResult","--entry","run","test.ceylon");
-        assertEquals(1,wrongResult.exit,wrongResult.err);assertEquals("",wrongResult.out);
-        assertTrue(wrongResult.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),wrongResult.err);
-        assertFalse(Files.exists(dir.resolve("wrongResult")));
-        fixture("void unused({Integer*} stream){value map=stream.map<Integer?>;value callback=(Integer n)=>n;map(callback);} shared void run(){}");
-        var wrongCallable=command("--out","wrongCallable","--entry","run","test.ceylon");
-        assertEquals(1,wrongCallable.exit,wrongCallable.err);assertEquals("",wrongCallable.out);
-        assertTrue(wrongCallable.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*value carrier.*"),wrongCallable.err);
-        assertFalse(Files.exists(dir.resolve("wrongCallable")));
-        fixture("void unused({Integer?*} stream){value filtered={for(n in stream) if(is Integer n) n};} shared void run(){}");
-        var wrongGuard=command("--out","wrongGuard","--entry","run","test.ceylon");
-        assertEquals(1,wrongGuard.exit,wrongGuard.err);assertEquals("",wrongGuard.out);
-        assertTrue(wrongGuard.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*single Boolean or positive exists.*"),wrongGuard.err);
-        assertFalse(Files.exists(dir.resolve("wrongGuard")));
-        fixture("Integer unused({Integer*} stream)=>let ({String?*} wide=stream.map<String>((Integer n)=>n.string)) wide.size; shared void run(){}");
-        var wrongLet=command("--out","wrongLet","--entry","run","test.ceylon");
-        assertEquals(1,wrongLet.exit,wrongLet.err);assertEquals("",wrongLet.out);
-        assertTrue(wrongLet.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),wrongLet.err);
-        assertFalse(Files.exists(dir.resolve("wrongLet")));
-        fixture("void unused(String|Integer|Null input){if(is Object input){print(\"wide\");}} shared void run(){}");
-        var wrongReductionTest=command("--out","wrongReductionTest","--entry","run","test.ceylon");
-        assertEquals(1,wrongReductionTest.exit,wrongReductionTest.err);assertEquals("",wrongReductionTest.out);
-        assertTrue(wrongReductionTest.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exact admitted union case.*"),wrongReductionTest.err);
-        assertFalse(Files.exists(dir.resolve("wrongReductionTest")));
-        fixture("void unused({Integer+} stream){value operation=stream.reduce<String|Float>;} shared void run(){}");
-        var wideReduction=command("--out","wideReduction","--entry","run","test.ceylon");
-        assertEquals(1,wideReduction.exit,wideReduction.err);assertEquals("",wideReduction.out);
-        assertTrue(wideReduction.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Unsupported JVM scalar type.*"),wideReduction.err);
-        assertFalse(Files.exists(dir.resolve("wideReduction")));
-        fixture("void unused({Integer|String|Null*} input){input.defaultNullElements<Float>(0.0);}shared void run(){}");
-        var wideReplacement=command("--out","wideReplacement","--entry","run","test.ceylon");
-        assertEquals(1,wideReplacement.exit,wideReplacement.err);assertEquals("",wideReplacement.out);
-        assertTrue(wideReplacement.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Unsupported JVM scalar type.*"),wideReplacement.err);
-        assertFalse(Files.exists(dir.resolve("wideReplacement")));
-        fixture("void unused({Integer*} stream){[Integer+] exact=stream.sequence();} shared void run(){}");
-        var rejected=command("--out","rejected","--entry","run","test.ceylon");assertEquals(1,rejected.exit,rejected.err);assertEquals("",rejected.out);assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),rejected.err);assertFalse(Files.exists(dir.resolve("rejected")));
-        fixture("void accept(Iterator<String?> cursor){}void unused(Iterator<String> cursor){value call=accept;call(cursor);}shared void run(){}");
-        var widened=command("--out","widened","--entry","run","test.ceylon");
-        assertEquals(1,widened.exit,widened.err);assertEquals("",widened.out);assertTrue(widened.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*"),widened.err);assertFalse(Files.exists(dir.resolve("widened")));
-        fixture("{Integer?*} widened({Integer+} source)=>source;shared void run(){}");
-        var nonemptyCovariance=command("--out","nonemptyCovariance","--entry","run","test.ceylon");
-        assertEquals(1,nonemptyCovariance.exit,nonemptyCovariance.err);assertEquals("",nonemptyCovariance.out);
-        assertTrue(nonemptyCovariance.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*exactly matching.*"),nonemptyCovariance.err);
-        assertFalse(Files.exists(dir.resolve("nonemptyCovariance")));
-        fixture("void unused({Integer*} input){value array=Array(input);array.each((Integer item){print(item);});}shared void run(){}");
-        var arrayRefinement=command("--out","arrayRefinement","--entry","run","test.ceylon");
-        assertEquals(1,arrayRefinement.exit,arrayRefinement.err);assertEquals("",arrayRefinement.out);
-        assertTrue(arrayRefinement.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error:.*Array supports empty, size and iterator.*"),arrayRefinement.err);
-        assertFalse(Files.exists(dir.resolve("arrayRefinement")));
-        Path inputJar=lib.resolve("typechecker-0.1.0.jar");byte[] intact=Files.readAllBytes(inputJar);
-        for(var pin:List.of("Iterator","Iterable","Array","ArraySequence")) {
-            Files.write(inputJar,intact);Path changed=lib.resolve("changed.tmp");
-            try(var input=new JarFile(inputJar.toFile());var output=new JarOutputStream(Files.newOutputStream(changed))) {
-                for(var entry:Collections.list(input.entries())) {
-                    boolean target=entry.getName().endsWith("/bootstrap/ceylon/language/"+pin+".ceylon");
-                    if(target && pin.equals("Iterator"))continue;
-                    output.putNextEntry(new JarEntry(entry.getName()));
-                    try(var data=input.getInputStream(entry)){var bytes=data.readAllBytes();if(target)bytes[0]^=1;output.write(bytes);}output.closeEntry();
+        assertStreamRejections(List.of(
+                new Refusal("void guard({Integer?*} stream){value filtered={for(n in stream) if(is Integer n) n};}", "single Boolean or positive exists")));
+        assertStreamRejections(List.of(
+                new Refusal("void mapper({Integer*} stream){stream.map<String>((String s)=>s);}", "not assignable"),
+                new Refusal("void sequence({Integer*} stream){[Integer+] exact=stream.sequence();}", "not assignable")));
+        assertStreamRejections(List.of(
+                new Refusal("void search({String?*} stream){value found=stream.find;found((String? text)=>true);}", "value carrier"),
+                new Refusal("void result({Integer*} stream){{Integer?*} wide=stream.map((Integer n)=>n);}", "exactly matching"),
+                new Refusal("void callable({Integer*} stream){value map=stream.map<Integer?>;value callback=(Integer n)=>n;map(callback);}", "value carrier"),
+                new Refusal("Integer mapped({Integer*} stream)=>let ({String?*} wide=stream.map<String>((Integer n)=>n.string)) wide.size;", "exactly matching"),
+                new Refusal("void reductionTest(String|Integer|Null input){if(is Object input){print(\"wide\");}}", "exact admitted union case"),
+                new Refusal("void reduction({Integer+} stream){value operation=stream.reduce<String|Float>;}", "Unsupported JVM scalar type"),
+                new Refusal("void replacement({Integer|String|Null*} input){input.defaultNullElements<Float>(0.0);}", "Unsupported JVM scalar type"),
+                new Refusal("void accept(Iterator<String?> cursor){} void argument(Iterator<String> cursor){value call=accept;call(cursor);}", "exactly matching"),
+                new Refusal("{Integer?*} widened({Integer+} source)=>source;", "exactly matching"),
+                new Refusal("void arrayRefinement({Integer*} input){value array=Array(input);array.each((Integer item){print(item);});}", "Array supports empty, size and iterator")));
+        Path checker = lib.resolve("typechecker-0.1.0.jar");
+        Path original = Files.copy(checker, dir.resolve("intact-checker.jar"));
+        for (var pin : List.of("Iterator", "Iterable", "Array", "ArraySequence")) {
+            Files.copy(original, checker, StandardCopyOption.REPLACE_EXISTING);
+            try (var archive = FileSystems.newFileSystem(checker)) {
+                var entry = archive.getPath("/org/eclipse/ceylon/fenix/bootstrap/ceylon/language/" + pin + ".ceylon");
+                if (pin.equals("Iterator")) {
+                    Files.delete(entry);
+                } else {
+                    var bytes = Files.readAllBytes(entry);
+                    bytes[0] ^= 1;
+                    Files.write(entry, bytes);
                 }
             }
-            Files.move(changed,inputJar,StandardCopyOption.REPLACE_EXISTING);
-            fixture("shared void run(){}");var failed=launch("--out","broken"+pin,"--entry","run","test.ceylon");
-            assertEquals(3,failed.exit,failed.err);assertEquals("",failed.out);assertTrue(failed.err.contains(pin+".ceylon"),failed.err);assertFalse(Files.exists(dir.resolve("broken"+pin)));
+            fixture("shared void run(){}");
+            var failed = launch("--out", "broken" + pin, "--entry", "run", "test.ceylon");
+            assertEquals(3, failed.exit, failed.err);
+            assertEquals("", failed.out);
+            assertTrue(failed.err.contains(pin + ".ceylon"), failed.err);
+            assertFalse(Files.exists(dir.resolve("broken" + pin)));
         }
     }
     @Test void isolatedDistributionCompileRunJdepsAndJar() throws Exception {
@@ -3961,7 +4039,7 @@ class CompileCommandTest {
         assertEquals("", library.err);
         assertTrue(library.out.contains("library.jar"), library.out);
         assertFalse(library.out.contains("main class"), library.out);
-        var application = launch("--out", "application", "--source-root", sourceRoot, "--entry", "client::run",
+        var application = command("--out", "application", "--source-root", sourceRoot, "--entry", "client::run",
                 sourceRoot + "/client/run.ceylon", channel, port);
         assertEquals(0, application.exit, application.err);
         assertEquals("", application.err);
