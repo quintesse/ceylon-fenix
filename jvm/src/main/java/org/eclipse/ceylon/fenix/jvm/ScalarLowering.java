@@ -3477,7 +3477,7 @@ final class ScalarLowering {
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             if (runtime.hasIterableMap()) {
-                linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
+                linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(), linkedNumericProtocols.floating());
             }
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
@@ -10623,9 +10623,9 @@ final class ScalarLowering {
     }
 
     private Expr linkedIterableMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
-        if (!linkedIterable.integerMap(call, member))
-            reject(call, "Linked Iterable.map requires an Integer result");
         var receiver = linkedIterableOperand(member);
+        if (!LinkedIterable.integerTransport(receiver.type()) || !linkedIterable.integerMap(call, member))
+            reject(call, "Linked Iterable.map requires a projected Integer receiver and Integer result");
         var callback = linkedMapCallback(call, member, "Iterable");
         return new RuntimeMemberCall(LinkedIterable.INTEGER, receiver, linkedIterable.map.getName(),
                 List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
@@ -10643,7 +10643,8 @@ final class ScalarLowering {
 
     private boolean linkedIterableTransport(Kind source, Kind target) {
         boolean stream = LinkedIterable.projected(target);
-        if (!stream && !publicIntegerCursor(target)) return false;
+        boolean floatCursor = linkedIterable.floatSource && LinkedSingleton.Numeric.FLOAT.cursor.equals(target);
+        if (!stream && !floatCursor && !publicIntegerCursor(target)) return false;
         if (stream && (source.equals(target) || LinkedIterable.INTEGER.equals(source) && LinkedIterable.OPTIONAL.equals(target)))
             return true;
         if (stream && applicationIterable != null && LinkedSingleton.singleton(source))
@@ -10653,7 +10654,9 @@ final class ScalarLowering {
             if (linkedIterator == null) return false;
             var cursor = model.getType().getSupertype(linkedIterator.owner());
             var element = linkedIterator.application(cursor);
-            return element != null && element.box().equals(LanguageRuntime.INTEGER)
+            if (element == null) return false;
+            if (floatCursor) return element.box().equals(LanguageRuntime.FLOAT);
+            return element.box().equals(LanguageRuntime.INTEGER)
                     && (LinkedSingleton.OPTIONAL_CURSOR.equals(target) || element.type().isExactly(unit.getIntegerType()));
         }
         if (applicationIterable != null && !applicationIterable.producer(model)) return false;

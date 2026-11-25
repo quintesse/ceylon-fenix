@@ -10214,3 +10214,90 @@ SHA-256 `8615b395d287b8e5fabf6580c4188382e77a37d8cf8c9621b319a14e15a0c57e`.
 The logs, XML, timing and the four changed input hashes from round 1
 are under `build/m199/completion-round2/`.
 [Revision and review handoff](milestone-199-boxed-float-protocols.md#revised-frozen-validation-and-review-handoff)
+
+## 2026-11-25 M200 source Float Iterable clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The frozen wrapper exited 0 in **548.993741 seconds**, 81.006259
+seconds below the limit. The host was Windows 11 Pro build 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers.
+All 27 tasks executed. All 688 tests ran freshly with zero failures,
+errors or skips (96 CLI, 421 JVM and 171 typechecker). Test identities
+match the baseline. The existing Float case adds the source traversal,
+typed and raw payload checks, failure and optional transport refusals.
+
+The 784-path before and after manifests match at SHA-256
+`81680f29b425268a98c92a53aeb4d9b437671ebb3881ff4723ea94ad850fffda`.
+The logs, XML and manifest comparisons are under `build/m200/completion/`.
+
+| Seconds | M197 batch start | M199 | M200 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 528.539 | 548.994 |
+| Expanded Float CLI case | 12.268 | 12.556 | 13.682 |
+| Other 95 CLI cases, summed | 497.472 | 500.218 | 516.094 |
+| All 421 JVM cases, summed | 766.865 | 761.357 | 789.349 |
+| All 171 typechecker cases, summed | 108.046 | 107.258 | 118.520 |
+
+CLI check finished last in all three runs. The wrapper grew
+20.455 seconds (3.870%) from M199 and 24.635 seconds (4.698%) from
+M197, crossing both growth thresholds. The expanded case increased
+1.126 and 1.414 seconds against those respective baselines. No
+individual case crossed the threshold. The unchanged cases
+in all three modules used more JUnit seconds than either baseline.
+Typechecker sources and tests are byte-identical to M199.
+JUnit sums measure overlapping work. A matched timing comparison
+investigates the wrapper increase.
+[M200 milestone record](milestone-200-source-float-iterable.md#frozen-clean-validation-and-timing-finding)
+
+### 2026-11-25 M200 matched runtime growth investigation
+
+The two focused passes used the same five explicit CLI filters, JDK
+and worker configuration. They ran serially, first in an isolated
+checkout of M199 at `b25634b`, then on the frozen M200 inputs. The
+command used `:cli:test --rerun --offline --no-build-cache
+--console=plain --max-workers=4`. Both exited 0. The matched command,
+logs and JUnit XML are under `build/m200/matched-timing/`.
+
+| JUnit seconds | M199 | M200 | Change |
+| --- | ---: | ---: | ---: |
+| Expanded Float transport | 12.065 | 12.362 | +0.297 |
+| Boxed Float owner | 8.373 | 8.365 | -0.008 |
+| Optional Singleton and cursor null | 9.934 | 9.795 | -0.139 |
+| Captured maps | 30.198 | 29.990 | -0.208 |
+| Character cursor linkage | 13.332 | 13.160 | -0.172 |
+| Four unchanged controls, summed | 61.837 | 61.310 | -0.527 |
+
+The matched cases isolate the expanded separate-artifact test from
+the full-suite overlap. The initial staging work differed between the
+checkouts, so the comparison uses JUnit case times. The additional
+checks reuse the existing runtime build, producer and consumer compiler
+invocations, javac and both launch modes. The optional element refusal
+adds one source-library check on a new input. It has to reach the
+transport admission check after semantic validation, while the earlier
+wrong-type cases stop in semantic analysis.
+
+The measured change specific to the expanded case is small. The
+full wrapper's increase coincided with higher times across unchanged
+CLI, JVM and typechecker groups. The matched controls did not reproduce
+that spread, and the typechecker code and fixtures have no input delta.
+The timing evidence supports treating the broad increase as run-to-run
+variation. These measurements reuse the frozen full validation and
+are ready for independent review.
+[Investigation and review handoff](milestone-200-source-float-iterable.md#matched-runtime-growth-investigation)
+
+### 2026-11-25 M200 independent timing review
+
+The same five-case command ran first on warmed M200 inputs and then on
+the warmed M199 checkout. Both runs executed just the fresh CLI test task.
+The wrappers took 75.094 and 73.862 seconds respectively. The expanded
+Float case took 12.542 and 11.332 seconds. Four unchanged controls summed
+to 60.883 and 60.712 seconds. Together with the first matched pair, this
+measures +0.297 to +1.210 seconds for the expanded case and −0.527 to
++0.171 seconds across the controls. The broad clean-run slowdown did not
+recur under matched conditions. The reviewer resolved the runtime-growth
+finding and approved the frozen candidate in round 1. Review logs and XML
+are under `build/m200/review/`.
+[Independent review](milestone-200-source-float-iterable.md#2026-11-25-independent-review-round-1)

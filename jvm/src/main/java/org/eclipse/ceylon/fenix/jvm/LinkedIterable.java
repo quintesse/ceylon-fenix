@@ -14,17 +14,27 @@ final class LinkedIterable {
     static final ScalarIr.Reference OPTIONAL = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
             List.of(LinkedSingleton.OPTIONAL_ELEMENT));
 
+    static final ScalarIr.Reference FLOAT = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
+            List.of(ScalarIr.Kind.FLOAT));
+
     final Interface owner;
     final Function map;
     final Function iterator;
 
-    LinkedIterable(Interface owner) {
+    final boolean floatSource;
+
+    LinkedIterable(Interface owner, boolean floatSource) {
         this.owner = owner;
+        this.floatSource = floatSource;
         map = (Function) owner.getDirectMember("map", null, false);
         iterator = (Function) owner.getDirectMember("iterator", null, false);
     }
 
     static boolean projected(ScalarIr.Kind kind) {
+        return integerTransport(kind) || FLOAT.equals(kind);
+    }
+
+    static boolean integerTransport(ScalarIr.Kind kind) {
         return INTEGER.equals(kind) || OPTIONAL.equals(kind);
     }
 
@@ -37,6 +47,7 @@ final class LinkedIterable {
         if (arguments.size() != 2 || !arguments.getLast().isExactly(unit.getNullType())) return null;
         var element = arguments.getFirst();
         if (element.isExactly(unit.getIntegerType())) return INTEGER;
+        if (floatSource && element.isExactly(unit.getFloatType())) return FLOAT;
         return element.isExactly(unit.getOptionalType(unit.getIntegerType())) ? OPTIONAL : null;
     }
 

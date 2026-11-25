@@ -502,11 +502,12 @@ final class JavaEmitter {
         return output();
     }
     private String implementedInterface(Reference owner) {
-        return LinkedIterable.projected(owner) ? linkedIterableType(false) : type(owner);
+        return LinkedIterable.projected(owner) ? linkedIterableType(owner, false) : type(owner);
     }
 
-    private String linkedIterableType(boolean wildcardAbsent) {
-        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LanguageRuntime.INTEGER)
+    private String linkedIterableType(Kind carrier, boolean wildcardAbsent) {
+        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LinkedIterable.FLOAT.equals(carrier)
+                ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER)
                 + "," + (wildcardAbsent ? "?" : reference(LanguageRuntime.NULL_CLASS)) + ">";
     }
 
@@ -1157,7 +1158,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
-        if (LinkedIterable.projected(k)) return linkedIterableType(library == null);
+        if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));

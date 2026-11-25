@@ -54,7 +54,7 @@ final class SourceLibraryCompiler {
         boolean iterableMap = runtime != null && runtime.hasIterableMap();
         boolean everyPair = runtime != null && runtime.owns(LanguageRuntime.EVERY_PAIR);
         var numericProtocols = LinkedNumericProtocols.from(runtime);
-        var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
+        var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(), numericProtocols.floating());
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
                 sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);

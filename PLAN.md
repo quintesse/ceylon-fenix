@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M199 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M200 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -227,6 +227,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M192: separately compiled Singleton<Float> transport | Closed after independent round 2. Clean offline check passed 684 fresh tests in 486.0067559 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) · [Review and closure](docs/history/milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure) |
 | M198: original linked numeric protocols | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.3498381 s | [Contract](specs/r4-linked-number-protocols.md) · [Review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure) |
 | M199: boxed Float protocol dispatch | Closed after independent round 2. Clean offline check passed 688 fresh tests in 528.5389336 s | [Contract](specs/r4-boxed-float-protocols.md) · [Review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure) |
+| M200: source Float Iterable | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.993741 s and matched timing resolved wrapper growth | [Contract](specs/r4-source-float-iterable.md) · [Review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -392,10 +393,15 @@ selected native methods. Separate Ceylon and Java artifacts exercise
 both views and retain native box identity at direct protocol boundaries.
 [M199 review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure)
 
-The next action is the [M200 investigation](specs/r4-float-witness-next-batch.md#m200--traverse-runtime-float-values-through-a-source-iterable).
-Trace the checked Iterable and Iterator carrier paths, then probe a
-separately compiled source Iterable producing exact runtime Float
-values with independent cursors and canonical Finished.
+M200 closed after independent round 1. Separately compiled Ceylon
+libraries use a source Iterable and fresh Iterators to traverse exact
+runtime Float values and canonical Finished. The verified runtime
+is byte-identical to M199.
+[M200 review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure)
+
+The next action is the [M201 investigation](specs/r4-float-witness-next-batch.md#m201--link-original-float-sum-and-product-bodies).
+Trace the checked Float sum and product loops, then probe lowering
+and static dispatch against the public Iterable and Iterator slots.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

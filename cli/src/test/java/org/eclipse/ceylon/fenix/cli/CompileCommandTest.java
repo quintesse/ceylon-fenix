@@ -912,6 +912,7 @@ class CompileCommandTest {
     @Test void transportsFloatThroughIndependentlyCompiledSingletonConsumers() throws Exception {
         var root = "float-singleton";
         var producerSource = root + "/producer/Producer.ceylon";
+        var iterableSource = root + "/producer/Values.ceylon";
         var consumerSource = root + "/consumer/Consumer.ceylon";
         var observer = root + "/FloatSingletonObserver.java";
         var combined = "singleton-map/combined.ceylon";
@@ -919,7 +920,7 @@ class CompileCommandTest {
         var witness = root + "/withFloat.ceylon";
         var prefix = "singleton-map/combined.out";
         var suffix = root + "/float.out";
-        for (var name : List.of(producerSource, consumerSource, observer, combined, map, witness, prefix, suffix)) {
+        for (var name : List.of(producerSource, iterableSource, consumerSource, observer, combined, map, witness, prefix, suffix)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -933,14 +934,16 @@ class CompileCommandTest {
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
-                runtime.toString(), producerSource);
+                runtime.toString(), producerSource, iterableSource);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
                 runtime.toString(), consumerSource);
         assertEquals(0, consumed.exit, consumed.err);
-        assertEquals(Set.of("producer/Producer.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class"),
+                jarClassDigests(producer).keySet());
         assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
+        verifySourceFloatIterableBytecode(producer, consumer);
 
         var compiled = command("--out", "float-combined", "--entry", "withFloat", "--language-runtime",
                 runtime.toString(), map, combined, witness);
@@ -964,10 +967,11 @@ class CompileCommandTest {
                 "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
         for (var dependency : List.of(producer, consumer)) {
             try (var archive = new JarFile(dependency.toFile())) {
-                var entry = jarClassDigests(dependency).keySet().iterator().next();
-                Files.createDirectories(classes.resolve(entry).getParent());
-                try (var input = archive.getInputStream(archive.getJarEntry(entry))) {
-                    Files.copy(input, classes.resolve(entry));
+                for (var entry : jarClassDigests(dependency).keySet()) {
+                    Files.createDirectories(classes.resolve(entry).getParent());
+                    try (var input = archive.getInputStream(archive.getJarEntry(entry))) {
+                        Files.copy(input, classes.resolve(entry));
+                    }
                 }
             }
         }
@@ -993,14 +997,30 @@ class CompileCommandTest {
                     shared Singleton<Float> mismatch(Singleton<Integer> item) => item;
                     shared Float wrongCursor(Iterator<Integer> cursor) => Consumer().recover(cursor);
                     shared Float wrongPower(Exponentiable<Float,Float> item) => item.power("wrong");
+                    shared Iterator<Float> wrongStream(Iterable<Integer,Null> items) => items.iterator();
                 }
                 """);
         var rejected = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
                 runtime.toString(), consumerSource, bad);
         assertEquals(1, rejected.exit, rejected.err);
-        for (int line : new int[] {2, 3, 4})
+        for (int line : new int[] {2, 3, 4, 5})
             assertTrue(rejected.err.lines().anyMatch(error -> error.contains("Wrong.ceylon:" + line + ":")
                     && error.contains("assignable")), rejected.err);
+        assertFalse(Files.exists(dir.resolve("bad.jar")));
+        var optional = root + "/consumer/Optional.ceylon";
+        Files.writeString(dir.resolve(optional), """
+                shared class OptionalIterable() {
+                    shared Iterable<Float?,Null> pass(Iterable<Float?,Null> items) => items;
+                }
+                shared class OptionalCursor() {
+                    shared Iterator<Float?> pass(Iterator<Float?> cursor) => cursor;
+                }
+                """);
+        var refused = command("--library", "--source-root", root, "--out", "bad.jar",
+                "--language-runtime", runtime.toString(), optional);
+        assertEquals(1, refused.exit, refused.err);
+        assertTrue(refused.err.contains("Optional.ceylon:2:") && refused.err.contains("admit Iterable"), refused.err);
+        assertTrue(refused.err.contains("Optional.ceylon:5:") && refused.err.contains("exact applied"), refused.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
         verifyFloatProtocolRefusals(runtime, consumer, root, consumerSource);
     }
@@ -1753,6 +1773,37 @@ class CompileCommandTest {
                     && cast.opcode() == Opcode.CHECKCAST && cast.type().asInternalName().equals("ceylon/language/Float")));
             assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
                     && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
+        }
+    }
+
+    private static void verifySourceFloatIterableBytecode(Path producer, Path consumer) throws IOException {
+        try (var producerJar = new JarFile(producer.toFile()); var consumerJar = new JarFile(consumer.toFile())) {
+            var values = jarBytes(producerJar, "producer/Values.class");
+            var cursor = jarBytes(producerJar, "producer/Cursor.class");
+            var reader = jarBytes(consumerJar, "consumer/Consumer.class");
+            var signature = java.lang.classfile.Attributes.signature();
+            assertEquals("Ljava/lang/Object;Lceylon/language/Iterable<Lceylon/language/Float;Lceylon/language/Null;>;",
+                    ClassFile.of().parse(values).findAttribute(signature).orElseThrow().signature().stringValue());
+            assertEquals("Ljava/lang/Object;Lceylon/language/Iterator<Lceylon/language/Float;>;",
+                    ClassFile.of().parse(cursor).findAttribute(signature).orElseThrow().signature().stringValue());
+            var iterator = ClassFile.of().parse(values).methods().stream()
+                    .filter(method -> method.methodName().equalsString("iterator")).findFirst().orElseThrow();
+            assertEquals("()Lceylon/language/Iterator<Lceylon/language/Float;>;", genericSignature(iterator));
+            assertEquals("()Lceylon/language/Iterator;", iterator.methodType().stringValue());
+            assertTrue(invokedMembers(values).contains("producer/Cursor.<init>(JZ)V"));
+            var next = ClassFile.of().parse(cursor).methods().stream()
+                    .filter(method -> method.methodName().equalsString("next")).findFirst().orElseThrow();
+            assertEquals("()Ljava/lang/Object;", next.methodType().stringValue());
+            assertEquals(List.of("ceylon/language/finished_.get_()Lceylon/language/Finished;",
+                    "ceylon/language/Float.instance(D)Lceylon/language/Float;",
+                    "ceylon/language/Float.instance(D)Lceylon/language/Float;",
+                    "ceylon/language/finished_.get_()Lceylon/language/Finished;"), floatProtocolCalls(cursor, "next"));
+            assertEquals(List.of("ceylon/language/Iterable.iterator()Lceylon/language/Iterator;"),
+                    interfaceCalls(reader, "start"));
+            assertEquals(List.of("ceylon/language/Iterator.next()Ljava/lang/Object;"), floatProtocolCalls(reader, "pull"));
+            assertEquals(List.of("ceylon/language/Iterator.next()Ljava/lang/Object;",
+                    "ceylon/language/finished_.get_()Lceylon/language/Finished;", "ceylon/language/Float.doubleValue()D"),
+                    floatProtocolCalls(reader, "read"));
         }
     }
 

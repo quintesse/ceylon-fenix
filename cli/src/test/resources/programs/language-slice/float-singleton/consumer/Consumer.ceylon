@@ -8,6 +8,18 @@ shared class Consumer() {
     shared Float powerOf(Exponentiable<Float,Float> item, Float factor) => item.power(factor);
     shared Exponentiable<Float,Float> powerAsProtocol(Exponentiable<Float,Float> item, Float factor) => item.power(factor);
 
+    shared Iterator<Float> start(Iterable<Float,Null> items) => items.iterator();
+    shared Float read(Iterator<Float> cursor) {
+        if (!is Finished item = cursor.next()) { return item; }
+        return -1.0;
+    }
+
+    shared Float secondFrom(Iterable<Float,Null> items) {
+        value cursor = items.iterator();
+        read(cursor);
+        return read(cursor);
+    }
+
     shared Float recover(Iterator<Float> cursor) {
         if (!is Finished item = cursor.next()) {
             return item + 0.5;

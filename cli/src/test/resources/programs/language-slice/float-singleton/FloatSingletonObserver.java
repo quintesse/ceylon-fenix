@@ -2,6 +2,8 @@ import ceylon.language.Comparable;
 import ceylon.language.Exponentiable;
 import ceylon.language.Float;
 import ceylon.language.Integer;
+import ceylon.language.Iterable;
+import ceylon.language.Iterator;
 import ceylon.language.Number;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
@@ -12,6 +14,7 @@ import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
 import producer.Producer;
+import producer.Values;
 
 public final class FloatSingletonObserver {
     public static void main(String[] args) throws Exception {
@@ -73,6 +76,7 @@ public final class FloatSingletonObserver {
         require(consumer.recover(consumer.cursor(positive)) == 42.5, "Ceylon unboxes and adds to traversed Float");
 
         verifyProtocols(producer, consumer);
+        verifySourceIterable(consumer, producerOrigin, finished);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -81,7 +85,53 @@ public final class FloatSingletonObserver {
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
-                Number.class, Exponentiable.class, Comparable.class);
+                Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class);
+    }
+
+    private static void verifySourceIterable(Consumer consumer, Path producerOrigin, Object finished) throws Exception {
+        Iterable<Float, ceylon.language.Null> source = new Values(2, false);
+        var left = consumer.start(source);
+        var right = consumer.start(source);
+        require(left != right && origin(source.getClass()).equals(producerOrigin)
+                && origin(left.getClass()).equals(producerOrigin) && origin(right.getClass()).equals(producerOrigin),
+                "separate source artifact and fresh cursor instances");
+
+        Object[] pulled = new Object[1];
+        Iterator<Float> observed = () -> {
+            pulled[0] = left.next();
+            return pulled[0];
+        };
+        require(consumer.secondFrom(source) == 2.75, "Ceylon keeps a local cursor through both pulls");
+        var first = floatPayload(consumer.pull(observed));
+        require(first == pulled[0] && raw(first.doubleValue()) == Long.MIN_VALUE, "raw payload forwarded unchanged");
+        require(raw(consumer.read(right)) == Long.MIN_VALUE, "second cursor starts at negative zero");
+        require(consumer.read(left) == 2.75, "Ceylon reads the second Float");
+        var second = floatPayload(consumer.pull(right));
+        require(second.doubleValue() == 2.75, "independent cursor reads the second Float");
+        require(consumer.pull(observed) == finished && pulled[0] == finished && consumer.pull(left) == finished
+                && consumer.pull(right) == finished && consumer.pull(right) == finished, "repeated canonical Finished");
+
+        var empty = consumer.start(new Values(0, false));
+        require(consumer.pull(empty) == finished && consumer.pull(empty) == finished, "empty source cursor");
+        var throwing = consumer.start(new Values(2, true));
+        require(raw(consumer.read(throwing)) == Long.MIN_VALUE, "throwing source exposes its first value");
+        try {
+            consumer.read(throwing);
+            throw new AssertionError("second pull did not throw");
+        } catch (ArithmeticException expected) {
+            var trace = java.util.Arrays.asList(expected.getStackTrace());
+            require(trace.getFirst().getClassName().equals(throwing.getClass().getName())
+                    && trace.getFirst().getMethodName().equals("next")
+                    && trace.get(1).getClassName().equals(Consumer.class.getName())
+                    && trace.get(1).getMethodName().equals("read"), "second pull exception reaches the Ceylon reader");
+        }
+    }
+
+    private static Float floatPayload(Object value) {
+        require(value instanceof Float item && item.getClass() == Float.class
+                && item.$getType$() == Float.$TypeDescriptor$
+                && item.$getType$().getKlass() == Float.class, "runtime Float and nominal descriptor");
+        return (Float) value;
     }
 
     private static void verifyProtocols(Producer producer, Consumer consumer) throws Exception {

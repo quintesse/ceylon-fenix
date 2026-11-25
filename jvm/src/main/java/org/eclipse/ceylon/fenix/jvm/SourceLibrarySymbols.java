@@ -256,7 +256,7 @@ final class SourceLibrarySymbols {
                 if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
                     reject(klass, "Source library class satisfaction requires one closed source interface");
                 var transport = LinkedSingleton.numericCursor(LinkedSingleton.carrier(parent, false, numericSingletons));
-                if (transport != null)
+                if (transport != null && !(iterable.floatSource && transport == LinkedSingleton.Numeric.FLOAT))
                     reject(klass, "Linked Iterator<" + transport.logical + "> transport requires the runtime Singleton cursor");
                 if (numericProtocols.binaryName(parent.getDeclaration()) != null
                         && !parent.getTypeArgumentList().getFirst().isExactly(model.getType()))
@@ -461,10 +461,14 @@ final class SourceLibrarySymbols {
                 }
             }
             if (applied == null)
-                reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>");
-            var logical = applied.equals(LinkedIterable.OPTIONAL) ? "Iterable<Integer?,Null>" : "Iterable<Integer,Null>";
-            return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS)),
-                    LanguageRuntime.ITERABLE, logical, Set.of(LanguageRuntime.ITERABLE, LanguageRuntime.INTEGER, LanguageRuntime.NULL_CLASS));
+                reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>"
+                        + (iterable.floatSource ? " or Iterable<Float,Null>" : ""));
+            var element = LinkedIterable.FLOAT.equals(applied) ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER;
+            var logical = LinkedIterable.FLOAT.equals(applied) ? "Float"
+                    : LinkedIterable.OPTIONAL.equals(applied) ? "Integer?" : "Integer";
+            return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(element, LanguageRuntime.NULL_CLASS)),
+                    LanguageRuntime.ITERABLE, "Iterable<" + logical + ",Null>",
+                    Set.of(LanguageRuntime.ITERABLE, element, LanguageRuntime.NULL_CLASS));
         }
         var singleton = publicSingleton ? LinkedSingleton.carrier(type, optionalSingleton, numericSingletons) : null;
         var transport = LinkedSingleton.numericSingleton(singleton);
@@ -837,7 +841,8 @@ final class SourceLibrarySymbols {
                 }
                 if (primary instanceof Tree.StaticMemberOrTypeExpression member && iterable.slot(member, iterable.map)) {
                     if (!iterableMap) reject(invocation, "Iterable.map requires the lazy Iterable.map language runtime");
-                    if (iterableReceiver(iterable.receiverType(member)) == null || !iterable.integerMap(invocation, member))
+                    if (!LinkedIterable.integerTransport(iterableReceiver(iterable.receiverType(member)))
+                            || !iterable.integerMap(invocation, member))
                         reject(invocation, "Linked Iterable.map requires a projected receiver and Integer result");
                     if (member instanceof Tree.QualifiedMemberExpression qualified) expression(qualified.getPrimary());
                     var argument = unaryArgument(invocation, "Linked Iterable.map requires one listed callback argument");
@@ -931,7 +936,8 @@ final class SourceLibrarySymbols {
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
         var cursor = iterator.application(type.resolveAliases());
-        return cursor != null && cursor.box().equals(LanguageRuntime.INTEGER);
+        return cursor != null && (cursor.box().equals(LanguageRuntime.INTEGER)
+                || iterable.floatSource && cursor.box().equals(LanguageRuntime.FLOAT));
     }
 
     private Tree.ListedArgument unaryArgument(Tree.InvocationExpression invocation, String message) {

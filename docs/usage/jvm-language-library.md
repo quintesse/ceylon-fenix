@@ -836,7 +836,7 @@ Compile each source library separately against that explicit runtime.
 ~~~powershell
 $fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
 java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-protocols build/ceylon.language-float-protocols.jar
-java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-producer.jar --language-runtime build/ceylon.language-float-protocols.jar "$fixture/producer/Producer.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-producer.jar --language-runtime build/ceylon.language-float-protocols.jar "$fixture/producer/Producer.ceylon" "$fixture/producer/Values.ceylon"
 java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-consumer.jar --language-runtime build/ceylon.language-float-protocols.jar "$fixture/consumer/Consumer.ceylon"
 ~~~
 
@@ -866,6 +866,25 @@ boxes its scalar once. The existing `--float-singleton` runtime remains
 available for the collection boundary.
 [M192 transport scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) ·
 [M199 protocol contract](../../specs/r4-boxed-float-protocols.md)
+
+## Traverse Float values through a source Iterable
+
+The Float producer command above also compiles `Values` and its
+private cursor. The producer exports `Iterable<Float,Null>` and
+returns a fresh source `Iterator<Float>` each time. The separately
+compiled consumer can store that iterator, access the raw
+`Float|Finished` result, and unbox a Float after checking Finished.
+
+The source classes implement the existing Java `Iterable<Float,Null>`
+and `Iterator<Float>` interfaces with runtime Float type arguments.
+The runtime supplies the Float box, nominal payload descriptor and
+Finished singleton. The source Iterable and cursor come from the
+producer's JAR. The runtime JAR and its ledger are byte-identical to
+M199. The ledger describes runtime-supplied Float collection transport,
+which covers Singleton. The compiler emits this Iterable and cursor
+into the source-library JAR. This boundary requires exact Float elements
+with Null absence and leaves Float map, Array and List outside its scope.
+[M200 source traversal contract](../../specs/r4-source-float-iterable.md)
 
 ## Link a source-library implementation of Invertible
 
