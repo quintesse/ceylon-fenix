@@ -2121,3 +2121,16 @@ bounds without admitting implementation carriers in public equality.
 The older runtime products still use their original inputs. No Ceylon
 source was adapted.
 [M191 evidence](docs/history/milestone-191-boxed-float.md)
+
+## M192 original Singleton with a runtime Float element
+
+The checked original `language/src/ceylon/language/Singleton.ceylon`
+and its captured cursor bodies remain unchanged. The existing
+projection retains the stored element for `first` and the first pull,
+and returns the runtime's canonical Finished after the cursor advances.
+The builder adds a constructor admission branch requiring the
+runtime-owned Float and its nominal descriptor. The Float native
+implementation and upstream declaration inputs are unchanged from
+M191. The standalone Float transport binding record names the selected
+original Singleton slots and their checked types.
+[M192 implementation and evidence](docs/history/milestone-192-float-singleton.md)

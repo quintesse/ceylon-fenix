@@ -235,3 +235,22 @@ Singleton<Float> transport. Its witness exercises an original
 Singleton and cursor with the runtime-owned Float descriptor and
 payload across producer and consumer artifacts.
 [Approved M192 scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton)
+
+## 2026-11-25 Reassessment after Float Singleton transport
+
+M191 and M192 are closed after independent review. The 110-entry
+reproducible runtime owns Float boxing, nominal identity and mixed
+numeric equality and hash. The original Singleton retains the box
+through first and iterator pulls across independent source libraries.
+The 41-line scalar and 50-line combined witnesses reproduce through
+ordinary and registered launch. The private Float stream behavior
+that the first review flagged also passes under both runtime variants.
+[M192 review and closure](milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure)
+
+The complete JVM product still requires trusted source selection,
+mixed implementation closure, reconciliation of the full class and
+resource inventories, and both witnesses on that independently
+reproduced artifact. The next proposal should identify a bounded
+remaining implementation closure and measure its native, generated
+and resource dependencies.
+[M191–M192 batch reassessment](milestone-192-float-singleton.md#2026-11-25-m191m192-batch-reassessment)

@@ -6,6 +6,7 @@ import java.lang.classfile.Instruction;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -905,6 +906,124 @@ class CompileCommandTest {
         assertEquals(2, rejected.exit, rejected.err);
         assertTrue(rejected.err.contains("entry fingerprint mismatch: ceylon/language/Float.class"), rejected.err);
         assertFalse(Files.exists(dir.resolve("refused")));
+    }
+
+    @Test void transportsFloatThroughIndependentlyCompiledSingletonConsumers() throws Exception {
+        var root = "float-singleton";
+        var producerSource = root + "/producer/Producer.ceylon";
+        var consumerSource = root + "/consumer/Consumer.ceylon";
+        var observer = root + "/FloatSingletonObserver.java";
+        var combined = "singleton-map/combined.ceylon";
+        var map = "singleton-map/run.ceylon";
+        var witness = root + "/withFloat.ceylon";
+        var prefix = "singleton-map/combined.out";
+        var suffix = root + "/float.out";
+        for (var name : List.of(producerSource, consumerSource, observer, combined, map, witness, prefix, suffix)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-singleton.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--float-singleton", runtime.toString())));
+        var producer = dir.resolve("producer.jar");
+        var consumer = dir.resolve("consumer.jar");
+        var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
+                runtime.toString(), producerSource);
+        assertEquals(0, made.exit, made.err);
+        var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
+                runtime.toString(), consumerSource);
+        assertEquals(0, consumed.exit, consumed.err);
+        assertEquals(Set.of("producer/Producer.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
+        verifyFloatSingletonBytecode(producer, consumer);
+
+        var compiled = command("--out", "float-combined", "--entry", "withFloat", "--language-runtime",
+                runtime.toString(), map, combined, witness);
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("float-combined/classes");
+        var appClasses = directoryClassDigests(classes);
+        assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
+        var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
+        var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        var transport = methodInstructions(program, entryMethod);
+        assertTrue(transport.stream().filter(TypeCheckInstruction.class::isInstance).map(TypeCheckInstruction.class::cast)
+                .noneMatch(instruction -> instruction.type().asInternalName().contains("$floatBox")));
+        assertTrue(transport.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .map(CompileCommandTest::memberKey).noneMatch(member -> member.contains("$floatBox")));
+
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", cp + File.pathSeparator + classes, "-d", "observer", observer)));
+        for (var dependency : List.of(producer, consumer)) {
+            try (var archive = new JarFile(dependency.toFile())) {
+                var entry = jarClassDigests(dependency).keySet().iterator().next();
+                Files.createDirectories(classes.resolve(entry).getParent());
+                try (var input = archive.getInputStream(archive.getJarEntry(entry))) {
+                    Files.copy(input, classes.resolve(entry));
+                }
+            }
+        }
+        Files.copy(dir.resolve("observer/FloatSingletonObserver.class"), classes.resolve("FloatSingletonObserver.class"));
+        var app = runtime.resolveSibling("combined.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", app.toString(), "-C", classes.toString(), ".")));
+        var packaged = jarClassDigests(app);
+        for (var dependency : List.of(producer, consumer))
+            assertTrue(packaged.entrySet().containsAll(jarClassDigests(dependency).entrySet()));
+        var expected = Files.readString(dir.resolve(prefix)) + Files.readString(dir.resolve(suffix));
+        assertEquals(50, expected.lines().count());
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
+        assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
+        assertBatchExit("independent Float Singleton transport preserves payload, descriptors and Finished\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        String.join(File.pathSeparator, "observer", cp, app.toString()), "FloatSingletonObserver",
+                        runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+
+        var bad = root + "/consumer/Wrong.ceylon";
+        Files.writeString(dir.resolve(bad), """
+                shared class Wrong() {
+                    shared Singleton<Float> mismatch(Singleton<Integer> item) => item;
+                    shared Float wrongCursor(Iterator<Integer> cursor) => Consumer().recover(cursor);
+                }
+                """);
+        var rejected = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
+                runtime.toString(), consumerSource, bad);
+        assertEquals(1, rejected.exit, rejected.err);
+        for (int line : new int[] {2, 3})
+            assertTrue(rejected.err.lines().anyMatch(error -> error.contains("Wrong.ceylon:" + line + ":")
+                    && error.contains("assignable")), rejected.err);
+        assertFalse(Files.exists(dir.resolve("bad.jar")));
+    }
+
+    private static void verifyFloatSingletonBytecode(Path producer, Path consumer) throws IOException {
+        byte[] producerClass;
+        byte[] consumerClass;
+        try (var jar = new JarFile(producer.toFile())) {
+            producerClass = jar.getInputStream(jar.getJarEntry("producer/Producer.class")).readAllBytes();
+        }
+        try (var jar = new JarFile(consumer.toFile())) {
+            consumerClass = jar.getInputStream(jar.getJarEntry("consumer/Consumer.class")).readAllBytes();
+        }
+        var producerCalls = methodInstructions(producerClass, "one").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+        assertTrue(producerCalls.contains("ceylon/language/Float.instance(D)Lceylon/language/Float;"), producerCalls::toString);
+        assertTrue(producerCalls.contains("ceylon/language/Singleton.<init>(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Ljava/lang/Object;)V"),
+                producerCalls::toString);
+        var pull = methodInstructions(consumerClass, "pull").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).filter(insn -> insn.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).toList();
+        assertEquals(List.of("ceylon/language/Iterator.next()Ljava/lang/Object;"), pull);
+        for (var method : List.of("first", "recover")) {
+            var calls = methodInstructions(consumerClass, method).stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertTrue(calls.contains("ceylon/language/Float.doubleValue()D"), calls::toString);
+        }
     }
 
     @Test void linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses() throws Exception {

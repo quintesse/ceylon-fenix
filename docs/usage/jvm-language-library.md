@@ -827,3 +827,30 @@ The scalar witness retains its original output and supplies its Byte
 helper in the application. General boxed numeric protocols and
 collection transport are outside this slice.
 [Approved M191 scope](../../specs/r4-boxed-float-proposal.md#m191--verify-one-runtime-owned-float)
+
+## Link Float through the original Singleton
+
+Build the Float Singleton variant after staging the compiler. Compile
+each source library separately against that explicit runtime.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-singleton build/ceylon.language-float-singleton.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-producer.jar --language-runtime build/ceylon.language-float-singleton.jar "$fixture/producer/Producer.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/float-consumer.jar --language-runtime build/ceylon.language-float-singleton.jar "$fixture/consumer/Consumer.ceylon"
+~~~
+
+The producer accepts a binary64 primitive and puts one runtime Float
+box in the original `Singleton<Float>`. The singleton's first element
+and the first iterator pull share that box. Their nominal descriptors
+carry Float. Repeated exhaustion yields canonical Finished. The
+consumer exposes the underlying `Iterator<Float>` and checks Finished
+before recovering the Float as a scalar. The runtime constructor
+requires a matching nominal descriptor and runtime box.
+
+The projected Ceylon operations for Float are the exact Singleton
+constructor, `first`, `iterator()` and `next()`. Java callers use the
+same `Singleton<ceylon.language.Float>` and `Iterator<ceylon.language.Float>`
+generic signatures. The Java return descriptor of `next()` is
+`Object` for the `Float|Finished` result.
+[Approved M192 scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton)

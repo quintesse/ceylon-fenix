@@ -19,6 +19,14 @@ final class SingletonRuntimeProduct {
     static final String OMISSIONS = """
             Singleton Element applications outside Integer	The compiler and public constructor admit the closed nonnullable Integer application
             """ + omittedMembers(false);
+    static final String FLOAT_BINDINGS = "float-singleton-bindings.tsv";
+    static final String FLOAT_RECORD = """
+            source	owner	member	logical-signature
+            language/src/ceylon/language/Singleton.ceylon	ceylon.language.Singleton	<init>	(Float) -> Singleton<Float>
+            language/src/ceylon/language/Singleton.ceylon	ceylon.language.Singleton	getFirst	Float
+            language/src/ceylon/language/Singleton.ceylon	ceylon.language.Singleton	iterator	() -> Iterator<Float>
+            language/src/ceylon/language/Singleton.ceylon	ceylon.language.Singleton$Cursor	next	() -> Float|Finished
+            """;
     static final String OPTIONAL_BINDINGS = "optional-descriptor-bindings.tsv";
     private SingletonRuntimeProduct() {}
 
@@ -36,7 +44,7 @@ final class SingletonRuntimeProduct {
                 """;
     }
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map, boolean iterable, boolean character) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map, boolean iterable, boolean character, boolean floating) {
         var indexed = checked.indexed();
         var owner = indexed.singleton();
         var unit = owner.declaration().getUnit();
@@ -88,6 +96,10 @@ final class SingletonRuntimeProduct {
                 .replace("|| nullable.equals", "|| TypeDescriptor.klass(Character.class).equals(elementType) && %1$s instanceof Character\n"
                         .formatted(captured.getName()) + "                || nullable.equals")
                 .replace("an Integer or Integer? descriptor", "an Integer, Integer? or Character descriptor");
+        if (floating) constructionCheck = constructionCheck
+                .replace("|| nullable.equals", "|| Float.$TypeDescriptor$.equals(elementType) && %1$s instanceof Float\n"
+                        .formatted(captured.getName()) + "                || nullable.equals")
+                .replace("an Integer, Integer? or Character descriptor", "an Integer, Integer?, Character or Float descriptor");
         generated.put("ceylon/language/Singleton.java", """
                 package ceylon.language;
 
@@ -226,6 +238,24 @@ final class SingletonRuntimeProduct {
                         .equals(List.of(optional))
                 && next.invoke(cursor) == null && next.invoke(cursor) == finished && next.invoke(cursor) == finished,
                 "optional JVM binding");
+    }
+
+    static void verifyFloat(ClassLoader loader) throws ReflectiveOperationException {
+        var singleton = loader.loadClass(LanguageRuntime.SINGLETON_CLASS);
+        var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
+        var floating = loader.loadClass(LanguageRuntime.FLOAT);
+        var element = floating.getField("$TypeDescriptor$").get(null);
+        var item = floating.getMethod("instance", double.class).invoke(null, -0.0);
+        var value = singleton.getConstructor(descriptor, Object.class).newInstance(element, item);
+        var cursor = singleton.getMethod("iterator").invoke(value);
+        var next = loader.loadClass(LanguageRuntime.ITERATOR).getMethod("next");
+        var finished = loader.loadClass(LanguageRuntime.SINGLETON).getMethod("get_").invoke(null);
+        var arguments = descriptor.getMethod("arguments");
+        require(arguments.invoke(singleton.getMethod("$getType$").invoke(value)).equals(List.of(element))
+                && arguments.invoke(loader.loadClass("ceylon.language.impl.BaseIterator").getMethod("$getType$").invoke(cursor))
+                        .equals(List.of(element))
+                && singleton.getMethod("getFirst").invoke(value) == item && next.invoke(cursor) == item
+                && next.invoke(cursor) == finished && next.invoke(cursor) == finished, "Float JVM binding");
     }
 
     private static void require(boolean condition, String location) {

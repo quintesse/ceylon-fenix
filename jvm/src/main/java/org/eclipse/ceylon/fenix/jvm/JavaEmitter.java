@@ -1392,6 +1392,10 @@ final class JavaEmitter {
                     + "(" + arguments(x.arguments()) + ")";
             case NumericCastExpr x -> {
                 var source=x.operand().type(); var target=x.type(); var value=expression(x.operand());
+                if (source == Kind.FLOAT && runtimeFloatResult(target))
+                    yield mapped(x, reference(LanguageRuntime.FLOAT) + ".instance(" + value + ")");
+                if (runtimeFloatResult(source) && target == Kind.FLOAT)
+                    yield mapped(x, "((" + reference(LanguageRuntime.FLOAT) + ")(" + value + ")).doubleValue()");
                 if (sharedIntegerBox(source) && !numeric(target))
                     yield mapped(x, reference(LanguageRuntime.INTEGER) + ".instance(" + value + ")");
                 if (!numeric(source) && sharedIntegerBox(target))

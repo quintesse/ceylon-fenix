@@ -51,6 +51,7 @@ final class LanguageRuntime {
     static final String EXCEPTION = "ceylon.language.Exception";
     static final String OVERFLOW_EXCEPTION = "ceylon.language.OverflowException";
     static final String INITIALIZATION_ERROR = "ceylon.language.InitializationError";
+    private static final String FLOAT_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.FLOAT_BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
@@ -581,6 +582,23 @@ final class LanguageRuntime {
         verifyPayload(classes, BOXED_FLOAT_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> FLOAT_SINGLETON_PINS = floatSingletonPins();
+
+    private static Map<String, Pin> floatSingletonPins() {
+        var pins = new HashMap<>(BOXED_FLOAT_PINS);
+        pins.put(FLOAT_SINGLETON_RECORD, new Pin(440, "6633756dd1053650f439f9dd53b2dedd17678cec1718128b86a93ae3d9d5b002"));
+        pins.put(ENTRY_INDEX, new Pin(12167, "71b7b7be77028be42c8200cbebe032fba370f25f077d7de647ed5458590100e7"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8275, "e155dd71131fdc0b0b173460f3310535188215d40c9f8e959b3f9cbcaeea2424"));
+        pins.put(classEntry(SINGLETON_CLASS), new Pin(3493, "02cf1baf42a003dec9f0c8e0953815801072be7da820081743994de37898ea54"));
+        pins.put(classEntry(SINGLETON_CLASS + "$Cursor"), new Pin(981, "b7a4af03e1cd88c1ca85c430b7a1debf26e26c232b5bce4b7c79006e9cd1e301"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatSingletonPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_SINGLETON_PINS, Set.of());
+    }
+
     static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
         verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
     }
@@ -632,7 +650,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
+                var pins = jar.getJarEntry(FLOAT_SINGLETON_RECORD) != null ? FLOAT_SINGLETON_PINS
+                        : jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
@@ -719,6 +738,10 @@ final class LanguageRuntime {
                 ? Optional.of(digest(entries.get(ENTRY_INDEX))) : Optional.empty();
     }
 
+    boolean hasFloatSingleton() {
+        return entries.containsKey(FLOAT_SINGLETON_RECORD);
+    }
+
     boolean hasSingletonMap() {
         return entries.containsKey(SINGLETON_MAP_RECORD);
     }
@@ -736,7 +759,7 @@ final class LanguageRuntime {
                 || STRING.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
-                || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding)
+                || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || standaloneSingleton(binding);
     }
 

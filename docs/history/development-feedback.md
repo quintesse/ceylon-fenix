@@ -9579,3 +9579,120 @@ Independent round 1 closed the timing finding for the exact frozen
 M191 inputs. The matched controls accounted for the broader run-to-run
 variation, and the added timing cost is the measured new coverage.
 [Independent review and closure](milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure)
+
+### 2026-11-25 M192 Float Singleton clean validation
+
+The clean offline wrapper exited 0 in **495.1704882 seconds** on
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1. All 27 tasks executed with four workers. All 684 tests
+ran freshly (92 CLI, 421 JVM and 171 typechecker), with zero failures,
+errors or skips. The 683 preceding identifiers remain. The new test
+builds two source libraries and a combined application, runs both
+launch modes and an independent Java observer, and checks rejected
+checked types and Java descriptor/payload pairs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The 758 frozen inputs match before and after at manifest SHA-256
+`057ad385a615eaa73dffa57c2e0e73350d05c8143defe704f6c06d1c191da4f7`
+from baseline `3532366c23436d8766837bcc11f036be07045e9c`. Logs,
+input and test deltas, and JUnit XML are in `build/m192/completion/`.
+
+All three clean runs finished in the order typechecker, JVM, CLI.
+The wrapper was 3.588 seconds faster than M191 and grew by 33.362
+seconds (7.22%) against the M190 batch start. The new CLI case took
+12.176 seconds versus medians of 12.939 and 11.674 seconds for five
+comparable cases at M191 and M190. The peer group builds and exercises
+independent Character cursor, optional Singleton, Integer Singleton,
+everyPair and fixed-unary Callable libraries. No new or existing
+case reached its individual growth threshold.
+
+| Seconds | M190 | M191 | M192 |
+| --- | ---: | ---: | ---: |
+| Wrapper | 461.809 | 498.759 | 495.170 |
+| 90 M190 CLI cases, summed | 448.460 | 473.899 | 460.215 |
+| Boxed Float CLI witness | — | 10.130 | 9.559 |
+| Float Singleton CLI witness | — | — | 12.176 |
+| 420 M190 JVM cases, summed | 760.377 | 788.033 | 785.640 |
+| 171 carried-forward typechecker cases, summed | 107.297 | 112.947 | 109.899 |
+| Combined registered CLI witness | 33.108 | 33.747 | 34.497 |
+| Boxed Integer scalar CLI witness | 7.887 | 8.287 | 7.996 |
+
+The cumulative batch threshold still applies. The two new CLI witnesses
+accounted for 21.735 seconds of added work in the last-finishing task.
+The aggregate difference for the other 90 CLI cases was 11.755
+seconds, down from the 25.439-second difference investigated at
+M191. The other two participating tasks finished before CLI, and
+no case crossed its threshold. The matched M190/M191 runs previously
+observed the variation in carried-forward work on both versions.
+The new measurements and the prior matched evidence account for the
+batch-start timing signal.
+
+The M192 standalone timing probe built the runtime in 3.628 seconds
+and separately compiled producer, consumer and the combined app in
+2.785, 2.723 and 3.127 seconds. Observer compilation, packaging, both
+verified launches and the observer launch took 1.622 seconds
+together. The checked refusal took 2.484 seconds through a fresh
+source launcher. This diagnostic includes a source launcher for both
+libraries, the combined app and the refusal. The maintained case runs
+only the producer through that fresh launcher and calls the CLI
+directly for the other three steps. The measured work exercises
+separate compilation against the verified runtime, actual loader
+boundaries and checked refusal. Keeping the application and observer
+processes preserves those distinct checks.
+
+The per-case comparison is in `build/m192/completion/timing.json`,
+and the focused step logs are in `build/m192/timing-witness/`.
+[M190 baseline](#2026-11-25-m190-registered-runtime-clean-validation) ·
+[M191 matched comparison](#2026-11-25-m191-matched-runtime-growth-investigation) ·
+[M192 scope and evidence](milestone-192-float-singleton.md)
+
+### 2026-11-25 M192 round 2 private Float regression fix
+
+The clean offline wrapper exited 0 in **486.0067559 seconds** on
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1. All 27 tasks executed with four workers and all 684
+tests ran freshly (92 CLI, 421 JVM and 171 typechecker) with zero
+failures, errors or skips. The test identifiers are unchanged from
+M192 round 1. The expanded Float transport case also verifies the
+existing private direct pull, loop, first and any paths, plus a
+linked pull passed through an existing private result shape.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 758 input paths and hashes match before and after at manifest
+SHA-256 `0ce6f0a4a294f519f80f7f778c1d3052c6b7b0f2a20e579277bfc68104e1a501`.
+The exact records are in `build/m192/completion-round2/`.
+
+| Seconds | M190 | M191 | M192 round 1 | M192 round 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Wrapper | 461.809 | 498.759 | 495.170 | 486.007 |
+| 90 M190 CLI cases, summed | 448.460 | 473.899 | 460.215 | 449.856 |
+| Boxed Float CLI witness | — | 10.130 | 9.559 | 9.377 |
+| Float Singleton CLI witness | — | — | 12.176 | 12.036 |
+| 420 M190 JVM cases, summed | 760.377 | 788.033 | 785.640 | 761.981 |
+| 171 carried-forward typechecker cases, summed | 107.297 | 112.947 | 109.899 | 109.185 |
+
+The CLI finished last in all four runs. The expanded case took 12.036
+seconds against medians of 12.939 and 11.674 seconds for the previous
+independent Character cursor, optional Singleton, Integer Singleton,
+everyPair and fixed-unary Callable cases at M191 and M190. The case
+took 12.871 seconds in focused validation, down 0.356 seconds from
+the first round's focused case. No comparable case crossed the
+individual threshold. The 24.198-second cumulative wrapper growth
+against M190 includes 21.413 JUnit seconds in the two added CLI
+cases. The 90 existing CLI cases added 1.396 seconds overall.
+The preceding process breakdowns identify the work required on each
+added path. The matched M190/M191 controls observed larger variation
+among unchanged cases than the residual in this round.
+[M192 implementation and regression fix](milestone-192-float-singleton.md)
+
+Independent round 2 approved the frozen candidate and resolved the
+cumulative timing finding. The measured additional CLI coverage and
+the matched evidence for carried-forward variation account for the
+batch-start difference.
+[Review and closure](milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure)

@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M191 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M192 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -224,7 +224,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M189: original language module and package descriptors | Closed after independent round 1. Clean offline check passed 681 fresh tests in 468.1182339 s and isolated replay matched | [Approved scope](specs/r4-language-descriptors-proposal.md#m189--build-and-verify-the-original-descriptors) · [Review and closure](docs/history/milestone-189-language-descriptors.md#2026-11-25-independent-round-1-and-closure) |
 | M190: explicit language runtime registration and lookup | Closed after independent round 1. Clean offline check passed 681 fresh tests in 461.8085026 s and isolated replay matched | [Approved scope](specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup) · [Review and closure](docs/history/milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure) |
 | M191: verified runtime-owned boxed Float | Closed after independent round 1. Clean offline check passed 683 fresh tests in 498.7587156 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m191--verify-one-runtime-owned-float) · [Review and closure](docs/history/milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure) |
-| M192: separately compiled Singleton<Float> transport | Approved next | [Approved scope](specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) |
+| M192: separately compiled Singleton<Float> transport | Closed after independent round 2. Clean offline check passed 684 fresh tests in 486.0067559 s and isolated replay matched | [Approved scope](specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton) · [Review and closure](docs/history/milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -317,8 +317,13 @@ The [M191–M192 batch](specs/r4-boxed-float-proposal.md) was approved
 on 2026-11-25 with independent review and local closure at each
 milestone. M191 closed after independent round 1. It adds the
 verified runtime-owned Float with the native box, nominal descriptor,
-equality and hash. M192's separately compiled Singleton transport is
-the next approved milestone.
+equality and hash. M192 closed after independent round 2. It
+retains the runtime Float across the original Singleton's first
+and iterator slots and independently compiled producer and
+consumer classes. The batch is complete. R4 remains open for the
+complete reproducible JVM product.
+[M192 review and closure](docs/history/milestone-192-float-singleton.md#2026-11-25-independent-round-2-and-closure) ·
+[Batch reassessment](docs/history/milestone-192-float-singleton.md#2026-11-25-m191m192-batch-reassessment)
 [M191 review and closure](docs/history/milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure)
 [M189 review and closure](docs/history/milestone-189-language-descriptors.md#2026-11-25-independent-round-1-and-closure)
 [M190 review and closure](docs/history/milestone-190-runtime-registration.md#2026-11-25-independent-round-1-and-closure)
@@ -337,7 +342,7 @@ scalar witnesses against the complete reproducible product.
 [M173 proposal](specs/r4-runtime-system-proposal.md) ·
 [M179–M185 batch reassessment](docs/history/milestone-185-packaged-map.md#2026-11-25-batch-reassessment) ·
 [Approved M186–M188 text and List witness](specs/r4-text-list-witness-proposal.md) ·
-[Gate audit and current reassessment](docs/history/r4-gate-audit.md#2026-11-25-reassessment-after-runtime-owned-float) ·
+[Gate audit and current reassessment](docs/history/r4-gate-audit.md#2026-11-25-reassessment-after-float-singleton-transport) ·
 [Target inventory](docs/history/r4-inventory.md)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)

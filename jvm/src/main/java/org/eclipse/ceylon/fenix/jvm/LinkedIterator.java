@@ -11,7 +11,7 @@ import org.eclipse.ceylon.model.typechecker.model.Type;
 record LinkedIterator(Interface owner, Function next, List<Element> elements) {
     record Element(Type type, Type result, String logical, String box) {}
 
-    static LinkedIterator from(TypecheckResult checked, boolean character, boolean tuple) {
+    static LinkedIterator from(TypecheckResult checked, boolean character, boolean tuple, boolean floating) {
         var iterator = checked.executableStreamUnits().getFirst();
         var owner = iterator.declaration();
         var next = (Function) iterator.owners().getLast().getDeclarationModel();
@@ -20,6 +20,7 @@ record LinkedIterator(Interface owner, Function next, List<Element> elements) {
         var elements = inputs.map(present -> element(owner, next, unit.getOptionalType(present),
                 present.getDeclaration().getName(), true));
         if (tuple) elements = Stream.concat(elements, Stream.of(element(owner, next, unit.getIntegerType(), "Integer", false)));
+        if (floating) elements = Stream.concat(elements, Stream.of(element(owner, next, unit.getFloatType(), "Float", false)));
         return new LinkedIterator(owner, next, elements.toList());
     }
 
@@ -33,6 +34,10 @@ record LinkedIterator(Interface owner, Function next, List<Element> elements) {
                 || applied.getTypeArgumentList().size() != 1) return null;
         return elements.stream().filter(element -> element.type().isExactly(applied.getTypeArgumentList().getFirst()))
                 .findFirst().orElse(null);
+    }
+
+    boolean floatTransport() {
+        return elements.stream().anyMatch(element -> LanguageRuntime.FLOAT.equals(element.box()));
     }
 
     String admitted() {

@@ -42,7 +42,8 @@ final class SourceLibraryCompiler {
         var diagnostics = new ArrayList<>(checked.diagnostics());
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
         boolean sharedTuple = runtime != null && runtime.owns(LanguageRuntime.TUPLE);
-        var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple);
+        var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple,
+                runtime != null && runtime.hasFloatSingleton());
         boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
         boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
         boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
