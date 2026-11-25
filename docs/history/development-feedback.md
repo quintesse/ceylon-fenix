@@ -10015,3 +10015,78 @@ runtime build, compilation and packaged execution account for
 the cumulative increase. The frozen code and coverage were
 used in full for the matching validation.
 [M196 review handoff](milestone-196-byte-singleton.md#2026-11-25-runtime-growth-investigation-and-review-handoff)
+
+## 2026-11-25 M197 expanded numeric replay clean validation
+
+The timed wrapper completed in 524.3585822 seconds, exit 0.
+The host was Windows 11 Pro build 26200, Ryzen 9 5950X,
+Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers. All 27
+tasks executed. All 688 tests ran freshly, with zero failures,
+errors or skips (96 CLI, 421 JVM and 171 typechecker). Test
+identifiers match M196. The expanded CLI case adds the joint
+numeric and unchanged scalar launch, entry-level bytecode and
+same-runtime rejection checks.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The 778-path before and after manifests match at
+`f8ba76396d6bedc490774197fd4435f5167d8793bdcc72f9c5cc961650bd4943`.
+The timing, command, task order and XML copies are under
+`build/m197/completion/`. Module reports are in
+`cli/build/reports/tests/test/`, `jvm/build/reports/tests/test/`
+and `typechecker/build/reports/tests/test/`.
+
+| Seconds | M192 batch start | M196 | M197 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 486.007 | 523.026 | 524.359 |
+| 92 carried-forward CLI cases, summed | 471.269 | 468.331 | 466.407 |
+| Additive protocol CLI case | — | 10.354 | 10.395 |
+| Binary protocol CLI case | — | 7.380 | 7.332 |
+| Byte owner CLI case | — | 10.739 | 10.673 |
+| Byte Singleton CLI case | — | 12.864 | 14.933 |
+| 421 carried-forward JVM cases, summed | 762.016 | 762.467 | 766.865 |
+| 171 carried-forward typechecker cases, summed | 109.185 | 107.581 | 108.046 |
+
+The CLI `check` task completed last in all three clean runs.
+The wrapper changed by +1.333 seconds (+0.255%) from M196 and
++38.352 seconds (+7.891%) from M192. The expanded case changed by
++2.069 seconds against M196. All individual cases stayed below
+the investigation threshold.
+
+### 2026-11-25 M197 cumulative runtime growth investigation
+
+The four batch additions measured 43.333 JUnit seconds
+against the cumulative 38.352-second clean wrapper
+increase. The carried-forward CLI cases used 4.862 fewer summed
+JUnit seconds, leaving 38.471 additional JUnit seconds on the critical
+CLI task. Replay phase measurements separate runtime build, both
+witness compiles, packaging and app execution. The maintained case
+builds the expanded runtime once. The expanded case additionally
+compiles and runs the scalar witness against that same file and checks
+local-artifact rejection, while preserving separate compilation and
+the observer.
+
+The matched focused command used `:cli:test`, explicit filters for
+the four controls below and the Byte Singleton case on M196 and
+M197, `--rerun --offline --no-build-cache --console=plain --max-workers=4`.
+Each ran in its isolated checkout with its own frozen inputs.
+The four control times compare work independently of the extra
+Byte case in the two later commands. Logs, command and XML are in
+`build/m197/matched-timing/`.
+
+| Focused JUnit seconds | M192 | M196 | M197 |
+| --- | ---: | ---: | ---: |
+| Character cursors | 13.054 | 13.023 | 13.222 |
+| Float Singleton | 11.024 | 10.769 | 10.856 |
+| Boxed Float | 8.443 | 8.558 | 8.381 |
+| Boxed Integer and streams | 9.128 | 9.238 | 8.958 |
+| Four controls, summed | 41.649 | 41.588 | 41.417 |
+| Byte Singleton case | — | 12.330 | 13.868 |
+
+The expanded case took 1.538 seconds longer in the matched
+comparison. The four controls used 0.232 fewer summed seconds than
+M192. The CLI remained on the critical path
+and the extra measured work follows the witness coverage.
+[M197 review handoff](milestone-197-numeric-replay.md#2026-11-25-runtime-growth-investigation-and-review-handoff)

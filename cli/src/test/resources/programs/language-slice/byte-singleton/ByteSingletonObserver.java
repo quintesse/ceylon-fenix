@@ -76,7 +76,15 @@ public final class ByteSingletonObserver {
         rejects(element, java.lang.Byte.valueOf((byte) -1));
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
-        return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass());
+        var real = Float.instance(42.0);
+        var realSingleton = new Singleton<>(Float.$TypeDescriptor$, real);
+        var realCursor = realSingleton.iterator();
+        var integral = Integer.instance(42);
+        require(realSingleton.getFirst() == real && realCursor.next() == real && realCursor.next() == finished,
+                "Float transport shares the runtime payload and Finished");
+        require(real.equals(integral) && integral.equals(real) && real.hashCode() == integral.hashCode(),
+                "runtime Float and Integer agree on equality and hash");
+        return List.of(first.getClass(), real.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass());
     }
 
     private static void rejects(TypeDescriptor descriptor, Object value) {

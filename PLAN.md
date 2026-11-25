@@ -359,13 +359,19 @@ independent round 1. M195 publishes the complete pinned native Byte
 with these runtime protocols and the existing Enumerable contract.
 M195 closed after independent round 1. M196 adds runtime Byte
 transport through the original Singleton's first and iterator slots.
-M196 closed after independent round 1. Next, M197 replays the scalar
-and combined witnesses against the same independently rebuilt runtime
-and reconciles the numeric slice's class and resource inventory.
+M196 closed after independent round 1. M197 now replays the unchanged scalar
+and extended combined witnesses against the same independently rebuilt
+runtime and reconciles the numeric slice's class and resource inventory.
+Independent round 1 approved M197 and the M193–M197 batch is closed.
+R4 remains open for complete JVM source selection, the mixed runtime closure
+and both witnesses on the complete artifact. The next Float group's Array
+dependencies are recorded in the reassessment. Further milestone scope
+awaits a separate request and approval.
 [M193 review and closure](docs/history/milestone-193-additive-protocols.md#2026-11-25-independent-round-2-and-closure)
 [M194 review and closure](docs/history/milestone-194-binary-protocol.md#2026-11-25-independent-round-1-and-closure)
 [M195 review and closure](docs/history/milestone-195-boxed-byte.md#2026-11-25-independent-round-1-and-closure)
 [M196 review and closure](docs/history/milestone-196-byte-singleton.md#2026-11-25-independent-round-1-and-closure)
+[M197 review and batch closure](docs/history/milestone-197-numeric-replay.md#2026-11-25-independent-round-1-and-batch-closure)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

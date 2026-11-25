@@ -1011,9 +1011,11 @@ class CompileCommandTest {
         String combinedSource = "singleton-map/combined.ceylon";
         String floatSource = "float-singleton/withFloat.ceylon";
         String byteSource = root + "/withByte.ceylon";
+        String numericSource = root + "/numeric.ceylon";
+        String numericOracle = root + "/numeric.out";
         var oracles = List.of("singleton-map/combined.out", "float-singleton/float.out", root + "/byte.out");
         var fixtures = new ArrayList<>(List.of(producerSource, consumerSource, observer, mapSource, combinedSource,
-                floatSource, byteSource));
+                floatSource, byteSource, numericSource, numericOracle, "boxed.ceylon", "boxed.out"));
         fixtures.addAll(oracles);
         for (var name : fixtures) {
             var target = dir.resolve(name);
@@ -1037,13 +1039,23 @@ class CompileCommandTest {
         assertEquals(Set.of("byteconsumer/Consumer.class"), jarClassDigests(consumer).keySet());
         verifyByteSingletonBytecode(producer, consumer);
 
-        var compiled = command("--out", "byte-combined", "--entry", "withByte", "--language-runtime", runtime.toString(),
-                mapSource, combinedSource, floatSource, byteSource);
+        var sources = List.of(mapSource, combinedSource, floatSource, byteSource, numericSource);
+        var compiled = compileNumericReplay("byte-combined", runtime, null, sources);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("byte-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
-        assertTrue(appClasses.containsKey("org/eclipse/ceylon/fenix/generated/Program$$byteBox.class"));
+        verifyNumericReplayBytecode(classes);
+
+        var scalar = command("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
+        assertEquals(0, scalar.exit, scalar.err);
+        var scalarClasses = dir.resolve("scalar/classes");
+        var scalarInventory = directoryClassDigests(scalarClasses);
+        assertTrue(Collections.disjoint(scalarInventory.keySet(), jarClassDigests(runtime).keySet()));
+        var scalarExpected = Files.readString(dir.resolve("boxed.out"));
+        assertEquals(41, scalarExpected.lines().count());
+        assertBatchExit(scalarExpected, verifiedClasses(scalarClasses, runtime));
+        assertBatchExit(scalarExpected, registeredLaunch(scalarClasses, runtime.toString()));
 
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         Files.createDirectory(dir.resolve("empty"));
@@ -1067,12 +1079,20 @@ class CompileCommandTest {
         var expected = new StringBuilder();
         for (var oracle : oracles) expected.append(Files.readString(dir.resolve(oracle)));
         assertEquals(55, expected.toString().lines().count());
+        expected.append(Files.readString(dir.resolve(numericOracle)));
+        assertEquals(65, expected.toString().lines().count());
         assertBatchExit(expected.toString(), verifiedClasses(app, runtime));
         assertBatchExit(expected.toString(), registeredLaunch(app, runtime.toString()));
         assertBatchExit("independent Byte Singleton transport preserves payload, descriptors and Finished\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "ByteSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+
+        var appDigest = sha256(Files.readAllBytes(app));
+        verifyNumericReplayRefusals(runtime, app, sources);
+        assertEquals(appDigest, sha256(Files.readAllBytes(app)));
+        assertEquals(packaged, directoryClassDigests(classes));
+        assertEquals(scalarInventory, directoryClassDigests(scalarClasses));
 
         var bad = root + "/byteconsumer/Wrong.ceylon";
         Files.writeString(dir.resolve(bad), """
@@ -1098,6 +1118,79 @@ class CompileCommandTest {
         assertEquals(1, privateCursor.exit, privateCursor.err);
         assertTrue(privateCursor.err.contains("requires the runtime Singleton cursor"), privateCursor.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
+    }
+
+    private Run compileNumericReplay(String output, Path runtime, Path dependency, List<String> sources) throws Exception {
+        var arguments = new ArrayList<>(List.of("--out", output, "--entry", "numeric", "--language-runtime", runtime.toString()));
+        if (dependency != null) arguments.addAll(List.of("--java-dependency", dependency.toString()));
+        arguments.addAll(sources);
+        return command(arguments.toArray(String[]::new));
+    }
+
+    private static void verifyNumericReplayBytecode(Path classes) throws IOException {
+        var generated = classes.resolve("org/eclipse/ceylon/fenix/generated");
+        var program = Files.readAllBytes(generated.resolve("Program.class"));
+        var entry = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        var entryCalls = methodInstructions(program, entry).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).toList();
+        var calls = entryCalls.stream().map(CompileCommandTest::memberKey).toList();
+        assertTrue(calls.containsAll(List.of("ceylon/language/Byte.instance(B)Lceylon/language/Byte;",
+                "ceylon/language/Byte.byteValue()B", "ceylon/language/Float.instance(D)Lceylon/language/Float;",
+                "ceylon/language/Float.doubleValue()D", "ceylon/language/Float.equals(DLjava/lang/Object;)Z",
+                "ceylon/language/Integer.equals(JLjava/lang/Object;)Z")), calls::toString);
+
+        var adapter = Files.readAllBytes(generated.resolve("Program$$byteBox.class"));
+        var protocolSlots = entryCalls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
+                .filter(call -> call.owner().asInternalName().startsWith("org/eclipse/ceylon/fenix/generated/Program$"))
+                .flatMap(call -> interfaceCalls(adapter, call.name().stringValue()).stream()).toList();
+        assertEquals(List.of("ceylon/language/Binary.set(JZ)Ljava/lang/Object;",
+                "ceylon/language/Binary.set(JZ)Ljava/lang/Object;", "ceylon/language/Binary.clear(J)Ljava/lang/Object;",
+                "ceylon/language/Binary.xor(Ljava/lang/Object;)Ljava/lang/Object;",
+                "ceylon/language/Invertible.minus(Ljava/lang/Object;)Ljava/lang/Object;",
+                "ceylon/language/Ordinal.getSuccessor()Ljava/lang/Object;",
+                "ceylon/language/Ordinal.getPredecessor()Ljava/lang/Object;"), protocolSlots);
+    }
+
+    private void verifyNumericReplayRefusals(Path runtime, Path app, List<String> sources) throws Exception {
+        String byteOwner = "ceylon/language/Byte.class";
+        String binding = "META-INF/ceylon-fenix/byte-singleton-bindings.tsv";
+        String indexPath = "META-INF/ceylon-fenix/library-entries.tsv";
+        var duplicateRoot = dir.resolve("duplicate");
+        var duplicate = duplicateRoot.resolve(byteOwner);
+        Files.createDirectories(duplicate.getParent());
+        String index;
+        try (var archive = new JarFile(runtime.toFile());
+                var owner = archive.getInputStream(archive.getJarEntry(byteOwner));
+                var indexEntry = archive.getInputStream(archive.getJarEntry(indexPath))) {
+            Files.copy(owner, duplicate);
+            index = new String(indexEntry.readAllBytes(), UTF_8);
+        }
+        var conflict = compileNumericReplay("refused", runtime, duplicateRoot, sources);
+        assertEquals(2, conflict.exit, conflict.err);
+        assertTrue(conflict.err.contains("duplicate!ceylon/language/Byte.class")
+                && conflict.err.contains("Reserved binary package: ceylon.language"), conflict.err);
+        assertFalse(Files.exists(dir.resolve("refused")));
+
+        var missing = dir.resolve("missing-byte.jar");
+        var changed = dir.resolve("changed-byte.jar");
+        var changedBinding = dir.resolve("changed-binding.jar");
+        var forged = dir.resolve("reindexed-binding.jar");
+        byte[] substituted = {0};
+        rewriteRuntime(runtime, missing, byteOwner, null);
+        rewriteRuntime(runtime, changed, byteOwner, substituted);
+        rewriteRuntime(runtime, changedBinding, binding, substituted);
+        var bindingRow = index.lines().filter(row -> row.startsWith(binding + "\t")).findFirst().orElseThrow();
+        rewriteRuntime(changedBinding, forged, indexPath,
+                index.replace(bindingRow, binding + "\t1\t" + sha256(substituted)).getBytes(UTF_8));
+        for (var failure : Map.of(missing, byteOwner, changed, "entry fingerprint mismatch: " + byteOwner,
+                changedBinding, "entry fingerprint mismatch: " + binding, forged, "entry fingerprint mismatch: " + binding).entrySet()) {
+            var denied = compileNumericReplay("refused", failure.getKey(), null, sources);
+            assertEquals(2, denied.exit, denied.err);
+            assertTrue(denied.err.contains(failure.getValue()), denied.err);
+            assertFalse(Files.exists(dir.resolve("refused")));
+        }
+        assertRegistrationRefused(registeredLaunch(app, forged.toString()), "entry index fingerprint mismatch");
     }
 
     private static void verifyByteSingletonBytecode(Path producer, Path consumer) throws IOException {

@@ -280,3 +280,38 @@ through primitive Array, List indexed reads and general Iterator.
 The counts describe standalone compilations against the M192 slice.
 No compiler changes or fresh suite validation were performed.
 [Approved batch](../../specs/r4-linked-numeric-witness-proposal.md)
+
+## 2026-11-25 Reassessment after the numeric replay
+
+The M193–M197 slice adds the checked additive and bitwise protocols,
+the complete original native Byte owner and Byte Singleton transport.
+The M197 replay reproduces the M196 product exactly at 122 entries.
+The same isolated rebuilt JAR takes the unchanged 41-line scalar
+and expanded 65-line combined witnesses through ordinary and registered
+launch, with Byte and Float owned by the relocated runtime. Its numeric
+delta from M192 reconciles all classes, resources and provenance
+in both directions.
+
+The projection still records 70 omission rows and the full JVM target
+has a wider inventory. The remaining gate requires complete trusted JVM
+source selection, the closed mixed implementation with generated metadata
+and resources, zero temporary omissions and both witnesses passing against
+the independently reproduced complete artifact. Existing boundaries include
+partial Float and collection APIs, generic descriptors, metamodel and
+serialization, and other native objects.
+
+The original native `Float.sum` resolves its List indexed reads,
+Float value and canonical iterator fallback against the current artifact.
+The scoped exact method fails at two Array references. The complete
+original Array candidate reaches a broader collection, descriptor,
+metadata, serialization and metamodel closure. The pinning and diagnostics
+are available for a future milestone proposal. The parse and format
+holders remain separate dependencies.
+[M197 artifact and dependency evidence](milestone-197-numeric-replay.md)
+
+Independent round 1 approved M197 and the M193–M197 batch is closed.
+Private scalar helper method numbering can vary under the archived
+M196 compiler and remains an open application reproducibility issue.
+The independently rebuilt runtime is byte-identical. Continued R4
+implementation awaits separately requested and approved scope.
+[M197 batch closure](milestone-197-numeric-replay.md#2026-11-25-independent-round-1-and-batch-closure)
