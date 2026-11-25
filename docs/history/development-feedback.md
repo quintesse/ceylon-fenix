@@ -9382,3 +9382,52 @@ runs with identical production code. The four-case focused totals differed
 by about half a second on average. The comparisons support substantial
 run-to-run variation; they do not isolate its host cause. Recovery was
 3.635 s above M186 and 77.757 s below the accepted M185 batch baseline.
+
+### 2026-11-25 M189 language descriptors clean validation
+
+The clean offline wrapper exited 0 in **468.1182339 seconds** on Windows 11
+Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All
+27 tasks executed with four workers. The XML contains 681 fresh tests
+(90 CLI, 420 JVM, 171 typechecker) with zero failures, errors or skips.
+All 678 accepted M188 test identifiers remain. New tests cover trusted
+builder input rejection, parsed descriptor consistency and ordinary
+batch refusal. The expanded CLI cases verify descriptor metadata and
+tampering during the packaged witness and reconcile the staged source
+inventory with the seven newly included descriptors.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The 747 inputs match before and after at manifest SHA-256
+`b90644776cc2e4760d80393c3b70698b384db19f7b2b3cbf99b23e9c7c07bf60`
+from baseline `6db252f261d0c810b228a27115cb5ae9ec466db3`. Reports, XML,
+wrapper log, task timeline, input manifests and identifier deltas are in
+`build/m189/completion/`. The first clean run took 505.255 seconds and
+failed only the CLI inventory assertion at 201 versus 208. Its evidence
+is in `build/m189/first-clean/`. The focused inventory test passed after
+the assertion was extended to verify the seven descriptor paths.
+
+The preceding accepted clean baseline is also the batch baseline
+at 524.182291 seconds. The CLI finished last on both candidates.
+The candidate wrapper ran 56.064 seconds faster (10.7%). The comparison
+below uses JUnit seconds for cases and sums of cases.
+
+| Cases | M188 | M189 |
+| --- | ---: | ---: |
+| `invokesOriginalMapsAcrossIndependentLibraries` | 33.765 | 31.490 |
+| `copiedDistributionChecksSourcesAndPackagedInventory` | 8.593 | 8.145 |
+| Other 88 CLI cases, summed | 467.771 | 412.296 |
+| Unchanged 419 JVM cases, summed | 872.783 | 754.828 |
+| Unchanged 169 typechecker cases, summed | 118.676 | 109.034 |
+
+The three new cases took 0.009, 0.001 and 0.003 seconds for input
+rejection, ordinary batch refusal and parsed identity checks respectively.
+Their peer medians were 0.0325 seconds for builder missing-input cases,
+0.003 seconds for ordinary preflight refusals and 0.008 seconds for
+parser AST and diagnostic probes. No individual comparable case reached
+the growth threshold. The case times and peer names are in
+`build/m189/completion/timing.json`. The baseline XML and log are in
+`build/m188/setup-timing/`.
+[M188 accepted baseline](#2026-11-25-m188-cli-fixture-setup-recovery) ·
+[M189 scope and evidence](milestone-189-language-descriptors.md)

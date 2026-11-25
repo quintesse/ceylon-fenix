@@ -737,3 +737,38 @@ The app uses String, Empty and Singleton<Character> in the native
 checks native box owners, null-sensitive List prefix equality, size and
 pull order, and the shared eager and lazy map call site.
 [M188 scope](../../specs/r4-text-list-witness-proposal.md#m188--original-list-prefix-dispatch-in-the-packaged-witness)
+
+## Build the descriptor-bearing language library
+
+Build the same bounded executable library with the seven original
+`ceylon.language` module and package descriptors:
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
+$compilerClasspath = 'cli/build/parser/lib/*'
+java -cp $compilerClasspath org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --module-descriptors build/ceylon.language-descriptors.jar
+~~~
+
+Use the resulting JAR as `--language-runtime` and on the Java classpath for
+the packaged witness above. Its JVM class entries are the same as the
+list-prefix product. The builder validates the pinned source bytes and
+descriptor consistency before publishing. The compiler validates the
+entire explicitly supplied artifact, including the descriptor record.
+
+Read `META-INF/ceylon-fenix/language-descriptors.properties` as UTF-8 with
+`java.util.Properties.load(Reader)`. Format `1` uses these keys.
+
+| Keys | Meaning |
+| --- | --- |
+| `module.name`, `module.version`, `module.namespace`, `module.group` | Declared module coordinates |
+| `import.name`, `import.declaredVersion`, `import.systemModule` | Declared JVM dependency and the installed JDK module URI |
+| `package.count`, `package.<i>.name`, `package.<i>.shared` | Package count, names and visibility |
+| `<owner>.annotation.<name>.count`, `<owner>.annotation.<name>.<i>` | Present annotation and its string arguments in declared order. Owners are `module`, `import` and `package.<i>` |
+
+Indices begin at zero. Marker annotations such as `shared` have zero
+arguments. Documentation is represented by the `doc` annotation and retains
+its line breaks after decoding. The `native` import annotation has the
+argument `jvm`. The declared version is `7`, and the resolved module URI
+is `jrt:/java.base`. The existing entries and provenance records include
+the metadata resource and the seven original source digests, respectively.
+[M189 scope](../../specs/r4-language-descriptors-proposal.md#m189--build-and-verify-the-original-descriptors)

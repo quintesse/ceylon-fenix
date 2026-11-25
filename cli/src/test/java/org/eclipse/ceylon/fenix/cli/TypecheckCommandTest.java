@@ -74,8 +74,14 @@ class TypecheckCommandTest {
             var packaged = new HashSet<>(jar.stream().map(JarEntry::getName)
                     .filter(name -> name.endsWith(".ceylon")).toList());
             var bases = prefix + "ceylon/language/impl/bases.ceylon";
-            assertEquals(201, packaged.size());
+            assertEquals(208, packaged.size());
             assertTrue(packaged.remove(bases), bases);
+            for (var descriptor : List.of("module.ceylon", "package.ceylon", "impl/package.ceylon",
+                    "meta/package.ceylon", "meta/declaration/package.ceylon", "meta/model/package.ceylon",
+                    "serialization/package.ceylon")) {
+                var resource = prefix + "ceylon/language/" + descriptor;
+                assertTrue(packaged.remove(resource), resource);
+            }
             try (var manifest = jar.getInputStream(jar.getJarEntry(prefix + "sources.txt"))) {
                 var ordinary = new String(manifest.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
                 assertEquals(200, ordinary.size());

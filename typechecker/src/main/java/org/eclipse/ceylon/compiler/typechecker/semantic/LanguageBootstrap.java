@@ -20,7 +20,9 @@ import org.eclipse.ceylon.model.typechecker.model.Unit;
 /** Reads a bounded bundle through this compiler's classloader, never through the filesystem. */
 final class LanguageBootstrap {
     static final String ROOT = "org/eclipse/ceylon/fenix/bootstrap/";
-    static final Set<String> PACKAGES = Set.of("ceylon.language", "ceylon.language.meta",
+    static final String MODULE_NAME = "ceylon.language";
+    static final String MODULE_VERSION = "1.3.4-SNAPSHOT";
+    static final Set<String> PACKAGES = Set.of(MODULE_NAME, "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
     record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedRuntimeObjects> runtimeObjects) {}
@@ -51,8 +53,8 @@ final class LanguageBootstrap {
                     || !names.equals(names.stream().sorted().toList()))
                 throw new IOException("Expected 200 unique sorted bootstrap paths in " + ROOT + "sources.txt");
             var module = new Module();
-            module.setName(List.of("ceylon", "language"));
-            module.setVersion("1.3.4-SNAPSHOT");
+            module.setName(List.of(MODULE_NAME.split("\\.")));
+            module.setVersion(MODULE_VERSION);
             module.setLanguageModule(module);
             module.setAvailable(true);
             var packages = new HashMap<String, Package>();

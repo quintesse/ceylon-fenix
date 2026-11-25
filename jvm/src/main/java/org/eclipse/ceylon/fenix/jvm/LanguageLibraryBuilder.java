@@ -23,6 +23,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageDescriptors;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 
@@ -36,7 +37,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR, LIST_PREFIX }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR, LIST_PREFIX, MODULE_DESCRIPTORS }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -113,11 +114,12 @@ public final class LanguageLibraryBuilder {
             case "--string" -> Product.STRING;
             case "--every-pair" -> Product.EVERY_PAIR;
             case "--list-prefix" -> Product.LIST_PREFIX;
+            case "--module-descriptors" -> Product.MODULE_DESCRIPTORS;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix | --module-descriptors] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -235,8 +237,17 @@ public final class LanguageLibraryBuilder {
         build(outputJar, LanguageLibraryBuilder::resource, Product.LIST_PREFIX);
     }
 
+    public static void buildWithModuleDescriptors(Path outputJar) throws IOException {
+        buildWithModuleDescriptors(outputJar, LanguageLibraryBuilder::resource);
+    }
+
+    static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
+        build(outputJar, resources, Product.MODULE_DESCRIPTORS);
+    }
+
     static InputStream resource(String name) {
-        if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
+        if (VerifiedLanguageDescriptors.selects(name)
+                || VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || name.equals(VerifiedStreamUnit.ITERABLE.source()) || name.equals(VerifiedLanguageSlice.STRING_SOURCE)
                 || name.equals(VerifiedLanguageSlice.ANYTHING_SOURCE) || name.equals(VerifiedLanguageSlice.EVERY_PAIR.source())
                 || VerifiedNominalRuntime.selects(name) || VerifiedCharacterRuntime.selects(name)
@@ -289,10 +300,11 @@ public final class LanguageLibraryBuilder {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
 
+        var descriptors = product == Product.MODULE_DESCRIPTORS ? VerifiedLanguageDescriptors.check(resources) : null;
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean listPrefix = product == Product.LIST_PREFIX;
+        boolean listPrefix = product == Product.LIST_PREFIX || descriptors != null;
         boolean everyPair = product == Product.EVERY_PAIR || listPrefix;
         boolean string = product == Product.STRING || everyPair;
         boolean iterableMap = product == Product.ITERABLE_MAP || string;
@@ -336,7 +348,7 @@ public final class LanguageLibraryBuilder {
                     VerifiedLanguageSlice.checkWithOptionalSingletonRuntime(resources);
             case ITERABLE_MAP -> VerifiedLanguageSlice.checkWithIterableMapRuntime(resources);
             case STRING -> VerifiedLanguageSlice.checkWithStringRuntime(resources);
-            case EVERY_PAIR, LIST_PREFIX -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources);
+            case EVERY_PAIR, LIST_PREFIX, MODULE_DESCRIPTORS -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -469,6 +481,7 @@ public final class LanguageLibraryBuilder {
                 numericInputs.forEach((name, bytes) ->
                         provenance.put(RESOURCE_ROOT + NUMERIC + name, NativeNumbers.digest(bytes)));
             }
+            if (descriptors != null) provenance.putAll(descriptors.sourceDigests());
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -508,9 +521,11 @@ public final class LanguageLibraryBuilder {
                     EveryPairRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (listPrefix) write(classes.resolve(RECORDS + ListPrefixRuntimeProduct.BINDINGS),
                     ListPrefixRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
+            if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix);
-            if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
+            if (descriptors != null) LanguageRuntime.verifyModuleDescriptorsPayload(classes);
+            else if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
             else if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
             else if (string) LanguageRuntime.verifyStringPayload(classes);
             else if (iterableMap) LanguageRuntime.verifyIterableMapPayload(classes);
@@ -613,7 +628,7 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.STRING.ordinal()) StringRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.EVERY_PAIR.ordinal()) EveryPairRuntimeProduct.verify(loader);
-            if (product == Product.LIST_PREFIX) ListPrefixRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.LIST_PREFIX.ordinal()) ListPrefixRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));

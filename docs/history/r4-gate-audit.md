@@ -183,3 +183,20 @@ reproduced complete artifact.
 M186 through M188 are closed after independent review. The next milestone
 requires scope approval.
 [End-of-batch reassessment](milestone-188-packaged-text-list.md#2026-11-25-batch-reassessment)
+
+## 2026-11-25 Reassessment after original descriptor processing
+
+M189 closed after independent round 1. The trusted builder processes the
+seven original module and package descriptors and emits deterministic
+metadata in the bounded 108-entry runtime. The JVM import records both
+the declared version and its installed JDK resolution. The compiler
+verifies that resource as part of the explicit artifact, and the
+combined M188 application and observer reproduce against it.
+[M189 review and closure](milestone-189-language-descriptors.md#2026-11-25-independent-round-1-and-closure)
+
+The next approved step is M190 registration and runtime lookup tied to
+the explicit artifact and its defining loader. The complete trusted JVM
+source selection and mixed implementation closure, class and resource
+reconciliation, and the collection and scalar witnesses on that complete
+reproducible product remain R4 requirements.
+[Approved M189–M190 scope](../../specs/r4-language-descriptors-proposal.md)

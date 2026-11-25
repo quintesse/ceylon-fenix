@@ -549,6 +549,23 @@ final class LanguageRuntime {
         verifyPayload(classes, LIST_PREFIX_PINS, Set.of());
     }
 
+    private static final Map<String, Pin> MODULE_DESCRIPTORS_PINS = moduleDescriptorsPins();
+
+    private static Map<String, Pin> moduleDescriptorsPins() {
+        var pins = new HashMap<>(LIST_PREFIX_PINS);
+        pins.put(LanguageDescriptorRecord.PATH,
+                new Pin(21661, "990e3ed7245b1c7257e79bf2e9499e8eb9c06f0d02a69b5ecf847758cc6a02d3"));
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(11948, "192bf7f89f3765da33244abe4b2711ce67e9e3edf72eb7de96be913b9f1763f4"));
+        pins.put(PROVENANCE,
+                new Pin(9843, "2639670f07f46a6b52b1654c92bf2c2f3033fca5f222bac60a6691919a069bfa"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
+        verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
+    }
+
     static void verifyEveryPairPayload(Path classes) throws IOException {
         verifyPayload(classes, EVERY_PAIR_PINS, Set.of());
     }
@@ -596,7 +613,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
+                var pins = jar.getJarEntry(LanguageDescriptorRecord.PATH) != null ? MODULE_DESCRIPTORS_PINS
+                        : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
                         : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS

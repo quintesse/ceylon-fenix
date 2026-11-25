@@ -3424,9 +3424,9 @@ class CompileCommandTest {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
-        var runtime = dir.resolve("relocated/list-prefix.jar");
+        var runtime = dir.resolve("relocated/module-descriptors.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--list-prefix", runtime.toString())));
+                "--module-descriptors", runtime.toString())));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 runtime.toString(), mapSource, source);
         assertEquals(0, compiled.exit, compiled.err);
@@ -3443,6 +3443,7 @@ class CompileCommandTest {
         assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(J)Ljava/lang/String;"));
         assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(JI)Ljava/lang/String;"));
         try (var jar = new JarFile(runtime.toFile())) {
+            verifyLanguageDescriptors(jar);
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -3491,6 +3492,14 @@ class CompileCommandTest {
         assertEquals(2, substituted.exit, substituted.err);
         assertTrue(substituted.err.contains("entry fingerprint mismatch: ceylon/language/String.class"), substituted.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
+        var corruptDescriptor = dir.resolve("substituted-descriptor.jar");
+        var descriptorPath = "META-INF/ceylon-fenix/language-descriptors.properties";
+        rewriteRuntime(runtime, corruptDescriptor, descriptorPath, new byte[]{0});
+        var rejectedDescriptor = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
+                corruptDescriptor.toString(), mapSource, source);
+        assertEquals(2, rejectedDescriptor.exit, rejectedDescriptor.err);
+        assertTrue(rejectedDescriptor.err.contains("entry fingerprint mismatch: " + descriptorPath), rejectedDescriptor.err);
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
         var bad = root + "/unsupported-prefix.ceylon";
         Files.writeString(dir.resolve(bad), "shared void run() { print(\"a\".startsWith(['x','y'])); }");
         var unsupported = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
@@ -3501,6 +3510,44 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused-combined")));
         assertEquals(appClasses, jarClassDigests(packaged));
         assertEquals(appClasses, directoryClassDigests(classes));
+    }
+
+    private static void verifyLanguageDescriptors(JarFile jar) throws IOException {
+        var descriptorPath = "META-INF/ceylon-fenix/language-descriptors.properties";
+        var metadata = new Properties();
+        try (var reader = new InputStreamReader(jar.getInputStream(jar.getJarEntry(descriptorPath)), UTF_8)) {
+            metadata.load(reader);
+        }
+        assertEquals("1", metadata.getProperty("format"));
+        assertEquals("ceylon.language", metadata.getProperty("module.name"));
+        assertEquals("1.3.4-SNAPSHOT", metadata.getProperty("module.version"));
+        assertEquals("maven", metadata.getProperty("module.namespace"));
+        assertEquals("org.ceylon-lang", metadata.getProperty("module.group"));
+        assertEquals("Ceylon Language Module", metadata.getProperty("module.annotation.label.0"));
+        assertEquals("5", metadata.getProperty("module.annotation.by.count"));
+        assertEquals("Enrique Zamudio", metadata.getProperty("module.annotation.by.4"));
+        assertEquals("http://www.apache.org/licenses/LICENSE-2.0.html", metadata.getProperty("module.annotation.license.0"));
+        assertTrue(metadata.getProperty("module.annotation.doc.0").contains("\n\n- The [[root package"));
+        assertEquals("java.base", metadata.getProperty("import.name"));
+        assertEquals("7", metadata.getProperty("import.declaredVersion"));
+        assertEquals("jrt:/java.base", metadata.getProperty("import.systemModule"));
+        assertEquals("1", metadata.getProperty("import.annotation.native.count"));
+        assertEquals("jvm", metadata.getProperty("import.annotation.native.0"));
+        assertEquals("6", metadata.getProperty("package.count"));
+        var expectedNames = List.of("ceylon.language", "ceylon.language.impl", "ceylon.language.meta",
+                "ceylon.language.meta.declaration", "ceylon.language.meta.model", "ceylon.language.serialization");
+        for (int i = 0; i < expectedNames.size(); i++) {
+            var key = "package." + i;
+            var name = expectedNames.get(i);
+            assertEquals(name, metadata.getProperty(key + ".name"));
+            assertTrue(metadata.getProperty(key + ".annotation.doc.0").length() > 100);
+            assertEquals(i == 1 ? "false" : "true", metadata.getProperty(key + ".shared"));
+            assertEquals(i == 1 ? null : "0", metadata.getProperty(key + ".annotation.shared.count"));
+            if (name.startsWith("ceylon.language.meta"))
+                assertEquals("Metamodel", metadata.getProperty(key + ".annotation.tagged.0"));
+        }
+        assertEquals("Serialization", metadata.getProperty("package.5.annotation.tagged.0"));
+        assertEquals("1.2.0", metadata.getProperty("package.5.annotation.since.0"));
     }
 
     @Test void linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment() throws Exception {

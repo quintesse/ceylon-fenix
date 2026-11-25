@@ -2066,3 +2066,25 @@ because the existing Java List projection has no Iterable parent.
 This keeps the established Empty, Tuple and Singleton parent contracts.
 The native getter passes Character's descriptor into the companion.
 [M188 implementation and evidence](docs/history/milestone-188-packaged-text-list.md)
+
+## M189 language module and package descriptors
+
+Seven byte-identical files from `language/src/ceylon/language/` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c` are staged beneath the same
+package paths in the typechecker bootstrap resources. They retain their
+upstream headers and are pinned individually.
+
+| Path under `language/src/ceylon/language/` | SHA-256 |
+| --- | --- |
+| `module.ceylon` | `f3f673cba00de9f0f364335cae963578b9d2d6b2a3fa4ddfdb5ae0f51f44470b` |
+| `package.ceylon` | `b0bb14a9626f8a1feb6e3a76952d034e102b0fe091f4c1c78060726a644334ef` |
+| `impl/package.ceylon` | `4a44db2938152b31310e9c100339bb148b321e1a2ff58ff76e2fdcf2ee9ddd4d` |
+| `meta/package.ceylon` | `91e79adb553acab9f032d4c2ae7d7c04bfae098dd07d7036fdc3bbf0d6fa6717` |
+| `meta/declaration/package.ceylon` | `196740077b5c9f602cdc2aec3089f51e26fd8e2a882489cb913bc523e22b6c2e` |
+| `meta/model/package.ceylon` | `6c240e327e6d6b64181e5cefba3a1cd76d692f47706c6a66970c21aa2052e1b2` |
+| `serialization/package.ceylon` | `059026005286fc8c0e84497318be79c1605d97ff45aad0f70cdf2d1fb13048ee` |
+
+The trusted builder records their source digests in the product and projects
+parsed descriptor metadata into a UTF-8 JAR resource. The JVM-only import
+retains version `7` as declared and records the system module URI separately.
+[Usage and metadata format](docs/usage/jvm-language-library.md#build-the-descriptor-bearing-language-library)

@@ -192,6 +192,23 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsMissingModifiedAndMisplacedLanguageDescriptorsBeforeStaging(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/descriptors.jar");
+        var root = "org/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
+        var module = root + "module.ceylon";
+        var serialization = root + "serialization/package.ceylon";
+        var missing = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithModuleDescriptors(output,
+                name -> name.equals(serialization) ? null : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Missing pinned language descriptor: " + serialization, missing.getMessage());
+        var changed = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithModuleDescriptors(output,
+                name -> name.equals(module) ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned language descriptor mismatch: " + module, changed.getMessage());
+        var misplaced = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithModuleDescriptors(output,
+                name -> LanguageLibraryBuilder.resource(name.equals(serialization) ? root + "package.ceylon" : name)));
+        assertEquals("Pinned language descriptor mismatch: " + serialization, misplaced.getMessage());
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsMissingOrModifiedBoxedIntegerInputsAndPreservesDestination(@TempDir Path directory)
             throws IOException {
         var output = directory.resolve("unpublished/boxed.jar");
