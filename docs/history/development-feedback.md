@@ -9474,3 +9474,108 @@ The per-case comparison and task order are in
 [Batch baseline](#2026-11-25-m188-cli-fixture-setup-recovery) ·
 [M189 preceding clean run](#2026-11-25-m189-language-descriptors-clean-validation) ·
 [M190 scope and evidence](milestone-190-runtime-registration.md)
+
+### 2026-11-25 M191 runtime-owned Float clean validation
+
+The clean offline wrapper exited 0 in **498.7587156 seconds** on
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1. All 27 tasks executed with four workers. All 683 tests
+ran freshly (91 CLI, 421 JVM and 171 typechecker), with zero failures,
+errors or skips. The 681 previous test identifiers remain. The two
+new cases cover the packaged Float runtime and independent Java
+observer, plus prepublication refusal of missing or changed inputs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The 753 frozen inputs match before and after at manifest SHA-256
+`beff2011c082149d430dc13de1dc472b2bb0c24ad621c09b068fd16e473990c1`
+from baseline `920295d12376d682b271d957722ae91d4c6defb0`. Logs,
+timelines, input digests and JUnit XML are in `build/m191/completion/`.
+
+The wrapper grew by 36.950 seconds (8.00%) from M190, the preceding
+and batch-start clean baseline. Both finished in the order typechecker,
+JVM, CLI. Neither new case nor any existing case reached its individual
+threshold. The new CLI case took 10.130 JUnit seconds against a 6.657
+median for six existing isolated boxed/natively linked launch cases.
+The new builder refusal case took 0.043 seconds against a 0.009 median
+for three existing prepublication input refusal cases.
+
+| Seconds | M190 | M191 |
+| --- | ---: | ---: |
+| Wrapper | 461.809 | 498.759 |
+| 90 carried-forward CLI cases, summed | 448.460 | 473.899 |
+| 420 carried-forward JVM cases, summed | 760.377 | 788.033 |
+| 171 carried-forward typechecker cases, summed | 107.297 | 112.947 |
+| Existing boxed Integer CLI witness | 7.887 | 8.287 |
+| Existing combined registered CLI witness | 33.108 | 33.747 |
+
+`build/m191/completion/timing.json` lists the peer cases and per-case
+comparison. The wrapper increase triggers a timing investigation
+before independent approval.
+[M190 baseline](#2026-11-25-m190-registered-runtime-clean-validation) ·
+[M191 scope and evidence](milestone-191-boxed-float.md)
+
+### 2026-11-25 M191 matched runtime growth investigation
+
+The archived isolated M190 checkout matched its accepted
+manifest `2dc40baf9acf1e20a730fb3d8cc2b9269e6b684ade911ac438d644c2ad74130f`.
+The working checkout matched M191's frozen manifest. Both staged
+test classes and the compiler before the four serial runs.
+The focused command was identical at both versions.
+
+~~~powershell
+.\gradlew.bat :cli:test --rerun --tests '*linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses' --tests '*isolatedComparableUnitAndRejectedPublication' --tests '*ordinaryObjectFirstAccessSharesValueFailureAndLoaderOwnership' --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M190 run 1 | M191 run 2 | M191 run 3 | M190 run 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Wrapper | 32.218 | 31.837 | 31.103 | 32.704 |
+| Boxed Integer scalar and stream witness | 8.487 | 8.255 | 8.334 | 9.215 |
+| Comparison compilation and refusal | 13.371 | 13.266 | 12.743 | 12.854 |
+| First access, failure and loader ownership | 8.599 | 8.645 | 8.428 | 9.017 |
+
+All four wrappers passed. The M191 mean was 0.991 seconds lower.
+The three case means were 8.295, 13.005 and 8.537 seconds on M191
+and 8.851, 13.113 and 8.808 seconds on M190. The accepted M190
+clean times for these controls were 7.887, 12.303 and 7.180
+seconds. M190 exceeded those times in both matched control runs.
+The clean-run increase was spread across unchanged behavior
+families while the matched comparison found no consistent increase
+in related or unrelated controls on the M191 code.
+
+The new Float case took 10.130 JUnit seconds in the clean run.
+The staged diagnostic ran the same success and observer steps
+and measured the tampered JAR refusal through a fresh source
+launcher. The maintained test calls the CLI directly for that
+last step.
+
+| Float witness step | Seconds |
+| --- | ---: |
+| Build and verify runtime JAR | 4.071 |
+| Compile scalar witness through source launcher | 3.348 |
+| Package app | 0.253 |
+| Ordinary verified launch | 0.178 |
+| Registered verified launch | 0.224 |
+| Compile Java observer | 0.523 |
+| Launch Java observer | 0.181 |
+| Refuse altered runtime JAR through source launcher | 0.440 |
+
+The roughly ten seconds cover building pinned sources, JVM
+linkage for the existing scalar program, both launch boundaries,
+Java ABI and semantic checks, and tampered artifact refusal.
+The unchanged CLI identifiers in the full run accounted for
+25.439 additional JUnit seconds, whereas the matched M191
+controls ran within or below the M190 timing ranges. Unchanged
+JVM and typechecker work also took longer during the full run.
+The measured new coverage and the cross-version control results
+support run-to-run variation for the remaining growth. The
+implementation inputs and the original full result are unchanged.
+Logs, XML and command timing are in `build/m191/matched-timing/`.
+[M191 implementation and evidence](milestone-191-boxed-float.md)
+
+Independent round 1 closed the timing finding for the exact frozen
+M191 inputs. The matched controls accounted for the broader run-to-run
+variation, and the added timing cost is the measured new coverage.
+[Independent review and closure](milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure)

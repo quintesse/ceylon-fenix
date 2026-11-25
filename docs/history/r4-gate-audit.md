@@ -218,3 +218,20 @@ execution cost of a first model-bearing consumer or an original JVM
 native group before proposing the next milestone. Implementation of
 the next milestone requires scope approval.
 [Batch reassessment](milestone-190-runtime-registration.md#2026-11-25-batch-reassessment)
+
+## 2026-11-25 Reassessment after runtime-owned Float
+
+M191 closed after independent round 1. The reproducible 109-entry
+artifact owns Float boxing, unboxing and nominal identity, including
+symmetric mixed equality and hash behavior. The 41-line scalar
+witness uses the verified runtime Float owner and keeps its Byte
+helper. Ordinary and registered launches also preserve the combined
+M190 witness. The full JVM product and original Float implementation
+closure remain open.
+[M191 review and closure](milestone-191-boxed-float.md#2026-11-25-independent-round-1-and-closure)
+
+The next approved step is M192's separately compiled
+Singleton<Float> transport. Its witness exercises an original
+Singleton and cursor with the runtime-owned Float descriptor and
+payload across producer and consumer artifacts.
+[Approved M192 scope](../../specs/r4-boxed-float-proposal.md#m192--transport-float-through-the-original-singleton)

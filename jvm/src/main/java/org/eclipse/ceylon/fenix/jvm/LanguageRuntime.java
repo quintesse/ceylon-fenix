@@ -31,6 +31,7 @@ final class LanguageRuntime {
             .map(VerifiedRuntimeObjects.Source::owner).collect(java.util.stream.Collectors.toUnmodifiableSet());
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
+    static final String FLOAT = "ceylon.language.Float";
     static final String ITERATOR = "ceylon.language.Iterator";
     static final String ITERABLE = "ceylon.language.Iterable";
     static final String LIST = "ceylon.language.List";
@@ -563,6 +564,23 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> BOXED_FLOAT_PINS = boxedFloatPins();
+
+    private static Map<String, Pin> boxedFloatPins() {
+        var pins = new HashMap<>(MODULE_DESCRIPTORS_PINS);
+        pins.put(classEntry(FLOAT), new Pin(6572, "7448d9e65e5c73ff1d198f73f9c81a96e6f846095dfdad26c1ab2bd8ebe13a42"));
+        pins.put(classEntry(INTEGER), new Pin(6777, "d5c9098dc8ffaf9a4bf4537efdab0adbfed3f65e73f363a2ba7f565e9f9d159f"));
+        pins.put(ENTRY_INDEX, new Pin(12047, "d473144a014d6668d8131e4cf86b10402e1153ca57ff719ba9ffbb15a5851eff"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8299, "b94f235751df59c4b7095d6bed6fdb2d709254b269df55d9d9f2500c02ab14d1"));
+        pins.put(PROVENANCE, new Pin(10218, "52493f7ef1241f9607e891bfe834a36a105b02fcc275cadf63e5ea9bb42115ed"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyBoxedFloatPayload(Path classes) throws IOException {
+        verifyPayload(classes, BOXED_FLOAT_PINS, Set.of());
+    }
+
     static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
         verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
     }
@@ -614,7 +632,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(LanguageDescriptorRecord.PATH) != null ? MODULE_DESCRIPTORS_PINS
+                var pins = jar.getJarEntry(LanguageDescriptorRecord.PATH) != null
+                        ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS

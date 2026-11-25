@@ -801,3 +801,29 @@ such as `META-INF/licenses/language-LICENSE`, with no leading slash.
 It returns an optional stream over the verified bytes. An absent path produces
 an empty result. Each registration gets a distinct runtime loader.
 [M190 scope](../../specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup)
+
+## Build the runtime-owned Float slice
+
+Build the boxed Float variant after staging the compiler. Pass it as the
+explicit runtime for the existing scalar and stream witness.
+
+~~~powershell
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --boxed-float build/ceylon.language-boxed-float.jar
+java -cp "cli/build/parser/lib/*" cli/compile.java --out build/boxed-float-witness --entry run --language-runtime build/ceylon.language-boxed-float.jar cli/src/test/resources/programs/language-slice/boxed.ceylon
+java --limit-modules java.base -Xverify:all -cp "build/boxed-float-witness/classes;build/ceylon.language-boxed-float.jar" org.eclipse.ceylon.fenix.generated.Program
+java --limit-modules java.base -Xverify:all -cp build/boxed-float-witness/classes org.eclipse.ceylon.fenix.generated.RegisteredProgram build/ceylon.language-boxed-float.jar
+~~~
+
+This verified JAR contains the descriptor-bearing product and owns the
+single `ceylon.language.Float` class, its primitive helpers and its
+boxed Java entry points. `Float.instance(double)` and `doubleValue()`
+preserve the binary64 value. `$getType$()` returns the nominal descriptor
+for the runtime's Float class. Float and Integer boxes compare as equal
+and share hashes for numerically equal values with the Integer strictly
+inside (-2^53, 2^53). Signed zeros compare equally, NaN compares unequal
+even with itself, and infinities compare equally to the same sign.
+
+The scalar witness retains its original output and supplies its Byte
+helper in the application. General boxed numeric protocols and
+collection transport are outside this slice.
+[Approved M191 scope](../../specs/r4-boxed-float-proposal.md#m191--verify-one-runtime-owned-float)

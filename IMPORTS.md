@@ -2088,3 +2088,36 @@ The trusted builder records their source digests in the product and projects
 parsed descriptor metadata into a UTF-8 JAR resource. The JVM-only import
 retains version `7` as declared and records the system module URI separately.
 [Usage and metadata format](docs/usage/jvm-language-library.md#build-the-descriptor-bearing-language-library)
+
+## M191 runtime-owned Float box
+
+The byte-identical `language/src/ceylon/language/Float.ceylon` from
+`060c4faecbcf0f334565832354683b4bb1d31e2c` stays in the existing bootstrap
+path. The builder checks its previously pinned SHA-256
+`827328c6d9e1a4c240e1537587e1527b6ea3989ed333a44dbbcdbbfb2c01b4bc`.
+The upstream `language/runtime/ceylon/language/Float.java` at the same
+revision has SHA-256
+`794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+
+The runtime builder combines the unchanged scalar helper resource
+`numeric/Float.java` with the pinned `numeric/Float.box` excerpt
+(`e02d55a803f7561a3391a55fdeabd4e85d4eb2d760edc84692156aa7b4db8909`).
+The excerpt keeps the original descriptor field, value field, constructor,
+`instance`, `doubleValue`, instance hash, and `$getType$` bodies and the
+upstream header. The builder adds the imports and the existing
+`ReifiedType` and `NumericValue` interfaces to the class declaration.
+The three `NumericValue` methods adapt the Float payload to the existing
+implementation carrier. Float's instance equality gates the original
+helper dispatch to the genuine final numeric box classes. The selected
+primitive hash and comparison bodies are reused from the existing
+resource, whose static equality also serves generated scalar carriers.
+
+The `numeric/Integer.float-box` excerpt
+(`b9f5f0d759481a9bce7f890598afd64aeeef214bfe7f9c9090203567be7b300b`)
+is the existing `Integer.iterator-box` excerpt with matching nominal
+guards and delegation to the existing Integer equality helper. This
+preserves upstream mixed Integer/Float behavior and strict precision
+bounds without admitting implementation carriers in public equality.
+The older runtime products still use their original inputs. No Ceylon
+source was adapted.
+[M191 evidence](docs/history/milestone-191-boxed-float.md)

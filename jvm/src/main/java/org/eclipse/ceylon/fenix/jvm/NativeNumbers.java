@@ -25,6 +25,10 @@ final class NativeNumbers {
     private static final String BOX_PIN = "9f89ff72c122aa515907e10f9f4a575f91de0a2348372d0494946497640ea334";
     private static final String ITERATOR_BOX = "Integer.iterator-box";
     private static final String ITERATOR_BOX_PIN = "9d82f48a8007700f6e2df0aa824a92ca0565a26a7acdbf4bc3f44c032f34e96b";
+    private static final String FLOAT_BOX = "Float.box";
+    private static final String FLOAT_BOX_PIN = "e02d55a803f7561a3391a55fdeabd4e85d4eb2d760edc84692156aa7b4db8909";
+    private static final String INTEGER_FLOAT_BOX = "Integer.float-box";
+    private static final String INTEGER_FLOAT_BOX_PIN = "b9f5f0d759481a9bce7f890598afd64aeeef214bfe7f9c9090203567be7b300b";
     private static final List<String> INTEGER_SOURCES =
             List.of("Integer.java", "NumericValue.java", "AssertionError.java", "Exception.java", "OverflowException.java");
     private static final Set<String> OWNERS = PINS.keySet().stream()
@@ -62,29 +66,53 @@ final class NativeNumbers {
         return files;
     }
 
-    static Map<String, byte[]> readBoxedIntegerInputs(Function<String, InputStream> resources, boolean iterator) {
+    static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
-        if (iterator) inputs.put(ITERATOR_BOX, readPinned(ITERATOR_BOX, ITERATOR_BOX_PIN, resources));
+        if (boxedFloat) {
+            inputs.put(INTEGER_FLOAT_BOX, readPinned(INTEGER_FLOAT_BOX, INTEGER_FLOAT_BOX_PIN, resources));
+            inputs.put("Float.java", readPinned("Float.java", PINS.get("Float.java"), resources));
+            inputs.put(FLOAT_BOX, readPinned(FLOAT_BOX, FLOAT_BOX_PIN, resources));
+        } else if (iterator) {
+            inputs.put(ITERATOR_BOX, readPinned(ITERATOR_BOX, ITERATOR_BOX_PIN, resources));
+        }
         return inputs;
     }
 
-    static List<Path> stageBoxedInteger(Path directory, Map<String, byte[]> inputs) throws IOException {
+    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs) throws IOException {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
         var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
-        if (inputs.containsKey(ITERATOR_BOX)) {
+        boolean boxedFloat = inputs.containsKey(FLOAT_BOX);
+        var iteratorBox = inputs.get(boxedFloat ? INTEGER_FLOAT_BOX : ITERATOR_BOX);
+        if (iteratorBox != null) {
             integer = integer.replace("public final class Integer {", "public final class Integer implements NumericValue {");
-            box += new String(inputs.get(ITERATOR_BOX), StandardCharsets.UTF_8);
+            box += new String(iteratorBox, StandardCharsets.UTF_8);
         }
-        // The verified static helper ends with the class closing brace.
-        var combined = integer.substring(0, integer.lastIndexOf('}')) + "\n" + box + "}\n";
+        var combined = withBox(integer, box);
         for (var name : INTEGER_SOURCES) {
             var bytes = name.equals("Integer.java") ? combined.getBytes(StandardCharsets.UTF_8) : inputs.get(name);
             sources.add(writeSource(directory, name, bytes));
         }
+        if (boxedFloat) {
+            var floating = new String(inputs.get("Float.java"), StandardCharsets.UTF_8)
+                    .replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
+                            import org.eclipse.ceylon.fenix.runtime.NumericValue;
+                            import org.eclipse.ceylon.compiler.java.metadata.Ignore;
+                            import org.eclipse.ceylon.compiler.java.metadata.Name;
+                            import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
+                            import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""")
+                    .replace(" No runtime box.", "")
+                    .replace("public final class Float {", "public final class Float implements NumericValue, ReifiedType {");
+            var floatBox = new String(inputs.get(FLOAT_BOX), StandardCharsets.UTF_8);
+            sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox).getBytes(StandardCharsets.UTF_8)));
+        }
         return sources;
+    }
+
+    private static String withBox(String helpers, String box) {
+        return helpers.substring(0, helpers.lastIndexOf('}')) + "\n" + box + "}\n";
     }
 
     private static Path writeSource(Path directory, String name, byte[] bytes) throws IOException {

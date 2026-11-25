@@ -853,6 +853,60 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("rejected")));
     }
 
+    private String boxedScalarOracle() throws IOException {
+        try (var input = getClass().getResourceAsStream("/programs/language-slice/boxed.out")) {
+            return new String(input.readAllBytes(), UTF_8);
+        }
+    }
+
+    @Test void linksBoxedFloatWithoutDuplicatingItsRuntimeOwner() throws Exception {
+        for (var name : List.of("boxed.ceylon", "BoxedFloatObserver.java")) {
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, dir.resolve(name));
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("boxed-float.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--boxed-float", runtime.toString())));
+        var compiled = launch("--out", "scalar", "--entry", "run", "--language-runtime",
+                runtime.toString(), "boxed.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("scalar/classes");
+        var app = runtime.resolveSibling("scalar.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", app.toString(), "-C", classes.toString(), ".")));
+        var appClasses = jarClassDigests(app).keySet();
+        var runtimeClasses = jarClassDigests(runtime).keySet();
+        assertTrue(Collections.disjoint(appClasses, runtimeClasses));
+        assertTrue(runtimeClasses.contains("ceylon/language/Float.class"));
+        assertTrue(appClasses.contains("ceylon/language/Byte.class"));
+        assertEquals("ceylon.language.Byte\tlanguage/runtime/ceylon/language/Byte.java\n",
+                Files.readString(dir.resolve("scalar/native-origins.tsv")));
+
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        var bytes = Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"));
+        var calls = invocations(bytes).stream().map(CompileCommandTest::memberKey).toList();
+        assertTrue(calls.contains("ceylon/language/Float.equals(DLjava/lang/Object;)Z"), calls::toString);
+        assertTrue(calls.contains("ceylon/language/Float.hashCode(D)I"), calls::toString);
+        assertBatchExit(boxedScalarOracle(), process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                "-cp", app + File.pathSeparator + runtime, program)));
+        assertBatchExit(boxedScalarOracle(), registeredLaunch(app, runtime.toString()));
+
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "-cp", runtime.toString(), "-d", "observer", "BoxedFloatObserver.java")));
+        assertBatchExit("linked Float boxes, nominal descriptor and native numeric equality\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                        "-cp", "observer" + File.pathSeparator + runtime, "BoxedFloatObserver", runtime.toString())));
+
+        var tampered = dir.resolve("tampered-float.jar");
+        rewriteRuntime(runtime, tampered, "ceylon/language/Float.class", new byte[] {0});
+        var rejected = command("--out", "refused", "--entry", "run", "--language-runtime",
+                tampered.toString(), "boxed.ceylon");
+        assertEquals(2, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("entry fingerprint mismatch: ceylon/language/Float.class"), rejected.err);
+        assertFalse(Files.exists(dir.resolve("refused")));
+    }
+
     @Test void linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses() throws Exception {
         var runtime = dir.resolve("boxed.jar");
         RuntimeFixture.BOXED_INTEGER.copyTo(runtime);
@@ -900,49 +954,7 @@ class CompileCommandTest {
                     "org.eclipse.ceylon.fenix.generated.Program"));
             assertEquals(0, run.exit, run.err);
             assertEquals("", run.err);
-            assertEquals("""
-                    ceylon.language.Integer
-                    integer evaluated
-                    ceylon.language.Integer
-                    9
-                    3.5
-                    true
-                    255
-                    null data
-                    9
-                    linked null seed
-                    true
-                    ceylon.language.finished_
-                    ceylon.language.null_
-                    2
-                    true
-                    2
-                    true
-                    2
-                    linked sequence null
-                    8
-                    1
-                    -1
-                    8
-                    -1
-                    -1
-                    8
-                    0
-                    true
-                    -1
-                    8
-                    false
-                    linked collect input null
-                    8
-                    linked collect saved
-                    linked collect output null
-                    8
-                    8
-                    linked sequence collect saved
-                    linked sequence collect null
-                    8
-                    true
-                    """, run.out, application);
+            assertEquals(boxedScalarOracle(), run.out, application);
         }
 
         fixture("shared void run() { print(className(2^3)); }");

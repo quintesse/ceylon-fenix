@@ -209,6 +209,22 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
+    @Test void rejectsMissingOrModifiedBoxedFloatInputsBeforeStaging(@TempDir Path directory) {
+        var output = directory.resolve("unpublished/float.jar");
+        var declaration = "org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Float.ceylon";
+        var changed = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildWithBoxedFloat(output,
+                name -> name.equals(declaration) ? new ByteArrayInputStream(new byte[] {0})
+                        : LanguageLibraryBuilder.resource(name)));
+        assertEquals("Pinned library input mismatch: language/src/ceylon/language/Float.ceylon", changed.getMessage());
+
+        for (var source : List.of("Float.java", "Float.box", "Integer.float-box")) {
+            var missing = assertThrows(IllegalStateException.class, () -> LanguageLibraryBuilder.buildWithBoxedFloat(output,
+                    name -> name.equals("numeric/" + source) ? null : LanguageLibraryBuilder.resource(name)));
+            assertEquals("Missing pinned native input: " + source, missing.getMessage());
+        }
+        assertFalse(Files.exists(output.getParent()));
+    }
+
     @Test void rejectsMissingOrModifiedBoxedIntegerInputsAndPreservesDestination(@TempDir Path directory)
             throws IOException {
         var output = directory.resolve("unpublished/boxed.jar");
