@@ -2250,3 +2250,15 @@ Javac emits the 17 erased bridges. The checked upstream Float.ceylon
 source stays byte-identical. The runtime records both native source
 fingerprints and the typed dispatch and bridge descriptors.
 [M199 implementation and evidence](docs/history/milestone-199-boxed-float-protocols.md)
+
+## M201 original Float aggregate bodies
+
+The builder projects the checked sum and product declarations directly
+from the pinned `language/src/ceylon/language/Float.ceylon` unit, lines
+68-74 and 86-92. The pin remains
+`827328c6d9e1a4c240e1537587e1527b6ea3989ed333a44dbbcdbbfb2c01b4bc`.
+The projection derives the literals, source bindings and operations
+from those checked trees and emits both members on the existing runtime
+Float owner. The verified binding record attributes the JVM methods to
+the original source lines. The M199 native excerpt and adaptation remain
+unchanged. [M201 implementation and evidence](docs/history/milestone-201-linked-float-aggregates.md)

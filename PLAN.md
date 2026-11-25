@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M200 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M201 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -228,6 +228,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M198: original linked numeric protocols | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.3498381 s | [Contract](specs/r4-linked-number-protocols.md) · [Review and closure](docs/history/milestone-198-linked-number-protocols.md#2026-11-25-closure) |
 | M199: boxed Float protocol dispatch | Closed after independent round 2. Clean offline check passed 688 fresh tests in 528.5389336 s | [Contract](specs/r4-boxed-float-protocols.md) · [Review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure) |
 | M200: source Float Iterable | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.993741 s and matched timing resolved wrapper growth | [Contract](specs/r4-source-float-iterable.md) · [Review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure) |
+| M201: linked Float sum and product | Closed after independent round 1. Clean offline check passed 688 fresh tests in 532.834938 s | [Contract](specs/r4-linked-float-aggregates.md) · [Review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -399,9 +400,15 @@ runtime Float values and canonical Finished. The verified runtime
 is byte-identical to M199.
 [M200 review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure)
 
-The next action is the [M201 investigation](specs/r4-float-witness-next-batch.md#m201--link-original-float-sum-and-product-bodies).
-Trace the checked Float sum and product loops, then probe lowering
-and static dispatch against the public Iterable and Iterator slots.
+M201 closed after independent round 1. The verified Float class
+publishes both original checked aggregate bodies. Source libraries and
+packaged applications call them through the existing traversal ABI,
+covering Empty, Float Singleton and the exact source Float Iterable.
+[M201 review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure)
+
+The next action is the [M202 investigation](specs/r4-float-witness-next-batch.md#m202--stabilize-scalar-helper-numbering).
+Reproduce the archived differences between independently emitted scalar
+classes and trace the ordering that assigns private helper bindings.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

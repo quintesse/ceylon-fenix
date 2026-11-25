@@ -1988,6 +1988,7 @@ final class ScalarLowering {
     private boolean linkedString;
     private boolean linkedListPrefix;
     private boolean linkedEveryPair;
+    private boolean linkedFloatAggregates;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3476,6 +3477,7 @@ final class ScalarLowering {
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
+            linkedFloatAggregates = runtime.hasFloatAggregates();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(), linkedNumericProtocols.floating());
             }
@@ -8361,6 +8363,8 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        var aggregate = LinkedFloatAggregates.target(c);
+        if (aggregate != null) return linkedFloatAggregate(c, aggregate.getName());
         if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))
             return linkedPairCall(c);
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
@@ -10445,6 +10449,33 @@ final class ScalarLowering {
                 argument instanceof Tree.ListedArgument listed
                     && LinkedPairs.input(listed.getExpression().getTypeModel(), unit)
                     && !LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(listed.getExpression().getTypeModel())));
+    }
+
+    private Expr linkedFloatAggregate(Tree.InvocationExpression call, String method) {
+        if (!linkedFloatAggregates)
+            reject(call, "Float aggregation requires the verified Float aggregate runtime");
+        var positional = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || positional == null
+                || positional.getPositionalArguments().size() != 1
+                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Linked Float aggregation requires one listed input");
+        var site = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
+        var type = site.getTypeModel();
+        if (!LinkedFloatAggregates.input(type, linkedIterable))
+            reject(site, "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>");
+        Expr stream;
+        if (LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))) {
+            var empty = linkedEmptyOperand(site);
+            if (!LinkedEmptySequence.EMPTY.equals(empty.type()))
+                reject(site, "Linked Float aggregation requires the public Empty representation");
+            stream = new CastExpr(LinkedIterable.FLOAT, new CastExpr(Kind.ERASED, empty, loc(site)), loc(site));
+        } else {
+            stream = expr(site);
+            if (!LinkedSingleton.Numeric.FLOAT.singleton.equals(stream.type())
+                    && !linkedIterableTransport(stream.type(), LinkedIterable.FLOAT))
+                reject(site, "Linked Float aggregation requires a public Float stream");
+        }
+        return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, method, List.of(stream), loc(call));
     }
 
     private Expr linkedPairCall(Tree.InvocationExpression call) {

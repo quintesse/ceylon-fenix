@@ -77,6 +77,7 @@ public final class FloatSingletonObserver {
 
         verifyProtocols(producer, consumer);
         verifySourceIterable(consumer, producerOrigin, finished);
+        verifyAggregates(producer, consumer, finished);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -132,6 +133,63 @@ public final class FloatSingletonObserver {
                 && item.$getType$() == Float.$TypeDescriptor$
                 && item.$getType$().getKlass() == Float.class, "runtime Float and nominal descriptor");
         return (Float) value;
+    }
+
+    private static void verifyAggregates(Producer producer, Consumer consumer, Object finished) {
+        require(raw(consumer.sumEmpty()) == 0 && consumer.productEmpty() == 1.0, "Empty aggregate identities");
+        var one = producer.one(-0.0);
+        require(raw(consumer.sumOne(one)) == 0 && raw(consumer.productOne(one)) == Long.MIN_VALUE,
+                "Singleton aggregate signed zero");
+        var source = new Values(2, false);
+        require(consumer.sum(source) == 2.75 && raw(consumer.product(source)) == Long.MIN_VALUE,
+                "Ceylon source Iterable aggregate");
+        var emptySource = new Values(0, false);
+        require(raw(consumer.sum(emptySource)) == 0 && consumer.product(emptySource) == 1.0, "empty source aggregates");
+        try {
+            consumer.sum(new Values(2, true));
+            throw new AssertionError("Ceylon source aggregate ignored a failing pull");
+        } catch (ArithmeticException expected) {
+            require(expected.getStackTrace()[0].getMethodName().equals("next"), "source aggregate propagates pull failure");
+        }
+
+        int[] calls = new int[2];
+        require(raw(consumer.sum(tracked(calls, finished, null, 1e16, 1, -1e16))) == 0
+                && calls[0] == 1 && calls[1] == 4, "sum encounter order and exactly one iterator");
+        require(consumer.sum(tracked(new int[2], finished, null, 1e16, -1e16, 1)) == 1.0, "reordered addition");
+        require(consumer.product(tracked(new int[2], finished, null, 1e308, 1e308, 1e-308)) == Double.POSITIVE_INFINITY
+                && Double.isFinite(consumer.product(tracked(new int[2], finished, null, 1e308, 1e-308, 1e308))),
+                "multiplication encounter order");
+
+        for (boolean sum : new boolean[] {true, false}) {
+            calls = new int[2];
+            var nan = tracked(calls, finished, null, Double.NaN, 2.75);
+            require(Double.isNaN(sum ? consumer.sum(nan) : consumer.product(nan)) && calls[0] == 1 && calls[1] == 3,
+                    "aggregate drains after NaN");
+            var failure = new IllegalStateException("second pull");
+            calls = new int[2];
+            var failing = tracked(calls, finished, failure, Double.NaN, 2.75, 5.0);
+            try {
+                if (sum) consumer.sum(failing);
+                else consumer.product(failing);
+                throw new AssertionError("aggregate ignored a failing pull");
+            } catch (IllegalStateException raised) {
+                require(raised == failure && calls[0] == 1 && calls[1] == 2, "same exception and no later pulls");
+            }
+        }
+    }
+
+    private static Iterable<Float, ceylon.language.Null> tracked(int[] calls, Object finished,
+            RuntimeException failure, double... values) {
+        return () -> {
+            calls[0]++;
+            int[] position = {0};
+            return () -> {
+                calls[1]++;
+                int index = position[0]++;
+                if (index == 1 && failure != null) throw failure;
+                return index < values.length ? Float.instance(values[index]) : finished;
+            };
+        };
     }
 
     private static void verifyProtocols(Producer producer, Consumer consumer) throws Exception {

@@ -10301,3 +10301,43 @@ recur under matched conditions. The reviewer resolved the runtime-growth
 finding and approved the frozen candidate in round 1. Review logs and XML
 are under `build/m200/review/`.
 [Independent review](milestone-200-source-float-iterable.md#2026-11-25-independent-review-round-1)
+
+## 2026-11-25 M201 linked Float aggregates clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **532.834938 seconds**, 97.165062 seconds
+below the limit. The host was Windows 11 Pro build 26200, Ryzen 9
+5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers.
+All 27 tasks executed. All 688 tests ran freshly with zero failures,
+errors or skips (96 CLI, 421 JVM and 171 typechecker). Test identities
+match M200 and M197.
+
+The Float transport case adds the two checked aggregate methods,
+all three public input shapes, order and cutoff checks, bytecode
+checks, artifact refusals and two new packaged output lines.
+It reuses the runtime build, separate producer and consumer compilation,
+javac and ordinary and registered launches.
+
+The 788-path before and after manifests match at SHA-256
+`4dc8a194e8b6ab5795a268505bb16a5a78e0eabfd584b966076e71e6b9c84a44`.
+Logs, timeline, XML, timing and the candidate input and runtime
+comparisons are under `build/m201/completion/`.
+
+| Seconds | M197 batch start | M200 | M201 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 548.994 | 532.835 |
+| Expanded Float CLI case | 12.268 | 13.682 | 13.757 |
+| Other 95 CLI cases, summed | 497.472 | 516.094 | 504.374 |
+| All 421 JVM cases, summed | 766.865 | 789.349 | 772.335 |
+| All 171 typechecker cases, summed | 108.046 | 118.520 | 108.909 |
+
+CLI check finished last in each run, followed by compiler staging.
+The wrapper took 16.159 seconds less than M200 and 8.476 seconds more
+than M197. The Float case increased 0.075 and 1.489 seconds against
+the two respective baselines. Neither the wrapper nor an individual
+case crossed a growth threshold. JUnit sums measure work across
+overlapping forks.
+[M201 review handoff](milestone-201-linked-float-aggregates.md#frozen-clean-validation-and-review-handoff)

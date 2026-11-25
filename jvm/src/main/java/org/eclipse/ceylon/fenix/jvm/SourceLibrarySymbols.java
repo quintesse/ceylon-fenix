@@ -79,6 +79,7 @@ final class SourceLibrarySymbols {
     private final LinkedIterable iterable;
     private final boolean iterableMap;
     private final boolean everyPair;
+    private final boolean floatAggregates;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -94,7 +95,7 @@ final class SourceLibrarySymbols {
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
-            boolean everyPair, LinkedNumericProtocols numericProtocols) {
+            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -110,15 +111,17 @@ final class SourceLibrarySymbols {
         this.iterable = iterable;
         this.iterableMap = iterableMap;
         this.everyPair = everyPair;
+        this.floatAggregates = floatAggregates;
         this.numericProtocols = numericProtocols;
     }
 
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
-            LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols) {
+            LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
+            boolean floatAggregates) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -813,6 +816,14 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (LinkedFloatAggregates.target(invocation) != null) {
+                    if (!floatAggregates) reject(invocation, "Float aggregation requires the verified Float aggregate runtime");
+                    var argument = unaryArgument(invocation, "Linked Float aggregation requires one listed input").getExpression();
+                    if (!LinkedFloatAggregates.input(argument.getTypeModel(), iterable))
+                        reject(argument, "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>");
+                    expression(argument);
+                    break;
+                }
                 if (everyPair && LinkedPairs.call(invocation)) {
                     var args = listedArguments(invocation, 3, "Linked everyPair requires three listed positional arguments");
                     for (var argument : args.subList(0, 2)) {

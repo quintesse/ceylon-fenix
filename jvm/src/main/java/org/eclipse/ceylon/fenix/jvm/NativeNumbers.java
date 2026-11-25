@@ -82,7 +82,7 @@ final class NativeNumbers {
         return inputs;
     }
 
-    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs) throws IOException {
+    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers) throws IOException {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
         var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
@@ -120,7 +120,7 @@ final class NativeNumbers {
                         .replace("new Exception(new String(\"NaN is not comparable\"))",
                                 "new Exception(\"NaN is not comparable\")");
             }
-            sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox).getBytes(StandardCharsets.UTF_8)));
+            sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox + floatMembers).getBytes(StandardCharsets.UTF_8)));
         }
         return sources;
     }
