@@ -49,8 +49,9 @@ final class SourceLibraryCompiler {
         boolean publicSingleton = runtime != null && runtime.owns(LanguageRuntime.SINGLETON_CLASS);
         boolean optionalSingleton = runtime != null && runtime.owns(LanguageRuntime.NULL_CLASS);
         boolean sharedCallable = runtime != null && runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
+        boolean singletonMap = runtime != null && runtime.hasSingletonMap();
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable);
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
@@ -59,7 +60,7 @@ final class SourceLibraryCompiler {
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()
                 || library.closures().stream().anyMatch(closure -> closure.libraryOwner() == null
-                        || !closure.signature().equals(LinkedCallable.SIGNATURE))
+                        || !LinkedCallable.nativeSignature(closure.signature()))
                 || !library.producers().isEmpty()
                 || !library.listedProducers().isEmpty() || !library.boxes().isEmpty()
                 || library.array() != null || library.fixedTuple() != null || library.entry() != null)

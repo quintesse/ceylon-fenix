@@ -11,25 +11,32 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 final class SingletonRuntimeProduct {
     static final String BINDINGS = "singleton-bindings.tsv";
     private static final String OMITTED_MEMBERS = """
-            Singleton members outside first, size, rest, getFromFirst and iterator	Other source refinements, including indexed and map, are outside this projection
+            Singleton members outside %s	Other source refinements, including %s, are outside this projection
             Singleton.string and iterator object string	String interpolation, stringify and outer.string are outside the projection
             Singleton serializable annotation and serialization hooks	The emitted projection has no Ceylon or Java serialization implementation
             Singleton documentation, tagged and unselected annotations	Selected implementation and the generic JVM linkage are retained
             """;
     static final String OMISSIONS = """
             Singleton Element applications outside Integer	The compiler and public constructor admit the closed nonnullable Integer application
-            """ + OMITTED_MEMBERS;
+            """ + omittedMembers(false);
     static final String OPTIONAL_BINDINGS = "optional-descriptor-bindings.tsv";
-    static final String OPTIONAL_OMISSIONS = """
-            Singleton Element applications outside Integer and Integer?	Public construction admits only the checked Integer and Integer|Null applications
-            """ + OMITTED_MEMBERS + """
-            Descriptor unions other than Integer|Null	Nested or larger unions, general intersections, variance overrides and tuple descriptors remain outside this projection
-            Null metadata and inherited language operations	The single null value uses JVM null and the abstract class supplies nominal identity
-            """;
-
     private SingletonRuntimeProduct() {}
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional) {
+    private static String omittedMembers(boolean map) {
+        return OMITTED_MEMBERS.formatted(map ? "first, size, rest, getFromFirst, iterator and map"
+                : "first, size, rest, getFromFirst and iterator", map ? "indexed" : "indexed and map");
+    }
+
+    static String optionalOmissions(boolean map) {
+        return """
+                Singleton Element applications outside Integer and Integer?	Public construction admits only the checked Integer and Integer|Null applications
+                """ + omittedMembers(map) + """
+                Descriptor unions other than Integer|Null	Nested or larger unions, general intersections, variance overrides and tuple descriptors remain outside this projection
+                Null metadata and inherited language operations	The single null value uses JVM null and the abstract class supplies nominal identity
+                """;
+    }
+
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean optional, boolean map) {
         var indexed = checked.indexed();
         var owner = indexed.singleton();
         var unit = owner.declaration().getUnit();
@@ -129,8 +136,9 @@ final class SingletonRuntimeProduct {
                             }
                         }
                     }
-                }
-                """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished, constructionCheck));
+                %8$s}
+                """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished,
+                        constructionCheck, map ? SingletonMapRuntimeProduct.emit(indexed) : ""));
         return """
                 source	selection	owner	member	logical-signature
                 language/src/ceylon/language/Singleton.ceylon	captured initializer	ceylon.language.Singleton	<init>	<Element>(Element) -> Singleton<Element>

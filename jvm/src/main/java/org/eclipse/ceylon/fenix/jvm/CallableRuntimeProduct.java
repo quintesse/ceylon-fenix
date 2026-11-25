@@ -12,12 +12,16 @@ final class CallableRuntimeProduct {
             language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractCallable.java	original constructor, instance methods and metadata	org.eclipse.ceylon.compiler.java.language.AbstractCallable	$call$	(Ljava/lang/Object;)Ljava/lang/Object;
             language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractCallable.java	original boxed return and arguments descriptor	org.eclipse.ceylon.compiler.java.language.AbstractCallable	$getType$	()Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;
             """;
-    static final String OMISSIONS = """
+    private static final String OMISSIONS = """
             AbstractCallable.$spreadVarargs$ (both helpers)	General sequencing and Util.sequentialCopy remain outside this projection
-            Callable application beyond fixed Integer(Integer)	General spread, tuple shapes and binary callable emission remain open for source libraries
+            Callable application beyond fixed %s	General spread, tuple shapes and binary callable emission remain open for source libraries
             """;
 
     private CallableRuntimeProduct() {}
+
+    static String omissions(boolean optionalInput) {
+        return OMISSIONS.formatted(optionalInput ? "Integer(Integer) and Integer(Integer?)" : "Integer(Integer)");
+    }
 
     static void verify(ClassLoader loader) throws ReflectiveOperationException {
         var base = loader.loadClass(LanguageRuntime.ABSTRACT_CALLABLE);

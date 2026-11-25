@@ -1944,3 +1944,18 @@ arity rules, including the Callable interface and equal names from other
 loaders. No Ceylon source was changed. AbstractCallable's native Callable,
 Sequential, Empty and reification dependencies come from the same slice.
 [M182 implementation and validation](docs/history/milestone-182-fixed-unary-callable.md)
+
+## M183 original eager Singleton.map
+
+The eager Singleton.map projection uses the existing, unchanged
+`language/src/ceylon/language/Singleton.ceylon` pinned at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Before emission the
+builder verifies the checked declaration's Iterable.map refinement,
+the Result application of the Singleton constructor, the callback's
+Element and Result bindings, and the callback's read of the captured
+constructor parameter. The Java projection passes the Result descriptor
+to that constructor and invokes the callback through the native Callable
+slot. The new binding record identifies this selection. The retained
+AbstractCallable native source and TypeDescriptor variant are those
+recorded for M182.
+[M183 implementation and validation](docs/history/milestone-183-singleton-map.md)

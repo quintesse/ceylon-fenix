@@ -2936,6 +2936,128 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused.jar")));
     }
 
+    @Test void invokesOriginalSingletonMapEagerlyAcrossIndependentLibraries() throws Exception {
+        var root = "singleton-map";
+        var producerSource = root + "/producer/Producer.ceylon";
+        var consumerSource = root + "/consumer/Consumer.ceylon";
+        var application = root + "/run.ceylon";
+        var observer = root + "/SingletonMapObserver.java";
+        for (var name : List.of(producerSource, consumerSource, application, observer)) {
+            var target = dir.resolve(name);
+            Files.createDirectories(target.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, target);
+            }
+        }
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("singleton-map.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--singleton-map", runtime.toString())));
+        var producer = dir.resolve("producer.jar");
+        var consumer = dir.resolve("consumer.jar");
+        for (var artifact : Map.of(producer, producerSource, consumer, consumerSource).entrySet()) {
+            var result = launch("--library", "--source-root", root, "--out", artifact.getKey().toString(),
+                    "--language-runtime", runtime.toString(), artifact.getValue());
+            assertEquals(0, result.exit, result.err);
+            assertEquals("", result.err);
+        }
+        assertEquals(Set.of("producer/Producer.class", "producer/Producer$$closure0.class",
+                "producer/Producer$$closure1.class"), jarClassDigests(producer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var slot = "ceylon/language/Singleton.map(" + descriptor + "Lceylon/language/Callable;)Lceylon/language/Singleton;";
+        var call = "ceylon/language/Callable.$call$(Ljava/lang/Object;)Ljava/lang/Object;";
+        try (var library = new JarFile(runtime.toFile()); var consumed = new JarFile(consumer.toFile())) {
+            var singleton = library.getInputStream(library.getJarEntry("ceylon/language/Singleton.class")).readAllBytes();
+            assertEquals(List.of(call, "ceylon/language/Singleton.<init>(" + descriptor + "Ljava/lang/Object;)V"),
+                    methodInstructions(singleton, "map").stream().filter(InvokeInstruction.class::isInstance)
+                            .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList());
+            var bytes = consumed.getInputStream(consumed.getJarEntry("consumer/Consumer.class")).readAllBytes();
+            for (var method : List.of("project", "projectOptional", "projectAliased")) {
+                var calls = methodInstructions(bytes, method).stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).toList();
+                assertTrue(calls.stream().anyMatch(insn -> insn.opcode() == Opcode.INVOKEVIRTUAL
+                        && memberKey(insn).equals(slot)), calls::toString);
+                assertTrue(calls.stream().noneMatch(insn -> memberKey(insn).equals(call)), calls::toString);
+            }
+            var declarations = "META-INF/ceylon-fenix/declarations.tsv";
+            var shapes = new String(consumed.getInputStream(consumed.getJarEntry(declarations)).readAllBytes(), UTF_8);
+            assertTrue(shapes.contains("\tprojectOptional\tprojectOptional\tshared\tSingleton<Integer?>,Integer(Integer?)\tSingleton<Integer>\t"),
+                    shapes);
+        }
+        Files.createDirectory(dir.resolve("empty"));
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-sourcepath", "empty",
+                "--module-path", "empty", "-cp", cp, "-d", "observer", observer)));
+        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                        "SingletonMapObserver", runtime.toString(), producer.toString(), consumer.toString())));
+
+        var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(), application);
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("app/classes");
+        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(runtime).keySet()));
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        var programCalls = invocations(Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class")))
+                .stream().map(CompileCommandTest::memberKey).toList();
+        assertEquals(2, Collections.frequency(programCalls, slot), programCalls::toString);
+        assertTrue(programCalls.stream().noneMatch(member -> member.startsWith("ceylon/language/Tuple.<init>")), programCalls::toString);
+        assertBatchExit("", process("jar", List.of("--create", "--file", "app.jar", "-C", "app/classes", ".")));
+        assertBatchExit("1\n42\n1\n2\n42\n1\n42\n2\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        runtime + File.pathSeparator + "app.jar", program)));
+
+        var bad = root + "/consumer/Bad.ceylon";
+        Files.writeString(dir.resolve(bad), """
+                shared class Bad() {
+                    shared Singleton<Integer> project(Singleton<Integer?> source, Integer(Integer) collecting)
+                            => source.map<Integer>(collecting);
+                }
+                """);
+        var incompatible = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--out", "refused.jar", bad);
+        assertEquals(1, incompatible.exit, incompatible.err);
+        assertTrue(incompatible.err.contains("Bad.ceylon:3:") && incompatible.err.contains("assignable"), incompatible.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+
+        var reverse = root + "/consumer/Reverse.ceylon";
+        Files.writeString(dir.resolve(reverse), """
+                shared class Reverse() {
+                    shared Integer(Integer?) invalid(Integer(Integer) collecting) {
+                        Integer(Integer?) saved = collecting;
+                        return saved;
+                    }
+                }
+                """);
+        var wrongView = command("--library", "--source-root", root, "--language-runtime", runtime.toString(),
+                "--out", "refused.jar", reverse);
+        assertEquals(1, wrongView.exit, wrongView.err);
+        assertTrue(wrongView.err.contains("Reverse.ceylon:3:") && wrongView.err.contains("assignable"), wrongView.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+
+        var predecessor = dir.resolve("callable.jar");
+        LanguageLibraryBuilder.buildWithFixedUnaryCallable(predecessor);
+        var legacySource = root + "/consumer/LegacyProbe.ceylon";
+        Files.writeString(dir.resolve(legacySource), """
+                shared class LegacyProbe() {
+                    shared Singleton<Integer> project(Singleton<Integer> source, Integer(Integer) collecting)
+                            => source.map<Integer>(collecting);
+                }
+                """);
+        var missingCapability = command("--library", "--source-root", root, "--language-runtime", predecessor.toString(),
+                "--out", "refused.jar", legacySource);
+        assertEquals(1, missingCapability.exit, missingCapability.err);
+        assertTrue(missingCapability.err.contains("LegacyProbe.ceylon:3:")
+                && missingCapability.err.contains("requires the eager Singleton.map language runtime"), missingCapability.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+        var invalid = dir.resolve("missing-singleton.jar");
+        rewriteRuntime(runtime, invalid, "ceylon/language/Singleton.class", null);
+        var missing = command("--library", "--source-root", root, "--language-runtime", invalid.toString(),
+                "--out", "refused.jar", legacySource);
+        assertEquals(2, missing.exit, missing.err);
+        assertTrue(missing.err.contains("missing entries [ceylon/language/Singleton.class]"), missing.err);
+        assertFalse(Files.exists(dir.resolve("refused.jar")));
+    }
+
     @Test void linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment() throws Exception {
         String input = "environment.ceylon";
         for (var name : List.of(input, "RuntimeObjectsObserver.java")) {

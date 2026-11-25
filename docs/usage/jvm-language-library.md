@@ -466,9 +466,42 @@ General spread, other tuple argument shapes and binary callable emission
 remain open. Standalone application compilation continues to use its private
 callable ABI. [M182 scope](../../specs/r4-singleton-map-nightly-proposal.md#m182--export-a-captured-fixed-unary-native-callable)
 
+## Execute the eager Singleton.map override
+
+Build the slice with `--singleton-map` or
+`LanguageLibraryBuilder.buildWithSingletonMap(Path)`. A checked
+`Singleton<Integer>` or `Singleton<Integer?>` can call `map` to produce
+`Singleton<Integer>`. The caller passes the checked Result descriptor.
+The runtime invokes the callback before returning and keeps that result
+box in the new Singleton and its cursors.
+
+~~~powershell
+$fixture = 'cli/src/test/resources/programs/language-slice/singleton-map'
+$work = 'build/singleton-map'
+New-Item -ItemType Directory -Force "$work/relocated","$work/empty" | Out-Null
+$runtime = "$work/relocated/singleton-map.jar"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --singleton-map $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/producer.jar" "$fixture/producer/Producer.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out "$work/consumer.jar" "$fixture/consumer/Consumer.ceylon"
+$classpath = "$runtime;$work/producer.jar;$work/consumer.jar"
+javac --release 25 -proc:none -implicit:none -sourcepath "$work/empty" --module-path "$work/empty" -cp $classpath -d "$work/observer" "$fixture/SingletonMapObserver.java"
+java -Xverify:all --limit-modules java.base -cp "$classpath;$work/observer" SingletonMapObserver $runtime "$work/producer.jar" "$work/consumer.jar"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --language-runtime $runtime --out "$work/app" --entry run "$fixture/run.ceylon"
+jar --create --file "$work/app.jar" -C "$work/app/classes" .
+java -Xverify:all --limit-modules java.base -cp "$runtime;$work/app.jar" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+Source libraries can also pass and return fixed `Integer(Integer?)`
+callbacks. Such a callback takes the optional Integer box or JVM null
+and advertises a `Tuple<Integer?,Integer?,Empty>` argument descriptor.
+Standalone applications wrap their private callable at the call site
+for native dispatch. The public Iterable default and other checked
+Result applications are separate scope.
+[M183 scope](../../specs/r4-singleton-map-nightly-proposal.md#m183--link-and-execute-the-original-eager-singletonmap-override)
+
 ## Link the slice to a Ceylon application
 
-Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, optional Singleton, or fixed-unary Callable
+Build the minimal, boxed Integer, boxed Comparison, boxed ordering, JVM leaves, Iterator, runtime objects, nominal descriptors, Character, empty sequence, one-element Tuple, emptyOrSingleton, Singleton, optional Singleton, fixed-unary Callable, or eager Singleton.map
 slice as above and pass its local path to `compile.java` once with
 `--language-runtime`. At runtime, include that same slice and the
 compiled application in the Java classpath.

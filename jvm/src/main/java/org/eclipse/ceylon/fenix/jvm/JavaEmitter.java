@@ -239,7 +239,7 @@ final class JavaEmitter {
                         first.sourceName(), owner.name() + "::new", object.location());
         }
         for (var member : object.members()) libraryMember(member, iface);
-        for (var closure : closures) libraryClosure(closure);
+        for (var closure : closures) nativeClosure(closure);
         if (checkPlatformResult) {
             line("private static <T> T $checkPlatformResult(T result) {", null);
             line("if (result == null) throw new " + reference(LanguageRuntime.ASSERTION_ERROR)
@@ -249,29 +249,36 @@ final class JavaEmitter {
         }
         line("}", null);
     }
-    private void libraryClosure(Closure closure) {
+    private void nativeClosure(Closure closure) {
         var at = closure.location();
         var integer = reference(LanguageRuntime.INTEGER);
         var typeDescriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
         var element = typeDescriptor + ".klass(" + integer + ".class)";
+        boolean optional = LinkedCallable.optionalInput(closure.signature());
+        var input = optional ? typeDescriptor + ".union(" + element + ", " + typeDescriptor + ".klass("
+                + reference(LanguageRuntime.NULL_CLASS) + ".class))" : element;
         var tuple = typeDescriptor + ".klass(" + reference(LanguageRuntime.TUPLE) + ".class, "
-                + element + ", " + element + ", " + typeDescriptor + ".klass(" + reference(LanguageRuntime.EMPTY) + ".class))";
+                + input + ", " + input + ", " + typeDescriptor + ".klass(" + reference(LanguageRuntime.EMPTY) + ".class))";
         line("private static final class " + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + integer + "> {", at);
         for (var capture : closure.captures())
             line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
         line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        line("super(" + element + ", " + tuple + ", \"" + LinkedCallable.LOGICAL + "\", (short)-1);", at);
+        line("super(" + element + ", " + tuple + ", \"" + LinkedCallable.logical(closure.signature()) + "\", (short)-1);", at);
         for (var capture : closure.captures())
             line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
         line("@Override public " + integer + " $call$(" + reference("java.lang.Object") + " argument) {", at);
-        line("return " + integer + ".instance($invoke(((" + integer + ")argument).longValue()));", at);
+        var cast = "((" + integer + ")argument)";
+        var unboxed = cast + ".longValue()";
+        var operand = optional ? library != null ? cast
+                : "argument == null ? null : new " + boxName(Kind.INTEGER) + "(" + unboxed + ")" : unboxed;
+        line("return " + integer + ".instance($invoke(" + operand + "));", at);
         line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
         var parameter = closure.body().parameters().getFirst();
-        functionBody(closure.body(), "private long $invoke(long " + parameter.binding() + ")", false);
+        functionBody(closure.body(), "private long $invoke(" + type(parameter.type()) + " " + parameter.binding() + ")", false);
         instance = "this";
         line("}", null);
     }
@@ -333,6 +340,10 @@ final class JavaEmitter {
             line("}",null);
         }
         for (var closure : app.closures()) {
+            if (LinkedCallable.nativeSignature(closure.signature())) {
+                nativeClosure(closure);
+                continue;
+            }
             line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + " {", closure.location());
             for (var capture : closure.captures())
                 line("private final " + type(capture.type()) + " " + capture.binding() + ";", closure.location());
@@ -1030,7 +1041,7 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
-            if (c.equals(LinkedCallable.SIGNATURE))
+            if (LinkedCallable.nativeSignature(c))
                 return reference(LanguageRuntime.CALLABLE) + "<" + reference(LanguageRuntime.INTEGER) + ">";
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
@@ -1279,7 +1290,7 @@ final class JavaEmitter {
                 yield concatenation(x, parts);
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
-            case ConstructExpr x -> mapped(x, "new " + (library != null && !x.type().equals(LinkedCallable.SIGNATURE) ? type(x.type())
+            case ConstructExpr x -> mapped(x, "new " + (library != null && !LinkedCallable.nativeSignature(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, (library == null ? x.binding()
@@ -1295,10 +1306,15 @@ final class JavaEmitter {
             case RuntimeMemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.method()
                     + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
-            case IndirectCall x -> mapped(x, x.callable().type().equals(LinkedCallable.SIGNATURE)
-                    ? "(" + expression(x.callable()) + ").$call$(" + reference(LanguageRuntime.INTEGER)
-                        + ".instance(" + expression(x.arguments().getFirst()) + ")).longValue()"
-                    : "(" + expression(x.callable()) + ").$invoke(" + arguments(x.arguments()) + ")");
+            case IndirectCall x -> {
+                var callee = "(" + expression(x.callable()) + ")";
+                if (!LinkedCallable.nativeSignature(x.callable().type()))
+                    yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
+                var input = expression(x.arguments().getFirst());
+                if (!LinkedCallable.optionalInput(x.callable().type()))
+                    input = reference(LanguageRuntime.INTEGER) + ".instance(" + input + ")";
+                yield mapped(x, callee + ".$call$(" + input + ").longValue()");
+            }
             case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
                     + "(" + arguments(x.arguments()) + ")";
             case NumericCastExpr x -> {

@@ -427,6 +427,25 @@ final class LanguageRuntime {
         verifyPayload(classes, FIXED_UNARY_CALLABLE_PINS, Set.of());
     }
 
+    private static final String SINGLETON_MAP_RECORD = "META-INF/ceylon-fenix/" + SingletonMapRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SINGLETON_MAP_PINS = singletonMapPins();
+
+    private static Map<String, Pin> singletonMapPins() {
+        var pins = new HashMap<>(FIXED_UNARY_CALLABLE_PINS);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(10423, "08e464da3bc9991fae931830527666114927a10cc25a82eff6eb9f9c3072812d"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(6457, "2ecfbc3c063b50aa5c1d17da6c7e948d2a45b557d195f79325faf5f771c44880"));
+        pins.put(SINGLETON_MAP_RECORD, new Pin(237, "c7b8b403998ec56cb2dad74a8b441f473cb108866372ff9d7211f9ac30b1504f"));
+        pins.put(classEntry(SINGLETON_CLASS),
+                new Pin(3044, "bddeed3e5482d6a60431e544a2bb956fa570362e111994704e5259417f8ad938"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifySingletonMapPayload(Path classes) throws IOException {
+        verifyPayload(classes, SINGLETON_MAP_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -462,10 +481,12 @@ final class LanguageRuntime {
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                 throw invalid(supplied, "expected a regular .jar");
             try (var jar = new JarFile(path.toFile(), false)) {
-                // Size selects the candidate inventory. Every byte, including provenance, is checked below.
+                // A binding record can distinguish products built from the same pinned sources.
+                // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = size == FIXED_UNARY_CALLABLE_PROVENANCE.size() ? FIXED_UNARY_CALLABLE_PINS
+                var pins = jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS
+                        : size == FIXED_UNARY_CALLABLE_PROVENANCE.size() ? FIXED_UNARY_CALLABLE_PINS
                         : size == OPTIONAL_SINGLETON_PROVENANCE.size() ? OPTIONAL_SINGLETON_PINS
                         : size == SINGLETON_PROVENANCE.size() ? SINGLETON_PINS
                         : size == EMPTY_OR_SINGLETON_PROVENANCE.size() ? EMPTY_OR_SINGLETON_PINS
@@ -538,6 +559,10 @@ final class LanguageRuntime {
 
     boolean owns(String binaryName) {
         return entries.containsKey(classEntry(binaryName));
+    }
+
+    boolean hasSingletonMap() {
+        return entries.containsKey(SINGLETON_MAP_RECORD);
     }
 
     static boolean standaloneSingleton(String binding) {

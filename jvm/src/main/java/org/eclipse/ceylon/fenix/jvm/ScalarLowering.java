@@ -1010,7 +1010,9 @@ final class ScalarLowering {
                     if (privateMember) sequences = sequenceCandidate;
                     else if (n instanceof Tree.Term term && linkedSequenceCarrier(term.getTypeModel()) != null
                             || n instanceof Tree.QualifiedMemberExpression member && (LinkedEmptySequence.slot(member) != null
-                                    || sourceLibrary && linkedSequenceSlot(member) != null)) {
+                                    || sourceLibrary && linkedSequenceSlot(member) != null
+                                    || linkedSingletonMap && LinkedSingleton.map(member)
+                                        && LinkedSingleton.singleton(linkedTupleType(member.getPrimary().getTypeModel())))) {
                         super.visitAny(n);
                         return;
                     }
@@ -1959,6 +1961,7 @@ final class ScalarLowering {
     private boolean linkedEmptyOrSingleton;
     private boolean linkedSingleton;
     private boolean linkedOptionalSingleton;
+    private boolean linkedSingletonMap;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> privateSingletonBindings = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -1987,6 +1990,8 @@ final class ScalarLowering {
             case Tree.BaseMemberExpression read -> carrier.equals(bindingKinds.get(read.getDeclaration())) ? carrier : null;
             case Tree.InvocationExpression call when LinkedTuple.constructor(call) -> carrier;
             case Tree.InvocationExpression call when publicSingletonConstructor(call) -> carrier;
+            case Tree.InvocationExpression call when linkedSingletonMap && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                    && LinkedSingleton.map(member) && LinkedSingleton.integerMap(call, member) -> carrier;
             case Tree.InvocationExpression call when LinkedSingleton.singleton(carrier)
                     && call.getPrimary() instanceof Tree.BaseMemberExpression method
                     && functions.contains(method.getDeclaration()) && !privateSingletonBindings.contains(method.getDeclaration()) -> carrier;
@@ -2575,9 +2580,10 @@ final class ScalarLowering {
     }
     private Callable callable(Type t, Node n) {
         if (sourceLibrary) {
-            if (!linkedCallable || !LinkedCallable.admits(t, unit))
-                reject(n, "Source libraries require the fixed Integer(Integer) runtime callable");
-            return LinkedCallable.SIGNATURE;
+            var signature = LinkedCallable.signature(t, unit, linkedSingletonMap);
+            if (!linkedCallable || signature == null)
+                reject(n, "Source libraries require an admitted fixed-unary Integer runtime callable");
+            return signature;
         }
         var tuple = required(unit.getCallableTuple(t));
         var types = unit.getCallableArgumentTypes(t);
@@ -2860,8 +2866,8 @@ final class ScalarLowering {
             if (fields.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > 254)
                 reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
             if (sourceLibrary && (!(owner instanceof org.eclipse.ceylon.model.typechecker.model.Class)
-                    || !signature.equals(LinkedCallable.SIGNATURE)))
-                reject(n, "Runtime closures require a fixed Integer(Integer) function in a source library class or object");
+                    || !LinkedCallable.nativeSignature(signature)))
+                reject(n, "Runtime closures require an admitted fixed-unary Integer function in a source library class or object");
             closures.add(new Closure(name, signature, fields,
                     new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n),
                     sourceLibrary ? required(references.get(owner)) : null));
@@ -3396,6 +3402,7 @@ final class ScalarLowering {
             linkedEmptyOrSingleton = runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
             linkedSingleton = runtime.owns(LanguageRuntime.SINGLETON_CLASS);
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
+            linkedSingletonMap = runtime.hasSingletonMap();
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
                 linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
@@ -5445,7 +5452,8 @@ final class ScalarLowering {
             var pm = required(p.getParameterModel());
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
-            boolean runtimeCallable = sourceLibrary && linkedCallable && LinkedCallable.admits(parameterType(pm), unit);
+            boolean runtimeCallable = sourceLibrary && linkedCallable
+                    && LinkedCallable.signature(parameterType(pm), unit, linkedSingletonMap) != null;
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (runtimeCallable || entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
@@ -6689,6 +6697,7 @@ final class ScalarLowering {
                 || value.type() == Kind.STRING)) return;
         if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
                 && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
+        if (LinkedCallable.widens(value.type(), expected)) return;
         boolean text = expected == Kind.NULLABLE_STRING && text(value);
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
         if (value.type() == Kind.CHARACTER && expected instanceof Reference ref && linkedCharacter != null)
@@ -8165,6 +8174,9 @@ final class ScalarLowering {
             return linkedTuple((Tree.ListedArgument) args.get(0), ((Tree.ListedArgument) args.get(1)).getExpression(), c);
         }
         if (usesLinkedEmptySlots() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            if (linkedSingleton && LinkedSingleton.map(member)
+                    && LinkedSingleton.singleton(linkedTupleType(member.getPrimary().getTypeModel())))
+                return linkedSingletonMap(c, member);
             var slot = linkedSequenceSlot(member);
             if (slot != null && (linkedEmptyReceiver(member.getPrimary()) || linkedEmptyLiteralMember(member)))
                 return linkedEmptyMember(slot, linkedEmptyOperand(member.getPrimary()), arguments(c), c, statement);
@@ -8334,7 +8346,7 @@ final class ScalarLowering {
         }
         Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
         boolean callableProperty = sourceLibrary && linkedCallable && directTarget instanceof Value
-                && LinkedCallable.admits(c.getPrimary().getTypeModel(), unit);
+                && LinkedCallable.signature(c.getPrimary().getTypeModel(), unit, linkedSingletonMap) != null;
         boolean direct = functions.contains(directTarget) || members.contains(directTarget) && !callableProperty
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent());
         if (!direct) {
@@ -10155,6 +10167,28 @@ final class ScalarLowering {
         return new ConstructExpr(carrier, LanguageRuntime.SINGLETON_CLASS, List.of(integer, boxed), location);
     }
 
+    private Expr linkedSingletonMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        if (!linkedSingletonMap)
+            reject(call, "Singleton.map requires the eager Singleton.map language runtime");
+        if (!LinkedSingleton.integerMap(call, member))
+            reject(call, "Linked Singleton.map requires an Integer result");
+        var listed = call.getPositionalArgumentList();
+        if (call.getNamedArgumentList() != null || listed == null || listed.getPositionalArguments().size() != 1
+                || !(listed.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Linked Singleton.map requires one listed callback argument");
+        var projection = ((Tree.ListedArgument) listed.getPositionalArguments().getFirst()).getExpression();
+        var actual = ungroup(projection).getTypeModel();
+        var signature = LinkedCallable.signature(actual, unit, true);
+        if (signature == null || !actual.isSubtypeOf(LinkedSingleton.projection(member)))
+            reject(projection, "Linked Singleton.map requires a compatible fixed Integer(Integer) or Integer(Integer?) callback");
+        var receiver = expr(member.getPrimary());
+        if (!LinkedSingleton.singleton(receiver.type()))
+            reject(member.getPrimary(), "Singleton.map requires the public Singleton receiver");
+        var callback = boundary(expr(projection), signature, projection);
+        return new RuntimeMemberCall(LinkedSingleton.OWNER, receiver, member.getDeclaration().getName(),
+                List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+    }
+
     private Expr linkedEmptySingleton(String owner, Tree.Term site) {
         var kind = owner.equals(LanguageRuntime.EMPTY_SINGLETON) ? LinkedEmptySequence.EMPTY : LinkedEmptySequence.CURSOR;
         return new RuntimeCall(kind, owner, "get_", List.of(), loc(site));
@@ -10620,6 +10654,10 @@ final class ScalarLowering {
         if(raw.type()==Kind.BOOLEAN && (target==Kind.ERASED || target instanceof Variable)) return new CastExpr(target,raw,loc(n));
         if((raw.type()==Kind.ERASED || raw.type() instanceof Variable) && target==Kind.BOOLEAN) return new CastExpr(target,raw,loc(n));
         if (raw.type() instanceof Callable from && target instanceof Callable to) {
+            if (LinkedCallable.widens(from, to))
+                return new CastExpr(target, raw, loc(n));
+            if (LinkedCallable.nativeSignature(from) && LinkedCallable.nativeSignature(to))
+                reject(n, "A definite-input callable cannot accept an optional argument");
             if (from.parameters().size() != to.parameters().size()) throw new IllegalStateException("Substitution changed arity");
             String name = "$closure" + nextClosure++;
             var parameters = new ArrayList<Parameter>(); var operands = new ArrayList<Expr>();
@@ -10762,7 +10800,7 @@ final class ScalarLowering {
     }
     private Kind stateScalar(Type type, Node n) {
         var kind = scalar(type, n);
-        if (kind.equals(LinkedCallable.SIGNATURE)) return kind;
+        if (LinkedCallable.nativeSignature(kind)) return kind;
         if (kind != Kind.BYTE && kind != Kind.INTEGER && kind != Kind.FLOAT && kind != Kind.BOOLEAN && kind != Kind.STRING
                 && kind != Kind.ERASED && !(kind instanceof Reference) && !(kind instanceof NextResult)
                 && !(kind instanceof OptionalReference) && !(kind instanceof OptionalValue) && kind!=Kind.NULLABLE_STRING)

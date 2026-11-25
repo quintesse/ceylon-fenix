@@ -3,6 +3,7 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 
@@ -69,6 +70,26 @@ final class LinkedSingleton {
 
     static boolean constructor(Tree.InvocationExpression call) {
         return call.getPrimary() instanceof Tree.BaseTypeExpression type && owner(type.getDeclaration(), call.getUnit());
+    }
+
+    static boolean map(Tree.QualifiedMemberExpression member) {
+        var owner = member.getUnit().getLanguageModuleDeclaration("Singleton");
+        return owner instanceof org.eclipse.ceylon.model.typechecker.model.Class singleton
+                && !member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
+                && member.getDeclaration() == singleton.getDirectMember("map", null, false);
+    }
+
+    static boolean integerMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var unit = call.getUnit();
+        var target = member.getTarget();
+        return singleton(carrier(member.getPrimary().getTypeModel(), true)) && OWNER.equals(carrier(call.getTypeModel(), true))
+                && target != null && target.getTypeArgumentList().size() == 1
+                && target.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType());
+    }
+
+    static Type projection(Tree.QualifiedMemberExpression member) {
+        var map = (Function) member.getDeclaration();
+        return member.getTarget().getTypedParameter(map.getFirstParameterList().getParameters().getFirst()).getFullType();
     }
 
     static boolean indexed(Tree.IndexExpression index, boolean optional) {

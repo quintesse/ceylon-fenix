@@ -8892,3 +8892,44 @@ logs and test inventories are in `build/m182/round-2/`. The 713-input
 before and after manifests match SHA-256
 `2a104f925abd03d713068a158fe950e993f74dcdd32fb917f54c3bce6e1070ac`.
 [M182 corrected validation](milestone-182-fixed-unary-callable.md#2026-11-25-corrected-validation)
+
+### 2026-11-25 M183 eager Singleton.map clean validation
+
+On Windows 11 build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1, the wrapper exited 0 in **597.3184236 seconds**.
+All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker)
+with no failures, errors or skips. All 680 predecessor identifiers
+remain. The new eager Singleton.map CLI case took 21.320 seconds.
+The clean run finished 32.682 seconds below the limit. Logs, reports
+and test inventories are in `build/m183/completion/`. The 718-input
+before and after manifests match SHA-256
+`b2c5c28ce4ceb67485004bbbc8ab8b8c9b960f13a15466b0a0e89df55f9ca6d8`.
+[M183 implementation and validation](milestone-183-singleton-map.md)
+
+### 2026-11-25 M183 corrected eager Singleton.map clean validation
+
+After independent review identified the callable variance gap, the
+corrected candidate ran on Windows 11 build 26200, Ryzen 9 5950X,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The wrapper exited 0 in
+**595.4325293 seconds**. All 27 actionable tasks executed.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **681** fresh tests passed (93 CLI, 419 JVM and 169 typechecker)
+with zero failures, errors or skips. The eager Singleton.map CLI case
+now covers widening through an alias and a return, object and
+descriptor identity, and rejection of the reverse assignment. It took
+23.136 seconds. All 680 predecessor identifiers remain. The wrapper
+finished 34.567 seconds below the limit. Reports, logs and test
+inventories are in `build/m183/round-2/`. The 718-input before and
+after manifests match SHA-256
+`315d503e040ea89fdf32bdad5155027c3de589b5943b97b2014fca6199ef4910`.
+[M183 corrected validation](milestone-183-singleton-map.md#2026-11-25-corrected-validation)
