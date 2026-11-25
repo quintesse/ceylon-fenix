@@ -1116,10 +1116,16 @@ class CompileCommandTest {
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         verifyNumericReplayBytecode(classes);
 
-        var scalar = command("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
+        var scalar = launch("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
         assertEquals(0, scalar.exit, scalar.err);
+        var relocated = launch("--out", "relocated scalar %", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
+        assertEquals(0, relocated.exit, relocated.err);
         var scalarClasses = dir.resolve("scalar/classes");
         var scalarInventory = directoryClassDigests(scalarClasses);
+        assertEquals(scalarInventory, directoryClassDigests(dir.resolve("relocated scalar %/classes")));
+        for (var generated : List.of("src/org/eclipse/ceylon/fenix/generated/Program.java", "source-map.tsv"))
+            assertArrayEquals(Files.readAllBytes(dir.resolve("scalar").resolve(generated)),
+                    Files.readAllBytes(dir.resolve("relocated scalar %").resolve(generated)), generated);
         assertTrue(Collections.disjoint(scalarInventory.keySet(), jarClassDigests(runtime).keySet()));
         var scalarExpected = Files.readString(dir.resolve("boxed.out"));
         assertEquals(41, scalarExpected.lines().count());

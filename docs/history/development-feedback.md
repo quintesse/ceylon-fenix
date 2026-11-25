@@ -10341,3 +10341,70 @@ the two respective baselines. Neither the wrapper nor an individual
 case crossed a growth threshold. JUnit sums measure work across
 overlapping forks.
 [M201 review handoff](milestone-201-linked-float-aggregates.md#frozen-clean-validation-and-review-handoff)
+
+## 2026-11-25 M202 deterministic scalar helper clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **533.7399824 seconds**, 96.2600176 seconds
+below the limit. The host was Windows 11 Pro build 26200, Ryzen 9
+5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 with four workers.
+All 27 tasks executed. All 688 tests ran freshly with zero failures,
+errors or skips (96 CLI, 421 JVM and 171 typechecker). Test identities
+match M201 and M197. The 788-path before and after manifests match
+at `be89da55f6d182ac86f4a8f1936fd2dd8b5b38b361be668c3d77ce786b126e47`.
+Logs, XML, counts, task timeline and input inventory are under
+`build/m202/completion/`.
+
+The existing Byte and numeric replay case now launches two fresh
+compiler processes with the same source and runtime, relocates one
+output, and compares the complete class inventory and digests,
+generated Java and source map. It retains the 41-line oracle in both
+launch modes. The isolated offline reproduction separately compares
+full disassembly and the oracle across independently staged compilers.
+
+| Seconds | M197 batch start | M201 | M202 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 524.359 | 532.835 | 533.740 |
+| Expanded Byte and numeric replay | 14.933 | 18.307 | 24.226 |
+| Other 95 CLI cases, summed | 494.807 | 499.824 | 495.696 |
+| All 421 JVM cases, summed | 766.865 | 772.335 | 759.744 |
+| All 171 typechecker cases, summed | 108.046 | 108.909 | 106.692 |
+
+CLI check finished last, followed by compiler staging, in the three
+runs. Wrapper deltas were +0.905 seconds (0.17%) from M201 and
++9.381 seconds (1.79%) from M197. The affected case triggered the
+per-case threshold (+5.919 seconds and 32.33% from M201). No other
+case crossed the threshold. The JUnit sums measure work across
+overlapping forks. [Frozen evidence](milestone-202-deterministic-scalar-helpers.md#2026-11-25-frozen-clean-validation)
+
+### 2026-11-25 M202 runtime growth investigation
+
+The matched warmed CLI wrapper ran the expanded Byte and numeric
+replay plus unchanged Float transport and boxed Float owner cases
+on M197, M201 and M202. The Byte case took 13.939, 16.829 and
+21.978 seconds, respectively. The two unchanged controls summed to
+21.241, 23.010 and 22.466 seconds. The focused measurements reproduce
+5.149 seconds of growth from M201 in the affected case while the
+controls ran 0.544 seconds faster. [Matched command and logs](milestone-202-deterministic-scalar-helpers.md#matched-runtime-growth-investigation)
+
+In the phase probe, the M201 in-process scalar compile took 1.194
+seconds. M202's two fresh source launches took 6.318 and 6.401 seconds
+through class emission. Precompiling the same launcher once and using
+it in two new JVMs took 6.321 and 6.272 seconds with the precompile
+included. The pair allows at most a 0.129-second measured saving and
+would remove direct source-launcher coverage from the replay. The
+implementation keeps both source-launcher processes because the
+regression depends on independent compiler startup states. The
+matched finding is ready for independent review on the frozen
+candidate. [Phase comparison](milestone-202-deterministic-scalar-helpers.md#matched-runtime-growth-investigation)
+
+The independent reviewer verified the matched and phase results from raw
+JUnit XML. The 5.149-second case increase tracks the 5.123 to 5.206 seconds
+of measured extra work from the two fresh compiler processes. The tested
+precompiled-launcher control changed the phase by +0.003 and −0.129
+seconds. The retained cost covers independent startup states and the
+source-launcher path. The timing finding was resolved and the frozen
+candidate approved in round 1. [Independent review](milestone-202-deterministic-scalar-helpers.md#2026-11-25-independent-review-round-1)

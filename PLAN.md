@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-25. **M1–M201 are completed and closed after independent review.
+Updated 2026-11-25. **M1–M202 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -229,6 +229,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M199: boxed Float protocol dispatch | Closed after independent round 2. Clean offline check passed 688 fresh tests in 528.5389336 s | [Contract](specs/r4-boxed-float-protocols.md) · [Review and closure](docs/history/milestone-199-boxed-float-protocols.md#2026-11-25-closure) |
 | M200: source Float Iterable | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.993741 s and matched timing resolved wrapper growth | [Contract](specs/r4-source-float-iterable.md) · [Review and closure](docs/history/milestone-200-source-float-iterable.md#2026-11-25-closure) |
 | M201: linked Float sum and product | Closed after independent round 1. Clean offline check passed 688 fresh tests in 532.834938 s | [Contract](specs/r4-linked-float-aggregates.md) · [Review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure) |
+| M202: deterministic private scalar helpers | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.7399824 s and isolated class outputs matched | [Contract](specs/r4-deterministic-scalar-helpers.md) · [Review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -406,9 +407,16 @@ packaged applications call them through the existing traversal ABI,
 covering Empty, Float Singleton and the exact source Float Iterable.
 [M201 review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure)
 
-The next action is the [M202 investigation](specs/r4-float-witness-next-batch.md#m202--stabilize-scalar-helper-numbering).
-Reproduce the archived differences between independently emitted scalar
-classes and trace the ordering that assigns private helper bindings.
+M202 closed after independent round 1. Canonical generic member roots
+receive private helper bindings in deterministic order. Working and
+source-only isolated compiler runs agree on every emitted scalar class,
+generated source, source map and the 41-line oracle.
+[M202 review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure)
+
+Investigate the [approved M203 successor replay](specs/r4-float-witness-next-batch.md#m203--replay-both-witnesses-against-the-rebuilt-successor).
+Establish the unchanged scalar and extended combined oracles on the
+independently rebuilt Float runtime. Reconcile the artifact and remaining
+omissions, and identify the next measured dependency group.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

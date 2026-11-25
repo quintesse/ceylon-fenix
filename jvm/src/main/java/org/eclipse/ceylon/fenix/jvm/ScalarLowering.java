@@ -3679,10 +3679,7 @@ final class ScalarLowering {
         // retain their own declaration identity, including class overrides of defaults.
         registerSequenceMembers();
         registerReferenceRefinements();
-        for(var member:members) if(member instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f)) {
-            var rootFunction=(org.eclipse.ceylon.model.typechecker.model.Function)root(f);
-            for(int i=0;i<f.getTypeParameters().size();i++)variables.put(f.getTypeParameters().get(i),variables.computeIfAbsent(rootFunction.getTypeParameters().get(i),v->new Variable(bind(rootFunction),0)));
-        }
+        registerGenericMemberVariables();
         for (var member:members) if (equalityRefinement(member)) bindings.put(member,"equals");
         String entryBinding = null;
         var objects = new ArrayList<ObjectType>();
@@ -3944,6 +3941,32 @@ final class ScalarLowering {
         if (!stringReceivers.isEmpty()) for (var declaration : references.keySet())
             if (ancestry(declaration).stream().anyMatch(stringReceivers::contains)) stringReceivers.add(declaration);
     }
+    private void registerGenericMemberVariables() {
+        // Only the first member of a refinement family allocates its root binding.
+        // Order those allocations without relying on the identity map's traversal.
+        var ordered = members.stream()
+                .filter(org.eclipse.ceylon.model.typechecker.model.Function.class::isInstance)
+                .map(org.eclipse.ceylon.model.typechecker.model.Function.class::cast)
+                .filter(this::genericMember)
+                .sorted(Comparator.comparing((Declaration method) -> root(method).getQualifiedNameString())
+                        .thenComparingInt(method -> memberPositionInOwner(root(method))))
+                .toList();
+        for (var method : ordered) {
+            var rootFunction = (org.eclipse.ceylon.model.typechecker.model.Function) root(method);
+            var parameter = method.getTypeParameters().getFirst();
+            var rootParameter = rootFunction.getTypeParameters().getFirst();
+            variables.put(parameter, variables.computeIfAbsent(rootParameter,
+                    ignored -> new Variable(bind(rootFunction), 0)));
+        }
+    }
+
+    private static int memberPositionInOwner(Declaration member) {
+        var declarations = member.getContainer().getMembers();
+        for (int i = 0; i < declarations.size(); i++)
+            if (declarations.get(i) == member) return i;
+        throw new IllegalStateException("Unlisted generic root " + member.getQualifiedNameString());
+    }
+
     private void registerReferenceRefinements() {
         for (var member : members) {
             if (sequenceSlots.containsKey(member)) continue;
