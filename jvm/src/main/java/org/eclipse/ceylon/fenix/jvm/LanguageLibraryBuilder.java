@@ -36,7 +36,7 @@ public final class LanguageLibraryBuilder {
     private static final String RECORDS = "META-INF/ceylon-fenix/";
     private static final String ENTRY_RECORD = RECORDS + "library-entries.tsv";
     private static final String OMISSION_RECORD = RECORDS + "library-omissions.tsv";
-    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR }
+    private enum Product { MINIMAL, BOXED_INTEGER, BOXED_COMPARISON, BOXED_ORDERING, JVM_LEAVES, ITERATOR, RUNTIME_OBJECTS, NOMINAL_DESCRIPTORS, CHARACTER, EMPTY_SEQUENCE, ONE_ELEMENT_TUPLE, EMPTY_OR_SINGLETON, SINGLETON, OPTIONAL_SINGLETON, FIXED_UNARY_CALLABLE, SINGLETON_MAP, ITERABLE_MAP, STRING, EVERY_PAIR, LIST_PREFIX }
     private record Pin(String resource, String upstream, String digest) {}
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
@@ -112,11 +112,12 @@ public final class LanguageLibraryBuilder {
             case "--iterable-map" -> Product.ITERABLE_MAP;
             case "--string" -> Product.STRING;
             case "--every-pair" -> Product.EVERY_PAIR;
+            case "--list-prefix" -> Product.LIST_PREFIX;
             default -> Product.MINIMAL;
         };
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
-            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair] <new-output.jar>");
+            System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix] <new-output.jar>");
             System.exit(2);
         }
         try {
@@ -230,6 +231,10 @@ public final class LanguageLibraryBuilder {
         build(outputJar, LanguageLibraryBuilder::resource, Product.EVERY_PAIR);
     }
 
+    public static void buildWithListPrefix(Path outputJar) throws IOException {
+        build(outputJar, LanguageLibraryBuilder::resource, Product.LIST_PREFIX);
+    }
+
     static InputStream resource(String name) {
         if (VerifiedLanguageSlice.orderingSource(name) || name.equals(VerifiedStreamUnit.RESOURCES.getFirst().source())
                 || name.equals(VerifiedStreamUnit.ITERABLE.source()) || name.equals(VerifiedLanguageSlice.STRING_SOURCE)
@@ -287,7 +292,8 @@ public final class LanguageLibraryBuilder {
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
         boolean boxedInteger = product != Product.MINIMAL;
-        boolean everyPair = product == Product.EVERY_PAIR;
+        boolean listPrefix = product == Product.LIST_PREFIX;
+        boolean everyPair = product == Product.EVERY_PAIR || listPrefix;
         boolean string = product == Product.STRING || everyPair;
         boolean iterableMap = product == Product.ITERABLE_MAP || string;
         boolean singletonMap = product == Product.SINGLETON_MAP || iterableMap;
@@ -330,7 +336,7 @@ public final class LanguageLibraryBuilder {
                     VerifiedLanguageSlice.checkWithOptionalSingletonRuntime(resources);
             case ITERABLE_MAP -> VerifiedLanguageSlice.checkWithIterableMapRuntime(resources);
             case STRING -> VerifiedLanguageSlice.checkWithStringRuntime(resources);
-            case EVERY_PAIR -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources);
+            case EVERY_PAIR, LIST_PREFIX -> VerifiedLanguageSlice.checkWithEveryPairRuntime(resources);
             case BOXED_ORDERING -> VerifiedLanguageSlice.checkWithOrdering(resources);
             case BOXED_COMPARISON -> VerifiedLanguageSlice.checkWithComparison(() -> resources.apply(VerifiedComparisonUnit.SOURCE));
             default -> VerifiedLanguageSlice.check();
@@ -390,7 +396,7 @@ public final class LanguageLibraryBuilder {
         }
         var nominalRecords = nominal ? NominalRuntimeProduct.emit(checked.nominalRuntime(), generated) : Map.<String, String>of();
         var characterBindings = character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
-        var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated, string) : null;
+        var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated, string, listPrefix) : null;
 
         var tupleBindings = tuple ? TupleRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
         var optionalBindings = emptyOrSingleton ? EmptyOrSingletonRuntimeProduct.emit(checked.emptyOrSingleton(), generated) : null;
@@ -398,8 +404,8 @@ public final class LanguageLibraryBuilder {
                 optionalSingleton, singletonMap, iterableMap, string) : null;
         if (iterableMap) IterableMapRuntimeProduct.emit(checked.iterable(), generated);
         if (string) {
-            StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration());
-            generated.put(StringRuntimeProduct.SOURCE, StringRuntimeProduct.extract(stringNative));
+            StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix);
+            generated.put(StringRuntimeProduct.SOURCE, StringRuntimeProduct.extract(stringNative, listPrefix));
         }
         if (everyPair) EveryPairRuntimeProduct.emit(checked.everyPair(), checked.emptySequenceRuntime(), generated);
         var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated) : null;
@@ -500,9 +506,12 @@ public final class LanguageLibraryBuilder {
                     StringRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (everyPair) write(classes.resolve(RECORDS + EveryPairRuntimeProduct.BINDINGS),
                     EveryPairRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
+            if (listPrefix) write(classes.resolve(RECORDS + ListPrefixRuntimeProduct.BINDINGS),
+                    ListPrefixRuntimeProduct.RECORD.getBytes(StandardCharsets.UTF_8));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
-                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair);
-            if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
+                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix);
+            if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
+            else if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
             else if (string) LanguageRuntime.verifyStringPayload(classes);
             else if (iterableMap) LanguageRuntime.verifyIterableMapPayload(classes);
             else if (singletonMap) LanguageRuntime.verifySingletonMapPayload(classes);
@@ -603,7 +612,8 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.STRING.ordinal()) StringRuntimeProduct.verify(loader);
-            if (product == Product.EVERY_PAIR) EveryPairRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.EVERY_PAIR.ordinal()) EveryPairRuntimeProduct.verify(loader);
+            if (product == Product.LIST_PREFIX) ListPrefixRuntimeProduct.verify(loader);
             if (product != Product.MINIMAL && product != Product.BOXED_INTEGER) {
                 var comparison = Class.forName("ceylon.language.Comparison", false, loader);
                 lookup.findVirtual(comparison, "getString", MethodType.methodType(String.class));
@@ -648,7 +658,7 @@ public final class LanguageLibraryBuilder {
     private static void writeOrderingRecords(Path classes, boolean comparable, boolean jvmLeaves, boolean iterator,
             boolean runtimeObjects, boolean nominal, boolean character, boolean emptySequence, boolean tuple,
             boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, boolean fixedUnaryCallable,
-            boolean singletonMap, boolean iterableMap, boolean string, boolean everyPair) throws IOException {
+            boolean singletonMap, boolean iterableMap, boolean string, boolean everyPair, boolean listPrefix) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -700,6 +710,15 @@ public final class LanguageLibraryBuilder {
                     "Descriptor unions other than Integer|Null and Character|Null")
                     .replace("variance overrides and tuple descriptors", "variance overrides and general tuple descriptors");
             omissions += EveryPairRuntimeProduct.OMISSIONS;
+        }
+        if (listPrefix) {
+            omissions = omissions.replace("List, Sequential and Empty outside size, indexed lookup, rest and iterator",
+                    "List, Sequential and Empty outside size, indexed lookup, rest, iterator and selected prefix bodies")
+                    .replace("nonempty List execution is outside this product", "other nonempty List defaults are outside this product")
+                    .replace("Ranged and String/List remain open", "Ranged and general String/List dispatch remain open")
+                    .replace("collection companions, tokenization, equality, membership, other text operations",
+                            "other collection companions, tokenization, other text operations");
+            omissions += ListPrefixRuntimeProduct.OMISSIONS;
         }
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");

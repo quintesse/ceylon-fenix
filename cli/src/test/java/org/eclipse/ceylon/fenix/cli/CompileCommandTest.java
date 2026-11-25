@@ -3209,32 +3209,7 @@ class CompileCommandTest {
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(consumer).keySet()));
         var program = "org.eclipse.ceylon.fenix.generated.Program";
         var programBytes = Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"));
-        var programCalls = invocations(programBytes)
-                .stream().map(CompileCommandTest::memberKey).toList();
-        assertEquals(2, Collections.frequency(programCalls, slot), programCalls::toString);
-        assertEquals(1, Collections.frequency(programCalls, defaultSlot), programCalls::toString);
-        var project = ClassFile.of().parse(programBytes).methods().stream().filter(method -> method.methodType()
-                .equalsString("(Lceylon/language/Iterable;Lceylon/language/Callable;)Lceylon/language/Iterable;")).findFirst().orElseThrow();
-        var projectCalls = project.code().orElseThrow().elementStream()
-                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
-        assertEquals(List.of(defaultSlot), projectCalls.stream().filter(callInsn -> callInsn.opcode() == Opcode.INVOKEINTERFACE)
-                .map(CompileCommandTest::memberKey).toList());
-        var projectSite = program.replace('.', '/') + "." + project.methodName().stringValue()
-                + project.methodType().stringValue();
-        assertEquals(2, Collections.frequency(programCalls, projectSite), programCalls::toString);
-        assertTrue(programCalls.stream().noneMatch(member -> member.startsWith("ceylon/language/Tuple.<init>")), programCalls::toString);
-        var callbackLoads = new ArrayList<Integer>();
-        for (var method : ClassFile.of().parse(programBytes).methods()) {
-            var instructions = method.code().orElseThrow().elementStream().filter(Instruction.class::isInstance).toList();
-            for (int index = 0; index < instructions.size(); index++) {
-                if (instructions.get(index) instanceof InvokeInstruction callInsn && memberKey(callInsn).equals(projectSite))
-                    callbackLoads.add(assertInstanceOf(LoadInstruction.class, instructions.get(index - 1)).slot());
-            }
-        }
-        assertEquals(2, callbackLoads.size());
-        assertEquals(callbackLoads.getFirst(), callbackLoads.getLast());
-        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/emptyOrSingleton_.")), programCalls::toString);
-        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/infinity_.")), programCalls::toString);
+        verifyPackagedMapCalls(program, programBytes, slot, defaultSlot);
         var appJar = dir.resolve("relocated/app.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", appJar.toString(), "-C", "app/classes", ".")));
         assertEquals(appClasses, jarClassDigests(appJar));
@@ -3402,6 +3377,126 @@ class CompileCommandTest {
         assertEquals(2, missing.exit, missing.err);
         assertTrue(missing.err.contains("missing entries [ceylon/language/Singleton.class]"), missing.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
+        verifyPackagedListPrefix(root, application, observer, producer, consumer, runtime, slot, defaultSlot);
+    }
+
+    private List<String> verifyPackagedMapCalls(String program, byte[] programBytes, String slot, String defaultSlot) {
+        var programCalls = invocations(programBytes)
+                .stream().map(CompileCommandTest::memberKey).toList();
+        assertEquals(2, Collections.frequency(programCalls, slot), programCalls::toString);
+        assertEquals(1, Collections.frequency(programCalls, defaultSlot), programCalls::toString);
+        var project = ClassFile.of().parse(programBytes).methods().stream().filter(method -> method.methodType()
+                .equalsString("(Lceylon/language/Iterable;Lceylon/language/Callable;)Lceylon/language/Iterable;")).findFirst().orElseThrow();
+        var projectCalls = project.code().orElseThrow().elementStream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+        assertEquals(List.of(defaultSlot), projectCalls.stream().filter(callInsn -> callInsn.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).toList());
+        var projectSite = program.replace('.', '/') + "." + project.methodName().stringValue()
+                + project.methodType().stringValue();
+        assertEquals(2, Collections.frequency(programCalls, projectSite), programCalls::toString);
+        assertTrue(programCalls.stream().noneMatch(member -> member.startsWith("ceylon/language/Tuple.<init>")), programCalls::toString);
+        var callbackLoads = new ArrayList<Integer>();
+        for (var method : ClassFile.of().parse(programBytes).methods()) {
+            var instructions = method.code().orElseThrow().elementStream().filter(Instruction.class::isInstance).toList();
+            for (int index = 0; index < instructions.size(); index++) {
+                if (instructions.get(index) instanceof InvokeInstruction callInsn && memberKey(callInsn).equals(projectSite))
+                    callbackLoads.add(assertInstanceOf(LoadInstruction.class, instructions.get(index - 1)).slot());
+            }
+        }
+        assertEquals(2, callbackLoads.size());
+        assertEquals(callbackLoads.getFirst(), callbackLoads.getLast());
+        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/emptyOrSingleton_.")), programCalls::toString);
+        assertTrue(programCalls.stream().anyMatch(member -> member.startsWith("ceylon/language/infinity_.")), programCalls::toString);
+        return programCalls;
+    }
+
+    private void verifyPackagedListPrefix(String root, String mapSource, String mapObserver, Path producer, Path consumer,
+            Path predecessor, String slot, String defaultSlot) throws Exception {
+        var source = root + "/combined.ceylon";
+        var observer = root + "/TextListObserver.java";
+        var oracle = root + "/combined.out";
+        for (var name : List.of(source, observer, oracle)) {
+            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(fixture, dir.resolve(name));
+            }
+        }
+        var runtime = dir.resolve("relocated/list-prefix.jar");
+        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--list-prefix", runtime.toString())));
+        var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
+                runtime.toString(), mapSource, source);
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("combined/classes");
+        var appClasses = directoryClassDigests(classes);
+        for (var dependency : List.of(runtime, producer, consumer))
+            assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(dependency).keySet()));
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        var programBytes = Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"));
+        var calls = verifyPackagedMapCalls(program, programBytes, slot, defaultSlot);
+        assertEquals(6, Collections.frequency(calls, "ceylon/language/String.startsWith(Lceylon/language/List;)Z"));
+        assertEquals(3, Collections.frequency(calls, "ceylon/language/String.contains(Ljava/lang/Object;)Z"));
+        assertEquals(3, Collections.frequency(calls, "ceylon/language/String.equals(Ljava/lang/Object;)Z"));
+        assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(J)Ljava/lang/String;"));
+        assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(JI)Ljava/lang/String;"));
+        try (var jar = new JarFile(runtime.toFile())) {
+            var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
+            var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertTrue(startsWith.contains("java/lang/String.startsWith(Ljava/lang/String;)Z"), startsWith::toString);
+            assertTrue(startsWith.contains("ceylon/language/List$impl.startsWith(Lceylon/language/List;)Z"), startsWith::toString);
+            var companion = jar.getInputStream(jar.getJarEntry("ceylon/language/List$impl.class")).readAllBytes();
+            var fallback = methodInstructions(companion, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertEquals(List.of("ceylon/language/List.getSize()J", "ceylon/language/List.shorterThan(J)Z"),
+                    fallback.subList(0, 2));
+            assertEquals("ceylon/language/everyPair_.everyPair(Lceylon/language/Iterable;Lceylon/language/Iterable;Lceylon/language/Callable;)Z",
+                    fallback.getLast());
+            var predicate = jar.getInputStream(jar.getJarEntry("ceylon/language/List$impl$PrefixPredicate.class")).readAllBytes();
+            assertTrue(ClassFile.of().parse(predicate).methods().stream().anyMatch(method -> method.methodName().equalsString("$call$")
+                    && method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)
+                    && method.methodType().equalsString("(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")));
+        }
+
+        var packaged = dir.resolve("relocated/combined.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", packaged.toString(), "-C", "combined/classes", ".")));
+        assertEquals(appClasses, jarClassDigests(packaged));
+        assertBatchExit(Files.readString(dir.resolve(oracle)).replace("\r\n", "\n"), process("java",
+                List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + packaged, program)));
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "--module-path", "empty", "-cp", cp, "-d", "combined-observer", mapObserver, observer)));
+        assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
+                        + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
+                        + "packaged common map slot preserves result descriptors, owners and dispatch timing\n"
+                        + "native text and original List prefix retain boxed owners, size guard and pair order\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        String.join(File.pathSeparator, cp, packaged.toString(), "combined-observer"),
+                        "TextListObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString())));
+
+        for (var input : List.of(dir.resolve("absent-combined.jar"), predecessor)) {
+            var missing = input.equals(predecessor) ? 1 : 2;
+            var rejected = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
+                    input.toString(), mapSource, source);
+            assertEquals(missing, rejected.exit, rejected.err);
+            assertFalse(Files.exists(dir.resolve("refused-combined")));
+        }
+        var corrupt = dir.resolve("substituted-prefix.jar");
+        rewriteRuntime(runtime, corrupt, "ceylon/language/String.class", new byte[]{0});
+        var substituted = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
+                corrupt.toString(), mapSource, source);
+        assertEquals(2, substituted.exit, substituted.err);
+        assertTrue(substituted.err.contains("entry fingerprint mismatch: ceylon/language/String.class"), substituted.err);
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
+        var bad = root + "/unsupported-prefix.ceylon";
+        Files.writeString(dir.resolve(bad), "shared void run() { print(\"a\".startsWith(['x','y'])); }");
+        var unsupported = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
+                runtime.toString(), bad);
+        assertEquals(1, unsupported.exit, unsupported.err);
+        assertTrue(unsupported.err.contains("unsupported-prefix.ceylon:1:")
+                && unsupported.err.contains("checked List<Anything> slot"), unsupported.err);
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
+        assertEquals(appClasses, jarClassDigests(packaged));
+        assertEquals(appClasses, directoryClassDigests(classes));
     }
 
     @Test void linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment() throws Exception {

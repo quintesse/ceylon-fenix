@@ -24,6 +24,10 @@ final class SingletonMapObserver {
     private static final TypeDescriptor RESULT = TypeDescriptor.klass(Singleton.class, INTEGER);
 
     public static void main(String[] args) throws Exception {
+        verify(args, false);
+    }
+
+    static void verify(String[] args, boolean sharedEmptyIterable) throws Exception {
         var producer = new Producer(1);
         var consumer = new Consumer();
         var source = producer.one(41);
@@ -93,7 +97,7 @@ final class SingletonMapObserver {
         owner(optional.getClass(), args[1]);
         owner(Consumer.class, args[2]);
         System.out.println("eager map 41 and null to 42, one invocation, original box and failure");
-        lazyMap(consumer, args);
+        lazyMap(consumer, args, sharedEmptyIterable);
         packagedMap(args);
     }
 
@@ -143,9 +147,10 @@ final class SingletonMapObserver {
         System.out.println("packaged common map slot preserves result descriptors, owners and dispatch timing");
     }
 
-    private static void lazyMap(Consumer consumer, String[] args) throws Exception {
+    private static void lazyMap(Consumer consumer, String[] args, boolean sharedEmptyIterable) throws Exception {
         demand(Iterable.class.isAssignableFrom(Singleton.class));
-        demand(!Iterable.class.isAssignableFrom(Empty.class) && !Iterable.class.isAssignableFrom(Tuple.class));
+        demand(Iterable.class.isAssignableFrom(Empty.class) == sharedEmptyIterable
+                && !Iterable.class.isAssignableFrom(Tuple.class));
         var source = new LazyInput();
         var callback = source.projection();
         descriptor(callback, OPTIONAL);

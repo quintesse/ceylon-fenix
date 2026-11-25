@@ -523,6 +523,32 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final String LIST_PREFIX_RECORD = "META-INF/ceylon-fenix/" + ListPrefixRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> LIST_PREFIX_PINS = listPrefixPins();
+
+    private static Map<String, Pin> listPrefixPins() {
+        var pins = new HashMap<>(EVERY_PAIR_PINS);
+        pins.put("META-INF/ceylon-fenix/library-entries.tsv",
+                new Pin(11823, "cc7041eefc4b07cf70f8dcba7a28135dc3b30fd8bfe93129c92ef6f0a1b4db01"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8337, "16cb8cfad4688edeb561e60316737b57a4a56b21985ec4444ff31c1373736b48"));
+        pins.put(LIST_PREFIX_RECORD,
+                new Pin(960, "9ce76382b167aaf9c3acd29ae01545f00699a108e8cd70438272e02ab0ceb94e"));
+        pins.put("ceylon/language/List$impl$PrefixPredicate.class",
+                new Pin(1835, "5ce8a8c0d8312978f4f871ee91fd29dfb37708d09ca30e67de5b626ed6a90b4e"));
+        pins.put("ceylon/language/List$impl.class",
+                new Pin(2143, "cf95ee3c79e8e451875897e888607ea5ae62d8748c0e31f1d91b277d1c423cf9"));
+        pins.put("ceylon/language/List.class",
+                new Pin(667, "2af6db94d5bb9a96a49d3a03c3c1509f4fde75fd9cdba9f9747cdb04d2c65707"));
+        pins.put("ceylon/language/String.class",
+                new Pin(7052, "713b9a94ae4ca4afaa3eb91c029b1b54a953c0e63c734d7ca1f7c76cf05fc968"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyListPrefixPayload(Path classes) throws IOException {
+        verifyPayload(classes, LIST_PREFIX_PINS, Set.of());
+    }
+
     static void verifyEveryPairPayload(Path classes) throws IOException {
         verifyPayload(classes, EVERY_PAIR_PINS, Set.of());
     }
@@ -570,7 +596,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                var pins = jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
+                        : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
                         : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
                         : jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS

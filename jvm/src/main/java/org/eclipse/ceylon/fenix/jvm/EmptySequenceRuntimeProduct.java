@@ -33,7 +33,7 @@ final class EmptySequenceRuntimeProduct {
                 """);
     }
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean stringInput) {
+    static String emit(VerifiedSequences checked, Map<String, String> generated, boolean stringInput, boolean listPrefix) {
         var list = checked.list().declaration();
         var seq = checked.sequential().declaration();
         var empty = checked.empty().declaration();
@@ -75,6 +75,7 @@ final class EmptySequenceRuntimeProduct {
         emitSlot(body, false, elementName, indexed.getName(), "long " + index, null);
         // VerifiedSequences checks the original List.get delegation and its argument identity.
         emitSlot(body, false, elementName, get.getName(), "long " + index, indexed.getName() + "(" + index + ")");
+        if (listPrefix) body.append(ListPrefixRuntimeProduct.emit(checked, generated));
         put(generated, list.getName(), body);
 
         body = new StringBuilder("package ceylon.language;\npublic interface ").append(seq.getName())

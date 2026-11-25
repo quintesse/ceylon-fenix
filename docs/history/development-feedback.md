@@ -9227,3 +9227,30 @@ The 733-input manifests match SHA-256
 `5981e31f3e48bc2885d07a1de8484d19b60b5af9e7a0ab14088942290d2bce5f`.
 Reports, task timing and the coverage delta are in `build/m187/completion/`.
 [M187 implementation and evidence](milestone-187-linked-every-pair.md)
+
+
+### 2026-11-25 M188 packaged List prefix clean validation
+
+The canonical wrapper on Windows 11 Pro build 26200, Ryzen 9 5950X,
+Temurin 25.0.4.1+1 and Gradle 9.2.1 exited 0 in **574.5317948
+seconds**. All 27 actionable tasks executed. The stopwatch covered
+clean generation, compilation, tests, staging and wrapper exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All **678** fresh tests passed (90 CLI, 419 JVM and 169 typechecker),
+with zero failures, errors or skips. All M187 test identifiers remain.
+The existing map packaging case expanded to cover native String fast and
+List prefix paths, boxed membership and equality, omitted/explicit pad,
+effectful positional defaults, the original null-sensitive binary
+predicate, runtime owner checks and publication refusals. It retained
+the prior map runs and used the same independently compiled producer
+and consumer for the combined observer. The full case took 45.214 seconds.
+The wrapper finished 55.4682052 seconds below the project limit.
+
+The 737 matching frozen inputs have SHA-256
+`e409a90c3878fa7516e7663d698838de3742d5e6ffc0eee4fac583614a59af45`.
+Logs, reports and before/after manifests are in `build/m188/completion/`.
+[M188 implementation and evidence](milestone-188-packaged-text-list.md)

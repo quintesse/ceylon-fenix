@@ -16,7 +16,7 @@ final class LinkedString {
 
     enum Slot {
         SIZE("getSize"), REST("getRest"), FIRST("getFirst"), INDEXED("getFromFirst"), GET("get"),
-        ITERATOR("iterator"), NEXT("next"), PAD("pad");
+        ITERATOR("iterator"), NEXT("next"), PAD("pad"), PREFIX("startsWith"), CONTAINS("contains"), EQUALS("equals");
         final String method;
         Slot(String method) { this.method = method; }
     }
@@ -47,7 +47,7 @@ final class LinkedString {
                 && type.getDeclaration() == call.getUnit().getStringDeclaration();
     }
 
-    static Slot slot(Tree.QualifiedMemberExpression member) {
+    static Slot slot(Tree.QualifiedMemberExpression member, boolean listPrefix) {
         if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)) return null;
         var unit = member.getUnit();
         var type = member.getPrimary().getTypeModel();
@@ -71,6 +71,9 @@ final class LinkedString {
             case "get" -> Slot.GET;
             case "iterator" -> Slot.ITERATOR;
             case "pad" -> string ? Slot.PAD : null;
+            case "startsWith" -> string && listPrefix ? Slot.PREFIX : null;
+            case "contains" -> string && listPrefix ? Slot.CONTAINS : null;
+            case "equals" -> string && listPrefix ? Slot.EQUALS : null;
             default -> null;
         };
     }

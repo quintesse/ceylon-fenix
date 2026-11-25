@@ -29,7 +29,7 @@ final class StringRuntimeProduct {
 
     private StringRuntimeProduct() {}
 
-    static String extract(byte[] source) {
+    static String extract(byte[] source, boolean listPrefix) {
         // Ranges refer to the checked-in upstream bytes; the builder checks their digest before extraction.
         var lines = new String(source, StandardCharsets.UTF_8).lines().toList();
         return select(lines, 1, 10) + """
@@ -56,14 +56,23 @@ final class StringRuntimeProduct {
                 + select(lines, 1151, 1192) + "\n"
                 + select(lines, 2199, 2204) + "\n"
                 + select(lines, 2804, 2808) + "\n"
-                + select(lines, 2886, 2890) + select(lines, 2892, 2927) + "}\n";
+                + select(lines, 2886, 2890) + select(lines, 2892, 2927)
+                + (listPrefix ? prefixMembers(lines) : "") + "}\n";
+    }
+
+    private static String prefixMembers(List<String> source) {
+        // The bounded List interface projects shorterThan; startsWith remains the native String JVM slot.
+        return "\n" + select(source, 169, 190) + "\n" + select(source, 204, 213)
+                + "\n" + select(source, 1195, 1212) + select(source, 1214, 1235)
+                + "\n" + select(source, 1304, 1331)
+                + "\n    @Ignore\n" + select(source, 3377, 3379);
     }
 
     private static String select(List<String> lines, int from, int to) {
         return String.join("\n", lines.subList(from - 1, to)) + "\n";
     }
 
-    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string) {
+    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string, boolean listPrefix) {
         var unit = string.getUnit();
         var character = unit.getCharacterType();
         var constructor = string.getDefaultConstructor();
@@ -91,6 +100,19 @@ final class StringRuntimeProduct {
                 && parameter(parameters.subList(0, 1), unit.getIntegerType())
                 && parameters.getLast().isDefaulted() && !parameters.getLast().isSequenced()
                 && parameters.getLast().getType().isExactly(character), "checked pad default");
+        if (listPrefix) {
+            for (var name : List.of("startsWith", "contains", "equals", "shorterThan")) {
+                var member = (Function) string.getDirectMember(name, null, false);
+                var argument = switch (name) {
+                    case "startsWith" -> unit.getListDeclaration().appliedType(null, List.of(unit.getAnythingType()));
+                    case "shorterThan" -> unit.getIntegerType();
+                    default -> unit.getObjectType();
+                };
+                require(member.isShared() && member.isActual() && member.isNative()
+                        && member.getType().isExactly(unit.getBooleanType())
+                        && parameter(member.getFirstParameterList().getParameters(), argument), "checked " + name);
+            }
+        }
     }
 
     private static boolean parameter(List<org.eclipse.ceylon.model.typechecker.model.Parameter> parameters,

@@ -156,3 +156,30 @@ call exited 1 and published no JAR.
 These planning runs used the staged compiler and scratch inputs. No new
 compiler behavior or suite result was established.
 [Proposed batch](../../specs/r4-text-list-witness-proposal.md)
+
+
+## 2026-11-25 Reassessment after the combined packaged witness
+
+The M188 combined Ceylon application preserves the M185 map behavior
+and adds native String membership, boxed equality, supplementary
+Character, both padding forms and an effectful positional default.
+It runs both the native String prefix fast path and the original
+List prefix implementation through everyPair. A separate observer
+checks the defining artifacts, bridge, List size guard and ordered
+cursor acquisition and pulls. The timed clean build and isolated
+replay concern the bounded 107-entry product.
+[M188 review and closure](milestone-188-packaged-text-list.md#2026-11-25-independent-round-1-and-closure)
+
+R4 remains open. The complete product requires selecting trusted JVM
+sources, processing all seven module/package descriptors, and
+compiling the full mixed implementation closure. It also requires
+verified explicit local registration and resource lookup for the
+used paths, two-way class/resource reconciliation with zero temporary
+omissions, and the collection and scalar witnesses on the independently
+reproduced complete artifact.
+[R4 target inventory](r4-inventory.md) ·
+[R4 acceptance contract](../../specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build)
+
+M186 through M188 are closed after independent review. The next milestone
+requires scope approval.
+[End-of-batch reassessment](milestone-188-packaged-text-list.md#2026-11-25-batch-reassessment)

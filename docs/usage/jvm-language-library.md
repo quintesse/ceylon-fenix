@@ -712,3 +712,28 @@ List-compatible Character/Anything predicate. It traces cursor acquisition
 and pulls, verifies null as data, and checks the original result when
 either iterator exhausts or the predicate returns false.
 [M187 contract](../../specs/r4-text-list-witness-proposal.md#m187--fixed-binary-callable-through-original-everypair)
+
+
+## Run the packaged map and native List prefix witness
+
+Choose new output paths for the bounded runtime and the packaged
+application. Its two source files share the original M185 map call site
+and exercise native text, List fallback and padding.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
+$compilerClasspath = 'cli/build/parser/lib/*'
+$fixture = 'cli/src/test/resources/programs/language-slice/singleton-map'
+java -cp $compilerClasspath org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --list-prefix build/ceylon.language-list-prefix.jar
+java -cp $compilerClasspath cli/compile.java --language-runtime build/ceylon.language-list-prefix.jar --out build/combined-witness --entry combined "$fixture/run.ceylon" "$fixture/combined.ceylon"
+jar --create --file build/combined-witness.jar -C build/combined-witness/classes .
+java --limit-modules java.base -Xverify:all -cp 'build/ceylon.language-list-prefix.jar;build/combined-witness.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The expected output is in
+[combined.out](../../cli/src/test/resources/programs/language-slice/singleton-map/combined.out).
+The app uses String, Empty and Singleton<Character> in the native
+`String.startsWith(List<Anything>)` argument. The separate observer
+checks native box owners, null-sensitive List prefix equality, size and
+pull order, and the shared eager and lazy map call site.
+[M188 scope](../../specs/r4-text-list-witness-proposal.md#m188--original-list-prefix-dispatch-in-the-packaged-witness)

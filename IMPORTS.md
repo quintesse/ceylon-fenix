@@ -2043,3 +2043,26 @@ The native Callable interface and AbstractCallable implementation come
 from the previous products. The fixed-binary predicate uses their existing
 two-Object overload and boxes Boolean through the native Boolean owner.
 [Implementation and validation](docs/history/milestone-187-linked-every-pair.md)
+
+
+## M188 native String prefix, equality and membership
+
+The byte-pinned upstream String.java from M186 is unchanged. The
+`--list-prefix` product also selects lines 169–190 (boxed and scalar
+equality), 204–213 (hash), 1195–1212 (membership), 1214–1235 (prefix),
+1304–1331 (code-point length guard), and 3377–3379 (List companion
+access). The bodies are preserved. The selected membership, prefix and
+companion declarations omit their Java Override annotations because the
+bounded Java List interface exposes the length and iteration slots.
+The companion getter retains Ignore.
+
+The original, already pinned List.ceylon supplies the size comparison
+and startsWith body. The builder checks `List<Anything>` on the prefix
+parameter and the ordered `Boolean(Element,Anything)` predicate, including
+its two existence conditions and null-sensitive equality. The emitted
+companion keeps the virtual shorterThan call and invokes the original
+everyPair. The two method-reference adapters delegate to List.iterator
+because the existing Java List projection has no Iterable parent.
+This keeps the established Empty, Tuple and Singleton parent contracts.
+The native getter passes Character's descriptor into the companion.
+[M188 implementation and evidence](docs/history/milestone-188-packaged-text-list.md)

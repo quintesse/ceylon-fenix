@@ -1977,6 +1977,7 @@ final class ScalarLowering {
     private boolean linkedOptionalSingleton;
     private boolean linkedSingletonMap;
     private boolean linkedString;
+    private boolean linkedListPrefix;
     private boolean linkedEveryPair;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
@@ -3449,6 +3450,7 @@ final class ScalarLowering {
             linkedOptionalSingleton = runtime.owns(LanguageRuntime.NULL_CLASS);
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
+            linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration());
@@ -7209,7 +7211,7 @@ final class ScalarLowering {
         if (t instanceof Tree.StaticMemberOrTypeExpression member && applicationIterableMember(member))
             reject(member, "Projected standalone Iterable members require a direct call");
         if (linkedString && t instanceof Tree.QualifiedMemberExpression member) {
-            var slot = LinkedString.slot(member);
+            var slot = LinkedString.slot(member, linkedListPrefix);
             if (slot != null) {
                 if (!(member.getDeclaration() instanceof Value))
                     reject(member, "Linked String and Character collection members require a direct call");
@@ -8242,10 +8244,11 @@ final class ScalarLowering {
             return linkedPairCall(c);
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
         if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
-            var slot = LinkedString.slot(member);
+            var slot = LinkedString.slot(member, linkedListPrefix);
             if (slot != null) {
                 if (c.getNamedArgumentList() != null)
                     reject(c, "Linked String and Character collection methods require positional arguments");
+                if (slot == LinkedString.Slot.PREFIX) return linkedStringPrefix(member, c);
                 return linkedStringMember(slot, member.getPrimary(), arguments(c), c, statement);
             }
         }
@@ -10388,6 +10391,42 @@ final class ScalarLowering {
         return new RuntimeMemberCall(Kind.STRING, box, "toString", List.of(), loc(site));
     }
 
+    private Expr linkedStringPrefix(Tree.QualifiedMemberExpression member, Tree.InvocationExpression call) {
+        var arguments = call.getPositionalArgumentList();
+        if (arguments == null || arguments.getPositionalArguments().size() != 1
+                || !(arguments.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+            reject(call, "Linked String.startsWith requires one listed List<Anything> argument");
+        var input = ((Tree.ListedArgument) arguments.getPositionalArguments().getFirst()).getExpression();
+        var type = input.getTypeModel();
+        Expr prefix;
+        if (LinkedString.exact(type, unit)) {
+            prefix = linkedStringBox(expr(input), input);
+        } else if (LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))) {
+            prefix = linkedEmptyOperand(input);
+            if (!prefix.type().equals(LinkedEmptySequence.EMPTY)) reject(input, "Linked prefix requires canonical Empty");
+        } else if (LinkedString.SINGLETON.equals(LinkedString.carrier(type, unit))) {
+            prefix = expr(input);
+            if (!prefix.type().equals(LinkedString.SINGLETON)) reject(input, "Linked prefix requires the public Character Singleton");
+        } else {
+            reject(input, "Linked String.startsWith requires String, canonical Empty or Singleton<Character> in the checked List<Anything> slot");
+            throw new AssertionError();
+        }
+        var receiver = linkedStringBox(expr(member.getPrimary()), member.getPrimary());
+        return new RuntimeMemberCall(Kind.BOOLEAN, receiver, LinkedString.Slot.PREFIX.method, List.of(prefix), loc(call));
+    }
+
+    private Expr linkedStringObject(Expr input, Node site) {
+        if (input.type() == Kind.STRING) return linkedStringBox(input, site);
+        if (input.type() == Kind.CHARACTER) return boundary(input, LinkedCharacter.BOX, site);
+        if (input.type() == Kind.INTEGER || input.type() == Kind.BOOLEAN) {
+            var owner = input.type() == Kind.INTEGER ? LanguageRuntime.INTEGER : NominalRuntimeProduct.BOOLEAN;
+            return new RuntimeCall(new Reference(owner), owner, "instance", List.of(input), loc(site));
+        }
+        if (input.type() instanceof Reference) return input;
+        reject(site, "Linked String Object argument requires a supported non-null JVM carrier");
+        throw new AssertionError();
+    }
+
     private Expr linkedStringMember(LinkedString.Slot slot, Tree.Term target, List<Expr> arguments, Tree.Term site,
             boolean discard) {
         var receiver = expr(target);
@@ -10398,6 +10437,8 @@ final class ScalarLowering {
         if (slot == LinkedString.Slot.GET || slot == LinkedString.Slot.INDEXED || slot == LinkedString.Slot.PAD)
             consume(arguments.getFirst(), Kind.INTEGER, site);
         if (slot == LinkedString.Slot.PAD && arguments.size() == 2) consume(arguments.getLast(), Kind.CHARACTER, site);
+        if (slot == LinkedString.Slot.CONTAINS || slot == LinkedString.Slot.EQUALS)
+            arguments = List.of(linkedStringObject(arguments.getFirst(), site));
         var result = switch (slot) {
             case SIZE -> Kind.INTEGER;
             case REST -> string ? LinkedString.BOX : Kind.ERASED;
@@ -10406,6 +10447,8 @@ final class ScalarLowering {
             case ITERATOR -> LinkedString.CURSOR;
             case NEXT -> nextResult(Kind.CHARACTER);
             case PAD -> Kind.STRING;
+            case CONTAINS, EQUALS -> Kind.BOOLEAN;
+            case PREFIX -> throw new IllegalStateException("Prefix arguments must pass the checked List boundary");
         };
         var read = new RuntimeMemberCall(result, receiver, slot.method, arguments, loc(site));
         if (discard) return read;
