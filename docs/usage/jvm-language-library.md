@@ -175,6 +175,44 @@ its supporting owners. `[platform_uses]` records the checked Java
 expressions and identifies the two uses that drive emission.
 [M223 contract](../../specs/r4-selected-jvm-leaves.md)
 
+### Build the JVM Contextual runtime from a pinned source export
+
+Use the same pinned export to build the selected JVM `Contextual` class,
+its nonstatic `Using` member and the checked `Usable` and `Obtainable`
+interfaces. The product also contains the selected JVM leaves and the
+existing fixed-unary callable runtime support.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$export = 'C:/path/to/pinned-ceylon-export'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --selected-contextual $export build/selected-contextual
+$runtime = 'build/selected-contextual/contextual.jar'
+New-Item -ItemType Directory -Force build/contextual-observer-empty, build/contextual-observer | Out-Null
+javac --release 25 -proc:none -implicit:none -sourcepath build/contextual-observer-empty --module-path build/contextual-observer-empty -classpath $runtime -d build/contextual-observer cli/src/test/resources/programs/language-slice/ContextualObserver.java
+java -Xverify:all --limit-modules java.base -cp "build/contextual-observer;$runtime" ContextualObserver $runtime
+~~~
+
+`LanguageLibraryBuilder.buildSelectedContextual(Path sourceExport, Path outputDirectory)`
+provides the same operation to Java callers. The builder publishes
+`contextual.jar` and `selection.tsv` together in the fresh directory.
+The report records the Contextual and resource protocol contributions and
+all seven checked ThreadLocal call sites. The JAR contains their generated
+line mappings in `META-INF/ceylon-fenix/contextual-source-map.tsv`.
+
+Java consumers construct `Contextual<Element>` with an element
+`TypeDescriptor` for `Integer`, `Integer|Null` or the fixed nullary
+`Integer()` callable. Instantiate `context.new Using(value)` and use
+the `Obtainable` slots to manage acquisition and cleanup. A normal release
+receives null. A release during unwinding receives the original failure.
+Factories use `AbstractCallable` with `Empty` arguments and a descriptor
+returning a supported subtype of the element. The stored callable in a
+context of `Integer()` keeps its identity. A factory for that context has
+a distinct result descriptor. Unsupported descriptors and callable
+shapes raise `IllegalArgumentException` at the Java linkage boundary.
+Ordinary Ceylon source using this Contextual API remains outside the
+application compiler's lowering scope.
+[M224 contract](../../specs/r4-selected-contextual.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the

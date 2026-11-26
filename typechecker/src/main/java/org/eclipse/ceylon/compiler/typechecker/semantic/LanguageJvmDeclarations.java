@@ -16,6 +16,8 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.PlatformUse;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedLeaf;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedDeclaration;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedPlatformUse;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
@@ -45,6 +47,8 @@ final class LanguageJvmDeclarations {
         var sites = new IdentityHashMap<Declaration, Candidate>();
         var uses = new ArrayList<PlatformUse>();
         var leafUses = new ArrayList<PlatformUse>(1);
+        boolean retainSelection = VerifiedLanguageSourceSet.retainsSelection(unit);
+        List<SelectedPlatformUse> selectedUses = retainSelection ? new ArrayList<>() : List.of();
         SemanticPipeline.visit(root, new Visitor() {
             private Candidate enclosing;
 
@@ -72,6 +76,7 @@ final class LanguageJvmDeclarations {
                 if (member != null && (enclosing == null || enclosing.effective() != OTHER) && counterparts.isEmpty()) {
                     var use = new PlatformUse(expression.getToken().getLine(), member, declaration.getUnit().getFullPath());
                     uses.add(use);
+                    if (retainSelection) selectedUses.add(new SelectedPlatformUse(expression, use));
                     if (leaf != null && expression == leaf.member()) leafUses.add(use);
                 }
                 super.visit(expression);
@@ -99,6 +104,7 @@ final class LanguageJvmDeclarations {
         }
 
         var branches = new ArrayList<Branch>();
+        List<SelectedDeclaration> selectedDeclarations = retainSelection ? new ArrayList<>() : List.of();
         SelectedLeaf selection = null;
         for (var candidate : declarations) {
             var model = candidate.model();
@@ -113,6 +119,9 @@ final class LanguageJvmDeclarations {
                     candidate.topLevel(), candidate.declared(), candidate.effective(),
                     disposition, linkedHeader == null ? 0 : linkedHeader.line());
             branches.add(branch);
+            if (retainSelection && disposition == CEYLON)
+                selectedDeclarations.add(new SelectedDeclaration(candidate.node(),
+                        linkedHeader == null ? null : linkedHeader.node(), branch));
             if (leaf != null && candidate.node() == leaf.implementation()
                     && linkedHeader != null && linkedHeader.node() == leaf.header() && disposition == CEYLON
                     && leafUses.size() == 1 && leafUses.getFirst().member().key().equals(leaf.platform()))
@@ -121,7 +130,7 @@ final class LanguageJvmDeclarations {
         if (leaf != null && selection == null)
             throw new IOException("Verified JVM leaf is not selected with its native header and platform member: "
                     + unit.sourceName());
-        return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection);
+        return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection, selectedDeclarations, selectedUses);
     }
 
     private static boolean selectedInHeader(Candidate candidate, Map<Candidate, Set<Tree.Statement>> inheritedStatements) {

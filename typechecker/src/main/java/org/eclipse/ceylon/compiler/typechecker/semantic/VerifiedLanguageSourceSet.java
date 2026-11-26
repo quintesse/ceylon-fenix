@@ -15,9 +15,11 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaSurface;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
@@ -59,14 +61,26 @@ public final class VerifiedLanguageSourceSet {
                          Disposition disposition, int headerLine) {}
     public record PlatformUse(int line, Member member, String classLocation) {}
     public record SelectedLeaf(VerifiedJvmLeaves.Body body, Branch branch, PlatformUse platformUse) {}
+    public record SelectedDeclaration(Tree.Declaration declaration, Tree.Declaration header, Branch branch) {}
+    public record SelectedPlatformUse(Tree.MemberOrTypeExpression expression, PlatformUse use) {}
+
+    private static final Set<String> RETAINED_SELECTIONS = Set.of(
+            SOURCE_ROOT + "ceylon/language/Contextual.ceylon",
+            SOURCE_ROOT + "ceylon/language/Usable.ceylon",
+            SOURCE_ROOT + "ceylon/language/Obtainable.ceylon");
+
+    static boolean retainsSelection(CheckedUnit unit) { return RETAINED_SELECTIONS.contains(unit.sourceName()); }
 
     public record UnitResult(CheckedUnit unit, List<String> javaCounterparts, List<Diagnostic> diagnostics,
-                             List<Branch> declarations, List<PlatformUse> platformUses, SelectedLeaf selectedLeaf) {
+                             List<Branch> declarations, List<PlatformUse> platformUses, SelectedLeaf selectedLeaf,
+                             List<SelectedDeclaration> selectedDeclarations, List<SelectedPlatformUse> selectedPlatformUses) {
         public UnitResult {
             javaCounterparts = List.copyOf(javaCounterparts);
             diagnostics = List.copyOf(diagnostics);
             declarations = List.copyOf(declarations);
             platformUses = List.copyOf(platformUses);
+            selectedDeclarations = List.copyOf(selectedDeclarations);
+            selectedPlatformUses = List.copyOf(selectedPlatformUses);
         }
 
         public boolean successful() {

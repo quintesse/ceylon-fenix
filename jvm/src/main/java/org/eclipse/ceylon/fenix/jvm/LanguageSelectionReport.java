@@ -9,12 +9,13 @@ import java.util.TreeMap;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 
-/** Accounts for the pinned frontend inputs and the two selection-driven JVM emissions. */
-final class JvmLeafSelectionReport {
-    private JvmLeafSelectionReport() {}
+/** Accounts for the pinned frontend inputs and their selection-driven JVM emissions. */
+final class LanguageSelectionReport {
+    private LanguageSelectionReport() {}
 
     static void write(Path report, VerifiedLanguageSourceSet.Result selection,
-                      List<VerifiedJvmLeaves.Body> emitted, Path jar) throws IOException {
+                      List<VerifiedJvmLeaves.Body> emitted,
+                      ContextualRuntimeProduct.Emission contextual, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -24,6 +25,7 @@ final class JvmLeafSelectionReport {
         row(records, "support_sources", "META-INF/ceylon-fenix/library-sources.tsv");
         row(records, "leaf_bindings", "META-INF/ceylon-fenix/jvm-leaf-bindings.tsv");
         row(records, "leaf_source_map", "META-INF/ceylon-fenix/jvm-leaf-source-map.tsv");
+        if (contextual != null) row(records, "contextual_source_map", "META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -45,17 +47,21 @@ final class JvmLeafSelectionReport {
 
         section(records, "branches", "upstream_path", "name", "line", "syntax", "top_level", "declared_backend",
                 "effective_backend", "disposition", "header_line", "emission", "reason", "owner", "member", "descriptor");
-        var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, VerifiedJvmLeaves.Leaf>();
+        var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, ContextualRuntimeProduct.Binding>();
+        if (contextual != null) bindings.putAll(contextual.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
-            if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body()))
-                bindings.put(leaf.branch(), leaf.body().leaf());
+            if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
+                var binding = leaf.body().leaf();
+                bindings.put(leaf.branch(), new ContextualRuntimeProduct.Binding(binding.owner(), binding.member(), binding.descriptor()));
+            }
         }
         for (var unit : units.values()) {
             for (var branch : unit.declarations()) {
                 var binding = bindings.get(branch);
                 var reason = switch (branch.disposition()) {
-                    case CEYLON -> binding == null ? "Outside the two selected JVM bodies" : "";
+                    case CEYLON -> binding != null ? "" : contextual == null
+                            ? "Outside the two selected JVM bodies" : "Outside the selected JVM emission";
                     case CONTRACT -> "Declaration contract or Java counterpart supplies implementation";
                     case EXCLUDED -> "Outside the selected JVM backend";
                 };
@@ -75,7 +81,8 @@ final class JvmLeafSelectionReport {
                 var leaf = unit.selectedLeaf();
                 row(records, unit.unit().sourceName(), use.line(), key.owner(), key.name(), key.descriptor(),
                         member.declaringOwner(), use.classLocation(), member.isStatic(), member.field(), member.property(),
-                        leaf != null && leaf.platformUse() == use && bindings.containsKey(leaf.branch()));
+                        leaf != null && leaf.platformUse() == use && bindings.containsKey(leaf.branch())
+                        || contextual != null && contextual.platformUses().contains(use));
             }
         }
         Files.writeString(report, records);

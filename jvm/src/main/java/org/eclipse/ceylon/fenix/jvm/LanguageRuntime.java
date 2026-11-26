@@ -462,6 +462,17 @@ final class LanguageRuntime {
         verifyPayload(classes, FIXED_UNARY_CALLABLE_PINS, Set.of());
     }
 
+    static void verifyContextualPayload(Path classes) throws IOException {
+        var support = new HashMap<>(FIXED_UNARY_CALLABLE_PINS);
+        var newEntries = new HashSet<>(ContextualRuntimeProduct.ENTRIES);
+        for (var record : List.of(PROVENANCE, "META-INF/ceylon-fenix/library-entries.tsv",
+                "META-INF/ceylon-fenix/library-omissions.tsv")) {
+            support.remove(record);
+            newEntries.add(record);
+        }
+        verifyPayload(classes, support, newEntries);
+    }
+
     private static final String SINGLETON_MAP_RECORD = "META-INF/ceylon-fenix/" + SingletonMapRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SINGLETON_MAP_PINS = singletonMapPins();
 

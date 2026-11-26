@@ -55,8 +55,21 @@ public final class VerifiedResourceProtocols {
     }
 
     static VerifiedResourceProtocols verified(List<CheckedUnit> units, Module module) {
+        return verified(units, module, Pin::source);
+    }
+
+    /** Reuses the verified protocol contract on the checked export's own trees and models. */
+    public static VerifiedResourceProtocols from(VerifiedLanguageSourceSet.Result selection) {
+        if (!selection.successful()) throw new IllegalArgumentException("Unsuccessful language source selection");
+        var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
+        var module = units.getFirst().compilationUnit().getUnit().getPackage().getModule();
+        return verified(units, module, pin -> VerifiedLanguageSourceSet.SOURCE_ROOT + "ceylon/language/" + pin.name() + ".ceylon");
+    }
+
+    private static VerifiedResourceProtocols verified(List<CheckedUnit> units, Module module,
+                                                       java.util.function.Function<Pin, String> source) {
         var pkg = module.getPackage("ceylon.language");
-        var throwableUnit = unit(units, THROWABLE);
+        var throwableUnit = unit(units, source.apply(THROWABLE));
         require(declaration(throwableUnit) instanceof Tree.ClassDefinition);
         var throwable = ((Tree.ClassDefinition) declaration(throwableUnit)).getDeclarationModel();
         var checking = throwableUnit.compilationUnit().getUnit();
@@ -67,9 +80,9 @@ public final class VerifiedResourceProtocols {
         require(cause instanceof Value value && value.isShared() && !value.isVariable()
                 && value.getType().isExactly(optional));
 
-        var usable = protocol(units, module, USABLE);
-        var destroyable = protocol(units, module, DESTROYABLE);
-        var obtainable = protocol(units, module, OBTAINABLE);
+        var usable = protocol(units, module, USABLE, source.apply(USABLE));
+        var destroyable = protocol(units, module, DESTROYABLE, source.apply(DESTROYABLE));
+        var obtainable = protocol(units, module, OBTAINABLE, source.apply(OBTAINABLE));
         var base = usable.syntax().getDeclarationModel();
         var destroy = destroyable.syntax().getDeclarationModel();
         var obtain = obtainable.syntax().getDeclarationModel();
@@ -101,8 +114,8 @@ public final class VerifiedResourceProtocols {
         return new VerifiedResourceProtocols(throwable, (Value) cause, destroySlot, obtainSlot, releaseSlot, protocols, owners, metadata);
     }
 
-    private static CheckedUnit unit(List<CheckedUnit> units, Pin pin) {
-        var selected = units.stream().filter(u -> u.sourceName().equals(pin.source())).toList();
+    private static CheckedUnit unit(List<CheckedUnit> units, String source) {
+        var selected = units.stream().filter(u -> u.sourceName().equals(source)).toList();
         require(selected.size() == 1);
         return selected.getFirst();
     }
@@ -113,8 +126,8 @@ public final class VerifiedResourceProtocols {
         return declarations.getFirst();
     }
 
-    private static Protocol protocol(List<CheckedUnit> units, Module module, Pin pin) {
-        var unit = unit(units, pin);
+    private static Protocol protocol(List<CheckedUnit> units, Module module, Pin pin, String source) {
+        var unit = unit(units, source);
         require(declaration(unit) instanceof Tree.InterfaceDefinition);
         var syntax = (Tree.InterfaceDefinition) declaration(unit);
         var model = syntax.getDeclarationModel();

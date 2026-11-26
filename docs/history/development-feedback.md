@@ -11928,3 +11928,26 @@ case timings because its wrapper was incremental. Matched artifact
 builds measure 1.234–1.719 seconds for the required selection and
 reporting work. The focused controls isolate the remaining clean-run
 increase to variation in unchanged work. [Runtime growth investigation](milestone-223-selected-jvm-leaves.md#2026-11-26-runtime-growth-investigation)
+
+## 2026-11-26 M224 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **560.9331601 seconds** with 28 freshly
+executed tasks on Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1
+and Gradle 9.2.1. All 693 tests passed (98 CLI, 421 JVM and 174 checker)
+with zero failures, errors or skips. CLI tests, check and compiler
+staging finished last. The new test covers the selected Contextual
+runtime, relocated Java consumer, report-to-artifact reconciliation
+and changed-pin refusal. All 939 frozen inputs matched SHA-256
+`12f25a8a534277d0ecde1686d968fa477f6cee619233accfc86fcf8ac6e13fe0`.
+[Command and evidence](milestone-224-selected-contextual.md#2026-11-26-fresh-clean-validation)
+
+The clean wrapper used 7.464 fewer seconds than M223. The new
+Contextual case took 6.522 seconds against a 10.189-second median for
+separate runtime build and linkage cases. No individual case or
+matched wrapper comparison crossed a growth threshold. M222 used
+an incremental command, so the batch comparison used case timings.
+[Runtime growth review](milestone-224-selected-contextual.md#2026-11-26-runtime-growth-review)

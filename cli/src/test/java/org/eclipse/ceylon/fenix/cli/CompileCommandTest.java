@@ -4283,8 +4283,12 @@ class CompileCommandTest {
     }
 
     private Run buildSelectedLeaves(Path export, Path output) throws Exception {
+        return buildSelectedLanguage("--selected-jvm-leaves", export, output);
+    }
+
+    private Run buildSelectedLanguage(String product, Path export, Path output) throws Exception {
         return process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--selected-jvm-leaves", export.toString(), output.toString()));
+                product, export.toString(), output.toString()));
     }
 
     private Map<String, List<String>> stagePinnedLanguage(Path export) throws IOException {
@@ -4308,7 +4312,7 @@ class CompileCommandTest {
         return pins;
     }
 
-    private static void assertSelectedLeafReport(Path runtime, Map<String, List<String>> pins) throws Exception {
+    private static Map<String, List<String>> selectionReport(Path runtime) throws IOException {
         var report = new LinkedHashMap<String, List<String>>();
         List<String> rows = null;
         for (var line : Files.readAllLines(runtime.resolveSibling("selection.tsv"))) {
@@ -4319,6 +4323,11 @@ class CompileCommandTest {
                 Objects.requireNonNull(rows).add(line);
             }
         }
+        return report;
+    }
+
+    private static void assertSelectedLeafReport(Path runtime, Map<String, List<String>> pins) throws Exception {
+        var report = selectionReport(runtime);
         assertEquals(Set.of("[build]", "[sources]", "[branches]", "[platform_uses]"), report.keySet());
         var digest = sha256(Files.readAllBytes(runtime));
         assertEquals("56e08bfd1866d826403549f9d3c74486c3f65ba84bbe273b898fcca460bcd378", digest);
@@ -4367,6 +4376,96 @@ class CompileCommandTest {
                 "language/src/ceylon/language/infinity.ceylon\t29\tjava.lang.Double\tPOSITIVE_INFINITY"
                         + "\tD\tjava.lang.Double\tjrt:/java.base/java/lang/Double.class\ttrue\ttrue\ttrue\ttrue"),
                 uses.stream().filter(line -> line.endsWith("\ttrue")).toList());
+    }
+
+    @Test void linksSelectedContextualAndRunsRelocatedJavaObserver() throws Exception {
+        var export = dir.resolve("export");
+        var pins = stagePinnedLanguage(export);
+        var product = dir.resolve("product");
+        assertBatchExit("", buildSelectedLanguage("--selected-contextual", export, product));
+        var jar = product.resolve("contextual.jar");
+        var contextual = "language/src/ceylon/language/Contextual.ceylon";
+        assertContextualReport(jar, contextual, pins.get(contextual).getFirst());
+
+        var source = dir.resolve("ContextualObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/ContextualObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), source);
+        }
+        var empty = Files.createDirectory(dir.resolve("empty"));
+        var classes = Files.createDirectory(dir.resolve("observer"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", jar.toString(),
+                "-d", classes.toString(), source.toString())));
+        var relocated = Files.createDirectory(dir.resolve("relocated"));
+        var runtime = Files.copy(jar, relocated.resolve("contextual.jar"));
+        var linked = Files.move(classes, relocated.resolve("observer"));
+        assertBatchExit("contextual\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                String.join(File.pathSeparator, linked.toString(), runtime.toString()), "ContextualObserver", runtime.toString())));
+
+        var originalReport = Files.readString(product.resolve("selection.tsv"));
+        Files.writeString(export.resolve(contextual), "\n// modified export\n", StandardOpenOption.APPEND);
+        var rejected = buildSelectedLanguage("--selected-contextual", export, product);
+        assertEquals(1, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("Pinned language source mismatch: " + contextual), rejected.err);
+        assertEquals(-1, Files.mismatch(runtime, jar));
+        assertEquals(originalReport, Files.readString(product.resolve("selection.tsv")));
+        try (var outputs = Files.list(product)) { assertEquals(2, outputs.count()); }
+        try (var stages = Files.list(dir)) {
+            assertTrue(stages.noneMatch(path -> path.getFileName().toString().startsWith(".fenix-library-")));
+        }
+    }
+
+    private static void assertContextualReport(Path jar, String source, String sourceDigest) throws Exception {
+        var report = selectionReport(jar);
+        assertTrue(report.get("[build]").contains("runtime_sha256\t" + sha256(Files.readAllBytes(jar))));
+        assertTrue(report.get("[sources]").contains(source + "\t" + sourceDigest + "\tdeclaration\t\t"));
+        var emitted = report.get("[branches]").stream().map(line -> line.split("\t", -1))
+                .filter(fields -> fields[9].equals("emitted")).toList();
+        assertEquals(15, emitted.size());
+        var contextual = emitted.stream().filter(fields -> fields[0].equals(source)).toList();
+        assertEquals(List.of("Contextual:69:54", "Element:69:0", "threadLocal:75:0", "get:77:58",
+                "Using:88:61", "newValue:88:0", "previous:90:0", "obtain:92:63", "release:101:64"),
+                contextual.stream().map(fields -> fields[1] + ":" + fields[2] + ":" + fields[8]).toList());
+        assertTrue(contextual.stream().allMatch(fields -> fields[6].equals("JVM") && fields[7].equals("CEYLON")));
+        var uses = report.get("[platform_uses]").stream().map(line -> line.split("\t", -1))
+                .filter(fields -> fields[0].equals(source) && fields[10].equals("true")).toList();
+        assertEquals(List.of("75:<init>()V", "78:get()Ljava/lang/Object;", "93:get()Ljava/lang/Object;",
+                "95:set(Ljava/lang/Object;)V", "97:set(Ljava/lang/Object;)V", "103:set(Ljava/lang/Object;)V", "105:remove()V"),
+                uses.stream().map(fields -> fields[1] + ":" + fields[3] + fields[4]).toList());
+        assertTrue(uses.stream().allMatch(fields -> fields[2].equals("java.lang.ThreadLocal") && fields[2].equals(fields[5])
+                && fields[6].equals("jrt:/java.base/java/lang/ThreadLocal.class") && fields[7].equals("false")));
+        try (var archive = new JarFile(jar.toFile())) {
+            for (var fields : emitted) {
+                var path = fields[11].replace('.', '/') + ".class";
+                var entry = archive.getJarEntry(path);
+                assertNotNull(entry, path);
+                if (fields[12].equals("<type>")) continue;
+                var model = ClassFile.of().parse(archive.getInputStream(entry).readAllBytes());
+                if (fields[13].startsWith("(")) {
+                    assertTrue(model.methods().stream().anyMatch(method -> method.methodName().equalsString(fields[12])
+                            && method.methodType().equalsString(fields[13])), Arrays.toString(fields));
+                } else if (!fields[3].equals("TypeParameterDeclaration")) {
+                    assertTrue(model.fields().stream().anyMatch(field -> field.fieldName().equalsString(fields[12])
+                            && field.fieldType().equalsString(fields[13])), Arrays.toString(fields));
+                }
+            }
+            var using = archive.getJarEntry("ceylon/language/Contextual$Using.class");
+            var release = ClassFile.of().parse(archive.getInputStream(using).readAllBytes()).methods().stream()
+                    .filter(method -> method.methodName().equalsString("release")).findFirst().orElseThrow();
+            var calls = release.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertEquals(List.of("java/lang/ThreadLocal.set(Ljava/lang/Object;)V", "java/lang/ThreadLocal.remove()V"), calls);
+            var map = "META-INF/ceylon-fenix/contextual-source-map.tsv";
+            assertTrue(report.get("[build]").contains("contextual_source_map\t" + map));
+            var mappings = new String(archive.getInputStream(archive.getJarEntry(map)).readAllBytes(), UTF_8);
+            for (var use : uses) {
+                assertTrue(mappings.lines().anyMatch(line -> {
+                    var fields = line.split("\t");
+                    return fields[2].equals(source) && fields[3].equals(use[1])
+                            && fields[5].equals(use[2] + "." + use[3] + use[4]);
+                }), Arrays.toString(use));
+            }
+        }
     }
 
     @Test void linksOriginalBooleanCasesAndNativeIteratorHelpersWithClosedDescriptors() throws Exception {
