@@ -119,7 +119,7 @@ final class LanguageJvmDeclarations {
                     candidate.topLevel(), candidate.declared(), candidate.effective(),
                     disposition, linkedHeader == null ? 0 : linkedHeader.line());
             branches.add(branch);
-            if (retainSelection && disposition == CEYLON)
+            if (retainSelection && (disposition == CEYLON || disposition == CONTRACT && !counterparts.isEmpty()))
                 selectedDeclarations.add(new SelectedDeclaration(candidate.node(),
                         linkedHeader == null ? null : linkedHeader.node(), branch));
             if (leaf != null && candidate.node() == leaf.implementation()

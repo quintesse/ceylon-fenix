@@ -12,6 +12,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedResourceProtocols;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.fenix.jvm.LanguageSelectionReport.Binding;
 
 /** JVM projection of the selected Contextual and resource protocol declarations. */
 final class ContextualRuntimeProduct {
@@ -31,8 +32,6 @@ final class ContextualRuntimeProduct {
 
     record Emission(Map<Branch, Binding> branches, Set<PlatformUse> platformUses, Map<String, String> sources,
                     String sourceMap) {}
-    record Binding(String owner, String member, String descriptor) {}
-
     private final Map<Branch, Binding> branches = new IdentityHashMap<>();
     private final StringBuilder map = new StringBuilder("java_source\tgenerated_line\tupstream_path\tsource_line\tcolumn\tkind\n");
 

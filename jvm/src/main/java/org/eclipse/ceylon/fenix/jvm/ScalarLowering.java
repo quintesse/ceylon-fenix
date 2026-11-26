@@ -2047,6 +2047,7 @@ final class ScalarLowering {
     private boolean linkedSingletonMap;
     private boolean linkedString;
     private boolean linkedListPrefix;
+    private boolean linkedCategory;
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
     private boolean linkedNativeFloatAggregates;
@@ -3629,6 +3630,7 @@ final class ScalarLowering {
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
+            linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
             linkedNativeFloatAggregates = runtime.hasNativeFloatAggregates();
@@ -9000,6 +9002,7 @@ final class ScalarLowering {
         }
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
         if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            if (linkedCategory && LinkedString.containsEvery(member)) return linkedStringContainsEvery(member, c);
             var slot = LinkedString.slot(member, linkedListPrefix);
             if (slot != null) {
                 if (c.getNamedArgumentList() != null)
@@ -11735,6 +11738,16 @@ final class ScalarLowering {
         }
         var receiver = linkedStringBox(expr(member.getPrimary()), member.getPrimary());
         return new RuntimeMemberCall(Kind.BOOLEAN, receiver, LinkedString.Slot.PREFIX.method, List.of(prefix), loc(call));
+    }
+
+    private Expr linkedStringContainsEvery(Tree.QualifiedMemberExpression member, Tree.InvocationExpression call) {
+        var input = linkedUnaryArgument(call, "String.containsEvery");
+        if (!LinkedString.exact(input.getTypeModel(), unit))
+            reject(input, "Linked String.containsEvery requires an exact String operand in the checked {Object*} slot");
+        var receiver = expr(member.getPrimary());
+        consume(receiver, Kind.STRING, member);
+        var characters = linkedStringBox(expr(input), input);
+        return new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, "containsEvery", List.of(receiver, characters), loc(call));
     }
 
     private Expr linkedStringObject(Expr input, Node site) {

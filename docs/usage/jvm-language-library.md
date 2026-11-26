@@ -213,6 +213,36 @@ Ordinary Ceylon source using this Contextual API remains outside the
 application compiler's lowering scope.
 [M224 contract](../../specs/r4-selected-contextual.md)
 
+### Build the selected String.containsEvery runtime
+
+Use the same pinned source export. The builder compiles the native String
+bridges against the checked Category interface and generated
+`Category$impl`. The companion traverses the operand's runtime iterator
+and dispatches each membership test back to the native String receiver.
+The product carries the selected Contextual and leaf contributions.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$export = 'C:/path/to/pinned-ceylon-export'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --selected-string-contains-every $export build/selected-string
+$runtime = 'build/selected-string/string.jar'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/selected-string-app --entry run --language-runtime $runtime cli/src/test/resources/programs/language-slice/category-contains-every.ceylon
+java -Xverify:all --limit-modules java.base -cp "build/selected-string-app/classes;$runtime" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The example prints `true`, `false`, `true` and `false`. Ordinary Ceylon
+applications can call the checked inherited method with an exact String
+receiver and String operand. The operand is traversed as its original
+Character iterable. Separately compiled Java callers can also supply a
+runtime `Iterable` of Character boxes or boxed String substrings.
+
+`LanguageLibraryBuilder.buildSelectedStringContainsEvery(Path sourceExport, Path outputDirectory)`
+publishes the same `string.jar` and `selection.tsv`. The report includes
+the checked branches and a `[category_bindings]` table that matches the
+JAR's `META-INF/ceylon-fenix/category-bindings.tsv` entry. The ordinary
+`--language-runtime` reader verifies the fingerprints of all entries.
+[M225 contract](../../specs/r4-selected-string-contains-every.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the

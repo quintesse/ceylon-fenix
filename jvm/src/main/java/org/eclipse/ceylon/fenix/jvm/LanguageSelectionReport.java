@@ -11,11 +11,14 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 
 /** Accounts for the pinned frontend inputs and their selection-driven JVM emissions. */
 final class LanguageSelectionReport {
+    record Binding(String owner, String member, String descriptor) {}
+
     private LanguageSelectionReport() {}
 
     static void write(Path report, VerifiedLanguageSourceSet.Result selection,
                       List<VerifiedJvmLeaves.Body> emitted,
-                      ContextualRuntimeProduct.Emission contextual, Path jar) throws IOException {
+                      ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
+                      Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -26,6 +29,7 @@ final class LanguageSelectionReport {
         row(records, "leaf_bindings", "META-INF/ceylon-fenix/jvm-leaf-bindings.tsv");
         row(records, "leaf_source_map", "META-INF/ceylon-fenix/jvm-leaf-source-map.tsv");
         if (contextual != null) row(records, "contextual_source_map", "META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP);
+        if (category != null) row(records, "category_bindings", "META-INF/ceylon-fenix/" + CategoryRuntimeProduct.BINDINGS);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -47,13 +51,14 @@ final class LanguageSelectionReport {
 
         section(records, "branches", "upstream_path", "name", "line", "syntax", "top_level", "declared_backend",
                 "effective_backend", "disposition", "header_line", "emission", "reason", "owner", "member", "descriptor");
-        var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, ContextualRuntimeProduct.Binding>();
+        var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, Binding>();
         if (contextual != null) bindings.putAll(contextual.branches());
+        if (category != null) bindings.putAll(category.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
                 var binding = leaf.body().leaf();
-                bindings.put(leaf.branch(), new ContextualRuntimeProduct.Binding(binding.owner(), binding.member(), binding.descriptor()));
+                bindings.put(leaf.branch(), new Binding(binding.owner(), binding.member(), binding.descriptor()));
             }
         }
         for (var unit : units.values()) {
@@ -62,7 +67,8 @@ final class LanguageSelectionReport {
                 var reason = switch (branch.disposition()) {
                     case CEYLON -> binding != null ? "" : contextual == null
                             ? "Outside the two selected JVM bodies" : "Outside the selected JVM emission";
-                    case CONTRACT -> "Declaration contract or Java counterpart supplies implementation";
+                    case CONTRACT -> binding == null ? "Declaration contract or Java counterpart supplies implementation"
+                            : "Emitted from verified native counterpart";
                     case EXCLUDED -> "Outside the selected JVM backend";
                 };
                 row(records, unit.unit().sourceName(), branch.name(), branch.line(), branch.syntax(), branch.topLevel(),
@@ -85,6 +91,7 @@ final class LanguageSelectionReport {
                         || contextual != null && contextual.platformUses().contains(use));
             }
         }
+        if (category != null) records.append("[category_bindings]\n").append(category.bindings());
         Files.writeString(report, records);
     }
 

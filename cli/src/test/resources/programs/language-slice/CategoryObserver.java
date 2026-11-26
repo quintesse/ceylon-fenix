@@ -1,0 +1,70 @@
+import ceylon.language.Category;
+import ceylon.language.Character;
+import ceylon.language.Finished;
+import ceylon.language.Iterable;
+import ceylon.language.Iterator;
+import ceylon.language.Null;
+import ceylon.language.String;
+import ceylon.language.empty_;
+import ceylon.language.finished_;
+import java.nio.file.Path;
+
+public final class CategoryObserver {
+    public static void main(java.lang.String[] args) throws Exception {
+        var runtime = Path.of(args[0]).toRealPath();
+        var application = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+        for (var owner : new Class<?>[] {String.class, Category.class, ceylon.language.Category$impl.class,
+                Iterable.class, Iterator.class, Character.class, Finished.class, finished_.class, empty_.class}) {
+            origin(owner, runtime);
+        }
+        origin(application, Path.of(args[1]).toRealPath());
+
+        var receiver = String.instance("A🚀BC");
+        var matching = new Guarded(false, Character.instance(0x1f680), String.instance("BC"), Character.instance('A'));
+        check(receiver.containsEvery(matching), "Character and boxed substring membership");
+        matching.checkVisits(4);
+        var failing = new Guarded(true, Character.instance('A'), Character.instance('Z'));
+        check(!receiver.containsEvery(failing), "Failed membership should short circuit");
+        failing.checkVisits(2);
+        var empty = new Guarded(false);
+        check(String.containsEvery("A🚀BC", empty), "Exhausted cursor should succeed");
+        empty.checkVisits(1);
+        check(receiver.containsEvery(empty_.get_()), "Canonical Empty uses the library Finished sentinel");
+        application.getMethod("main", java.lang.String[].class).invoke(null, (Object) new java.lang.String[0]);
+    }
+
+    private static void origin(Class<?> owner, Path expected) throws Exception {
+        var origin = Path.of(owner.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+        check(origin.equals(expected), "Wrong defining origin for " + owner);
+    }
+
+    private static void check(boolean condition, java.lang.String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static final class Guarded implements Iterable<Object, Null> {
+        private final boolean poisonExhaustion;
+        private final Object[] values;
+        private int opened;
+        private int reads;
+
+        Guarded(boolean poisonExhaustion, Object... values) {
+            this.poisonExhaustion = poisonExhaustion;
+            this.values = values;
+        }
+
+        @Override public Iterator<Object> iterator() {
+            check(++opened == 1, "Opened more than one iterator");
+            return () -> {
+                int index = reads++;
+                if (index < values.length) return values[index];
+                check(!poisonExhaustion && index == values.length, "Read past the first failure or exhaustion");
+                return finished_.get_();
+            };
+        }
+
+        void checkVisits(int expectedReads) {
+            check(opened == 1 && reads == expectedReads, "Wrong iterator invocation counts");
+        }
+    }
+}

@@ -29,9 +29,10 @@ final class StringRuntimeProduct {
 
     private StringRuntimeProduct() {}
 
-    static String extract(byte[] source, boolean listPrefix, boolean floatParser, boolean formatHelpers) {
+    static String extract(byte[] source, boolean listPrefix, boolean floatParser, boolean formatHelpers, boolean category) {
         // Ranges refer to the checked-in upstream bytes; the builder checks their digest before extraction.
         var lines = new String(source, StandardCharsets.UTF_8).lines().toList();
+        String categoryInterface = category ? "Category<java.lang.Object>, " : "";
         return select(lines, 1, 10) + """
 
                 import ceylon.language.impl.BaseIterator;
@@ -43,8 +44,9 @@ final class StringRuntimeProduct {
                 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
                 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
-                public final class String implements List<Character>, Iterable<Character, Null>, ReifiedType {
-                """ + select(lines, 67, 69) + select(lines, 80, 81) + "\n"
+                public final class String implements %sList<Character>, Iterable<Character, Null>, ReifiedType {
+                """.formatted(categoryInterface)
+                + select(lines, 67, 69) + select(lines, 80, 81) + "\n"
                 // Java cannot represent Empty's covariant Nothing with Void as Character's subtype.
                 + select(lines, 89, 94).replace("Iterable<? extends Character, ?>", "Iterable<?, ?>")
                 + select(lines, 102, 108).replace("Iterator<? extends Character>", "Iterator<?>").indent(-4)
@@ -58,6 +60,7 @@ final class StringRuntimeProduct {
                 + select(lines, 2804, 2808) + "\n"
                 + select(lines, 2886, 2890) + select(lines, 2892, 2927)
                 + (listPrefix ? prefixMembers(lines) : "")
+                + (category ? categoryMembers(lines, listPrefix) : "")
                 + (floatParser ? "\n" + select(lines, 1526, 1555) : "")
                 + (formatHelpers ? "\n" + select(lines, 1742, 1757) + "\n" + select(lines, 1764, 1776) : "") + "}\n";
     }
@@ -68,6 +71,14 @@ final class StringRuntimeProduct {
                 + "\n" + select(source, 1195, 1212) + select(source, 1214, 1235)
                 + "\n" + select(source, 1304, 1331)
                 + "\n    @Ignore\n" + select(source, 3377, 3379);
+    }
+
+    private static String categoryMembers(List<String> source, boolean membershipIncluded) {
+        return "\n" + (membershipIncluded ? "" : select(source, 1195, 1212))
+                + select(source, 1268, 1273)
+                + select(source, 3340, 3343).replace("Category$impl<? super java.lang.Object>", "Category$impl<java.lang.Object>")
+                        .replace("Object.$TypeDescriptor$, this", "this")
+                + select(source, 3350, 3353);
     }
 
     private static String select(List<String> lines, int from, int to) {

@@ -80,6 +80,7 @@ final class LanguageRuntime {
     private static final String NUMBER_PROTOCOLS_RECORD = "META-INF/ceylon-fenix/" + NumberRuntimeProduct.BINDINGS;
     private static final String BYTE_SINGLETON_RECORD = "META-INF/ceylon-fenix/" + SingletonRuntimeProduct.BYTE_BINDINGS;
     private static final String STRING_RECORD = "META-INF/ceylon-fenix/" + StringRuntimeProduct.BINDINGS;
+    private static final String CATEGORY_RECORD = "META-INF/ceylon-fenix/" + CategoryRuntimeProduct.BINDINGS;
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
     private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
@@ -539,6 +540,33 @@ final class LanguageRuntime {
                 new Pin(8805, "aadfa76f5ed8319ac8b822e1e13553a00565ded145956108b08fc288d39ce172"));
         pins.put(STRING_RECORD,
                 new Pin(854, "14c9b417cdb978048d22dd549edf619d5716e8e84d1177a1d13526f4fb7636d3"));
+        return Map.copyOf(pins);
+    }
+
+    private static final Map<String, Pin> SELECTED_STRING_PINS = selectedStringPins();
+
+    private static Map<String, Pin> selectedStringPins() {
+        var pins = new HashMap<>(STRING_PINS);
+        pins.put(CATEGORY_RECORD, new Pin(1936, "5ad8fe70ae6e94e4a1f2e1f17dacb10dc487ea9ab40d68bee68142356fbf1c27"));
+        pins.put("META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP,
+                new Pin(3803, "fd016d90065cf976bc66e4190e4fb8932cb76bc8b77d10c14d8a3f0227125fd5"));
+        pins.put(ENTRY_INDEX, new Pin(12020, "ce3665376bac538c8dea111943a3f48ef0cfcd61db4df49faea3a5c1033fda2b"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8001, "4afa1c44e91a8b2d5bd7b73de50505803c27e7be178007169a2f3c941abbd565"));
+        pins.put(PROVENANCE, new Pin(9360, "e12472014d6e45e38a4027f922d51116c0745c4c1775b90fd10475224e1d3c61"));
+        pins.put(classEntry(CategoryRuntimeProduct.COMPANION),
+                new Pin(1020, "b815d7ea4cad4f392eb5e8bf43abf8bf49db14c20e74cc4b0fda6c7cdef21859"));
+        pins.put(classEntry(CategoryRuntimeProduct.OWNER),
+                new Pin(489, "4487de481355c14e3c9c4d9cc99ef22772328d803add6a118bdb816b82db86a9"));
+        pins.put(classEntry("ceylon.language.Contextual$Using"),
+                new Pin(1324, "e48ef8d111d0fb04ec4b523679c1b696600cef3b356d8b0cc986582877306b42"));
+        pins.put(classEntry("ceylon.language.Contextual"),
+                new Pin(3395, "03ec674a4cf1cdb47a3f832a3e949b2530d7fb961db6c9d64f45b709c22c0609"));
+        pins.put(classEntry("ceylon.language.Obtainable"),
+                new Pin(215, "d6c787c21d3e406840202c2666959d901fa88f12e7644b16ca7550c3471c6176"));
+        pins.put(classEntry(STRING), new Pin(6295, "ab5c4e4221196aa1f4c083222d716d8418b1b037289bfccd3bdb2856dd4bacb0"));
+        pins.put(classEntry("ceylon.language.Usable"),
+                new Pin(109, "367da4f8292fa8b28634729504a24577672776c31b18cd4256e2d7d87e47b8c6"));
         return Map.copyOf(pins);
     }
 
@@ -1093,6 +1121,10 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
+    static void verifySelectedStringPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_STRING_PINS, Set.of());
+    }
+
     static void verifyEmptySequencePayload(Path classes) throws IOException {
         verifyPayload(classes, EMPTY_SEQUENCE_PINS, Set.of());
     }
@@ -1159,6 +1191,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(CATEGORY_RECORD) != null ? SELECTED_STRING_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
                         : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS
                         : jar.getJarEntry(SINGLETON_MAP_RECORD) != null ? SINGLETON_MAP_PINS

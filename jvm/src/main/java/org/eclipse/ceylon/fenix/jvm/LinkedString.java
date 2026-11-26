@@ -47,6 +47,15 @@ final class LinkedString {
                 && type.getDeclaration() == call.getUnit().getStringDeclaration();
     }
 
+    static boolean containsEvery(Tree.QualifiedMemberExpression member) {
+        if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                || !exact(member.getPrimary().getTypeModel(), member.getUnit())) return false;
+        var unit = member.getUnit();
+        var declaration = member.getDeclaration();
+        return declaration != null && declaration == unit.getCategoryDeclaration().getDirectMember("containsEvery", null, false)
+                && declaration == unit.getStringDeclaration().getMember("containsEvery", null, false);
+    }
+
     static Slot slot(Tree.QualifiedMemberExpression member, boolean listPrefix) {
         if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)) return null;
         var unit = member.getUnit();

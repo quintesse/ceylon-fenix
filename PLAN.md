@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M224 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M225 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -19,7 +19,7 @@ advance through several rows in one batch, as Float did.
 | Substage | Current progress | Whole-library completion evidence |
 | --- | --- | --- |
 | **R4.1 — Select and typecheck JVM sources** | Complete after independent review of M222. The trusted JVM frontend verifies all seven descriptors and 257 source digests and checks all 223 declaration units cleanly. | The trusted frontend processes the descriptors, selects JVM bodies and Java counterparts, and checks the complete selection using real JDK signatures. [M222 closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment) |
-| **R4.2 — Compile and link the mixed library** | Partial. M223 links the checked `identityHash` and `infinity` branches from the verified export. M224 links the selected JVM `Contextual` and resource protocols with a separate Java consumer. The M219 runtime includes the complete native Float owner. Wider native Java and generated Ceylon linkage remains open. | The selected original bodies, native Java implementations, generated support and required resources build together from source. [M224 closure](docs/history/milestone-224-selected-contextual.md#2026-11-26-closure) · [M223 closure](docs/history/milestone-223-selected-jvm-leaves.md#2026-11-26-closure) · [M219 closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
+| **R4.2 — Compile and link the mixed library** | Partial. M223 links the checked `identityHash` and `infinity` branches from the verified export. M224 links selected JVM `Contextual` and resource protocols with a separate Java consumer. M225 links native `String.containsEvery` through the checked `Category.containsEvery` default and back to native membership through a virtual call. The M219 runtime includes the complete native Float owner. Wider collection, native Java, and generated Ceylon linkage remains open. | The selected original bodies, native Java implementations, generated support and required resources build together from source. [M225 and batch closure](docs/history/milestone-225-selected-string-contains-every.md#2026-11-26-closure-and-batch-reassessment) · [M224 closure](docs/history/milestone-224-selected-contextual.md#2026-11-26-closure) · [M223 closure](docs/history/milestone-223-selected-jvm-leaves.md#2026-11-26-closure) · [M219 closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 | **R4.3 — Reconcile the artifact with the target inventory** | Verified for the M219 slice of 114 classes and 46 resources. Whole-target reconciliation is open. | Every required class and resource is accounted for, payload hashes and ABI checks pass, and all temporary R4 omissions are resolved. [Target inventory](docs/history/r4-inventory.md) |
 | **R4.4 — Rebuild and replay the complete artifact** | Verified for the M219 slice. Two source-only rebuilds matched, and all 16 relocated launches passed. Replay on the complete artifact is open. | Independent source-only rebuilds reproduce the reconciled runtime, and both scalar and combined witnesses pass against it after relocation. [Replay evidence](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 
@@ -82,9 +82,10 @@ The batch is closed with all R4.1 checklist items complete.
 
 ### Approved R4.2 batch — M223–M225
 
-Approved 2026-11-26 against M222. The frontend checked 223 units with zero
+Approved 2026-11-26 against M222 and closed after independent review.
+At approval, the frontend checked 223 units with zero
 diagnostics from 257 pinned streams. A separate builder probe reproduced the
-M219 JAR with 114 classes and 46 resources. The mixed builder still chooses
+M219 JAR with 114 classes and 46 resources. The mixed builder then chose
 its inputs independently of the verified frontend selection.
 
 | Milestone | Compiler capability | Build and linkage gap |
@@ -93,15 +94,14 @@ its inputs independently of the verified frontend selection.
 | **M224** | Lower generic Java instance calls and nested owners | Link the original JVM `Contextual` body through `ThreadLocal<Element>`, `Using` and `Obtainable`, including callable values and restore/cleanup. |
 | **M225** | Link native Java to generated Ceylon | Link native `String.containsEvery` to the original checked `Category.containsEvery` default. Approved after the isolated `String.split` probe exposed the tokenizer discrepancy recorded below. |
 
-M223 is closed after independent review of the
-[selected JVM leaves contract](specs/r4-selected-jvm-leaves.md).
-M224 is closed after independent review of the
-[selected JVM Contextual contract](specs/r4-selected-contextual.md).
-Next is M225, which links native `String.containsEvery` to the
-checked `Category.containsEvery` default. The batch authorizes implementation,
-independent review and local closure commits within the stated scope.
-Whole-library R4.2 compilation, R4.3 artifact reconciliation and R4.4
-complete replay remain open.
+The batch closed the [selected JVM leaves](specs/r4-selected-jvm-leaves.md),
+[selected JVM Contextual](specs/r4-selected-contextual.md) and
+[native String and Category linkage](specs/r4-selected-string-contains-every.md)
+scopes. The next action is to compare the remaining collection, native
+and generated owners against the target inventory and scope the next
+R4.2 batch. Whole-library compilation and linkage, artifact reconciliation,
+and full replay remain open.
+[Batch reassessment](docs/history/milestone-225-selected-string-contains-every.md#2026-11-26-closure-and-batch-reassessment)
 
 ## Post-R6 follow-up
 
@@ -127,6 +127,7 @@ bug in the original Ceylon implementation. Preserve the original bodies
 through R6. Afterwards, change the regular-token flag, retain the
 actual separator flag, and check token limits, leading and trailing empty
 tokens, and JVM/JS behavior before deciding how to reconcile the two paths.
+[M225 tokenizer evidence and follow-up scope](specs/r4-selected-string-contains-every.md#stringsplit-after-r6)
 
 ## Direction
 
@@ -375,6 +376,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M222: complete descriptor-aware JVM frontend | Closed after independent round 1. All 223 original declaration units check cleanly against local JDK signatures. All 691 fresh offline tests passed in 532.674771 s | [Contract](specs/r4-complete-jvm-library-frontend.md) · [Review and closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment) |
 | M223: selected JVM leaves in the mixed library | Closed after independent round 1. The verified export supplies both emitted leaf bodies and a selection report. All 692 fresh offline tests passed in 568.3972248 s | [Contract](specs/r4-selected-jvm-leaves.md) · [Review and closure](docs/history/milestone-223-selected-jvm-leaves.md#2026-11-26-closure) |
 | M224: selected JVM Contextual and resource protocols | Closed after independent round 1. A relocated Java consumer exercises the selected bodies, callable dispatch and cleanup. All 693 fresh offline tests passed in 560.9331601 s | [Contract](specs/r4-selected-contextual.md) · [Review and closure](docs/history/milestone-224-selected-contextual.md#2026-11-26-closure) |
+| M225: native String and selected Category linkage | Closed after independent round 1. Separate Ceylon and Java callers verify the native-to-generated-to-native call path. All 694 fresh offline tests passed in 589.1847235 s | [Contract](specs/r4-selected-string-contains-every.md) · [Review and closure](docs/history/milestone-225-selected-string-contains-every.md#2026-11-26-closure-and-batch-reassessment) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the

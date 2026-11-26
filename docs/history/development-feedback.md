@@ -11951,3 +11951,31 @@ separate runtime build and linkage cases. No individual case or
 matched wrapper comparison crossed a growth threshold. M222 used
 an incremental command, so the batch comparison used case timings.
 [Runtime growth review](milestone-224-selected-contextual.md#2026-11-26-runtime-growth-review)
+
+## 2026-11-26 M225 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **589.1847235 seconds** on Windows 11 Pro
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 tasks
+executed freshly. All 694 tests passed (99 CLI, 421 JVM and 174 checker)
+with zero failures, errors or skips. CLI tests, check and compiler
+staging finished last. The new test covers native String dispatch to
+the checked Category companion and back through its formal slot,
+separate relocated consumers, entry fingerprint and pin refusal.
+All 942 frozen inputs matched SHA-256
+`4682aa3d9d1078793b8621edd388e40e396338ebd5ae616f9d95753a11bcdea0`.
+[Command and evidence](milestone-225-selected-string-contains-every.md#2026-11-26-fresh-clean-validation)
+
+The wrapper increased 28.252 seconds from M224 and 20.787 from M223,
+triggering investigation. The new case used 12.068 seconds against a
+peer median of 8.384. Shared CLI cases added 14.692 seconds against
+M224 and 1.923 against M223. The Contextual and String/Category cases
+added 18.718 seconds of new execution coverage since M223. Neither
+individual case growth nor the matched forward and reverse controls
+showed a consistent regression. A phase probe measured 5.992 seconds
+for verified export and publication and 3.626 seconds for separate
+compilation and relocated execution of both callers.
+[Runtime growth investigation](milestone-225-selected-string-contains-every.md#2026-11-26-runtime-growth-investigation)

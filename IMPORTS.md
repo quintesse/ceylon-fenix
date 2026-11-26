@@ -2571,3 +2571,22 @@ their original headers and fall under the preserved
 [language license](licenses/language-LICENSE). No source adaptations were made.
 The Java streams are verified as counterpart inputs.
 [M220 contract](specs/r4-descriptor-aware-jvm-frontend.md)
+
+## M225 selected Category default and native String linkage
+
+The builder verifies the local export at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It uses the original checked
+`language/src/ceylon/language/Category.ceylon` and
+`language/src/ceylon/language/String.ceylon`, and rechecks the digest of
+the consumed `language/runtime/ceylon/language/String.java` bytes. The
+original sources keep their original paths, bytes and license headers.
+
+The native String projection adds the boxed and scalar membership
+methods at lines 1195–1212, the scalar bridge at 1268–1273, the companion
+accessor at 3340–3343 and boxed dispatch at 3350–3353. The generated
+owner declaration adds `Category<java.lang.Object>`. The accessor
+returns the exact Object application and passes the receiver to the
+generated companion, whose checked loop requires no Object type
+descriptor. The extracted membership bodies and both dispatch bodies
+keep their original Java text. The tokenizer sources remain pinned for
+the post-R6 compatibility work. [M225 evidence](docs/history/milestone-225-selected-string-contains-every.md)

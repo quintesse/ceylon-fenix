@@ -4468,6 +4468,106 @@ class CompileCommandTest {
         }
     }
 
+    @Test void linksNativeStringToSelectedCategoryAndRelocatedCallers() throws Exception {
+        var export = dir.resolve("export");
+        var pins = stagePinnedLanguage(export);
+        var output = dir.resolve("product");
+        var mode = "--selected-string-contains-every";
+        assertBatchExit("", buildSelectedLanguage(mode, export, output));
+        var built = output.resolve("string.jar");
+        var relocated = Files.createDirectory(dir.resolve("relocated"));
+        var jar = Files.copy(built, relocated.resolve("string.jar"));
+        var reportName = "selection.tsv";
+        var report = selectionReport(built);
+        assertTrue(report.get("[build]").contains("runtime_sha256\t" + sha256(Files.readAllBytes(jar))));
+        var category = "language/src/ceylon/language/Category.ceylon";
+        var string = "language/runtime/ceylon/language/String.java";
+        assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
+        assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
+                + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
+        assertEquals(20, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertTrue(report.get("[branches]").stream().anyMatch(line -> line.startsWith(category + "\tcontainsEvery\t88\t")
+                && line.endsWith("\tceylon.language.Category$impl\tcontainsEvery\t(Lceylon/language/Iterable;)Z")));
+
+        var source = dir.resolve("category-contains-every.ceylon");
+        var observer = dir.resolve("CategoryObserver.java");
+        for (var file : List.of(source, observer)) {
+            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + file.getFileName())) {
+                Files.copy(Objects.requireNonNull(fixture), file);
+            }
+        }
+        var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", jar.toString(), source.toString());
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = Files.move(dir.resolve("app/classes"), relocated.resolve("classes"));
+        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(jar).keySet()));
+        assertCategoryBytecode(jar, classes, report);
+        var empty = Files.createDirectory(dir.resolve("empty"));
+        var observerClasses = Files.createDirectory(relocated.resolve("observer"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", jar.toString(),
+                "-d", observerClasses.toString(), observer.toString())));
+        assertBatchExit("true\nfalse\ntrue\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+                "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), jar.toString()),
+                "CategoryObserver", jar.toString(), classes.toString())));
+
+        var unsupported = Files.writeString(dir.resolve("unsupported.ceylon"),
+                "shared void run() { print(\"A\".containsEvery([\"A\"])); }");
+        var restriction = command("--out", "unsupported", "--entry", "run", "--language-runtime", jar.toString(), unsupported.toString());
+        assertEquals(1, restriction.exit, restriction.err);
+        assertTrue(restriction.err.contains("unsupported.ceylon:1:") && restriction.err.contains("requires an exact String operand"),
+                restriction.err);
+        assertFalse(Files.exists(dir.resolve("unsupported")));
+
+        var tampered = dir.resolve("tampered-category.jar");
+        rewriteRuntime(jar, tampered, "ceylon/language/Category$impl.class", new byte[] {0});
+        var changed = command("--out", "changed", "--entry", "run", "--language-runtime", tampered.toString(), source.toString());
+        assertEquals(2, changed.exit, changed.err);
+        assertTrue(changed.err.contains("entry fingerprint mismatch: ceylon/language/Category$impl.class"), changed.err);
+        assertFalse(Files.exists(dir.resolve("changed")));
+
+        var originalReport = Files.readString(output.resolve(reportName));
+        Files.writeString(export.resolve(string), "\n// modified native source\n", StandardOpenOption.APPEND);
+        var rejected = buildSelectedLanguage(mode, export, output);
+        assertEquals(1, rejected.exit, rejected.err);
+        assertTrue(rejected.err.contains("Pinned language source mismatch: " + string), rejected.err);
+        assertEquals(-1, Files.mismatch(jar, built));
+        assertEquals(originalReport, Files.readString(output.resolve(reportName)));
+        try (var published = Files.list(output)) { assertEquals(2, published.count()); }
+    }
+
+    private static void assertCategoryBytecode(Path jar, Path classes, Map<String, List<String>> report) throws IOException {
+        String bridge = "(Ljava/lang/String;Lceylon/language/Iterable;)Z";
+        String slot = "(Lceylon/language/Iterable;)Z";
+        var appClass = classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class");
+        assertEquals(4, invocations(Files.readAllBytes(appClass)).stream()
+                .map(CompileCommandTest::memberKey).filter(("ceylon/language/String.containsEvery" + bridge)::equals).count());
+        try (var archive = new JarFile(jar.toFile())) {
+            var source = archive.getInputStream(archive.getJarEntry("ceylon/language/String.class")).readAllBytes();
+            var companion = archive.getInputStream(archive.getJarEntry("ceylon/language/Category$impl.class")).readAllBytes();
+            assertTrue(methodCalls(source, "containsEvery", bridge).stream().map(CompileCommandTest::memberKey)
+                    .anyMatch(("ceylon/language/String.containsEvery" + slot)::equals));
+            assertTrue(methodCalls(source, "containsEvery", slot).stream().map(CompileCommandTest::memberKey)
+                    .anyMatch(("ceylon/language/Category$impl.containsEvery" + slot)::equals));
+            var calls = methodCalls(companion, "containsEvery", slot);
+            assertEquals(List.of("ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/Iterator.next()Ljava/lang/Object;", "ceylon/language/finished_.get_()Lceylon/language/Finished;",
+                    "ceylon/language/Category.contains(Ljava/lang/Object;)Z"),
+                    calls.stream().map(CompileCommandTest::memberKey).toList());
+            assertEquals(Opcode.INVOKEINTERFACE, calls.getLast().opcode());
+            var bindingPath = "META-INF/ceylon-fenix/category-bindings.tsv";
+            assertTrue(report.get("[build]").contains("category_bindings\t" + bindingPath));
+            var bindingRecord = new String(archive.getInputStream(archive.getJarEntry(bindingPath)).readAllBytes(), UTF_8);
+            assertEquals(bindingRecord.lines().toList(), report.get("[category_bindings]"));
+        }
+    }
+
+    private static List<InvokeInstruction> methodCalls(byte[] bytecode, String name, String descriptor) {
+        return ClassFile.of().parse(bytecode).methods().stream()
+                .filter(method -> method.methodName().equalsString(name) && method.methodType().equalsString(descriptor))
+                .findFirst().orElseThrow().code().orElseThrow().elementStream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+    }
+
     @Test void linksOriginalBooleanCasesAndNativeIteratorHelpersWithClosedDescriptors() throws Exception {
         String input = "boolean.ceylon";
         for (var name : List.of(input, "NominalRuntimeObserver.java")) {
