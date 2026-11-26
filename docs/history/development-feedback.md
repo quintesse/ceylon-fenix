@@ -10925,3 +10925,74 @@ cumulative increase is 34.6 percent and 0.062 seconds below the
 absolute case threshold. The other cases changed by no more than
 0.895 seconds against M203 or 0.150 seconds against M209. The
 comparison, XML and logs are in `build/m210/matched-timing/`.
+
+## 2026-11-26 M211 matched timing comparison
+
+The same three focused CLI cases ran freshly on M211's frozen inputs
+with the established staging and worker configuration. M203 and M210
+are the matched batch and preceding milestone comparisons.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M210 | M211 before archive change | M211 frozen |
+| --- | ---: | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 55.652 | 55.469 | 54.241 |
+| Expanded Float case | 14.252 | 19.190 | 19.163 | 18.355 |
+| Byte transport and replay | 25.624 | 26.519 | 26.511 | 26.058 |
+| Boxed Float ownership control | 8.264 | 8.294 | 8.234 | 8.242 |
+
+The frozen Float case increased 4.103 seconds (28.8 percent) against M203
+and decreased 0.835 seconds against M210. The wrapper increased 4.535
+seconds from M203 and decreased 1.411 seconds from M210. Both remained
+below their absolute growth thresholds. A scratch comparison of 19
+malformed archive recipes checked names in original order and exact
+entry bytes, measuring 0.614–0.655 seconds less setup per batch over
+six trials with a buffered writer and an ordered snapshot. The frozen
+case retains each separate malformed runtime, including the new helper
+substitution, and all compiler and registered-launch proofs. Reports
+and comparisons are in `build/m211/matched-timing/` and
+`build/m211/matched-unoptimized/`.
+[Archive setup evidence](milestone-211-float-format-helpers.md#measured-refusal-archive-setup)
+
+## 2026-11-26 M211 Float format helpers clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 with four workers. The wrapper exited 0 in
+**542.7249885 seconds**, 87.2750115 seconds under budget. All 27 tasks
+executed and 688 tests ran freshly (96 CLI, 421 JVM and 171 typechecker),
+with zero failures, errors or skips. Test identities match M210. Reports
+and matching 837-path manifests are in `build/m211/completion/` at
+SHA-256 `8db4d2e437e284b870ab0e9ba91e2fdde891843cc6dad7512554dafa37ba0c0b`.
+
+The maintained Float family reuses the publisher, separate Ceylon
+compilation and packaged launches. It checks the private Float helpers,
+String repetition and reversal, and the checked Character range through
+the ordinary and registered runtime boundaries. The combined 113-line
+oracle preserves its first 100 lines. The existing bootstrap case now
+checks the exact `Math.log10` binding and its negative controls. The
+Float family reuses one runtime entry snapshot to construct its distinct
+refusal artifacts and retains individual assertions for each failure.
+
+| Seconds | M203 incremental | M210 clean | M211 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 550.320 | 542.725 |
+| Expanded Float case | 13.935 | 18.770 | 18.161 |
+| Byte transport and replay case | 27.553 | 29.087 | 28.746 |
+| Other 94 CLI cases, summed | 484.633 | 486.806 | 481.020 |
+| All 421 JVM cases, summed | 773.621 | 758.516 | 770.946 |
+| All 171 typechecker cases, summed | 100.540 | 109.713 | 107.098 |
+
+The CLI check finished last, followed by compiler staging. The clean
+wrapper decreased 7.595 seconds (1.38 percent) from M210. The expanded
+Float case decreased 0.609 seconds and Byte replay decreased 0.341.
+No clean-comparison case or wrapper threshold was crossed. M203 used the
+incremental command, and the matched section above compares identical
+commands. Aggregated JUnit durations measure work across overlapping
+forks.
+[M211 evidence](milestone-211-float-format-helpers.md#2026-11-26-frozen-completion)

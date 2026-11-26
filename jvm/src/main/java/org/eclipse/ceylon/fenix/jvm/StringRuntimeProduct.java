@@ -29,7 +29,7 @@ final class StringRuntimeProduct {
 
     private StringRuntimeProduct() {}
 
-    static String extract(byte[] source, boolean listPrefix, boolean floatParser) {
+    static String extract(byte[] source, boolean listPrefix, boolean floatParser, boolean formatHelpers) {
         // Ranges refer to the checked-in upstream bytes; the builder checks their digest before extraction.
         var lines = new String(source, StandardCharsets.UTF_8).lines().toList();
         return select(lines, 1, 10) + """
@@ -58,7 +58,8 @@ final class StringRuntimeProduct {
                 + select(lines, 2804, 2808) + "\n"
                 + select(lines, 2886, 2890) + select(lines, 2892, 2927)
                 + (listPrefix ? prefixMembers(lines) : "")
-                + (floatParser ? "\n" + select(lines, 1526, 1555) : "") + "}\n";
+                + (floatParser ? "\n" + select(lines, 1526, 1555) : "")
+                + (formatHelpers ? "\n" + select(lines, 1742, 1757) + "\n" + select(lines, 1764, 1776) : "") + "}\n";
     }
 
     private static String prefixMembers(List<String> source) {
@@ -73,7 +74,7 @@ final class StringRuntimeProduct {
         return String.join("\n", lines.subList(from - 1, to)) + "\n";
     }
 
-    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string, boolean listPrefix, boolean floatParser) {
+    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string, boolean listPrefix, boolean floatParser, boolean formatHelpers) {
         var unit = string.getUnit();
         var character = unit.getCharacterType();
         var constructor = string.getDefaultConstructor();
@@ -101,6 +102,16 @@ final class StringRuntimeProduct {
                 && parameter(parameters.subList(0, 1), unit.getIntegerType())
                 && parameters.getLast().isDefaulted() && !parameters.getLast().isSequenced()
                 && parameters.getLast().getType().isExactly(character), "checked pad default");
+        if (formatHelpers) {
+            var reversed = (Value) string.getDirectMember("reversed", null, false);
+            var repeat = (Function) string.getDirectMember("repeat", null, false);
+            require(reversed.isShared() && reversed.isNative() && reversed.isActual()
+                    && reversed.getType().isExactly(unit.getStringType())
+                    && repeat.isShared() && repeat.isNative() && repeat.isActual()
+                    && repeat.getType().isExactly(unit.getStringType())
+                    && parameter(repeat.getFirstParameterList().getParameters(), unit.getIntegerType()),
+                    "checked String repetition and reversal");
+        }
         if (floatParser) {
             var measure = (Function) string.getDirectMember("measure", null, false);
             var bounds = measure.getFirstParameterList().getParameters();
@@ -152,6 +163,13 @@ final class StringRuntimeProduct {
                 && method.getName().equals("getFromFirst") && method.getReturnType() == Object.class)
                 && Arrays.stream(string.getMethods()).anyMatch(method -> method.isBridge()
                     && method.getName().equals("getRest") && method.getReturnType() == list), "native List bridges");
+    }
+
+    static void verifyFormatText(ClassLoader loader) throws ReflectiveOperationException {
+        var owner = loader.loadClass(LanguageRuntime.STRING);
+        var lookup = MethodHandles.publicLookup();
+        lookup.findStatic(owner, "getReversed", MethodType.methodType(String.class, String.class));
+        lookup.findStatic(owner, "repeat", MethodType.methodType(String.class, String.class, long.class));
     }
 
     private static void require(boolean condition, String subject) {

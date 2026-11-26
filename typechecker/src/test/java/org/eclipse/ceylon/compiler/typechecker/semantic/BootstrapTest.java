@@ -154,10 +154,15 @@ class BootstrapTest {
         assertEquals(java.util.Set.of(leaf.platform), members.keySet());
         var parser = VerifiedFloatParser.REQUEST;
         var wrongParserDescriptor = new Key(parser.key().owner(), parser.key().name(), "(Ljava/lang/String;)F");
-        var exact = PlatformJavaMembers.resolveRequests(List.of(parser,
+        var log10 = VerifiedFormatHelpers.REQUEST;
+        var wrongLog10 = new Key(log10.key().owner(), log10.key().name(), "(F)F");
+        var exact = PlatformJavaMembers.resolveRequests(List.of(parser, log10,
+                new PlatformJavaMembers.Request(wrongLog10, true, false),
+                new PlatformJavaMembers.Request(log10.key(), true, false, List.of("java.lang.NumberFormatException")),
                 new PlatformJavaMembers.Request(wrongParserDescriptor, true, false, parser.thrownTypes()),
                 new PlatformJavaMembers.Request(leaf.platform, true, false, parser.thrownTypes())));
-        assertEquals(java.util.Set.of(parser.key()), exact.keySet());
+        assertEquals(java.util.Set.of(parser.key(), log10.key()), exact.keySet());
+        assertEquals(List.of(), exact.get(log10.key()).thrownTypes());
         assertEquals(List.of("java.lang.NumberFormatException"), exact.get(parser.key()).thrownTypes());
         assertTrue(PlatformJavaMembers.resolveRequests(List.of(
                 new PlatformJavaMembers.Request(parser.key(), true, false),

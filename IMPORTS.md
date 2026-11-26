@@ -2409,3 +2409,20 @@ bodies and the original Collection.contains and Category.containsAny
 loops. The later formatter prerequisites include the Character digit
 range and String reversal.
 [M210 contract](specs/r4-float-string-builder.md)
+
+## M211 checked Float formatter prerequisites
+
+The unchanged formatFloat.ceylon is checked for the JVM with the
+measured java.base Math.log10 (D)D signature and empty declared throws
+list. The successor compiles the original helpers and local doScale
+function and specializes the checked smallest and largest bodies for
+Integer at their original call sites. The public formatter follows
+in M212.
+
+The successor retains the static String reversal body at upstream
+String.java lines 1742–1757 and the static repeat body at lines
+1764–1776. Its Character range specializes the checked Span factory,
+initializer, step and cursor using the pinned native Character
+methods. It preserves the constructor's successor check even when
+only traversal is used.
+[M211 contract](specs/r4-float-format-helpers.md)

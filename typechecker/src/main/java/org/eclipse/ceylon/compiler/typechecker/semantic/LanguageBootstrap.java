@@ -26,7 +26,7 @@ final class LanguageBootstrap {
     static final Set<String> PACKAGES = Set.of(MODULE_NAME, "ceylon.language.meta",
             "ceylon.language.meta.declaration", "ceylon.language.meta.model");
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
-    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedRuntimeObjects> runtimeObjects, VerifiedFloatParser floatParser, VerifiedStringBuilder stringBuilder) {}
+    record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedRuntimeObjects> runtimeObjects, VerifiedFloatParser floatParser, VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers) {}
 
     static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
 
@@ -57,6 +57,12 @@ final class LanguageBootstrap {
 
     static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects,
             boolean nominalDescriptors, boolean checkFloatParser, boolean checkBuilder, PlatformSymbols platformSymbols) {
+        return load(resources, checkJvmLeaves, checkRuntimeObjects, nominalDescriptors, checkFloatParser, checkBuilder, false, platformSymbols);
+    }
+
+    static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects,
+            boolean nominalDescriptors, boolean checkFloatParser, boolean checkBuilder, boolean checkFormatHelpers,
+            PlatformSymbols platformSymbols) {
         var diagnostics = new SemanticDiagnostics();
         try {
             var names = read(resources, "sources.txt").lines().toList();
@@ -93,7 +99,8 @@ final class LanguageBootstrap {
                     if (checkJvmLeaves && VerifiedJvmLeaves.selection(unit.sourceName()).isPresent()
                             || checkRuntimeObjects && VerifiedRuntimeObjects.selection(unit.sourceName()).isPresent()
                             || checkFloatParser && unit.sourceName().equals(VerifiedFloatParser.SOURCE)
-                            || checkBuilder && unit.sourceName().equals(VerifiedStringBuilder.SOURCE))
+                            || checkBuilder && unit.sourceName().equals(VerifiedStringBuilder.SOURCE)
+                            || checkFormatHelpers && unit.sourceName().equals(VerifiedFormatHelpers.SOURCE))
                         unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
                 }
             }
@@ -111,6 +118,7 @@ final class LanguageBootstrap {
             List<VerifiedRuntimeObjects> runtimeObjects = List.of();
             VerifiedFloatParser floatParser = null;
             VerifiedStringBuilder stringBuilder = null;
+            VerifiedFormatHelpers formatHelpers = null;
             if (!diagnostics.hasErrors()) {
                 try (var phase = CompilerPhase.start("bootstrap.analysis")) {
                     SemanticPipeline.declarations(units);
@@ -118,13 +126,14 @@ final class LanguageBootstrap {
                     TrustedPlatformModel platform = null;
                     Map<Key,
                             PlatformJavaMembers.Member> members = Map.of();
-                    if (checkJvmLeaves || checkRuntimeObjects || checkFloatParser || checkBuilder) {
+                    if (checkJvmLeaves || checkRuntimeObjects || checkFloatParser || checkBuilder || checkFormatHelpers) {
                         var requests = new ArrayList<Request>();
                         if (checkJvmLeaves) for (var leaf : VerifiedJvmLeaves.Leaf.values())
                             requests.add(new Request(leaf.platform, true, false));
                         if (checkRuntimeObjects) requests.addAll(VerifiedRuntimeObjects.requests());
                         if (checkFloatParser) requests.add(VerifiedFloatParser.REQUEST);
                         if (checkBuilder) requests.addAll(PlatformStringBuilder.requests());
+                        if (checkFormatHelpers) requests.add(VerifiedFormatHelpers.REQUEST);
                         members = platformSymbols.resolve(requests);
                         platform = new TrustedPlatformModel(module, members);
                         if (checkJvmLeaves) leaves = VerifiedJvmLeaves.attach(platform, members);
@@ -138,6 +147,8 @@ final class LanguageBootstrap {
                         floatParser = VerifiedFloatParser.verify(units, platform, members);
                     if (checkBuilder && !diagnostics.hasErrors())
                         stringBuilder = VerifiedStringBuilder.verify(units, platform, members);
+                    if (checkFormatHelpers && !diagnostics.hasErrors())
+                        formatHelpers = VerifiedFormatHelpers.verify(units, platform, members);
                 }
             }
             if (diagnostics.hasErrors()) throw new BootstrapException("Bundled language analysis failed", null, diagnostics.sorted());
@@ -151,7 +162,7 @@ final class LanguageBootstrap {
                     array, VerifiedSequences.verified(units, module, array), VerifiedSpan.verified(units, numbers), VerifiedLanguageSlice.verifyClassNameHeader(units),
                     VerifiedEntry.verified(units), VerifiedInitializationError.verified(units, module),
                     VerifiedNothingGetter.verified(units, module, Objects.requireNonNull(nothingText)),
-                    VerifiedResourceProtocols.verified(units, module), jvmLeaves, runtimeObjects, floatParser, stringBuilder);
+                    VerifiedResourceProtocols.verified(units, module), jvmLeaves, runtimeObjects, floatParser, stringBuilder, formatHelpers);
         } catch (BootstrapException e) { throw e; }
         catch (Exception e) { throw new BootstrapException("Cannot initialize bundled language: " + e.getMessage(), e, diagnostics.sorted()); }
     }

@@ -61,7 +61,8 @@ final class SourceLibraryCompiler {
                 sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols,
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
-                runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder());
+                runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),
+                runtime != null && runtime.hasFloatFormatHelpers());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

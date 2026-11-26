@@ -60,6 +60,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_FORMAT_HELPERS_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.BINDINGS;
     private static final String STRING_BUILDER_RECORD = "META-INF/ceylon-fenix/" + StringBuilderRuntimeProduct.BINDINGS;
     private static final String FLOAT_PARSE_RECORD = "META-INF/ceylon-fenix/" + FloatParseRuntimeProduct.BINDINGS;
     private static final String FLOAT_PARSER_RECORD = "META-INF/ceylon-fenix/" + FloatParserRuntimeProduct.BINDINGS;
@@ -830,6 +831,23 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_FORMAT_HELPERS_PINS = floatFormatHelpersPins();
+
+    private static Map<String, Pin> floatFormatHelpersPins() {
+        var pins = new HashMap<>(STRING_BUILDER_PINS);
+        pins.put("ceylon/language/CharacterSpan$Cursor.class", new Pin(1401, "22e1b269bcf03aea7a6b901234926832a8adf871b53944f907b0ea2857ebc860"));
+        pins.put(classEntry(CharacterSpanRuntimeProduct.OWNER), new Pin(1020, "81af5a8525a33a8f61c6f56b900d7a2c5fc7fed31a2d12cdd8a865c614ca29dd"));
+        pins.put(classEntry(FloatFormatHelpersRuntimeProduct.OWNER), new Pin(1696, "a449e2f35d2e14a155bc09fa6a443d2f769ec2abf8bbc21904ed65f20666e5df"));
+        pins.put(classEntry(STRING), new Pin(7905, "80615a04cf3555f17b09c2cab071e94a54c168a097adc72c33d02b4b8ec39ac7"));
+        pins.put(FLOAT_FORMAT_HELPERS_RECORD, new Pin(831, "3fed8edf365760e40264369cd0fd33b22da272aea65e6b85043fda96d5c51058"));
+        pins.put(ENTRY_INDEX, new Pin(16227, "e7cad72df0a9104e3d7abc179768625cf9a7910e82486eca05d3639d5188ccec"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatFormatHelpersPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_FORMAT_HELPERS_PINS, Set.of());
+    }
+
     static void verifyStringBuilderPayload(Path classes) throws IOException {
         verifyPayload(classes, STRING_BUILDER_PINS, Set.of());
     }
@@ -925,7 +943,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(STRING_BUILDER_RECORD) != null ? STRING_BUILDER_PINS
+                var pins = jar.getJarEntry(FLOAT_FORMAT_HELPERS_RECORD) != null ? FLOAT_FORMAT_HELPERS_PINS
+                        : jar.getJarEntry(STRING_BUILDER_RECORD) != null ? STRING_BUILDER_PINS
                         : jar.getJarEntry(FLOAT_PARSE_RECORD) != null ? FLOAT_PARSE_PINS
                         : jar.getJarEntry(FLOAT_PARSER_RECORD) != null ? FLOAT_PARSER_PINS
                         : jar.getJarEntry(FLOAT_PARSE_RESULT_RECORD) != null ? FLOAT_PARSE_RESULT_PINS
@@ -1039,6 +1058,8 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD); }
+
     boolean hasStringBuilder() { return entries.containsKey(STRING_BUILDER_RECORD); }
 
     boolean hasFloatParse() { return entries.containsKey(FLOAT_PARSE_RECORD); }
@@ -1092,7 +1113,7 @@ final class LanguageRuntime {
     static boolean standaloneReference(String binding) {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
                 || NominalRuntimeProduct.FAILURE.equals(binding)
-                || STRING.equals(binding) || STRING_BUILDER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
+                || STRING.equals(binding) || STRING_BUILDER.equals(binding) || CharacterSpanRuntimeProduct.OWNER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)

@@ -14,6 +14,7 @@ import consumer.Direct;
 import consumer.DirectOperands;
 import consumer.Extrema;
 import consumer.FloatParser;
+import consumer.FormatterInputs;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
@@ -104,10 +105,66 @@ public final class FloatSingletonObserver {
         var parser = verifyParserInputs();
         var implementation = verifyFloatParser(consumerOrigin);
         var builder = verifyStringBuilder(consumerOrigin);
+        var formatter = verifyFormatterInputs(consumerOrigin);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
-                ParseException.class, parser, implementation, ceylon.language.String.class, builder, util);
+                ParseException.class, parser, implementation, ceylon.language.String.class, builder, formatter, util);
+    }
+
+    private static Class<?> verifyFormatterInputs(Path consumerOrigin) throws Exception {
+        require(origin(FormatterInputs.class).equals(consumerOrigin), "independent formatter prerequisite caller");
+        var inputs = new FormatterInputs();
+        var text = new String("a😀");
+        require(inputs.repeat(text, 1) == text && inputs.repeat(text, 3).equals("a😀a😀a😀")
+                && inputs.repeat(text, -1).isEmpty() && inputs.repeat("", Long.MAX_VALUE).isEmpty(), "native text repeat");
+        var one = new String("😀");
+        require(inputs.reverse(one) == one && inputs.reverse("a😀1").equals("1😀a"), "code point reversal");
+        try {
+            inputs.repeat("xx", 1L << 30);
+            throw new AssertionError("repeat overflow ignored");
+        } catch (ceylon.language.OverflowException expected) {
+            require(expected.getMessage().contains("2147483648"), "native text overflow");
+        }
+        require(spanText(inputs.cursor(inputs.span('1', '9'))).equals("123456789")
+                && spanText(inputs.cursor(inputs.span('9', '1'))).equals("987654321")
+                && spanText(inputs.cursor(inputs.span(0x1f60a, 0x1f608))).equals("😊😉😈")
+                && spanText(inputs.cursor(inputs.span(0, 0))).equals("\0"), "checked Character span traversal");
+        try {
+            inputs.span(0x10ffff, 0x10ffff);
+            throw new AssertionError("span construction did not check successor");
+        } catch (ceylon.language.OverflowException expected) {
+            require(expected.getMessage().contains("1114112"), "original span constructor overflow");
+        }
+        var builder = new ceylon.language.StringBuilder().append("0.0");
+        require(!inputs.digits(builder) && inputs.digits(builder.append("5")), "real span feeds builder membership");
+
+        var owner = Class.forName("ceylon.language.formatFloat_", false, Float.class.getClassLoader());
+        var exponent = owner.getDeclaredMethod("exponent", double.class);
+        var scale = owner.getDeclaredMethod("scaleByPowerOfTen", double.class, long.class);
+        var round = owner.getDeclaredMethod("halfEven", double.class);
+        require(exponent.trySetAccessible() && scale.trySetAccessible() && round.trySetAccessible(), "private checked helpers");
+        var lo = (long) exponent.invoke(null, Double.MIN_VALUE);
+        var hi = (long) exponent.invoke(null, Double.MAX_VALUE);
+        var low = (double) scale.invoke(null, Double.MIN_VALUE, 14 - lo);
+        var high = (double) scale.invoke(null, Double.MAX_VALUE, 14 - hi);
+        require(lo == -324 && hi == 308 && (double) round.invoke(null, low) == 494065645841247.0
+                && (double) round.invoke(null, high) == 179769313486232.0, "min and max format scaling");
+        require(Double.doubleToRawLongBits((double) scale.invoke(null, -0.0, 339L)) == Long.MIN_VALUE
+                && Double.doubleToRawLongBits((double) round.invoke(null, -0.5)) == Long.MIN_VALUE
+                && (double) round.invoke(null, 2.5) == 2.0 && (double) round.invoke(null, 3.5) == 4.0, "signed step and ties to even");
+        long payload = 0x7ff8123456789abcL;
+        require(Double.doubleToRawLongBits((double) round.invoke(null, Double.longBitsToDouble(payload))) == payload,
+                "rounding preserves the native NaN payload");
+        return owner;
+    }
+
+    private static String spanText(Iterator<ceylon.language.Character> cursor) {
+        var text = new StringBuilder();
+        for (Object next; (next = cursor.next()) != finished_.get_();)
+            text.appendCodePoint(((ceylon.language.Character) next).intValue());
+        require(cursor.next() == finished_.get_(), "span repeats canonical Finished");
+        return text.toString();
     }
 
     private static Class<?> verifyStringBuilder(Path consumerOrigin) throws Exception {

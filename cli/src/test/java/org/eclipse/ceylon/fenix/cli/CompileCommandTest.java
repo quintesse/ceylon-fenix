@@ -943,10 +943,14 @@ class CompileCommandTest {
         var builderConsumer = root + "/consumer/Builder.ceylon";
         var builderWitness = root + "/withStringBuilder.ceylon";
         var builderLines = root + "/string-builder.out";
+        var formatConsumer = root + "/consumer/FormatterInputs.ceylon";
+        var formatWitness = root + "/withFormatterInputs.ceylon";
+        var formatLines = root + "/formatter-inputs.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
-                parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines)) {
+                parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines,
+                formatConsumer, formatWitness, formatLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -954,16 +958,16 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("string-builder.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-format-helpers.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--string-builder", runtime.toString())));
+                "--float-format-helpers", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
                 runtime.toString(), producerSource, iterableSource, nonemptySource, resultProducerSource);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
-                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer);
+                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer, formatConsumer);
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class", "producer/Nonempty.class",
                         "producer/ParseResults.class"),
@@ -971,7 +975,7 @@ class CompileCommandTest {
         assertEquals(Set.of("consumer/Consumer.class", "consumer/Operands.class", "consumer/PairExtrema.class",
                         "consumer/Direct.class", "consumer/DirectOperands.class", "consumer/Extrema.class",
                         "consumer/ExtremaInputs.class", "consumer/ParseResultReader.class", "consumer/ParseResultSource.class",
-                        "consumer/FloatParser.class", "consumer/Builder.class"),
+                        "consumer/FloatParser.class", "consumer/Builder.class", "consumer/FormatterInputs.class"),
                 jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
         verifySourceFloatIterableBytecode(producer, consumer);
@@ -981,8 +985,9 @@ class CompileCommandTest {
         verifyFloatExtremumBytecode(runtime, consumer);
         verifyFloatParseResultBytecode(producer, consumer);
 
-        var compiled = command("--out", "float-combined", "--entry", "withStringBuilder", "--language-runtime",
-                runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser, builderWitness);
+        var compiled = command("--out", "float-combined", "--entry", "withFormatterInputs", "--language-runtime",
+                runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
+                builderWitness, formatWitness);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
@@ -990,8 +995,11 @@ class CompileCommandTest {
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
-        verifyStringBuilderBytecode(runtime, consumer, program, entryMethod);
-        var parseWitness = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
+        verifyFormatHelpersBytecode(runtime, consumer, program, entryMethod);
+        var builderEntry = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyStringBuilderBytecode(runtime, consumer, program, builderEntry);
+        var parseWitness = methodInstructions(program, builderEntry).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFloatParseBytecode(runtime, consumer, program, parseWitness);
         var inputWitness = methodInstructions(program, parseWitness).stream().filter(InvokeInstruction.class::isInstance)
@@ -1057,6 +1065,8 @@ class CompileCommandTest {
         assertEquals(87, expected.lines().count());
         expected += Files.readString(dir.resolve(builderLines));
         assertEquals(100, expected.lines().count());
+        expected += Files.readString(dir.resolve(formatLines));
+        assertEquals(113, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1149,54 +1159,49 @@ class CompileCommandTest {
 
     private void verifyFloatRuntimeRefusals(Path runtime, Path app, Path producer, Path consumer, String root, String source)
             throws Exception {
+        var mutations = RuntimeEntries.read(runtime);
         var binding = "META-INF/ceylon-fenix/boxed-float-protocol-bindings.tsv";
         var floating = "ceylon/language/Float.class";
         var stripped = dir.resolve("missing-float-protocol-binding.jar");
         var changedBinding = dir.resolve("changed-float-protocol-binding.jar");
         var changedOwner = dir.resolve("changed-float-protocol-owner.jar");
-        rewriteRuntime(runtime, stripped, binding, null);
-        rewriteRuntime(runtime, changedBinding, binding, new byte[] {0});
-        try (var jar = new JarFile(runtime.toFile())) {
-            rewriteRuntime(runtime, changedOwner, floating, jarBytes(jar, "ceylon/language/Integer.class"));
-        }
+        mutations.rewrite(stripped, binding, null);
+        mutations.rewrite(changedBinding, binding, new byte[] {0});
+        mutations.rewrite(changedOwner, floating, mutations.bytes("ceylon/language/Integer.class"));
         var protectedDigests = new java.util.LinkedHashMap<Path, String>();
         for (var path : List.of(runtime, app, producer, consumer))
             protectedDigests.put(path, sha256(Files.readAllBytes(path)));
         var aggregate = "META-INF/ceylon-fenix/float-aggregate-bindings.tsv";
         var strippedAggregate = dir.resolve("missing-float-aggregate-binding.jar");
         var changedAggregate = dir.resolve("changed-float-aggregate-binding.jar");
-        rewriteRuntime(runtime, strippedAggregate, aggregate, null);
-        rewriteRuntime(runtime, changedAggregate, aggregate, new byte[] {0});
+        mutations.rewrite(strippedAggregate, aggregate, null);
+        mutations.rewrite(changedAggregate, aggregate, new byte[] {0});
         var pair = "META-INF/ceylon-fenix/float-pair-bindings.tsv";
         var missingPair = dir.resolve("missing-float-pair-binding.jar");
         var changedPair = dir.resolve("changed-float-pair-binding.jar");
-        rewriteRuntime(runtime, missingPair, pair, null);
-        rewriteRuntime(runtime, changedPair, pair, new byte[] {0});
+        mutations.rewrite(missingPair, pair, null);
+        mutations.rewrite(changedPair, pair, new byte[] {0});
         var direct = "META-INF/ceylon-fenix/float-direct-bindings.tsv";
         var exception = "ceylon/language/Exception.class";
         var missingDirect = dir.resolve("missing-float-direct-binding.jar");
         var changedDirect = dir.resolve("changed-float-direct-binding.jar");
         var changedException = dir.resolve("changed-float-exception.jar");
-        rewriteRuntime(runtime, missingDirect, direct, null);
-        rewriteRuntime(runtime, changedDirect, direct, new byte[] {0});
-        try (var jar = new JarFile(runtime.toFile())) {
-            rewriteRuntime(runtime, changedException, exception, jarBytes(jar, "ceylon/language/OverflowException.class"));
-        }
+        mutations.rewrite(missingDirect, direct, null);
+        mutations.rewrite(changedDirect, direct, new byte[] {0});
+        mutations.rewrite(changedException, exception, mutations.bytes("ceylon/language/OverflowException.class"));
         var extrema = "META-INF/ceylon-fenix/float-stream-extrema-bindings.tsv";
         var missingExtrema = dir.resolve("missing-float-stream-extrema-binding.jar");
         var changedExtrema = dir.resolve("changed-float-stream-extrema-binding.jar");
-        rewriteRuntime(runtime, missingExtrema, extrema, null);
-        rewriteRuntime(runtime, changedExtrema, extrema, new byte[] {0});
+        mutations.rewrite(missingExtrema, extrema, null);
+        mutations.rewrite(changedExtrema, extrema, new byte[] {0});
         var result = "META-INF/ceylon-fenix/float-parse-result-bindings.tsv";
         var parseFailure = "ceylon/language/ParseException.class";
         var missingResult = dir.resolve("missing-float-parse-result-binding.jar");
         var changedResult = dir.resolve("changed-float-parse-result-binding.jar");
         var changedFailure = dir.resolve("changed-float-parse-failure.jar");
-        rewriteRuntime(runtime, missingResult, result, null);
-        rewriteRuntime(runtime, changedResult, result, new byte[] {0});
-        try (var jar = new JarFile(runtime.toFile())) {
-            rewriteRuntime(runtime, changedFailure, parseFailure, jarBytes(jar, "ceylon/language/OverflowException.class"));
-        }
+        mutations.rewrite(missingResult, result, null);
+        mutations.rewrite(changedResult, result, new byte[] {0});
+        mutations.rewrite(changedFailure, parseFailure, mutations.bytes("ceylon/language/OverflowException.class"));
         var parserBinding = "META-INF/ceylon-fenix/float-parser-inputs-bindings.tsv";
         var parserOwner = "ceylon/language/parseFloat_.class";
         var missingParserBinding = dir.resolve("missing-float-parser-inputs-binding.jar");
@@ -1205,13 +1210,14 @@ class CompileCommandTest {
         var changedImplementation = dir.resolve("changed-float-parse-implementation.jar");
         var builder = "ceylon/language/StringBuilder.class";
         var substitutedBuilder = dir.resolve("substituted-string-builder.jar");
-        rewriteRuntime(runtime, missingParserBinding, parserBinding, null);
-        try (var jar = new JarFile(runtime.toFile())) {
-            var failure = jarBytes(jar, "ceylon/language/ParseException.class");
-            rewriteRuntime(runtime, changedParser, parserOwner, failure);
-            rewriteRuntime(runtime, changedImplementation, implementation, failure);
-            rewriteRuntime(runtime, substitutedBuilder, builder, jarBytes(jar, "ceylon/language/String.class"));
-        }
+        var helpers = "ceylon/language/formatFloat_.class";
+        var substitutedHelpers = dir.resolve("substituted-float-format-helpers.jar");
+        mutations.rewrite(missingParserBinding, parserBinding, null);
+        var failure = mutations.bytes("ceylon/language/ParseException.class");
+        mutations.rewrite(changedParser, parserOwner, failure);
+        mutations.rewrite(changedImplementation, implementation, failure);
+        mutations.rewrite(substitutedBuilder, builder, mutations.bytes("ceylon/language/String.class"));
+        mutations.rewrite(substitutedHelpers, helpers, failure);
         for (var rejected : Map.ofEntries(
                 Map.entry(stripped, "missing entries [" + binding + "]"),
                 Map.entry(changedBinding, "entry fingerprint mismatch: " + binding),
@@ -1231,7 +1237,8 @@ class CompileCommandTest {
                 Map.entry(missingParserBinding, "missing entries [" + parserBinding + "]"),
                 Map.entry(changedParser, "entry fingerprint mismatch: " + parserOwner),
                 Map.entry(changedImplementation, "entry fingerprint mismatch: " + implementation),
-                Map.entry(substitutedBuilder, "entry fingerprint mismatch: " + builder)).entrySet()) {
+                Map.entry(substitutedBuilder, "entry fingerprint mismatch: " + builder),
+                Map.entry(substitutedHelpers, "entry fingerprint mismatch: " + helpers)).entrySet()) {
             var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
                     "--language-runtime", rejected.getKey().toString(), source);
             assertEquals(2, refused.exit, refused.err);
@@ -1242,6 +1249,7 @@ class CompileCommandTest {
         assertRegistrationRefused(registeredLaunch(app, changedParser.toString()), "entry fingerprint mismatch: " + parserOwner);
         assertRegistrationRefused(registeredLaunch(app, changedImplementation.toString()), "entry fingerprint mismatch: " + implementation);
         assertRegistrationRefused(registeredLaunch(app, substitutedBuilder.toString()), "entry fingerprint mismatch: " + builder);
+        assertRegistrationRefused(registeredLaunch(app, substitutedHelpers.toString()), "entry fingerprint mismatch: " + helpers);
         for (var artifact : protectedDigests.entrySet())
             assertEquals(artifact.getValue(), sha256(Files.readAllBytes(artifact.getKey())));
     }
@@ -2263,6 +2271,32 @@ class CompileCommandTest {
         }
     }
 
+    private static void verifyFormatHelpersBytecode(Path runtime, Path consumer, byte[] program, String entry) throws IOException {
+        var repeat = "ceylon/language/String.repeat(Ljava/lang/String;J)Ljava/lang/String;";
+        var reversed = "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;";
+        var span = "ceylon/language/CharacterSpan.<init>(II)V";
+        assertTrue(floatProtocolCalls(program, entry).containsAll(List.of(repeat, reversed, span)));
+        try (var jar = new JarFile(consumer.toFile())) {
+            var caller = jarBytes(jar, "consumer/FormatterInputs.class");
+            assertEquals(List.of(repeat), floatProtocolCalls(caller, "repeat"));
+            assertEquals(List.of(reversed), floatProtocolCalls(caller, "reverse"));
+            assertEquals(List.of(span), floatProtocolCalls(caller, "span"));
+        }
+        try (var jar = new JarFile(runtime.toFile())) {
+            var helper = jarBytes(jar, "ceylon/language/formatFloat_.class");
+            var leaf = methodInstructions(helper, "log10").stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertEquals(List.of("java/lang/Math.log10(D)D"), leaf);
+            assertTrue(floatProtocolCalls(helper, "scaleByPowerOfTen").containsAll(List.of(
+                    "ceylon/language/formatFloat_.smallestInteger(JJ)J", "ceylon/language/formatFloat_.largestInteger(JJ)J",
+                    "ceylon/language/formatFloat_.doScale(DJ)D")));
+            var cursor = jarBytes(jar, "ceylon/language/CharacterSpan$Cursor.class");
+            assertTrue(floatProtocolCalls(cursor, "next").containsAll(List.of(
+                    "ceylon/language/Character.getSuccessor(I)I", "ceylon/language/Character.getPredecessor(I)I",
+                    "ceylon/language/Character.offset(II)J")));
+        }
+    }
+
     private static void verifyStringBuilderBytecode(Path runtime, Path consumer, byte[] program, String entry) throws IOException {
         var prefix = "ceylon/language/StringBuilder.";
         var append = prefix + "append(Ljava/lang/String;)Lceylon/language/StringBuilder;";
@@ -2884,6 +2918,42 @@ class CompileCommandTest {
             assertEquals(1, unsupported.exit, unsupported.err);
             assertTrue(unsupported.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR.*"), unsupported.err);
             assertFalse(Files.exists(dir.resolve("rejected")));
+        }
+    }
+
+    private record RuntimeEntry(String name, byte[] contents) {}
+
+    private record RuntimeEntries(List<RuntimeEntry> ordered) {
+        static RuntimeEntries read(Path from) throws IOException {
+            var entries = new ArrayList<RuntimeEntry>();
+            try (var jar = new JarFile(from.toFile())) {
+                for (var entry : Collections.list(jar.entries()).reversed()) {
+                    try (var input = jar.getInputStream(entry)) {
+                        entries.add(new RuntimeEntry(entry.getName(), input.readAllBytes()));
+                    }
+                }
+            }
+            return new RuntimeEntries(List.copyOf(entries));
+        }
+
+        byte[] bytes(String name) {
+            return ordered.stream().filter(entry -> entry.name().equals(name)).findFirst().orElseThrow().contents();
+        }
+
+        void rewrite(Path to, String replaced, byte[] replacement) throws IOException {
+            try (var stream = new java.io.BufferedOutputStream(Files.newOutputStream(to));
+                 var output = new JarOutputStream(stream)) {
+                output.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
+                for (var entry : ordered)
+                    if (!entry.name().equals(replaced)) write(output, entry.name(), entry.contents());
+                if (replacement != null) write(output, replaced, replacement);
+            }
+        }
+
+        private static void write(JarOutputStream output, String name, byte[] bytes) throws IOException {
+            output.putNextEntry(new JarEntry(name));
+            output.write(bytes);
+            output.closeEntry();
         }
     }
 

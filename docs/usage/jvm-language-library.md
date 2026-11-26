@@ -1162,3 +1162,21 @@ Supply this JAR through `--language-runtime` for application and
 source-library compilation. The formatter uses this product's
 builder slots once its remaining operations are linked.
 [M210 contract](../../specs/r4-float-string-builder.md)
+
+## Use the Float formatter prerequisites
+
+The formatter helpers runtime links native Unicode String.repeat
+and String.reversed and the checked Character span used by
+StringBuilder.containsAny. Applications can traverse a Character
+range, and source libraries can publish its exact carrier or
+Iterator<Character>. The private Float helpers support the
+original formatter, which is published in M212.
+
+```powershell
+$runtime = 'build/ceylon.language-float-format-helpers.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-format-helpers $runtime
+```
+
+Supply this JAR through `--language-runtime` for application and
+source-library compilation.
+[M211 contract](../../specs/r4-float-format-helpers.md)

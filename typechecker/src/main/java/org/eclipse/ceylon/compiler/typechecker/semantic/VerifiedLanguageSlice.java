@@ -62,9 +62,13 @@ public final class VerifiedLanguageSlice {
     private final VerifiedNullRuntime nullRuntime;
     private final VerifiedFloatParser floatParser;
     private final VerifiedStringBuilder stringBuilder;
+    private final VerifiedFormatHelpers formatHelpers;
+    private final VerifiedSpan span;
 
     public VerifiedFloatParser floatParser() { return floatParser; }
     public VerifiedStringBuilder stringBuilder() { return stringBuilder; }
+    public VerifiedFormatHelpers formatHelpers() { return formatHelpers; }
+    public VerifiedSpan span() { return span; }
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
@@ -72,7 +76,7 @@ public final class VerifiedLanguageSlice {
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
-            VerifiedStringBuilder stringBuilder) {
+            VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -94,6 +98,8 @@ public final class VerifiedLanguageSlice {
         this.nullRuntime = nullRuntime;
         this.floatParser = floatParser;
         this.stringBuilder = stringBuilder;
+        this.formatHelpers = formatHelpers;
+        this.span = span;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -179,10 +185,17 @@ public final class VerifiedLanguageSlice {
 
     public static VerifiedLanguageSlice checkWithEveryPairRuntime(java.util.function.Function<String, InputStream> sources,
             String... additionalSources) {
-        var selected = new ArrayList<>(List.of(VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE, ANYTHING_SOURCE, EVERY_PAIR.source()));
+        return checkWithEveryPairRuntime(sources, false, additionalSources);
+    }
+
+    public static VerifiedLanguageSlice checkWithEveryPairRuntime(java.util.function.Function<String, InputStream> sources,
+            boolean formatHelpers, String... additionalSources) {
+        var selected = new java.util.LinkedHashSet<>(List.of(VerifiedStreamUnit.ITERABLE.source(), STRING_SOURCE,
+                ANYTHING_SOURCE, EVERY_PAIR.source()));
         selected.addAll(List.of(additionalSources));
+        if (formatHelpers) selected.add(VerifiedFormatHelpers.SOURCE);
         return checkWithRuntimeSelection(sources, true, true, true, true, true, true, true, true, true,
-                selected.toArray(String[]::new));
+                formatHelpers, selected.toArray(String[]::new));
     }
 
     public static final VerifiedSequences.Pin SINGLETON_SOURCE = VerifiedSequences.PINS.stream()
@@ -246,6 +259,14 @@ public final class VerifiedLanguageSlice {
     private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
             boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
             boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, String... additionalSources) {
+        return checkWithRuntimeSelection(sources, iterator, runtimeObjects, nominalRuntime, characterRuntime, emptySequence,
+                tupleRuntime, emptyOrSingleton, singleton, optionalSingleton, false, additionalSources);
+    }
+
+    private static VerifiedLanguageSlice checkWithRuntimeSelection(java.util.function.Function<String, InputStream> sources,
+            boolean iterator, boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
+            boolean tupleRuntime, boolean emptyOrSingleton, boolean singleton, boolean optionalSingleton, boolean formatHelpers,
+            String... additionalSources) {
         var selected = Set.of(additionalSources);
         return check(name -> orderingSource(name) || VerifiedJvmLeaves.selection(name).isPresent()
                 || selected.contains(name)
@@ -259,19 +280,19 @@ public final class VerifiedLanguageSlice {
                 || optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE)
                 || nominalRuntime && (VerifiedNominalRuntime.selects(name) || name.equals(ANNOTATIONS)) ? sources.apply(name)
                 : VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name), true, runtimeObjects,
-                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected);
+                nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, formatHelpers, selected);
     }
 
     static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources) {
-        return check(resources, false, false, false, false, false, false, false, Set.of());
+        return check(resources, false, false, false, false, false, false, false, false, Set.of());
     }
 
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton, Set<String> selected) {
+            boolean emptyOrSingleton, boolean optionalSingleton, boolean formatHelpers, Set<String> selected) {
         try {
             return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime,
-                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, selected));
+                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, formatHelpers, selected));
         } finally {
             Type.resetDepth(0);
         }
@@ -279,7 +300,7 @@ public final class VerifiedLanguageSlice {
 
     private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton, Set<String> selected) {
+            boolean emptyOrSingleton, boolean optionalSingleton, boolean formatHelpers, Set<String> selected) {
         var language = LanguageBootstrap.load(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
             var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
@@ -289,6 +310,7 @@ public final class VerifiedLanguageSlice {
                     : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
                     : optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE) ? VerifiedNullRuntime.SHA256
                     : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;
+            if (formatHelpers && name.equals(VerifiedFormatHelpers.SOURCE)) pin = VerifiedFormatHelpers.SHA256;
             if (selected.contains(VerifiedStringBuilder.SOURCE) && VerifiedStringBuilder.PINS.containsKey(name))
                 pin = VerifiedStringBuilder.PINS.get(name);
             if (pin == null && characterSource == null) return resources.open(name);
@@ -306,7 +328,7 @@ public final class VerifiedLanguageSlice {
                 throw new IllegalStateException(e);
             }
         }, checkJvmLeaves, runtimeObjects, nominalRuntime, selected.contains(VerifiedFloatParser.SOURCE),
-                selected.contains(VerifiedStringBuilder.SOURCE),
+                selected.contains(VerifiedStringBuilder.SOURCE), formatHelpers,
                 PlatformJavaMembers::resolveRequests);
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
@@ -329,7 +351,7 @@ public final class VerifiedLanguageSlice {
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
                 optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
-                language.floatParser(), language.stringBuilder());
+                language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span());
     }
 
     private static void verifyCallable(List<CheckedUnit> units) {
