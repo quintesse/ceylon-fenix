@@ -2643,3 +2643,19 @@ projection specializes `Result` to the nullable Integer storage domain and
 `Absent` to Null. The Ceylon source and native Array inputs keep the M229
 pinned bytes and the public Ceylon declarations are unchanged.
 [M230 evidence](docs/history/milestone-230-selected-iterable-collect.md)
+
+## M231 selected ArraySequence slices
+
+The build verifies the original ArraySequence.ceylon `measure`, `spanFrom`
+and `spanTo` bodies from revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` and checks their common Ranged
+refinement identities on the explicit export. The native Array.java source
+retains its pinned bytes. The Java projection selects its boxed directional
+delegates, inclusive span and reversal logic, checked index conversion,
+measure clipping, and reference-storage copy arms. It removes the unrelated
+storage branches and their enclosing dispatch, and the native overrides
+project onto the selected JVM owner contracts. The source implementation
+and public Ceylon declarations retain their original bytes. The
+`array-sequence-slice-bindings.tsv` record identifies the three refinements,
+the four native members and the project-owned virtual dispatch interface.
+[M231 evidence](docs/history/milestone-231-selected-array-sequence-slices.md)

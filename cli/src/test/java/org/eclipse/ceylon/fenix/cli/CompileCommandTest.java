@@ -9,6 +9,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LoadInstruction;
 import java.lang.classfile.instruction.StoreInstruction;
@@ -4484,7 +4485,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(54, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(61, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4492,11 +4493,14 @@ class CompileCommandTest {
         var observer = dir.resolve("CategoryObserver.java");
         var nullableArrayObserver = dir.resolve("NullableArrayObserver.java");
         var collectObserver = dir.resolve("IterableCollectObserver.java");
+        var sliceObserver = dir.resolve("ArraySequenceSliceObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
+        var sliceSource = producerRoot.resolve("producer/SliceReader.ceylon");
         Files.createDirectories(producerSource.getParent());
-        for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, producerSource)) {
-            var relative = file.equals(producerSource) ? "producer/Finite.ceylon" : file.getFileName().toString();
+        for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, producerSource, sliceSource)) {
+            var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
+                    : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
                 Files.copy(Objects.requireNonNull(fixture), file);
             }
@@ -4504,13 +4508,14 @@ class CompileCommandTest {
         var compiledProducer = dir.resolve("producer.jar");
         assertBatchExit("Compiled library to " + compiledProducer + System.lineSeparator(),
                 command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
-                        "--language-runtime", built.toString(), producerSource.toString()));
+                        "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString()));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
                 built + File.pathSeparator + compiledProducer,
-                "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(), collectObserver.toString())));
+                "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
+                collectObserver.toString(), sliceObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
@@ -4524,6 +4529,7 @@ class CompileCommandTest {
         assertArraySequenceBytecode(jar, report, pins);
         assertIterableSequenceBytecode(jar, observerClasses, report);
         assertIterableCollectBytecode(jar, producer, report);
+        assertArraySequenceSliceBytecode(jar, producer, report);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -4549,6 +4555,21 @@ class CompileCommandTest {
                         source.collect<Integer?>(collecting);
                     }
                 }
+                class UnguardedSlice() {
+                    shared Integer?[] slice(Sequence<Integer?> source, Integer from) => source.spanFrom(from);
+                }
+                class DifferentSequence() {
+                    shared Integer?[] slice(Sequence<Integer?> source, Sequence<Integer?> other, Integer end) {
+                        if (is ArraySequence<Anything> actualSource = source) { return other.spanTo(end); }
+                        return source;
+                    }
+                }
+                class OutsideTrueArm() {
+                    shared Integer?[] slice(Sequence<Integer?> source, Integer length) {
+                        if (is ArraySequence<Anything> actualSource = source) { return source; }
+                        return source.measure(0, length);
+                    }
+                }
                 """);
         var rejectedCollect = dir.resolve("unsupported-collect.jar");
         var unsupported = command("--library", "--source-root", producerRoot.toString(), "--out", rejectedCollect.toString(),
@@ -4558,6 +4579,9 @@ class CompileCommandTest {
                 && line.contains("Linked Iterable.collect requires the checked Integer? result")), unsupported.err);
         assertTrue(unsupported.err.lines().anyMatch(line -> line.contains("UnsupportedCollect.ceylon:7:")
                 && line.contains("Linked Iterable.collect requires self")), unsupported.err);
+        for (int line : List.of(11, 15, 22))
+            assertTrue(unsupported.err.lines().anyMatch(error -> error.contains("UnsupportedCollect.ceylon:" + line + ":")
+                    && error.contains("Sequence slicing requires an ArraySequence guard for the same source parameter")), unsupported.err);
         assertFalse(Files.exists(rejectedCollect));
 
         var collectRecord = "META-INF/ceylon-fenix/iterable-collect-bindings.tsv";
@@ -4567,9 +4591,22 @@ class CompileCommandTest {
             var changedCollect = command("--out", "changed-collect", "--entry", "run", "--language-runtime",
                     changedCollectJar.toString(), source.toString());
             assertEquals(2, changedCollect.exit, changedCollect.err);
-            assertTrue(changedCollect.err.contains(remove ? "entry fingerprint mismatch:" : "entry fingerprint mismatch: " + collectRecord),
+            assertTrue(changedCollect.err.contains(remove ? "missing entries [" + collectRecord + "]"
+                    : "entry fingerprint mismatch: " + collectRecord),
                     changedCollect.err);
             assertFalse(Files.exists(dir.resolve("changed-collect")));
+        }
+
+        var sliceRecord = "META-INF/ceylon-fenix/array-sequence-slice-bindings.tsv";
+        for (boolean remove : List.of(false, true)) {
+            var changedSliceJar = dir.resolve(remove ? "missing-slice.jar" : "tampered-slice.jar");
+            rewriteRuntime(jar, changedSliceJar, sliceRecord, remove ? null : new byte[] {0});
+            var changedSlice = command("--out", "changed-slice", "--entry", "run", "--language-runtime",
+                    changedSliceJar.toString(), source.toString());
+            assertEquals(2, changedSlice.exit, changedSlice.err);
+            assertTrue(changedSlice.err.contains(remove ? "Invalid language runtime:" : "entry fingerprint mismatch: " + sliceRecord),
+                    changedSlice.err);
+            assertFalse(Files.exists(dir.resolve("changed-slice")));
         }
 
         var tampered = dir.resolve("tampered-category.jar");
@@ -4816,6 +4853,67 @@ class CompileCommandTest {
             int invocation = forwarding.indexOf(forwarded);
             assertEquals(0, assertInstanceOf(LoadInstruction.class, forwarding.get(invocation - 2)).slot());
             assertEquals(1, assertInstanceOf(LoadInstruction.class, forwarding.get(invocation - 1)).slot());
+        }
+    }
+
+    private static void assertArraySequenceSliceBytecode(Path runtime, Path producer, Map<String, List<String>> report)
+            throws IOException {
+        var root = "ceylon/language/ArraySequence";
+        var array = "ceylon/language/Array";
+        var sliceInterface = "org/eclipse/ceylon/fenix/runtime/ArraySequenceSlices";
+        var record = "META-INF/ceylon-fenix/array-sequence-slice-bindings.tsv";
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var boxed = "Lceylon/language/Integer;";
+        var rawArray = "Lceylon/language/Array;";
+        var sequential = "Lceylon/language/Sequential;";
+        var empty = "ceylon/language/empty_.get_()Lceylon/language/Empty;";
+        var integer = "ceylon/language/Integer.instance(J)" + boxed;
+        var construct = root + ".<init>(" + descriptor + rawArray + ")V";
+        var nativeConstruct = array + ".<init>(" + descriptor + "Ljava/lang/Object;)V";
+        var copy = "java/util/Arrays.copyOfRange([Ljava/lang/Object;II)[Ljava/lang/Object;";
+        var toInt = "org/eclipse/ceylon/compiler/java/Util.toInt(J)I";
+        var span = "(" + boxed + boxed + ")" + rawArray;
+        assertTrue(report.get("[build]").contains("array_sequence_slice_bindings\t" + record));
+
+        try (var archive = new JarFile(runtime.toFile()); var artifact = new JarFile(producer.toFile())) {
+            var bindings = jarText(archive, record).lines().toList();
+            assertEquals(bindings, report.get("[array_sequence_slice_bindings]"));
+            assertEquals(9, bindings.size());
+            assertTrue(bindings.stream().anyMatch(line -> line.contains(sliceInterface.replace('/', '.') + "\t<type>")));
+            var caller = artifact.getInputStream(artifact.getJarEntry("producer/SliceReader.class")).readAllBytes();
+            var view = archive.getInputStream(archive.getJarEntry(root + ".class")).readAllBytes();
+            var emitted = report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).toList();
+            for (var method : List.of("measure", "spanFrom", "spanTo")) {
+                boolean measure = method.equals("measure");
+                var bounds = measure ? "JJ" : "J";
+                var signature = "(" + bounds + ")" + sequential;
+                var nativeSignature = "(" + boxed + (measure ? "J" : "") + ")" + rawArray;
+                assertTrue(emitted.stream().anyMatch(line -> line.endsWith("\tceylon.language.ArraySequence\t" + method + "\t" + signature)));
+                assertTrue(emitted.stream().anyMatch(line -> line.endsWith("\tceylon.language.Array\t" + method + "\t" + nativeSignature)));
+                var calls = methodCalls(caller, method, "(Lceylon/language/Sequence;" + bounds + ")" + sequential).stream()
+                        .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).toList();
+                assertEquals(List.of(sliceInterface + "." + method + signature), calls.stream().map(CompileCommandTest::memberKey).toList());
+                var code = methodInstructions(caller, method);
+                assertTrue(code.stream().anyMatch(insn -> insn instanceof TypeCheckInstruction checked
+                        && checked.opcode() == Opcode.INSTANCEOF && checked.type().asInternalName().equals(root)));
+                assertTrue(code.stream().anyMatch(insn -> insn instanceof TypeCheckInstruction checked
+                        && checked.opcode() == Opcode.CHECKCAST && checked.type().asInternalName().equals(sliceInterface)));
+                var backingReads = methodInstructions(view, method).stream().filter(FieldInstruction.class::isInstance)
+                        .map(FieldInstruction.class::cast).map(insn -> insn.name().stringValue() + ":" + insn.type().stringValue()).toList();
+                assertEquals(List.of("elementType:" + descriptor, "array:" + rawArray), backingReads);
+                var limit = root + (method.equals("spanFrom") ? ".getSize()J" : ".getLastIndex()J");
+                var delegate = array + "." + method + nativeSignature;
+                assertMemberCalls(archive, root, method, signature, measure
+                        ? List.of(limit, empty, integer, delegate, construct)
+                        : List.of(limit, integer, delegate, construct, empty));
+                if (!measure)
+                    assertMemberCalls(archive, array, method, nativeSignature, List.of(integer, array + ".span" + span));
+            }
+            var longValue = "ceylon/language/Integer.longValue()J";
+            assertMemberCalls(archive, array, "span", span,
+                    List.of(longValue, longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
+            assertMemberCalls(archive, array, "measure", "(" + boxed + "J)" + rawArray,
+                    List.of(longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
         }
     }
 

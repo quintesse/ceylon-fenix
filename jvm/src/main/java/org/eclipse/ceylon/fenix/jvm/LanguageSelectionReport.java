@@ -40,6 +40,7 @@ final class LanguageSelectionReport {
             row(records, "iterable_map_bindings", "META-INF/ceylon-fenix/" + IterableMapRuntimeProduct.BINDINGS);
             row(records, "iterable_sequence_bindings", "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.ITERABLE_SEQUENCE_BINDINGS);
             row(records, "iterable_collect_bindings", "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.ITERABLE_COLLECT_BINDINGS);
+            row(records, "array_sequence_slice_bindings", "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.SLICE_BINDINGS);
         }
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
@@ -110,6 +111,7 @@ final class LanguageSelectionReport {
             records.append("[array_sequence_bindings]\n").append(sequence.bindings());
             records.append("[iterable_sequence_bindings]\n").append(sequence.iterableBindings());
             records.append("[iterable_collect_bindings]\n").append(sequence.collectBindings());
+            records.append("[array_sequence_slice_bindings]\n").append(sequence.sliceBindings());
         }
         Files.writeString(report, records);
     }

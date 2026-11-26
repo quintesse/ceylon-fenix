@@ -2,10 +2,13 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences.declaration;
 
+import java.util.ArrayList;
 import java.util.List;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences.SliceShape;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 
@@ -13,7 +16,96 @@ import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 public final class VerifiedSelectedSequence {
     public record Traversal(VerifiedStreamSlice take, VerifiedStreamSlice skip) {}
 
+    public record Slice(Function refinement, Function nativeArray) {}
+
+    public record Slicing(List<Slice> methods, Function nativeSpan) {
+        public Slicing { methods = List.copyOf(methods); }
+    }
+
     private VerifiedSelectedSequence() {}
+
+    public static Slicing verifySlices(Tree.ClassDefinition syntax, Tree.InterfaceDefinition sequence) {
+        var owner = syntax.getDeclarationModel();
+        var unit = owner.getUnit();
+        var sequenceOwner = sequence.getDeclarationModel();
+        var array = unit.getArrayDeclaration();
+        var ranged = unit.getRangedDeclaration();
+        var body = syntax.getClassBody().getStatements();
+        var backing = (Tree.AttributeDeclaration) member(body, owner.getDirectMember("array", null, false));
+        var element = owner.getTypeParameters().getFirst().getType();
+        var sequenceElement = sequenceOwner.getTypeParameters().getFirst().getType();
+        var lastIndex = owner.getMember("lastIndex", null, false);
+        var size = owner.getDirectMember("size", null, false);
+        require(lastIndex == sequenceOwner.getDirectMember("lastIndex", null, false), "ArraySequence slice lastIndex");
+        var methods = new ArrayList<Slice>();
+        for (var name : List.of("measure", "spanFrom", "spanTo")) {
+            boolean measure = name.equals("measure");
+            boolean suffix = name.equals("spanFrom");
+            var root = (Function) ranged.getDirectMember(name, null, false);
+            var defaultMethod = (Function) sequenceOwner.getDirectMember(name, null, false);
+            var refinement = (Function) owner.getDirectMember(name, null, false);
+            var nativeArray = (Function) array.getDirectMember(name, null, false);
+            for (var method : List.of(defaultMethod, refinement, nativeArray))
+                VerifiedSequences.verifySliceSignature(root, method, measure ? 2 : 1);
+            require(nativeArray.isNative() && nativeArray.getType().isExactly(array.getType())
+                    && defaultMethod.isDefault() && defaultMethod.getType().isExactly(unit.getSequentialType(sequenceElement))
+                    && refinement.getType().isExactly(measure ? unit.getSequentialType(element)
+                            : ModelUtil.union(List.of(owner.getType(), unit.getEmptyType()), unit)), name + " slice return");
+            var declaration = (Tree.MethodDefinition) member(body, refinement);
+            var branch = (Tree.IfStatement) only(declaration.getBlock());
+            var endpoint = parameter(refinement);
+            Tree.Term copied;
+            if (measure) {
+                var length = refinement.getFirstParameterList().getParameters().getLast().getModel();
+                var any = (Tree.OrOp) condition(branch);
+                var earlier = (Tree.OrOp) any.getLeftTerm();
+                var outside = (Tree.LargerOp) earlier.getLeftTerm();
+                var emptyLength = (Tree.SmallAsOp) earlier.getRightTerm();
+                var end = (Tree.SmallAsOp) any.getRightTerm();
+                var sum = (Tree.SumOp) end.getLeftTerm();
+                require(reads(outside.getLeftTerm(), endpoint) && reads(outside.getRightTerm(), lastIndex)
+                        && reads(emptyLength.getLeftTerm(), length) && literal(emptyLength.getRightTerm(), "0")
+                        && reads(sum.getLeftTerm(), endpoint) && reads(sum.getRightTerm(), length)
+                        && literal(end.getRightTerm(), "0") && empty(result(only(branch.getIfClause().getBlock()))),
+                        "measure guard order and empty arm");
+                copied = result(only(branch.getElseClause().getBlock()));
+            } else {
+                var inside = (Tree.IfStatement) only(branch.getElseClause().getBlock());
+                require(result(only(branch.getIfClause().getBlock())) instanceof Tree.This self
+                        && self.getTypeModel().isExactly(owner.getType())
+                        && empty(result(only(inside.getElseClause().getBlock()))), name + " self and empty arms");
+                if (suffix) {
+                    var full = (Tree.SmallAsOp) condition(branch);
+                    var clip = (Tree.SmallerOp) condition(inside);
+                    require(reads(full.getLeftTerm(), endpoint) && literal(full.getRightTerm(), "0")
+                            && reads(clip.getLeftTerm(), endpoint) && reads(clip.getRightTerm(), size), "spanFrom guards");
+                } else {
+                    var full = (Tree.LargeAsOp) condition(branch);
+                    var clip = (Tree.LargeAsOp) condition(inside);
+                    require(reads(full.getLeftTerm(), endpoint) && reads(full.getRightTerm(), lastIndex)
+                            && reads(clip.getLeftTerm(), endpoint) && literal(clip.getRightTerm(), "0"), "spanTo guards");
+                }
+                copied = result(only(inside.getIfClause().getBlock()));
+            }
+            var construction = (Tree.InvocationExpression) copied;
+            require(reads(construction.getPrimary(), owner) && construction.getTypeModel().isExactly(owner.getType()),
+                    name + " constructor application");
+            var copy = VerifiedSequences.verifySliceCopy(construction, refinement, backing,
+                    measure ? SliceShape.MEASURE : suffix ? SliceShape.SUFFIX : SliceShape.PREFIX);
+            require(copy.backingRange().getTypeModel().isExactly(backing.getDeclarationModel().getType()), name + " copied Array");
+            methods.add(new Slice(refinement, nativeArray));
+        }
+        var span = (Function) array.getDirectMember("span", null, false);
+        VerifiedSequences.verifySliceSignature((Function) ranged.getDirectMember("span", null, false), span, 2);
+        require(span.isNative() && span.getType().isExactly(array.getType()), "native span signature");
+        return new Slicing(methods, span);
+    }
+
+    private static Tree.Term condition(Tree.IfStatement statement) {
+        var conditions = statement.getIfClause().getConditionList().getConditions();
+        require(conditions.size() == 1, "single slice guard");
+        return booleanTerm(conditions.getFirst());
+    }
 
     public static Traversal verify(Tree.ClassDefinition arraySequence, Tree.InterfaceDefinition sequence,
                                    Tree.InterfaceDefinition iterable) {

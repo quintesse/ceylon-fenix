@@ -787,6 +787,8 @@ public final class LanguageLibraryBuilder {
                         selectedSequence.iterableBindings().getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.ITERABLE_COLLECT_BINDINGS),
                         selectedSequence.collectBindings().getBytes(StandardCharsets.UTF_8));
+                write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.SLICE_BINDINGS),
+                        selectedSequence.sliceBindings().getBytes(StandardCharsets.UTF_8));
             }
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
                     + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
@@ -860,7 +862,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedIterableCollectPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedArraySequenceSlicesPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);

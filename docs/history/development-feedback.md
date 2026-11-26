@@ -12137,3 +12137,28 @@ M229. CLI remained the last test task. The wrapper grew 6.457 seconds
 grew 1.786 JUnit seconds, from 13.821 to 15.607, and no threshold triggered.
 [Validation and timing](milestone-230-selected-iterable-collect.md#2026-11-27-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M231 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **567.3882984 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. The 694 fresh tests comprised 99 CLI, 421 JVM and 174
+checker tests with zero failures, errors or skips and unchanged case IDs.
+Manifests, XML, wrapper log and task timeline are in
+`build/m231/completion/`. SHA-256
+`a9cda223a90e41fc431e8fda8cfb310638254b7474a1a37274c1dad7de85f082`
+identifies the 951 matching inputs on base `1b578f5`.
+
+The existing selected linkage case now verifies virtual slice calls on the
+checked ArraySequence, the native copy branches, backing storage and
+descriptor identity, and rejection without a receiver proof. CLI remained
+the last test task. The wrapper ran 8.260 seconds faster than M230 and
+1.803 faster than batch-start M229. The expanded case took 15.025 JUnit
+seconds versus M230's 15.607 and M229's 13.821. No growth threshold was met.
+[Validation and timing](milestone-231-selected-array-sequence-slices.md#2026-11-27-fresh-clean-validation) ·
+[M230 baseline](#2026-11-27-m230-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)

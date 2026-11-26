@@ -22,6 +22,7 @@ public final class CategoryObserver {
         var producer = Path.of(args[3]).toRealPath();
         NullableArrayObserver.verifyIterableSequence(runtime, producer);
         IterableCollectObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
+        ArraySequenceSliceObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
 
         var receiver = String.instance("A🚀BC");
         var matching = new Guarded(false, Character.instance(0x1f680), String.instance("BC"), Character.instance('A'));

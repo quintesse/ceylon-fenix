@@ -57,8 +57,9 @@ final class SourceLibraryCompiler {
         var floatExtrema = runtime != null && runtime.hasFloatExtrema();
         var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                 numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect());
+        var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices());
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols,
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols,
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
                 runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),
@@ -69,7 +70,7 @@ final class SourceLibraryCompiler {
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
-        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null); }
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null, slices); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()

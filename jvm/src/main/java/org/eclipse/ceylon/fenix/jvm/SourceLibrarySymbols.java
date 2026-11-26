@@ -80,6 +80,7 @@ final class SourceLibrarySymbols {
     private final LinkedIterable iterable;
     private final boolean iterableMap;
     private final boolean everyPair;
+    private final LinkedArraySequenceSlices slices;
     private final boolean floatAggregates;
     private final boolean nativeFloatAggregates;
     private final boolean nativeFloatExtrema;
@@ -108,7 +109,7 @@ final class SourceLibrarySymbols {
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
-            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
+            boolean everyPair, LinkedArraySequenceSlices slices, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
             boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
@@ -125,6 +126,7 @@ final class SourceLibrarySymbols {
         this.iterable = iterable;
         this.iterableMap = iterableMap;
         this.everyPair = everyPair;
+        this.slices = slices;
         this.floatAggregates = floatAggregates;
         this.nativeFloatAggregates = nativeFloatAggregates;
         this.nativeFloatExtrema = nativeFloatExtrema;
@@ -144,10 +146,11 @@ final class SourceLibrarySymbols {
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
-            LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
+            LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
+            LinkedNumericProtocols numericProtocols,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -1090,6 +1093,16 @@ final class SourceLibrarySymbols {
                     if (!linkedCallable(projection.getTypeModel(), projection))
                         reject(projection, "Linked Singleton.map requires a fixed Integer(Integer) or Integer(Integer?) callback");
                     typedExpression(projection, LinkedSingleton.projection(member));
+                    break;
+                }
+                if (primary instanceof Tree.QualifiedMemberExpression member && LinkedArraySequenceSlices.slot(member)) {
+                    if (!slices.available) reject(invocation, "Sequence slicing requires the selected ArraySequence slice runtime");
+                    if (!slices.call(invocation))
+                        reject(invocation, "Sequence slicing requires an ArraySequence guard for the same source parameter");
+                    expression(member.getPrimary());
+                    int arity = member.getDeclaration().getName().equals("measure") ? 2 : 1;
+                    for (var argument : listedArguments(invocation, arity, "Linked ArraySequence slices require listed Integer bounds"))
+                        typedExpression(argument.getExpression(), term.getUnit().getIntegerType());
                     break;
                 }
                 if (primary instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() == iterable.collect) {

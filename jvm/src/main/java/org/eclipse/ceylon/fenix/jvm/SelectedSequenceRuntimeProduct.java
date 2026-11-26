@@ -21,7 +21,9 @@ final class SelectedSequenceRuntimeProduct {
     static final String ITERABLE_SEQUENCE_BINDINGS = "iterable-sequence-bindings.tsv";
     static final String ITERABLE_COLLECT_BINDINGS = "iterable-collect-bindings.tsv";
     static final String COLLECT_DEFAULT = "$collect$default";
-    private static final String ARRAY_SEQUENCE = "ceylon.language.ArraySequence";
+    static final String SLICE_BINDINGS = "array-sequence-slice-bindings.tsv";
+    static final String SLICE_INTERFACE = "org.eclipse.ceylon.fenix.runtime.ArraySequenceSlices";
+    static final String ARRAY_SEQUENCE = "ceylon.language.ArraySequence";
     private static final String SEQUENCE = LanguageRuntime.SEQUENCE;
     private static final String SUBSEQUENCE = SEQUENCE + "$Subsequence";
     private static final String ARRAY_SEQUENCE_SOURCE = "language/src/ceylon/language/ArraySequence.ceylon";
@@ -30,6 +32,8 @@ final class SelectedSequenceRuntimeProduct {
     private static final String ELEMENT = "()Ljava/lang/Object;";
     private static final String TAIL = "()Lceylon/language/Sequential;";
     private static final String SLICE = "(J)Lceylon/language/Iterable;";
+    private static final String INTEGER = "Lceylon/language/Integer;";
+    private static final String ARRAY = "Lceylon/language/Array;";
     private static final String ITERATOR = "()Lceylon/language/Iterator;";
     private static final String INDEXED = "(J)Ljava/lang/Object;";
     private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
@@ -45,13 +49,15 @@ final class SelectedSequenceRuntimeProduct {
             "Static JVM default-body binding for inherited collect and map, Null absence and Integer? result";
 
     static final String OMISSIONS = """
-            Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. Other refinements, general reification and metadata remain open.
+            Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. ArraySequence also supplies the checked measure, spanFrom and spanTo refinements. Other refinements, general reification and metadata remain open.
             Bounded Iterable.take and skip	The selected Iterable defaults provide the nonpositive branches and the lazy wrappers' iterator paths. Wrapper first and string and other refinements remain open.
             Other Iterable.sequence linkage	The selected static default-body binding requires the Integer|Null descriptor and a finite receiver with checked Null absence and the inherited default. General dispatch, other materializations and broader reification remain open.
+            Other sequence slices	Measure and directional slice dispatch is available on a Sequence receiver proved to be ArraySequence. Sequence's default bodies, Ceylon span dispatch and other sequence owners remain open.
             Other Iterable.collect linkage	The selected caller is a source-library producer with inherited collect and map and Null absence. The selected result descriptor is Integer|Null, carried through map and materialization. Other receivers, refinements and result reification remain open.
             """;
 
-    record Emission(Map<Branch, Binding> branches, String bindings, String iterableBindings, String collectBindings) {}
+    record Emission(Map<Branch, Binding> branches, String bindings, String iterableBindings, String collectBindings,
+                    String sliceBindings) {}
 
     private SelectedSequenceRuntimeProduct() {}
 
@@ -63,6 +69,8 @@ final class SelectedSequenceRuntimeProduct {
         var sequence = (Tree.InterfaceDefinition) sequenceUnit.unit().compilationUnit().getDeclarations().getFirst();
         var iterable = (Tree.InterfaceDefinition) iterableUnit.unit().compilationUnit().getDeclarations().getFirst();
         var traversal = VerifiedSelectedSequence.verify(arraySequence, sequence, iterable);
+        var slicing = VerifiedSelectedSequence.verifySlices(arraySequence, sequence);
+        var nativeArrayUnit = unit(selection, SelectedArrayRuntimeProduct.ARRAY_SOURCE);
         var materialization = VerifiedStreamUnit.verifySequence(iterable);
         var collect = VerifiedStreamUnit.verifyCollect(iterable);
 
@@ -102,6 +110,17 @@ final class SelectedSequenceRuntimeProduct {
         bind(outputs, iterableUnit, traversal.take().cursor().index().getDeclarationModel(),
                 "ceylon.language.Taken$Cursor", "index", "J");
 
+        for (var slice : slicing.methods()) {
+            var method = slice.refinement().getName();
+            boolean measure = method.equals("measure");
+            bind(outputs, arrayUnit, slice.refinement(), ARRAY_SEQUENCE, method,
+                    measure ? "(JJ)Lceylon/language/Sequential;" : "(J)Lceylon/language/Sequential;");
+            bind(outputs, nativeArrayUnit, slice.nativeArray(), FloatArrayRuntimeProduct.OWNER, method,
+                    "(" + INTEGER + (measure ? "J" : "") + ")" + ARRAY);
+        }
+        bind(outputs, nativeArrayUnit, slicing.nativeSpan(), FloatArrayRuntimeProduct.OWNER, "span",
+                "(" + INTEGER + INTEGER + ")" + ARRAY);
+        generated.put(SLICE_INTERFACE.replace('.', '/') + ".java", SLICE_INTERFACE_JAVA);
         generated.put("ceylon/language/ArraySequence.java", ARRAY_SEQUENCE_JAVA);
         generated.put("ceylon/language/Sequence.java", SEQUENCE_JAVA);
         generated.compute("ceylon/language/Iterable.java", (path, content) ->
@@ -147,15 +166,38 @@ final class SelectedSequenceRuntimeProduct {
                 source	lines	owner	member	descriptor	selection
                 %s	933-936	ceylon.language.Iterable	%s	%s	%s. Invoke virtual map with the original callable and result descriptor, then invoke the checked sequence binding on the mapped receiver with that same descriptor.
                 """.formatted(IterableMapRuntimeProduct.UPSTREAM, COLLECT_DEFAULT, COLLECT_DEFAULT_DESCRIPTOR,
-                        COLLECT_DEFAULT_ATTRIBUTION));
+                        COLLECT_DEFAULT_ATTRIBUTION), """
+                source	lines	owner	member	descriptor	selection
+                %1$s	109-118	ceylon.language.ArraySequence	measure	(JJ)Lceylon/language/Sequential;	Ordered empty guards and fresh ArraySequence over native measure
+                %1$s	136-146	ceylon.language.ArraySequence	spanFrom	(J)Lceylon/language/Sequential;	Identity, native suffix copy or canonical Empty
+                %1$s	148-158	ceylon.language.ArraySequence	spanTo	(J)Lceylon/language/Sequential;	Identity, native prefix copy or canonical Empty
+                %1$s	109-158	%2$s	<type>	Lorg/eclipse/ceylon/fenix/runtime/ArraySequenceSlices;	Virtual slots on a Sequence receiver with a checked ArraySequence proof
+                %3$s	847-849	ceylon.language.Array	spanFrom	(%4$s)%5$s	Delegate to span from the supplied bound to size
+                %3$s	852-854	ceylon.language.Array	spanTo	(%4$s)%5$s	Delegate to span from zero to the supplied bound
+                %3$s	77,857-879,977-987,989-991	ceylon.language.Array	span	(%4$s%4$s)%5$s	Inclusive clipping and ordered or reversed reference copy
+                %3$s	77,994-1010,1044-1045,1047-1049	ceylon.language.Array	measure	(%4$sJ)%5$s	Length clipping and reference copy
+                """.formatted(ARRAY_SEQUENCE_SOURCE, SLICE_INTERFACE, nativeArray, INTEGER, ARRAY));
     }
+
+    private static final String SLICE_INTERFACE_JAVA = """
+            package org.eclipse.ceylon.fenix.runtime;
+
+            import ceylon.language.Sequential;
+
+            public interface ArraySequenceSlices {
+                Sequential<?> measure(long from, long length);
+                Sequential<?> spanFrom(long from);
+                Sequential<?> spanTo(long to);
+            }
+            """;
 
     private static final String ARRAY_SEQUENCE_JAVA = """
             package ceylon.language;
 
             import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+            import org.eclipse.ceylon.fenix.runtime.ArraySequenceSlices;
 
-            public final class ArraySequence<Element> implements Sequence<Element>, Iterable<Element, Null> {
+            public final class ArraySequence<Element> implements Sequence<Element>, Iterable<Element, Null>, ArraySequenceSlices {
                 private final Array<Element> array;
                 private final TypeDescriptor elementType;
 
@@ -176,6 +218,23 @@ final class SelectedSequenceRuntimeProduct {
                 }
 
                 @Override public TypeDescriptor $getType$() { return TypeDescriptor.klass(ArraySequence.class, elementType); }
+
+                @Override public Sequential<?> measure(long from, long length) {
+                    if (from > getLastIndex() || length <= 0 || from + length <= 0) return empty_.get_();
+                    return new ArraySequence<>(elementType, array.measure(Integer.instance(from), length));
+                }
+
+                @Override public Sequential<?> spanFrom(long from) {
+                    if (from <= 0) return this;
+                    if (from < getSize()) return new ArraySequence<>(elementType, array.spanFrom(Integer.instance(from)));
+                    return empty_.get_();
+                }
+
+                @Override public Sequential<?> spanTo(long to) {
+                    if (to >= getLastIndex()) return this;
+                    if (to >= 0) return new ArraySequence<>(elementType, array.spanTo(Integer.instance(to)));
+                    return empty_.get_();
+                }
             }
             """;
 
@@ -338,6 +397,7 @@ final class SelectedSequenceRuntimeProduct {
         var iterable = loader.loadClass(LanguageRuntime.ITERABLE);
         var iterator = loader.loadClass(LanguageRuntime.ITERATOR);
         var root = loader.loadClass(ARRAY_SEQUENCE);
+        var slice = loader.loadClass(SLICE_INTERFACE);
         var view = loader.loadClass(SUBSEQUENCE);
         var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
         var lookup = MethodHandles.publicLookup();
@@ -352,6 +412,13 @@ final class SelectedSequenceRuntimeProduct {
         lookup.findStatic(iterable, COLLECT_DEFAULT,
                 MethodType.methodType(sequential, descriptor, iterable, loader.loadClass(LanguageRuntime.CALLABLE)));
         lookup.findConstructor(root, MethodType.methodType(void.class, descriptor, array));
+        if (!slice.isAssignableFrom(root))
+            throw new IllegalStateException("Missing selected ArraySequence slice slots");
+        for (var owner : List.of(root, slice)) {
+            lookup.findVirtual(owner, "measure", MethodType.methodType(sequential, long.class, long.class));
+            for (var slot : List.of("spanFrom", "spanTo"))
+                lookup.findVirtual(owner, slot, MethodType.methodType(sequential, long.class));
+        }
         for (var owner : List.of(root, view)) {
             if (!sequence.isAssignableFrom(owner) || !iterable.isAssignableFrom(owner))
                 throw new IllegalStateException("Missing checked sequence parents: " + owner.getName());

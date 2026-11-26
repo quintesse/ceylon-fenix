@@ -100,7 +100,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     public List<IndexSearch> indexSearches() { return List.of(firstIndexWhere, lastIndexWhere); }
     public List<Trim> trims() { return List.of(trimLeading, trimTrailing, trim); }
 
-    private enum SliceShape {
+    enum SliceShape {
         SUFFIX, PREFIX, SPAN, MEASURE
     }
 
@@ -1203,9 +1203,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         int arity = shape == SliceShape.SPAN || shape == SliceShape.MEASURE ? 2 : 1;
         require(root.isFormal() && root.isShared() && onArray.isNative() && onArray.isShared());
         for (var member : List.of(onList, onSequence, onArraySequence, onEmpty, onArray))
-            require(member.isActual() && member.getRefinedDeclaration() == root && member.getTypeParameters().isEmpty()
-                    && member.getParameterLists().size() == 1 && member.getFirstParameterList().getParameters().size() == arity
-                    && member.getFirstParameterList().getParameters().stream().allMatch(p -> p.getType().isExactly(unit.getIntegerType())));
+            verifySliceSignature(root, member, arity);
         require(onArray.getType().isExactly(array.declaration().getType()) && onEmpty.getType().isExactly(unit.getEmptyType()));
         var uses = new ArrayList<Tree.InvocationExpression>();
         arraySequence.bodies().stream().filter(body -> declaration(body) == onArraySequence).findFirst().orElseThrow()
@@ -1217,24 +1215,34 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                     }
                 });
         require(uses.size() == (shape == SliceShape.SPAN ? 2 : 1));
-        var parameters = onArraySequence.getFirstParameterList().getParameters();
+        var copies = uses.stream().map(construction -> verifySliceCopy(construction, onArraySequence, backing, shape)).toList();
+        return new Slice(root, onList, onSequence, onArraySequence, onEmpty, onArray, copies);
+    }
+
+    static void verifySliceSignature(Function root, Function member, int arity) {
+        require(root.isFormal() && root.isShared() && member.isShared() && member.isActual()
+                && member.getRefinedDeclaration() == root && member.getTypeParameters().isEmpty()
+                && member.getParameterLists().size() == 1 && member.getFirstParameterList().getParameters().size() == arity
+                && member.getFirstParameterList().getParameters().stream().allMatch(p -> !p.isDefaulted() && !p.isSequenced()
+                        && p.getType().isExactly(member.getUnit().getIntegerType())));
+    }
+
+    static SliceCopy verifySliceCopy(Tree.InvocationExpression construction, Function method,
+                                     Tree.AttributeDeclaration backing, SliceShape shape) {
+        var parameters = method.getFirstParameterList().getParameters();
         var lower = shape == SliceShape.PREFIX ? null : parameters.getFirst().getModel();
         var upper = shape == SliceShape.PREFIX || shape == SliceShape.SPAN ? parameters.getLast().getModel() : null;
         var length = shape == SliceShape.MEASURE ? parameters.getLast().getModel() : null;
-        var copies = new ArrayList<SliceCopy>();
-        for (var construction : uses) {
-            var arguments = construction.getPositionalArgumentList().getPositionalArguments();
-            require(arguments.size() == 1);
-            var range = (Tree.IndexExpression) ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
-            var endpoints = (Tree.ElementRange) range.getElementOrRange();
-            require(!range.getAssigned()
-                    && ((Tree.BaseMemberExpression) range.getPrimary()).getDeclaration() == backing.getDeclarationModel()
-                    && matchesEndpoint(endpoints.getLowerBound(), lower)
-                    && matchesEndpoint(endpoints.getUpperBound(), upper)
-                    && matchesEndpoint(endpoints.getLength(), length));
-            copies.add(new SliceCopy(range, construction));
-        }
-        return new Slice(root, onList, onSequence, onArraySequence, onEmpty, onArray, copies);
+        var arguments = construction.getPositionalArgumentList().getPositionalArguments();
+        require(construction.getNamedArgumentList() == null && arguments.size() == 1);
+        var range = (Tree.IndexExpression) ((Tree.ListedArgument) arguments.getFirst()).getExpression().getTerm();
+        var endpoints = (Tree.ElementRange) range.getElementOrRange();
+        require(!range.getAssigned()
+                && ((Tree.BaseMemberExpression) range.getPrimary()).getDeclaration() == backing.getDeclarationModel()
+                && matchesEndpoint(endpoints.getLowerBound(), lower)
+                && matchesEndpoint(endpoints.getUpperBound(), upper)
+                && matchesEndpoint(endpoints.getLength(), length));
+        return new SliceCopy(range, construction);
     }
     private static boolean matchesEndpoint(Tree.Expression endpoint, Declaration parameter) {
         return parameter == null ? endpoint == null : endpoint != null

@@ -556,6 +556,29 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.ITERABLE_COLLECT_BINDINGS;
     private static final Map<String, Pin> SELECTED_ITERABLE_COLLECT_PINS = selectedIterableCollectPins();
 
+    private static final String SELECTED_ARRAY_SEQUENCE_SLICES_RECORD =
+            "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.SLICE_BINDINGS;
+    private static final Map<String, Pin> SELECTED_ARRAY_SEQUENCE_SLICES_PINS = selectedArraySequenceSlicesPins();
+
+    private static Map<String, Pin> selectedArraySequenceSlicesPins() {
+        var pins = new HashMap<>(SELECTED_ITERABLE_COLLECT_PINS);
+        pins.put(classEntry("ceylon.language.Array$ArrayIterator"),
+                new Pin(1676, "2f7b6751cccbf529134aa710cdf099267250564e8cd60b52f5d36d20b9f4cd7f"));
+        pins.put(classEntry("ceylon.language.Array"),
+                new Pin(10228, "e9d081b22d616e940272f8aeb95e61acf04e02af3a297f32351503e81e53841c"));
+        pins.put(classEntry("ceylon.language.ArraySequence"),
+                new Pin(3611, "fd25862035326fea860e7f3f1637491e5dc438fc1f99a94b1589521655137380"));
+        pins.put(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD,
+                new Pin(1627, "e3b7e2ea0dd110f0cda77a92f66f791e927751c262938e25121990fa630c62d6"));
+        pins.put(ENTRY_INDEX,
+                new Pin(13819, "5edb9add9060f4a3dd6e0d27a39d32538a0b25dc13218f003b1cb8814c0ee69a"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(10093, "344b0083aec7ca61819115f0c51e311b9af98c364b4da54aa074c7831738d8cd"));
+        pins.put(classEntry("org.eclipse.ceylon.fenix.runtime.ArraySequenceSlices"),
+                new Pin(386, "99b14da8704f457e69cac773a0b29373a46c1358aea0594a29d769046dd7e477"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedIterableCollectPins() {
         var pins = new HashMap<>(SELECTED_ITERABLE_SEQUENCE_PINS);
         pins.put(classEntry("ceylon.language.Iterable"),
@@ -1237,8 +1260,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedIterableCollectPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_ITERABLE_COLLECT_PINS, Set.of());
+    static void verifySelectedArraySequenceSlicesPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_ARRAY_SEQUENCE_SLICES_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1307,6 +1330,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD) != null ? SELECTED_ARRAY_SEQUENCE_SLICES_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_COLLECT_RECORD) != null ? SELECTED_ITERABLE_COLLECT_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_SEQUENCE_RECORD) != null ? SELECTED_ITERABLE_SEQUENCE_PINS
                         : jar.getJarEntry(SELECTED_SEQUENCE_RECORD) != null ? SELECTED_SEQUENCE_PINS
@@ -1465,6 +1489,10 @@ final class LanguageRuntime {
         return entries.containsKey(SELECTED_ITERABLE_COLLECT_RECORD);
     }
 
+    boolean hasArraySequenceSlices() {
+        return entries.containsKey(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD);
+    }
+
     static boolean standaloneSingleton(String binding) {
         return SINGLETON.equals(binding) || COMPARISON_CASES.contains(binding) || RUNTIME_SINGLETONS.contains(binding);
     }
@@ -1475,6 +1503,7 @@ final class LanguageRuntime {
                 || STRING.equals(binding) || STRING_BUILDER.equals(binding) || CharacterSpanRuntimeProduct.OWNER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
+                || SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE.equals(binding) || SelectedSequenceRuntimeProduct.SLICE_INTERFACE.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)

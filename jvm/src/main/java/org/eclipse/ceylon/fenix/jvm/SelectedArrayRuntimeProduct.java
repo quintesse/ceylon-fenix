@@ -25,7 +25,7 @@ final class SelectedArrayRuntimeProduct {
     static final String BINDINGS = "nullable-array-bindings.tsv";
     static final String OMISSIONS = """
             Other Array element descriptors and Java factories	The iterable constructor admits Integer|Null reference storage. Other descriptor applications, factories and constructors are open.
-            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set, live List rest, first and immutable sequence snapshots. Other operations, parents and metadata remain open.
+            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set, live List rest, first and immutable sequence snapshots. Native measure and directional spans copy the selected reference storage, with native span shared underneath. Other operations, parents and metadata remain open.
             Array application lowering	Separate JVM consumers call the native owner. Ordinary Ceylon application compilation continues to use its existing collection representation.
             """;
     private static final String ARRAY = FloatArrayRuntimeProduct.OWNER;
@@ -169,10 +169,15 @@ final class SelectedArrayRuntimeProduct {
                 + select(lines, 2774, 2777)).replace("<? extends Element>", "<Element>");
         var copyArray = select(lines, 1629, 1629) + select(lines, 1631, 1632).indent(-4) + "    }\n";
         var snapshot = select(lines, 1997, 1997) + select(lines, 1999, 2009);
+        // The admitted storage is always a reference array; retain the original reference copy arms.
+        var span = select(lines, 857, 879) + select(lines, 977, 987).indent(-4) + select(lines, 989, 991);
+        var measure = select(lines, 994, 1010) + select(lines, 1044, 1045).indent(-4) + select(lines, 1047, 1049);
         return (select(lines, 1, 10) + """
                 import java.util.ArrayList;
                 import java.util.Arrays;
                 import static java.lang.System.arraycopy;
+                import static java.util.Arrays.copyOfRange;
+                import static org.eclipse.ceylon.compiler.java.Util.toInt;
                 import ceylon.language.impl.BaseIterator;
                 import org.eclipse.ceylon.compiler.java.Util;
                 import org.eclipse.ceylon.compiler.java.metadata.Ceylon;
@@ -202,7 +207,9 @@ final class SelectedArrayRuntimeProduct {
                 + select(lines, 1058, 1060) + select(lines, 1062, 1062) + select(lines, 1064, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205) + index + set
                 + copyArray + select(lines, 1909, 1917) + snapshot
-                + select(lines, 1671, 1674) + select(lines, 2110, 2114) + rest + "}\n")
+                + select(lines, 1671, 1674) + select(lines, 2110, 2114) + rest
+                + select(lines, 77, 77).stripTrailing() + "\n"
+                + select(lines, 847, 849) + select(lines, 852, 854) + span + measure + "}\n")
                 .replace("$reifiedElement.getArrayElementClass()", "arrayElementClass($reifiedElement)");
     }
 
@@ -236,6 +243,11 @@ final class SelectedArrayRuntimeProduct {
         lookup.findVirtual(owner, "$getType$", MethodType.methodType(descriptor));
         lookup.findVirtual(owner, "$ceylon$language$List$impl", MethodType.methodType(companion));
         lookup.findVirtual(owner, "getRest", MethodType.methodType(list));
+        var integer = loader.loadClass(LanguageRuntime.INTEGER);
+        lookup.findVirtual(owner, "measure", MethodType.methodType(owner, integer, long.class));
+        lookup.findVirtual(owner, "span", MethodType.methodType(owner, integer, integer));
+        for (var method : List.of("spanFrom", "spanTo"))
+            lookup.findVirtual(owner, method, MethodType.methodType(owner, integer));
         lookup.findVirtual(companion, "getRest", MethodType.methodType(list));
         lookup.findVirtual(descriptor, "containsNull", MethodType.methodType(boolean.class));
         require(list.isAssignableFrom(owner) && iterable.isAssignableFrom(owner)

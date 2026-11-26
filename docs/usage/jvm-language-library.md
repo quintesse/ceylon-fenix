@@ -306,6 +306,31 @@ Empty or an ArraySequence backed by nullable boxed Integer storage. The
 `[iterable_collect_bindings]` table records the source body and JVM signature.
 [M230 contract](../../specs/r4-selected-iterable-collect.md)
 
+### Slice a selected ArraySequence through Sequence
+
+A separately compiled source library can call `measure`, `spanFrom` or
+`spanTo` on a `Sequence<Integer?>` parameter in the true arm of its
+`ArraySequence<Anything>` type test. The test must read that same parameter.
+The caller can supply its own alternate branch for other Sequence owners.
+
+~~~ceylon
+shared Integer?[] suffix(Sequence<Integer?> source, Integer from) {
+    if (is ArraySequence<Anything> actualSource = source) {
+        return source.spanFrom(from);
+    }
+    return source;
+}
+~~~
+
+The selected refinement delegates successful copies to the native Array.
+It retains the nullable element descriptor and returns canonical Empty for the
+checked empty cases. The full `spanFrom` and `spanTo` branches return the
+receiver. A successful `measure` makes an independent copy, including when
+the requested measure covers the whole receiver. The
+`[array_sequence_slice_bindings]` table identifies the virtual slots and native
+dependencies.
+[M231 contract](../../specs/r4-selected-array-sequence-slices.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the

@@ -1079,7 +1079,8 @@ final class ScalarLowering {
                                     && (sourceLibrary || reference instanceof Tree.QualifiedMemberExpression member
                                             && applicationIterableView(member.getPrimary()))
                             || n instanceof Tree.QualifiedMemberExpression member && (LinkedEmptySequence.slot(member) != null
-                                    || sourceLibrary && linkedSequenceSlot(member) != null
+                                    || sourceLibrary && (linkedSequenceSlot(member) != null
+                                            || LinkedArraySequenceSlices.slot(member))
                                     || linkedSingletonMap && LinkedSingleton.map(member)
                                         && LinkedSingleton.singleton(linkedTupleType(member.getPrimary().getTypeModel())))) {
                         super.visitAny(n);
@@ -1217,6 +1218,10 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
+                if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.guardType(n)) {
+                    super.visit(n);
+                    return;
+                }
                 if (linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())
                         || linkedFloatArray && LinkedFloatArray.exact(n.getTypeModel(), n.getUnit())) {
                     super.visit(n);
@@ -2047,6 +2052,7 @@ final class ScalarLowering {
     private boolean linkedOptionalSingleton;
     private Set<LinkedSingleton.Numeric> linkedNumericSingletons = Set.of();
     private boolean linkedSingletonMap;
+    private LinkedArraySequenceSlices linkedArraySequenceSlices;
     private boolean linkedString;
     private boolean linkedListPrefix;
     private boolean linkedCategory;
@@ -2311,6 +2317,8 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
+        if (test instanceof CaseTest check && check.tested().equals(LinkedArraySequenceSlices.ARRAY_SEQUENCE))
+            return linkedArraySequenceSlices.nominalView(narrowed) ? check.tested() : check.operand().type();
         if (test instanceof CaseTest check && check.tested().equals(LinkedEmptySequence.EMPTY)) {
             // The test narrows one saved public reference. Its Empty and complementary views
             // must both remain on public JVM types, even when private sequences are in use.
@@ -2324,6 +2332,8 @@ final class ScalarLowering {
         return caseKind(narrowed, site);
     }
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
+        if (linkedArraySequenceSlices != null && site instanceof Tree.IsCondition condition && linkedArraySequenceSlices.guard(condition))
+            return new CaseTest(value, LinkedArraySequenceSlices.ARRAY_SEQUENCE, false, loc(site));
         if (usesLinkedEmptySlots() && LinkedEmptySequence.sequence(value.type()) && LinkedEmptySequence.emptyTest(input, tested))
             return new CaseTest(value, LinkedEmptySequence.EMPTY, negative, loc(site));
         if (LinkedEmptyOrSingleton.RESULT.equals(value.type())) {
@@ -3521,9 +3531,11 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         return lower(checked, entry, null);
     }
-    Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, LinkedIterator iterator) {
+    Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, LinkedIterator iterator,
+                             LinkedArraySequenceSlices slices) {
         sourceLibrary = true;
         linkedIterator = iterator;
+        linkedArraySequenceSlices = slices;
         return lower(checked, null, runtime);
     }
     private void selectNothing(TypecheckResult checked, List<CheckedUnit> units) {
@@ -9048,6 +9060,13 @@ final class ScalarLowering {
             if (args.size() != 2 || args.stream().anyMatch(argument -> !(argument instanceof Tree.ListedArgument)))
                 reject(c, "Linked Tuple construction requires two listed arguments");
             return linkedTuple((Tree.ListedArgument) args.get(0), ((Tree.ListedArgument) args.get(1)).getExpression(), c);
+        }
+        if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.call(c)) {
+            var member = (Tree.QualifiedMemberExpression) c.getPrimary();
+            var receiver = new CastExpr(LinkedArraySequenceSlices.SLICES, expr(member.getPrimary()), loc(member));
+            var bounds = arguments(c);
+            for (var bound : bounds) consume(bound, Kind.INTEGER, c);
+            return new RuntimeMemberCall(LinkedSingleton.OPTIONAL_SEQUENTIAL, receiver, member.getDeclaration().getName(), bounds, loc(c));
         }
         if (usesLinkedEmptySlots() && linkedIterable != null && c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member) {
             if (sourceLibrary && member.getDeclaration() == linkedIterable.collect)
