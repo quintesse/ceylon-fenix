@@ -29,7 +29,7 @@ final class StringRuntimeProduct {
 
     private StringRuntimeProduct() {}
 
-    static String extract(byte[] source, boolean listPrefix) {
+    static String extract(byte[] source, boolean listPrefix, boolean floatParser) {
         // Ranges refer to the checked-in upstream bytes; the builder checks their digest before extraction.
         var lines = new String(source, StandardCharsets.UTF_8).lines().toList();
         return select(lines, 1, 10) + """
@@ -57,7 +57,8 @@ final class StringRuntimeProduct {
                 + select(lines, 2199, 2204) + "\n"
                 + select(lines, 2804, 2808) + "\n"
                 + select(lines, 2886, 2890) + select(lines, 2892, 2927)
-                + (listPrefix ? prefixMembers(lines) : "") + "}\n";
+                + (listPrefix ? prefixMembers(lines) : "")
+                + (floatParser ? "\n" + select(lines, 1526, 1555) : "") + "}\n";
     }
 
     private static String prefixMembers(List<String> source) {
@@ -72,7 +73,7 @@ final class StringRuntimeProduct {
         return String.join("\n", lines.subList(from - 1, to)) + "\n";
     }
 
-    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string, boolean listPrefix) {
+    static void verifyChecked(org.eclipse.ceylon.model.typechecker.model.Class string, boolean listPrefix, boolean floatParser) {
         var unit = string.getUnit();
         var character = unit.getCharacterType();
         var constructor = string.getDefaultConstructor();
@@ -100,6 +101,14 @@ final class StringRuntimeProduct {
                 && parameter(parameters.subList(0, 1), unit.getIntegerType())
                 && parameters.getLast().isDefaulted() && !parameters.getLast().isSequenced()
                 && parameters.getLast().getType().isExactly(character), "checked pad default");
+        if (floatParser) {
+            var measure = (Function) string.getDirectMember("measure", null, false);
+            var bounds = measure.getFirstParameterList().getParameters();
+            require(measure.isShared() && measure.isNative() && measure.isActual()
+                    && measure.getType().isExactly(unit.getStringType()) && bounds.size() == 2
+                    && parameter(bounds.subList(0, 1), unit.getIntegerType())
+                    && parameter(bounds.subList(1, 2), unit.getIntegerType()), "checked String measure");
+        }
         if (listPrefix) {
             for (var name : List.of("startsWith", "contains", "equals", "shorterThan")) {
                 var member = (Function) string.getDirectMember(name, null, false);

@@ -934,9 +934,13 @@ class CompileCommandTest {
         var extremaLines = root + "/float-stream-extrema.out";
         var parseResult = root + "/withFloatParseResult.ceylon";
         var resultLines = root + "/float-parse-result.out";
+        var parserInputs = root + "/withFloatParserInputs.ceylon";
+        var parserLines = root + "/float-parser-inputs.out";
+        var nativeCatch = root + "/nativeCatch.ceylon";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
-                prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines)) {
+                prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
+                parserInputs, parserLines, nativeCatch)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -944,9 +948,9 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-parse-result.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-parser-inputs.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-parse-result", runtime.toString())));
+                "--float-parser-inputs", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
@@ -970,8 +974,8 @@ class CompileCommandTest {
         verifyFloatExtremumBytecode(runtime, consumer);
         verifyFloatParseResultBytecode(producer, consumer);
 
-        var compiled = command("--out", "float-combined", "--entry", "withFloatParseResult", "--language-runtime",
-                runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult);
+        var compiled = command("--out", "float-combined", "--entry", "withFloatParserInputs", "--language-runtime",
+                runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
@@ -979,7 +983,10 @@ class CompileCommandTest {
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
-        var entryCalls = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
+        verifyFloatParserInputsBytecode(runtime, program, entryMethod);
+        var resultWitness = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        var entryCalls = methodInstructions(program, resultWitness).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).toList();
         var extremaWitness = entryCalls.stream().filter(call -> memberKey(call).startsWith(
                 "org/eclipse/ceylon/fenix/generated/Program.")).findFirst().orElseThrow().name().stringValue();
@@ -992,7 +999,7 @@ class CompileCommandTest {
         assertTrue(transport.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                 .map(CompileCommandTest::memberKey).noneMatch(member -> member.contains("$floatBox")));
         assertTrue(entryCalls.stream().map(CompileCommandTest::memberKey).noneMatch(member -> member.contains("$floatBox")));
-        assertTrue(methodInstructions(program, entryMethod).stream().filter(TypeCheckInstruction.class::isInstance)
+        assertTrue(methodInstructions(program, resultWitness).stream().filter(TypeCheckInstruction.class::isInstance)
                 .map(TypeCheckInstruction.class::cast).filter(test -> test.opcode() == Opcode.INSTANCEOF)
                 .map(test -> test.type().asInternalName()).toList()
                 .containsAll(List.of("ceylon/language/Float", "ceylon/language/ParseException")));
@@ -1031,6 +1038,8 @@ class CompileCommandTest {
         assertEquals(59, expected.lines().count());
         expected += Files.readString(dir.resolve(resultLines));
         assertEquals(61, expected.lines().count());
+        expected += Files.readString(dir.resolve(parserLines));
+        assertEquals(79, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1038,6 +1047,8 @@ class CompileCommandTest {
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "FloatSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+
+        verifyInferredJavaCatch(runtime, nativeCatch);
 
         var bad = root + "/consumer/Wrong.ceylon";
         Files.writeString(dir.resolve(bad), """
@@ -1084,6 +1095,24 @@ class CompileCommandTest {
                 && refused.err.contains("Source library types require admitted source references"), refused.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
         verifyFloatRuntimeRefusals(runtime, app, producer, consumer, root, resultConsumerSource);
+    }
+
+    private void verifyInferredJavaCatch(Path runtime, String source) throws Exception {
+        var nativeInput = Files.createDirectory(dir.resolve("native-input"));
+        var failureClass = nativeInput.resolve("floatparser/NativeFailures.class");
+        Files.createDirectories(failureClass.getParent());
+        try (var input = getClass().getResourceAsStream("/floatparser/NativeFailures.class")) {
+            Files.copy(input, failureClass);
+        }
+        var compiled = command("--out", "native-catch", "--entry", "nativeCatch", "--language-runtime",
+                runtime.toString(), "--java-dependency", nativeInput.toString(), source);
+        assertEquals(0, compiled.exit, compiled.err);
+        var launched = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                String.join(File.pathSeparator, "native-catch/classes", nativeInput.toString(), runtime.toString()),
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(1, launched.exit, launched.err);
+        assertEquals("0\nunderlying Ω\ndirect 😀\n", launched.out);
+        assertTrue(launched.err.contains("java.lang.AssertionError: native error escaped"), launched.err);
     }
 
     private void verifyFloatRuntimeRefusals(Path runtime, Path app, Path producer, Path consumer, String root, String source)
@@ -1136,6 +1165,14 @@ class CompileCommandTest {
         try (var jar = new JarFile(runtime.toFile())) {
             rewriteRuntime(runtime, changedFailure, parseFailure, jarBytes(jar, "ceylon/language/OverflowException.class"));
         }
+        var parserBinding = "META-INF/ceylon-fenix/float-parser-inputs-bindings.tsv";
+        var parserOwner = "ceylon/language/parseFloat_.class";
+        var missingParserBinding = dir.resolve("missing-float-parser-inputs-binding.jar");
+        var changedParser = dir.resolve("changed-float-parser-inputs-owner.jar");
+        rewriteRuntime(runtime, missingParserBinding, parserBinding, null);
+        try (var jar = new JarFile(runtime.toFile())) {
+            rewriteRuntime(runtime, changedParser, parserOwner, jarBytes(jar, "ceylon/language/ParseException.class"));
+        }
         for (var rejected : Map.ofEntries(
                 Map.entry(stripped, "missing entries [" + binding + "]"),
                 Map.entry(changedBinding, "entry fingerprint mismatch: " + binding),
@@ -1149,9 +1186,11 @@ class CompileCommandTest {
                 Map.entry(changedException, "entry fingerprint mismatch: " + exception),
                 Map.entry(missingExtrema, "missing entries [" + extrema + "]"),
                 Map.entry(changedExtrema, "entry fingerprint mismatch: " + extrema),
-                Map.entry(missingResult, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-entries.tsv"),
+                Map.entry(missingResult, "missing entries [" + result + "]"),
                 Map.entry(changedResult, "entry fingerprint mismatch: " + result),
-                Map.entry(changedFailure, "entry fingerprint mismatch: " + parseFailure)).entrySet()) {
+                Map.entry(changedFailure, "entry fingerprint mismatch: " + parseFailure),
+                Map.entry(missingParserBinding, "Invalid language runtime:"),
+                Map.entry(changedParser, "entry fingerprint mismatch: " + parserOwner)).entrySet()) {
             var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
                     "--language-runtime", rejected.getKey().toString(), source);
             assertEquals(2, refused.exit, refused.err);
@@ -1159,6 +1198,7 @@ class CompileCommandTest {
             assertFalse(Files.exists(dir.resolve("refused-float.jar")));
         }
         assertRegistrationRefused(registeredLaunch(app, changedFailure.toString()), "entry fingerprint mismatch: " + parseFailure);
+        assertRegistrationRefused(registeredLaunch(app, changedParser.toString()), "entry fingerprint mismatch: " + parserOwner);
         for (var artifact : protectedDigests.entrySet())
             assertEquals(artifact.getValue(), sha256(Files.readAllBytes(artifact.getKey())));
     }
@@ -2178,6 +2218,34 @@ class CompileCommandTest {
                 assertEquals(List.of("ceylon/language/" + entry.getValue()), test);
             }
         }
+    }
+
+    private static void verifyFloatParserInputsBytecode(Path runtime, byte[] program, String entry) throws IOException {
+        try (var jar = new JarFile(runtime.toFile())) {
+            var owner = jarBytes(jar, "ceylon/language/parseFloat_.class");
+            var call = methodInstructions(owner, "nativeParseFloat").stream()
+                    .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+            assertEquals(1, call.size());
+            assertEquals(Opcode.INVOKESTATIC, call.getFirst().opcode());
+            assertEquals("java/lang/Double.parseDouble(Ljava/lang/String;)D", memberKey(call.getFirst()));
+            var suffix = ClassFile.of().parse(owner).methods().stream()
+                    .filter(method -> method.methodName().equalsString("parseSuffix")).findFirst().orElseThrow();
+            assertTrue(suffix.methodType().equalsString("(I)J"));
+            assertFalse(suffix.flags().has(java.lang.reflect.AccessFlag.PUBLIC));
+        }
+        var calls = floatProtocolCalls(program, entry);
+        assertTrue(calls.containsAll(List.of("ceylon/language/Character.notLargerThan(II)Z",
+                "ceylon/language/String.contains(Ljava/lang/String;Ljava/lang/Object;)Z",
+                "ceylon/language/String.iterator(Ljava/lang/String;)Lceylon/language/Iterator;",
+                "ceylon/language/String.measure(Ljava/lang/String;JJ)Ljava/lang/String;",
+                "ceylon/language/finished_.get_()Lceylon/language/Finished;")), calls::toString);
+        var code = ClassFile.of().parse(program).methods().stream().filter(method -> method.methodName().equalsString(entry))
+                .findFirst().orElseThrow().code().orElseThrow();
+        assertTrue(code.elementStream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .map(CompileCommandTest::memberKey).anyMatch(call -> call.equals(
+                        "org/eclipse/ceylon/compiler/java/Util.throwableMessage(Ljava/lang/Throwable;)Ljava/lang/String;")));
+        assertTrue(code.exceptionHandlers().stream().anyMatch(handler -> handler.catchType()
+                .map(type -> type.asInternalName().equals("java/lang/Exception")).orElse(false)));
     }
 
     private static List<String> floatProtocolCalls(byte[] owner, String method) {

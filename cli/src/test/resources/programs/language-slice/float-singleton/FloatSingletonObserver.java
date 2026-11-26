@@ -99,8 +99,45 @@ public final class FloatSingletonObserver {
         rejects(element, Double.valueOf(-0.0));
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
+        var parser = verifyParserInputs();
+        var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
-                Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class, ParseException.class);
+                Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
+                ParseException.class, parser, ceylon.language.String.class, util);
+    }
+
+    private static Class<?> verifyParserInputs() throws Exception {
+        var owner = Class.forName("ceylon.language.parseFloat_", false, Float.class.getClassLoader());
+        var suffix = owner.getDeclaredMethod("parseSuffix", int.class);
+        var leaf = owner.getDeclaredMethod("nativeParseFloat", String.class);
+        require(suffix.trySetAccessible() && leaf.trySetAccessible(), "private parser method access");
+        var suffixes = "PTGMkmunpf";
+        long[] exponents = {15, 12, 9, 6, 3, -3, -6, -9, -12, -15};
+        for (int i = 0; i < suffixes.length(); i++)
+            require(((Long) suffix.invoke(null, suffixes.codePointAt(i))) == exponents[i], "checked suffix " + i);
+        try {
+            suffix.invoke(null, 0x1f600);
+            throw new AssertionError("invalid suffix returned");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            var cause = expected.getCause();
+            require(cause.getClass() == ceylon.language.AssertionError.class && cause.getMessage().equals(
+                    "Assertion failed: unrecognized SI magnitude" + System.lineSeparator() + "\tviolated false"),
+                    "original assertion text");
+        }
+        require(Double.doubleToRawLongBits((double) leaf.invoke(null, "-0")) == Long.MIN_VALUE,
+                "JVM leaf retains negative zero");
+        require((double) leaf.invoke(null, "1E309") == Double.POSITIVE_INFINITY, "JVM leaf overflows");
+        require(Double.doubleToRawLongBits((double) leaf.invoke(null, "-1e-9999")) == Long.MIN_VALUE,
+                "JVM leaf underflows to negative zero");
+        try {
+            leaf.invoke(null, "bad input");
+            throw new AssertionError("malformed conversion returned");
+        } catch (java.lang.reflect.InvocationTargetException expected) {
+            var cause = expected.getCause();
+            require(cause.getClass() == NumberFormatException.class
+                    && cause.getMessage().equals("For input string: \"bad input\""), "original platform exception and message");
+        }
+        return owner;
     }
 
     private static void verifyPairExtrema(Path consumerOrigin) throws Exception {

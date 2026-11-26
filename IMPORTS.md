@@ -2353,3 +2353,24 @@ Float|ParseException union with a runtime Float box or ParseException.
 The nominal descriptor resolves ParseException to the existing class.
 General union reification and the parsing implementation are separate.
 [M207 contract](specs/r4-float-parse-result.md)
+
+## M208 Float parser prerequisites
+
+The unchanged `language/src/ceylon/language/parseFloat.ceylon` has SHA-256
+`829036721cd555ee99fbd0025a74869041e277692b4cfa6d2da8914176881c47`.
+The successor checks the complete JVM unit and projects the private
+`parseSuffix` switch and `nativeParseFloat` return from their checked
+declarations. The selected scoped Java import resolves to the actual
+JDK 25 Double.parseDouble method and its declared NumberFormatException.
+The Character labels, Integer literals and assertion come from the
+checked syntax.
+
+The successor retains static `String.measure` from lines 1526–1555 of the
+already pinned `language/runtime/ceylon/language/String.java`. It reuses
+the existing String containment and cursor bodies. The selected native
+String bodies use Unicode code points. The successor's adapted Util.java
+adds the unchanged upstream throwableMessage method at lines 1038-1049,
+retaining its direct-message, cause-message and empty-message behavior.
+The adapted input SHA-256 is
+`0ed8e4b94e6cc262b8d09d66a5f5deabdbbe2bae302a3880685df7d13f710cbf`.
+[M208 contract](specs/r4-float-parser-inputs.md)

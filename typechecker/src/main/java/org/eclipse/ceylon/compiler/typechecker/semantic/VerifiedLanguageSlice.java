@@ -60,13 +60,16 @@ public final class VerifiedLanguageSlice {
     private final VerifiedSequences emptySequenceRuntime;
     private final VerifiedEmptyOrSingleton emptyOrSingleton;
     private final VerifiedNullRuntime nullRuntime;
+    private final VerifiedFloatParser floatParser;
+
+    public VerifiedFloatParser floatParser() { return floatParser; }
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
-            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime) {
+            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -86,6 +89,7 @@ public final class VerifiedLanguageSlice {
         this.emptySequenceRuntime = emptySequenceRuntime;
         this.emptyOrSingleton = emptyOrSingleton;
         this.nullRuntime = nullRuntime;
+        this.floatParser = floatParser;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -277,6 +281,7 @@ public final class VerifiedLanguageSlice {
             var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
                     : name.equals(STRING_SOURCE) && selected.contains(name) ? STRING_SHA256
                     : name.equals(ANYTHING_SOURCE) && selected.contains(name) ? ANYTHING_SHA256
+                    : name.equals(VerifiedFloatParser.SOURCE) && selected.contains(name) ? VerifiedFloatParser.SHA256
                     : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
                     : optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE) ? VerifiedNullRuntime.SHA256
                     : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;
@@ -294,7 +299,8 @@ public final class VerifiedLanguageSlice {
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
             }
-        }, checkJvmLeaves, runtimeObjects, nominalRuntime, PlatformJavaMembers::resolveRequests);
+        }, checkJvmLeaves, runtimeObjects, nominalRuntime, selected.contains(VerifiedFloatParser.SOURCE),
+                PlatformJavaMembers::resolveRequests);
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
@@ -315,7 +321,8 @@ public final class VerifiedLanguageSlice {
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
-                optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null);
+                optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
+                language.floatParser());
     }
 
     private static void verifyCallable(List<CheckedUnit> units) {

@@ -52,7 +52,7 @@ final class ScalarLowering {
         "StringLiteral", "StringTemplate", "InvocationExpression", "AssignOp",
         "PositiveOp", "NegativeOp", "NotOp", "SumOp", "DifferenceOp", "ProductOp", "QuotientOp",
         "RemainderOp", "CompareOp", "SmallerOp", "LargerOp", "SmallAsOp", "LargeAsOp", "EqualOp", "NotEqualOp", "IdenticalOp",
-        "AndOp", "OrOp", "WithinOp", "OpenBound", "ClosedBound", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp",
+        "AndOp", "OrOp", "InOp", "WithinOp", "OpenBound", "ClosedBound", "BaseTypeExpression", "QualifiedMemberExpression", "MemberOp",
         "IndexExpression", "Element", "ElementRange"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
@@ -1994,6 +1994,7 @@ final class ScalarLowering {
     private boolean linkedFloatDirect;
     private boolean linkedFloatExtrema;
     private boolean linkedFloatParseResult;
+    private boolean linkedFloatParser;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3490,6 +3491,7 @@ final class ScalarLowering {
             linkedFloatDirect = runtime.hasFloatDirect();
             linkedFloatExtrema = runtime.hasFloatExtrema();
             linkedFloatParseResult = runtime.hasFloatParseResult();
+            linkedFloatParser = runtime.hasFloatParser();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                         linkedNumericProtocols.floating(), linkedFloatExtrema);
@@ -5785,7 +5787,12 @@ final class ScalarLowering {
             var failure = caughtFailure(model.getType());
             var writtenType = variable.getType();
             while (writtenType instanceof Tree.GroupedType group) writtenType = group.getType();
-            if (!(writtenType instanceof Tree.BaseType) || !variable.getParameterLists().isEmpty() || failure == null)
+            boolean inferredException = linkedFloatParser && writtenType instanceof Tree.ValueModifier
+                    && model.getType().resolveAliases().getDeclaration() == unit.getExceptionDeclaration()
+                    && attempt.getCatchClauses().size() == 1;
+            if (inferredException) failure = CaughtFailure.JVM_EXCEPTION;
+            if ((!inferredException && !(writtenType instanceof Tree.BaseType))
+                    || !variable.getParameterLists().isEmpty() || failure == null)
                 reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
             if (!caught.add(failure)) reject(variable, "Catch requires a distinct exact failure type");
             handlers.add(new ExactCatch(handler, model, failure));
@@ -6333,6 +6340,26 @@ final class ScalarLowering {
             if(!(input instanceof Tree.RangeOp)) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedFloatParser && LinkedString.exact(sourceType, unit)) {
+                    if (single == null) reject(iterator, "String traversal requires one immutable Character binding");
+                    var declaration = single.getDeclarationModel();
+                    annotations(single, false);
+                    if (declaration.isVariable() || !declaration.getType().isExactly(unit.getCharacterType()))
+                        reject(single, "String traversal requires one immutable Character binding");
+                    bindingKinds.put(declaration, Kind.CHARACTER);
+                    var binding = bind(declaration);
+                    consume(source, Kind.STRING, input);
+                    var cursor = new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
+                    var target = new Loop(nextLoop++);
+                    target.tracksExhaustion = true;
+                    target.next = "next";
+                    target.finished = new Reference(LanguageRuntime.SINGLETON);
+                    loops.push(target);
+                    List<Statement> body;
+                    try { body = block(clause.getBlock()); } finally { loops.pop(); }
+                    var alternative = f.getElseClause() == null ? List.<Statement>of() : block(f.getElseClause().getBlock());
+                    return new Statement("stream", binding, Kind.CHARACTER, cursor, body, alternative, loc(f), null, target);
+                }
                 if (publicIntegerSequence(source.type())) reject(input, "Public Tuple traversal requires an explicit iterator pull");
                 var sequence = sequenceShape(sourceType, source);
                 boolean range = integerSpan != null && (integerRangeCarrier(sourceType) || provenExpandedRange(input))
@@ -7409,6 +7436,31 @@ final class ScalarLowering {
                 return linkedStringMember(slot, member.getPrimary(), List.of(), member, false);
             }
         }
+        if (linkedFloatParser && t instanceof Tree.IndexExpression index && !index.getAssigned()
+                && LinkedString.exact(index.getPrimary().getTypeModel(), unit)
+                && index.getElementOrRange() instanceof Tree.ElementRange range
+                && range.getLowerBound() != null && range.getUpperBound() == null && range.getLength() != null) {
+            var string = expr(index.getPrimary());
+            var start = expr(range.getLowerBound());
+            var length = expr(range.getLength());
+            consume(string, Kind.STRING, index);
+            consume(start, Kind.INTEGER, range);
+            consume(length, Kind.INTEGER, range);
+            return new RuntimeCall(Kind.STRING, LanguageRuntime.STRING, "measure", List.of(string, start, length), loc(index));
+        }
+        if (t instanceof Tree.InOp membership && linkedFloatParser
+                && LinkedString.exact(membership.getRightTerm().getTypeModel(), unit)
+                && membership.getLeftTerm().getTypeModel().resolveAliases().isExactly(unit.getCharacterType())) {
+            var element = expr(membership.getLeftTerm());
+            var string = expr(membership.getRightTerm());
+            consume(element, Kind.CHARACTER, membership);
+            consume(string, Kind.STRING, membership);
+            var binding = "$s" + nextSnapshot++;
+            var boxed = linkedStringObject(new LocalRead(Kind.CHARACTER, binding, loc(membership)), membership);
+            return region(List.of(stmt("local", binding, Kind.CHARACTER, element, List.of(), List.of(), membership)),
+                    new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, "contains", List.of(string, boxed), loc(membership)),
+                    membership);
+        }
         if (linkedString && t instanceof Tree.IndexExpression index && !index.getAssigned()
                 && index.getElementOrRange() instanceof Tree.Element element
                 && (LinkedString.exact(index.getPrimary().getTypeModel(), unit)
@@ -7599,6 +7651,14 @@ final class ScalarLowering {
                 && FloatDirectRuntimeProduct.target(member) instanceof Value property)
             return linkedFloatMember(member, property, List.of(), member);
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
+        if (linkedFloatParser && t instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp && !member.getStaticMethodReference()
+                && ungroup(member.getPrimary()) instanceof Tree.BaseMemberExpression read
+                && bindingKinds.get(read.getDeclaration()) == CaughtFailure.JVM_EXCEPTION
+                && member.getDeclaration() == ((ClassOrInterface) unit.getLanguageModuleDeclaration("Throwable"))
+                        .getDirectMember("message", null, false))
+            return new RuntimeCall(Kind.STRING, FloatParserRuntimeProduct.UTIL, "throwableMessage",
+                    List.of(localRead(read.getDeclaration(), read)), loc(member));
         if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
                 && LinkedFloatParseResult.message(member))
             return new RuntimeMemberCall(Kind.STRING, receiver(member), "getMessage", List.of(), loc(member));
@@ -7780,24 +7840,33 @@ final class ScalarLowering {
         var upperBound = within.getUpperBound();
         var lower = lowerBound.getTerm();
         var upper = upperBound.getTerm();
+        boolean character = linkedFloatParser && middle.getTypeModel().resolveAliases().isExactly(unit.getCharacterType());
+        var checked = character ? unit.getCharacterType() : unit.getIntegerType();
+        var kind = character ? Kind.CHARACTER : Kind.INTEGER;
         for (var operand : List.of(middle, lower, upper))
-            if (!operand.getTypeModel().resolveAliases().isExactly(unit.getIntegerType()))
-                reject(operand, "Chained comparisons require three exact Integer operands");
+            if (!operand.getTypeModel().resolveAliases().isExactly(checked))
+                reject(operand, character ? "Chained Character comparisons require three exact Character operands"
+                        : "Chained comparisons require three exact Integer operands");
         // The original JVM saves the middle operand before evaluating either bound.
         var name = "$s" + nextSnapshot++;
         var captured = operandExpression.apply(middle);
-        consume(captured, Kind.INTEGER, middle);
-        var read = new LocalRead(Kind.INTEGER, name, loc(middle));
+        consume(captured, kind, middle);
+        var read = new LocalRead(kind, name, loc(middle));
         var start = operandExpression.apply(lower);
         var end = operandExpression.apply(upper);
-        consume(start, Kind.INTEGER, lower);
-        consume(end, Kind.INTEGER, upper);
+        consume(start, kind, lower);
+        consume(end, kind, upper);
         var lowerOperator = lowerBound instanceof Tree.OpenBound ? BinaryOperator.LESS : BinaryOperator.LESS_EQUAL;
         var upperOperator = upperBound instanceof Tree.OpenBound ? BinaryOperator.LESS : BinaryOperator.LESS_EQUAL;
-        var afterStart = new BinaryExpr(Kind.BOOLEAN, lowerOperator, start, read, loc(lower));
-        var beforeEnd = new BinaryExpr(Kind.BOOLEAN, upperOperator, read, end, loc(upper));
+        var afterStart = withinBound(character, lowerOperator, start, read, lower);
+        var beforeEnd = withinBound(character, upperOperator, read, end, upper);
         var result = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, afterStart, beforeEnd, loc(within));
-        return region(List.of(stmt("local", name, Kind.INTEGER, captured, List.of(), List.of(), middle)), result, within);
+        return region(List.of(stmt("local", name, kind, captured, List.of(), List.of(), middle)), result, within);
+    }
+    private Expr withinBound(boolean character, BinaryOperator operator, Expr left, Expr right, Node site) {
+        return character ? new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.CHARACTER,
+                operator == BinaryOperator.LESS ? "smallerThan" : "notLargerThan", List.of(left, right), loc(site))
+                : new BinaryExpr(Kind.BOOLEAN, operator, left, right, loc(site));
     }
     private Expr let(Tree.LetExpression expression) {
         var clause=expression.getLetClause();

@@ -1206,7 +1206,10 @@ final class JavaEmitter {
                     line("java.lang.Object "+result+" = "+iterator+"."+s.loop().next+"();",s.location());
                     line("if (" + conditionName() + "("+result+" == "+singleton(s.loop().finished)+")) { break; }",s.location());
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
-                    Expr converted=numeric(s.type())?new NumericCastExpr(s.type(),raw,s.location()):new CastExpr(s.type(),raw,s.location());
+                    Expr converted;
+                    if (s.type() == Kind.CHARACTER) converted = new CharacterCast(s.type(), raw, s.location());
+                    else if (numeric(s.type())) converted = new NumericCastExpr(s.type(), raw, s.location());
+                    else converted = new CastExpr(s.type(), raw, s.location());
                     line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());
                     statements(s.body());line("}",null);
                     if(!s.alternative().isEmpty()) { line("if (" + conditionName() + "("+exhausted+")) {",s.location());statements(s.alternative());line("}",null); }

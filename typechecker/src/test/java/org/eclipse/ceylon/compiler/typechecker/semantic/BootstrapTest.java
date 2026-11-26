@@ -151,6 +151,16 @@ class BootstrapTest {
         var missingMember = new Key(leaf.platform.owner(), "missingIdentityHashCode", leaf.platform.descriptor());
         var members = PlatformJavaMembers.resolve(List.of(leaf.platform, wrongDescriptor, missingMember));
         assertEquals(java.util.Set.of(leaf.platform), members.keySet());
+        var parser = VerifiedFloatParser.REQUEST;
+        var wrongParserDescriptor = new Key(parser.key().owner(), parser.key().name(), "(Ljava/lang/String;)F");
+        var exact = PlatformJavaMembers.resolveRequests(List.of(parser,
+                new PlatformJavaMembers.Request(wrongParserDescriptor, true, false, parser.thrownTypes()),
+                new PlatformJavaMembers.Request(leaf.platform, true, false, parser.thrownTypes())));
+        assertEquals(java.util.Set.of(parser.key()), exact.keySet());
+        assertEquals(List.of("java.lang.NumberFormatException"), exact.get(parser.key()).thrownTypes());
+        assertTrue(PlatformJavaMembers.resolveRequests(List.of(
+                new PlatformJavaMembers.Request(parser.key(), true, false),
+                new PlatformJavaMembers.Request(parser.key(), true, false, List.of("java.lang.Exception")))).isEmpty());
         Boolean previous = TypeCache.setEnabled(false);
         try {
             var model = LanguageBootstrap.load();

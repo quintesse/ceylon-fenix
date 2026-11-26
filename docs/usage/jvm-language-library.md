@@ -1103,3 +1103,24 @@ the JVM. The producer can supply a runtime Float box or construct
 boundary. This product includes the result transport for the future
 Float parser.
 [M207 contract](../../specs/r4-float-parse-result.md)
+
+## Link Float parser prerequisites
+
+The Float parser prerequisites product extends the parse-result product
+with checked Character comparison ranges and Character membership in
+String. A for loop over an exact String pulls Character code points from
+the native cursor. A String measure expression `text[from:length]` also
+uses code points. The application subset accepts one inferred
+`catch (e)` on a try statement and can read the caught exception's
+`message`. The JVM handler catches `java.lang.Exception` and applies the
+original message fallback when the exception lacks its own message.
+
+```powershell
+$runtime = 'build/ceylon.language-float-parser-inputs.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-parser-inputs $runtime
+```
+
+Supply this JAR through `--language-runtime`. The private suffix and
+conversion methods are present for the original parser. M209 owns the
+public parse operations.
+[M208 contract](../../specs/r4-float-parser-inputs.md)

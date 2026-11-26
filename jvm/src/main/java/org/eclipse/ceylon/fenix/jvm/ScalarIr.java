@@ -48,7 +48,7 @@ final class ScalarIr {
     // Both checked views use the private JVM Throwable reference carrier.
     enum ThrowableValue implements Kind { PRESENT, OPTIONAL }
     enum CaughtFailure implements Kind {
-        OVERFLOW(LanguageRuntime.OVERFLOW_EXCEPTION), ASSERTION(LanguageRuntime.ASSERTION_ERROR);
+        OVERFLOW(LanguageRuntime.OVERFLOW_EXCEPTION), ASSERTION(LanguageRuntime.ASSERTION_ERROR), JVM_EXCEPTION("java.lang.Exception");
 
         final String owner;
         CaughtFailure(String owner) { this.owner = owner; }
