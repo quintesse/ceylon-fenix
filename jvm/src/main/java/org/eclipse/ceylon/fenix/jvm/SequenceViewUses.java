@@ -44,6 +44,11 @@ final class SequenceViewUses {
                      Predicate<Declaration> append, Declaration reversed, Predicate<Type> reverseInput,
                      Predicate<Tree.InvocationExpression> variadicSpread, boolean explicitRoots) {}
     private TupleUses tuples;
+    private Set<Tree.Term> materializedFloatTuples = Set.of();
+
+    void allowMaterializedFloatTuples(Set<Tree.Term> expressions) {
+        materializedFloatTuples = expressions;
+    }
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
                      Set<Tree.QualifiedMemberExpression> querySites) {}
@@ -412,6 +417,7 @@ final class SequenceViewUses {
     }
 
     private void follow(Tree.Term value, Call call, Flow flow) {
+        if (materializedFloatTuples.contains(value)) return;
         var use = new Use(value, call, flow);
         if (active.contains(use)) {
             reject(value);

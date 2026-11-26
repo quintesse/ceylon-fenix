@@ -11215,3 +11215,60 @@ against the M203 incremental baseline use the matched case command
 above. Aggregated JUnit durations measure work across overlapping
 forks.
 [M214 evidence](milestone-214-float-array-storage.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M215 matched timing comparison
+
+The same fresh three-case CLI command isolates the expanded Float case
+and preserves two nearby controls. M215 matched its frozen 852 inputs
+before testing.
+
+| Seconds | M203 | M214 | M215 |
+| --- | ---: | ---: | ---: |
+| Matched wrapper | 49.706 | 55.033 | 55.950 |
+| Expanded Float case | 14.252 | 19.015 | 19.453 |
+| Byte transport and replay | 25.624 | 26.144 | 26.409 |
+| Boxed Float owner | 8.264 | 8.264 | 8.483 |
+
+The Float case crossed the M203 threshold at +5.201 seconds and
++36.5 percent. Its increase from M214 was 0.438 seconds. The two
+other cases moved 0.219–0.265 seconds from M214. Packaging through
+the JDK jar ToolProvider saved a median 0.149 seconds in six paired
+runs and retained ordered entry payloads. Fresh JVM validation of
+the added operation ledger refusal takes 0.200–0.245 seconds and is
+needed to prove that the runtime artifact is independently rejected.
+The compiler refusal takes 0.005–0.007 seconds. Alternating publisher,
+positive-launch and warmed compiler measurements bound the local
+increase and its variation. The expanded producer, consumer, Array
+mutation and assignment witnesses, independent loader and negative
+paths all remain exercised.
+[M215 growth evidence](milestone-215-float-array-operations.md#growth-reconciliation)
+
+## 2026-11-26 M215 public Float Array clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The final clean wrapper exited 0 in 546.0465754 seconds on Windows 11 Pro
+build 26200 with a Ryzen 9 5950X, Temurin 25.0.4.1+1, Gradle 9.2.1 and
+four workers. All 27 tasks executed. The 688 fresh tests passed
+(96 CLI, 421 JVM and 171 typechecker), with no skips and unchanged
+test identities. The expanded Float case retains the prior 133
+lines and adds 28 Array lines. It includes separately compiled Array
+calls and fixed Tuple materialization, checked original mutation and
+primitive backing aliases, and paired operation-ledger refusals.
+
+| Seconds | M203 incremental | M214 clean | M215 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 542.076 | 546.047 |
+| Expanded Float case | 13.935 | 18.878 | 19.221 |
+| Byte transport and replay | 27.553 | 28.454 | 29.063 |
+| Other 94 CLI cases, summed | 484.633 | 478.931 | 480.834 |
+| All 421 JVM cases, summed | 773.621 | 765.200 | 761.067 |
+| All 171 typechecker cases, summed | 100.540 | 105.630 | 107.591 |
+
+CLI check finished last. The compatible clean wrapper changed +3.971
+seconds from M214. The M203 incremental wrapper remains context.
+The matched comparison above covers the batch thresholds. Aggregated
+case times measure work across overlapping forks.
+[M215 evidence](milestone-215-float-array-operations.md#2026-11-26-round-2-frozen-completion)

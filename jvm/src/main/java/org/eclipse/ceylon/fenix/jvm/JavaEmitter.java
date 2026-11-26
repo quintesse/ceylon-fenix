@@ -20,6 +20,7 @@ final class JavaEmitter {
     }
     private final StringBuilder text = new StringBuilder();
     private final StringBuilder map = new StringBuilder();
+    private int deferredFloats;
     private int line = 1;
     private String instance = "this";
     private String genericReturn;
@@ -1186,6 +1187,9 @@ final class JavaEmitter {
             return c.binding();
         }
         if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
+        if (LinkedFloatArray.CARRIER.equals(k))
+            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
+        if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());
         if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
@@ -1226,6 +1230,9 @@ final class JavaEmitter {
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
                     Expr converted;
                     if (s.type() == Kind.CHARACTER) converted = new CharacterCast(s.type(), raw, s.location());
+                    else if (s.loop().runtimeFloat) converted = new RuntimeMemberCall(Kind.FLOAT,
+                            new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, s.location()), "doubleValue",
+                            List.of(), s.location());
                     else if (numeric(s.type())) converted = new NumericCastExpr(s.type(), raw, s.location());
                     else converted = new CastExpr(s.type(), raw, s.location());
                     line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());
@@ -1438,7 +1445,8 @@ final class JavaEmitter {
                 yield concatenation(x, parts);
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
-            case ConstructExpr x -> mapped(x, "new " + (library != null && !LinkedCallable.nativeSignature(x.type()) ? type(x.type())
+            case ConstructExpr x -> mapped(x, "new " + (LinkedFloatArray.CARRIER.equals(x.type()) ? reference(x.binding()) + "<>"
+                    : library != null && !LinkedCallable.nativeSignature(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, (library == null ? x.binding()
@@ -1446,6 +1454,16 @@ final class JavaEmitter {
                     + "(" + arguments(x.arguments()) + ")");
             case NominalDescriptor x -> mapped(x, reference(LanguageRuntime.TYPE_DESCRIPTOR)
                     + ".klass(" + reference(x.owner()) + ".class)");
+            case RuntimeField x -> mapped(x, reference(x.owner()) + "." + x.field());
+            case DeferredFloat x -> {
+                var name = "$floatElement" + deferredFloats++;
+                line(type(x.type()) + " " + name + " = () -> {", x.location());
+                statements(x.body().statements());
+                if (x.body().value() != null)
+                    line("return " + expression(x.body().value()) + ";", x.location());
+                line("};", x.location());
+                yield name;
+            }
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")."

@@ -190,7 +190,7 @@ final class ScalarLowering {
                 }
                 @Override public void visit(Tree.ListedArgument n) {
                     var term = ungroup(n.getExpression());
-                    if (term instanceof Tree.AssignOp) {
+                    if (term instanceof Tree.AssignOp assignment && !(ungroup(assignment.getLeftTerm()) instanceof Tree.IndexExpression)) {
                         diagnostics.add(diagnostic(sourceName,term,Diagnostic.Origin.UNSUPPORTED,"Positional arguments cannot be assignments"));
                         return;
                     }
@@ -777,7 +777,8 @@ final class ScalarLowering {
         }
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
-        if (linkedFloatIndexed && LinkedFloatIndex.receiver(actual, unit) && LinkedIterable.FLOAT.equals(linkedIterable.carrier(expected))
+        if ((linkedFloatIndexed && LinkedFloatIndex.receiver(actual, unit) || linkedFloatArray && LinkedFloatArray.exact(actual, unit))
+                && LinkedIterable.FLOAT.equals(linkedIterable.carrier(expected))
                 && actual.isSubtypeOf(expected)) return;
         if (linkedIterable != null && linkedIterable.carrier(expected) != null
                 && (linkedIterable.carrier(actual) != null || linkedIterable.sourceProducer(actual) != null)
@@ -943,6 +944,7 @@ final class ScalarLowering {
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
+        if (linkedFloatArray) selectFloatArrayInputs(checked.units());
         if (!sourceLibrary && sequenceCandidate != null) {
             registerIntegerVariadicFunctions(checked.units());
             if (!integerVariadicFunctions.isEmpty()) sequences = sequenceCandidate;
@@ -1024,9 +1026,21 @@ final class ScalarLowering {
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
+            @Override public void visit(Tree.InvocationExpression call) {
+                if (linkedFloatArray && !libraryUnits.contains(u) && LinkedFloatArray.constructor(call) != null) {
+                    if (call.getPositionalArgumentList() != null) call.getPositionalArgumentList().visit(this);
+                    if (call.getNamedArgumentList() != null) call.getNamedArgumentList().visit(this);
+                } else super.visit(call);
+            }
             @Override public void visitAny(Node n) {
                 if (!libraryUnits.contains(u)
-                        && (n instanceof Tree.QualifiedMemberExpression member && LinkedFloatIndex.slot(member) != null
+                        && (linkedFloatArray && (n instanceof Tree.Term term && (LinkedFloatArray.exact(term.getTypeModel(), term.getUnit())
+                                    || floatArrayInputs.contains(ungroup(term)))
+                                || n instanceof Tree.QualifiedMemberExpression access && LinkedFloatArray.slot(access) != null
+                                || n instanceof Tree.QualifiedMemberExpression access
+                                    && access.getDeclaration() != null
+                                    && access.getDeclaration() == access.getUnit().getArrayDeclaration().getDirectMember("ofSize", null, false))
+                            || n instanceof Tree.QualifiedMemberExpression member && LinkedFloatIndex.slot(member) != null
                             || linkedFloatIndexed && n instanceof Tree.Declaration declaration
                                 && LinkedFloatIndex.refinementOwner(declaration.getDeclarationModel()) != null)) {
                     super.visitAny(n);
@@ -1181,7 +1195,8 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
-                if (linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())) {
+                if (linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())
+                        || linkedFloatArray && LinkedFloatArray.exact(n.getTypeModel(), n.getUnit())) {
                     super.visit(n);
                     return;
                 }
@@ -1198,7 +1213,11 @@ final class ScalarLowering {
                 if (sequenceCandidate != null && sequenceTypeOwner(sequenceCandidate, n.getDeclarationModel())) sequences = sequenceCandidate;
                 super.visit(n);
             }
-            @Override public void visit(Tree.SequenceEnumeration n) { demand[1]=true;super.visit(n); }
+            @Override public void visit(Tree.SequenceEnumeration n) {
+                if (!floatArrayInputs.contains(n))
+                    demand[1] = true;
+                super.visit(n);
+            }
             @Override public void visit(Tree.IterableType n) {
                 demand[1]=true;
                 if (n.getElementType() instanceof Tree.SequencedType element && pairStreamType(n.getTypeModel(), n.getUnit()))
@@ -1229,11 +1248,15 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.Tuple n) {
-                if ((!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
+                if (!floatArrayInputs.contains(n) && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.IndexExpression n) {
+                if (linkedFloatArray && LinkedFloatArray.index(n)) {
+                    super.visit(n);
+                    return;
+                }
                 if (linkedEmptySequence && (LinkedEmptySequence.indexed(n) || sourceLibrary && linkedSequenceIndexed(n)) && (sourceLibrary
                         || !LinkedEmptySequence.EMPTY.equals(linkedSequenceCarrier(n.getPrimary().getTypeModel()))
                         || LinkedEmptySequence.literal(n.getPrimary()))) {
@@ -1257,7 +1280,7 @@ final class ScalarLowering {
             @Override public void visit(Tree.ImportMemberOrType n) {
                 if(n.getDeclarationModel()==originalIterator)demand[0]=true;
                 if(n.getDeclarationModel()==originalIterable)demand[1]=true;
-                if(arrayCandidate != null && n.getDeclarationModel() == arrayCandidate.declaration()) array = arrayCandidate;
+                if(!linkedFloatArray && arrayCandidate != null && n.getDeclarationModel() == arrayCandidate.declaration()) array = arrayCandidate;
                 if (sequenceCandidate != null && (sequenceTypeOwner(sequenceCandidate, n.getDeclarationModel())
                         || n.getDeclarationModel() == sequenceCandidate.emptyObject().syntax().getDeclarationModel())) sequences = sequenceCandidate;
                 super.visit(n);
@@ -1468,7 +1491,9 @@ final class ScalarLowering {
             }
             if (fixedTuples) {
                 selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
-                new SequenceViewUses(tupleUses, sequenceSlots, diagnostics).check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
+                var proof = new SequenceViewUses(tupleUses, sequenceSlots, diagnostics);
+                proof.allowMaterializedFloatTuples(floatArrayInputs);
+                proof.check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
                             tupleUses.sequenceRest(), tupleUses.reads(), Map.of(), null, null, null,
@@ -2014,6 +2039,8 @@ final class ScalarLowering {
     private boolean linkedFormatHelpers;
     private boolean linkedFloatFormat;
     private boolean linkedFloatIndexed;
+    private boolean linkedFloatArray;
+    private final Set<Tree.Term> floatArrayInputs = Collections.newSetFromMap(new IdentityHashMap<>());
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2378,6 +2405,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
         if (linkedFormatHelpers && LinkedCharacterSpan.exact(t, unit)) return LinkedCharacterSpan.CARRIER;
         if (linkedBuilder && LinkedStringBuilder.exact(t, unit)) return LinkedStringBuilder.CARRIER;
@@ -3239,6 +3267,7 @@ final class ScalarLowering {
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
         if (linkedBuilder && LinkedStringBuilder.importable(d, unit)) return true;
+        if (linkedFloatArray && d == unit.getArrayDeclaration()) return true;
         if (linkedFloatIndexed && d == unit.getListDeclaration()) return true;
         if (linkedEmptySequence && LinkedEmptySequence.languageOwner(d, unit)) return true;
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
@@ -3523,6 +3552,7 @@ final class ScalarLowering {
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
             linkedFloatFormat = runtime.hasFloatFormat();
             linkedFloatIndexed = runtime.hasFloatIndexed();
+            linkedFloatArray = runtime.hasFloatArrayOperations();
             if (linkedBuilder) {
                 var builder = LinkedStringBuilder.owner(checked.units().getFirst().compilationUnit().getUnit());
                 references.put(builder, LinkedStringBuilder.CARRIER);
@@ -3530,7 +3560,7 @@ final class ScalarLowering {
             }
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
-                        linkedNumericProtocols.floating(), linkedFloatExtrema);
+                        linkedFloatArray || linkedNumericProtocols.floating(), linkedFloatExtrema);
             }
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
@@ -6296,6 +6326,8 @@ final class ScalarLowering {
         if (s instanceof Tree.ExpressionStatement es) {
             var t = es.getExpression().getTerm();
             if (t instanceof Tree.AssignOp a) {
+                if (linkedFloatArray && ungroup(a.getLeftTerm()) instanceof Tree.IndexExpression index && LinkedFloatArray.index(index))
+                    return stmt("discard", null, null, linkedFloatArrayAssignment(index, a.getRightTerm(), a), List.of(), List.of(), s);
                 return assignment(a.getLeftTerm(), a.getRightTerm(), s);
             }
             if(update(t)) return stmt("discard",null,null,expr(t),List.of(),List.of(),s);
@@ -6377,6 +6409,9 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                boolean publicFloats = linkedFloatArray && (source.type().equals(LinkedFloatArray.CARRIER)
+                        || LinkedIterable.floatTransport(source.type()));
+                if (publicFloats) return linkedFloatArrayTraversal(f, single, input, source);
                 boolean builder = linkedBuilder && LinkedStringBuilder.exact(sourceType, unit);
                 if (builder || characters || linkedFloatParser && LinkedString.exact(sourceType, unit)) {
                     if (single == null) reject(iterator, "Character traversal requires one immutable Character binding");
@@ -7469,6 +7504,24 @@ final class ScalarLowering {
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (t instanceof Tree.StaticMemberOrTypeExpression member && applicationIterableMember(member))
             reject(member, "Projected standalone Iterable members require a direct call");
+        if (linkedFloatArray) {
+            if (t instanceof Tree.AssignOp assignment && ungroup(assignment.getLeftTerm()) instanceof Tree.IndexExpression index
+                    && LinkedFloatArray.index(index)) return linkedFloatArrayAssignment(index, assignment.getRightTerm(), assignment);
+            if (t instanceof Tree.IndexExpression index && !index.getAssigned() && LinkedFloatArray.index(index)) {
+                var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+                return linkedFloatArrayRead(expr(index.getPrimary()), expr(key), index);
+            }
+            if (t instanceof Tree.QualifiedMemberExpression member) {
+                var slot = LinkedFloatArray.slot(member);
+                if (slot == LinkedFloatArray.Slot.REST)
+                    return new RuntimeCall(LinkedFloatIndex.LIST, ListPrefixRuntimeProduct.OWNER, "$floatRest",
+                            List.of(expr(member.getPrimary())), loc(member));
+                if (slot == LinkedFloatArray.Slot.SIZE || slot == LinkedFloatArray.Slot.EMPTY)
+                    return new RuntimeMemberCall(slot == LinkedFloatArray.Slot.SIZE ? Kind.INTEGER : Kind.BOOLEAN,
+                            expr(member.getPrimary()), slot == LinkedFloatArray.Slot.SIZE ? "getSize" : "getEmpty",
+                            List.of(), loc(member));
+            }
+        }
         if (linkedFloatIndexed && t instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedFloatIndex.slot(member);
             if (slot == LinkedFloatIndex.Slot.SIZE || slot == LinkedFloatIndex.Slot.REST) {
@@ -7625,7 +7678,10 @@ final class ScalarLowering {
         if (t instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
             return tupleProperty(member);
         if (t instanceof Tree.WithinOp within) return within(within);
-        if (t instanceof Tree.SequenceEnumeration sequence) return enumeration(sequence);
+        if (t instanceof Tree.SequenceEnumeration sequence) {
+            var floats = floatArrayInputs.contains(sequence) ? LinkedFloatArray.listed(sequence.getSequencedArgument(), unit) : null;
+            return floats == null ? enumeration(sequence) : linkedListedFloats(floats, sequence, false);
+        }
         if (t instanceof Tree.FunctionArgument f) return lambda(f);
         if (t instanceof Tree.IfExpression i) return conditional(i);
         if (t instanceof Tree.SwitchExpression choice) return switchExpression(choice);
@@ -8055,6 +8111,12 @@ final class ScalarLowering {
             if (LinkedSingleton.OWNER.equals(carrier) && value.type().equals(references.get(originalIterable))) return value.type();
         }
         var type = declaration.getType();
+        if (linkedFloatArray && !declaration.isVariable() && linkedIterable != null) {
+            var carrier = linkedIterable.carrier(type);
+            if (carrier != null && (floatListTransport(value.type(), carrier)
+                    || LinkedIterable.FLOAT_NONEMPTY.equals(value.type()) && linkedIterableTransport(value.type(), carrier)))
+                return carrier;
+        }
         if (!declaration.isVariable() && runtimeNumericResult(value.type()) && type.isExactly(initializer.getTypeModel()))
             return value.type();
         if (!sourceLibrary && !declaration.isVariable()) {
@@ -8583,6 +8645,15 @@ final class ScalarLowering {
             var args = arguments(c);
             for (var arg : args) consume(arg, Kind.FLOAT, c);
             return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, pair.getName(), args, loc(c));
+        }
+        if (linkedFloatArray) {
+            var construction = LinkedFloatArray.constructor(c);
+            if (construction != null) return linkedFloatArrayConstruction(c, construction);
+            if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+                var slot = LinkedFloatArray.slot(member);
+                if (slot == LinkedFloatArray.Slot.READ || slot == LinkedFloatArray.Slot.SET || slot == LinkedFloatArray.Slot.ITERATOR)
+                    return linkedFloatArrayCall(c, member, slot, statement);
+            }
         }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression access) {
             var index = LinkedFloatIndex.slot(access);
@@ -9697,6 +9768,160 @@ final class ScalarLowering {
                     ? "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR"
                     : "className supports Null, the linked Finished sentinel, boxed Integer, and non-null linked Comparison values");
         return new ClassNameCall(expr(argument), loc(call));
+    }
+
+    private void selectFloatArrayInputs(List<CheckedUnit> units) {
+        var locals = new IdentityHashMap<Declaration, Tree.Term>();
+        var supplied = new ArrayList<Tree.Expression>();
+        for (var checked : units) checked.compilationUnit().visit(new Visitor() {
+            @Override public void visit(Tree.AttributeDeclaration attribute) {
+                var specification = attribute.getSpecifierOrInitializerExpression();
+                if (!attribute.getDeclarationModel().isVariable() && specification != null)
+                    locals.put(attribute.getDeclarationModel(), specification.getExpression());
+                super.visit(attribute);
+            }
+
+            @Override public void visit(Tree.InvocationExpression call) {
+                var construction = LinkedFloatArray.constructor(call);
+                if (construction != null && !construction.sized()) {
+                    var written = LinkedFloatFormat.written(call, construction.formals());
+                    if (written != null) supplied.addAll(written.values());
+                }
+                super.visit(call);
+            }
+        }.setExceptionHandler((failure, site) -> { throw new IllegalStateException("Float Array input selection failed", failure); }));
+        for (var input : supplied) {
+            var term = ungroup(input);
+            var direct = true;
+            var tracked = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+            while (term instanceof Tree.BaseMemberExpression member && tracked.add(member.getDeclaration())
+                    && locals.containsKey(member.getDeclaration())) {
+                term = ungroup(locals.get(member.getDeclaration()));
+                direct = false;
+            }
+            if (term instanceof Tree.SequenceEnumeration stream && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null
+                    || direct && term instanceof Tree.Tuple tuple && LinkedFloatArray.listed(tuple.getSequencedArgument(), tuple.getUnit()) != null)
+                floatArrayInputs.add(term);
+        }
+    }
+
+    private Statement linkedFloatArrayTraversal(Tree.ForStatement loop, Tree.Variable variable, Tree.Term input, Expr source) {
+        if (variable == null) reject(loop, "Public Float traversal requires one immutable Float binding");
+        annotations(variable, false);
+        var declaration = variable.getDeclarationModel();
+        if (declaration.isVariable() || !declaration.getType().isExactly(unit.getFloatType()))
+            reject(variable, "Public Float traversal requires one immutable Float binding");
+        bindingKinds.put(declaration, Kind.FLOAT);
+        var binding = bind(declaration);
+        var cursor = new RuntimeMemberCall(LinkedSingleton.Numeric.FLOAT.cursor, source, "iterator", List.of(), loc(input));
+        var target = new Loop(nextLoop++);
+        target.tracksExhaustion = true;
+        target.next = "next";
+        target.finished = new Reference(LanguageRuntime.SINGLETON);
+        target.runtimeFloat = true;
+        List<Statement> body;
+        loops.push(target);
+        try {
+            body = block(loop.getForClause().getBlock());
+        } finally {
+            loops.pop();
+        }
+        var alternative = loop.getElseClause() == null ? List.<Statement>of() : block(loop.getElseClause().getBlock());
+        return new Statement("stream", binding, Kind.FLOAT, cursor, body, alternative, loc(loop), null, target);
+    }
+
+    private Expr linkedFloatArrayConstruction(Tree.InvocationExpression call, LinkedFloatArray.Construction construction) {
+        var written = LinkedFloatFormat.written(call, construction.formals());
+        if (written == null) reject(call, "Linked Float Array construction requires listed or specified arguments");
+        var descriptor = new RuntimeField(NominalDescriptor.TYPE, LanguageRuntime.FLOAT, "$TypeDescriptor$", loc(call));
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var entry : written.entrySet()) {
+            var site = entry.getValue();
+            Expr value;
+            if (construction.sized()) {
+                value = expr(site);
+                consume(value, entry.getKey() == construction.formals().getFirst() ? Kind.INTEGER : Kind.FLOAT, site);
+            } else {
+                var term = ungroup(site);
+                var elements = term instanceof Tree.Tuple tuple ? LinkedFloatArray.listed(tuple.getSequencedArgument(), unit) : null;
+                value = elements == null ? linkedFloatArrayInput(site)
+                        : linkedListedFloats(elements, site, true);
+            }
+            supplied.put(entry.getKey(), value);
+        }
+        return completeCall(call, construction.formals(), supplied, (formal, prior) -> {
+            throw new IllegalStateException("Unexpected Array constructor default: " + formal.getName());
+        }, args -> {
+            if (!construction.sized())
+                return new ConstructExpr(LinkedFloatArray.CARRIER, FloatArrayRuntimeProduct.OWNER, List.of(descriptor, args.getFirst()), loc(call));
+            var marker = new RuntimeField(LinkedFloatArray.SIZE_MARKER, FloatArrayRuntimeProduct.OWNER, "ofSize_", loc(call));
+            return new ConstructExpr(LinkedFloatArray.CARRIER, FloatArrayRuntimeProduct.OWNER,
+                    List.of(descriptor, marker, args.getFirst(), runtimeFloatBox(args.getLast(), call)), loc(call));
+        });
+    }
+
+    private Expr linkedFloatArrayInput(Tree.Expression site) {
+        if (LinkedFloatIndex.receiver(site.getTypeModel(), unit))
+            return boundary(expr(site), LinkedIterable.FLOAT, site);
+        return linkedFloatStream(site, "Linked Float Array construction");
+    }
+
+    private Expr linkedListedFloats(List<Tree.Expression> elements, Node site, boolean eager) {
+        var prelude = new ArrayList<Statement>();
+        var operands = new ArrayList<Expr>();
+        for (var element : elements) {
+            var value = eager ? snapshotArgument(expr(element), prelude) : producerFrame(frame -> expr(element));
+            consume(value, Kind.FLOAT, element);
+            operands.add(new DeferredFloat(new Region(List.of(), value), loc(element)));
+        }
+        return region(prelude, new RuntimeCall(LinkedIterable.FLOAT_NONEMPTY, FloatArrayRuntimeProduct.OWNER,
+                "$listedFloats", operands, loc(site)), site);
+    }
+
+    private Expr linkedFloatArrayCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
+            LinkedFloatArray.Slot slot, boolean statement) {
+        var receiver = expr(member.getPrimary());
+        var written = LinkedFloatFormat.written(call, (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration());
+        if (written == null) reject(call, "Linked Float Array calls require listed or specified arguments");
+        var prelude = new ArrayList<Statement>();
+        var saved = snapshotArgument(receiver, prelude);
+        var formals = ((org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration()).getFirstParameterList().getParameters();
+        var inputs = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var entry : written.entrySet()) {
+            var value = expr(entry.getValue());
+            consume(value, entry.getKey() == formals.getFirst() ? Kind.INTEGER : Kind.FLOAT, entry.getValue());
+            inputs.put(entry.getKey(), snapshotArgument(value, prelude));
+        }
+        return switch (slot) {
+            case READ -> region(prelude, linkedFloatArrayRead(saved, required(inputs.get(formals.getFirst())), call), call);
+            case SET -> {
+                if (!statement) reject(call, "Array.set requires a statement");
+                yield region(prelude, linkedFloatArraySet(saved, required(inputs.get(formals.getFirst())),
+                        required(inputs.get(formals.getLast())), call), call);
+            }
+            case ITERATOR -> region(prelude, new RuntimeMemberCall(LinkedSingleton.Numeric.FLOAT.cursor,
+                    saved, "iterator", List.of(), loc(call)), call);
+            default -> throw new IllegalStateException("Unexpected Float Array method: " + slot);
+        };
+    }
+
+    private Expr linkedFloatArrayRead(Expr receiver, Expr index, Node site) {
+        return linkedOptionalFloat(new RuntimeMemberCall(new OptionalValue(Kind.FLOAT, true), receiver,
+                "getFromFirst", List.of(index), loc(site)), site);
+    }
+
+    private Expr linkedFloatArraySet(Expr receiver, Expr index, Expr item, Node site) {
+        return new RuntimeMemberCall(Kind.ERASED, receiver, "set", List.of(index, runtimeFloatBox(item, site)), loc(site));
+    }
+
+    private Expr linkedFloatArrayAssignment(Tree.IndexExpression index, Tree.Term item, Node site) {
+        var prelude = new ArrayList<Statement>();
+        var receiver = snapshotArgument(expr(index.getPrimary()), prelude);
+        var key = snapshotArgument(expr(((Tree.Element) index.getElementOrRange()).getExpression()), prelude);
+        var value = snapshotArgument(expr(item), prelude);
+        consume(value, Kind.FLOAT, item);
+        prelude.add(stmt("eval", null, null, linkedFloatArraySet(receiver, key, value, site), List.of(), List.of(), site));
+        return region(prelude, value, site);
     }
 
     private Expr arrayConstructor(Tree.InvocationExpression call, Tree.BaseTypeExpression constructor) {
@@ -10816,6 +11041,8 @@ final class ScalarLowering {
             return new CastExpr(LinkedIterable.FLOAT, new CastExpr(Kind.ERASED, empty, loc(site)), loc(site));
         }
         var stream = expr(site);
+        if (linkedFloatArray && stream.type().equals(LinkedFloatArray.CARRIER))
+            return boundary(stream, LinkedIterable.FLOAT, site);
         if (!LinkedSingleton.Numeric.FLOAT.singleton.equals(stream.type())
                 && !linkedIterableTransport(stream.type(), LinkedIterable.FLOAT))
             reject(site, operation + " requires a public Float stream");
@@ -11576,6 +11803,8 @@ final class ScalarLowering {
     // Only called after semantic substitution/ordinary exact consumption proves the
     // boundary. Recursive callable conversion reverses inputs and forwards results.
     private boolean floatListTransport(Kind source, Kind target) {
+        if (linkedFloatArray && source.equals(LinkedFloatArray.CARRIER))
+            return target.equals(LinkedFloatIndex.LIST) || target.equals(LinkedIterable.FLOAT);
         if (source.equals(LinkedFloatIndex.LIST)) return target.equals(LinkedIterable.FLOAT);
         return source instanceof Reference ref && LinkedFloatIndex.implementation(referenceModels.get(ref))
                 && (target.equals(LinkedFloatIndex.LIST) || target.equals(LinkedIterable.FLOAT));
@@ -11587,6 +11816,7 @@ final class ScalarLowering {
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
         if (linkedFloatIndexed && floatListTransport(raw.type(), target)) {
+            if (linkedFloatArray && raw.type().equals(LinkedFloatArray.CARRIER)) return new CastExpr(target, raw, loc(n));
             var list = raw.type().equals(LinkedFloatIndex.LIST) ? raw : new CastExpr(LinkedFloatIndex.LIST, raw, loc(n));
             return target.equals(LinkedFloatIndex.LIST) ? list : new RuntimeCall(LinkedIterable.FLOAT,
                     ListPrefixRuntimeProduct.OWNER, "$floatIterable", List.of(list), loc(n));

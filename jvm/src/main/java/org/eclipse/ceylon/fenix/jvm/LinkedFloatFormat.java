@@ -33,8 +33,11 @@ final class LinkedFloatFormat {
     }
 
     static LinkedHashMap<Parameter, Tree.Expression> written(Tree.InvocationExpression call, Function method) {
+        return written(call, method.getFirstParameterList().getParameters());
+    }
+
+    static LinkedHashMap<Parameter, Tree.Expression> written(Tree.InvocationExpression call, java.util.List<Parameter> formals) {
         var result = new LinkedHashMap<Parameter, Tree.Expression>();
-        var formals = method.getFirstParameterList().getParameters();
         if (call.getNamedArgumentList() != null) {
             var named = call.getNamedArgumentList();
             if (named.getSequencedArgument() != null) return null;

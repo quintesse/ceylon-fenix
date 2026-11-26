@@ -2483,3 +2483,22 @@ is compiled unchanged at SHA-256
 Array's copied constructor and member metadata retains the upstream
 owners. The runtime ledger accounts for the projections and open slots.
 [M214 contract](specs/r4-float-array-storage.md)
+
+## M215 public Float Array operations
+
+The pinned native `Array.java` above is unchanged. The projection adds
+`set` and its storage dispatch, `setJavaItem`, from upstream lines
+1401–1434 and 1589–1621. The JVM continues to return null from `set`.
+The generated class retains its declared-void signature metadata and
+omits the override marker for the unprojected mutator parent.
+The upstream legacy void bridge annotation at line 1400 is outside the
+selected ABI. Ceylon indexed assignment emits the original setter
+descriptor and makes the evaluated right operand available as its result.
+
+Listed Float streams are lowered to deferred Float elements over the
+verified Iterable/Iterator and canonical Finished slots. A constructor
+from a fixed listed Tuple evaluates those elements before building the
+input adapter. Both paths call the original Iterable constructor.
+The Java primitive observer uses the pinned typed factories from M214.
+
+[M215 contract](specs/r4-float-array-operations.md)

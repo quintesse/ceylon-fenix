@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M214 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M215 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -242,6 +242,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M212: Float formatter | Closed after independent round 1. Clean offline check passed 688 fresh tests in 541.8159002 s and matched timing passed | [Contract](specs/r4-float-formatter.md) · [Review and closure](docs/history/milestone-212-float-formatter.md#2026-11-26-closure) |
 | M213: Float indexed collections | Closed after independent round 2. Clean offline check passed 688 fresh tests in 544.8901443 s and matched timing passed | [Contract](specs/r4-float-indexed-collections.md) · [Review and closure](docs/history/milestone-213-float-indexed-collections.md#2026-11-26-closure) |
 | M214: native Float Array storage | Closed after independent round 1. Clean offline check passed 688 fresh tests in 542.0759629 s and matched timing passed after removing observer compiler startup | [Contract](specs/r4-float-array-storage.md) · [Review and closure](docs/history/milestone-214-float-array-storage.md#2026-11-26-closure) |
+| M215: public Float Array operations | Closed after independent round 2. The clean offline check passed 688 fresh tests in 546.0465754 s and the matched growth finding is closed | [Contract](specs/r4-float-array-operations.md) · [Review and closure](docs/history/milestone-215-float-array-operations.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -508,8 +509,13 @@ storage and cursor group for Ceylon Float, Java Float and Java Double.
 It links the live List tail and preserves canonical Finished.
 [M214 closure](docs/history/milestone-214-float-array-storage.md#2026-11-26-closure)
 
-M215 is next. It links the public Ceylon Array constructor and selected
-operations and verifies the primitive Array conversion paths.
+M215 closed after independent round 2. It links the public Ceylon Float
+Array constructor, ofSize, reads and mutation and verifies the typed JVM
+primitive backing aliases. [M215 closure](docs/history/milestone-215-float-array-operations.md#2026-11-26-closure)
+
+M216 is next. It binds the pinned native Float sum and product paths for
+Array, List and Iterator and preserves the distinct binary32 and binary64
+accumulation behavior.
 The pinned JVM and checked Ceylon stream extrema differ
 in numeric results and iterator consumption. The intended behavior
 needs an explicit decision before binding the native stream extrema.

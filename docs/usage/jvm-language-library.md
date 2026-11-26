@@ -1230,7 +1230,27 @@ $runtime = 'build/ceylon.language-float-array.jar'
 java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-array $runtime
 ```
 
-The selected Array ABI can be used from the verified JVM runtime.
-The public Ceylon Array linking and primitive conversions follow in
-M215.
+The selected storage-group ABI can be used from the verified JVM runtime.
 [M214 contract](../../specs/r4-float-array-storage.md)
+
+## Construct and mutate a Float Array
+
+Applications and source libraries can use the verified `Array<Float>`
+for construction from public Float iterables, `ofSize`, nullable indexed
+reads and `set`. Indexed assignment yields the assigned Float. Widening
+to `List<Float>` or `Iterable<Float,Null>` keeps the same Array object.
+The size initializer follows the original zero-fill rule, which stores
+positive zero for a negative-zero fill. The Iterable constructor and
+setter preserve the sign bit.
+
+```powershell
+$runtime = 'build/ceylon.language-float-array-operations.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-array-operations $runtime
+```
+
+Supply the JAR through `--language-runtime`. JVM code can use
+`Array.instanceForFloats(double[])` to share a binary64 array with
+Ceylon Float reads and writes. `Array.instance(float[])` and
+`Array.instance(double[])` retain their distinct Java element types.
+
+[M215 contract](../../specs/r4-float-array-operations.md)

@@ -14,6 +14,11 @@ final class FloatArrayRuntimeProduct {
     static final String SOURCE = "ceylon/language/Array.java";
     static final String SHA256 = "bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da";
     static final String CONSTRUCTOR_METADATA_SHA256 = "eadf2af825b875cff912e6741cc91f8a017a05a0dfa6bf9cf7ce8a5b58759db2";
+    static final String OPERATIONS = "float-array-operations.tsv";
+    static final String OPERATIONS_RECORD = """
+            source	owner	member	descriptor
+            Array.java	ceylon.language.Array	set	(JLjava/lang/Object;)Ljava/lang/Object;
+            """;
     static final String BINDINGS = "float-array-bindings.tsv";
     static final String RECORD = """
             source	owner	member	descriptor
@@ -44,7 +49,7 @@ final class FloatArrayRuntimeProduct {
 
     private FloatArrayRuntimeProduct() {}
 
-    static void emit(VerifiedArray checked, byte[] original, Map<String, String> generated) {
+    static void emit(VerifiedArray checked, byte[] original, boolean operations, Map<String, String> generated) {
         verifyChecked(checked);
         var lines = new String(original, StandardCharsets.UTF_8).lines().toList();
         var header = select(lines, 1, 10) + """
@@ -75,13 +80,38 @@ final class FloatArrayRuntimeProduct {
                 + select(lines, 2511, 2559);
         var inherited = select(lines, 2747, 2751).replace("@Override @Ignore", "@Ignore")
                 + "\n" + select(lines, 2774, 2777);
+        var mutation = operations ? select(lines, 1401, 1434).replace("    @Override\n", "")
+                + select(lines, 1589, 1621) + """
+                    public static Iterable<Float, java.lang.Void> $listedFloats(java.util.function.DoubleSupplier... values) {
+                        return new Iterable<Float, java.lang.Void>() {
+                            @Override
+                            public TypeDescriptor $mappedAbsentType$() {
+                                return TypeDescriptor.nothing();
+                            }
+
+                            @Override
+                            public Iterator<Float> iterator() {
+                                return new BaseIterator<Float>(Float.$TypeDescriptor$) {
+                                    private int index;
+
+                                    @Override
+                                    public java.lang.Object next() {
+                                        return index == values.length ? finished_.get_()
+                                                : Float.instance(values[index++].getAsDouble());
+                                    }
+                                };
+                            }
+                        };
+                    }
+                """ : "";
+        if (operations) verifySetter(checked);
         var implementation = header + select(lines, 73, 158) + copies
                 + select(lines, 490, 703) + select(lines, 776, 794) + select(lines, 806, 812)
                 + select(lines, 1058, 1060) + "\n" + select(lines, 1062, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205)
                 + select(lines, 1225, 1252) + select(lines, 1268, 1314)
                 + select(lines, 1671, 1674) + select(lines, 2110, 2114)
-                + classification + inherited + """
+                + classification + inherited + mutation + """
 
                     private static java.lang.Class<?> arrayElementClass(TypeDescriptor element) {
                         if (element == null || element.containsNull() || element == TypeDescriptor.nothing())
@@ -115,11 +145,31 @@ final class FloatArrayRuntimeProduct {
                 "checked List parent and inherited rest");
     }
 
+    private static void verifySetter(VerifiedArray checked) {
+        var model = checked.declaration();
+        var unit = model.getUnit();
+        var element = model.getTypeParameters().getFirst().getType();
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) model.getDirectMember("set", null, false);
+        var inputs = method.getFirstParameterList().getParameters();
+        require(method.isShared() && method.isNative() && method.isActual() && method.isDeclaredVoid()
+                && inputs.size() == 2 && inputs.getFirst().getType().isExactly(unit.getIntegerType())
+                && inputs.getLast().getType().isExactly(element)
+                && inputs.stream().noneMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()),
+                "checked set method");
+    }
+
+    static String operationOmissions(String base) {
+        return base.replace("traversal, indexing and rest. The remaining search, range, mutation, callbacks",
+                    "traversal, indexing, rest and set. The remaining search, range, callbacks")
+                .replace("The JVM owner is available to verified clients. Ceylon calls retain their earlier compiler representation until the public Array linking milestone.",
+                    "Exact Float construction, indexed reads and mutation use the verified JVM owner. Other Ceylon Array representations retain their previous boundaries.");
+    }
+
     private static String select(List<String> lines, int first, int last) {
         return String.join("\n", lines.subList(first - 1, last)) + "\n";
     }
 
-    static void verify(ClassLoader loader) throws ReflectiveOperationException {
+    static void verify(ClassLoader loader, boolean operations) throws ReflectiveOperationException {
         var owner = loader.loadClass(OWNER);
         var marker = loader.loadClass(OWNER + "$ofSize_");
         var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
@@ -143,6 +193,10 @@ final class FloatArrayRuntimeProduct {
         lookup.findVirtual(owner, "$ceylon$language$List$impl", MethodType.methodType(companion));
         lookup.findVirtual(owner, "toArray", MethodType.methodType(Object.class));
         lookup.findVirtual(owner, "$getType$", MethodType.methodType(descriptor));
+        if (operations) {
+            lookup.findVirtual(owner, "set", MethodType.methodType(Object.class, long.class, Object.class));
+            lookup.findStatic(owner, "$listedFloats", MethodType.methodType(iterable, java.util.function.DoubleSupplier[].class));
+        }
         var constructorName = "org.eclipse.ceylon.compiler.java.metadata.ConstructorName";
         var annotation = java.util.Arrays.stream(marker.getDeclaredAnnotations())
                 .filter(candidate -> candidate.annotationType().getName().equals(constructorName)).findFirst().orElseThrow();

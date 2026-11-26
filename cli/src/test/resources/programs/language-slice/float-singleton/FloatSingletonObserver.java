@@ -9,6 +9,7 @@ import ceylon.language.Number;
 import ceylon.language.ParseException;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
+import consumer.ArrayConsumer;
 import consumer.Builder;
 import consumer.Consumer;
 import consumer.Direct;
@@ -27,6 +28,7 @@ import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
+import producer.ArrayProducer;
 import producer.Nonempty;
 import producer.FloatList;
 import producer.ParseResults;
@@ -113,6 +115,7 @@ public final class FloatSingletonObserver {
         var formatter = verifyFormatterInputs(consumerOrigin);
         var sublist = verifyFloatIndexed(producerOrigin, consumerOrigin, finished);
         var arrayCursor = verifyFloatArray(finished);
+        verifyFloatArrayOperations(producerOrigin, consumerOrigin);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
@@ -200,6 +203,59 @@ public final class FloatSingletonObserver {
             }
         }
         return before.getClass();
+    }
+
+    private static void verifyFloatArrayOperations(Path producerOrigin, Path consumerOrigin) throws Exception {
+        require(origin(ArrayProducer.class).equals(producerOrigin) && origin(ArrayConsumer.class).equals(consumerOrigin),
+                "independent Array producers and consumers");
+        var producer = new ArrayProducer();
+        var consumer = new ArrayConsumer();
+        var fromStream = producer.copyArray(new Values(2, false));
+        var listed = producer.listed(2.5);
+        var fromTuple = producer.fromTuple(-0.0, 7.0);
+        var sized = producer.sized(2, -0.0);
+        require(fromStream.getClass() == Array.class && raw(consumer.read(fromStream, 0).doubleValue()) == Long.MIN_VALUE
+                && consumer.indexed(listed, 0).doubleValue() == 2.5 && raw(consumer.read(listed, 1).doubleValue()) == Long.MIN_VALUE
+                && raw(consumer.read(sized, 0).doubleValue()) == 0 && consumer.read(sized, Long.MAX_VALUE) == null,
+                "separately compiled Array constructor and optional reads");
+        require(fromTuple.getSize() == 2 && raw(consumer.read(fromTuple, 0).doubleValue()) == Long.MIN_VALUE
+                && consumer.read(fromTuple, 1).doubleValue() == 7.0, "independently compiled fixed Tuple constructor");
+        require(consumer.asIterable(sized) == sized && consumer.asList(sized) == sized
+                && consumer.asIterable(sized).getFromFirst(1).doubleValue() == 0.0, "widening keeps the Array and List dispatch");
+        var copied = producer.copyArray(consumer.asIterable(fromStream));
+        consumer.write(fromStream, 0, 1.25);
+        require(copied != fromStream && raw(consumer.read(copied, 0).doubleValue()) == Long.MIN_VALUE,
+                "copied Array keeps independent storage");
+        require(raw(consumer.assigned(sized, 1, -0.0)) == Long.MIN_VALUE
+                && raw(consumer.read(sized, 1).doubleValue()) == Long.MIN_VALUE, "assignment returns the stored source value");
+
+        double[] binary64 = {1.0, 2.0};
+        Array<Float> wrapped = Array.instanceForFloats(binary64);
+        consumer.write(wrapped, 0, -0.0);
+        require(wrapped.toArray() == binary64 && raw(binary64[0]) == Long.MIN_VALUE, "Ceylon mutation writes aliased double storage");
+        binary64[1] = -3.5;
+        require(consumer.indexed(wrapped, 1).doubleValue() == -3.5, "Ceylon observes Java writes");
+        Array<java.lang.Double> javaDoubles = Array.instance(binary64);
+        require(javaDoubles.set(0, 8.0) == null && consumer.read(wrapped, 0).doubleValue() == 8.0,
+                "typed Java Double setter shares the binary64 backing");
+        float[] binary32 = {7.0f};
+        Array<java.lang.Float> javaFloats = Array.instance(binary32);
+        require(javaFloats.set(0, -0.0f) == null && java.lang.Float.floatToRawIntBits(binary32[0]) == 0x80000000,
+                "typed Java Float setter updates binary32 backing");
+        binary32[0] = 1.25f;
+        require(javaFloats.getFromFirst(0) == 1.25f, "Java Float reads retain the distinct box");
+
+        for (long index : new long[] {-1, 2}) {
+            try {
+                consumer.assigned(wrapped, index, 42.0);
+                throw new AssertionError("out of bounds assignment returned a value");
+            } catch (ceylon.language.AssertionError error) {
+                var expected = index < 0 ? "array index -1 may not be negative"
+                        : "array index 2 must be less than size of array 2";
+                require(error.getMessage().equals(expected), "original native Array bounds message");
+            }
+        }
+        require(binary64[0] == 8.0 && binary64[1] == -3.5, "failed assignment leaves backing untouched");
     }
 
     private static Class<?> verifyFloatIndexed(Path producerOrigin, Path consumerOrigin, Object finished) throws Exception {

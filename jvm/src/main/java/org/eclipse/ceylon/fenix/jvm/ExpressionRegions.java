@@ -135,6 +135,8 @@ final class ExpressionRegions {
             case FieldRead x -> new Region(List.of(), x);
             case SingletonRead x -> new Region(List.of(), x);
             case NominalDescriptor x -> new Region(List.of(), x);
+            case RuntimeField x -> new Region(List.of(), x);
+            case DeferredFloat x -> new Region(List.of(), new DeferredFloat(region(wrap(x.body())), location));
             case RegionExpr x -> {
                 var prelude = new ArrayList<Statement>();
                 if (lowerStatements(x.region().statements(), prelude, true))

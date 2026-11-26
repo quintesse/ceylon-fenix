@@ -60,6 +60,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_ARRAY_OPERATIONS = "META-INF/ceylon-fenix/" + FloatArrayRuntimeProduct.OPERATIONS;
     private static final String FLOAT_ARRAY_RECORD = "META-INF/ceylon-fenix/" + FloatArrayRuntimeProduct.BINDINGS;
     private static final String FLOAT_INDEXED_RECORD = "META-INF/ceylon-fenix/" + FloatIndexedRuntimeProduct.BINDINGS;
     private static final String FLOAT_FORMAT_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.FORMAT_BINDINGS;
@@ -902,6 +903,27 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_ARRAY_OPERATIONS_PINS = floatArrayOperationsPins();
+
+    private static Map<String, Pin> floatArrayOperationsPins() {
+        var pins = new HashMap<>(FLOAT_ARRAY_PINS);
+        pins.put(classEntry(FloatArrayRuntimeProduct.OWNER),
+                new Pin(21465, "29ae15a7688a36d351d5553bc1e1ac41aaa67233e5113f9f39235f71b9f5653a"));
+        pins.put(classEntry(FloatArrayRuntimeProduct.OWNER + "$1"),
+                new Pin(1339, "66849de45f5774d23ba88a8e489759358d903ef113f176ef8491f04fcfbbf7cb"));
+        pins.put(classEntry(FloatArrayRuntimeProduct.OWNER + "$1$1"),
+                new Pin(1323, "1d55bf6af1caaa930498044c86db5ad4bcb2d902e221de7c6e2ed7fb9e6c7dbf"));
+        pins.put(FLOAT_ARRAY_OPERATIONS, new Pin(108, "ea2313d077bf974ed64b5a766fc8518eebf57a1713cc61db733ceb18a66c46e1"));
+        pins.put(ENTRY_INDEX, new Pin(17685, "cde2286c020d7aa477abbc48e989506aa33319e5621d3a3ecf29db7ddeef2973"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(10561, "f48cf2d4dd5923035bcdd77be3044b2c21ce9b56d87b8cc69c517303b83f6704"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatArrayOperationsPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_ARRAY_OPERATIONS_PINS, Set.of());
+    }
+
     static void verifyFloatArrayPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_ARRAY_PINS, Set.of());
     }
@@ -1013,7 +1035,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_ARRAY_RECORD) != null ? FLOAT_ARRAY_PINS
+                var pins = jar.getJarEntry(FLOAT_ARRAY_OPERATIONS) != null ? FLOAT_ARRAY_OPERATIONS_PINS
+                        : jar.getJarEntry(FLOAT_ARRAY_RECORD) != null ? FLOAT_ARRAY_PINS
                         : jar.getJarEntry(FLOAT_INDEXED_RECORD) != null ? FLOAT_INDEXED_PINS
                         : jar.getJarEntry(FLOAT_FORMAT_RECORD) != null ? FLOAT_FORMAT_PINS
                         : jar.getJarEntry(FLOAT_FORMAT_HELPERS_RECORD) != null ? FLOAT_FORMAT_HELPERS_PINS
@@ -1131,6 +1154,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasFloatArrayOperations() { return entries.containsKey(FLOAT_ARRAY_OPERATIONS); }
     boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD); }
     boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD); }
     boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD); }

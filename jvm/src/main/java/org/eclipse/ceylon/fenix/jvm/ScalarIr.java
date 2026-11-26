@@ -243,6 +243,11 @@ final class ScalarIr {
         static final Reference TYPE = new Reference(LanguageRuntime.TYPE_DESCRIPTOR);
         public Kind type() { return TYPE; }
     }
+    record RuntimeField(Kind type, String owner, String field, Location location) implements Expr {}
+    record DeferredFloat(Region body, Location location) implements Expr {
+        static final Reference TYPE = new Reference("java.util.function.DoubleSupplier");
+        public Kind type() { return TYPE; }
+    }
     record RuntimeCall(Kind type, String owner, String method, List<Expr> arguments, Location location) implements Expr {
         RuntimeCall { arguments = List.copyOf(arguments); }
     }
@@ -281,6 +286,7 @@ final class ScalarIr {
     static final class Loop {
         final int id;
         boolean tracksExhaustion;
+        boolean runtimeFloat;
         String next;
         Reference finished;
         Loop(int id) { this.id = id; }
