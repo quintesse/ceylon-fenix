@@ -1287,3 +1287,19 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 
 Supply the JAR through `--language-runtime`.
 [M217 contract](../../specs/r4-native-float-extrema.md)
+
+## Use the complete native JVM Float owner
+
+This product compiles the full pinned native Float.java with the
+verified runtime. It includes the original Java Comparable and
+Serializable contracts, overloads, metadata and Java valueOf, and
+retains the Ceylon parser, formatter and native traversal behavior.
+The checkpoint retains the existing Ceylon compiler call scope.
+
+```powershell
+$runtime = 'build/ceylon.language-complete-float-owner.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --complete-float-owner $runtime
+```
+
+Supply the JAR through `--language-runtime`.
+[M218a contract](../../specs/r4-complete-native-float-owner.md)

@@ -1,6 +1,10 @@
 package org.eclipse.ceylon.fenix.cli;
 
 import java.io.*;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.AttributedElement;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;
 import java.lang.classfile.MethodModel;
@@ -974,9 +978,9 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-native-extrema.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("complete-float-owner.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-native-extrema", runtime.toString())));
+                "--complete-float-owner", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
@@ -1065,6 +1069,7 @@ class CompileCommandTest {
                     dir.resolve(observer).toString()), diagnostics.toString(UTF_8));
             assertEquals("", diagnostics.toString(UTF_8));
         }
+        verifyCompleteFloatAbi(runtime, empty);
         var wrongArrayCarrier = Files.writeString(dir.resolve("WrongNativeAggregate.java"), """
                 import ceylon.language.Array;
                 import ceylon.language.Float;
@@ -1097,7 +1102,7 @@ class CompileCommandTest {
         for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class",
                 "FloatSingletonObserver$DirectEffects.class", "FloatSingletonObserver$FloatIdentity.class",
                 "FloatSingletonObserver$DerivedParseFailure.class", "FloatSingletonObserver$BuilderCandidates.class",
-                "FloatSingletonObserver$IndexedNumbers.class"))
+                "FloatSingletonObserver$IndexedNumbers.class", "FloatSingletonObserver$CompilerNumber.class"))
             Files.copy(dir.resolve("observer").resolve(entry), classes.resolve(entry));
         var app = runtime.resolveSibling("combined.jar");
         var jar = java.util.spi.ToolProvider.findFirst("jar").orElseThrow();
@@ -1258,6 +1263,9 @@ class CompileCommandTest {
         mutations.rewrite(missingDirect, direct, null);
         mutations.rewrite(changedDirect, direct, new byte[] {0});
         mutations.rewrite(changedException, exception, mutations.bytes("ceylon/language/OverflowException.class"));
+        var completeOwner = "META-INF/ceylon-fenix/float-complete-owner.tsv";
+        var alteredCompleteOwner = dir.resolve("altered-complete-float-owner.jar");
+        mutations.rewrite(alteredCompleteOwner, completeOwner, new byte[] {0});
         var extrema = "META-INF/ceylon-fenix/float-native-extrema-bindings.tsv";
         var missingExtrema = dir.resolve("missing-float-stream-extrema-binding.jar");
         var changedExtrema = dir.resolve("changed-float-stream-extrema-binding.jar");
@@ -1310,7 +1318,8 @@ class CompileCommandTest {
                 Map.entry(missingDirect, "missing entries [" + direct + "]"),
                 Map.entry(changedDirect, "entry fingerprint mismatch: " + direct),
                 Map.entry(changedException, "entry fingerprint mismatch: " + exception),
-                Map.entry(missingExtrema, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv"),
+                Map.entry(missingExtrema, "missing entries [" + extrema + "]"),
+                Map.entry(alteredCompleteOwner, "entry fingerprint mismatch: " + completeOwner),
                 Map.entry(changedExtrema, "entry fingerprint mismatch: " + extrema),
                 Map.entry(missingResult, "missing entries [" + result + "]"),
                 Map.entry(changedResult, "entry fingerprint mismatch: " + result),
@@ -1330,6 +1339,7 @@ class CompileCommandTest {
             assertTrue(refused.err.contains(rejected.getValue()), refused.err);
             assertFalse(Files.exists(dir.resolve("refused-float.jar")));
         }
+        assertRegistrationRefused(registeredLaunch(app, alteredCompleteOwner.toString()), "entry fingerprint mismatch: " + completeOwner);
         assertRegistrationRefused(registeredLaunch(app, changedExtrema.toString()), "entry fingerprint mismatch: " + extrema);
         assertRegistrationRefused(registeredLaunch(app, changedAggregate.toString()), "entry fingerprint mismatch: " + aggregate);
         assertRegistrationRefused(registeredLaunch(app, changedFailure.toString()), "entry fingerprint mismatch: " + parseFailure);
@@ -2190,13 +2200,14 @@ class CompileCommandTest {
 
         try (var jar = new JarFile(runtime.toFile())) {
             var floating = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Float.class"));
-            assertEquals("Ljava/lang/Object;Lorg/eclipse/ceylon/fenix/runtime/NumericValue;"
+            boolean complete = jar.getJarEntry("META-INF/ceylon-fenix/float-complete-owner.tsv") != null;
+            if (!complete) assertEquals("Ljava/lang/Object;Lorg/eclipse/ceylon/fenix/runtime/NumericValue;"
                             + "Lorg/eclipse/ceylon/compiler/java/runtime/model/ReifiedType;"
                             + "Lceylon/language/Number<Lceylon/language/Float;>;"
                             + "Lceylon/language/Exponentiable<Lceylon/language/Float;Lceylon/language/Float;>;",
-                    floating.findAttribute(java.lang.classfile.Attributes.signature()).orElseThrow().signature().stringValue());
+                    floating.findAttribute(Attributes.signature()).orElseThrow().signature().stringValue());
             var bridges = floating.methods().stream().filter(method -> method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)).toList();
-            assertEquals(17, bridges.size());
+            assertEquals(complete ? 18 : 17, bridges.size());
             var bridge = bridges.stream().filter(method -> method.methodName().equalsString("power")).findFirst().orElseThrow();
             assertTrue(bridge.flags().has(java.lang.reflect.AccessFlag.SYNTHETIC));
             assertEquals("(Ljava/lang/Object;)Ljava/lang/Object;", bridge.methodType().stringValue());
@@ -2206,6 +2217,86 @@ class CompileCommandTest {
             assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
                     && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
         }
+    }
+
+    private void verifyCompleteFloatAbi(Path runtime, Path empty) throws IOException, java.security.NoSuchAlgorithmException {
+        var original = dir.resolve("Float.java");
+        try (var input = LanguageLibraryBuilder.class.getResourceAsStream("/org/eclipse/ceylon/fenix/jvm/numeric/Float.complete")) {
+            Files.copy(Objects.requireNonNull(input), original);
+        }
+        assertEquals("794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e", sha256(Files.readAllBytes(original)));
+        var classes = Files.createDirectory(dir.resolve("original-float-owner"));
+        try (var diagnostics = new ByteArrayOutputStream()) {
+            assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, diagnostics, diagnostics,
+                    "--release", "25", "-encoding", "UTF-8", "-proc:none", "-implicit:none", "-Xlint:unchecked", "-Werror",
+                    "-sourcepath", empty.toString(), "--module-path", empty.toString(),
+                    "-cp", runtime.toString(), "-d", classes.toString(), original.toString()), diagnostics.toString(UTF_8));
+            assertEquals("", diagnostics.toString(UTF_8));
+        }
+        try (var jar = new JarFile(runtime.toFile())) {
+            var upstream = ClassFile.of().parse(Files.readAllBytes(classes.resolve("ceylon/language/Float.class")));
+            var actual = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Float.class"));
+            var signature = Attributes.signature();
+            assertEquals(upstream.findAttribute(signature).orElseThrow().signature().stringValue(),
+                    actual.findAttribute(signature).orElseThrow().signature().stringValue()
+                            .replace("Lorg/eclipse/ceylon/fenix/runtime/NumericValue;", ""));
+            assertEquals(upstream.flags().flags(), actual.flags().flags());
+            assertEquals(floatAnnotations(upstream), floatAnnotations(actual));
+            assertEquals(upstream.fields().stream().map(field -> List.of(field.fieldName().stringValue(),
+                            field.fieldType().stringValue(), field.flags().flags(), floatAnnotations(field))).toList(),
+                    actual.fields().stream().map(field -> List.of(field.fieldName().stringValue(),
+                            field.fieldType().stringValue(), field.flags().flags(), floatAnnotations(field))).toList());
+
+            var inventory = new TreeMap<String, Object>();
+            for (var method : actual.methods()) inventory.put(floatMethodKey(method), floatMethodShape(method));
+            var bindings = new String(jarBytes(jar, "META-INF/ceylon-fenix/float-complete-owner.tsv"), UTF_8)
+                    .lines().skip(1).map(line -> line.split("\t")).toList();
+            assertEquals(42, bindings.size());
+            assertEquals(38, bindings.stream().filter(row -> row[3].startsWith("checked")).count());
+            for (var row : bindings) {
+                assertEquals("ceylon.language.Float", row[0]);
+                assertTrue(inventory.containsKey(row[1] + row[2]));
+            }
+            assertEquals(118, upstream.methods().stream()
+                    .filter(method -> !method.methodName().equalsString("<clinit>")).count());
+            assertEquals(18, upstream.methods().stream()
+                    .filter(method -> method.flags().has(java.lang.reflect.AccessFlag.BRIDGE)).count());
+            for (var method : upstream.methods())
+                assertEquals(floatMethodShape(method), inventory.remove(floatMethodKey(method)), floatMethodKey(method));
+            assertEquals(Set.of("$integer()Z", "$long()J", "$double()D",
+                    "compare(DDLjava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"), inventory.keySet());
+        }
+    }
+
+    private static String floatMethodKey(MethodModel method) {
+        return method.methodName().stringValue() + method.methodType().stringValue();
+    }
+
+    private static List<?> floatMethodShape(MethodModel method) {
+        return List.of(method.flags().flags(), method.findAttribute(Attributes.signature())
+                        .map(a -> a.signature().stringValue()).orElse(""), floatAnnotations(method),
+                method.findAttribute(Attributes.runtimeVisibleParameterAnnotations()).map(a -> a.parameterAnnotations().stream()
+                        .map(list -> list.stream().map(CompileCommandTest::floatAnnotation).toList()).toList()).orElse(List.of()));
+    }
+
+    private static List<String> floatAnnotations(AttributedElement element) {
+        return element.findAttribute(Attributes.runtimeVisibleAnnotations()).stream().flatMap(a -> a.annotations().stream())
+                .map(CompileCommandTest::floatAnnotation).toList();
+    }
+
+    private static String floatAnnotation(Annotation annotation) {
+        return annotation.className().stringValue() + annotation.elements().stream()
+                .map(element -> element.name().stringValue() + "=" + floatAnnotationValue(element.value())).toList();
+    }
+
+    private static String floatAnnotationValue(AnnotationValue value) {
+        return switch (value) {
+            case AnnotationValue.OfConstant constant -> constant.tag() + ":" + constant.resolvedValue();
+            case AnnotationValue.OfClass type -> type.className().stringValue();
+            case AnnotationValue.OfEnum enumeration -> enumeration.className().stringValue() + "." + enumeration.constantName().stringValue();
+            case AnnotationValue.OfAnnotation nested -> floatAnnotation(nested.annotation());
+            case AnnotationValue.OfArray array -> array.values().stream().map(CompileCommandTest::floatAnnotationValue).toList().toString();
+        };
     }
 
     private static void verifySourceFloatIterableBytecode(Path producer, Path consumer) throws IOException {
@@ -2357,7 +2448,7 @@ class CompileCommandTest {
                     .flatMap(code -> code.elementStream()).filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
                     .filter(call -> call.equals("ceylon/language/Exception.<init>(Lceylon/language/String;)V")).count();
-            assertEquals(2, boxedMessages);
+            assertEquals(jar.getJarEntry("META-INF/ceylon-fenix/float-complete-owner.tsv") != null ? 3 : 2, boxedMessages);
         }
     }
 

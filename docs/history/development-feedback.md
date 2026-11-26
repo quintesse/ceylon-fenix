@@ -11377,3 +11377,55 @@ seconds from M216. The M203 incremental wrapper remains context.
 The matched comparison above covers the batch thresholds. Aggregated
 case times measure work across overlapping forks.
 [M217 evidence](milestone-217-native-float-extrema.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M218a matched timing comparison
+
+The same fresh three-case CLI command compares the frozen native
+Float owner checkpoint with M203 and M217.
+
+| Seconds | M203 | M217 | M218a |
+| --- | ---: | ---: | ---: |
+| Matched wrapper | 49.706 | 56.604 | 59.534 |
+| Expanded Float case | 14.252 | 20.550 | 21.000 |
+| Byte transport and replay | 25.624 | 26.131 | 28.088 |
+| Boxed Float owner | 8.264 | 8.272 | 8.847 |
+
+The Float case crosses the M203 threshold at +6.748 seconds and
++47.3 percent. The M217 increment is 0.450 seconds. The new fresh
+complete-owner registration refusal costs median 0.205 seconds and
+the independent strict original-source ABI oracle compilation costs
+median 0.069 seconds. Those checks retain the separate positive and
+negative launcher and compiler routes. The remaining 0.176-second
+local difference is below both unchanged controls. The already
+reviewed M217 cumulative work and separate checks remain exercised.
+[M218a timing evidence](milestone-218a-complete-native-float-owner.md#matched-timing-and-growth-reconciliation)
+
+## 2026-11-26 M218a complete native Float owner clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The final clean wrapper exited 0 in 558.0359583 seconds on Windows 11 Pro
+build 26200 with a Ryzen 9 5950X, Temurin 25.0.4.1+1, Gradle 9.2.1 and
+four workers. All 27 tasks executed. The 688 fresh tests passed
+(96 CLI, 421 JVM and 171 typechecker), with no skips and unchanged
+test identities. The expanded Float case retains the existing 173
+lines and checks the original native owner metadata and methods,
+its Fenix service additions, genuine holder forwarding and a
+separate complete-owner ledger refusal.
+
+| Seconds | M203 incremental | M217 clean | M218a clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 545.198 | 558.036 |
+| Expanded Float case | 13.935 | 19.899 | 20.436 |
+| Byte transport and replay | 27.553 | 29.338 | 29.574 |
+| Other 94 CLI cases, summed | 484.633 | 479.383 | 490.850 |
+| All 421 JVM cases, summed | 773.621 | 762.965 | 772.340 |
+| All 171 typechecker cases, summed | 100.540 | 107.968 | 110.458 |
+
+CLI check finished last. The compatible clean wrapper changed +12.838
+seconds from M217. The M203 incremental wrapper remains context.
+The matched comparison above covers the batch thresholds. Aggregated
+case times measure work across overlapping forks.
+[M218a evidence](milestone-218a-complete-native-float-owner.md#2026-11-26-frozen-completion)

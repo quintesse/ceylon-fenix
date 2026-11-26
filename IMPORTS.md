@@ -2534,3 +2534,21 @@ result with either descriptor. The checked caller validates an empty
 Nothing result with the same Ceylon AssertionError message used by the
 earlier checked projection. Float.ceylon stays byte-identical.
 [M217 contract](specs/r4-native-float-extrema.md)
+
+## M218a complete native JVM Float owner
+
+`numeric/Float.complete` retains the original
+`language/runtime/ceylon/language/Float.java` bytes at SHA-256
+`794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+The generated owner applies the M217 Math.min correction. It adds
+the Fenix NumericValue interface and methods, checks the same private
+carrier boundary in the existing native equality method, and retains
+the Fenix scalar comparison overload with the boxed exception message.
+The original comparison, parser and formatter methods use the real
+published Ceylon runtime dependencies.
+
+All 118 original constructor and method descriptors, including 18
+bridges and their declared method metadata, are retained. The ABI
+contains four additional Fenix methods. Float.ceylon stays byte-identical.
+The remaining source compiler transport is recorded separately.
+[M218a contract](specs/r4-complete-native-float-owner.md)

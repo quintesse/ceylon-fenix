@@ -96,17 +96,18 @@ final class FloatProtocolRuntimeProduct {
 
     private static String companionDescriptor(String companion) { return "()Lceylon/language/" + companion + "$impl;"; }
 
-    static void verify(ClassLoader loader, List<Slot> slots) throws ReflectiveOperationException {
+    static void verify(ClassLoader loader, List<Slot> slots, boolean completeFloat) throws ReflectiveOperationException {
         var floating = loader.loadClass(LanguageRuntime.FLOAT);
         var applications = Arrays.stream(floating.getGenericInterfaces()).filter(ParameterizedType.class::isInstance)
                 .map(ParameterizedType.class::cast).toList();
         for (int i = 0; i < applications.size(); i++) {
-            require(applications.get(i).getActualTypeArguments().length == i + 1
+            require(applications.get(i).getActualTypeArguments().length == (i == 1 ? 2 : 1)
                     && Arrays.stream(applications.get(i).getActualTypeArguments()).allMatch(argument -> argument == floating),
                     "generic argument");
         }
         require(applications.stream().map(type -> type.getRawType().getTypeName()).toList()
-                .equals(List.of("ceylon.language.Number", "ceylon.language.Exponentiable")), "runtime interfaces");
+                .equals(completeFloat ? List.of("ceylon.language.Number", "ceylon.language.Exponentiable", "java.lang.Comparable")
+                        : List.of("ceylon.language.Number", "ceylon.language.Exponentiable")), "runtime interfaces");
         var methods = Arrays.stream(floating.getDeclaredMethods()).filter(method -> !Modifier.isStatic(method.getModifiers()));
         var byDescriptor = methods.collect(Collectors.toUnmodifiableMap(method -> method.getName()
                 + MethodType.methodType(method.getReturnType(), method.getParameterTypes()).descriptorString(), method -> method));
@@ -118,7 +119,7 @@ final class FloatProtocolRuntimeProduct {
                 require(bridge != null && bridge.isBridge() && bridge.isSynthetic(), slot.name() + " bridge");
             }
         }
-        require(byDescriptor.values().stream().filter(java.lang.reflect.Method::isBridge).count() == 17, "bridge inventory");
+        require(byDescriptor.values().stream().filter(java.lang.reflect.Method::isBridge).count() == (completeFloat ? 18 : 17), "bridge inventory");
         for (var companion : COMPANIONS)
             require(byDescriptor.containsKey(accessor(companion) + companionDescriptor(companion)), companion + " accessor");
     }

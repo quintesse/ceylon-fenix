@@ -23,6 +23,7 @@ import consumer.NativeExtrema;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
+import java.io.ObjectStreamClass;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Path;
@@ -32,6 +33,7 @@ import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
+import org.eclipse.ceylon.fenix.runtime.NumericValue;
 import producer.ArrayProducer;
 import producer.Nonempty;
 import producer.FloatList;
@@ -100,6 +102,7 @@ public final class FloatSingletonObserver {
         require(consumer.recover(consumer.cursor(positive)) == 42.5, "Ceylon unboxes and adds to traversed Float");
 
         verifyProtocols(producer, consumer);
+        verifyCompleteFloatOwner();
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
         verifyNativeAggregates(consumer, consumerOrigin, finished);
@@ -1195,6 +1198,47 @@ public final class FloatSingletonObserver {
                 return index < values.length ? Float.instance(values[index]) : finished;
             };
         };
+    }
+
+    private static void verifyCompleteFloatOwner() throws Throwable {
+        var negative = Float.instance(-0.0);
+        var positive = Float.instance(0.0);
+        java.lang.Comparable<Float> javaComparable = negative;
+        require(javaComparable.compareTo(positive) < 0 && negative.compare(positive) == ceylon.language.equal_.get_()
+                && Float.instance(Double.NaN).compareTo(positive) > 0, "Java comparison and Ceylon comparison remain distinct");
+        require(ObjectStreamClass.lookup(Float.class).getSerialVersionUID() == 8699090544995758140L,
+                "original Java Serializable contract");
+
+        var bridge = MethodHandles.publicLookup().findVirtual(Float.class, "compareTo",
+                MethodType.methodType(int.class, Object.class));
+        require((int)bridge.invokeExact(negative, (Object)positive) < 0, "erased Java Comparable bridge");
+        try {
+            int ignored = (int)bridge.invokeExact(negative, (Object)"wrong carrier");
+            throw new AssertionError("Comparable bridge accepted String: " + ignored);
+        } catch (ClassCastException expected) {
+            require(expected.getMessage().contains("ceylon.language.Float"), "Java bridge checks the original Float type");
+        }
+
+        var one = Float.instance(1.0);
+        require(one.equals(Integer.instance(1)) && Integer.instance(1).equals(one)
+                && one.equals(new CompilerNumber(true, 1)) && one.equals(new CompilerNumber(false, 1))
+                && !one.equals("1") && !one.equals(new Object())
+                && !Float.instance(0x1.0p53).equals(new CompilerNumber(true, 1L << 53)),
+                "native and compiler numeric carriers keep reciprocal equality and the mixed precision bound");
+        require(!one.$integer() && one.$long() == 1 && one.$double() == 1.0
+                && Float.compare(1.0, 2.0, "lower", "equal", "higher").equals("lower"), "Fenix numeric service slots");
+        require(Float.$power$(2.0, 3.0) == 8.0 && Float.$power$(2.0, 3L) == 8.0
+                && Float.$power$(2.0f, 3.0f) == 8.0f && Float.instance(2.0).power(Integer.instance(3)).doubleValue() == 8.0,
+                "original power helpers and boxed Integer overload");
+        require(Float.valueOf("0x1.8p1").doubleValue() == 3.0
+                && Float.parse("0x1.8p1") instanceof ParseException
+                && Float.parse("1.25") instanceof Float parsed && parsed.doubleValue() == 1.25
+                && Float.format(1234.5, 2, 2, ',', ceylon.language.Character.instance('_')).equals("1_234,50"),
+                "Java valueOf and genuine Ceylon parse and format holders");
+    }
+
+    private record CompilerNumber(boolean $integer, long $long) implements NumericValue {
+        public double $double() { return $long; }
     }
 
     private static void verifyProtocols(Producer producer, Consumer consumer) throws Exception {

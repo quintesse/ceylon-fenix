@@ -67,31 +67,33 @@ final class NativeNumbers {
     }
 
     static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols,
-            boolean floatPair, boolean floatDirect, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
+            boolean floatPair, boolean floatDirect, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
         if (boxedFloat) {
             inputs.put(INTEGER_FLOAT_BOX, readPinned(INTEGER_FLOAT_BOX, INTEGER_FLOAT_BOX_PIN, resources));
             inputs.put("Float.java", readPinned("Float.java", PINS.get("Float.java"), resources));
-            inputs.put(FLOAT_BOX, readPinned(FLOAT_BOX, FLOAT_BOX_PIN, resources));
+            if (!completeFloat) inputs.put(FLOAT_BOX, readPinned(FLOAT_BOX, FLOAT_BOX_PIN, resources));
         } else if (iterator) {
             inputs.put(ITERATOR_BOX, readPinned(ITERATOR_BOX, ITERATOR_BOX_PIN, resources));
         }
-        if (floatProtocols) inputs.put(FloatProtocolRuntimeProduct.SOURCE,
+        if (floatProtocols && !completeFloat) inputs.put(FloatProtocolRuntimeProduct.SOURCE,
                 readPinned(FloatProtocolRuntimeProduct.SOURCE, FloatProtocolRuntimeProduct.SOURCE_DIGEST, resources));
-        if (floatPair) inputs.put(FloatPairRuntimeProduct.SOURCE,
+        if (floatPair && !completeFloat) inputs.put(FloatPairRuntimeProduct.SOURCE,
                 readPinned(FloatPairRuntimeProduct.SOURCE, FloatPairRuntimeProduct.SOURCE_DIGEST, resources));
         if (floatDirect) {
-            inputs.put(FloatDirectRuntimeProduct.SOURCE, readPinned(FloatDirectRuntimeProduct.SOURCE,
+            if (!completeFloat) inputs.put(FloatDirectRuntimeProduct.SOURCE, readPinned(FloatDirectRuntimeProduct.SOURCE,
                     FloatDirectRuntimeProduct.SOURCE_DIGEST, resources));
             inputs.put(FloatDirectRuntimeProduct.EXCEPTION_SOURCE, readPinned(FloatDirectRuntimeProduct.EXCEPTION_SOURCE,
                     FloatDirectRuntimeProduct.EXCEPTION_SOURCE_DIGEST, resources));
         }
-        if (nativeFloatAggregates) inputs.put(FloatNativeAggregateRuntimeProduct.SOURCE,
+        if (nativeFloatAggregates && !completeFloat) inputs.put(FloatNativeAggregateRuntimeProduct.SOURCE,
                 readPinned(FloatNativeAggregateRuntimeProduct.SOURCE, FloatNativeAggregateRuntimeProduct.SOURCE_DIGEST, resources));
-        if (nativeFloatExtrema) inputs.put(FloatNativeExtremaRuntimeProduct.SOURCE,
+        if (nativeFloatExtrema && !completeFloat) inputs.put(FloatNativeExtremaRuntimeProduct.SOURCE,
                 readPinned(FloatNativeExtremaRuntimeProduct.SOURCE, FloatNativeExtremaRuntimeProduct.SOURCE_DIGEST, resources));
+        if (completeFloat) inputs.put(FloatCompleteRuntimeProduct.SOURCE,
+                readPinned(FloatCompleteRuntimeProduct.SOURCE, FloatCompleteRuntimeProduct.SOURCE_DIGEST, resources));
         return inputs;
     }
 
@@ -99,7 +101,7 @@ final class NativeNumbers {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
         var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
-        boolean boxedFloat = inputs.containsKey(FLOAT_BOX);
+        boolean boxedFloat = inputs.containsKey("Float.java");
         var iteratorBox = inputs.get(boxedFloat ? INTEGER_FLOAT_BOX : ITERATOR_BOX);
         if (iteratorBox != null) {
             integer = integer.replace("public final class Integer {", "public final class Integer implements NumericValue {");
@@ -107,13 +109,17 @@ final class NativeNumbers {
         }
         var combined = withBox(integer, box);
         var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);
+        var complete = inputs.get(FloatCompleteRuntimeProduct.SOURCE);
         for (var name : INTEGER_SOURCES) {
             var bytes = name.equals("Integer.java") ? combined.getBytes(StandardCharsets.UTF_8) : inputs.get(name);
-            if (name.equals("Exception.java") && direct != null)
+            if (name.equals("Exception.java") && (direct != null || complete != null))
                 bytes = inputs.get(FloatDirectRuntimeProduct.EXCEPTION_SOURCE);
             sources.add(writeSource(directory, name, bytes));
         }
-        if (boxedFloat) {
+        if (complete != null) {
+            var source = FloatCompleteRuntimeProduct.source(complete, inputs.get("Float.java"));
+            sources.add(writeSource(directory, "Float.java", source.getBytes(StandardCharsets.UTF_8)));
+        } else if (boxedFloat) {
             var floating = new String(inputs.get("Float.java"), StandardCharsets.UTF_8)
                     .replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
                             import org.eclipse.ceylon.fenix.runtime.NumericValue;

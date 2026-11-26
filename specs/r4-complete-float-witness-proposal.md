@@ -57,6 +57,13 @@ javac --release 25 -proc:none -implicit:none -XDrawDiagnostics -Xmaxerrs 1000 -s
 
 ## Compatibility decision and route checkpoints
 
+M218 is split into runnable checkpoints. M218a builds and verifies the full
+pinned JVM owner against the real parser, formatter and collection owners.
+The source-side closure still requires callable references and defaults,
+checked `equals(Object)` transport, open reified `Absent` forwarding, and
+standalone Float producers. M218a leaves those acceptance checks open.
+M219 still depends on the complete M218 audit.
+
 The original Java iterator branch of `Float.min` calls `Math.max`. A
 scratch package peer compiled that exact iterator body against the M203
 runtime and ran it on a non-List, non-Array iterable of `[2.0, 1.0]`
