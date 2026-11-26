@@ -45,7 +45,9 @@ final class FloatExtremaRuntimeProduct {
         return call.getTypeModel().isExactly(expected) ? type : null;
     }
 
-    static boolean input(Type type, LinkedIterable iterable) {
+    static boolean input(Type type, LinkedIterable iterable, boolean nativeDispatch) {
+        var unit = type.getDeclaration().getUnit();
+        if (nativeDispatch && (LinkedFloatArray.exact(type, unit) || LinkedFloatIndex.receiver(type, unit))) return true;
         return LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))
                 || LinkedSingleton.Numeric.FLOAT.singleton.equals(LinkedSingleton.carrier(type, false,
                         java.util.Set.of(LinkedSingleton.Numeric.FLOAT)))

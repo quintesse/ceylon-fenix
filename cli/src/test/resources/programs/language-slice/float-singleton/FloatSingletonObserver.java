@@ -19,6 +19,7 @@ import consumer.FloatParser;
 import consumer.FormatterInputs;
 import consumer.Indexed;
 import consumer.NativeAggregate;
+import consumer.NativeExtrema;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
@@ -105,6 +106,7 @@ public final class FloatSingletonObserver {
         verifyPairExtrema(consumerOrigin);
         verifyDirectMembers(consumerOrigin);
         verifyStreamExtrema(producer, producerOrigin, consumerOrigin, finished);
+        verifyNativeStreamExtrema(consumerOrigin, finished);
         verifyParseResult(producerOrigin, consumerOrigin);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
@@ -940,7 +942,7 @@ public final class FloatSingletonObserver {
         for (boolean multiplying : new boolean[] {false, true}) {
             for (double first : new double[] {Double.NaN, -0.0, Double.POSITIVE_INFINITY}) {
                 var raised = new IllegalStateException("array aggregate tail");
-                var list = new FailingAggregateList(first, raised);
+                var list = new IndexedNumbers(new double[] {first, 1.0, 2.0}, raised);
                 try {
                     if (multiplying) consumer.productList(list);
                     else consumer.sumList(list);
@@ -963,26 +965,26 @@ public final class FloatSingletonObserver {
         }
     }
 
-    private static final class FailingAggregateList implements ceylon.language.List<Float>, Iterable<Float, ceylon.language.Null> {
-        private final double first;
+    private static final class IndexedNumbers implements ceylon.language.List<Float>, Iterable<Float, ceylon.language.Null> {
+        private final double[] values;
         private final RuntimeException failure;
         private int sizes;
         private long reads;
 
-        private FailingAggregateList(double first, RuntimeException failure) {
-            this.first = first;
+        private IndexedNumbers(double[] values, RuntimeException failure) {
+            this.values = values;
             this.failure = failure;
         }
 
         public long getSize() {
             sizes++;
-            return 3;
+            return values.length;
         }
 
         public Float getFromFirst(long index) {
             reads = reads * 10 + index + 1;
-            if (index == 0) return Float.instance(first);
-            throw failure;
+            if (failure != null && index == 1) throw failure;
+            return Float.instance(values[(int)index]);
         }
 
         public ceylon.language.List<? extends Float> getRest() {
@@ -1083,8 +1085,8 @@ public final class FloatSingletonObserver {
                 definite.applyAsDouble(tracked(calls, finished, null));
                 throw new AssertionError("lying nonempty extremum returned");
             } catch (ceylon.language.AssertionError failure) {
-                require(failure.getMessage().contains("violated is Absent null")
-                        && calls[0] == 1 && calls[1] == 1, "bottom assertion uses the original single pull");
+                require(failure.getMessage().equals("Assertion failed" + System.lineSeparator() + "\tviolated is Absent null")
+                        && calls[0] == 1 && calls[1] == 1, "linked bottom assertion uses the original message and single pull");
             }
             for (double first : new double[] {-0.0, 0.0}) {
                 calls = new int[2];
@@ -1093,22 +1095,79 @@ public final class FloatSingletonObserver {
                         && calls[0] == 1 && calls[1] == 3, "ordered signed zero pulls");
             }
             double decisive = minimum ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
-            for (double cutoff : new double[] {nan, decisive}) {
-                calls = new int[2];
-                require(raw(optional.apply(tracked(calls, finished, throwingTail, cutoff, 7.0)).doubleValue()) == raw(cutoff)
-                        && calls[0] == 1 && calls[1] == 1, "preserve cutoff bits and skip throwing tail");
-            }
             calls = new int[2];
             require(raw(optional.apply(tracked(calls, finished, null, 2.0, nan, decisive)).doubleValue()) == raw(nan)
-                    && calls[0] == 1 && calls[1] == 2, "preserve NaN payload after a regular operand");
-            calls = new int[2];
-            try {
-                optional.apply(tracked(calls, finished, throwingTail, -decisive));
-                throw new AssertionError("opposite infinity ignored a throwing tail");
-            } catch (IllegalStateException actual) {
-                require(actual == throwingTail && calls[0] == 1 && calls[1] == 2, "nondecisive infinity propagates next failure");
+                    && calls[0] == 1 && calls[1] == 4, "preserve NaN payload through Finished");
+            for (double first : new double[] {nan, decisive, -decisive}) {
+                calls = new int[2];
+                try {
+                    optional.apply(tracked(calls, finished, throwingTail, first, 7.0));
+                    throw new AssertionError("native extrema ignored a throwing cursor tail");
+                } catch (IllegalStateException actual) {
+                    require(actual == throwingTail && calls[0] == 1 && calls[1] == 2, "native extrema propagate the same tail failure");
+                }
             }
         }
+    }
+
+    private static void verifyNativeStreamExtrema(Path consumerOrigin, Object finished) throws Throwable {
+        require(origin(NativeExtrema.class).equals(consumerOrigin), "separate Ceylon Array and List extrema caller");
+        var caller = new NativeExtrema();
+        var plain = new Extrema();
+        var nullable = TypeDescriptor.klass(ceylon.language.Null.class);
+        var signature = MethodType.methodType(Object.class, TypeDescriptor.class, Iterable.class);
+        double infinity = Double.POSITIVE_INFINITY;
+        double nan = Double.longBitsToDouble(0xfff8000000000042L);
+        for (boolean minimum : new boolean[] {true, false}) {
+            var binary32 = MethodHandles.publicLookup().findStatic(Float.class, minimum ? "min" : "max", signature);
+            double decisive = minimum ? -infinity : infinity;
+            double zero = minimum ? -0.0 : 0.0;
+            double[][] inputs = {{}, {2.0}, {2.0, 1.0}, {1.0, 2.0}, {-0.0, 0.0}, {0.0, -0.0},
+                    {-decisive, decisive}, {decisive, nan}, {nan, decisive}};
+            Double[] expected = {null, 2.0, minimum ? 1.0 : 2.0, minimum ? 1.0 : 2.0, zero, zero, decisive, nan, nan};
+            for (int index = 0; index < inputs.length; index++) {
+                var input = inputs[index];
+                var doubles = Array.instanceForFloats(input);
+                var floats = new float[input.length];
+                for (int i = 0; i < input.length; i++) floats[i] = (float) input[i];
+                Iterable<?, ?> floatStorage = Array.instance(floats);
+                Object erased = binary32.invokeExact(nullable, floatStorage);
+                var indexed = new IndexedNumbers(input, null);
+                int[] cursor = new int[2];
+                Iterable<Float, ceylon.language.Null> stream = tracked(cursor, finished, null, input);
+                requireExtremum(expected[index], minimum ? caller.leastArray(doubles) : caller.greatestArray(doubles), true);
+                requireExtremum(expected[index], (Float)erased, false);
+                requireExtremum(expected[index], minimum ? caller.leastList(indexed) : caller.greatestList(indexed), true);
+                requireExtremum(expected[index], minimum ? plain.least(stream) : plain.greatest(stream), true);
+                require(indexed.sizes == 1 && indexed.reads == switch (input.length) {
+                    case 0 -> 0;
+                    case 1 -> 1;
+                    default -> 12;
+                } && cursor[0] == 1 && cursor[1] == input.length + 1, "complete indexed and cursor traversal");
+            }
+            var failure = new IllegalStateException("native indexed extremum tail");
+            for (double first : new double[] {decisive, nan}) {
+                var indexed = new IndexedNumbers(new double[] {first, 3.0, 4.0}, failure);
+                try {
+                    if (minimum) caller.leastList(indexed);
+                    else caller.greatestList(indexed);
+                    throw new AssertionError("native extrema ignored a throwing List tail");
+                } catch (IllegalStateException raised) {
+                    require(raised == failure && indexed.sizes == 1 && indexed.reads == 12, "same indexed tail failure");
+                }
+            }
+            int[] rawEmpty = new int[2];
+            Iterable<Float, Void> empty = tracked(rawEmpty, finished, null);
+            var raw = minimum ? Float.min(TypeDescriptor.nothing(), empty) : Float.max(TypeDescriptor.nothing(), empty);
+            require(raw == null && rawEmpty[0] == 1 && rawEmpty[1] == 1, "raw native call keeps empty-null result");
+        }
+    }
+
+    private static void requireExtremum(Double expected, Float value, boolean raw64) {
+        if (expected == null) require(value == null, "nullable empty extremum");
+        else if (Double.isNaN(expected) && !raw64)
+            require(value != null && Double.isNaN(value.doubleValue()), "boxed binary32 NaN");
+        else require(value != null && raw(value.doubleValue()) == raw(expected), "exact boxed extremum");
     }
 
     private static final class FloatIdentity extends AbstractCallable<Float> {

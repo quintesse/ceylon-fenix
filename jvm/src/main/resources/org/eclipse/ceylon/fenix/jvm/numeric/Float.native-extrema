@@ -1,0 +1,153 @@
+/********************************************************************************
+ * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Apache License, Version 2.0 which is available at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ********************************************************************************/
+
+    @TypeParameters(@TypeParameter(value="Absent", satisfies="ceylon.language::Null"))
+    @TypeInfo("ceylon.language::Float|Absent")
+    public static <Absent> java.lang.Object min(
+            @Ignore TypeDescriptor $reifiedAbsent,
+            @TypeInfo("ceylon.language::Iterable<ceylon.language::Float,Absent>")
+            @Name("floats")
+            Iterable<? extends Float, ? extends java.lang.Object> floats) {
+
+        if (floats instanceof Array) {
+            java.lang.Object array =
+                    ((Array<?>) floats).toArray();
+            if (array instanceof float[]) {
+                float[] floatArray = (float[]) array;
+                int s = floatArray.length;
+                if (s==0) {
+                    return null;
+                }
+                float min = floatArray[0];
+                for (int i=1; i<s; i++) {
+                    min = Math.min(min, floatArray[i]);
+                }
+                return instance(min);
+            }
+            if (array instanceof double[]) {
+                double[] doubleArray = (double[]) array;
+                int s = doubleArray.length;
+                if (s==0) {
+                    return null;
+                }
+                double min = doubleArray[0];
+                for (int i=1; i<s; i++) {
+                    min = Math.min(min, doubleArray[i]);
+                }
+                return instance(min);
+            }
+        }
+
+        if (floats instanceof List) {
+            @SuppressWarnings("unchecked")
+            List<? extends Float> list =
+                    (List<? extends Float>)
+                        floats;
+            long size = list.getSize();
+            if (size==0) {
+                return null;
+            }
+            double min = floats.getFromFirst(0).value;
+            for (int i=1; i<size; i++) {
+                min = Math.min(min,
+                        list.getFromFirst(i).value);
+            }
+            return instance(min);
+        }
+
+        double min = Double.NaN;
+        boolean first = true;
+        Iterator<? extends Float> it =
+                floats.iterator();
+        java.lang.Object o;
+        while ((o=it.next())!=finished_.get_()) {
+            double x = ((Float) o).value;
+            if (first) {
+                min = x;
+                first = false;
+            }
+            else {
+                min = Math.min(min, x);
+            }
+        }
+        return first ? null : instance(min);
+    }
+
+    @TypeParameters(@TypeParameter(value="Absent", satisfies="ceylon.language::Null"))
+    @TypeInfo("ceylon.language::Float|Absent")
+    public static <Absent> java.lang.Object max(
+            @Ignore TypeDescriptor $reifiedAbsent,
+            @TypeInfo("ceylon.language::Iterable<ceylon.language::Float,Absent>")
+            @Name("floats")
+            Iterable<? extends Float, ? extends java.lang.Object> floats) {
+
+        if (floats instanceof Array) {
+            java.lang.Object array =
+                    ((Array<?>) floats).toArray();
+            if (array instanceof float[]) {
+                float[] floatArray = (float[]) array;
+                int s = floatArray.length;
+                if (s==0) {
+                    return null;
+                }
+                float max = floatArray[0];
+                for (int i=1; i<s; i++) {
+                    max = Math.max(max, floatArray[i]);
+                }
+                return instance(max);
+            }
+            if (array instanceof double[]) {
+                double[] doubleArray = (double[]) array;
+                int s = doubleArray.length;
+                if (s==0) {
+                    return null;
+                }
+                double max = doubleArray[0];
+                for (int i=1; i<s; i++) {
+                    max = Math.max(max, doubleArray[i]);
+                }
+                return instance(max);
+            }
+        }
+
+        if (floats instanceof List) {
+            @SuppressWarnings("unchecked")
+            List<? extends Float> list =
+                    (List<? extends Float>)
+                        floats;
+            long size = list.getSize();
+            if (size==0) {
+                return null;
+            }
+            double max = floats.getFromFirst(0).value;
+            for (int i=1; i<size; i++) {
+                max = Math.max(max,
+                        list.getFromFirst(i).value);
+            }
+            return instance(max);
+        }
+
+        double max = Double.NaN;
+        boolean first = true;
+        Iterator<? extends Float> it =
+                floats.iterator();
+        java.lang.Object o;
+        while ((o=it.next())!=finished_.get_()) {
+            double x = ((Float) o).value;
+            if (first) {
+                max = x;
+                first = false;
+            }
+            else {
+                max = Math.max(max, x);
+            }
+        }
+        return first ? null : instance(max);
+    }

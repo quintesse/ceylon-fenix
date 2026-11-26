@@ -81,6 +81,7 @@ final class SourceLibrarySymbols {
     private final boolean everyPair;
     private final boolean floatAggregates;
     private final boolean nativeFloatAggregates;
+    private final boolean nativeFloatExtrema;
     private final boolean floatPair;
     private final boolean floatDirect;
     private final boolean floatParseResult;
@@ -106,7 +107,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -124,6 +125,7 @@ final class SourceLibrarySymbols {
         this.everyPair = everyPair;
         this.floatAggregates = floatAggregates;
         this.nativeFloatAggregates = nativeFloatAggregates;
+        this.nativeFloatExtrema = nativeFloatExtrema;
         this.floatPair = floatPair;
         this.floatDirect = floatDirect;
         this.floatParseResult = floatParseResult;
@@ -140,9 +142,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -1007,7 +1009,7 @@ final class SourceLibrarySymbols {
                     if (!iterable.floatNonempty) reject(invocation, "Float stream extrema require the verified Float stream extrema runtime");
                     var argument = unaryArgument(invocation, "Linked Float stream extrema require one listed input").getExpression();
                     if (FloatExtremaRuntimeProduct.absence(invocation) == null
-                            || !FloatExtremaRuntimeProduct.input(argument.getTypeModel(), iterable))
+                            || !FloatExtremaRuntimeProduct.input(argument.getTypeModel(), iterable, nativeFloatExtrema))
                         reject(argument, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
                     expression(argument);
                     break;

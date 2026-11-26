@@ -65,11 +65,14 @@ exited 0. This differs from the indexed and Array paths and from the
 documented minimum. The checked Ceylon min/max
 bodies may also return on decisive infinity or NaN before a later pull.
 The native paths consume the remaining values, which can expose a later NaN
-or exception. Before M217, agree on the numerical result and the traversal
-contract explicitly. The recommended starting point is to correct the
-iterator operator with attributed provenance, test consistent numeric results
-across native paths, and pin the cutoff rules after comparing original-source
-and native execution on the same edge cases. Preserve the `.ceylon` files.
+or exception. Both original `Integer` implementations traverse all inputs,
+including after reaching the smallest or largest representable Integer.
+On 2026-11-26 the user approved full traversal on every M217 JVM path and the
+attributed fix from `Math.max` to `Math.min` in the iterator minimum. Test
+later NaN and later iterator failures after either decisive infinity or NaN.
+Keep the pinned `.ceylon` sources unchanged. Fix their early returns after
+R0–R6 is complete and a working compiler is available, as recorded in the
+[post-R6 follow-up](../PLAN.md#post-r6-follow-up).
 
 Prefer one verified runtime Float owner. Reuse the current checked-body and
 protocol paths during development, then reconcile them with the pinned native

@@ -60,6 +60,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_NATIVE_EXTREMA = "META-INF/ceylon-fenix/" + FloatNativeExtremaRuntimeProduct.BINDINGS;
     private static final String FLOAT_NATIVE_AGGREGATES = "META-INF/ceylon-fenix/" + FloatNativeAggregateRuntimeProduct.BINDINGS;
     private static final String FLOAT_ARRAY_OPERATIONS = "META-INF/ceylon-fenix/" + FloatArrayRuntimeProduct.OPERATIONS;
     private static final String FLOAT_ARRAY_RECORD = "META-INF/ceylon-fenix/" + FloatArrayRuntimeProduct.BINDINGS;
@@ -939,6 +940,28 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_NATIVE_EXTREMA_PINS = nativeFloatExtremaPins();
+
+    private static Map<String, Pin> nativeFloatExtremaPins() {
+        var pins = new HashMap<>(FLOAT_NATIVE_AGGREGATES_PINS);
+        pins.remove(FLOAT_EXTREMA_RECORD);
+        pins.put(FLOAT_NATIVE_EXTREMA,
+                new Pin(506, "d34c94d0170999ea52c157cf1ae03cd32a480ee05d5a23dd3cc269cc016a2298"));
+        pins.put(ENTRY_INDEX,
+                new Pin(17692, "df9d4d2d73cb89968089391ce29f5b7098027b2936231df1ad3b895248499ab4"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(10459, "c540f40eea59613f489b53e0e7977f6be26af46ec3aed9502a116b0e616572df"));
+        pins.put(PROVENANCE,
+                new Pin(13370, "d001f368530af068415361ca855b154e0480714e62d61950fe9380eea7273b4e"));
+        pins.put(classEntry(FLOAT),
+                new Pin(16971, "32d266a3ea5a2a967179bb50f712bb4e0e8b94a6794cabe9b4d26336683e16fc"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyNativeFloatExtremaPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_NATIVE_EXTREMA_PINS, Set.of());
+    }
+
     static void verifyNativeFloatAggregatesPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_NATIVE_AGGREGATES_PINS, Set.of());
     }
@@ -1058,7 +1081,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_NATIVE_AGGREGATES) != null ? FLOAT_NATIVE_AGGREGATES_PINS
+                var pins = jar.getJarEntry(FLOAT_NATIVE_EXTREMA) != null ? FLOAT_NATIVE_EXTREMA_PINS
+                        : jar.getJarEntry(FLOAT_NATIVE_AGGREGATES) != null ? FLOAT_NATIVE_AGGREGATES_PINS
                         : jar.getJarEntry(FLOAT_ARRAY_OPERATIONS) != null ? FLOAT_ARRAY_OPERATIONS_PINS
                         : jar.getJarEntry(FLOAT_ARRAY_RECORD) != null ? FLOAT_ARRAY_PINS
                         : jar.getJarEntry(FLOAT_INDEXED_RECORD) != null ? FLOAT_INDEXED_PINS
@@ -1178,6 +1202,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA); }
     boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES); }
     boolean hasFloatArrayOperations() { return entries.containsKey(FLOAT_ARRAY_OPERATIONS); }
     boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD); }
@@ -1195,7 +1220,7 @@ final class LanguageRuntime {
     }
 
     boolean hasFloatExtrema() {
-        return entries.containsKey(FLOAT_EXTREMA_RECORD);
+        return entries.containsKey(FLOAT_EXTREMA_RECORD) || hasNativeFloatExtrema();
     }
 
     boolean hasFloatDirect() {

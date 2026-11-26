@@ -67,7 +67,7 @@ final class NativeNumbers {
     }
 
     static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols,
-            boolean floatPair, boolean floatDirect, boolean nativeFloatAggregates) {
+            boolean floatPair, boolean floatDirect, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
@@ -90,6 +90,8 @@ final class NativeNumbers {
         }
         if (nativeFloatAggregates) inputs.put(FloatNativeAggregateRuntimeProduct.SOURCE,
                 readPinned(FloatNativeAggregateRuntimeProduct.SOURCE, FloatNativeAggregateRuntimeProduct.SOURCE_DIGEST, resources));
+        if (nativeFloatExtrema) inputs.put(FloatNativeExtremaRuntimeProduct.SOURCE,
+                readPinned(FloatNativeExtremaRuntimeProduct.SOURCE, FloatNativeExtremaRuntimeProduct.SOURCE_DIGEST, resources));
         return inputs;
     }
 
@@ -121,6 +123,15 @@ final class NativeNumbers {
                             import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""")
                     .replace(" No runtime box.", "")
                     .replace("public final class Float {", "public final class Float implements NumericValue, ReifiedType {");
+            var nativeExtrema = inputs.get(FloatNativeExtremaRuntimeProduct.SOURCE);
+            if (nativeExtrema != null) {
+                floating = floating.replace("import org.eclipse.ceylon.compiler.java.metadata.Name;", """
+                        import org.eclipse.ceylon.compiler.java.metadata.Name;
+                        import org.eclipse.ceylon.compiler.java.metadata.TypeParameter;
+                        import org.eclipse.ceylon.compiler.java.metadata.TypeParameters;""");
+                var excerpt = new String(nativeExtrema, StandardCharsets.UTF_8);
+                floatMembers = excerpt.substring(excerpt.indexOf("    @TypeParameters")) + floatMembers;
+            }
             var nativeAggregates = inputs.get(FloatNativeAggregateRuntimeProduct.SOURCE);
             if (nativeAggregates != null) {
                 floating = floating.replace("import org.eclipse.ceylon.compiler.java.metadata.Name;",

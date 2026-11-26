@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M216 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M217 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -9,6 +9,18 @@ Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
 decisions. Detailed contracts stay in specs; dated evidence stays in
 [docs/history/](docs/history/README.md). Read only the records relevant to the task.
+
+## Post-R6 follow-up
+
+**Fix the original Ceylon `Float.min` and `Float.max` bodies once R0–R6 is
+complete and the compiler is working.** The pinned `Float.ceylon` bodies
+return early on NaN or on decisive infinity. For example,
+`Float.max([infinity, NaN])` can return infinity because it skips the later
+NaN. The documented result is NaN, and both original `Integer` extrema
+implementations traverse the whole input. Preserve the pinned Ceylon source
+during the roadmap. After R6, align its extrema bodies with full traversal and
+add regressions for infinity followed by NaN and for later iterator failures.
+[Original-source evidence and M217 decision](specs/r4-complete-float-witness-proposal.md#compatibility-decision-and-route-checkpoints)
 
 ## Direction
 
@@ -244,6 +256,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M214: native Float Array storage | Closed after independent round 1. Clean offline check passed 688 fresh tests in 542.0759629 s and matched timing passed after removing observer compiler startup | [Contract](specs/r4-float-array-storage.md) · [Review and closure](docs/history/milestone-214-float-array-storage.md#2026-11-26-closure) |
 | M215: public Float Array operations | Closed after independent round 2. The clean offline check passed 688 fresh tests in 546.0465754 s and the matched growth finding is closed | [Contract](specs/r4-float-array-operations.md) · [Review and closure](docs/history/milestone-215-float-array-operations.md#2026-11-26-closure) |
 | M216: native Float sum and product | Closed after independent round 1. The clean offline check passed 688 fresh tests in 547.5441457 s and the matched growth finding is closed | [Contract](specs/r4-native-float-aggregates.md) · [Review and closure](docs/history/milestone-216-native-float-aggregates.md#2026-11-26-closure) |
+| M217: native Float stream extrema | Closed after independent round 1. The clean offline check passed 688 fresh tests in 545.1977317 s and the matched growth finding is closed | [Contract](specs/r4-native-float-extrema.md) · [Review and closure](docs/history/milestone-217-native-float-extrema.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -518,12 +531,14 @@ M216 closed after independent round 1. It binds the pinned native Float
 sum and product paths for Array, List and Iterator, including binary32
 and binary64 accumulation. [M216 closure](docs/history/milestone-216-native-float-aggregates.md#2026-11-26-closure)
 
-M217 is next after the compatibility decision. The checked Ceylon
-bodies can return early on decisive infinity or NaN. The original JVM
-bodies traverse the remaining inputs and can expose later values or
-exceptions. Decide which traversal contract to retain and whether to
-correct the original JVM iterator branch of Float.min from Math.max
-to Math.min. [Compatibility evidence](specs/r4-complete-float-witness-proposal.md#compatibility-decision-and-route-checkpoints)
+M217 closed after independent round 1. It binds full traversal for native
+Float.min and Float.max and corrects the iterator minimum operator. The
+[post-R6 follow-up](#post-r6-follow-up) tracks the separate original Ceylon
+source defect. [M217 closure](docs/history/milestone-217-native-float-extrema.md#2026-11-26-closure)
+
+M218 is next. It consolidates the complete Float owner and reconciles
+its shared declarations, inherited slots, metadata and supported
+callable references.
 Float and R4 remain open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)

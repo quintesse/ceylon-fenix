@@ -2033,6 +2033,7 @@ final class ScalarLowering {
     private boolean linkedFloatPair;
     private boolean linkedFloatDirect;
     private boolean linkedFloatExtrema;
+    private boolean linkedNativeFloatExtrema;
     private boolean linkedFloatParseResult;
     private boolean linkedFloatParser;
     private boolean linkedFloatParse;
@@ -3547,6 +3548,7 @@ final class ScalarLowering {
             linkedFloatPair = runtime.hasFloatPair();
             linkedFloatDirect = runtime.hasFloatDirect();
             linkedFloatExtrema = runtime.hasFloatExtrema();
+            linkedNativeFloatExtrema = runtime.hasNativeFloatExtrema();
             linkedFloatParseResult = runtime.hasFloatParseResult();
             linkedFloatParser = runtime.hasFloatParser();
             linkedFloatParse = runtime.hasFloatParse();
@@ -10992,9 +10994,11 @@ final class ScalarLowering {
             reject(call, "Float stream extrema require the verified Float stream extrema runtime");
         var site = linkedUnaryArgument(call, "Linked Float stream extrema");
         var absence = FloatExtremaRuntimeProduct.absence(call);
-        if (absence == null || !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable))
+        if (absence == null || !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable, linkedNativeFloatExtrema))
             reject(site, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
-        var stream = linkedFloatStream(site, "Linked Float stream extrema");
+        var stream = linkedNativeFloatExtrema && LinkedFloatIndex.receiver(site.getTypeModel(), unit)
+                ? boundary(expr(site), LinkedIterable.FLOAT, site)
+                : linkedFloatStream(site, "Linked Float stream extrema");
         var descriptor = absence.isNothing()
                 ? new RuntimeCall(new Reference(LanguageRuntime.TYPE_DESCRIPTOR), LanguageRuntime.TYPE_DESCRIPTOR, "nothing", List.of(), loc(call))
                 : new NominalDescriptor(LanguageRuntime.NULL_CLASS, loc(call));
@@ -11003,8 +11007,20 @@ final class ScalarLowering {
             var boxed = new CastExpr(new OptionalValue(Kind.FLOAT, true), raw, loc(call));
             return linkedOptionalFloat(boxed, call);
         }
-        return new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, loc(call)),
-                LinkedSingleton.Numeric.FLOAT.read, List.of(), loc(call));
+        if (!linkedNativeFloatExtrema)
+            return new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, loc(call)),
+                    LinkedSingleton.Numeric.FLOAT.read, List.of(), loc(call));
+        var at = loc(call);
+        var prelude = new ArrayList<Statement>();
+        var value = snapshotArgument(raw, prelude);
+        var empty = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, new PresentExpr(value, at), at);
+        var message = new StringTemplate(List.of(new StringLiteral("Assertion failed", at),
+                new LineSeparator(at), new StringLiteral("\tviolated is Absent null", at)), at);
+        var error = new ConstructExpr(CaughtFailure.ASSERTION, LanguageRuntime.ASSERTION_ERROR, List.of(message), at);
+        var fail = stmt("throw", null, null, error, List.of(), List.of(), call);
+        prelude.add(stmt("if", null, null, empty, List.of(fail), List.of(), call));
+        return region(prelude, new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, value, at),
+                LinkedSingleton.Numeric.FLOAT.read, List.of(), at), call);
     }
 
     private Expr linkedFloatIndexed(Tree.InvocationExpression site, Tree.QualifiedMemberExpression receiver, LinkedFloatIndex.Slot slot) {

@@ -1270,3 +1270,20 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 
 Supply the JAR through `--language-runtime`.
 [M216 contract](../../specs/r4-native-float-aggregates.md)
+
+## Use native Float min and max
+
+The native extrema product uses the primitive Array, indexed List and
+Iterator branches of the original JVM methods. Iterator minimum uses
+the corrected minimum operator. Traversal continues through exhaustion
+or an exception, including after NaN or decisive infinity. An empty
+nullable Ceylon call returns null. A checked Nothing call preserves the
+nonempty assertion if its input is empty.
+
+```powershell
+$runtime = 'build/ceylon.language-float-native-extrema.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-native-extrema $runtime
+```
+
+Supply the JAR through `--language-runtime`.
+[M217 contract](../../specs/r4-native-float-extrema.md)

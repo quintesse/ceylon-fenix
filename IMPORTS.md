@@ -2516,3 +2516,21 @@ methods on the verified Float owner. The checked declarations and both
 native method bodies retain their signatures. The native record replaces
 the checked-body aggregate record for this product.
 [M216 contract](specs/r4-native-float-aggregates.md)
+
+## M217 native Float stream extrema
+
+`numeric/Float.native-extrema` retains the upstream copyright header
+and JVM Float.java lines 145–287. The excerpt uses LF and drops
+trailing whitespace. The only method-body edit changes `Math.max` to
+`Math.min` at line 211, in the iterator branch of `Float.min`.
+The complete original file has SHA-256
+`794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+The corrected excerpt has SHA-256
+`c4bc3005dd215215967349c8ed1eaceb0ff1f7f661e19f1332852f7d67e72fc7`.
+
+The generated owner uses the original TypeInfo and type parameter
+annotations. The raw JVM methods preserve the native empty-null
+result with either descriptor. The checked caller validates an empty
+Nothing result with the same Ceylon AssertionError message used by the
+earlier checked projection. Float.ceylon stays byte-identical.
+[M217 contract](specs/r4-native-float-extrema.md)

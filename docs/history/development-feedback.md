@@ -11325,3 +11325,55 @@ seconds from M215. The M203 incremental wrapper remains context.
 The matched comparison above covers the batch thresholds. Aggregated
 case times measure work across overlapping forks.
 [M216 evidence](milestone-216-native-float-aggregates.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M217 matched timing comparison
+
+The same three-case CLI command compares the frozen M217 candidate with
+the matched batch start and the preceding milestone.
+
+| Seconds | M203 | M216 | M217 |
+| --- | ---: | ---: | ---: |
+| Matched wrapper | 49.706 | 56.783 | 56.604 |
+| Expanded Float case | 14.252 | 20.020 | 20.550 |
+| Byte transport and replay | 25.624 | 26.718 | 26.131 |
+| Boxed Float owner | 8.264 | 8.461 | 8.272 |
+
+The Float case crossed the batch threshold at +6.298 seconds and
++44.2 percent. Its increase from M216 was 0.530 seconds. The required
+fresh registered check for a damaged native extrema ledger takes median
+0.201 seconds and verifies refusal independently of compilation and
+the positive registered launch. The 0.329-second remainder is smaller
+than the 0.699-second same-input Float spread and the 0.587-second
+absolute Byte movement. The earlier measured work and all admission and
+launcher checks remain exercised.
+[M217 timing evidence](milestone-217-native-float-extrema.md#growth-reconciliation)
+
+## 2026-11-26 M217 native Float extrema clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The final clean wrapper exited 0 in 545.1977317 seconds on Windows 11 Pro
+build 26200 with a Ryzen 9 5950X, Temurin 25.0.4.1+1, Gradle 9.2.1 and
+four workers. All 27 tasks executed. The 688 fresh tests passed
+(96 CLI, 421 JVM and 171 typechecker), with no skips and unchanged
+test identities. The expanded Float case retains the prior 167
+lines and adds six native extrema lines. It includes separate Array
+and List callers, both primitive representations, full traversal,
+linked absence checks and registered native-ledger refusal.
+
+| Seconds | M203 incremental | M216 clean | M217 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 547.544 | 545.198 |
+| Expanded Float case | 13.935 | 19.652 | 19.899 |
+| Byte transport and replay | 27.553 | 29.069 | 29.338 |
+| Other 94 CLI cases, summed | 484.633 | 482.133 | 479.383 |
+| All 421 JVM cases, summed | 773.621 | 768.508 | 762.965 |
+| All 171 typechecker cases, summed | 100.540 | 106.233 | 107.968 |
+
+CLI check finished last. The compatible clean wrapper changed -2.346
+seconds from M216. The M203 incremental wrapper remains context.
+The matched comparison above covers the batch thresholds. Aggregated
+case times measure work across overlapping forks.
+[M217 evidence](milestone-217-native-float-extrema.md#2026-11-26-frozen-completion)
