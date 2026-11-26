@@ -11880,3 +11880,22 @@ Most unchanged full-suite CLI cases were slower than in M219,
 including 42 of 58 cases after the checker completed. The matched
 results and downstream recompile and staging account for the
 batch timing signal. [Matched measurements](milestone-221-generic-java-platform-types.md#matched-staged-compiler-measurements)
+
+## 2026-11-26 M222 fresh incremental validation
+
+The prescribed fresh offline wrapper exited 0 in **532.674771 seconds**
+on Windows 11 Pro 26200 with Temurin 25.0.4.1+1, Gradle 9.2.1 and
+four workers. All 691 tests ran freshly (96 CLI, 421 JVM, 174 checker)
+and passed without failures, errors or skips. M221 test identities
+were retained. Coverage expanded to the complete original source set,
+Java overloads, conversions, exception types and application isolation.
+All 935 frozen inputs matched
+`e6a598f58c7e253e7288f2d6fb21a8cc348a76d4f63f323730ae8e6aa819d1fc`.
+
+The wrapper was 11.976 seconds faster than M221 and 5.566 seconds
+slower than the M219 batch baseline. No wrapper or case triggered the
+growth thresholds against M219, M220 or M221. The expanded whole-source
+case took 3.862 seconds versus 2.061 at M221. The historical M203
+cumulative Float case measured 22.399 seconds versus 22.041 at M219
+after the previously reviewed witness expansion.
+[Command and reports](milestone-222-complete-jvm-library-frontend.md#2026-11-26-fresh-incremental-validation)

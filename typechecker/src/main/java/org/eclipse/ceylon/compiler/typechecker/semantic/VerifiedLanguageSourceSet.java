@@ -18,10 +18,11 @@ import java.util.Map;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
-import org.eclipse.ceylon.fenix.interop.PlatformJavaGenericMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaSurface;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Request;
+import org.eclipse.ceylon.fenix.interop.PlatformStringBuilder;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Module;
@@ -36,12 +37,20 @@ public final class VerifiedLanguageSourceSet {
     private static final String JAVA_ROOT = "language/runtime/";
     private static final String MANIFEST = "/org/eclipse/ceylon/fenix/pinned-language-sources.tsv";
     private static final Key LINE_SEPARATOR = new Key("java.lang.System", "lineSeparator", "()Ljava/lang/String;");
-    private static final List<Request> STATIC_MEMBERS = List.of(
+    private static final List<Request> BASE_MEMBERS = List.of(
             new Request(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.platform, true, false),
             new Request(VerifiedJvmLeaves.Leaf.INFINITY.platform, true, false),
             new Request(LINE_SEPARATOR, true, false),
             VerifiedFloatParser.REQUEST,
             VerifiedFormatHelpers.REQUEST);
+    private static final List<Request> PLATFORM_MEMBERS = java.util.stream.Stream.of(
+            BASE_MEMBERS, PlatformStringBuilder.requests(), VerifiedRuntimeObjects.requests(), List.of(
+                    new Request(new Key("java.lang.System", "out", "Ljava/io/PrintStream;"), true, false),
+                    new Request(new Key("java.lang.System", "err", "Ljava/io/PrintStream;"), true, false),
+                    new Request(new Key("java.lang.System", "in", "Ljava/io/InputStream;"), true, false),
+                    new Request(new Key("java.lang.System", "exit", "(I)V"), true, false),
+                    new Request(new Key("java.lang.System", "getenv", "(Ljava/lang/String;)Ljava/lang/String;"), true, false)))
+            .flatMap(List::stream).distinct().toList();
 
     public enum BackendSelection { COMMON, HEADER, JVM, OTHER }
     public enum Disposition { CEYLON, CONTRACT, EXCLUDED }
@@ -149,14 +158,13 @@ public final class VerifiedLanguageSourceSet {
         }
 
         SemanticPipeline.declarations(units);
-        var surface = PlatformJavaGenericMembers.resolve(STATIC_MEMBERS);
-        var members = surface.staticMembers();
+        var surface = PlatformJavaSurface.resolve(PLATFORM_MEMBERS);
+        var members = surface.members();
         var symbols = new IdentityHashMap<Declaration, Member>();
-        var platform = new TrustedPlatformModel(javaBase, descriptorImport.systemModule(), members);
-        platform.attachGenerics(surface);
+        var platform = new TrustedPlatformModel(javaBase, descriptorImport.systemModule(), surface);
         for (var callable : surface.callables())
             symbols.put(platform.declaration(callable.member().key()), callable.member());
-        for (var request : STATIC_MEMBERS) {
+        for (var request : PLATFORM_MEMBERS) {
             var key = request.key();
             if (!members.containsKey(key)) throw new IOException("Missing pinned java.base symbol: " + key);
             symbols.put(platform.declaration(key), members.get(key));

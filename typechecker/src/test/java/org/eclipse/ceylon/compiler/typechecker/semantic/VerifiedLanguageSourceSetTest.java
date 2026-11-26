@@ -28,6 +28,7 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
+import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,11 +39,16 @@ class VerifiedLanguageSourceSetTest {
 
     @Test
     void checksOriginalJvmUnitsAndSelectsNativeBranchesAndCounterparts(@TempDir Path root) throws IOException {
+        var applicationDiagnostics = checkApplicationSources();
         stageSources(root);
         var result = VerifiedLanguageSourceSet.check(root);
-        assertFalse(result.successful());
+        var diagnostics = result.units().stream().flatMap(unit -> unit.diagnostics().stream()).toList();
+        assertTrue(result.successful(), diagnostics::toString);
+        assertTrue(diagnostics.isEmpty(), diagnostics::toString);
+        assertEquals(applicationDiagnostics, checkApplicationSources());
         assertEquals(257, result.sourceDigests().size());
         assertEquals(223, result.units().size());
+        assertEquals(116, result.units().stream().mapToInt(unit -> unit.platformUses().size()).sum());
         var metadata = result.descriptors();
         assertEquals(7, metadata.sourceDigests().size());
         assertEquals("ceylon.language", metadata.module().name());
@@ -87,11 +93,8 @@ class VerifiedLanguageSourceSetTest {
         var deque = units.get(SOURCE + "serialization/NativeDeque.ceylon");
         checkGenericBindings(contextual, nativeMap, deque);
         checkGenericRejections(language);
-        var remaining = result.units().stream().filter(unit -> !unit.successful()).collect(
-                Collectors.toMap(unit -> unit.unit().sourceName().substring(SOURCE.length()),
-                        unit -> unit.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).count()));
-        assertEquals(Map.of("StringBuilder.ceylon", 76L, "StringTokens.ceylon", 10L,
-                "process.ceylon", 17L, "runtime.ceylon", 9L, "system.ceylon", 8L), remaining);
+        checkCompleteBindings(units);
+        checkConversions(language);
 
         var declarations = result.units().stream().flatMap(unit -> unit.declarations().stream()).toList();
         assertEquals(Map.of(COMMON, 313L, HEADER, 44L, JVM, 19L, OTHER, 19L),
@@ -214,18 +217,125 @@ class VerifiedLanguageSourceSetTest {
     }
 
     private static Type javaType(UnitResult unit, int line, String member) {
-        var types = new ArrayList<Type>();
+        return javaExpression(unit, line, member).getTypeModel();
+    }
+
+    private static Tree.MemberOrTypeExpression javaExpression(UnitResult unit, int line, String member) {
+        var expressions = new ArrayList<Tree.MemberOrTypeExpression>();
         SemanticPipeline.visit(unit.unit().compilationUnit(), new Visitor() {
             @Override public void visit(Tree.MemberOrTypeExpression node) {
                 var declaration = node.getDeclaration();
                 if (declaration != null && declaration.isJava() && member.equals(declaration.getName())
                         && node.getToken().getLine() == line)
-                    types.add(node.getTypeModel());
+                    expressions.add(node);
                 super.visit(node);
             }
         });
-        assertEquals(1, types.size());
-        return types.getFirst();
+        assertEquals(1, expressions.size());
+        return expressions.getFirst();
+    }
+
+    private static void checkCompleteBindings(Map<String, UnitResult> units) {
+        var builder = units.get(SOURCE + "StringBuilder.ceylon");
+        assertEquals(48, builder.platformUses().size());
+        checkBinding(builder, 305, new Key("java.lang.StringBuilder", "insert", "(ILjava/lang/String;)Ljava/lang/StringBuilder;"),
+                "java.lang.StringBuilder");
+        checkBinding(builder, 317, new Key("java.lang.StringBuilder", "insert", "(I[C)Ljava/lang/StringBuilder;"),
+                "java.lang.StringBuilder");
+        checkBinding(builder, 553, new Key("java.lang.StringBuilder", "substring", "(I)Ljava/lang/String;"),
+                "java.lang.AbstractStringBuilder");
+        checkBinding(builder, 526, new Key("java.lang.StringBuilder", "substring", "(II)Ljava/lang/String;"),
+                "java.lang.AbstractStringBuilder");
+
+        var tokens = units.get(SOURCE + "StringTokens.ceylon");
+        assertEquals(8, tokens.platformUses().size());
+        checkBinding(tokens, 166, new Key("java.lang.String", "<init>", "(Ljava/lang/String;)V"), "java.lang.String");
+        assertEquals("java.lang::String", callableResult(tokens, 166, "String").getDeclaration().getQualifiedNameString());
+        assertSame(tokens.unit().compilationUnit().getUnit().getStringType().getDeclaration(),
+                callableResult(tokens, 197, "substring").getDeclaration());
+
+        var process = units.get(SOURCE + "process.ceylon");
+        assertEquals(15, process.platformUses().size());
+        assertTrue(checkBinding(process, 148, new Key("java.lang.System", "out", "Ljava/io/PrintStream;"),
+                "java.lang.System").field());
+        assertTrue(checkBinding(process, 151, new Key("java.lang.System", "err", "Ljava/io/PrintStream;"),
+                "java.lang.System").field());
+        assertTrue(checkBinding(process, 158, new Key("java.lang.System", "in", "Ljava/io/InputStream;"),
+                "java.lang.System").field());
+        checkBinding(process, 158, new Key("java.io.InputStreamReader", "<init>", "(Ljava/io/InputStream;)V"),
+                "java.io.InputStreamReader");
+        checkBinding(process, 158, new Key("java.io.BufferedReader", "<init>", "(Ljava/io/Reader;)V"),
+                "java.io.BufferedReader");
+        var readLine = checkBinding(process, 162, new Key("java.io.BufferedReader", "readLine", "()Ljava/lang/String;"),
+                "java.io.BufferedReader");
+        assertEquals(List.of("java.io.IOException"), readLine.thrownTypes());
+        assertTrue(((TypedDeclaration) javaExpression(process, 162, "readLine").getDeclaration()).hasUncheckedNullType());
+        assertTrue(((TypedDeclaration) javaExpression(process, 182, "getProperty").getDeclaration()).hasUncheckedNullType());
+        assertTrue(((TypedDeclaration) javaExpression(process, 186, "getenv").getDeclaration()).hasUncheckedNullType());
+
+        var runtime = units.get(SOURCE + "runtime.ceylon");
+        assertEquals(7, runtime.platformUses().size());
+        assertTrue(checkBinding(runtime, 135, new Key("java.lang.Long", "MIN_VALUE", "J"), "java.lang.Long").field());
+        checkBinding(runtime, 145, new Key("java.lang.Math", "ulp", "(D)D"), "java.lang.Math");
+
+        var system = units.get(SOURCE + "system.ceylon");
+        assertEquals(8, system.platformUses().size());
+        checkBinding(system, 65, new Key("java.util.TimeZone", "getOffset", "(J)I"), "java.util.TimeZone");
+        checkBinding(system, 68, new Key("java.util.Locale", "toLanguageTag", "()Ljava/lang/String;"), "java.util.Locale");
+        checkBinding(system, 71, new Key("java.nio.charset.Charset", "defaultCharset", "()Ljava/nio/charset/Charset;"),
+                "java.nio.charset.Charset");
+    }
+
+    private static org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member checkBinding(UnitResult unit, int line,
+                                                                                           Key key, String declaringOwner) {
+        var use = unit.platformUses().stream().filter(binding -> binding.line() == line && binding.member().key().equals(key))
+                .findFirst().orElseThrow();
+        assertEquals(declaringOwner, use.member().declaringOwner());
+        assertEquals("jrt:/java.base/" + key.owner().replace('.', '/') + ".class", use.classLocation());
+        return use.member();
+    }
+
+    private static void checkConversions(Module language) {
+        var diagnostics = analyzeProbe(LanguageBootstrap.newPackage(language, "conversions"), "conversions.ceylon", """
+                import java.lang { JString=String, System { input=\\iin }, JStringBuilder=StringBuilder, JCharacter=Character }
+                import java.io { BufferedReader, InputStreamReader, IOException }
+                native("jvm") void proof() {
+                    value text = JString("abc");
+                    String part = text.substring(0, 1);
+                    Integer code = text.codePointAt(0);
+                    value builder = JStringBuilder();
+                    builder.insert(0, "abc");
+                    builder.insert(0, JCharacter.toChars(code));
+                    value reader = InputStreamReader(input);
+                    value buffered = BufferedReader(reader);
+                    try { if (exists line = buffered.readLine()) { String narrow = line; } }
+                    catch (IOException ex) { throw Exception("I/O", ex); }
+                    value wrongRead = BufferedReader(input);
+                    value wrongStream = InputStreamReader(reader);
+                    value wrongCopy = JString(reader);
+                    value wrongArgument = text.codePointAt("x");
+                }
+                """, true);
+        assertEquals(List.of(14, 15, 16, 17), diagnostics.stream().map(Diagnostic::line).toList(), diagnostics::toString);
+        assertTrue(diagnostics.get(0).message().contains("Reader"));
+        assertTrue(diagnostics.get(1).message().contains("InputStream"));
+        assertTrue(diagnostics.get(2).message().contains("String"));
+        assertTrue(diagnostics.get(3).message().contains("Integer"));
+    }
+
+    private static List<Diagnostic> checkApplicationSources() {
+        var ordinary = CeylonTypechecker.check(List.of(
+                new SourceUnit("plain.ceylon", "application", "shared String text() => \"ok\";"),
+                new SourceUnit("platform.ceylon", "application", """
+                        import java.io { BufferedReader }
+                        import java.lang { JString=String }
+                        shared JString copy(String text) => JString(text);
+                        """)));
+        assertTrue(ordinary.analysisCompleted());
+        assertTrue(ordinary.diagnostics().stream().noneMatch(d -> d.sourceName().equals("plain.ceylon")));
+        assertTrue(ordinary.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.message().contains("java.io")));
+        assertTrue(ordinary.diagnostics().stream().anyMatch(d -> d.line() == 2 && d.message().contains("java.lang")));
+        return ordinary.diagnostics();
     }
 
     private static void checkGenericRejections(Module language) {

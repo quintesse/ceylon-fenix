@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M221 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M222 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -12,13 +12,13 @@ decisions. Detailed contracts stay in specs; dated evidence stays in
 
 ## R4 progress
 
-As of M221, all four parts of R4 are open. The rows follow the order in which
+As of M222, R4.1 is complete and R4.2–R4.4 remain open. The rows follow the order in which
 whole-library results can be demonstrated. Individual source families can
 advance through several rows in one batch, as Float did.
 
 | Substage | Current progress | Whole-library completion evidence |
 | --- | --- | --- |
-| **R4.1 — Select and typecheck JVM sources** | M221 closed after independent round 1. The trusted JVM frontend verifies the original descriptors and source digests and checks 218 of 223 whole units cleanly. Five units remain. | The trusted build processes the descriptors, selects JVM bodies and Java counterparts, and checks the complete selection using real JDK signatures. [M221 evidence](docs/history/milestone-221-generic-java-platform-types.md#2026-11-26-closure) |
+| **R4.1 — Select and typecheck JVM sources** | Complete after independent review of M222. The trusted JVM frontend verifies all seven descriptors and 257 source digests and checks all 223 declaration units cleanly. | The trusted frontend processes the descriptors, selects JVM bodies and Java counterparts, and checks the complete selection using real JDK signatures. [M222 closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment) |
 | **R4.2 — Compile and link the mixed library** | Partial. The independently built runtime includes the complete native Float owner. Wider collection, native and generated implementation coverage is still open. | The selected original bodies, native Java implementations, generated support and required resources build together from source. [M219 closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 | **R4.3 — Reconcile the artifact with the target inventory** | Verified for the M219 slice of 114 classes and 46 resources. Whole-target reconciliation is open. | Every required class and resource is accounted for, payload hashes and ABI checks pass, and all temporary R4 omissions are resolved. [Target inventory](docs/history/r4-inventory.md) |
 | **R4.4 — Rebuild and replay the complete artifact** | Verified for the M219 slice. Two source-only rebuilds matched, and all 16 relocated launches passed. Replay on the complete artifact is open. | Independent source-only rebuilds reproduce the reconciled runtime, and both scalar and combined witnesses pass against it after relocation. [Replay evidence](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
@@ -41,14 +41,14 @@ in the library source set. Link the dated result beside the tick. Existing
 execution evidence for narrower paths is recorded inline. [Probe and per-file counts](docs/history/r4-gate-audit.md#native-semantic-probe)
 
 - [x] `Contextual.ceylon` — Whole unit checks with generic `ThreadLocal<Element>`. [M221 evidence](docs/history/milestone-221-generic-java-platform-types.md#whole-unit-results)
-- [ ] `process.ceylon` — Java stream readers, System and IOException.
-- [ ] `StringTokens.ceylon` — Aliased Java String and Character operations.
+- [x] `process.ceylon` — Whole unit checks with Java stream fields, reader constructors and the declared IOException. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
+- [x] `StringTokens.ceylon` — Whole unit checks with Java String construction, Ceylon text bridges and Character operations. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
 - [x] `serialization/NativeMap.ceylon` — Whole unit checks with generic `HashMap<Key,Element>` and separate key and value iterators. [M221 evidence](docs/history/milestone-221-generic-java-platform-types.md#whole-unit-results)
 - [x] `serialization/NativeDeque.ceylon` — Whole unit checks with the generic `ArrayDeque` to `Deque` relationship and inherited `empty`. [M221 evidence](docs/history/milestone-221-generic-java-platform-types.md#whole-unit-results)
 - [x] `operatingSystem.ceylon` — Whole unit checks with `System.lineSeparator()`. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#whole-unit-results)
-- [ ] `StringBuilder.ceylon` — Java builder overloads and exception types. M210 already checks the formatter path.
-- [ ] `runtime.ceylon` — Java numeric wrappers, Math and System. M173 already builds the original JVM object.
-- [ ] `system.ceylon` — System, charset, locale and time-zone APIs. M173 already builds the original JVM object.
+- [x] `StringBuilder.ceylon` — Whole unit checks with distinct String and character-array builder overloads. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
+- [x] `runtime.ceylon` — Whole unit checks with Java numeric wrappers, Math and System. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
+- [x] `system.ceylon` — Whole unit checks with Java System, charset, locale and time-zone APIs. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
 - [x] `identityHash.ceylon` — Whole unit checks with `System.identityHashCode(Object)`. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#whole-unit-results)
 - [x] `infinity.ceylon` — Whole unit checks with `Double.POSITIVE_INFINITY`. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#whole-unit-results)
 - [x] `parseFloat.ceylon` — Whole unit checks with `Double.parseDouble(String)`. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#whole-unit-results)
@@ -58,7 +58,7 @@ Whole-library selection also has three checks outside that 13-file count:
 
 - [x] Process the original `module.ceylon` and all six `package.ceylon` descriptors, including package visibility and the module's JVM import. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#descriptor-and-source-selection)
 - [x] Verify common declarations, nested JVM branches and Java counterpart selection against the pinned source inventory. [M220 evidence](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#descriptor-and-source-selection)
-- [ ] Run the descriptor-aware frontend over the complete selection with real JDK signatures and verify ordinary application-source admission. Record any newly exposed source failures above, then link the final clean result.
+- [x] The descriptor-aware frontend checks all 223 declaration units with real JDK signatures. Ordinary application admission and diagnostics match before and after. [M222 evidence](docs/history/milestone-222-complete-jvm-library-frontend.md#whole-unit-results)
 
 ### Approved R4.1 batch — M220–M222
 
@@ -75,12 +75,15 @@ the trusted library source set.
 
 M220 closed the descriptor and source selection work and checked the five
 static-member units. M221 closed generic Java types, constructors,
-inherited members and iterator results for three more units. M222 is next
-and covers the remaining five units.
-Record newly exposed source failures before claiming the complete frontend
-check. Follow the [development feedback workflow](docs/usage/development-feedback.md)
-for each milestone. Mixed-library compilation, artifact reconciliation and
-complete replay remain R4.2–R4.4 work.
+inherited members and iterator results for three more units. M222 closed the
+remaining five units and independently verified the complete source selection.
+The batch is closed with all R4.1 checklist items complete.
+[Batch closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment)
+
+The next checkpoint is to assess where the existing mixed-library build stops
+when given the verified JVM selection and propose a bounded R4.2 milestone.
+R4.3 artifact reconciliation and R4.4 complete replay remain open. The closed
+batch authorizes no further implementation.
 
 ## Post-R6 follow-up
 
@@ -338,6 +341,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M219: complete Float witness replay | Closed the M204–M219 batch after independent round 1. The incremental suite passed 688 fresh tests in 527.1085555 s. Two source-only builds matched both witnesses in all 16 relocated launches | [Contract](specs/r4-complete-witness-replay.md) · [Review and closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 | M220: descriptor-aware JVM frontend | Closed after independent round 2. The trusted frontend checks 215 of 223 original units cleanly. All 691 fresh offline tests passed in 548.241359 s | [Contract](specs/r4-descriptor-aware-jvm-frontend.md) · [Review and closure](docs/history/milestone-220-descriptor-aware-jvm-frontend.md#2026-11-26-closure) |
 | M221: generic Java signatures in the trusted JVM frontend | Closed after independent round 1. The trusted frontend checks 218 of 223 original units cleanly. All 691 fresh offline tests passed in 544.6511516 s | [Contract](specs/r4-generic-java-platform-types.md) · [Review and closure](docs/history/milestone-221-generic-java-platform-types.md#2026-11-26-closure) |
+| M222: complete descriptor-aware JVM frontend | Closed after independent round 1. All 223 original declaration units check cleanly against local JDK signatures. All 691 fresh offline tests passed in 532.674771 s | [Contract](specs/r4-complete-jvm-library-frontend.md) · [Review and closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
