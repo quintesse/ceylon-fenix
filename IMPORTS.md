@@ -2391,3 +2391,21 @@ method. The successor keeps that JVM slot and uses the same private
 parser owner in the original nullable wrapper. It reuses the
 M208 Double.parseDouble, Character, String and Throwable bindings.
 [M209 contract](specs/r4-float-parser.md)
+
+## M210 checked formatter StringBuilder
+
+The StringBuilder successor checks the unchanged StringBuilder.ceylon,
+formatFloat.ceylon, Collection.ceylon and Category.ceylon against their
+pinned upstream bytes. Actual JDK 25 java.base symbols supply the
+StringBuilder constructor, native String and Character append methods,
+toString, length and codePointAt, plus Character.charCount. The
+binding record preserves both the declaring AbstractStringBuilder owner
+and accessible StringBuilder invocation owner of the cursor methods.
+
+The remaining thirteen exact platform signatures, primitive char-array
+mapping and authenticated IndexOutOfBoundsException allow the original
+JVM unit to check. The runtime projects the formatter-reached builder
+bodies and the original Collection.contains and Category.containsAny
+loops. The later formatter prerequisites include the Character digit
+range and String reversal.
+[M210 contract](specs/r4-float-string-builder.md)

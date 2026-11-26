@@ -8,6 +8,7 @@ import ceylon.language.Number;
 import ceylon.language.ParseException;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
+import consumer.Builder;
 import consumer.Consumer;
 import consumer.Direct;
 import consumer.DirectOperands;
@@ -102,10 +103,72 @@ public final class FloatSingletonObserver {
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
         var parser = verifyParserInputs();
         var implementation = verifyFloatParser(consumerOrigin);
+        var builder = verifyStringBuilder(consumerOrigin);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
-                ParseException.class, parser, implementation, ceylon.language.String.class, util);
+                ParseException.class, parser, implementation, ceylon.language.String.class, builder, util);
+    }
+
+    private static Class<?> verifyStringBuilder(Path consumerOrigin) throws Exception {
+        require(origin(Builder.class).equals(consumerOrigin), "independent builder consumer artifact");
+        var calls = new Builder();
+        var builder = calls.create();
+        var other = calls.create();
+        require(builder != other && calls.append(builder, "a", 0x1f600) == builder, "independent storage and fluent identity");
+        var snapshot = calls.content(builder);
+        require(snapshot.equals("a😀") && calls.content(other).isEmpty(), "supplementary content and isolated storage");
+        var cursor = calls.cursor(builder);
+        var second = calls.cursor(builder);
+        var emoji = ceylon.language.Character.instance(0x1f600);
+        require(calls.pull(cursor).equals(ceylon.language.Character.instance('a'))
+                && calls.pull(cursor).equals(emoji) && calls.pull(second).equals(ceylon.language.Character.instance('a')),
+                "independent cursors and supplementary pull");
+        require(calls.pull(cursor) == finished_.get_() && calls.pull(cursor) == finished_.get_(), "canonical cursor exhaustion");
+        require(calls.append(builder, "", 0x10ffff) == builder
+                && calls.pull(cursor).equals(ceylon.language.Character.instance(0x10ffff))
+                && calls.pull(cursor) == finished_.get_() && snapshot.equals("a😀"), "live cursor and immutable snapshot");
+        require(calls.contains(builder, 0x1f600) && !calls.containsText(builder, "😀") && !calls.contains(builder, 0xde00),
+                "Character membership and UTF-16 distinction");
+        require(calls.containsAny(builder, "z😀") && !calls.containsAny(builder, "19") && !calls.empty(builder),
+                "String candidates and empty candidates");
+
+        var failure = new AssertionError("candidate tail");
+        var missing = ceylon.language.Character.instance('z');
+        var early = new BuilderCandidates(ceylon.language.String.instance("a"), missing, emoji, failure);
+        require(calls.candidates(builder, early) && early.acquisitions == 1 && early.pulls == 3, "nested membership stops at first match");
+        var absent = new BuilderCandidates(missing, ceylon.language.String.instance("😀"));
+        require(!calls.candidates(builder, absent) && absent.acquisitions == 1 && absent.pulls == 3, "absent candidates exhaust once");
+        var throwing = new BuilderCandidates(missing, failure);
+        try {
+            calls.candidates(builder, throwing);
+            throw new AssertionError("candidate failure ignored");
+        } catch (AssertionError actual) {
+            require(actual == failure && throwing.acquisitions == 1 && throwing.pulls == 2, "abrupt pull identity");
+        }
+        return builder.getClass();
+    }
+
+    private static final class BuilderCandidates implements Iterable<ceylon.language.Character, ceylon.language.Null>,
+            Iterator<ceylon.language.Character> {
+        private final Object[] values;
+        private int acquisitions;
+        private int pulls;
+
+        BuilderCandidates(Object... values) { this.values = values; }
+
+        public Iterator<ceylon.language.Character> iterator() {
+            acquisitions++;
+            return this;
+        }
+
+        public Object next() {
+            int item = pulls++;
+            if (item >= values.length) return finished_.get_();
+            var result = values[item];
+            if (result instanceof Error failure) throw failure;
+            return result;
+        }
     }
 
     private static Class<?> verifyFloatParser(Path consumerOrigin) throws Exception {

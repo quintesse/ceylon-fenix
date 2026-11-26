@@ -12,7 +12,8 @@ import org.eclipse.ceylon.model.typechecker.model.Type;
 record LinkedIterator(Interface owner, Function next, List<Element> elements, Set<LinkedSingleton.Numeric> numeric) {
     record Element(Type type, Type result, String logical, String box) {}
 
-    static LinkedIterator from(TypecheckResult checked, boolean character, boolean tuple, Set<LinkedSingleton.Numeric> numeric) {
+    static LinkedIterator from(TypecheckResult checked, boolean character, boolean tuple,
+            boolean characterCursor, Set<LinkedSingleton.Numeric> numeric) {
         var iterator = checked.executableStreamUnits().getFirst();
         var owner = iterator.declaration();
         var next = (Function) iterator.owners().getLast().getDeclarationModel();
@@ -20,6 +21,8 @@ record LinkedIterator(Interface owner, Function next, List<Element> elements, Se
         var inputs = character ? Stream.of(unit.getIntegerType(), unit.getCharacterType()) : Stream.of(unit.getIntegerType());
         var elements = inputs.map(present -> element(owner, next, unit.getOptionalType(present),
                 present.getDeclaration().getName(), true));
+        if (characterCursor)
+            elements = Stream.concat(elements, Stream.of(element(owner, next, unit.getCharacterType(), "Character", false)));
         if (tuple) elements = Stream.concat(elements, Stream.of(element(owner, next, unit.getIntegerType(), "Integer", false)));
         elements = Stream.concat(elements, numeric.stream().sorted()
                 .map(transport -> element(owner, next, transport.element(unit), transport.logical, false)));

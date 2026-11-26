@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M209 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M210 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -237,6 +237,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M207: linked Float parse result | Closed after independent round 1. Clean offline check passed 688 fresh tests in 544.4349275 s and matched timing passed | [Contract](specs/r4-float-parse-result.md) · [Review and closure](docs/history/milestone-207-float-parse-result.md#2026-11-26-closure) |
 | M208: checked Float parser prerequisites | Closed after independent round 2. Clean offline check passed 688 fresh tests in 549.148869 s and matched timing passed | [Contract](specs/r4-float-parser-inputs.md) · [Review and closure](docs/history/milestone-208-float-parser-inputs.md#2026-11-26-closure) |
 | M209: checked Float parser | Closed after independent round 1. Clean offline check passed 688 fresh tests in 549.1730724 s and matched timing passed | [Contract](specs/r4-float-parser.md) · [Review and closure](docs/history/milestone-209-float-parser.md#2026-11-26-closure) |
+| M210: formatter StringBuilder | Closed after independent round 1. Clean offline check passed 688 fresh tests in 550.319678 s and matched timing passed | [Contract](specs/r4-float-string-builder.md) · [Review and closure](docs/history/milestone-210-float-string-builder.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -476,9 +477,16 @@ parseFloat wrapper. Compiled calls preserve the public result carriers,
 exact malformed-input diagnostics and raw Float success bits.
 [M209 closure](docs/history/milestone-209-float-parser.md#2026-11-26-closure)
 
-M210 is next. It checks and lowers the real JVM StringBuilder behavior
-reached by formatFloat, including supplementary characters and fluent
-return identity.
+M210 closed after independent round 1. The successor checks the original
+JVM StringBuilder source and links the formatter-reached operations,
+including fluent identity, Unicode code points, live cursors and the
+inherited membership loops. A direct builder operand for containsAny
+uses the linked carrier. Exporting a builder through an Iterable
+signature remains subject to the exact paired Iterable carrier guard.
+[M210 closure](docs/history/milestone-210-float-string-builder.md#2026-11-26-closure)
+
+M211 is next. It links the checked formatter helpers, including
+Math.log10, and the String and Character operations used by formatFloat.
 The native Array support group needs a measured closure before its scope
 can be frozen. The pinned JVM and checked Ceylon stream extrema differ
 in numeric results and iterator consumption. The intended behavior

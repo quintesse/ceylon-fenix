@@ -1143,3 +1143,22 @@ source-library compilation. JVM callers receive a runtime Float
 or ParseException through Object for the checked result and a
 nullable runtime Float for the nullable wrapper.
 [M209 contract](../../specs/r4-float-parser.md)
+
+## Build and inspect a StringBuilder
+
+Use the StringBuilder runtime for the linked constructor, fluent
+`append` and `appendCharacter`, `string`, `iterator`, `contains` and
+`containsAny`. The runtime uses the original code-point iterator,
+preserves snapshots taken with `string`, and observes appends through
+existing iterators. `containsAny` accepts linked String, Empty, and
+public Character iterable inputs.
+
+```powershell
+$runtime = 'build/ceylon.language-string-builder.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --string-builder $runtime
+```
+
+Supply this JAR through `--language-runtime` for application and
+source-library compilation. The formatter uses this product's
+builder slots once its remaining operations are linked.
+[M210 contract](../../specs/r4-float-string-builder.md)

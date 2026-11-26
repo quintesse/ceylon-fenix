@@ -1996,6 +1996,7 @@ final class ScalarLowering {
     private boolean linkedFloatParseResult;
     private boolean linkedFloatParser;
     private boolean linkedFloatParse;
+    private boolean linkedBuilder;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2360,6 +2361,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedBuilder && LinkedStringBuilder.exact(t, unit)) return LinkedStringBuilder.CARRIER;
         if (linkedString) {
             var carrier = LinkedString.carrier(t, unit);
             if (carrier != null) return carrier;
@@ -3217,6 +3219,7 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
+        if (linkedBuilder && LinkedStringBuilder.importable(d, unit)) return true;
         if (linkedEmptySequence && LinkedEmptySequence.languageOwner(d, unit)) return true;
         if (sequences != null && (d == sequences.arraySequence().declaration() || d == sequences.list().declaration()))
             return false;
@@ -3495,6 +3498,12 @@ final class ScalarLowering {
             linkedFloatParseResult = runtime.hasFloatParseResult();
             linkedFloatParser = runtime.hasFloatParser();
             linkedFloatParse = runtime.hasFloatParse();
+            linkedBuilder = runtime.hasStringBuilder();
+            if (linkedBuilder) {
+                var builder = LinkedStringBuilder.owner(checked.units().getFirst().compilationUnit().getUnit());
+                references.put(builder, LinkedStringBuilder.CARRIER);
+                referenceModels.put(LinkedStringBuilder.CARRIER, builder);
+            }
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                         linkedNumericProtocols.floating(), linkedFloatExtrema);
@@ -6343,16 +6352,19 @@ final class ScalarLowering {
             if(!(input instanceof Tree.RangeOp)) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
-                if (linkedFloatParser && LinkedString.exact(sourceType, unit)) {
-                    if (single == null) reject(iterator, "String traversal requires one immutable Character binding");
+                boolean builder = linkedBuilder && LinkedStringBuilder.exact(sourceType, unit);
+                if (builder || linkedFloatParser && LinkedString.exact(sourceType, unit)) {
+                    if (single == null) reject(iterator, "String or StringBuilder traversal requires one immutable Character binding");
                     var declaration = single.getDeclarationModel();
                     annotations(single, false);
                     if (declaration.isVariable() || !declaration.getType().isExactly(unit.getCharacterType()))
-                        reject(single, "String traversal requires one immutable Character binding");
+                        reject(single, "String or StringBuilder traversal requires one immutable Character binding");
                     bindingKinds.put(declaration, Kind.CHARACTER);
                     var binding = bind(declaration);
-                    consume(source, Kind.STRING, input);
-                    var cursor = new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
+                    consume(source, builder ? LinkedStringBuilder.CARRIER : Kind.STRING, input);
+                    Expr cursor = builder
+                            ? new RuntimeMemberCall(LinkedString.CURSOR, source, "iterator", List.of(), loc(input))
+                            : new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
                     var target = new Loop(nextLoop++);
                     target.tracksExhaustion = true;
                     target.next = "next";
@@ -7431,6 +7443,9 @@ final class ScalarLowering {
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (t instanceof Tree.StaticMemberOrTypeExpression member && applicationIterableMember(member))
             reject(member, "Projected standalone Iterable members require a direct call");
+        if (linkedBuilder && t instanceof Tree.QualifiedMemberExpression member
+                && LinkedStringBuilder.slot(member) == LinkedStringBuilder.Slot.STRING)
+            return new RuntimeMemberCall(Kind.STRING, expr(member.getPrimary()), "getString", List.of(), loc(member));
         if (linkedString && t instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedString.slot(member, linkedListPrefix);
             if (slot != null) {
@@ -8541,6 +8556,16 @@ final class ScalarLowering {
         if (aggregate != null) return linkedFloatAggregate(c, aggregate.getName());
         if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))
             return linkedPairCall(c);
+        if (LinkedStringBuilder.constructor(c)) {
+            if (!linkedBuilder) reject(c, "StringBuilder requires the verified StringBuilder runtime");
+            var args = arguments(c);
+            if (!args.isEmpty()) reject(c, "Linked StringBuilder construction has no arguments");
+            return new ConstructExpr(LinkedStringBuilder.CARRIER, LanguageRuntime.STRING_BUILDER, args, loc(c));
+        }
+        if (linkedBuilder && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var slot = LinkedStringBuilder.slot(member);
+            if (slot != null && slot != LinkedStringBuilder.Slot.STRING) return linkedBuilderCall(slot, member, c);
+        }
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
         if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedString.slot(member, linkedListPrefix);
@@ -10703,6 +10728,29 @@ final class ScalarLowering {
         var callback = expr(predicate);
         if (!signature.equals(callback.type())) reject(predicate, "Linked everyPair requires a public binary Callable");
         return new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.EVERY_PAIR, "everyPair", List.of(left, right, callback), loc(call));
+    }
+
+    private Expr linkedBuilderCall(LinkedStringBuilder.Slot slot, Tree.QualifiedMemberExpression member,
+            Tree.InvocationExpression call) {
+        var receiver = expr(member.getPrimary());
+        consume(receiver, LinkedStringBuilder.CARRIER, member);
+        var args = switch (slot) {
+            case ITERATOR -> arguments(call);
+            case ANY -> {
+                var site = linkedUnaryArgument(call, "StringBuilder.containsAny");
+                if (!LinkedStringBuilder.candidates(site.getTypeModel(), unit))
+                    reject(site, "Linked StringBuilder.containsAny requires a public Character iterable or canonical Empty");
+                yield List.of(LinkedStringBuilder.exact(site.getTypeModel(), unit) ? expr(site) : linkedPairIterable(site));
+            }
+            case APPEND, APPEND_CHARACTER, CONTAINS -> {
+                var input = expr(linkedUnaryArgument(call, "StringBuilder." + slot.method));
+                if (slot == LinkedStringBuilder.Slot.CONTAINS) input = linkedStringObject(input, call);
+                else consume(input, slot == LinkedStringBuilder.Slot.APPEND ? Kind.STRING : Kind.CHARACTER, call);
+                yield List.of(input);
+            }
+            case STRING -> throw new IllegalStateException("StringBuilder.string is a property");
+        };
+        return new RuntimeMemberCall(slot.result, receiver, slot.method, args, loc(call));
     }
 
     private Expr linkedPairIterable(Tree.Term site) {

@@ -1,0 +1,7 @@
+# R4 M210 formatter StringBuilder prerequisite
+
+The successor checks the unchanged JVM StringBuilder source against selected members measured in JDK 25 java.base. The reachable operations have seven exact JVM facts, including the public constructor, fluent String and code-point append, string extraction, both inherited cursor members, and Character.charCount. Inherited facts record their underlying declaring owner and the accessible JVM invocation owner. The additional checked signatures, char-array mapping and IndexOutOfBoundsException support only semantic checking of the pinned unit.
+
+The compiler links the real builder constructor, append, appendCharacter, string, iterator, and the inherited Collection.contains and Category.containsAny behavior. The projection preserves receiver identity and left-to-right argument effects, code points, snapshots, live cursors, Character and String distinctions, and nested traversal with early return and unchanged exceptions. Exact String, canonical Empty, public Character Iterable and Singleton inputs use the existing linked collection carriers. The Character digit range and formatter publication follow in M211 and M212.
+
+Acceptance uses a separately compiled Ceylon caller, ordinary and registered launches, exact owners and descriptors, malformed or unsupported calls and tampered-runtime refusals, and predecessor reconciliation. The canonical fresh test suite and matched growth review apply.

@@ -43,7 +43,7 @@ final class SourceLibraryCompiler {
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
         boolean sharedTuple = runtime != null && runtime.owns(LanguageRuntime.TUPLE);
         var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple,
-                LinkedSingleton.Numeric.admitted(runtime));
+                runtime != null && runtime.hasStringBuilder(), LinkedSingleton.Numeric.admitted(runtime));
         boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
         boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
         boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
@@ -61,7 +61,7 @@ final class SourceLibraryCompiler {
                 sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols,
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
-                runtime != null && runtime.hasFloatParse());
+                runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

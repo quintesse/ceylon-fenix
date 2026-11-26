@@ -84,6 +84,7 @@ final class SourceLibrarySymbols {
     private final boolean floatDirect;
     private final boolean floatParseResult;
     private final boolean floatParse;
+    private final boolean stringBuilder;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -100,7 +101,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -121,6 +122,7 @@ final class SourceLibrarySymbols {
         this.floatDirect = floatDirect;
         this.floatParseResult = floatParseResult;
         this.floatParse = floatParse;
+        this.stringBuilder = stringBuilder;
         this.numericProtocols = numericProtocols;
     }
 
@@ -128,9 +130,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -187,6 +189,7 @@ final class SourceLibrarySymbols {
                             || floatParseResult && member.getDeclarationModel()
                                     == member.getUnit().getLanguageModuleDeclaration("ParseException")
                             || floatParse && LinkedFloatParseResult.nullableParser(member.getDeclarationModel(), member.getUnit())
+                            || stringBuilder && LinkedStringBuilder.importable(member.getDeclarationModel(), member.getUnit())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
@@ -537,6 +540,11 @@ final class SourceLibrarySymbols {
         }
         if (numericProtocols.number() && declaration == unit.getLanguageModuleDeclaration("Comparison"))
             return new TypeUse(LanguageRuntime.COMPARISON, LanguageRuntime.COMPARISON, "Comparison", Set.of(LanguageRuntime.COMPARISON));
+        if (LinkedStringBuilder.exact(type, unit)) {
+            if (!stringBuilder) reject(site, "StringBuilder requires the verified StringBuilder runtime");
+            var builder = LanguageRuntime.STRING_BUILDER;
+            return new TypeUse(builder, builder, "StringBuilder", Set.of(builder));
+        }
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
@@ -830,6 +838,10 @@ final class SourceLibrarySymbols {
                     reject(term, "Unsupported source-library reference");
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (stringBuilder && LinkedStringBuilder.slot(member) == LinkedStringBuilder.Slot.STRING) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (floatParseResult && LinkedFloatParseResult.message(member)
                         || floatDirect && FloatDirectRuntimeProduct.target(member) instanceof Value) {
                     expression(member.getPrimary());
@@ -850,6 +862,26 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (LinkedStringBuilder.constructor(invocation)) {
+                    if (!stringBuilder) reject(invocation, "StringBuilder requires the verified StringBuilder runtime");
+                    listedArguments(invocation, 0, "Linked StringBuilder construction has no arguments");
+                    break;
+                }
+                if (stringBuilder && primary instanceof Tree.QualifiedMemberExpression member) {
+                    var slot = LinkedStringBuilder.slot(member);
+                    if (slot != null && slot != LinkedStringBuilder.Slot.STRING) {
+                        expression(member.getPrimary());
+                        var args = listedArguments(invocation, slot == LinkedStringBuilder.Slot.ITERATOR ? 0 : 1,
+                                "Unsupported linked StringBuilder arguments");
+                        for (var arg : args) {
+                            var input = arg.getExpression();
+                            if (slot == LinkedStringBuilder.Slot.ANY && !LinkedStringBuilder.candidates(input.getTypeModel(), input.getUnit()))
+                                reject(input, "Linked StringBuilder.containsAny requires a public Character iterable or canonical Empty");
+                            expression(input);
+                        }
+                        break;
+                    }
+                }
                 if (floatParseResult && LinkedFloatParseResult.constructor(invocation)) {
                     expression(unaryArgument(invocation, "Linked ParseException requires one listed String argument").getExpression());
                     break;
@@ -1015,6 +1047,7 @@ final class SourceLibrarySymbols {
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
         var unit = type.getDeclaration().getUnit();
+        if (stringBuilder && LinkedStringBuilder.exact(type, unit)) return true;
         if (floatParseResult && (LinkedFloatParseResult.result(type, unit) || LinkedFloatParseResult.failure(type, unit)))
             return true;
         if (iterable.floatNonempty && type.isExactly(type.getDeclaration().getUnit().getOptionalType(

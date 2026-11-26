@@ -61,15 +61,18 @@ public final class VerifiedLanguageSlice {
     private final VerifiedEmptyOrSingleton emptyOrSingleton;
     private final VerifiedNullRuntime nullRuntime;
     private final VerifiedFloatParser floatParser;
+    private final VerifiedStringBuilder stringBuilder;
 
     public VerifiedFloatParser floatParser() { return floatParser; }
+    public VerifiedStringBuilder stringBuilder() { return stringBuilder; }
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
-            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser) {
+            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
+            VerifiedStringBuilder stringBuilder) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -90,6 +93,7 @@ public final class VerifiedLanguageSlice {
         this.emptyOrSingleton = emptyOrSingleton;
         this.nullRuntime = nullRuntime;
         this.floatParser = floatParser;
+        this.stringBuilder = stringBuilder;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -285,6 +289,8 @@ public final class VerifiedLanguageSlice {
                     : emptySequence && name.equals(CALLABLE) ? CALLABLE_SHA256
                     : optionalSingleton && name.equals(VerifiedNullRuntime.SOURCE) ? VerifiedNullRuntime.SHA256
                     : emptyOrSingleton && name.equals(VerifiedEmptyOrSingleton.SOURCE) ? VerifiedEmptyOrSingleton.SHA256 : null;
+            if (selected.contains(VerifiedStringBuilder.SOURCE) && VerifiedStringBuilder.PINS.containsKey(name))
+                pin = VerifiedStringBuilder.PINS.get(name);
             if (pin == null && characterSource == null) return resources.open(name);
             try (var input = resources.open(name)) {
                 if (input == null) throw new FileNotFoundException((characterSource == null
@@ -300,6 +306,7 @@ public final class VerifiedLanguageSlice {
                 throw new IllegalStateException(e);
             }
         }, checkJvmLeaves, runtimeObjects, nominalRuntime, selected.contains(VerifiedFloatParser.SOURCE),
+                selected.contains(VerifiedStringBuilder.SOURCE),
                 PlatformJavaMembers::resolveRequests);
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
@@ -322,7 +329,7 @@ public final class VerifiedLanguageSlice {
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
                 optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
-                language.floatParser());
+                language.floatParser(), language.stringBuilder());
     }
 
     private static void verifyCallable(List<CheckedUnit> units) {

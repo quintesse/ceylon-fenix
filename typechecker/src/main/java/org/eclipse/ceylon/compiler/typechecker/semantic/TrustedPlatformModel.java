@@ -3,6 +3,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 import java.util.*;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformStringBuilder;
 import org.eclipse.ceylon.model.typechecker.model.*;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 
@@ -25,6 +26,11 @@ final class TrustedPlatformModel {
             for (var parameter : fact.parameterTypes())
                 if (reference(parameter)) ownerNames.add(binaryName(parameter));
         }
+        boolean builder = members.containsKey(PlatformStringBuilder.CONSTRUCTOR.key());
+        if (builder) {
+            ownerNames.add(PlatformStringBuilder.INDEX_ERROR);
+            ownerNames.add(PlatformStringBuilder.CHAR_ARRAY);
+        }
         for (var name : ownerNames) {
             int delimiter = name.lastIndexOf('.');
             var packageName = name.substring(0, delimiter);
@@ -41,7 +47,14 @@ final class TrustedPlatformModel {
                 @Override public boolean isJava() { return true; }
             };
             bind(owner, ownerName, pkg, unit);
-            owner.setExtendedType(unit.getBasicType());
+            owner.setExtendedType(name.equals(PlatformStringBuilder.INDEX_ERROR) ? unit.getExceptionType() : unit.getBasicType());
+            if (builder && name.equals(PlatformStringBuilder.OWNER)) {
+                var parameters = new ParameterList();
+                parameters.setFirst(true);
+                parameters.setNamedParametersSupported(false);
+                owner.setParameterList(parameters);
+                declarations.put(PlatformStringBuilder.CONSTRUCTOR.key(), owner);
+            }
             unit.addDeclaration(owner);
             pkg.addUnit(unit);
             owners.put(name, owner);
@@ -51,6 +64,7 @@ final class TrustedPlatformModel {
                         .thenComparing(m -> m.key().name()).thenComparing(m -> m.key().descriptor()))
                 .toList();
         for (var fact : ordered) {
+            if (fact.key().equals(PlatformStringBuilder.CONSTRUCTOR.key())) continue;
             var owner = owners.get(fact.key().owner());
             var unit = owner.getUnit();
             var member = fact.property() ? value(unit, owner, fact.ceylonName(), type(unit, fact.resultType()))
@@ -60,6 +74,28 @@ final class TrustedPlatformModel {
             unit.addDeclaration(member);
             declarations.put(fact.key(), member);
         }
+        if (builder) {
+            builderOverloads(PlatformStringBuilder.INSERT_STRING, PlatformStringBuilder.INSERT_CHAR_ARRAY);
+            builderOverloads(PlatformStringBuilder.SUBSTRING_FROM, PlatformStringBuilder.SUBSTRING_RANGE);
+        }
+    }
+
+    private void builderOverloads(PlatformStringBuilder first, PlatformStringBuilder second) {
+        var left = (Function) declarations.get(first.key());
+        var right = (Function) declarations.get(second.key());
+        if (left == null || right == null) return;
+        var owner = owners.get(PlatformStringBuilder.OWNER);
+        var unit = owner.getUnit();
+        var group = new Function();
+        bind(group, first.key().name(), owner, unit);
+        group.setType(new UnknownType(unit).getType());
+        group.setAbstraction(true);
+        group.setOverloaded(true);
+        group.setOverloads(List.of(left, right));
+        left.setOverloaded(true);
+        right.setOverloaded(true);
+        owner.addMember(group);
+        unit.addDeclaration(group);
     }
 
     Declaration declaration(PlatformJavaMembers.Key key) { return declarations.get(key); }
@@ -75,6 +111,8 @@ final class TrustedPlatformModel {
 
     private Type type(Unit unit, String descriptor) {
         return switch (descriptor) {
+            case "V" -> unit.getAnythingType();
+            case "[C" -> owners.get(PlatformStringBuilder.CHAR_ARRAY).getType();
             case "I", "J" -> unit.getIntegerType();
             case "D", "F" -> unit.getFloatType();
             case "Ljava/lang/String;" -> unit.getStringType();
@@ -97,6 +135,7 @@ final class TrustedPlatformModel {
         bind(method, fact.ceylonName(), owner, unit);
         method.setType(type(unit, fact.resultType()));
         method.setUnboxed(true);
+        method.setDeclaredVoid(fact.resultType().equals("V"));
         method.setRefinedDeclaration(method);
         var list = new ParameterList();
         list.setFirst(true);

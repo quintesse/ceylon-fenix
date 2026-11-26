@@ -8,6 +8,7 @@ import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
+import org.eclipse.ceylon.fenix.interop.PlatformStringBuilder;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.junit.jupiter.api.Test;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
@@ -161,6 +162,23 @@ class BootstrapTest {
         assertTrue(PlatformJavaMembers.resolveRequests(List.of(
                 new PlatformJavaMembers.Request(parser.key(), true, false),
                 new PlatformJavaMembers.Request(parser.key(), true, false, List.of("java.lang.Exception")))).isEmpty());
+        var builderRequests = new java.util.ArrayList<>(PlatformStringBuilder.requests());
+        var wrongLength = new Key(PlatformStringBuilder.OWNER, "length", "()J");
+        var unselectedAppend = new Key(PlatformStringBuilder.OWNER, "append", "(I)Ljava/lang/StringBuilder;");
+        builderRequests.add(new PlatformJavaMembers.Request(wrongLength, false, false));
+        builderRequests.add(new PlatformJavaMembers.Request(unselectedAppend, false, false));
+        var builder = PlatformJavaMembers.resolveRequests(builderRequests);
+        assertEquals(20, builder.size());
+        assertEquals(PlatformStringBuilder.OWNER,
+                builder.get(PlatformStringBuilder.CONSTRUCTOR.key()).declaringOwner());
+        assertEquals(PlatformStringBuilder.DECLARING_BASE,
+                builder.get(PlatformStringBuilder.LENGTH.key()).declaringOwner());
+        assertEquals(PlatformStringBuilder.DECLARING_BASE,
+                builder.get(PlatformStringBuilder.CODE_POINT_AT.key()).declaringOwner());
+        assertEquals(List.of("I", "[C"), builder.get(PlatformStringBuilder.INSERT_CHAR_ARRAY.key()).parameterTypes());
+        assertEquals("V", builder.get(PlatformStringBuilder.SET_LENGTH.key()).resultType());
+        assertFalse(builder.containsKey(wrongLength));
+        assertFalse(builder.containsKey(unselectedAppend));
         Boolean previous = TypeCache.setEnabled(false);
         try {
             var model = LanguageBootstrap.load();
