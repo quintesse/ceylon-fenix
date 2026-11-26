@@ -12027,3 +12027,60 @@ versus 12.672 and 12.068, respectively. The 98 unchanged CLI cases
 took 12.025 fewer JUnit seconds than M226 and 22.328 fewer than M225.
 No growth threshold was reached.
 [Runtime growth review](milestone-227-selected-nullable-array.md#2026-11-26-runtime-growth-review)
+
+## 2026-11-26 M228 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **568.4961962 seconds** on Windows 11 Pro
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28
+actionable tasks executed. All 694 tests passed freshly (99 CLI,
+421 JVM and 174 checker) with zero failures, errors or skips. CLI
+tests, check and compiler staging finished last. The expanded
+selected linkage case covers native snapshot isolation, checked
+ArraySequence and its nested views, and bounded take/skip traversal
+through a separately compiled and relocated observer.
+
+All 946 frozen inputs match SHA-256
+`afa459ebfbe76a089cc988cbd0b2a875f838b6f52577976f0d99194930cb569a`.
+JUnit XML, manifests and logs are in `build/m228/completion/`. The
+earlier draft passed in 565.4758366 seconds. The final run includes a
+source selection report attribution correction and its added
+assertions.
+[Command and evidence](milestone-228-selected-array-sequence.md#2026-11-26-fresh-clean-validation)
+
+The wrapper took 1.377 seconds longer than M227 and 20.689 seconds
+less than batch-start M225. The expanded case took 12.781 seconds
+versus 12.661 and 12.068, respectively. The 98 unchanged CLI cases
+took 0.781 more JUnit seconds than M227 and 21.547 fewer than M225.
+No wrapper or case reached an investigation threshold.
+[Runtime growth review](milestone-228-selected-array-sequence.md#2026-11-26-runtime-growth-review)
+
+## 2026-11-26 M228 round 2 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **568.860014 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests passed freshly (99 CLI, 421 JVM and
+174 checker) with zero failures, errors or skips. CLI tests, check and
+compiler staging finished last. The expanded selected linkage case
+now verifies that published Iterable and Sequence bindings and the
+reviewed omission ledger agree with the built JAR.
+
+All 946 frozen inputs match SHA-256
+`a4eb17f9ecfd74eead6bcb3d252eebe90fa9fd8ae573b5f831474b33677a6f91`.
+JUnit XML, manifests and logs are in `build/m228/round-2-completion/`.
+[Command and evidence](milestone-228-selected-array-sequence.md#round-2-fresh-clean-validation)
+
+The wrapper took 0.364 seconds longer than round 1, 1.741 seconds
+longer than M227 and 20.325 fewer seconds than batch-start M225.
+The expanded case took 12.885 seconds versus 12.781, 12.661 and
+12.068, respectively. The 98 unchanged CLI cases used 0.569 more
+JUnit seconds than round 1. No wrapper or case reached an
+investigation threshold.
+[Runtime growth review](milestone-228-selected-array-sequence.md#round-2-runtime-growth-review)

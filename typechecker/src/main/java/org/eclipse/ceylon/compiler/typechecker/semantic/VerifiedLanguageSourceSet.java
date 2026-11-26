@@ -66,6 +66,9 @@ public final class VerifiedLanguageSourceSet {
 
     private static final Set<String> RETAINED_SELECTIONS = Set.of(
             SOURCE_ROOT + "ceylon/language/Array.ceylon",
+            SOURCE_ROOT + "ceylon/language/ArraySequence.ceylon",
+            SOURCE_ROOT + "ceylon/language/Sequence.ceylon",
+            SOURCE_ROOT + "ceylon/language/Iterable.ceylon",
             SOURCE_ROOT + "ceylon/language/List.ceylon",
             SOURCE_ROOT + "ceylon/language/Category.ceylon",
             SOURCE_ROOT + "ceylon/language/String.ceylon",

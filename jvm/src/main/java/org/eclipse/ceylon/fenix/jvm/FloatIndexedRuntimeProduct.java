@@ -58,6 +58,8 @@ final class FloatIndexedRuntimeProduct {
                         target = owner.getPackageName() + "::" + owner.getSimpleName();
                 """)
                 .replace("List<? extends Element>", "List<Element>")
+                .replace("private static AssertionError missingElement", "static AssertionError missingElement")
+                .replace("private static void invalidBounds", "static void invalidBounds")
                 .replace("""
                                         var element = owner.getFromFirst(index++);
                                         if (element == null && !elementType.containsNull()) throw missingElement(elementType);

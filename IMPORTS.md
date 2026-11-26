@@ -2601,3 +2601,17 @@ M225 receiver-only companion accessor. The generator projects the predicate
 and Boolean returns from the checked `containsAny` body and retains the
 checked `containsEvery` path on the same Category owner.
 [M226 evidence](docs/history/milestone-226-selected-string-contains-any.md)
+
+## M228 selected native Array snapshot and checked sequence views
+
+The selected build uses unchanged Array.ceylon, ArraySequence.ceylon,
+Sequence.ceylon, Iterable.ceylon, List.ceylon and native Array.java inputs
+from revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. The generated
+Array owner adds the reference copy at native lines 1629–1633, first at
+1909–1917 and sequence at 1997–2009. It projects the reference copy directly
+for the supported storage and adapts the native annotations to the selected
+JVM slots. The checked delegates, views and cursor methods are bound to
+their actual published owners in `array-sequence-bindings.tsv`. The
+generated view shares the existing List assertion formatters. Published
+generic projections use erased casts for the canonical Empty.
+[M228 evidence](docs/history/milestone-228-selected-array-sequence.md)

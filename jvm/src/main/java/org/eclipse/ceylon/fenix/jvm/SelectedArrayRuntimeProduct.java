@@ -25,7 +25,7 @@ final class SelectedArrayRuntimeProduct {
     static final String BINDINGS = "nullable-array-bindings.tsv";
     static final String OMISSIONS = """
             Other Array element descriptors and Java factories	The iterable constructor admits Integer|Null reference storage. Other descriptor applications, factories and constructors are open.
-            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set and live List rest. Immutable sequence materialization, other operations, parents and metadata remain open.
+            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set, live List rest, first and immutable sequence snapshots. Other operations, parents and metadata remain open.
             Array application lowering	Separate JVM consumers call the native owner. Ordinary Ceylon application compilation continues to use its existing collection representation.
             """;
     private static final String ARRAY = FloatArrayRuntimeProduct.OWNER;
@@ -69,14 +69,21 @@ final class SelectedArrayRuntimeProduct {
         var indexed = (Function) member(model, "getFromFirst");
         var iterator = (Function) member(model, "iterator");
         var set = (Function) member(model, "set");
-        require(List.of(size, empty, indexed, iterator, set).stream()
+        var first = (TypedDeclaration) member(model, "first");
+        var sequence = (Function) member(model, "sequence");
+        require(List.of(size, empty, indexed, iterator, set, first, sequence).stream()
                 .allMatch(slot -> slot.isNative() && slot.isShared() && slot.isActual())
                 && size.getType().isExactly(unit.getIntegerType()) && empty.getType().isExactly(unit.getBooleanType())
                 && indexed.getType().isExactly(unit.getOptionalType(element))
                 && parameterTypes(indexed).equals(List.of(unit.getIntegerType()))
                 && iterator.getType().isExactly(unit.getIteratorDeclaration().appliedType(null, List.of(element)))
                 && parameterTypes(iterator).isEmpty() && set.isDeclaredVoid()
-                && parameterTypes(set).equals(List.of(unit.getIntegerType(), element)), "native storage slots");
+                && parameterTypes(set).equals(List.of(unit.getIntegerType(), element))
+                && first.getType().isExactly(unit.getOptionalType(element))
+                && sequence.getType().isUnion() && sequence.getType().getCaseTypes().size() == 2
+                && sequence.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(unit.getEmptyType()))
+                && sequence.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(unit.getSequenceType(element)))
+                && parameterTypes(sequence).isEmpty(), "native storage and snapshot slots");
 
         FloatIndexedRuntimeProduct.emitSelectedTail(list, generated);
         generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original));
@@ -92,6 +99,8 @@ final class SelectedArrayRuntimeProduct {
         bind(outputs, arrayUnit, indexed, ARRAY, "getFromFirst", INDEXED);
         bind(outputs, arrayUnit, iterator, ARRAY, "iterator", ITERATOR);
         bind(outputs, arrayUnit, set, ARRAY, "set", SET);
+        bind(outputs, arrayUnit, first, ARRAY, "getFirst", "()Ljava/lang/Object;");
+        bind(outputs, arrayUnit, sequence, ARRAY, "sequence", "()Lceylon/language/Sequential;");
         bind(outputs, listUnit, member(listModel, "rest"), COMPANION, "getRest", REST);
         bind(outputs, listUnit, member(listModel, "getElement"), COMPANION, "getElement", INDEXED);
         bind(outputs, listUnit, member(listModel, "Sublist"), SUBLIST, "<type>", "Lceylon/language/List$impl$Sublist;");
@@ -122,7 +131,7 @@ final class SelectedArrayRuntimeProduct {
         return function.getFirstParameterList().getParameters().stream().map(parameter -> parameter.getType()).toList();
     }
 
-    private static UnitResult unit(VerifiedLanguageSourceSet.Result selection, String source) {
+    static UnitResult unit(VerifiedLanguageSourceSet.Result selection, String source) {
         return selection.units().stream().filter(unit -> unit.unit().sourceName().equals(source)).findFirst().orElseThrow();
     }
 
@@ -130,11 +139,15 @@ final class SelectedArrayRuntimeProduct {
         return owner.getDirectMember(name, null, false);
     }
 
-    private static void bind(Map<Branch, Binding> outputs, UnitResult unit, Declaration declaration,
-                             String owner, String member, String descriptor) {
+    static void bind(Map<Branch, Binding> outputs, UnitResult unit, Declaration declaration,
+                     String owner, String member, String descriptor) {
+        bind(outputs, unit, declaration, new Binding(owner, member, descriptor));
+    }
+
+    static void bind(Map<Branch, Binding> outputs, UnitResult unit, Declaration declaration, Binding binding) {
         var site = unit.selectedDeclarations().stream().filter(candidate -> candidate.declaration().getDeclarationModel() == declaration)
-                .findFirst().orElseThrow(() -> new IllegalStateException("Missing Array/List linkage selection: " + declaration));
-        outputs.put(site.branch(), new Binding(owner, member, descriptor));
+                .findFirst().orElseThrow(() -> new IllegalStateException("Missing collection linkage selection: " + declaration));
+        outputs.put(site.branch(), binding);
     }
 
     private static String extract(byte[] original) {
@@ -154,8 +167,11 @@ final class SelectedArrayRuntimeProduct {
                 + select(lines, 1417, 1417).indent(-4) + select(lines, 1432, 1434);
         var rest = (select(lines, 2747, 2751).replace("@Override @Ignore", "@Ignore")
                 + select(lines, 2774, 2777)).replace("<? extends Element>", "<Element>");
+        var copyArray = select(lines, 1629, 1629) + select(lines, 1631, 1632).indent(-4) + "    }\n";
+        var snapshot = select(lines, 1997, 1997) + select(lines, 1999, 2009);
         return (select(lines, 1, 10) + """
                 import java.util.ArrayList;
+                import java.util.Arrays;
                 import static java.lang.System.arraycopy;
                 import ceylon.language.impl.BaseIterator;
                 import org.eclipse.ceylon.compiler.java.Util;
@@ -185,6 +201,7 @@ final class SelectedArrayRuntimeProduct {
                 + select(lines, 116, 122) + iterable + list + copy + storage
                 + select(lines, 1058, 1060) + select(lines, 1062, 1062) + select(lines, 1064, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205) + index + set
+                + copyArray + select(lines, 1909, 1917) + snapshot
                 + select(lines, 1671, 1674) + select(lines, 2110, 2114) + rest + "}\n")
                 .replace("$reifiedElement.getArrayElementClass()", "arrayElementClass($reifiedElement)");
     }

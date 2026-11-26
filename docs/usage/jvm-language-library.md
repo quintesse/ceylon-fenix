@@ -247,12 +247,21 @@ callers for the `Integer|Null` element descriptor in either member order.
 Its iterable constructor accepts a producer, a sized List or another Array.
 An Array held through the public `List` interface returns a live `getRest()`
 view, so indexed changes remain visible in existing views and their cursors.
-The `[nullable_array_bindings]` table records the native ranges, List bodies
-and descriptors. Ordinary Ceylon lowering still uses its existing collection
-representation.
+Native `Array.sequence()` returns canonical Empty or a sequence backed by
+an independent copy of the reference storage. A nonempty result is an
+`ArraySequence`. Use the published `Sequence` slots for first, size,
+indexed reads and iteration. Its `getRest()` yields an inclusive view,
+and taking the rest of a singleton returns canonical Empty. Root and tail
+descriptors preserve the original element argument. Null is a valid element
+for the supported descriptor and iterator exhaustion is canonical Finished.
+
+The `[nullable_array_bindings]` and `[array_sequence_bindings]` tables record
+the native ranges, the checked declaration bodies, and the published JVM
+slots. Ordinary Ceylon lowering still uses its existing collection representation.
 [M225 contract](../../specs/r4-selected-string-contains-every.md) ·
 [M226 contract](../../specs/r4-selected-string-contains-any.md) ·
-[M227 contract](../../specs/r4-selected-nullable-array.md)
+[M227 contract](../../specs/r4-selected-nullable-array.md) ·
+[M228 contract](../../specs/r4-selected-array-sequence.md)
 
 ## Compile independent Iterator libraries
 

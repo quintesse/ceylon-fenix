@@ -1,0 +1,306 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import static org.eclipse.ceylon.fenix.jvm.SelectedArrayRuntimeProduct.bind;
+import static org.eclipse.ceylon.fenix.jvm.SelectedArrayRuntimeProduct.unit;
+
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSelectedSequence;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.fenix.jvm.LanguageSelectionReport.Binding;
+
+/** Checked nonempty sequence and traversal owners in the selected mixed library. */
+final class SelectedSequenceRuntimeProduct {
+    static final String BINDINGS = "array-sequence-bindings.tsv";
+    private static final String ARRAY_SEQUENCE = "ceylon.language.ArraySequence";
+    private static final String SEQUENCE = LanguageRuntime.SEQUENCE;
+    private static final String SUBSEQUENCE = SEQUENCE + "$Subsequence";
+    private static final String ARRAY_SEQUENCE_SOURCE = "language/src/ceylon/language/ArraySequence.ceylon";
+    private static final String SEQUENCE_SOURCE = "language/src/ceylon/language/Sequence.ceylon";
+    static final List<String> SOURCES = List.of(ARRAY_SEQUENCE_SOURCE, SEQUENCE_SOURCE, IterableMapRuntimeProduct.UPSTREAM);
+    private static final String ELEMENT = "()Ljava/lang/Object;";
+    private static final String TAIL = "()Lceylon/language/Sequential;";
+    private static final String SLICE = "(J)Lceylon/language/Iterable;";
+    private static final String ITERATOR = "()Lceylon/language/Iterator;";
+    private static final String INDEXED = "(J)Ljava/lang/Object;";
+    private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+    private static final String SUBSEQUENCE_INIT = "(Lceylon/language/Sequence;JJ)V";
+
+    static final String OMISSIONS = """
+            Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. Other refinements, general reification and metadata remain open.
+            Bounded Iterable.take and skip	The selected Iterable defaults provide the nonpositive branches and the lazy wrappers' iterator paths. Wrapper first and string, other refinements and Iterable.sequence remain open.
+            """;
+
+    record Emission(Map<Branch, Binding> branches, String bindings) {}
+
+    private SelectedSequenceRuntimeProduct() {}
+
+    static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativeArray, Map<String, String> generated) {
+        var arrayUnit = unit(selection, ARRAY_SEQUENCE_SOURCE);
+        var sequenceUnit = unit(selection, SEQUENCE_SOURCE);
+        var iterableUnit = unit(selection, IterableMapRuntimeProduct.UPSTREAM);
+        var arraySequence = (Tree.ClassDefinition) arrayUnit.unit().compilationUnit().getDeclarations().getFirst();
+        var sequence = (Tree.InterfaceDefinition) sequenceUnit.unit().compilationUnit().getDeclarations().getFirst();
+        var iterable = (Tree.InterfaceDefinition) iterableUnit.unit().compilationUnit().getDeclarations().getFirst();
+        var traversal = VerifiedSelectedSequence.verify(arraySequence, sequence, iterable);
+
+        var arraySequenceModel = arraySequence.getDeclarationModel();
+        var sequenceModel = sequence.getDeclarationModel();
+        var iterableModel = iterable.getDeclarationModel();
+        var nestedModel = (org.eclipse.ceylon.model.typechecker.model.Class)
+                sequenceModel.getDirectMember("Subsequence", null, false);
+        var outputs = new IdentityHashMap<Branch, Binding>();
+        bind(outputs, arrayUnit, arraySequenceModel, ARRAY_SEQUENCE, "<type>", "Lceylon/language/ArraySequence;");
+        bind(outputs, arrayUnit, arraySequenceModel.getDirectMember("array", null, false),
+                ARRAY_SEQUENCE, "array", "Lceylon/language/Array;");
+        bind(outputs, arrayUnit, arraySequenceModel.getDirectMember("first", null, false), ARRAY_SEQUENCE, "getFirst", ELEMENT);
+        bind(outputs, sequenceUnit, sequenceModel, SEQUENCE, "<type>", "Lceylon/language/Sequence;");
+        bind(outputs, sequenceUnit, sequenceModel.getDirectMember("first", null, false), SEQUENCE, "getFirst", ELEMENT);
+        bind(outputs, sequenceUnit, sequenceModel.getDirectMember("lastIndex", null, false), SEQUENCE, "getLastIndex", "()J");
+        bind(outputs, sequenceUnit, sequenceModel.getDirectMember("rest", null, false), SEQUENCE, "getRest", TAIL);
+        bind(outputs, sequenceUnit, nestedModel, SUBSEQUENCE, "<type>", "Lceylon/language/Sequence$Subsequence;");
+        for (var bound : List.of("from", "to"))
+            bind(outputs, sequenceUnit, nestedModel.getDirectMember(bound, null, false), SUBSEQUENCE, bound, "J");
+        bind(outputs, sequenceUnit, nestedModel.getDirectMember("first", null, false), SUBSEQUENCE, "getFirst", ELEMENT);
+        bind(outputs, iterableUnit, iterableModel, LanguageRuntime.ITERABLE, "<type>", "Lceylon/language/Iterable;");
+        bind(outputs, iterableUnit, iterableModel.getDirectMember("iterator", null, false), LanguageRuntime.ITERABLE, "iterator", ITERATOR);
+        bind(outputs, iterableUnit, iterableModel.getDirectMember("map", null, false),
+                new Binding(LanguageRuntime.ITERABLE, "map", "(" + DESCRIPTOR + "Lceylon/language/Callable;)Lceylon/language/Iterable;",
+                        "Existing support projection in META-INF/ceylon-fenix/" + IterableMapRuntimeProduct.BINDINGS));
+        bind(outputs, iterableUnit, iterableModel.getDirectMember("take", null, false), LanguageRuntime.ITERABLE, "take", SLICE);
+        bind(outputs, iterableUnit, iterableModel.getDirectMember("skip", null, false), LanguageRuntime.ITERABLE, "skip", SLICE);
+        bind(outputs, iterableUnit, traversal.take().iterator().getDeclarationModel(),
+                "ceylon.language.Taken", "iterator", ITERATOR);
+        bind(outputs, iterableUnit, traversal.skip().iterator().getDeclarationModel(),
+                "ceylon.language.Skipped", "iterator", ITERATOR);
+        bind(outputs, iterableUnit, traversal.take().cursor().index().getDeclarationModel(),
+                "ceylon.language.Taken$Cursor", "index", "J");
+
+        generated.put("ceylon/language/ArraySequence.java", ARRAY_SEQUENCE_JAVA);
+        generated.put("ceylon/language/Sequence.java", SEQUENCE_JAVA);
+        generated.compute("ceylon/language/Iterable.java", (path, content) ->
+                content.replace("    Iterator<Element> iterator();\n", "    Iterator<Element> iterator();\n" + SLICE_DEFAULTS)
+                        + SLICE_WRAPPERS);
+        return new Emission(outputs, """
+                source	lines	owner	member	descriptor	selection
+                %1$s	1909-1917	ceylon.language.Array	getFirst	%2$s	Native first reads the positive-size reference array once
+                %1$s	1997,1999-2009	ceylon.language.Array	sequence	%3$s	Native empty branch or checked ArraySequence over new Array wrapping the copy and original descriptor
+                %1$s	1629,1631-1632	ceylon.language.Array	copyArray	%2$s	Arrays.copyOf preserves the Integer[] component and copies each reference
+                %4$s	19-25	%5$s	<init>	(%6$sLceylon/language/Array;)V	Checked backing capture and nonempty assertion
+                %4$s	27-28	%5$s	getFromFirst	%7$s	Checked delegate to native Array
+                %4$s	33	%5$s	getSize	()J	Checked delegate to native Array
+                %4$s	35	%5$s	iterator	%8$s	Checked delegate to native Array
+                %4$s	37-44	%5$s	getFirst	%2$s	Read native Array.first once and apply the checked null assertion
+                %4$s	19-21	%5$s	$getType$	()%6$s	Nominal owner and original element descriptor
+                %9$s	52	%10$s	getFirst	%2$s	Published formal refined by the checked owners
+                %9$s	68	%10$s	getLastIndex	()J	Virtual size minus one
+                %9$s	87-90	%10$s	getRest	%3$s	Canonical Empty or create Subsequence with bounds 1 and lastIndex
+                %9$s	332-336	%11$s	<init>	%12$s	Retain the enclosing receiver, its descriptor and inclusive bounds after ordered checks
+                %9$s	338-345	%11$s	getFirst	%2$s	Indexed outer read and checked null assertion
+                %9$s	357	%11$s	getSize	()J	Inclusive size
+                %9$s	359-360	%11$s	getRest	%3$s	Create sibling view on the original outer receiver or return canonical Empty
+                %9$s	365-368	%11$s	getFromFirst	%7$s	Guard the relative index before translating it into the outer sequence
+                %9$s	370	%11$s	iterator	%8$s	Use existing Iterable dispatch or adapt outer List.iterator, then call take, skip and iterator
+                %9$s	332-334	%11$s	$getType$	()%6$s	Nominal view owner and the captured element descriptor
+                %13$s	1021-1035	ceylon.language.Iterable	skip	%14$s	Return the receiver for a nonpositive count, otherwise construct the lazy wrapper
+                %13$s	1027-1032	ceylon.language.Skipped	iterator	%8$s	Open upstream once, skip with an early Finished check and return that cursor
+                %13$s	1053-1071	ceylon.language.Iterable	take	%14$s	Return the canonical empty iterable for a nonpositive count, otherwise construct the lazy wrapper
+                %13$s	1059-1066	ceylon.language.Taken	iterator	%8$s	Open upstream once and construct a fresh counted cursor
+                %13$s	1062-1065	ceylon.language.Taken$Cursor	next	%2$s	Return canonical Finished at the cutoff without another upstream pull
+                """.formatted(nativeArray, ELEMENT, TAIL, ARRAY_SEQUENCE_SOURCE, ARRAY_SEQUENCE, DESCRIPTOR,
+                INDEXED, ITERATOR, SEQUENCE_SOURCE, SEQUENCE, SUBSEQUENCE, SUBSEQUENCE_INIT,
+                IterableMapRuntimeProduct.UPSTREAM, SLICE));
+    }
+
+    private static final String ARRAY_SEQUENCE_JAVA = """
+            package ceylon.language;
+
+            import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+
+            public final class ArraySequence<Element> implements Sequence<Element>, Iterable<Element, Null> {
+                private final Array<Element> array;
+                private final TypeDescriptor elementType;
+
+                public ArraySequence(TypeDescriptor elementType, Array<Element> array) {
+                    this.array = array;
+                    this.elementType = elementType;
+                    if (array.getEmpty())
+                        throw new AssertionError("Assertion failed" + System.lineSeparator() + "\\tviolated !array.empty");
+                }
+
+                @Override public long getSize() { return array.getSize(); }
+                @Override public Element getFromFirst(long index) { return array.getFromFirst(index); }
+                @Override public Iterator<Element> iterator() { return array.iterator(); }
+                @Override public Element getFirst() {
+                    var first = array.getFirst();
+                    if (first == null && !elementType.containsNull()) throw List$impl.missingElement(elementType);
+                    return first;
+                }
+
+                @Override public TypeDescriptor $getType$() { return TypeDescriptor.klass(ArraySequence.class, elementType); }
+            }
+            """;
+
+    private static final String SEQUENCE_JAVA = """
+            package ceylon.language;
+
+            import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
+            import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+
+            public interface Sequence<Element> extends Sequential<Element>, ReifiedType {
+                Element getFirst();
+
+                default long getLastIndex() { return getSize() - 1; }
+
+                @Override default Sequential<Element> getRest() {
+                    return getSize() > 1 ? new Subsequence<>(this, 1, getLastIndex()) : emptyTail();
+                }
+
+                @SuppressWarnings("unchecked")
+                private static <E> Sequential<E> emptyTail() {
+                    // Empty supplies the same Ceylon Nothing view for every element type.
+                    return (Sequential<E>) (Sequential<?>) empty_.get_();
+                }
+
+                final class Subsequence<E> implements Sequence<E>, Iterable<E, Null> {
+                    private final Sequence<E> outer;
+                    private final TypeDescriptor elementType;
+                    private final long from;
+                    private final long to;
+
+                    Subsequence(Sequence<E> outer, long from, long to) {
+                        if (from < 0 || to < 0 || from > to) List$impl.invalidBounds(from, to);
+                        this.outer = outer;
+                        this.elementType = outer.$getType$().arguments().getFirst();
+                        this.from = from;
+                        this.to = to;
+                    }
+
+                    @Override public E getFirst() {
+                        var first = outer.get(from);
+                        if (first == null && !elementType.containsNull()) throw List$impl.missingElement(elementType);
+                        return first;
+                    }
+
+                    @Override public long getSize() { return to - from + 1; }
+
+                    @Override public Sequential<E> getRest() {
+                        return getSize() == 1 ? emptyTail() : new Subsequence<>(outer, from + 1, to);
+                    }
+
+                    @Override public E getFromFirst(long index) {
+                        return 0 <= index && index <= to - from ? outer.getFromFirst(index + from) : null;
+                    }
+
+                    @Override public Iterator<E> iterator() {
+                        return iterableOuter().take(to + 1).skip(from).iterator();
+                    }
+
+                    @SuppressWarnings("unchecked")
+                    private Iterable<E, ?> iterableOuter() {
+                        // List and Iterable retain their independently linked JVM parent contracts.
+                        if (outer instanceof Iterable<?, ?> iterable) return (Iterable<E, ?>) iterable;
+                        return outer::iterator;
+                    }
+
+                    @Override public TypeDescriptor $getType$() { return TypeDescriptor.klass(Subsequence.class, elementType); }
+                }
+            }
+            """;
+
+    private static final String SLICE_DEFAULTS = """
+
+                @SuppressWarnings("unchecked")
+                default Iterable<Element, ?> take(long taking) {
+                    if (taking <= 0) return (Iterable<Element, ?>) (Iterable<?, ?>) empty_.get_();
+                    return new Taken<>(this, taking);
+                }
+
+                default Iterable<Element, ?> skip(long skipping) {
+                    return skipping <= 0 ? this : new Skipped<>(this, skipping);
+                }
+            """;
+
+    private static final String SLICE_WRAPPERS = """
+
+            final class Taken<E> implements Iterable<E, Null> {
+                private final Iterable<E, ?> outer;
+                private final long taking;
+
+                Taken(Iterable<E, ?> outer, long taking) {
+                    this.outer = outer;
+                    this.taking = taking;
+                }
+
+                @Override public Iterator<E> iterator() { return new Cursor<>(outer.iterator(), taking); }
+
+                private static final class Cursor<E> implements Iterator<E> {
+                    private final Iterator<E> upstream;
+                    private final long taking;
+                    private long index;
+
+                    Cursor(Iterator<E> upstream, long taking) {
+                        this.upstream = upstream;
+                        this.taking = taking;
+                    }
+
+                    @Override public java.lang.Object next() {
+                        return ++index > taking ? finished_.get_() : upstream.next();
+                    }
+                }
+            }
+
+            final class Skipped<E> implements Iterable<E, Null> {
+                private final Iterable<E, ?> outer;
+                private final long skipping;
+
+                Skipped(Iterable<E, ?> outer, long skipping) {
+                    this.outer = outer;
+                    this.skipping = skipping;
+                }
+
+                @Override public Iterator<E> iterator() {
+                    var iter = outer.iterator();
+                    long index = 0;
+                    while (index++ < skipping && !(iter.next() instanceof Finished)) {}
+                    return iter;
+                }
+            }
+            """;
+
+    static void verify(ClassLoader loader) throws ReflectiveOperationException {
+        var array = loader.loadClass(FloatArrayRuntimeProduct.OWNER);
+        var sequence = loader.loadClass(SEQUENCE);
+        var sequential = loader.loadClass(LanguageRuntime.SEQUENTIAL);
+        var list = loader.loadClass(LanguageRuntime.LIST);
+        var iterable = loader.loadClass(LanguageRuntime.ITERABLE);
+        var iterator = loader.loadClass(LanguageRuntime.ITERATOR);
+        var root = loader.loadClass(ARRAY_SEQUENCE);
+        var view = loader.loadClass(SUBSEQUENCE);
+        var descriptor = loader.loadClass(LanguageRuntime.TYPE_DESCRIPTOR);
+        var lookup = MethodHandles.publicLookup();
+        lookup.findVirtual(array, "getFirst", MethodType.methodType(Object.class));
+        lookup.findVirtual(array, "sequence", MethodType.methodType(sequential));
+        lookup.findVirtual(sequence, "getLastIndex", MethodType.methodType(long.class));
+        lookup.findVirtual(sequence, "getRest", MethodType.methodType(sequential));
+        lookup.findVirtual(sequence, "getRest", MethodType.methodType(list));
+        lookup.findVirtual(iterable, "take", MethodType.methodType(iterable, long.class));
+        lookup.findVirtual(iterable, "skip", MethodType.methodType(iterable, long.class));
+        lookup.findConstructor(root, MethodType.methodType(void.class, descriptor, array));
+        for (var owner : List.of(root, view)) {
+            if (!sequence.isAssignableFrom(owner) || !iterable.isAssignableFrom(owner))
+                throw new IllegalStateException("Missing checked sequence parents: " + owner.getName());
+            lookup.findVirtual(owner, "$getType$", MethodType.methodType(descriptor));
+            lookup.findVirtual(owner, "getSize", MethodType.methodType(long.class));
+            lookup.findVirtual(owner, "getFirst", MethodType.methodType(Object.class));
+            lookup.findVirtual(owner, "getFromFirst", MethodType.methodType(Object.class, long.class));
+            lookup.findVirtual(owner, "iterator", MethodType.methodType(iterator));
+        }
+        view.getDeclaredConstructor(sequence, long.class, long.class);
+    }
+}

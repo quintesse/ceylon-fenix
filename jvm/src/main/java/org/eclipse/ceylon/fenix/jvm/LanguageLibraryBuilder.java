@@ -629,6 +629,9 @@ public final class LanguageLibraryBuilder {
         var selectedArray = selectedString
                 ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
                 : null;
+        var selectedSequence = selectedString
+                ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), generated)
+                : null;
         if (string) {
             StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser, formatHelpers);
             generated.put(StringRuntimeProduct.SOURCE,
@@ -684,6 +687,9 @@ public final class LanguageLibraryBuilder {
                         SelectedArrayRuntimeProduct.LIST_SOURCE))
                     provenance.put(source, selection.sourceDigests().get(source));
             }
+            if (selectedSequence != null)
+                for (var source : SelectedSequenceRuntimeProduct.SOURCES)
+                    provenance.put(source, selection.sourceDigests().get(source));
             if (floatParser) provenance.put("language/src/ceylon/language/parseFloat.ceylon", VerifiedFloatParser.SHA256);
             if (stringBuilder) VerifiedStringBuilder.PINS.forEach((source, digest) -> provenance.put(
                     "language/src/ceylon/language/" + source.substring(source.lastIndexOf('/') + 1), digest));
@@ -774,6 +780,8 @@ public final class LanguageLibraryBuilder {
                     category.bindings().getBytes(StandardCharsets.UTF_8));
             if (selectedArray != null) write(classes.resolve(RECORDS + SelectedArrayRuntimeProduct.BINDINGS),
                     selectedArray.bindings().getBytes(StandardCharsets.UTF_8));
+            if (selectedSequence != null) write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.BINDINGS),
+                    selectedSequence.bindings().getBytes(StandardCharsets.UTF_8));
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
                     + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
             for (var entry : runtimeRecords.entrySet())
@@ -846,7 +854,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedArrayPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedSequencePayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -894,7 +902,8 @@ public final class LanguageLibraryBuilder {
                     : selectedContextual ? "contextual.jar" : selection == null ? "library.jar" : "leaves.jar");
             packageClasses(classes, jar);
             if (selection != null)
-                LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category, selectedArray, jar);
+                LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
+                        selectedArray, selectedSequence, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1019,6 +1028,7 @@ public final class LanguageLibraryBuilder {
             if (selectedString) {
                 CategoryRuntimeProduct.verify(loader);
                 SelectedArrayRuntimeProduct.verify(loader);
+                SelectedSequenceRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
@@ -1116,7 +1126,7 @@ public final class LanguageLibraryBuilder {
                 "beyond toInt and makeUnimplementedMixinAccessException",
                 "beyond toInt, makeUnimplementedMixinAccessException and throwableMessage");
         if (emptySequence) omissions += EmptySequenceRuntimeProduct.omissions(tuple, fixedUnaryCallable);
-        if (tuple) omissions += TupleRuntimeProduct.OMISSIONS;
+        if (tuple) omissions += TupleRuntimeProduct.omissions(selectedString);
         if (emptyOrSingleton) omissions += EmptyOrSingletonRuntimeProduct.OMISSIONS;
         if (singleton) omissions += string ? SingletonRuntimeProduct.optionalOmissions(singletonMap)
                 .replace("outside Integer and Integer?", "outside Integer, Integer? and Character")
@@ -1127,10 +1137,7 @@ public final class LanguageLibraryBuilder {
                 .replace("only the checked Integer, Integer|Null and Character applications",
                         "only the checked Integer, Integer|Null, Character and Float applications");
         if (fixedUnaryCallable) omissions += CallableRuntimeProduct.omissions(singletonMap, everyPair);
-        if (iterableMap) omissions += string ? IterableMapRuntimeProduct.OMISSIONS.replace(
-                "Empty and other sequence implementations do not expose this JVM interface.",
-                "Empty exposes its original map refinement and String uses this JVM interface for construction and traversal.")
-                : IterableMapRuntimeProduct.OMISSIONS;
+        if (iterableMap) omissions += IterableMapRuntimeProduct.omissions(string, selectedString);
         if (string) omissions += StringRuntimeProduct.OMISSIONS;
         if (everyPair) {
             omissions = omissions.replace("Descriptor unions other than Integer|Null",
@@ -1185,7 +1192,7 @@ public final class LanguageLibraryBuilder {
                 "equality, other membership operations, other text operations")
                 .replace("The bounded projection uses the checked Empty refinements; nonempty List execution is outside this product",
                         "The projection supplies checked Empty refinements and the live List rest and Sublist paths. Other List defaults are open.")
-                + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS;
+                + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

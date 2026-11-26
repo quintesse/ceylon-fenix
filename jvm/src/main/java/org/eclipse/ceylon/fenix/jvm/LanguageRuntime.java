@@ -546,6 +546,45 @@ final class LanguageRuntime {
     private static final Map<String, Pin> SELECTED_STRING_PINS = selectedStringPins();
     private static final String SELECTED_ARRAY_RECORD = "META-INF/ceylon-fenix/" + SelectedArrayRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_ARRAY_PINS = selectedArrayPins();
+    private static final String SELECTED_SEQUENCE_RECORD = "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_SEQUENCE_PINS = selectedSequencePins();
+
+    private static Map<String, Pin> selectedSequencePins() {
+        var pins = new HashMap<>(SELECTED_ARRAY_PINS);
+        pins.put(SELECTED_SEQUENCE_RECORD,
+                new Pin(4413, "b6b8b91518d8335ed032be37f0fe578043f1aa1396ddcdc6e9e9f27c70382840"));
+        pins.put(ENTRY_INDEX,
+                new Pin(13320, "5adaa3437655946407708f0259da44b0946c97b813b0cfd40a72eabbd5ae450c"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(9106, "62360f9b1e155bab4ea6f32f8eb673a03aeff505076017821e09879d1d59647d"));
+        pins.put(PROVENANCE,
+                new Pin(9691, "e119168cdee30dc472700127ec34d7ac60ce99b9f1d89f87ad723e8dee8506f7"));
+        pins.put(classEntry("ceylon.language.Array$ArrayIterator"),
+                new Pin(1676, "b589ad165fb903051bf3673f0207aaaf1870de9e1e290d5c9cd5f0a8590e1b47"));
+        pins.put(classEntry("ceylon.language.Array"),
+                new Pin(8728, "db87b39c051b4f8bea2203214ba15e663e8f6a5d37ff81f7750828f4694c42b2"));
+        pins.put(classEntry("ceylon.language.ArraySequence"),
+                new Pin(2665, "057d13f619aeb941ef94a3a7b31fdaf026ffbec231e0a142784d779923ff65eb"));
+        pins.put(classEntry("ceylon.language.Iterable"),
+                new Pin(1300, "3c4b2a1f74dc96380d2654c96247f9fefc9ec44f33c845c1618c2cbe65c45f98"));
+        pins.put(classEntry("ceylon.language.List$impl"),
+                new Pin(3539, "91c09c4d41a0eac905052be02d52031964dad53440a368e1a290f20b1410807f"));
+        pins.put(classEntry("ceylon.language.Mapped$Cursor"),
+                new Pin(1374, "d748e14b9aaf3a77b1068c8ba552900cecc2d53663c4902cfa5caae939888a0a"));
+        pins.put(classEntry("ceylon.language.Mapped"),
+                new Pin(1867, "cbd9950248b666648c6985a83d1d347a37e0059eba65dd409f887b0172a670b5"));
+        pins.put(classEntry("ceylon.language.Sequence$Subsequence"),
+                new Pin(3362, "b98d5dbad0cdaa9cc84c73ede115c7770729b5b338c82be8c3c7bd516b831d3e"));
+        pins.put(classEntry("ceylon.language.Sequence"),
+                new Pin(1214, "1ef4e566132a92b3bcd35b41358cfb452b2ea89ed9ac264dd7e609f7e5950385"));
+        pins.put(classEntry("ceylon.language.Skipped"),
+                new Pin(906, "f967b216e659eab6d65eaf543aeb03885d2351899bd01f3f89d5d99ed9389c32"));
+        pins.put(classEntry("ceylon.language.Taken$Cursor"),
+                new Pin(901, "0d488df66a60060e67e201c5aa1aabf605a2e6459b4d560b9075656f8ae97c2a"));
+        pins.put(classEntry("ceylon.language.Taken"),
+                new Pin(878, "d145b4bc3b7348f4e74775853859806afe21bfe82e47ef57d6f5a9886149c06a"));
+        return Map.copyOf(pins);
+    }
 
     private static Map<String, Pin> selectedArrayPins() {
         var pins = new HashMap<>(SELECTED_STRING_PINS);
@@ -1145,8 +1184,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedArrayPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_ARRAY_PINS, Set.of());
+    static void verifySelectedSequencePayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_SEQUENCE_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1215,6 +1254,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_SEQUENCE_RECORD) != null ? SELECTED_SEQUENCE_PINS
                         : jar.getJarEntry(SELECTED_ARRAY_RECORD) != null ? SELECTED_ARRAY_PINS
                         : jar.getJarEntry(CATEGORY_RECORD) != null ? SELECTED_STRING_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS

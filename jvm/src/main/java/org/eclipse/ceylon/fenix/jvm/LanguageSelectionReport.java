@@ -11,14 +11,18 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 
 /** Accounts for the pinned frontend inputs and their selection-driven JVM emissions. */
 final class LanguageSelectionReport {
-    record Binding(String owner, String member, String descriptor) {}
+    record Binding(String owner, String member, String descriptor, String attribution) {
+        Binding(String owner, String member, String descriptor) {
+            this(owner, member, descriptor, "");
+        }
+    }
 
     private LanguageSelectionReport() {}
 
     static void write(Path report, VerifiedLanguageSourceSet.Result selection,
                       List<VerifiedJvmLeaves.Body> emitted,
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
-                      SelectedArrayRuntimeProduct.Emission array, Path jar) throws IOException {
+                      SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -31,6 +35,10 @@ final class LanguageSelectionReport {
         if (contextual != null) row(records, "contextual_source_map", "META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP);
         if (category != null) row(records, "category_bindings", "META-INF/ceylon-fenix/" + CategoryRuntimeProduct.BINDINGS);
         if (array != null) row(records, "nullable_array_bindings", "META-INF/ceylon-fenix/" + SelectedArrayRuntimeProduct.BINDINGS);
+        if (sequence != null) {
+            row(records, "array_sequence_bindings", "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.BINDINGS);
+            row(records, "iterable_map_bindings", "META-INF/ceylon-fenix/" + IterableMapRuntimeProduct.BINDINGS);
+        }
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -56,6 +64,7 @@ final class LanguageSelectionReport {
         if (contextual != null) bindings.putAll(contextual.branches());
         if (category != null) bindings.putAll(category.branches());
         if (array != null) bindings.putAll(array.branches());
+        if (sequence != null) bindings.putAll(sequence.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -67,7 +76,7 @@ final class LanguageSelectionReport {
             for (var branch : unit.declarations()) {
                 var binding = bindings.get(branch);
                 var reason = switch (branch.disposition()) {
-                    case CEYLON -> binding != null ? "" : contextual == null
+                    case CEYLON -> binding != null ? binding.attribution() : contextual == null
                             ? "Outside the two selected JVM bodies" : "Outside the selected JVM emission";
                     case CONTRACT -> binding == null ? "Declaration contract or Java counterpart supplies implementation"
                             : "Emitted from verified native counterpart";
@@ -95,6 +104,7 @@ final class LanguageSelectionReport {
         }
         if (category != null) records.append("[category_bindings]\n").append(category.bindings());
         if (array != null) records.append("[nullable_array_bindings]\n").append(array.bindings());
+        if (sequence != null) records.append("[array_sequence_bindings]\n").append(sequence.bindings());
         Files.writeString(report, records);
     }
 

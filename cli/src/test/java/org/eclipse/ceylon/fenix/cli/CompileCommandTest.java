@@ -4483,7 +4483,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(31, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(52, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4509,6 +4509,7 @@ class CompileCommandTest {
         assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(jar).keySet()));
         assertCategoryBytecode(jar, classes, report);
         assertNullableArrayBytecode(jar, report, pins);
+        assertArraySequenceBytecode(jar, report, pins);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString())));
@@ -4584,6 +4585,99 @@ class CompileCommandTest {
             assertEquals("ceylon/language/List.getFromFirst(J)Ljava/lang/Object;", memberKey(indexed));
             assertEquals(Opcode.INVOKEINTERFACE, indexed.opcode());
         }
+    }
+
+    private static void assertArraySequenceBytecode(Path jar, Map<String, List<String>> report,
+                                                    Map<String, List<String>> pins) throws IOException {
+        var record = "META-INF/ceylon-fenix/array-sequence-bindings.tsv";
+        var iterableMapRecord = "META-INF/ceylon-fenix/iterable-map-bindings.tsv";
+        var tail = "()Lceylon/language/Sequential;";
+        var iterator = "()Lceylon/language/Iterator;";
+        var slice = "(J)Lceylon/language/Iterable;";
+        var element = "()Ljava/lang/Object;";
+        var indexed = "(J)Ljava/lang/Object;";
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var constructor = "(Lceylon/language/Sequence;JJ)V";
+        var array = "ceylon/language/Array";
+        var sequence = "ceylon/language/Sequence";
+        var root = "ceylon/language/ArraySequence";
+        var view = sequence + "$Subsequence";
+        var iterable = "ceylon/language/Iterable";
+        var map = "(" + descriptor + "Lceylon/language/Callable;)Lceylon/language/Iterable;";
+        assertTrue(report.get("[build]").contains("array_sequence_bindings\t" + record));
+        assertTrue(report.get("[build]").contains("iterable_map_bindings\t" + iterableMapRecord));
+        try (var archive = new JarFile(jar.toFile())) {
+            var provenance = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            for (var name : List.of("ArraySequence", "Sequence", "Iterable")) {
+                var source = "language/src/ceylon/language/" + name + ".ceylon";
+                assertTrue(provenance.contains(pins.get(source).getFirst() + "\t" + source + "\n"));
+            }
+            assertEquals(jarText(archive, record).lines().toList(), report.get("[array_sequence_bindings]"));
+            var emitted = report.get("[branches]").stream().map(line -> line.split("\t", -1))
+                    .filter(fields -> fields[9].equals("emitted")).toList();
+            for (var expected : List.of(
+                    "23:ceylon.language.ArraySequence.array:Lceylon/language/Array;",
+                    "46:ceylon.language.Sequence.<type>:Lceylon/language/Sequence;",
+                    "169:ceylon.language.Iterable.<type>:Lceylon/language/Iterable;",
+                    "178:ceylon.language.Iterable.iterator:" + iterator,
+                    "332:ceylon.language.Sequence$Subsequence.from:J",
+                    "332:ceylon.language.Sequence$Subsequence.to:J",
+                    "1027:ceylon.language.Skipped.iterator:" + iterator,
+                    "1059:ceylon.language.Taken.iterator:" + iterator,
+                    "1062:ceylon.language.Taken$Cursor.index:J")) {
+                assertTrue(emitted.stream().anyMatch(fields ->
+                        expected.equals(fields[2] + ":" + fields[11] + "." + fields[12] + ":" + fields[13])), expected);
+            }
+            assertTrue(emitted.stream().anyMatch(fields ->
+                    fields[0].equals("language/src/ceylon/language/Iterable.ceylon") && fields[2].equals("406")
+                            && fields[10].equals("Existing support projection in " + iterableMapRecord)
+                            && fields[11].equals("ceylon.language.Iterable") && fields[12].equals("map")
+                            && fields[13].equals(map)));
+            assertTrue(jarText(archive, iterableMapRecord).contains("\tceylon.language.Iterable\tmap\t"));
+            var omissions = jarText(archive, "META-INF/ceylon-fenix/library-omissions.tsv").lines().toList();
+            assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable.map receivers\t")
+                    && line.contains("ArraySequence and Subsequence expose the projected JVM Iterable.")));
+            assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable surface\t")
+                    && line.contains("iterator formal and the map, take and skip defaults")));
+            assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Other Sequence slots\t")
+                    && line.contains("first, lastIndex and rest slots")));
+            assertMemberCalls(archive, array, "sequence", tail, List.of(
+                    array + ".getEmpty()Z", "ceylon/language/empty_.get_()Lceylon/language/Empty;",
+                    array + ".copyArray" + element, array + ".<init>(" + descriptor + "Ljava/lang/Object;)V",
+                    root + ".<init>(" + descriptor + "Lceylon/language/Array;)V"));
+            assertMemberCalls(archive, array, "copyArray", element,
+                    List.of("java/util/Arrays.copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;"));
+            assertMemberCalls(archive, root, "getSize", "()J", List.of(array + ".getSize()J"));
+            assertMemberCalls(archive, root, "getFromFirst", indexed, List.of(array + ".getFromFirst" + indexed));
+            assertMemberCalls(archive, root, "iterator", iterator, List.of(array + ".iterator" + iterator));
+            assertMemberCalls(archive, root, "getFirst", element, List.of(array + ".getFirst" + element,
+                    "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.containsNull()Z",
+                    "ceylon/language/List$impl.missingElement(" + descriptor + ")Lceylon/language/AssertionError;"));
+            assertMemberCalls(archive, sequence, "getRest", tail, List.of(
+                    sequence + ".getSize()J", sequence + ".getLastIndex()J", view + ".<init>" + constructor,
+                    sequence + ".emptyTail" + tail));
+            assertMemberCalls(archive, view, "getRest", tail,
+                    List.of(view + ".getSize()J", sequence + ".emptyTail" + tail, view + ".<init>" + constructor));
+            assertMemberCalls(archive, view, "getFromFirst", indexed, List.of(sequence + ".getFromFirst" + indexed));
+            assertMemberCalls(archive, view, "iterator", iterator, List.of(
+                    view + ".iterableOuter()Lceylon/language/Iterable;",
+                    iterable + ".take" + slice, iterable + ".skip" + slice, iterable + ".iterator" + iterator));
+            assertMemberCalls(archive, "ceylon/language/Taken", "iterator", iterator,
+                    List.of(iterable + ".iterator" + iterator, "ceylon/language/Taken$Cursor.<init>(Lceylon/language/Iterator;J)V"));
+            assertMemberCalls(archive, "ceylon/language/Taken$Cursor", "next", element,
+                    List.of("ceylon/language/finished_.get_()Lceylon/language/Finished;", "ceylon/language/Iterator.next" + element));
+            assertMemberCalls(archive, "ceylon/language/Skipped", "iterator", iterator,
+                    List.of(iterable + ".iterator" + iterator, "ceylon/language/Iterator.next" + element));
+        }
+    }
+
+    private static void assertMemberCalls(JarFile archive, String owner, String method, String descriptor,
+                                          List<String> expected) throws IOException {
+        var entry = archive.getJarEntry(owner + ".class");
+        assertNotNull(entry, owner);
+        var bytes = archive.getInputStream(entry).readAllBytes();
+        assertEquals(expected, methodCalls(bytes, method, descriptor).stream().map(CompileCommandTest::memberKey).toList(),
+                owner + "." + method + descriptor);
     }
 
     private static void assertCategoryBindings(Map<String, List<String>> report, String method, int declaration, int callback,

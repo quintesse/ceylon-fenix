@@ -17,12 +17,22 @@ final class IterableMapRuntimeProduct {
             language/src/ceylon/language/Iterable.ceylon	checked comprehension over this	ceylon.language.Iterable	map	<Result>(Result(Element)) -> Iterable<Result,Absent>
             language/src/ceylon/language/Singleton.ceylon	covariant JVM bridge	ceylon.language.Singleton	map	<Result>(Result(Element)) -> Singleton<Result>
             """;
-    static final String OMISSIONS = """
-            Iterable surface	Only the iterator formal and map default are projected
-            Iterable.map receivers	Source producers with Null absence inherit the default. Singleton retains its eager refinement and the Nothing view. Empty and other sequence implementations do not expose this JVM interface.
+    private static final String OMISSIONS = """
+            Iterable surface	%s
+            Iterable.map receivers	Source producers with Null absence inherit the default. Singleton retains its eager refinement and the Nothing view. %s
             """;
 
     private IterableMapRuntimeProduct() {}
+
+    static String omissions(boolean string, boolean selectedSequence) {
+        var surface = selectedSequence ? "The iterator formal and the map, take and skip defaults are projected."
+                : "Only the iterator formal and map default are projected";
+        var receivers = selectedSequence
+                ? "Empty exposes its original map refinement. String, native Array, its live List view, ArraySequence and Subsequence expose the projected JVM Iterable."
+                : string ? "Empty exposes its original map refinement and String uses this JVM interface for construction and traversal."
+                : "Empty and other sequence implementations do not expose this JVM interface.";
+        return OMISSIONS.formatted(surface, receivers);
+    }
 
     static void emit(VerifiedStreamUnit checked, Map<String, String> generated, boolean nonemptyFloat) {
         var owner = checked.declaration();

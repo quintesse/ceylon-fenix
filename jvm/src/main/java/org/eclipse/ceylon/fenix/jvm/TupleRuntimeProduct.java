@@ -10,8 +10,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 /** Checked public Sequence projection and linkage checks for the selected native Tuple. */
 final class TupleRuntimeProduct {
     static final String BINDINGS = "tuple-bindings.tsv";
-    static final String OMISSIONS = """
-            Sequence outside first and inherited List and Sequential slots	Only the checked public slots needed for a one-item native Tuple are projected
+    private static final String TUPLE_OMISSIONS = """
             Tuple other constructors, shapes, flattening and collection methods	The native selection accepts one payload and the canonical Empty tail
             Tuple metamodel descriptor lookup and union	Integer and Empty have closed nominal mappings; Character provides ReifiedType and Empty contributes bottom
             Tuple Java serialization interface and serialVersionUID	Java object stream serialization is outside the selected native projection
@@ -20,6 +19,13 @@ final class TupleRuntimeProduct {
             """;
 
     private TupleRuntimeProduct() {}
+
+    static String omissions(boolean selectedSequence) {
+        return (selectedSequence
+                ? "Other Sequence slots\tThe checked first, lastIndex and rest slots are projected alongside the inherited List and Sequential slots.\n"
+                : "Sequence outside first and inherited List and Sequential slots\tOnly the checked public slots needed for a one-item native Tuple are projected\n")
+                + TUPLE_OMISSIONS;
+    }
 
     static String emit(VerifiedSequences checked, Map<String, String> generated) {
         var sequence = checked.sequence().declaration();
