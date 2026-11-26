@@ -11,6 +11,7 @@ import java.lang.classfile.MethodModel;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LoadInstruction;
+import java.lang.classfile.instruction.StoreInstruction;
 import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
@@ -4483,25 +4484,35 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(52, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(53, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
         var source = dir.resolve("category-contains-every.ceylon");
         var observer = dir.resolve("CategoryObserver.java");
         var nullableArrayObserver = dir.resolve("NullableArrayObserver.java");
-        for (var file : List.of(source, observer, nullableArrayObserver)) {
-            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + file.getFileName())) {
+        var producerRoot = dir.resolve("sources");
+        var producerSource = producerRoot.resolve("producer/Finite.ceylon");
+        Files.createDirectories(producerSource.getParent());
+        for (var file : List.of(source, observer, nullableArrayObserver, producerSource)) {
+            var relative = file.equals(producerSource) ? "producer/Finite.ceylon" : file.getFileName().toString();
+            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
                 Files.copy(Objects.requireNonNull(fixture), file);
             }
         }
+        var compiledProducer = dir.resolve("producer.jar");
+        assertBatchExit("Compiled library to " + compiledProducer + System.lineSeparator(),
+                command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
+                        "--language-runtime", built.toString(), producerSource.toString()));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
+                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
+                built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
+        var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
         var observerClasses = Files.move(compiledObserver, relocated.resolve("observer"));
         var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", jar.toString(), source.toString());
         assertEquals(0, compiled.exit, compiled.err);
@@ -4510,9 +4521,10 @@ class CompileCommandTest {
         assertCategoryBytecode(jar, classes, report);
         assertNullableArrayBytecode(jar, report, pins);
         assertArraySequenceBytecode(jar, report, pins);
+        assertIterableSequenceBytecode(jar, observerClasses, report);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
-                "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), jar.toString()),
-                "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString())));
+                "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
+                "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
 
         for (var method : List.of("containsEvery", "containsAny")) {
             var name = "unsupported-" + method;
@@ -4638,7 +4650,7 @@ class CompileCommandTest {
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable.map receivers\t")
                     && line.contains("ArraySequence and Subsequence expose the projected JVM Iterable.")));
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable surface\t")
-                    && line.contains("iterator formal and the map, take and skip defaults")));
+                    && line.contains("iterator formal, the map, take and skip defaults and the bounded sequence default-body binding")));
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Other Sequence slots\t")
                     && line.contains("first, lastIndex and rest slots")));
             assertMemberCalls(archive, array, "sequence", tail, List.of(
@@ -4668,6 +4680,53 @@ class CompileCommandTest {
                     List.of("ceylon/language/finished_.get_()Lceylon/language/Finished;", "ceylon/language/Iterator.next" + element));
             assertMemberCalls(archive, "ceylon/language/Skipped", "iterator", iterator,
                     List.of(iterable + ".iterator" + iterator, "ceylon/language/Iterator.next" + element));
+        }
+    }
+
+    private static void assertIterableSequenceBytecode(Path jar, Path observer, Map<String, List<String>> report)
+            throws IOException {
+        var source = "language/src/ceylon/language/Iterable.ceylon";
+        var owner = "ceylon/language/Iterable";
+        var method = "$sequence$default";
+        var typeDescriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var signature = "(" + typeDescriptor + "Lceylon/language/Iterable;)Lceylon/language/Sequential;";
+        var bindingRecord = "META-INF/ceylon-fenix/iterable-sequence-bindings.tsv";
+        var attribution = "Static JVM default-body binding for Iterable<Integer?,Null>; the caller selects the inherited body";
+        assertTrue(report.get("[build]").contains("iterable_sequence_bindings\t" + bindingRecord));
+        assertTrue(report.get("[branches]").stream().anyMatch(line -> line.startsWith(source + "\tsequence\t294\t")
+                && line.endsWith("\temitted\t" + attribution + "\tceylon.language.Iterable\t" + method + "\t" + signature)));
+        var caller = Files.readAllBytes(observer.resolve("NullableArrayObserver.class"));
+        var calls = methodCalls(caller, "materialize",
+                "(" + typeDescriptor + "Lproducer/Finite;)Lceylon/language/Sequential;");
+        assertEquals(List.of(owner + "." + method + signature), calls.stream().map(CompileCommandTest::memberKey).toList());
+        assertEquals(Opcode.INVOKESTATIC, calls.getFirst().opcode());
+
+        try (var archive = new JarFile(jar.toFile())) {
+            var bindings = jarText(archive, bindingRecord).lines().toList();
+            assertEquals(bindings, report.get("[iterable_sequence_bindings]"));
+            assertEquals(2, bindings.size());
+            assertTrue(bindings.getLast().startsWith(source + "\t294-304\tceylon.language.Iterable\t" + method + "\t"
+                    + signature + "\t" + attribution));
+            var omissions = jarText(archive, "META-INF/ceylon-fenix/library-omissions.tsv");
+            assertTrue(omissions.lines().anyMatch(line -> line.startsWith("Other Iterable.sequence linkage\t")
+                    && line.contains("Integer|Null descriptor") && line.contains("Null absence and the inherited default")));
+            assertFalse(omissions.contains("Iterable.sequence remain open"));
+            assertMemberCalls(archive, owner, method, signature, List.of(
+                    "ceylon/language/Array.<init>(" + typeDescriptor + "Lceylon/language/Iterable;)V",
+                    "ceylon/language/Array.getEmpty()Z",
+                    "ceylon/language/empty_.get_()Lceylon/language/Empty;",
+                    "ceylon/language/ArraySequence.<init>(" + typeDescriptor + "Lceylon/language/Array;)V"));
+
+            var code = methodInstructions(archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes(), method);
+            var constructors = code.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                    .filter(call -> call.name().equalsString("<init>")).toList();
+            int createArray = code.indexOf(constructors.getFirst());
+            int createSequence = code.indexOf(constructors.getLast());
+            int savedArray = assertInstanceOf(StoreInstruction.class, code.get(createArray + 1)).slot();
+            assertEquals(savedArray, assertInstanceOf(LoadInstruction.class, code.get(createArray + 2)).slot());
+            assertEquals(savedArray, assertInstanceOf(LoadInstruction.class, code.get(createSequence - 1)).slot());
+            assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(createArray - 2)).slot());
+            assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(createSequence - 2)).slot());
         }
     }
 

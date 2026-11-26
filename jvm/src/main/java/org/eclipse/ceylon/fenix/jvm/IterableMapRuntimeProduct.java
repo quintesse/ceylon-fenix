@@ -25,7 +25,7 @@ final class IterableMapRuntimeProduct {
     private IterableMapRuntimeProduct() {}
 
     static String omissions(boolean string, boolean selectedSequence) {
-        var surface = selectedSequence ? "The iterator formal and the map, take and skip defaults are projected."
+        var surface = selectedSequence ? "The iterator formal, the map, take and skip defaults and the bounded sequence default-body binding are projected."
                 : "Only the iterator formal and map default are projected";
         var receivers = selectedSequence
                 ? "Empty exposes its original map refinement. String, native Array, its live List view, ArraySequence and Subsequence expose the projected JVM Iterable."

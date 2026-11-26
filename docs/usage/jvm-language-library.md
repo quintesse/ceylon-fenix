@@ -257,11 +257,27 @@ for the supported descriptor and iterator exhaustion is canonical Finished.
 
 The `[nullable_array_bindings]` and `[array_sequence_bindings]` tables record
 the native ranges, the checked declaration bodies, and the published JVM
-slots. Ordinary Ceylon lowering still uses its existing collection representation.
+slots. The same selected product exposes the checked `Iterable.sequence()`
+default through `Iterable.$sequence$default(elementType, receiver)` to
+JVM callers. Supply a finite source producer checked as
+`Iterable<Integer?,Null>` that inherits this default, and pass its
+`Integer|Null` element descriptor in either constituent order. The Java
+receiver signature fixes Absent to Null, while the explicit descriptor
+preserves element nullability that the erased Integer box cannot express.
+The caller selects the inherited body using this static binding. Array's
+virtual snapshot and ordinary Ceylon sequence dispatch continue through
+their existing entry points.
+
+The binding eagerly visits the producer once. It returns canonical Empty
+or materializes an ArraySequence over the Array populated by that visit.
+The result uses the published Sequential slots. The
+`[iterable_sequence_bindings]` table records the source range and the JVM
+signature.
 [M225 contract](../../specs/r4-selected-string-contains-every.md) ·
 [M226 contract](../../specs/r4-selected-string-contains-any.md) ·
 [M227 contract](../../specs/r4-selected-nullable-array.md) ·
-[M228 contract](../../specs/r4-selected-array-sequence.md)
+[M228 contract](../../specs/r4-selected-array-sequence.md) ·
+[M229 contract](../../specs/r4-selected-iterable-sequence.md)
 
 ## Compile independent Iterator libraries
 

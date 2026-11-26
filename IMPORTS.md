@@ -2615,3 +2615,19 @@ their actual published owners in `array-sequence-bindings.tsv`. The
 generated view shares the existing List assertion formatters. Published
 generic projections use erased casts for the canonical Empty.
 [M228 evidence](docs/history/milestone-228-selected-array-sequence.md)
+
+## M229 selected Iterable.sequence default
+
+The selected JVM build checks `language/src/ceylon/language/Iterable.ceylon`
+at lines 294–304 in the verified export of revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Its SHA-256 is
+`444e7b8709c1beec9d67261e9a1c4f4ecca3d173965e0abb0130384153e0afbd`.
+The checked Ceylon source, its native Array dependency and the loaded
+ArraySequence and Empty source inputs retain their pinned bytes.
+The JVM projection supplies Element explicitly and fixes Absent to
+Null. Empty's covariant Nothing element type satisfies the source
+assertion for this application. Both arms return through the published
+Sequential carrier, and the nonempty arm passes the stored native Array
+directly to ArraySequence. The JVM entry and source range are recorded
+in `iterable-sequence-bindings.tsv`.
+[M229 evidence](docs/history/milestone-229-selected-iterable-sequence.md)

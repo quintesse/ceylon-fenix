@@ -165,7 +165,6 @@ public final class VerifiedStreamUnit {
         if (iterable) {
             verifyAssertionMessage(firstAssertion);
             verifyAssertionMessage(reduceAssertion);
-            verifyAssertionMessage(sequence.empty());
         }
         var formal=(Function)model.getDirectMember(iterable?"iterator":"next",null,false);
         require(formal.getFirstParameterList().getParameters().isEmpty());
@@ -271,14 +270,29 @@ public final class VerifiedStreamUnit {
                 && arguments.getFirst().getModel() instanceof Value && arguments.getFirst().getType().isExactly(element));
         return predicate;
     }
+    /** Verifies the selected default in a checked Iterable compilation unit. */
+    public static SequenceBody verifySequence(Tree.InterfaceDefinition syntax) {
+        var owner = syntax.getDeclarationModel();
+        var unit = owner.getUnit();
+        require(owner == unit.getIterableDeclaration());
+        var method = (Function) owner.getDirectMember("sequence", null, false);
+        var definition = syntax.getInterfaceBody().getStatements().stream()
+                .filter(Tree.MethodDefinition.class::isInstance).map(Tree.MethodDefinition.class::cast)
+                .filter(candidate -> candidate.getDeclarationModel() == method).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing checked Iterable.sequence default"));
+        return verifySequence(definition, owner, method, unit.getPackage());
+    }
+
     private static SequenceBody verifySequence(Tree.Declaration syntax, Interface owner, Function method, Package pkg) {
         var unit = method.getUnit();
         var element = owner.getTypeParameters().getFirst().getType();
         var absent = owner.getTypeParameters().getLast().getType();
         var emptyType = ModelUtil.intersectionType(unit.getEmptyType(), owner.getType(), unit);
         var result = ModelUtil.union(List.of(unit.getSequenceType(element),emptyType),unit);
-        require(method.isDefault() && !method.isActual() && !method.isDeclaredVoid()
-            && method.getFirstParameterList().getParameters().isEmpty() && method.getType().isExactly(result));
+        require(method.isShared() && method.getContainer() == owner && method.isDefault() && !method.isActual()
+            && !method.isFormal() && !method.isDeclaredVoid() && method.getTypeParameters().isEmpty()
+            && method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().isEmpty()
+            && method.getType().isExactly(result));
         var definition = (Tree.MethodDefinition) syntax;
         var body = definition.getBlock().getStatements();
         require(body.size() == 2 && body.getFirst() instanceof Tree.AttributeDeclaration
@@ -299,6 +313,7 @@ public final class VerifiedStreamUnit {
         var whenEmpty = branch.getIfClause().getBlock().getStatements();
         require(whenEmpty.size() == 2 && whenEmpty.getFirst() instanceof Tree.Assertion && whenEmpty.getLast() instanceof Tree.Return);
         var assertion = (Tree.Assertion) whenEmpty.getFirst();
+        verifyAssertionMessage(assertion);
         var tests = assertion.getConditionList().getConditions();
         require(tests.size() == 1 && tests.getFirst() instanceof Tree.IsCondition check && !check.getNot()
             && check.getType().getTypeModel().isExactly(owner.appliedType(null,List.of(element,absent)))

@@ -12084,3 +12084,31 @@ The expanded case took 12.885 seconds versus 12.781, 12.661 and
 JUnit seconds than round 1. No wrapper or case reached an
 investigation threshold.
 [Runtime growth review](milestone-228-selected-array-sequence.md#round-2-runtime-growth-review)
+
+## 2026-11-26 M229 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **569.1917819 seconds** on Windows 11 Pro
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All
+28 actionable tasks executed. All 694 tests passed freshly
+(99 CLI, 421 JVM and 174 checker) with zero failures, errors or
+skips. CLI tests, CLI check and compiler staging finished last.
+The expanded selected linkage test compiles the separate Ceylon
+producer, verifies its call through the published JVM binding, and
+uses the existing relocated JVM launch.
+
+All 947 frozen inputs match SHA-256
+`b063a22453c3227231bbf12238cdb33022569582769a88585f6c0365ce33d35e`.
+JUnit XML, manifests and logs are under `build/m229/completion/`.
+[Command and evidence](milestone-229-selected-iterable-sequence.md#2026-11-26-fresh-clean-validation)
+
+The wrapper took 0.332 seconds longer than M228 round 2 and 19.993
+seconds less than M225 at batch start. The expanded case took
+13.821 seconds versus 12.885 and 12.068, respectively. The 98
+unchanged CLI cases took 0.209 fewer JUnit seconds than M228
+round 2. Neither the wrapper nor any case reached an investigation
+threshold.
+[Runtime growth review](milestone-229-selected-iterable-sequence.md#2026-11-26-runtime-growth-review)

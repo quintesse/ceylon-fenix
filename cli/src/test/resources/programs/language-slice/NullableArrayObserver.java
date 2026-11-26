@@ -12,6 +12,7 @@ import ceylon.language.finished_;
 import ceylon.language.impl.BaseIterator;
 import java.nio.file.Path;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+import producer.Finite;
 
 final class NullableArrayObserver {
     private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
@@ -126,6 +127,63 @@ final class NullableArrayObserver {
         }
         check(nonnullable.next() == NINE, "assertion follows the original postincrement");
         exhausted(nonnullable);
+    }
+
+    static void verifyIterableSequence(Path runtime, Path producer) throws Exception {
+        CategoryObserver.origin(Finite.class, producer);
+        CategoryObserver.origin(Class.forName("producer.FiniteCursor"), producer);
+        var probe = ArraySequence.class.getDeclaredField("array");
+        probe.setAccessible(true);
+        for (var element : new TypeDescriptor[] {ELEMENT, TypeDescriptor.union(NULL, INTEGER)}) {
+            var source = new Finite(true);
+            var materialized = materialize(element, source);
+            visits(source, 1, 4);
+            check(materialized instanceof ArraySequence<?>, "default returns the published ArraySequence");
+            var sequence = (ArraySequence<Integer>) materialized;
+            CategoryObserver.origin(sequence.getClass(), runtime);
+            var backing = (Array<?>) probe.get(sequence);
+            CategoryObserver.origin(backing.getClass(), runtime);
+            check(backing.toArray().getClass() == Integer[].class && backing.getSize() == 3
+                    && backing.$getType$().arguments().getFirst() == element
+                    && sequence.$getType$().arguments().getFirst() == element, "materialized storage and element descriptor");
+            check(sequence.getSize() == 3 && sequence.getFromFirst(0).longValue() == 1
+                    && sequence.getFromFirst(1) == null && sequence.getFromFirst(2).longValue() == 3, "indexed result");
+            var first = sequence.iterator();
+            var second = sequence.iterator();
+            CategoryObserver.origin(first.getClass(), runtime);
+            check(first != second, "fresh result cursors");
+            for (var cursor : java.util.List.of(first, second)) {
+                check(cursor.next() instanceof Integer one && one.longValue() == 1 && cursor.next() == null
+                        && cursor.next() instanceof Integer three && three.longValue() == 3, "materialized traversal");
+                exhausted(cursor);
+            }
+            visits(source, 1, 4);
+        }
+
+        var source = new Finite(false);
+        var materialized = materialize(ELEMENT, source);
+        visits(source, 1, 1);
+        check((Object) materialized == empty_.get_(), "default returns canonical Empty");
+        var cursor = materialized.iterator();
+        CategoryObserver.origin(cursor.getClass(), runtime);
+        exhausted(cursor);
+        visits(source, 1, 1);
+
+        try {
+            materialize(INTEGER, source);
+            throw new AssertionError("nonnullable descriptor accepted by the default binding");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("Integer|Null"), "native Array descriptor validation");
+        }
+        visits(source, 1, 1);
+    }
+
+    private static Sequential<Integer> materialize(TypeDescriptor element, Finite source) {
+        return Iterable.$sequence$default(element, source);
+    }
+
+    private static void visits(Finite source, long acquisitions, long pulls) {
+        check(source.acquisitions() == acquisitions && source.pulls() == pulls, "Ceylon producer acquisitions and pulls");
     }
 
     private static void verifySnapshot(Array<Integer> original, Sequence<Integer> snapshot, Sequence<Integer> tail,

@@ -780,8 +780,12 @@ public final class LanguageLibraryBuilder {
                     category.bindings().getBytes(StandardCharsets.UTF_8));
             if (selectedArray != null) write(classes.resolve(RECORDS + SelectedArrayRuntimeProduct.BINDINGS),
                     selectedArray.bindings().getBytes(StandardCharsets.UTF_8));
-            if (selectedSequence != null) write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.BINDINGS),
-                    selectedSequence.bindings().getBytes(StandardCharsets.UTF_8));
+            if (selectedSequence != null) {
+                write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.BINDINGS),
+                        selectedSequence.bindings().getBytes(StandardCharsets.UTF_8));
+                write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.ITERABLE_SEQUENCE_BINDINGS),
+                        selectedSequence.iterableBindings().getBytes(StandardCharsets.UTF_8));
+            }
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
                     + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
             for (var entry : runtimeRecords.entrySet())
@@ -854,7 +858,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedSequencePayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedIterableSequencePayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
