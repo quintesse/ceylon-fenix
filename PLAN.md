@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M218 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M219 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -257,11 +257,13 @@ evidence are preserved. Historical pending statements do not override this table
 | M215: public Float Array operations | Closed after independent round 2. The clean offline check passed 688 fresh tests in 546.0465754 s and the matched growth finding is closed | [Contract](specs/r4-float-array-operations.md) · [Review and closure](docs/history/milestone-215-float-array-operations.md#2026-11-26-closure) |
 | M216: native Float sum and product | Closed after independent round 1. The clean offline check passed 688 fresh tests in 547.5441457 s and the matched growth finding is closed | [Contract](specs/r4-native-float-aggregates.md) · [Review and closure](docs/history/milestone-216-native-float-aggregates.md#2026-11-26-closure) |
 | M217: native Float stream extrema | Closed after independent round 1. The clean offline check passed 688 fresh tests in 545.1977317 s and the matched growth finding is closed | [Contract](specs/r4-native-float-extrema.md) · [Review and closure](docs/history/milestone-217-native-float-extrema.md#2026-11-26-closure) |
-| M218a: complete native JVM Float owner | Checkpoint closed after independent round 1. The clean offline check passed 688 fresh tests in 558.0359583 s and the matched growth finding is closed. M218 source acceptance remains open | [Contract](specs/r4-complete-native-float-owner.md) · [Review and closure](docs/history/milestone-218a-complete-native-float-owner.md#2026-11-26-closure) |
+| M218a: complete native JVM Float owner | Checkpoint closed after independent round 1. The clean offline check passed 688 fresh tests in 558.0359583 s and the matched growth finding is closed. M218f completes the source audit | [Contract](specs/r4-complete-native-float-owner.md) · [Review and closure](docs/history/milestone-218a-complete-native-float-owner.md#2026-11-26-closure) |
 | M218b: checked Float calls and Object transport | Checkpoint closed after independent round 4. The clean offline check passed 688 fresh tests in 552.6576025 s and the timing finding is closed | [Contract](specs/r4-checked-float-calls.md) · [Review and closure](docs/history/milestone-218b-checked-float-calls.md#2026-11-26-closure) |
 | M218c: standalone Float streams | Checkpoint closed after independent round 4. The clean offline check passed 688 fresh tests in 544.2722838 s and the timing finding is closed | [Contract](specs/r4-standalone-float-streams.md) · [Review and closure](docs/history/milestone-218c-standalone-float-streams.md#2026-11-26-closure) |
 | M218d: checked Float callable references | Checkpoint closed after independent round 2. The clean offline check passed 688 fresh tests in 541.7784689 s and the timing finding is closed | [Contract](specs/r4-checked-float-callable-references.md) · [Review and closure](docs/history/milestone-218d-checked-float-callable-references.md#2026-11-26-closure) |
 | M218e: formatter callable arities | Checkpoint closed after independent review. The clean offline check passed 688 fresh tests in 536.4417862 s and the timing finding is closed | [Contract](specs/r4-formatter-callable-arities.md) · [Review and closure](docs/history/milestone-218e-formatter-callable-arities.md#2026-11-26-closure) |
+| M218f: constrained Float absence forwarding | Closed M218 after independent round 1. The clean offline check passed 688 fresh tests in 541.3837298 s and the timing finding is closed | [Contract](specs/r4-reified-float-absence.md) · [Review and closure](docs/history/milestone-218f-reified-float-absence.md#2026-11-26-closure) |
+| M219: complete Float witness replay | Closed the M204–M219 batch after independent round 1. The incremental suite passed 688 fresh tests in 527.1085555 s. Two source-only builds matched both witnesses in all 16 relocated launches | [Contract](specs/r4-complete-witness-replay.md) · [Review and closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -576,8 +578,19 @@ The original source audit has 45 runnable cases. Its two well-typed backend
 exclusions exercise ordinary Object equality independently of Float.
 [M218 closure](docs/history/milestone-218f-reified-float-absence.md#2026-11-26-closure)
 
-Continue with M219 to replay both witnesses on the independently rebuilt
-complete Float runtime. R4 remains open.
+M219 closed after independent round 1, completing the approved M204–M219
+Float batch. Two independent source-only rebuilds produce the same verified
+160-entry runtime, scalar and combined application payloads and five separate
+Ceylon libraries. All 16 relocated launches match the 41-line scalar and
+377-line combined oracles. The combined witness preserves the original 70
+observations and appends 307 Float observations. The runtime growth finding
+is closed.
+[M219 review and batch closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure)
+
+The broader R4 gate remains open for complete JVM declaration selection and
+the full mixed library inventory and witness replay. Propose the next bounded
+R4 increment from those open requirements.
+[R4 acceptance](specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build)
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

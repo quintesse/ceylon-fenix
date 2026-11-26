@@ -11760,3 +11760,37 @@ batch growth and the small local increase were checked with staged compiler,
 cold and warmed compile, classfile inspection, packaging and launch
 comparisons. The clean local increase was 0.080 seconds.
 [Timing reconciliation](milestone-218f-reified-float-absence.md#2026-11-26-matched-runtime-growth)
+
+
+## 2026-11-26 M219 fresh incremental validation
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The exact wrapper exited 0 in **527.1085555 seconds**. All 688 tests ran
+freshly and passed with no failures, errors or skips. Test identities
+are unchanged. This includes 96 CLI, 421 JVM and 171 typechecker tests.
+The host was Windows 11 Pro 26200 with Ryzen 9 5950X, Temurin 25.0.4.1+1,
+Gradle 9.2.1 and four workers. All 881 frozen inputs retained SHA-256
+`a99dabff33ea58be6ffc6ea67137841f83c0442c3c8e6aebf5d0c1f75924b5d5`.
+The five reviewed document hashes also match.
+
+The first CLI case began at +1.626 seconds, with the checker
+starting at +1.655 and the first JVM suite at
++1.640. The CLI suite finished last. The equivalent M203
+incremental wrapper used 527.9467171 seconds (-0.838
+seconds change). The wrapper did not cross the growth threshold. M218f used the clean completion command,
+so its wrapper is not a direct incremental baseline.
+
+The maintained Float case verifies the complete 377-line witness in both JAR modes. The separate source-only replay verifies all 16 relocated launches.
+[Milestone evidence](milestone-219-complete-float-witness-replay.md#2026-11-26-fresh-incremental-validation)
+
+The matched Float case took 23.250 and 22.455 seconds, against 21.182
+in M218f and 14.252 in M203. The local measured cost is 1.068 seconds
+for the complete-runtime scalar compile, expanded combined compile,
+Javac adapter, packaging and positive launches. That accounts for the
+1.082-second full-suite local difference. The repeated matched residual
+tracks unchanged peer and same-candidate variation. The previous batch
+attribution remains applicable.
+[Timing reconciliation](milestone-219-complete-float-witness-replay.md#2026-11-26-matched-runtime-growth)

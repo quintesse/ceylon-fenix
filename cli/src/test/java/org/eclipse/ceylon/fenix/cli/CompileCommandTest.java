@@ -975,7 +975,11 @@ class CompileCommandTest {
         var formatterCallableLines = root + "/formatter-callables.out";
         var reifiedFloatWitness = root + "/withReifiedFloatAbsence.ceylon";
         var reifiedFloatLines = root + "/reified-float-absence.out";
-        for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
+        var replaySources = List.of("byte-singleton/withByte.ceylon", "byte-singleton/numeric.ceylon",
+                root + "/replay.ceylon", root + "/replayPrelude.ceylon");
+        var replayOutput = List.of("byte-singleton/byte.out", "byte-singleton/numeric.out", root + "/replay.out");
+        var adapterSource = root + "/FloatWitness.java";
+        var fixtures = new ArrayList<>(List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
                 parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines,
@@ -984,7 +988,10 @@ class CompileCommandTest {
                 nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines,
                 checkedCallsConsumer, checkedCallsWitness, checkedCallsLines, standaloneStreams, standaloneLines,
                 callableWitness, callableLines, formatterCallableWitness, formatterCallableLines,
-                reifiedFloatWitness, reifiedFloatLines)) {
+                reifiedFloatWitness, reifiedFloatLines, "boxed.ceylon", adapterSource));
+        fixtures.addAll(replaySources);
+        fixtures.addAll(replayOutput);
+        for (var name : fixtures) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -1022,10 +1029,32 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withReifiedFloatAbsence", "--language-runtime",
-                runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
+        var scalar = command("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
+        assertEquals(0, scalar.exit, scalar.err);
+        var scalarClasses = dir.resolve("scalar/classes");
+        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
+        var empty = Files.createDirectory(dir.resolve("empty"));
+        try (var diagnostics = new ByteArrayOutputStream()) {
+            var javac = ToolProvider.getSystemJavaCompiler();
+            assertEquals(0, javac.run(null, diagnostics, diagnostics,
+                    "--release", "25", "-proc:none", "-implicit:none", "-Xlint:unchecked", "-Werror",
+                    "-sourcepath", empty.toString(), "--module-path", empty.toString(),
+                    "-cp", cp + File.pathSeparator + scalarClasses, "-d", dir.resolve("observer").toString(),
+                    dir.resolve(observer).toString(), dir.resolve(adapterSource).toString()), diagnostics.toString(UTF_8));
+            assertEquals("", diagnostics.toString(UTF_8));
+        }
+
+        var adapter = dir.resolve("adapter");
+        var adapterClass = "replay/FloatWitness.class";
+        copyReplayClass(dir.resolve("observer"), adapter, adapterClass);
+        verifyFloatReplayAdapter(Files.readAllBytes(adapter.resolve(adapterClass)));
+        var arguments = new ArrayList<>(List.of("--out", "float-combined", "--entry", "withReifiedFloatAbsence",
+                "--language-runtime", runtime.toString(), "--java-dependency", adapter.toString(),
+                map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
                 builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness,
-                checkedCallsWitness, standaloneStreams, callableWitness, formatterCallableWitness, reifiedFloatWitness);
+                checkedCallsWitness, standaloneStreams, callableWitness, formatterCallableWitness, reifiedFloatWitness));
+        arguments.addAll(replaySources);
+        var compiled = command(arguments.toArray(String[]::new));
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
@@ -1090,17 +1119,6 @@ class CompileCommandTest {
                 .map(test -> test.type().asInternalName()).toList()
                 .containsAll(List.of("ceylon/language/Float", "ceylon/language/ParseException")));
 
-        var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
-        var empty = Files.createDirectory(dir.resolve("empty"));
-        try (var diagnostics = new ByteArrayOutputStream()) {
-            var javac = ToolProvider.getSystemJavaCompiler();
-            assertEquals(0, javac.run(null, diagnostics, diagnostics,
-                    "--release", "25", "-proc:none", "-implicit:none", "-Xlint:unchecked", "-Werror",
-                    "-sourcepath", empty.toString(), "--module-path", empty.toString(),
-                    "-cp", cp + File.pathSeparator + classes, "-d", dir.resolve("observer").toString(),
-                    dir.resolve(observer).toString()), diagnostics.toString(UTF_8));
-            assertEquals("", diagnostics.toString(UTF_8));
-        }
         verifyCompleteFloatAbi(runtime, empty);
         var wrongArrayCarrier = Files.writeString(dir.resolve("WrongNativeAggregate.java"), """
                 import ceylon.language.Array;
@@ -1121,16 +1139,9 @@ class CompileCommandTest {
                     && report.contains("2 errors"), report);
             assertFalse(Files.exists(dir.resolve("observer/WrongNativeAggregate.class")));
         }
-        for (var dependency : List.of(producer, consumer)) {
-            try (var archive = new JarFile(dependency.toFile())) {
-                for (var entry : jarClassDigests(dependency).keySet()) {
-                    Files.createDirectories(classes.resolve(entry).getParent());
-                    try (var input = archive.getInputStream(archive.getJarEntry(entry))) {
-                        Files.copy(input, classes.resolve(entry));
-                    }
-                }
-            }
-        }
+        copyReplayLauncher(runtime, scalarClasses, classes);
+        for (var dependency : List.of(producer, consumer)) copyReplayLibrary(dependency, classes);
+        copyReplayClass(adapter, classes, adapterClass);
         for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class",
                 "FloatSingletonObserver$DirectEffects.class", "FloatSingletonObserver$FloatIdentity.class",
                 "FloatSingletonObserver$CheckedCallEffects.class",
@@ -1183,9 +1194,16 @@ class CompileCommandTest {
         assertEquals(333, expected.lines().count());
         expected += Files.readString(dir.resolve(reifiedFloatLines));
         assertEquals(357, expected.lines().count());
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
-                "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
-        assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
+        int sharedPrefix = Files.readString(dir.resolve(prefix)).length() + Files.readString(dir.resolve(suffix)).length();
+        var replayOracle = new StringBuilder(expected.substring(0, sharedPrefix));
+        for (var oracle : replayOutput) replayOracle.append(Files.readString(dir.resolve(oracle)));
+        assertEquals(70, replayOracle.toString().lines().count());
+        replayOracle.append(expected.substring(sharedPrefix));
+        assertEquals(377, replayOracle.toString().lines().count());
+        assertEquals("7fb150c762d77c687d4424b3486d1271328aa08faad834f5129376cbf84d9a96",
+                sha256(replayOracle.toString().getBytes(UTF_8)));
+        assertBatchExit(replayOracle.toString(), verifiedFloatReplay(app, runtime, false));
+        assertBatchExit(replayOracle.toString(), verifiedFloatReplay(app, runtime, true));
         assertBatchExit("independent Float Singleton transport preserves payload, descriptors and Finished\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "FloatSingletonObserver",
