@@ -8,6 +8,8 @@ import ceylon.language.Number;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
 import consumer.Consumer;
+import consumer.Direct;
+import consumer.DirectOperands;
 import consumer.Operands;
 import consumer.PairExtrema;
 import java.nio.file.Path;
@@ -81,6 +83,7 @@ public final class FloatSingletonObserver {
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
         verifyPairExtrema(consumerOrigin);
+        verifyDirectMembers(consumerOrigin);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -129,6 +132,123 @@ public final class FloatSingletonObserver {
         pulls.setLength(0);
         require(pair.pullMaximum(operands) == 3.25 && pulls.toString().equals("xy"),
                 "maximum consumes operands once in source order");
+    }
+
+    private static void verifyDirectMembers(Path consumerOrigin) throws Exception {
+        require(origin(Direct.class).equals(consumerOrigin), "direct consumer artifact");
+        var direct = new Direct();
+        var negativeZero = direct.make(-0.0);
+        require(Double.doubleToRawLongBits(negativeZero) == Long.MIN_VALUE, "constructor retains negative zero");
+        Number<Float> constructed = direct.boxed(negativeZero);
+        require(constructed instanceof Float && ((Float) constructed).doubleValue() == 0.0
+                && ((Float) constructed).getStrictlyNegative(), "constructor crosses Number as the runtime box");
+        require(direct.strictNegative(-0.0) && direct.strictPositive(0.0) && !direct.strictPositive(-0.0)
+                && !direct.strictNegative(0.0) && !direct.positive(0.0) && !direct.negative(-0.0)
+                && direct.sign(-0.0) == 0, "zero predicates");
+        require(direct.isFinite(-0.0) && !direct.isUndefined(-0.0) && direct.isUndefined(Double.NaN)
+                && !direct.isFinite(Double.NaN) && !direct.isInfinite(Double.NaN)
+                && direct.isInfinite(Double.NEGATIVE_INFINITY) && !direct.isFinite(Double.POSITIVE_INFINITY),
+                "native floating categories");
+        require(direct.text(-0.0).equals("-0.0") && direct.text(Double.NaN).equals("NaN")
+                && direct.text(Double.POSITIVE_INFINITY).equals("Infinity"), "native Float text");
+        require(direct.plus(2.0, 3.0) == 5.0 && direct.minus(2.0, 3.0) == -1.0
+                && direct.times(2.0, 3.0) == 6.0 && direct.divided(3.0, 2.0) == 1.5
+                && direct.plusInteger(2.5, 2) == 4.5 && direct.timesInteger(2.5, 2) == 5.0
+                && direct.powerOfInteger(2.0, -3) == 0.125, "native arithmetic");
+        require(direct.negated(4.0) == -4.0 && direct.magnitude(-3.0) == 3.0
+                && direct.whole(-1.25) == -1.0 && direct.fraction(-1.25) == -0.25
+                && Double.doubleToRawLongBits(direct.whole(-0.5)) == Long.MIN_VALUE
+                && Double.doubleToRawLongBits(direct.fraction(-1.0)) == Long.MIN_VALUE, "native parts");
+        require(direct.power(Double.NaN, 0.0) == 1.0
+                && Double.isNaN(direct.power(-2.0, 0.5))
+                && direct.power(-0.0, -3.0) == Double.NEGATIVE_INFINITY
+                && direct.power(-0.0, -2.0) == Double.POSITIVE_INFINITY
+                && direct.power(-1.0, Double.POSITIVE_INFINITY) == 1.0, "native power boundaries");
+        require(direct.compare(-0.0, 0.0) == ceylon.language.equal_.get_()
+                && direct.scalarCompare(2.0, 3.0) == ceylon.language.smaller_.get_()
+                && direct.larger(3.0, 2.0) && direct.smaller(2.0, 3.0)
+                && direct.notSmaller(2.0, 2.0) && direct.notLarger(2.0, 2.0)
+                && !direct.larger(Double.NaN, 2.0) && !direct.smaller(2.0, Double.NaN)
+                && !direct.notSmaller(Double.NaN, 2.0) && !direct.notLarger(2.0, Double.NaN),
+                "native comparison and NaN ordering");
+        require(direct.equalsFloat(-0.0, 0.0) && !direct.equalsFloat(Double.NaN, Double.NaN), "native Float equality");
+        for (long integer : new long[] {0, 42, (1L << 53) - 1, -(1L << 53) + 1, 1L << 53, -(1L << 53)}) {
+            boolean expected = integer > -(1L << 53) && integer < (1L << 53);
+            double floating = integer;
+            var boxedInteger = Integer.instance(integer);
+            require(direct.equalsInteger(floating, integer) == expected
+                    && boxedInteger.equals(Float.instance(floating)) == expected, "mixed equality bound " + integer);
+            if (expected) require(direct.floatHash(floating) == boxedInteger.hashCode(), "equal numbers share a signed hash");
+        }
+        require(direct.floatHash(-0.0) == 0, "negative zero hash");
+        require(direct.integral(0x1p63) == Long.MAX_VALUE && direct.integral(-0x1p63) == Long.MIN_VALUE
+                && direct.integral(Math.nextDown(0x1p63)) == (long) Math.nextDown(0x1p63)
+                && direct.integral(Math.nextUp(-0x1p63)) == (long) Math.nextUp(-0x1p63)
+                && direct.integral(-1.5) == -1, "approved Float conversion bounds");
+        for (double bad : new double[] {Math.nextUp(0x1p63), Math.nextDown(-0x1p63), Double.NaN,
+                Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            expectFloatFailure(() -> direct.integral(bad), ceylon.language.OverflowException.class,
+                    bad + " cannot be coerced to a 64 bit integer");
+        }
+        expectFloatFailure(() -> direct.compare(Double.NaN, 0.0), ceylon.language.Exception.class, "NaN is not comparable");
+        expectFloatFailure(() -> direct.scalarCompare(0.0, Double.NaN), ceylon.language.Exception.class, "NaN is not comparable");
+
+        var cause = new IllegalArgumentException("original cause");
+        var ceylonMessage = ceylon.language.String.instance("explicit");
+        var explicit = new ceylon.language.Exception(ceylonMessage, cause);
+        var fromCause = new ceylon.language.Exception(null, cause);
+        var bridge = new ceylon.language.Exception("java bridge");
+        bridge.initCause(cause);
+        var nullBridge = new ceylon.language.Exception((String) null);
+        nullBridge.initCause(cause);
+        require(explicit.getCause() == cause && explicit.getMessage().equals("explicit")
+                && fromCause.getCause() == cause && fromCause.getMessage().equals("original cause")
+                && new ceylon.language.Exception().getMessage().isEmpty()
+                && bridge.getCause() == cause && bridge.getMessage().equals("java bridge")
+                && nullBridge.getCause() == cause && nullBridge.getMessage() == null, "Exception message and cause");
+
+        var effects = new DirectEffects(null);
+        require(direct.effectful(effects) == 4.0 && effects.trace.toString().equals("xy"), "once-only receiver and argument");
+        var failure = new IllegalStateException("left operand");
+        var stopped = new DirectEffects(failure);
+        try {
+            direct.effectful(stopped);
+            throw new AssertionError("expected failing receiver");
+        } catch (IllegalStateException actual) {
+            require(actual == failure && stopped.trace.toString().equals("x"), "failing receiver skips argument");
+        }
+    }
+
+    private static final class DirectEffects implements DirectOperands {
+        private final StringBuilder trace = new StringBuilder();
+        private final RuntimeException failure;
+
+        DirectEffects(RuntimeException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public double left() {
+            trace.append('x');
+            if (failure != null) throw failure;
+            return 7.0;
+        }
+
+        @Override
+        public double right() {
+            trace.append('y');
+            return 3.0;
+        }
+    }
+
+    private static void expectFloatFailure(Runnable operation, Class<?> expected, String message) {
+        try {
+            operation.run();
+            throw new AssertionError("expected Float failure");
+        } catch (ceylon.language.Exception actual) {
+            require(actual.getClass() == expected && actual.getCause() == null && actual.getMessage().equals(message),
+                    "Float exception class, message and cause");
+        }
     }
 
     private static void verifySourceIterable(Consumer consumer, Path producerOrigin, Object finished) throws Exception {

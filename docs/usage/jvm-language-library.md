@@ -1036,3 +1036,23 @@ the verified Float owner. Mixed signed zeros yield negative zero for
 `smallest` and positive zero for `largest`. A NaN operand yields NaN.
 The same runtime includes the checked Float sum and product.
 [M204 contract](../../specs/r4-float-pair-extrema.md)
+
+
+## Link direct Float construction and members
+
+Build the direct Float runtime and pass its JAR to each caller.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
+$runtime = 'build/ceylon.language-float-direct.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-direct $runtime
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/direct-float.jar --language-runtime $runtime "$fixture/consumer/Direct.ceylon"
+~~~
+
+The successor supports direct positional construction with `Float(x)`,
+direct instance calls such as `x.plus(y)` and property reads such as
+`x.integer` in applications and source libraries. Numeric equality
+accepts statically numeric operands. The runtime also includes
+the earlier Float pair extrema and checked aggregates.
+[M205 contract](../../specs/r4-float-direct-members.md)

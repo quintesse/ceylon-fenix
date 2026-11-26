@@ -81,6 +81,7 @@ final class SourceLibrarySymbols {
     private final boolean everyPair;
     private final boolean floatAggregates;
     private final boolean floatPair;
+    private final boolean floatDirect;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -96,7 +97,7 @@ final class SourceLibrarySymbols {
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
-            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair) {
+            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -114,6 +115,7 @@ final class SourceLibrarySymbols {
         this.everyPair = everyPair;
         this.floatAggregates = floatAggregates;
         this.floatPair = floatPair;
+        this.floatDirect = floatDirect;
         this.numericProtocols = numericProtocols;
     }
 
@@ -121,9 +123,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -756,6 +758,12 @@ final class SourceLibrarySymbols {
                 expression(operation.getLeftTerm());
                 expression(operation.getRightTerm());
             }
+            case Tree.CompareOp comparison when floatDirect
+                    && comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getFloatType())
+                    && comparison.getRightTerm().getTypeModel().isExactly(term.getUnit().getFloatType()) -> {
+                expression(comparison.getLeftTerm());
+                expression(comparison.getRightTerm());
+            }
             case Tree.ComparisonOp comparison when numericProtocols.number()
                     && comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getIntegerType())
                     && comparison.getRightTerm().getTypeModel().isExactly(term.getUnit().getIntegerType()) -> {
@@ -803,6 +811,10 @@ final class SourceLibrarySymbols {
                     reject(term, "Unsupported source-library reference");
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (floatDirect && FloatDirectRuntimeProduct.target(member) instanceof Value) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (member.getDeclaration() instanceof Function) reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(member.getDeclaration()) && numericProtocols.memberOwner(member.getDeclaration()) == null && !(sharedIteration
                         && member.getPrimary().getTypeModel().isExactly(member.getUnit().getIntegerType())
@@ -818,6 +830,16 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (floatDirect && FloatDirectRuntimeProduct.constructor(invocation)) {
+                    expression(unaryArgument(invocation, "Linked Float construction requires one listed Float argument").getExpression());
+                    break;
+                }
+                if (floatDirect && primary instanceof Tree.QualifiedMemberExpression member
+                        && FloatDirectRuntimeProduct.target(member) instanceof Function) {
+                    expression(member.getPrimary());
+                    expression(unaryArgument(invocation, "Linked Float methods require one listed argument").getExpression());
+                    break;
+                }
                 if (FloatPairRuntimeProduct.target(invocation) != null) {
                     if (!floatPair) reject(invocation, "Float pair extrema require the verified Float pair runtime");
                     var args = listedArguments(invocation, 2, "Linked Float pair extrema require two listed positional arguments");

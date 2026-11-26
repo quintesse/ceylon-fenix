@@ -72,11 +72,11 @@ final class FloatProtocolRuntimeProduct {
         return "Lceylon/language/Comparison;";
     }
 
-    static String bindings(List<Slot> slots) {
+    static String bindings(List<Slot> slots, boolean direct) {
         var rows = new StringBuilder("source\tselection\towner\tmember\tdescriptor\n");
         for (var slot : slots) {
             row(rows, "protocol refinement", slot.owner(), slot.name(), slot.erased());
-            row(rows, slot.name().equals("compare") ? "adapted native body" : "original native body",
+            row(rows, !direct && slot.name().equals("compare") ? "adapted native body" : "original native body",
                     LanguageRuntime.FLOAT, slot.name(), slot.typed());
             if (!slot.erased().equals(slot.typed()))
                 row(rows, "javac bridge", LanguageRuntime.FLOAT, slot.name(), slot.erased());

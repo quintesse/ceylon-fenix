@@ -67,7 +67,7 @@ final class NativeNumbers {
     }
 
     static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols,
-            boolean floatPair) {
+            boolean floatPair, boolean floatDirect) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
@@ -82,6 +82,12 @@ final class NativeNumbers {
                 readPinned(FloatProtocolRuntimeProduct.SOURCE, FloatProtocolRuntimeProduct.SOURCE_DIGEST, resources));
         if (floatPair) inputs.put(FloatPairRuntimeProduct.SOURCE,
                 readPinned(FloatPairRuntimeProduct.SOURCE, FloatPairRuntimeProduct.SOURCE_DIGEST, resources));
+        if (floatDirect) {
+            inputs.put(FloatDirectRuntimeProduct.SOURCE, readPinned(FloatDirectRuntimeProduct.SOURCE,
+                    FloatDirectRuntimeProduct.SOURCE_DIGEST, resources));
+            inputs.put(FloatDirectRuntimeProduct.EXCEPTION_SOURCE, readPinned(FloatDirectRuntimeProduct.EXCEPTION_SOURCE,
+                    FloatDirectRuntimeProduct.EXCEPTION_SOURCE_DIGEST, resources));
+        }
         return inputs;
     }
 
@@ -96,8 +102,11 @@ final class NativeNumbers {
             box += new String(iteratorBox, StandardCharsets.UTF_8);
         }
         var combined = withBox(integer, box);
+        var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);
         for (var name : INTEGER_SOURCES) {
             var bytes = name.equals("Integer.java") ? combined.getBytes(StandardCharsets.UTF_8) : inputs.get(name);
+            if (name.equals("Exception.java") && direct != null)
+                bytes = inputs.get(FloatDirectRuntimeProduct.EXCEPTION_SOURCE);
             sources.add(writeSource(directory, name, bytes));
         }
         if (boxedFloat) {
@@ -119,12 +128,14 @@ final class NativeNumbers {
                         import org.eclipse.ceylon.compiler.java.metadata.Transient;""")
                         .replace("implements NumericValue, ReifiedType {",
                                 "implements NumericValue, ReifiedType, Number<Float>, Exponentiable<Float,Float> {");
-                floatBox += "\n" + new String(protocols, StandardCharsets.UTF_8)
-                        .replace("new Exception(new String(\"NaN is not comparable\"))",
-                                "new Exception(\"NaN is not comparable\")");
+                var members = new String(protocols, StandardCharsets.UTF_8);
+                if (direct == null) members = members.replace("new Exception(new String(\"NaN is not comparable\"))",
+                        "new Exception(\"NaN is not comparable\")");
+                floatBox += "\n" + members;
             }
             var pair = inputs.get(FloatPairRuntimeProduct.SOURCE);
             if (pair != null) floatMembers += "\n" + new String(pair, StandardCharsets.UTF_8);
+            if (direct != null) floatMembers += "\n" + new String(direct, StandardCharsets.UTF_8);
             sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox + floatMembers).getBytes(StandardCharsets.UTF_8)));
         }
         return sources;

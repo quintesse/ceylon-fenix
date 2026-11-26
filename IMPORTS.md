@@ -2277,3 +2277,36 @@ pairs these methods with the checked declarations and supplies both
 public static `(DD)D` slots on the same verified Float owner. The checked
 Float.ceylon source stays byte-identical.
 [M204 contract](specs/r4-float-pair-extrema.md)
+
+
+## M205 original Float constructor and direct members
+
+The successor retains the original value constructor in Float.box, the
+selected Float.protocols bodies, and the existing native scalar helpers.
+Float.direct preserves the native JVM method text and annotations at lines
+752-756, 764-768, 821-830, 832-835, 844-846, 860-864, 871-875 and 883-886 of
+language/runtime/ceylon/language/Float.java from the pinned upstream
+revision 060c4faecbcf0f334565832354683b4bb1d31e2c. The excerpt has LF and
+trims trailing whitespace. Its SHA-256 is
+`3c96f6f441e8a1fb364df43794f157e3b50cf15a0f1c29aa4e68fecbb96348e4`.
+It publishes seven boxed getters and the original two-double comparison.
+The successor also restores the pinned boxed compare throw expression.
+The checked Float.ceylon stays byte-identical. The existing primitive
+conversion and text helpers, mixed numeric overloads, private generic
+compare helper, Float.instance and doubleValue remain available. The
+binary32 power helper, compareTo and remaining Java helper inventory
+are separate.
+
+Exception.float-direct selects the boxed String constructors, default
+providers and message rules from the pinned
+language/runtime/ceylon/language/Exception.java, SHA-256
+`199bb45a07493f066c1413b910f1a231cac8b0cef03d609fe12fb991f22b50e6`.
+The adapted input retains the prior Java String constructor and renders
+the JVM class name directly. A constructor flag keeps the Java bridge's
+message and initCause behavior separate from the original boxed message
+rules. Metadata and Throwable reification remain separate. Its SHA-256
+is `a91bc3a42648c5734e29dd7436e4b8d20d2ce5873299d28433f780676ca20cce`.
+The prior unboxed OverflowException bridge still forwards its message to
+the Java String Exception constructor. The pinned OverflowException.ceylon
+declaration keeps its original message parameter and inheritance.
+[M205 contract](specs/r4-float-direct-members.md)

@@ -1990,6 +1990,7 @@ final class ScalarLowering {
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
     private boolean linkedFloatPair;
+    private boolean linkedFloatDirect;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3480,6 +3481,7 @@ final class ScalarLowering {
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
             linkedFloatPair = runtime.hasFloatPair();
+            linkedFloatDirect = runtime.hasFloatDirect();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(), linkedNumericProtocols.floating());
             }
@@ -7175,6 +7177,8 @@ final class ScalarLowering {
                     ? runtimeByteBox(argument, site) : boundary(argument, Kind.ERASED, site));
         }
         if(method.equals("compare")) {
+            if (linkedFloatDirect && receiver.type() == Kind.FLOAT)
+                return new RuntimeCall(result, LanguageRuntime.FLOAT, method, values, loc(site));
             for(var name:List.of("smaller","equal","larger")) {
                 var syntax=singletons.get(unit.getLanguageModuleDeclaration(name));
                 values.add(new SingletonRead(references.get(syntax.getAnonymousClass()),loc(site)));
@@ -7237,6 +7241,38 @@ final class ScalarLowering {
 
     private RuntimeCall runtimeByteBox(Expr value, Node site) {
         return new RuntimeCall(BYTE_BOX, LanguageRuntime.BYTE, "instance", List.of(value), loc(site));
+    }
+
+    private Expr linkedFloatMember(Tree.QualifiedMemberExpression member, TypedDeclaration declaration,
+            List<Expr> operands, Tree.Term site) {
+        var receiver = runtimeFloatBox(expr(member.getPrimary()), member);
+        var args = operands;
+        if (declaration.getName().equals("equals")) {
+            var argument = operands.getFirst();
+            Expr boxed;
+            if (argument.type() == Kind.FLOAT) boxed = runtimeFloatBox(argument, site);
+            else if (argument.type() == Kind.INTEGER)
+                boxed = new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER,
+                        "instance", List.of(argument), loc(site));
+            else if (argument.type() == Kind.BYTE) boxed = runtimeByteBox(argument, site);
+            else {
+                reject(site, "Numeric equals requires a statically numeric argument");
+                throw new AssertionError();
+            }
+            args = List.of(boxed);
+        } else if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function function) {
+            var expected = scalar(function.getFirstParameterList().getParameters().getFirst().getType(), site);
+            var argument = operands.getFirst();
+            consume(argument, expected, site);
+            if (expected == Kind.FLOAT) args = List.of(runtimeFloatBox(argument, site));
+        }
+        var result = scalar(site.getTypeModel(), site);
+        var method = FloatDirectRuntimeProduct.javaName(declaration);
+        var box = LinkedSingleton.Numeric.FLOAT;
+        var call = new RuntimeMemberCall(result == Kind.FLOAT ? box.box : result, receiver, method, args, loc(site));
+        if (result == Kind.FLOAT) return new RuntimeMemberCall(result, call, box.read, List.of(), loc(site));
+        // The JVM hashCode returns an int, including when consumed by a Ceylon Integer expression.
+        return method.equals("hashCode") ? new CastExpr(Kind.INTEGER, call, loc(site)) : call;
     }
 
     private Expr runtimeFloatBox(Expr value, Node site) {
@@ -7550,6 +7586,9 @@ final class ScalarLowering {
                     && linkedCharacter.protocols.containsKey(member.getDeclaration().getContainer()))
                 return characterProtocolCall(member, List.of(), member);
         }
+        if (linkedFloatDirect && t instanceof Tree.QualifiedMemberExpression member
+                && FloatDirectRuntimeProduct.target(member) instanceof Value property)
+            return linkedFloatMember(member, property, List.of(), member);
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
         if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
                 && member.getMemberOperator() instanceof Tree.MemberOp
@@ -8388,6 +8427,15 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedFloatDirect && FloatDirectRuntimeProduct.constructor(c)) {
+            var arguments = arguments(c);
+            var box = LinkedSingleton.Numeric.FLOAT;
+            return new RuntimeMemberCall(Kind.FLOAT, new ConstructExpr(box.box, LanguageRuntime.FLOAT, arguments, loc(c)),
+                    box.read, List.of(), loc(c));
+        }
+        if (linkedFloatDirect && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && FloatDirectRuntimeProduct.target(member) instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+            return linkedFloatMember(member, method, arguments(c), c);
         var pair = FloatPairRuntimeProduct.target(c);
         if (pair != null) {
             if (!linkedFloatPair) reject(c, "Float pair extrema require the verified Float pair runtime");

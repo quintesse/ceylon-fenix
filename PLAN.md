@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M204 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M205 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -232,6 +232,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M202: deterministic private scalar helpers | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.7399824 s and isolated class outputs matched | [Contract](specs/r4-deterministic-scalar-helpers.md) · [Review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure) |
 | M203: rebuilt successor witness replay | Closed after independent round 1. Offline incremental suite passed 688 fresh tests in 527.9467171 s and both isolated witness replays matched | [Contract](specs/r4-successor-witness-replay.md) · [Review and batch closure](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-closure) |
 | M204: original two-operand Float extrema | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.4062856 s and matched timing passed | [Contract](specs/r4-float-pair-extrema.md) · [Review and closure](docs/history/milestone-204-float-pair-extrema.md#2026-11-26-closure) |
+| M205: original Float constructor and direct members | Closed after independent round 1. Clean offline check passed 688 fresh tests in 538.0917452 s and matched timing passed | [Contract](specs/r4-float-direct-members.md) · [Review and closure](docs/history/milestone-205-float-direct-members.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -439,10 +440,16 @@ positional calls with finite values, signed zero, infinities and NaN
 verified through separately compiled Ceylon consumers.
 [M204 closure](docs/history/milestone-204-float-pair-extrema.md#2026-11-26-closure)
 
-M205 is next. It closes the direct Float constructor, properties and
-methods against the checked declaration and the pinned JVM implementations.
-The native Array support group needs a measured closure before its scope
-can be frozen. The pinned JVM and checked Ceylon stream extrema differ in
+M205 closed after independent round 1. The verified runtime publishes
+the original Float constructor and all 29 direct instance members for
+positional calls. It retains the earlier numeric compatibility behavior
+and the original comparison and overflow exceptions.
+[M205 closure](docs/history/milestone-205-float-direct-members.md#2026-11-26-closure)
+
+M206 is next. It publishes the checked stream extrema over exact Float
+iterables, with their original result types and traversal cutoffs. The
+native Array support group needs a measured closure before its scope can
+be frozen. The pinned JVM and checked Ceylon stream extrema differ in
 numeric results and iterator consumption. The intended behavior needs an
 explicit decision before binding the native stream extrema. Float and R4
 remain open.

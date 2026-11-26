@@ -1,0 +1,66 @@
+/********************************************************************************
+ * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Apache License, Version 2.0 which is available at
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ********************************************************************************/
+
+package ceylon.language;
+
+public class Exception extends java.lang.RuntimeException {
+    private static final long serialVersionUID = -1790691559137471641L;
+
+    private final String description;
+    private final boolean boxedDescription;
+
+    public Exception(java.lang.String message) {
+        super(message);
+        description = null;
+        boxedDescription = false;
+    }
+
+    public Exception(String description, java.lang.Throwable cause) {
+        super(description==null ? null : description.toString(), cause);
+        this.description = description;
+        boxedDescription = true;
+    }
+
+    public Exception(String description) {
+        this(description, $default$cause(description));
+    }
+
+    public Exception() {
+        this($default$description());
+    }
+
+    @Override
+    public java.lang.String getMessage() {
+        if (!boxedDescription) {
+            return super.getMessage();
+        }
+        if (description != null) {
+            return description.toString();
+        }
+        else if (getCause() != null
+                && getCause().getMessage() != null) {
+            return getCause().getMessage();
+        }
+        return "";
+    }
+
+    @Override
+    public java.lang.String toString() {
+        return getClass().getName()+" \""+getMessage()+"\"";
+    }
+
+    public static String $default$description(){
+        return null;
+    }
+
+    public static java.lang.Throwable $default$cause(String description){
+        return null;
+    }
+}

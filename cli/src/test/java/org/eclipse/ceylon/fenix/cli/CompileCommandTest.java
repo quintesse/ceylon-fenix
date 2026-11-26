@@ -916,6 +916,7 @@ class CompileCommandTest {
         var consumerSource = root + "/consumer/Consumer.ceylon";
         var observer = root + "/FloatSingletonObserver.java";
         var pairSource = root + "/consumer/PairExtrema.ceylon";
+        var directSource = root + "/consumer/Direct.ceylon";
         var combined = "singleton-map/combined.ceylon";
         var map = "singleton-map/run.ceylon";
         var witness = root + "/withFloat.ceylon";
@@ -923,8 +924,10 @@ class CompileCommandTest {
         var suffix = root + "/float.out";
         var aggregates = root + "/withFloatAggregates.ceylon";
         var aggregateLines = root + "/float-aggregates.out";
-        for (var name : List.of(producerSource, iterableSource, consumerSource, pairSource, observer, combined, map, witness,
-                prefix, suffix, aggregates, aggregateLines)) {
+        var direct = root + "/withFloatDirect.ceylon";
+        var directLines = root + "/float-direct.out";
+        for (var name : List.of(producerSource, iterableSource, consumerSource, pairSource, directSource, observer, combined, map, witness,
+                prefix, suffix, aggregates, aggregateLines, direct, directLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -932,28 +935,30 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-pair-extrema.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-direct.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-pair-extrema", runtime.toString())));
+                "--float-direct", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
                 runtime.toString(), producerSource, iterableSource);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
-                runtime.toString(), consumerSource, pairSource);
+                runtime.toString(), consumerSource, pairSource, directSource);
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class"),
                 jarClassDigests(producer).keySet());
-        assertEquals(Set.of("consumer/Consumer.class", "consumer/Operands.class", "consumer/PairExtrema.class"),
+        assertEquals(Set.of("consumer/Consumer.class", "consumer/Operands.class", "consumer/PairExtrema.class",
+                        "consumer/Direct.class", "consumer/DirectOperands.class"),
                 jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
         verifySourceFloatIterableBytecode(producer, consumer);
         verifyFloatAggregateBytecode(runtime, consumer);
         verifyFloatPairBytecode(runtime, consumer);
+        verifyFloatDirectBytecode(runtime, consumer);
 
-        var compiled = command("--out", "float-combined", "--entry", "withFloatAggregates", "--language-runtime",
-                runtime.toString(), map, combined, witness, aggregates);
+        var compiled = command("--out", "float-combined", "--entry", "withFloatDirect", "--language-runtime",
+                runtime.toString(), map, combined, witness, aggregates, direct);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
@@ -982,7 +987,8 @@ class CompileCommandTest {
                 }
             }
         }
-        for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class"))
+        for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class",
+                "FloatSingletonObserver$DirectEffects.class"))
             Files.copy(dir.resolve("observer").resolve(entry), classes.resolve(entry));
         var app = runtime.resolveSibling("combined.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", app.toString(), "-C", classes.toString(), ".")));
@@ -993,6 +999,8 @@ class CompileCommandTest {
         assertEquals(50, expected.lines().count());
         expected += Files.readString(dir.resolve(aggregateLines));
         assertEquals(52, expected.lines().count());
+        expected += Files.readString(dir.resolve(directLines));
+        assertEquals(56, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1032,7 +1040,7 @@ class CompileCommandTest {
         assertTrue(refused.err.contains("Optional.ceylon:2:") && refused.err.contains("admit Iterable"), refused.err);
         assertTrue(refused.err.contains("Optional.ceylon:5:") && refused.err.contains("exact applied"), refused.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
-        verifyFloatRuntimeRefusals(runtime, consumer, root, pairSource);
+        verifyFloatRuntimeRefusals(runtime, consumer, root, directSource);
     }
 
     private void verifyFloatRuntimeRefusals(Path runtime, Path consumer, String root, String source) throws Exception {
@@ -1057,13 +1065,26 @@ class CompileCommandTest {
         var changedPair = dir.resolve("changed-float-pair-binding.jar");
         rewriteRuntime(runtime, missingPair, pair, null);
         rewriteRuntime(runtime, changedPair, pair, new byte[] {0});
+        var direct = "META-INF/ceylon-fenix/float-direct-bindings.tsv";
+        var exception = "ceylon/language/Exception.class";
+        var missingDirect = dir.resolve("missing-float-direct-binding.jar");
+        var changedDirect = dir.resolve("changed-float-direct-binding.jar");
+        var changedException = dir.resolve("changed-float-exception.jar");
+        rewriteRuntime(runtime, missingDirect, direct, null);
+        rewriteRuntime(runtime, changedDirect, direct, new byte[] {0});
+        try (var jar = new JarFile(runtime.toFile())) {
+            rewriteRuntime(runtime, changedException, exception, jarBytes(jar, "ceylon/language/OverflowException.class"));
+        }
         for (var rejected : Map.of(stripped, "missing entries [" + binding + "]",
                 changedBinding, "entry fingerprint mismatch: " + binding,
                 changedOwner, "entry fingerprint mismatch: " + floating,
                 strippedAggregate, "missing entries [" + aggregate + "]",
                 changedAggregate, "entry fingerprint mismatch: " + aggregate,
-                missingPair, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv",
-                changedPair, "entry fingerprint mismatch: " + pair).entrySet()) {
+                missingPair, "missing entries [" + pair + "]",
+                changedPair, "entry fingerprint mismatch: " + pair,
+                missingDirect, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv",
+                changedDirect, "entry fingerprint mismatch: " + direct,
+                changedException, "entry fingerprint mismatch: " + exception).entrySet()) {
             var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
                     "--language-runtime", rejected.getKey().toString(), source);
             assertEquals(2, refused.exit, refused.err);
@@ -2015,6 +2036,29 @@ class CompileCommandTest {
                         .map(CompileCommandTest::memberKey).filter(call -> call.startsWith("ceylon/language/Float.")).toList();
                 assertEquals(List.of("ceylon/language/Float." + member + "(DD)D"), calls);
             }
+        }
+    }
+
+    private static void verifyFloatDirectBytecode(Path runtime, Path consumer) throws IOException {
+        try (var jar = new JarFile(runtime.toFile()); var source = new JarFile(consumer.toFile())) {
+            byte[] caller = jarBytes(source, "consumer/Direct.class");
+            var calls = instructions(caller).stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            var bindings = new String(jarBytes(jar, "META-INF/ceylon-fenix/float-direct-bindings.tsv"), StandardCharsets.UTF_8);
+            var owner = "ceylon.language.Float";
+            var expected = bindings.lines().skip(1).map(line -> line.split("\t"))
+                    .filter(columns -> columns[1].equals(owner))
+                    .map(columns -> owner.replace('.', '/') + "." + columns[2] + columns[3]).toList();
+            assertEquals(31, expected.size());
+            assertTrue(calls.containsAll(expected), () -> "Missing direct Float calls: "
+                    + expected.stream().filter(call -> !calls.contains(call)).toList());
+            var floating = jarBytes(jar, "ceylon/language/Float.class");
+            var boxedMessages = ClassFile.of().parse(floating).methods().stream()
+                    .filter(method -> method.methodName().equalsString("compare")).flatMap(method -> method.code().stream())
+                    .flatMap(code -> code.elementStream()).filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                    .filter(call -> call.equals("ceylon/language/Exception.<init>(Lceylon/language/String;)V")).count();
+            assertEquals(2, boxedMessages);
         }
     }
 
