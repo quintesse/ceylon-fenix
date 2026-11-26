@@ -959,7 +959,9 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
-    private static final Map<String, Pin> COMPLETE_FLOAT_PINS = completeFloatPins();
+    private static final String COMPLETE_FLOAT_OMISSIONS = "META-INF/ceylon-fenix/library-omissions.tsv";
+    private static final Map<String, Pin> INITIAL_COMPLETE_FLOAT_PINS = completeFloatPins();
+    private static final Map<String, Pin> COMPLETE_FLOAT_PINS = reconciledFloatPins();
 
     private static Map<String, Pin> completeFloatPins() {
         var pins = new HashMap<>(FLOAT_NATIVE_EXTREMA_PINS);
@@ -967,13 +969,29 @@ final class LanguageRuntime {
                 new Pin(3684, "8222c20c1388555faa540515d0f97d341d4a72680e859e02286086dd4c5249a7"));
         pins.put(ENTRY_INDEX,
                 new Pin(17809, "f05953eff2549f4990fae8ffd769eaaa9ed8a4eb3f38efd6cea48ec03b917454"));
-        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+        pins.put(COMPLETE_FLOAT_OMISSIONS,
                 new Pin(10384, "ac224aa46c0e6d056931d1093a1f1a10676aec56afa55df295614678bf29990d"));
         pins.put(PROVENANCE,
                 new Pin(12657, "baf21548ff35ccefaef650fec158e2ee17078c241418a39136811f84c3eede00"));
         pins.put(classEntry(FLOAT),
                 new Pin(20901, "a31e9c93f1a4d6934f0ec777c3017420e75dbe192ebcd57217964fafe15168e9"));
         return Map.copyOf(pins);
+    }
+
+    private static Map<String, Pin> reconciledFloatPins() {
+        var pins = new HashMap<>(INITIAL_COMPLETE_FLOAT_PINS);
+        pins.put(ENTRY_INDEX,
+                new Pin(17809, "65b78d0c96bd186bb34bd128680a4e6272b7498b7c50bc18b53abf6cb67ad9c1"));
+        pins.put(COMPLETE_FLOAT_OMISSIONS,
+                new Pin(10233, "1b24875c3b320a8fa425210cfcb0cdd3dfcf7a68e88451b1a37cd9ee7e99537a"));
+        return Map.copyOf(pins);
+    }
+
+    private static Map<String, Pin> completeFloatArchivePins(JarFile jar) {
+        var omissions = jar.getJarEntry(COMPLETE_FLOAT_OMISSIONS);
+        // Size selects the historical ledger. Every entry still has to match its pin.
+        return omissions != null && omissions.getSize() == INITIAL_COMPLETE_FLOAT_PINS.get(COMPLETE_FLOAT_OMISSIONS).size()
+                ? INITIAL_COMPLETE_FLOAT_PINS : COMPLETE_FLOAT_PINS;
     }
 
     static void verifyCompleteFloatPayload(Path classes) throws IOException {
@@ -1103,7 +1121,7 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(COMPLETE_FLOAT_OWNER) != null ? COMPLETE_FLOAT_PINS
+                var pins = jar.getJarEntry(COMPLETE_FLOAT_OWNER) != null ? completeFloatArchivePins(jar)
                         : jar.getJarEntry(FLOAT_NATIVE_EXTREMA) != null ? FLOAT_NATIVE_EXTREMA_PINS
                         : jar.getJarEntry(FLOAT_NATIVE_AGGREGATES) != null ? FLOAT_NATIVE_AGGREGATES_PINS
                         : jar.getJarEntry(FLOAT_ARRAY_OPERATIONS) != null ? FLOAT_ARRAY_OPERATIONS_PINS

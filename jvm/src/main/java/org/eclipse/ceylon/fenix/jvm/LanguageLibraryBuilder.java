@@ -1068,8 +1068,7 @@ public final class LanguageLibraryBuilder {
         if (nativeFloatExtrema) omissions = FloatNativeExtremaRuntimeProduct.omissions(omissions);
         if (completeFloat) omissions = omissions
                 .replace("Other Float native overloads and metadata\tThe projection selects the direct Float constructor and members, protocol dispatch and admitted static slots\n", "")
-                .replace("Remaining Float collection transport\tExact Singleton transport is selected",
-                        "Remaining Float source linkage\tOpen Absent, first-class callable forms, Object arguments and remaining public Float producers require compiler support");
+                .replace("Remaining Float collection transport\tExact Singleton transport is selected\n", "");
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

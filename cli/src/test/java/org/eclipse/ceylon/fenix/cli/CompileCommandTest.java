@@ -973,6 +973,8 @@ class CompileCommandTest {
         var callableLines = root + "/float-callables.out";
         var formatterCallableWitness = root + "/withFormatterCallables.ceylon";
         var formatterCallableLines = root + "/formatter-callables.out";
+        var reifiedFloatWitness = root + "/withReifiedFloatAbsence.ceylon";
+        var reifiedFloatLines = root + "/reified-float-absence.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
@@ -981,7 +983,8 @@ class CompileCommandTest {
                 nativeAggregateConsumer, nativeAggregateWitness, nativeAggregateLines,
                 nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines,
                 checkedCallsConsumer, checkedCallsWitness, checkedCallsLines, standaloneStreams, standaloneLines,
-                callableWitness, callableLines, formatterCallableWitness, formatterCallableLines)) {
+                callableWitness, callableLines, formatterCallableWitness, formatterCallableLines,
+                reifiedFloatWitness, reifiedFloatLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -1019,16 +1022,19 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withFormatterCallables", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withReifiedFloatAbsence", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
                 builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness,
-                checkedCallsWitness, standaloneStreams, callableWitness, formatterCallableWitness);
+                checkedCallsWitness, standaloneStreams, callableWitness, formatterCallableWitness, reifiedFloatWitness);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyReifiedFloatBytecode(program);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFormatterCallableBytecode(classes, program, entryMethod);
         entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1175,6 +1181,8 @@ class CompileCommandTest {
         assertEquals(299, expected.lines().count());
         expected += Files.readString(dir.resolve(formatterCallableLines));
         assertEquals(333, expected.lines().count());
+        expected += Files.readString(dir.resolve(reifiedFloatLines));
+        assertEquals(357, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -2255,6 +2263,36 @@ class CompileCommandTest {
         }
     }
 
+    private static void verifyReifiedFloatBytecode(byte[] program) {
+        var descriptor = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor";
+        var stream = "(L" + descriptor + ";Lceylon/language/Iterable;)Lceylon/language/Float;";
+        var boxed = "(L" + descriptor + ";Lceylon/language/Float;)Lceylon/language/Float;";
+        var functions = ClassFile.of().parse(program).methods();
+        assertEquals(4, functions.stream().filter(method -> method.methodType().equalsString(stream)).count());
+        assertEquals(1, functions.stream().filter(method -> method.methodType().equalsString(boxed)).count());
+        var nativeMinimum = "ceylon/language/Float.min(L" + descriptor + ";Lceylon/language/Iterable;)Ljava/lang/Object;";
+        int guarded = 0;
+        int forwarded = 0;
+        for (var function : functions) {
+            if (!function.methodType().equalsString(stream)) continue;
+            var instructions = function.code().orElseThrow().elementList();
+            var calls = instructions.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).toList();
+            var bindings = calls.stream().map(CompileCommandTest::memberKey).toList();
+            assertTrue(instructions.stream().filter(LoadInstruction.class::isInstance).map(LoadInstruction.class::cast)
+                    .anyMatch(load -> load.slot() == 0), function.methodName().stringValue());
+            assertFalse(bindings.stream().anyMatch(call -> call.contains("$mappedAbsent")
+                    || call.startsWith(descriptor + ".klass(") || call.startsWith(descriptor + ".nothing(")), bindings.toString());
+            if (bindings.contains(nativeMinimum)) {
+                assertTrue(bindings.contains(descriptor + ".containsNull()Z"), bindings.toString());
+                assertTrue(bindings.contains("ceylon/language/AssertionError.<init>(Ljava/lang/String;)V"), bindings.toString());
+                guarded++;
+            } else if (calls.stream().anyMatch(call -> call.owner().asInternalName().equals("org/eclipse/ceylon/fenix/generated/Program")
+                    && call.type().equalsString(stream))) forwarded++;
+        }
+        assertEquals(2, guarded);
+        assertEquals(2, forwarded);
+    }
+
     private static void verifyFormatterCallableBytecode(Path classes, byte[] program, String entry) throws IOException {
         var expected = Map.of("ceylon/language/Float", "format", "ceylon/language/formatFloat_", "formatFloat");
         var verified = new HashSet<String>();
@@ -2379,6 +2417,9 @@ class CompileCommandTest {
                     .lines().skip(1).map(line -> line.split("\t")).toList();
             assertEquals(42, bindings.size());
             assertEquals(38, bindings.stream().filter(row -> row[3].startsWith("checked")).count());
+            var omissions = new String(jarBytes(jar, "META-INF/ceylon-fenix/library-omissions.tsv"), UTF_8);
+            assertFalse(omissions.contains("Remaining Float source linkage"));
+            assertFalse(omissions.contains("Remaining Float collection transport"));
             for (var row : bindings) {
                 assertEquals("ceylon.language.Float", row[0]);
                 assertTrue(inventory.containsKey(row[1] + row[2]));

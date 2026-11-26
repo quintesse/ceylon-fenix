@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M217 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M218 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -568,9 +568,16 @@ inferred application callables with arities one through five and fixed
 views. The callable bodies use the original definition-owned defaults.
 [M218e closure](docs/history/milestone-218e-formatter-callable-arities.md#2026-11-26-closure)
 
-Continue with M218f constrained reified Absent forwarding. The complete
-M218 source acceptance audit remains open, and M219 follows that audit.
-Float and R4 remain open.
+M218f closed after independent round 1, completing the approved M218 Float
+source acceptance audit. Constrained application helpers and local polymorphic
+extrema forward the checked absence descriptor. The complete runtime retains
+all 38 checked Float bindings and removes the remaining Float linkage omission.
+The original source audit has 45 runnable cases. Its two well-typed backend
+exclusions exercise ordinary Object equality independently of Float.
+[M218 closure](docs/history/milestone-218f-reified-float-absence.md#2026-11-26-closure)
+
+Continue with M219 to replay both witnesses on the independently rebuilt
+complete Float runtime. R4 remains open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

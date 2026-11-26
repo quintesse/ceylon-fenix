@@ -957,8 +957,10 @@ final class ScalarLowering {
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
-        if (linkedCompleteFloat && !sourceLibrary)
-            floatStreams = new LinkedFloatStreams(checked.units(), linkedIterable);
+        if (linkedCompleteFloat && !sourceLibrary && linkedIterable != null) {
+            floatAbsence = new LinkedFloatAbsence(checked.units());
+            floatStreams = new LinkedFloatStreams(checked.units(), linkedIterable, floatAbsence);
+        }
         if (linkedFloatArray) selectLinkedFloatInputs(checked.units());
         if (!sourceLibrary && sequenceCandidate != null) {
             registerIntegerVariadicFunctions(checked.units());
@@ -2065,6 +2067,10 @@ final class ScalarLowering {
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private LinkedFloatStreams floatStreams;
+    private LinkedFloatAbsence floatAbsence;
+    private LinkedFloatAbsence.Generic activeFloatAbsence;
+    private static final String FLOAT_ABSENT_DESCRIPTOR = "$floatAbsent";
+    private static final OptionalValue REIFIED_FLOAT_BOX = new OptionalValue(Kind.FLOAT, true);
     private final Set<Declaration> floatConstructorAliases = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> privateSingletonBindings = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2430,6 +2436,11 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (activeFloatAbsence != null) {
+            var absent = activeFloatAbsence.absent();
+            if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
+            if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
+        }
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
@@ -5668,7 +5679,8 @@ final class ScalarLowering {
         boolean inferredReverseIndex = insideReverseBody() && m == sequences.reversal().outerIndex();
         var paired = pairedStreams.get(m.getDeclarationModel());
         boolean verifiedZip = paired != null && paired.zip() != null;
-        if (m.getTypeConstraintList() != null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel())
+        var reified = floatAbsence == null ? null : floatAbsence.function(m.getDeclarationModel());
+        if (m.getTypeConstraintList() != null && reified == null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel())
                 && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) && !verifiedZip || m.getParameterLists().isEmpty()
                 || owner != null && m.getParameterLists().size() != 1
                 || m.getType() instanceof Tree.FunctionModifier && !inferredReverseIndex
@@ -5685,9 +5697,11 @@ final class ScalarLowering {
                 && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
-        if (!verifiedZip) validateTypeParameters(model, m);
+        if (!verifiedZip && reified == null) validateTypeParameters(model, m);
         if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
+        var savedAbsence = activeFloatAbsence;
+        activeFloatAbsence = reified;
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
         boolean savedReplacement=replacingNullElements;
@@ -5699,6 +5713,7 @@ final class ScalarLowering {
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
             replacingNullElements=savedReplacement;
+            activeFloatAbsence=savedAbsence;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -5813,6 +5828,8 @@ final class ScalarLowering {
                             : new CastExpr(kind,new LocalRead(Kind.ERASED,erased,loc(p)),loc(p))), List.of(), List.of(), p));
             } else parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
+        if (activeFloatAbsence != null && activeFloatAbsence.function() == model)
+            parameters.addFirst(new Parameter(NominalDescriptor.TYPE, FLOAT_ABSENT_DESCRIPTOR));
         if (sequences != null && reduction(model)) parameters.add(new Parameter(Kind.BOOLEAN, REDUCE_NULLABILITY));
         if (sequenceMethod(model) || selectionMethod(model)) parameters.add(sequenceParameter());
         if (parameters.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
@@ -5931,6 +5948,8 @@ final class ScalarLowering {
             else if (s instanceof Tree.Assertion assertion && !sourceLibrary && (!libraryUnits.contains(current)
                     || originalNothing != null && assertion == originalNothing.assertion()))
                 result.addAll(sourceAssertion(assertion, s == terminal));
+            else if (s instanceof Tree.AttributeDeclaration attribute && floatAbsence != null
+                    && floatAbsence.extrema(attribute.getDeclarationModel()) != null) annotations(attribute, false);
             else result.add(statement(s));
         }
         return result;
@@ -6430,7 +6449,9 @@ final class ScalarLowering {
             }
             if(update(t)) return stmt("discard",null,null,expr(t),List.of(),List.of(),s);
             if (!(t instanceof Tree.InvocationExpression)) reject(s, "Only direct calls are expression statements");
-            return stmt("eval", null, null, call((Tree.InvocationExpression)t, true), List.of(), List.of(), s);
+            var action = call((Tree.InvocationExpression)t, true);
+            boolean discard = floatAbsence != null && action instanceof RegionExpr && optionalFloat(action.type());
+            return stmt(discard ? "discard" : "eval", null, null, action, List.of(), List.of(), s);
         }
         if (s instanceof Tree.IfStatement i) {
             var c = i.getIfClause();
@@ -7018,7 +7039,8 @@ final class ScalarLowering {
             consume(value,result.element(),n);return;
         }
         if(expected instanceof OptionalReference optional && (value.type()==Kind.NULL || value.type().equals(optional.element()) || value.type().equals(expected))) return;
-        if(expected instanceof OptionalValue optional && (value.type()==Kind.NULL || value.type().equals(optional.present()) || value.type().equals(expected))) return;
+        if (expected instanceof OptionalValue optional && (value.type()==Kind.NULL || value.type().equals(optional.present()) || value.type().equals(expected)
+                || floatAbsence != null && REIFIED_FLOAT_BOX.equals(expected) && optionalFloat(value.type()))) return;
         if (expected instanceof ThrowableValue && (value.type() instanceof CaughtFailure
                 || value.type() == expected || expected == ThrowableValue.OPTIONAL
                     && (value.type() == Kind.NULL || value.type() == ThrowableValue.PRESENT))) return;
@@ -8042,6 +8064,8 @@ final class ScalarLowering {
         }
         if (t instanceof Tree.BaseMemberExpression m) {
             var d = required(m.getDeclaration());
+            if (floatAbsence != null && floatAbsence.extrema(d) != null)
+                reject(m, "Polymorphic Float extrema values require direct local application");
             if (incomingSuperParameters != null && incomingSuperParameters.contains(d)) return localRead(d, m);
             if (entryConstructorParameters.contains(d))
                 reject(m, "Entry constructor callbacks require direct invocation in their helper");
@@ -8943,6 +8967,12 @@ final class ScalarLowering {
         }
         var extremum = FloatExtremaRuntimeProduct.target(c, linkedCompleteFloat);
         if (extremum != null) return linkedFloatExtremum(c, extremum.getName());
+        if (floatAbsence != null && ungroup(c.getPrimary()) instanceof Tree.BaseMemberExpression member) {
+            var generic = floatAbsence.function(member.getDeclaration());
+            if (generic != null) return linkedFloatGeneric(c, member, generic);
+            var callable = floatAbsence.extrema(member.getDeclaration());
+            if (callable != null) return linkedFloatExtremum(c, callable.getName(), member, true);
+        }
         var aggregate = LinkedFloatAggregates.target(c, linkedCompleteFloat);
         if (aggregate != null) return linkedFloatAggregate(c, aggregate.getName());
         if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))
@@ -10191,7 +10221,10 @@ final class ScalarLowering {
                     Tree.Expression input = null;
                     if (LinkedFloatAggregates.target(call, true) != null || FloatExtremaRuntimeProduct.target(call, true) != null)
                         input = CheckedArguments.single(call);
-                    else if (floatStreams.streamCallable(call.getPrimary()))
+                    else if (floatAbsence.streamCall(call)) {
+                        input = CheckedArguments.single(call);
+                        if (input == null) input = CheckedArguments.singleListed(call);
+                    } else if (floatStreams.streamCallable(call.getPrimary()))
                         input = CheckedArguments.singleListed(call);
                     if (input != null) supplied.add(input);
                 }
@@ -11395,17 +11428,70 @@ final class ScalarLowering {
     }
 
     private Expr linkedFloatExtremum(Tree.InvocationExpression call, String method) {
+        return linkedFloatExtremum(call, method, (Tree.StaticMemberOrTypeExpression) call.getPrimary(), false);
+    }
+
+    private Expr linkedFloatExtremum(Tree.InvocationExpression call, String method,
+            Tree.StaticMemberOrTypeExpression primary, boolean polymorphic) {
         if (!linkedFloatExtrema)
             reject(call, "Float stream extrema require the verified Float stream extrema runtime");
-        var site = floatUnaryArgument(call, "Linked Float stream extrema");
-        var absence = FloatExtremaRuntimeProduct.absence(call);
+        var site = polymorphic ? linkedUnaryArgument(call, "Linked Float stream extrema value")
+                : floatUnaryArgument(call, "Linked Float stream extrema");
+        var absence = floatAbsence == null ? FloatExtremaRuntimeProduct.absence(call) : checkedFloatAbsence(primary, call);
         if (absence == null || !linkedFloatTupleInput(site)
-                && !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable, linkedNativeFloatExtrema))
+                && !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable, linkedNativeFloatExtrema)
+                && (activeFloatAbsence == null || !LinkedFloatAbsence.openStream(site.getTypeModel(), activeFloatAbsence.absent(), unit)))
             reject(site, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
         var stream = linkedNativeFloatExtrema && LinkedFloatIndex.receiver(site.getTypeModel(), unit)
                 ? boundary(expr(site), LinkedIterable.FLOAT, site)
                 : linkedFloatStream(site, "Linked Float stream extrema");
+        if (absence.getDeclaration() instanceof TypeParameter) {
+            var descriptor = floatAbsentDescriptor(absence, call);
+            var raw = new RuntimeCall(Kind.ERASED, LanguageRuntime.FLOAT, method, List.of(descriptor, stream), loc(call));
+            return assertFloatExtremum(raw, descriptor, call);
+        }
         return linkedFloatExtremum(method, absence, stream, call);
+    }
+
+    private Type checkedFloatAbsence(Tree.StaticMemberOrTypeExpression primary, Tree.InvocationExpression call) {
+        var actual = LinkedFloatAbsence.actual(primary);
+        if (actual == null) return null;
+        var result = call.getTypeModel();
+        if (actual.isNothing()) return result.isExactly(unit.getFloatType()) ? actual : null;
+        if (actual.isExactly(unit.getNullType()))
+            return result.isExactly(unit.getOptionalType(unit.getFloatType())) ? actual : null;
+        return activeFloatAbsence != null && actual.getDeclaration() == activeFloatAbsence.absent()
+                && LinkedFloatAbsence.openResult(result, activeFloatAbsence.absent(), unit) ? actual : null;
+    }
+
+    private Expr floatAbsentDescriptor(Type absence, Tree.Term site) {
+        if (absence.isNothing())
+            return new RuntimeCall(NominalDescriptor.TYPE, LanguageRuntime.TYPE_DESCRIPTOR, "nothing", List.of(), loc(site));
+        if (absence.isExactly(unit.getNullType())) return new NominalDescriptor(LanguageRuntime.NULL_CLASS, loc(site));
+        if (activeFloatAbsence == null || absence.getDeclaration() != activeFloatAbsence.absent() || !frames.isEmpty())
+            reject(site, "Open Float Absent requires its checked enclosing function descriptor");
+        return new LocalRead(NominalDescriptor.TYPE, FLOAT_ABSENT_DESCRIPTOR, loc(site));
+    }
+
+    private Expr linkedFloatGeneric(Tree.InvocationExpression call, Tree.BaseMemberExpression primary, LinkedFloatAbsence.Generic generic) {
+        var absence = checkedFloatAbsence(primary, call);
+        if (absence == null || primary.getTarget() == null || primary.getTarget().getDeclaration() != generic.function())
+            reject(call, "Float forwarding requires exact checked Null, Nothing or the enclosing Absent");
+        var site = floatUnaryArgument(call, "Linked Float generic forwarding");
+        var descriptor = floatAbsentDescriptor(absence, call);
+        Expr input;
+        if (generic.stream()) {
+            var stream = LinkedFloatIndex.receiver(site.getTypeModel(), unit)
+                    ? boundary(expr(site), LinkedIterable.FLOAT, site) : linkedFloatStream(site, "Linked Float generic forwarding");
+            input = boundary(stream, LinkedIterable.FLOAT, site);
+        } else {
+            var value = expr(site);
+            consume(value, REIFIED_FLOAT_BOX, site);
+            input = boundary(value, REIFIED_FLOAT_BOX, site);
+        }
+        var boxed = new DirectCall(REIFIED_FLOAT_BOX, bind(generic.function()), List.of(descriptor, input), loc(call));
+        if (absence.isNothing()) return boundary(boxed, Kind.FLOAT, call);
+        return absence.isExactly(unit.getNullType()) ? linkedOptionalFloat(boxed, call) : boxed;
     }
 
     private Expr linkedFloatExtremum(String method, Type absence, Expr stream, Tree.Term call) {
@@ -11420,15 +11506,25 @@ final class ScalarLowering {
         if (!linkedNativeFloatExtrema)
             return new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, loc(call)),
                     LinkedSingleton.Numeric.FLOAT.read, List.of(), loc(call));
+        return assertFloatExtremum(raw, null, call);
+    }
+
+    private Expr assertFloatExtremum(Expr raw, Expr openDescriptor, Tree.Term call) {
         var at = loc(call);
         var prelude = new ArrayList<Statement>();
         var value = snapshotArgument(raw, prelude);
-        var empty = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, new PresentExpr(value, at), at);
+        Expr empty = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, new PresentExpr(value, at), at);
+        if (openDescriptor != null) {
+            var permits = new RuntimeMemberCall(Kind.BOOLEAN, openDescriptor, "containsNull", List.of(), at);
+            empty = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, empty,
+                    new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, permits, at), at);
+        }
         var message = new StringTemplate(List.of(new StringLiteral("Assertion failed", at),
                 new LineSeparator(at), new StringLiteral("\tviolated is Absent null", at)), at);
         var error = new ConstructExpr(CaughtFailure.ASSERTION, LanguageRuntime.ASSERTION_ERROR, List.of(message), at);
         var fail = stmt("throw", null, null, error, List.of(), List.of(), call);
         prelude.add(stmt("if", null, null, empty, List.of(fail), List.of(), call));
+        if (openDescriptor != null) return region(prelude, new CastExpr(REIFIED_FLOAT_BOX, value, at), call);
         return region(prelude, new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, value, at),
                 LinkedSingleton.Numeric.FLOAT.read, List.of(), at), call);
     }
@@ -11442,6 +11538,10 @@ final class ScalarLowering {
                 : linkedFloatStream(receiver.getPrimary(), "Float indexing");
         var raw = new RuntimeMemberCall(new OptionalValue(Kind.FLOAT, true), source, "getFromFirst", List.of(index), loc(site));
         return linkedOptionalFloat(raw, site);
+    }
+
+    private static boolean optionalFloat(Kind type) {
+        return type instanceof OptionalValue optional && optional.present() == Kind.FLOAT;
     }
 
     private Expr linkedOptionalFloat(Expr boxed, Node call) {
@@ -12273,6 +12373,13 @@ final class ScalarLowering {
         if (target == OBJECT) {
             consume(raw, target, n);
             return runtimeObject(raw, n);
+        }
+        if (floatAbsence != null && REIFIED_FLOAT_BOX.equals(target) && optionalFloat(raw.type())) {
+            var prelude = new ArrayList<Statement>();
+            var value = snapshotArgument(raw, prelude);
+            var present = boundary(boundary(value, Kind.FLOAT, n), target, n);
+            return region(prelude, new SelectExpr(target, new PresentExpr(value, loc(n)), present,
+                    boundary(new NullLiteral(loc(n)), target, n), loc(n)), n);
         }
         if (linkedFloatIndexed && floatListTransport(raw.type(), target)) {
             if (linkedFloatArray && raw.type().equals(LinkedFloatArray.CARRIER)) return new CastExpr(target, raw, loc(n));

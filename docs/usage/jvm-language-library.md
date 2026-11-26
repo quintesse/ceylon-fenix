@@ -1390,3 +1390,23 @@ fifth argument. A fixed five-argument view can also require a Character or
 require Null in that position. Use positional arguments when invoking a
 callable value.
 [M218e contract](../../specs/r4-formatter-callable-arities.md)
+
+## Forward a checked Float absence type
+
+In a standalone application linked to the complete Float runtime, a
+constrained function can forward the checked absence descriptor to the
+native extrema operation. The result retains the absence type supplied
+by the caller.
+
+```ceylon
+Float|A minOf<A>(Iterable<Float,A> values) given A satisfies Null
+        => Float.min(values);
+print(minOf(empty));
+print(minOf(Singleton(1.5)));
+```
+
+An immutable local `value lower = Float.min` can also be applied directly
+with explicit or inferred `Null` and `Nothing`. Its uses stay local to the
+application. A stream checked as nonempty requires a non-null extrema
+result. Applying `Null` explicitly allows null for the same stream.
+[M218f contract](../../specs/r4-reified-float-absence.md)

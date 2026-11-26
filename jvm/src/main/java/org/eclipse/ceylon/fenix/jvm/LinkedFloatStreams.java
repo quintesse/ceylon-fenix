@@ -30,7 +30,7 @@ final class LinkedFloatStreams {
     private final Map<Declaration, Tree.Term> callableInitializers = new IdentityHashMap<>();
     private final Set<Tree.SequenceEnumeration> publicListings = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    LinkedFloatStreams(List<CheckedUnit> units, LinkedIterable iterable) {
+    LinkedFloatStreams(List<CheckedUnit> units, LinkedIterable iterable, LinkedFloatAbsence absence) {
         var producers = identities();
         var cursors = identities();
         for (var unit : units) {
@@ -58,7 +58,7 @@ final class LinkedFloatStreams {
         var demand = new ArrayList<Tree.Term>();
         var privateInputs = new ArrayList<Tree.Term>();
         var privateFormals = identities();
-        collectTransfers(units, iterable, producers, sources, demand, privateInputs, privateFormals);
+        collectTransfers(units, iterable, absence, producers, sources, demand, privateInputs, privateFormals);
         reservePrivateDefaults(units, iterable, privateInputs);
 
         var publicRoots = identities();
@@ -75,15 +75,18 @@ final class LinkedFloatStreams {
         reservePrivateComponents(units, iterable, producers, cursors, publicRoots, privateRoots, privateFormals);
     }
 
-    private void collectTransfers(List<CheckedUnit> units, LinkedIterable iterable, Set<Declaration> producers,
+    private void collectTransfers(List<CheckedUnit> units, LinkedIterable iterable, LinkedFloatAbsence absence, Set<Declaration> producers,
             Map<Declaration, List<Tree.Term>> sources, List<Tree.Term> demand, List<Tree.Term> privateInputs,
             Set<Declaration> privateFormals) {
         var indirectCalls = new ArrayList<Tree.InvocationExpression>();
         for (var unit : units) unit.compilationUnit().visit(new Visitor() {
             @Override public void visit(Tree.InvocationExpression call) {
-                if (LinkedFloatAggregates.target(call, true) != null || FloatExtremaRuntimeProduct.target(call, true) != null) {
+                if (LinkedFloatAggregates.target(call, true) != null || FloatExtremaRuntimeProduct.target(call, true) != null
+                        || absence.streamCall(call)) {
                     var input = CheckedArguments.single(call);
-                    if (input != null && streamInput(input, iterable, producers)) demand.add(input);
+                    if (input == null && absence.streamCall(call)) input = CheckedArguments.singleListed(call);
+                    if (input != null && (streamInput(input, iterable, producers) || absence.openStream(input.getTypeModel()) != null))
+                        demand.add(input);
                 }
                 var primary = ungroup(call.getPrimary());
                 if (primary instanceof Tree.BaseMemberExpression read && read.getDeclaration() instanceof Value
@@ -156,7 +159,7 @@ final class LinkedFloatStreams {
             private void transfer(Declaration destination, Type expected, Tree.Term value) {
                 if (value == null || expected == null || value.getTypeModel() == null) return;
                 var target = iterable.carrier(expected);
-                if (LinkedIterable.floatTransport(target) || exactCursor(expected, value.getUnit()))
+                if (LinkedIterable.floatTransport(target) || absence.openStream(expected) != null || exactCursor(expected, value.getUnit()))
                     sources.computeIfAbsent(destination, unused -> new ArrayList<>()).add(value);
                 if (!LinkedIterable.floatTransport(target)) return;
                 var source = value.getTypeModel();

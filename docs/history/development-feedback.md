@@ -11730,3 +11730,33 @@ along with the unchanged launch and publishing topology. In the clean
 suite the updated JVM case moved from 5.406 to 5.739 seconds as it gained
 one successful ordinary defaulted compiler invocation and launch while
 retaining five refusals. [Growth reconciliation](milestone-218e-formatter-callable-arities.md#2026-11-26-matched-growth-reconciliation)
+
+## 2026-11-26 M218f clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **541.3837298 seconds** with all 27 tasks
+freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and Temurin
+25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688 tests passed
+(96 CLI, 421 JVM and 171 typechecker) without failures, errors or skips.
+Suite identities match M218e. All 879 frozen source, build and fixture
+paths retained SHA-256
+`54a1961ce14602a3b67e3b7bae255b4831b9dae39622fa81cd1802ab1e1ccf39`.
+
+The maintained Float case now includes checked constrained absence
+forwarding and polymorphic local extrema. Both launchers preserve the
+333-line prefix and match all 357 observations. The clean wrapper
+was 4.942 seconds slower than M218e. The CLI worker began at +15.249 seconds
+alongside the checker and two JVM workers. The CLI check and compiler
+staging finished last. No comparable clean timing crossed the growth
+criteria. Full reports and case comparison are in `build/m218f/completion/`.
+[Milestone evidence](milestone-218f-reified-float-absence.md#2026-11-26-canonical-completion)
+
+The matched Float case took 21.527 and 21.182 seconds on identical
+M218f inputs, against 21.149 in M218e and 14.252 in M203. The existing
+batch growth and the small local increase were checked with staged compiler,
+cold and warmed compile, classfile inspection, packaging and launch
+comparisons. The clean local increase was 0.080 seconds.
+[Timing reconciliation](milestone-218f-reified-float-absence.md#2026-11-26-matched-runtime-growth)
