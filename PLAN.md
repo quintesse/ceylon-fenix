@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M229 are completed and closed after independent review.
+Updated 2026-11-27. **M1–M230 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -19,7 +19,7 @@ advance through several rows in one batch, as Float did.
 | Substage | Current progress | Whole-library completion evidence |
 | --- | --- | --- |
 | **R4.1 — Select and typecheck JVM sources** | Complete after independent review of M222. The trusted JVM frontend verifies all seven descriptors and 257 source digests and checks all 223 declaration units cleanly. | The trusted frontend processes the descriptors, selects JVM bodies and Java counterparts, and checks the complete selection using real JDK signatures. [M222 closure](docs/history/milestone-222-complete-jvm-library-frontend.md#2026-11-26-closure-and-batch-reassessment) |
-| **R4.2 — Compile and link the mixed library** | Partial. M223 links the checked `identityHash` and `infinity` branches from the verified export. M224 links selected JVM `Contextual` and resource protocols with a separate Java consumer. M225–M226 link both checked Category membership defaults to native String and back to native membership through the formal virtual call. M227–M229 link native nullable Integer Array storage, live List tails, snapshot and checked sequence views, and the original Iterable materialization for a separately compiled finite Ceylon producer. The M219 runtime includes the complete native Float owner. Wider collection, native Java, generated Ceylon and runtime support linkage remain open. | The selected original bodies, native Java implementations, generated support and required resources build together from source. [M229 and batch closure](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-closure-and-batch-reassessment) · [M225 and batch closure](docs/history/milestone-225-selected-string-contains-every.md#2026-11-26-closure-and-batch-reassessment) · [M224 closure](docs/history/milestone-224-selected-contextual.md#2026-11-26-closure) · [M223 closure](docs/history/milestone-223-selected-jvm-leaves.md#2026-11-26-closure) · [M219 closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
+| **R4.2 — Compile and link the mixed library** | Partial. M223 links the checked `identityHash` and `infinity` branches from the verified export. M224 links selected JVM `Contextual` and resource protocols with a separate Java consumer. M225–M226 link both checked Category membership defaults to native String and back to native membership through the formal virtual call. M227–M229 link native nullable Integer Array storage, live List tails, snapshot and checked sequence views, and the original Iterable materialization for a separately compiled finite Ceylon producer. M230 composes virtual map and that materialization through the inherited collect body with an explicit nullable Integer result descriptor. The M219 runtime includes the complete native Float owner. Wider collection, native Java, generated Ceylon and runtime support linkage remain open. | The selected original bodies, native Java implementations, generated support and required resources build together from source. [M230 closure](docs/history/milestone-230-selected-iterable-collect.md#2026-11-27-closure) · [M229 and batch closure](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-closure-and-batch-reassessment) · [M225 and batch closure](docs/history/milestone-225-selected-string-contains-every.md#2026-11-26-closure-and-batch-reassessment) · [M224 closure](docs/history/milestone-224-selected-contextual.md#2026-11-26-closure) · [M223 closure](docs/history/milestone-223-selected-jvm-leaves.md#2026-11-26-closure) · [M219 closure](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) |
 | **R4.3 — Reconcile the artifact with the target inventory** | Verified for the M219 slice of 114 classes and 46 resources. The M229 selected product separately accounts for 95 classes and 27 resources. Whole-target reconciliation is open. | Every required class and resource is accounted for, payload hashes and ABI checks pass, and all temporary R4 omissions are resolved. [Target inventory](docs/history/r4-inventory.md) · [M229 index evidence](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-reproducible-product-and-relocated-replay) |
 | **R4.4 — Rebuild and replay the complete artifact** | Verified for the M219 slice, with two matching source-only rebuilds and 16 relocated launches. M229 separately reproduced its selected product and replayed its bounded callers. Replay on the complete artifact is open. | Independent source-only rebuilds reproduce the reconciled runtime, and both scalar and combined witnesses pass against it after relocation. [M219 replay](docs/history/milestone-219-complete-float-witness-replay.md#2026-11-26-closure) · [M229 replay](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-reproducible-product-and-relocated-replay) |
 
@@ -157,6 +157,75 @@ product and replay evidence establish the bounded batch output.
 Whole-library R4.2 linkage, R4.3 inventory reconciliation and R4.4
 rebuild and replay remain open.
 [Batch closure and reassessment](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-closure-and-batch-reassessment) · [Development feedback](docs/usage/development-feedback.md#runtime-growth-review)
+
+### Approved overnight R4.2 batch — M230–M240
+
+Approved 2026-11-26 against M229 (`8194e74`). M230 closed after independent round 1. M231 is next. Trace the native Array slicing dependencies before freezing that scope.
+The batch authorizes specification, implementation, independent review and
+local closure commits. Resolve in-scope decisions autonomously and report
+them at the end, subject to the project rule for changes to the Ceylon-facing
+public API. The 630-second suite limit is advisory for this batch only. Run
+the full clean suite, record elapsed time and growth, and keep validation
+failures and unresolved review findings as closure blockers.
+
+A separately
+compiled Ceylon caller should be able to transform a finite producer, materialize
+it through the mixed runtime, and slice the resulting sequence through a virtual
+call. The batch then targets the complete source-built mixed JVM library.
+The M229 selection report already accounts for the checked `map` projection.
+Its `sequence` binding admits a bounded inherited nullable-Integer producer, and
+the selected ArraySequence projection leaves slicing open.
+[M229 contract](specs/r4-selected-iterable-sequence.md) ·
+[M229 closure](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-closure-and-batch-reassessment)
+
+| Milestone | Compiler capability | What it closes and how to verify it |
+| --- | --- | --- |
+| **M230** | Generic default composition and reified result transport | Link the original `Iterable.collect<Result>` body through virtual `map` and the selected materialization path. Start with the M229 finite `Absent=Null` producer and a captured mapper returning `Integer?`. Verify ordered results including a mapped null, one mapper invocation per element, and canonical Empty with zero mapper calls for empty input. Inspect the caller and runtime bindings and the descriptor on the mapped stream and result. Probe an input element type distinct from the result type to expose receiver/result descriptor confusion. General reification, non-Null absence and the full Iterable surface remain later work. Closed after independent round 1. [Contract](specs/r4-selected-iterable-collect.md) · [Closure](docs/history/milestone-230-selected-iterable-collect.md#2026-11-27-closure) |
+| **M231** | Covariant Sequence refinement and native Array slice linkage | On the nullable-Integer ArraySequence returned by the selected runtime, link the original `ArraySequence.measure`, `spanFrom` and `spanTo` refinements to their native Array slice operations. Probe those exact native dependencies before finalizing scope. Through a Sequence-typed caller, verify interior and clipped slices, empty results, retained nulls and descriptors, and the original receiver identity on the full-range `spanFrom` and `spanTo` branches. Verify virtual ownership and retain the existing snapshot and live-tail regressions. M232 picks up wider sequence-view slicing. Sort and other collection owners remain later work. |
+| **M232** | Sequence view dispatch and index translation | Extend the M231 slice path to the original Sequence and Subsequence span bodies and the reachable reversed view. Verify forward and descending ranges, nested offsets, clipping, empty output and nullable element traversal through a Sequence-typed relocated caller. Trace the exact reverse-view dependencies before freezing the spec. Broader List slicing and sorting remain outside this scope. |
+| **M233** | Checked JVM platform calls and initialization | Link the original JVM operatingSystem owner, building on M220 semantic evidence and the selected static Java call seam. Compare its name, version and line separator with the same JVM's properties and System.lineSeparator(), and verify owner initialization after relocation. Leave process streams and broader system/runtime linkage for a later increment. |
+| **M234** | Deterministic native wrapper generation | Regenerate all eight primitive-array wrappers from the pinned template and its filter sets, account for the resulting class entries, and link a representative wrapper consumer. Verify all eight signatures and a relocated array construction/read/write path. Trace required metadata and helper imports up front. Broader Java interop and object-array wrappers remain outside this scope. |
+| **M235** | Generic Java-backed serialization helpers | Link the original JVM bodies of serialization/NativeMap.ceylon and NativeDeque.ceylon against real HashMap and ArrayDeque/Deque owners. Exercise their actual map lookup and key/value iteration and deque ordering and empty behavior through a package-local observer after relocation. Full graph serialization and the metamodel cycle remain later work. |
+
+| **M236** | Complete selected Ceylon emission | Use the verified export to drive the remaining checked declarations and JVM bodies into emission. Close outstanding collection owners and refinements, environment and text bodies, and generated annotation, holder and descriptor code. Track every selected declaration as emitted, represented by a verified native counterpart, or blocked on a named mixed-support edge. Exercise representative newly emitted bodies through a separate caller. |
+| **M237** | Native Java closure and build-time generation | Compile the remaining required native owners, helpers and wrappers with standard javac against the emitted declarations and generated wrappers. Account for each runtime candidate by inclusion, documented replacement or established exclusion. Verify native-to-generated and generated-to-native linkage with separate consumers. Carry forward only explicit cycle edges assigned to M238. |
+| **M238** | Mixed bootstrap cycle, metadata and local registration | Close the generated Ceylon and Java dependency cycle across reification, metamodel and serialization. Supply the required metadata and resources, explicit local registration and modern JDK reader seams. Verify representative generated-to-native-to-generated operations and a local registration lookup against the linked product. Exhaustive reflection and graph behavior remain R5. |
+| **M239** | Full-target build integration | Make the verified complete selection build as one source-only mixed library with pinned inputs and standard javac. Check the build inputs and output for unresolved declarations, missing linkage, and temporary R4.2 omissions. Run the probe with explicit local inputs and without a seed binary, sibling checkout or legacy infrastructure. |
+| **M240** | R4.2 exit validation | Freeze the full-target inputs, build offline, and compile and run separate scalar and combined consumers against the relocated product. Cover native and generated owners, boxed equality, descriptors, defaults, captured callable mapping, canonical Finished and representative metadata/support linkage. Close R4.2 only after independent review confirms complete mixed compilation and linkage and the clean suite passes. Record any timing excess under the batch override. |
+
+Run M230–M232 in dependency order. M233–M235 are separate capability
+checkpoints. At handoff, confirm actual support dependencies and use the next
+runnable in-scope milestone if a candidate's investigation exposes a material
+prerequisite. Preserve any active candidate before advancing. Reassess the complete-build route after M235.
+Treat M236–M238 as capability envelopes and split a checkpoint if its probe
+finds independently verifiable prerequisites. Keep M239 and M240 after the
+required support closes. Stop on verified R4.2 closure or when no approved
+milestone can advance. Record any scope decision needed.
+Each increment uses the verified
+export and one explicit local runtime, attributes new source and binding rows,
+and runs a separately compiled consumer after relocation. Retain existing
+selected and scalar coverage, including the distinct M219 replay profile.
+Use the clean offline completion command, independent review and local closure
+per approved milestone. Compare runtime growth with the preceding run and M229
+(694 fresh tests, 569.192 seconds). Report any excess over 630 seconds. Reuse mixed
+build and launch setup across related assertions where practical.
+[Development feedback](docs/usage/development-feedback.md#runtime-growth-review)
+
+The M235 reassessment must map the remaining checked declarations, native
+counterparts, generated outputs and support edges to the full-target build.
+Keep exact omissions visible while advancing partial products. If a material
+bootstrap, source/API or dependency-policy decision is required, preserve the
+latest reviewed product and record the blocker. The M240 number is provisional
+if earlier checkpoints need splitting. Overnight elapsed time alone earns no
+closure credit.
+
+R4.2 closes when the complete selected sources, native counterparts and required
+support build and link together. R4.3 reconciles that artifact against the target
+inventory. R4.4 independently rebuilds it and replays scalar and combined
+witnesses after relocation. Full metamodel, process, resources, services and
+serialization behavior remains R5.
+[R4 contract](specs/language-library-reuse-report.md#r4--native-jvm-semantic-inputs-and-first-complete-mixed-library-build) ·
+[Target inventory](docs/history/r4-inventory.md)
 
 ## Post-R6 follow-up
 
@@ -436,6 +505,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M227: native nullable Array and live List tail | Closed after independent round 1. The relocated JVM observer verifies native storage, copy routes and live view dispatch. All 694 fresh offline tests passed in 567.1192077 s | [Contract](specs/r4-selected-nullable-array.md) · [Review and closure](docs/history/milestone-227-selected-nullable-array.md#2026-11-26-closure) |
 | M228: native Array snapshot and checked sequence views | Closed after independent round 2. The relocated JVM observer verifies snapshot isolation, nested views and bounded traversal. All 694 fresh offline tests passed in 568.860014 s | [Contract](specs/r4-selected-array-sequence.md) · [Review and closure](docs/history/milestone-228-selected-array-sequence.md#2026-11-26-closure) |
 | M229: checked Iterable.sequence() default | Closed after independent round 1. The separately compiled Ceylon producer and relocated JVM caller verify one materialization and canonical Empty and Finished. All 694 fresh offline tests passed in 569.1917819 s | [Contract](specs/r4-selected-iterable-sequence.md) · [Review and closure](docs/history/milestone-229-selected-iterable-sequence.md#2026-11-26-closure-and-batch-reassessment) |
+| M230: checked Iterable.collect default composition | Closed after independent round 1. The separately compiled Ceylon caller preserves descriptor and callable identity through virtual map and materialization. All 694 fresh offline tests passed in 575.6487828 s | [Contract](specs/r4-selected-iterable-collect.md) · [Review and closure](docs/history/milestone-230-selected-iterable-collect.md#2026-11-27-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the

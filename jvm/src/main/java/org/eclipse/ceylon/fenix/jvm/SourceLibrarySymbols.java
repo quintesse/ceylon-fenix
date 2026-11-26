@@ -13,6 +13,7 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Interface;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Value;
@@ -455,9 +456,10 @@ final class SourceLibrarySymbols {
 
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
         if (input.resolveAliases().getDeclaration() == site.getUnit().getCallableDeclaration()) {
-            var signature = LinkedCallable.signature(input, site.getUnit(), singletonMap, everyPair);
+            var signature = callableSignature(input, site.getUnit());
             if (signature == null)
-                reject(site, everyPair ? "Source libraries require a fixed unary Integer callable or an admitted fixed binary Boolean predicate"
+                reject(site, iterable.collectDefault ? "Source libraries require a fixed unary callable with Integer or Integer? input and result"
+                        : everyPair ? "Source libraries require a fixed unary Integer callable or an admitted fixed binary Boolean predicate"
                         : singletonMap ? "Source libraries support only fixed Integer(Integer) and Integer(Integer?) callable signatures"
                         : "Source libraries support only the fixed Integer(Integer) callable signature");
             if (!sharedCallable) reject(site, "Integer(Integer) source library signatures require the fixed-unary callable language runtime");
@@ -1090,6 +1092,20 @@ final class SourceLibrarySymbols {
                     typedExpression(projection, LinkedSingleton.projection(member));
                     break;
                 }
+                if (primary instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() == iterable.collect) {
+                    if (!iterable.collectDefault)
+                        reject(invocation, "Iterable.collect requires the selected collect language runtime");
+                    if (!iterable.inheritsCollectOnSelf(member))
+                        reject(invocation, "Linked Iterable.collect requires self on a supplied Integer Iterable producer inheriting collect and map");
+                    if (!iterable.nullableIntegerCollect(invocation, member))
+                        reject(invocation, "Linked Iterable.collect requires the checked Integer? result");
+                    var argument = unaryArgument(invocation, "Linked Iterable.collect requires one listed callback argument");
+                    var projection = argument.getExpression();
+                    if (!linkedCallable(projection.getTypeModel(), projection))
+                        reject(projection, "Linked Iterable.collect requires a fixed unary Integer or Integer? callback");
+                    typedExpression(projection, LinkedSingleton.projection(member));
+                    break;
+                }
                 if (primary instanceof Tree.StaticMemberOrTypeExpression member && iterable.slot(member, iterable.map)) {
                     if (!iterableMap) reject(invocation, "Iterable.map requires the lazy Iterable.map language runtime");
                     if (!LinkedIterable.integerTransport(iterableReceiver(iterable.receiverType(member)))
@@ -1107,7 +1123,7 @@ final class SourceLibrarySymbols {
                         && reference.getDeclaration() instanceof Function function && members.containsKey(function))
                         && linkedCallable(primary.getTypeModel(), term)) {
                     expression(primary);
-                    var signature = LinkedCallable.signature(primary.getTypeModel(), term.getUnit(), singletonMap, everyPair);
+                    var signature = callableSignature(primary.getTypeModel(), term.getUnit());
                     var binary = LinkedCallable.binary(signature);
                     var arguments = listedArguments(invocation, binary ? 2 : 1, binary
                             ? "Runtime binary predicate invocation requires two listed arguments"
@@ -1192,7 +1208,11 @@ final class SourceLibrarySymbols {
     }
 
     private boolean linkedCallable(Type type, Node site) {
-        return sharedCallable && LinkedCallable.signature(type, site.getUnit(), singletonMap, everyPair) != null;
+        return sharedCallable && callableSignature(type, site.getUnit()) != null;
+    }
+
+    private ScalarIr.Callable callableSignature(Type type, Unit unit) {
+        return LinkedCallable.signature(type, unit, singletonMap, everyPair, iterable.collectDefault);
     }
 
     private boolean linkedByteProperty(Tree.QualifiedMemberExpression member) {

@@ -12112,3 +12112,28 @@ unchanged CLI cases took 0.209 fewer JUnit seconds than M228
 round 2. Neither the wrapper nor any case reached an investigation
 threshold.
 [Runtime growth review](milestone-229-selected-iterable-sequence.md#2026-11-26-runtime-growth-review)
+
+## 2026-11-27 M230 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **575.6487828 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed and all 694 tests ran freshly with zero failures, errors
+or skips. CLI ran 99, JVM ran 421 and the checker ran 174.
+`build/m230/completion/` contains the wrapper log, task timeline, frozen
+input manifests and preserved JUnit XML. SHA-256
+`4ba0aee7f756a7852badc4ef7f70611372934fd75cdb80415de5d93c1e1faa23`
+identifies the 948 matching inputs against base `8194e74`.
+
+The existing selected linkage test now compiles and runs an inherited
+`Iterable.collect<Integer?>` caller and verifies the runtime composition,
+descriptor transport, eager traversal, canonical Empty, backing storage,
+exception prefix and admission diagnostics. All case identifiers match
+M229. CLI remained the last test task. The wrapper grew 6.457 seconds
+(+1.13%) against M229, which is also the batch baseline. The expanded case
+grew 1.786 JUnit seconds, from 13.821 to 15.607, and no threshold triggered.
+[Validation and timing](milestone-230-selected-iterable-collect.md#2026-11-27-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)

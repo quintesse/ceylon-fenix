@@ -4484,17 +4484,18 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(53, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(54, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
         var source = dir.resolve("category-contains-every.ceylon");
         var observer = dir.resolve("CategoryObserver.java");
         var nullableArrayObserver = dir.resolve("NullableArrayObserver.java");
+        var collectObserver = dir.resolve("IterableCollectObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
         Files.createDirectories(producerSource.getParent());
-        for (var file : List.of(source, observer, nullableArrayObserver, producerSource)) {
+        for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, producerSource)) {
             var relative = file.equals(producerSource) ? "producer/Finite.ceylon" : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
                 Files.copy(Objects.requireNonNull(fixture), file);
@@ -4509,7 +4510,7 @@ class CompileCommandTest {
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
                 built + File.pathSeparator + compiledProducer,
-                "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString())));
+                "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(), collectObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
@@ -4522,6 +4523,7 @@ class CompileCommandTest {
         assertNullableArrayBytecode(jar, report, pins);
         assertArraySequenceBytecode(jar, report, pins);
         assertIterableSequenceBytecode(jar, observerClasses, report);
+        assertIterableCollectBytecode(jar, producer, report);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -4535,6 +4537,39 @@ class CompileCommandTest {
             assertTrue(restriction.err.contains(name + ".ceylon:1:")
                     && restriction.err.contains("String." + method + " requires an exact String operand"), restriction.err);
             assertFalse(Files.exists(dir.resolve(name)));
+        }
+
+        var unsupportedCollect = Files.writeString(producerRoot.resolve("producer/UnsupportedCollect.ceylon"), """
+                shared class UnsupportedCollect(Iterator<Integer?> cursor) satisfies Iterable<Integer?,Null> {
+                    shared actual Iterator<Integer?> iterator() => cursor;
+                    shared void result(Integer collecting(Integer? item)) { collect<Integer>(collecting); }
+                }
+                class OtherReceiver() {
+                    shared void other(Iterable<Integer?,Null> source, Integer collecting(Integer? item)) {
+                        source.collect<Integer?>(collecting);
+                    }
+                }
+                """);
+        var rejectedCollect = dir.resolve("unsupported-collect.jar");
+        var unsupported = command("--library", "--source-root", producerRoot.toString(), "--out", rejectedCollect.toString(),
+                "--language-runtime", jar.toString(), unsupportedCollect.toString());
+        assertEquals(1, unsupported.exit, unsupported.err);
+        assertTrue(unsupported.err.lines().anyMatch(line -> line.contains("UnsupportedCollect.ceylon:3:")
+                && line.contains("Linked Iterable.collect requires the checked Integer? result")), unsupported.err);
+        assertTrue(unsupported.err.lines().anyMatch(line -> line.contains("UnsupportedCollect.ceylon:7:")
+                && line.contains("Linked Iterable.collect requires self")), unsupported.err);
+        assertFalse(Files.exists(rejectedCollect));
+
+        var collectRecord = "META-INF/ceylon-fenix/iterable-collect-bindings.tsv";
+        for (boolean remove : List.of(false, true)) {
+            var changedCollectJar = dir.resolve(remove ? "missing-collect.jar" : "tampered-collect.jar");
+            rewriteRuntime(jar, changedCollectJar, collectRecord, remove ? null : new byte[] {0});
+            var changedCollect = command("--out", "changed-collect", "--entry", "run", "--language-runtime",
+                    changedCollectJar.toString(), source.toString());
+            assertEquals(2, changedCollect.exit, changedCollect.err);
+            assertTrue(changedCollect.err.contains(remove ? "entry fingerprint mismatch:" : "entry fingerprint mismatch: " + collectRecord),
+                    changedCollect.err);
+            assertFalse(Files.exists(dir.resolve("changed-collect")));
         }
 
         var tampered = dir.resolve("tampered-category.jar");
@@ -4650,7 +4685,7 @@ class CompileCommandTest {
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable.map receivers\t")
                     && line.contains("ArraySequence and Subsequence expose the projected JVM Iterable.")));
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Iterable surface\t")
-                    && line.contains("iterator formal, the map, take and skip defaults and the bounded sequence default-body binding")));
+                    && line.contains("iterator formal, the map, take and skip defaults and the bounded sequence and collect default-body bindings")));
             assertTrue(omissions.stream().anyMatch(line -> line.startsWith("Other Sequence slots\t")
                     && line.contains("first, lastIndex and rest slots")));
             assertMemberCalls(archive, array, "sequence", tail, List.of(
@@ -4727,6 +4762,60 @@ class CompileCommandTest {
             assertEquals(savedArray, assertInstanceOf(LoadInstruction.class, code.get(createSequence - 1)).slot());
             assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(createArray - 2)).slot());
             assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(createSequence - 2)).slot());
+        }
+    }
+
+    private static void assertIterableCollectBytecode(Path runtime, Path producer, Map<String, List<String>> report)
+            throws IOException {
+        var source = "language/src/ceylon/language/Iterable.ceylon";
+        var owner = "ceylon/language/Iterable";
+        var method = "$collect$default";
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var callable = "Lceylon/language/Callable;";
+        var iterable = "Lceylon/language/Iterable;";
+        var sequential = "Lceylon/language/Sequential;";
+        var signature = "(" + descriptor + iterable + callable + ")" + sequential;
+        var binding = "META-INF/ceylon-fenix/iterable-collect-bindings.tsv";
+        var attribution = "Static JVM default-body binding for inherited collect and map, Null absence and Integer? result";
+        assertTrue(report.get("[build]").contains("iterable_collect_bindings\t" + binding));
+        assertTrue(report.get("[branches]").stream().anyMatch(line -> line.startsWith(source + "\tcollect\t933\t")
+                && line.endsWith("\temitted\t" + attribution + "\tceylon.language.Iterable\t" + method + "\t" + signature)));
+
+        try (var archive = new JarFile(runtime.toFile()); var artifact = new JarFile(producer.toFile())) {
+            var bindings = jarText(archive, binding).lines().toList();
+            assertEquals(bindings, report.get("[iterable_collect_bindings]"));
+            assertEquals(2, bindings.size());
+            assertTrue(bindings.getLast().startsWith(source + "\t933-936\tceylon.language.Iterable\t" + method + "\t"
+                    + signature + "\t" + attribution));
+            var code = methodInstructions(archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes(), method);
+            assertEquals(9, code.size());
+            assertEquals(1, assertInstanceOf(LoadInstruction.class, code.get(0)).slot());
+            assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(1)).slot());
+            assertEquals(2, assertInstanceOf(LoadInstruction.class, code.get(2)).slot());
+            var map = assertInstanceOf(InvokeInstruction.class, code.get(3));
+            assertEquals(Opcode.INVOKEINTERFACE, map.opcode());
+            assertEquals(owner + ".map(" + descriptor + callable + ")" + iterable, memberKey(map));
+            int mapped = assertInstanceOf(StoreInstruction.class, code.get(4)).slot();
+            assertEquals(0, assertInstanceOf(LoadInstruction.class, code.get(5)).slot());
+            assertEquals(mapped, assertInstanceOf(LoadInstruction.class, code.get(6)).slot());
+            var sequence = assertInstanceOf(InvokeInstruction.class, code.get(7));
+            assertEquals(Opcode.INVOKESTATIC, sequence.opcode());
+            assertEquals(owner + ".$sequence$default(" + descriptor + iterable + ")" + sequential, memberKey(sequence));
+
+            var caller = artifact.getInputStream(artifact.getJarEntry("producer/Finite.class")).readAllBytes();
+            var key = owner + "." + method + signature;
+            var captured = methodCalls(caller, "collectOffset", "(J)" + sequential);
+            assertEquals(1, captured.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                    && memberKey(call).equals(key)).count());
+            assertTrue(captured.stream().anyMatch(call -> call.name().equalsString("union")
+                    && call.type().equalsString("([" + descriptor + ")" + descriptor)));
+            var forwarding = methodInstructions(caller, "collectUsing");
+            var forwarded = forwarding.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                    .filter(call -> memberKey(call).equals(key)).findFirst().orElseThrow();
+            assertEquals(Opcode.INVOKESTATIC, forwarded.opcode());
+            int invocation = forwarding.indexOf(forwarded);
+            assertEquals(0, assertInstanceOf(LoadInstruction.class, forwarding.get(invocation - 2)).slot());
+            assertEquals(1, assertInstanceOf(LoadInstruction.class, forwarding.get(invocation - 1)).slot());
         }
     }
 

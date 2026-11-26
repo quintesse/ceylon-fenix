@@ -320,19 +320,20 @@ final class JavaEmitter {
         var at = closure.location();
         var integer = reference(LanguageRuntime.INTEGER);
         var typeDescriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
-        var element = typeDescriptor + ".klass(" + integer + ".class)";
+        var element = descriptor(LanguageRuntime.INTEGER);
+        var nullableElement = typeDescriptor + ".union(" + element + ", " + descriptor(LanguageRuntime.NULL_CLASS) + ")";
         boolean optional = LinkedCallable.optionalInput(closure.signature());
-        var input = optional ? typeDescriptor + ".union(" + element + ", " + typeDescriptor + ".klass("
-                + reference(LanguageRuntime.NULL_CLASS) + ".class))" : element;
-        var tuple = typeDescriptor + ".klass(" + reference(LanguageRuntime.TUPLE) + ".class, "
-                + input + ", " + input + ", " + typeDescriptor + ".klass(" + reference(LanguageRuntime.EMPTY) + ".class))";
+        boolean optionalResult = LinkedCallable.optionalResult(closure.signature());
+        var input = optional ? nullableElement : element;
+        var result = optionalResult ? nullableElement : element;
+        var tuple = descriptor(LanguageRuntime.TUPLE, input, input, descriptor(LanguageRuntime.EMPTY));
         line("private static final class " + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + integer + "> {", at);
         for (var capture : closure.captures())
             line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
         line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        line("super(" + element + ", " + tuple + ", \"" + LinkedCallable.logical(closure.signature()) + "\", (short)-1);", at);
+        line("super(" + result + ", " + tuple + ", \"" + LinkedCallable.logical(closure.signature()) + "\", (short)-1);", at);
         for (var capture : closure.captures())
             line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
@@ -341,11 +342,13 @@ final class JavaEmitter {
         var unboxed = cast + ".longValue()";
         var operand = optional ? library != null ? cast
                 : "argument == null ? null : new " + boxName(Kind.INTEGER) + "(" + unboxed + ")" : unboxed;
-        line("return " + integer + ".instance($invoke(" + operand + "));", at);
+        var invocation = "$invoke(" + operand + ")";
+        line("return " + (optionalResult ? invocation : integer + ".instance(" + invocation + ")") + ";", at);
         line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
         var parameter = closure.body().parameters().getFirst();
-        functionBody(closure.body(), "private long $invoke(" + type(parameter.type()) + " " + parameter.binding() + ")", false);
+        functionBody(closure.body(), "private " + (optionalResult ? integer : "long") + " $invoke("
+                + type(parameter.type()) + " " + parameter.binding() + ")", false);
         instance = "this";
         line("}", null);
     }
@@ -1493,7 +1496,8 @@ final class JavaEmitter {
                 var input = expression(x.arguments().getFirst());
                 if (!LinkedCallable.optionalInput(x.callable().type()))
                     input = reference(LanguageRuntime.INTEGER) + ".instance(" + input + ")";
-                yield mapped(x, callee + ".$call$(" + input + ").longValue()");
+                yield mapped(x, callee + ".$call$(" + input + ")"
+                        + (LinkedCallable.optionalResult(x.callable().type()) ? "" : ".longValue()"));
             }
             case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
                     + "(" + arguments(x.arguments()) + ")";

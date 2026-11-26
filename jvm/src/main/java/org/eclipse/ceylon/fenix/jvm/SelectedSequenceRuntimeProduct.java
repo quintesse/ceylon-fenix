@@ -19,6 +19,8 @@ import org.eclipse.ceylon.fenix.jvm.LanguageSelectionReport.Binding;
 final class SelectedSequenceRuntimeProduct {
     static final String BINDINGS = "array-sequence-bindings.tsv";
     static final String ITERABLE_SEQUENCE_BINDINGS = "iterable-sequence-bindings.tsv";
+    static final String ITERABLE_COLLECT_BINDINGS = "iterable-collect-bindings.tsv";
+    static final String COLLECT_DEFAULT = "$collect$default";
     private static final String ARRAY_SEQUENCE = "ceylon.language.ArraySequence";
     private static final String SEQUENCE = LanguageRuntime.SEQUENCE;
     private static final String SUBSEQUENCE = SEQUENCE + "$Subsequence";
@@ -37,13 +39,19 @@ final class SelectedSequenceRuntimeProduct {
     private static final String SEQUENCE_DEFAULT_ATTRIBUTION =
             "Static JVM default-body binding for Iterable<Integer?,Null>; the caller selects the inherited body";
 
+    private static final String COLLECT_DEFAULT_DESCRIPTOR = "(" + DESCRIPTOR
+            + "Lceylon/language/Iterable;Lceylon/language/Callable;)Lceylon/language/Sequential;";
+    private static final String COLLECT_DEFAULT_ATTRIBUTION =
+            "Static JVM default-body binding for inherited collect and map, Null absence and Integer? result";
+
     static final String OMISSIONS = """
             Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. Other refinements, general reification and metadata remain open.
             Bounded Iterable.take and skip	The selected Iterable defaults provide the nonpositive branches and the lazy wrappers' iterator paths. Wrapper first and string and other refinements remain open.
             Other Iterable.sequence linkage	The selected static default-body binding requires the Integer|Null descriptor and a finite receiver with checked Null absence and the inherited default. General dispatch, other materializations and broader reification remain open.
+            Other Iterable.collect linkage	The selected caller is a source-library producer with inherited collect and map and Null absence. The selected result descriptor is Integer|Null, carried through map and materialization. Other receivers, refinements and result reification remain open.
             """;
 
-    record Emission(Map<Branch, Binding> branches, String bindings, String iterableBindings) {}
+    record Emission(Map<Branch, Binding> branches, String bindings, String iterableBindings, String collectBindings) {}
 
     private SelectedSequenceRuntimeProduct() {}
 
@@ -56,6 +64,7 @@ final class SelectedSequenceRuntimeProduct {
         var iterable = (Tree.InterfaceDefinition) iterableUnit.unit().compilationUnit().getDeclarations().getFirst();
         var traversal = VerifiedSelectedSequence.verify(arraySequence, sequence, iterable);
         var materialization = VerifiedStreamUnit.verifySequence(iterable);
+        var collect = VerifiedStreamUnit.verifyCollect(iterable);
 
         var arraySequenceModel = arraySequence.getDeclarationModel();
         var sequenceModel = sequence.getDeclarationModel();
@@ -84,6 +93,8 @@ final class SelectedSequenceRuntimeProduct {
         bind(outputs, iterableUnit, iterableModel.getDirectMember("skip", null, false), LanguageRuntime.ITERABLE, "skip", SLICE);
         bind(outputs, iterableUnit, materialization.method().getDeclarationModel(),
                 new Binding(LanguageRuntime.ITERABLE, SEQUENCE_DEFAULT, SEQUENCE_DEFAULT_DESCRIPTOR, SEQUENCE_DEFAULT_ATTRIBUTION));
+        bind(outputs, iterableUnit, collect.method().getDeclarationModel(),
+                new Binding(LanguageRuntime.ITERABLE, COLLECT_DEFAULT, COLLECT_DEFAULT_DESCRIPTOR, COLLECT_DEFAULT_ATTRIBUTION));
         bind(outputs, iterableUnit, traversal.take().iterator().getDeclarationModel(),
                 "ceylon.language.Taken", "iterator", ITERATOR);
         bind(outputs, iterableUnit, traversal.skip().iterator().getDeclarationModel(),
@@ -96,6 +107,7 @@ final class SelectedSequenceRuntimeProduct {
         generated.compute("ceylon/language/Iterable.java", (path, content) ->
                 content.replace("    Iterator<Element> iterator();\n",
                         "    Iterator<Element> iterator();\n" + MATERIALIZATION_DEFAULT + SLICE_DEFAULTS)
+                        .replace("\n}\n\nfinal class Mapped", COLLECT_DEFAULT_BODY + "\n}\n\nfinal class Mapped")
                         + SLICE_WRAPPERS);
         return new Emission(outputs, """
                 source	lines	owner	member	descriptor	selection
@@ -130,7 +142,12 @@ final class SelectedSequenceRuntimeProduct {
                 source	lines	owner	member	descriptor	selection
                 %s	294-304	ceylon.language.Iterable	%s	%s	%s. Construct one native Array with the supplied descriptor, test its empty property and return canonical Empty or pass that Array and descriptor to ArraySequence. Checked Null absence and Empty's Nothing element establish the assertion.
                 """.formatted(IterableMapRuntimeProduct.UPSTREAM, SEQUENCE_DEFAULT, SEQUENCE_DEFAULT_DESCRIPTOR,
-                        SEQUENCE_DEFAULT_ATTRIBUTION));
+                        SEQUENCE_DEFAULT_ATTRIBUTION),
+                """
+                source	lines	owner	member	descriptor	selection
+                %s	933-936	ceylon.language.Iterable	%s	%s	%s. Invoke virtual map with the original callable and result descriptor, then invoke the checked sequence binding on the mapped receiver with that same descriptor.
+                """.formatted(IterableMapRuntimeProduct.UPSTREAM, COLLECT_DEFAULT, COLLECT_DEFAULT_DESCRIPTOR,
+                        COLLECT_DEFAULT_ATTRIBUTION));
     }
 
     private static final String ARRAY_SEQUENCE_JAVA = """
@@ -243,6 +260,16 @@ final class SelectedSequenceRuntimeProduct {
                 }
             """;
 
+    private static final String COLLECT_DEFAULT_BODY = """
+
+                // Checked callers select the inherited collect body and map's Mapped result.
+                static <E> Sequential<Integer> $collect$default(TypeDescriptor resultType, Iterable<E, Null> receiver,
+                        Callable<? extends Integer> collecting) {
+                    var mapped = receiver.<Integer>map(resultType, collecting);
+                    return $sequence$default(resultType, mapped);
+                }
+            """;
+
     private static final String SLICE_DEFAULTS = """
 
                 @SuppressWarnings("unchecked")
@@ -322,6 +349,8 @@ final class SelectedSequenceRuntimeProduct {
         lookup.findVirtual(iterable, "take", MethodType.methodType(iterable, long.class));
         lookup.findVirtual(iterable, "skip", MethodType.methodType(iterable, long.class));
         lookup.findStatic(iterable, SEQUENCE_DEFAULT, MethodType.methodType(sequential, descriptor, iterable));
+        lookup.findStatic(iterable, COLLECT_DEFAULT,
+                MethodType.methodType(sequential, descriptor, iterable, loader.loadClass(LanguageRuntime.CALLABLE)));
         lookup.findConstructor(root, MethodType.methodType(void.class, descriptor, array));
         for (var owner : List.of(root, view)) {
             if (!sequence.isAssignableFrom(owner) || !iterable.isAssignableFrom(owner))

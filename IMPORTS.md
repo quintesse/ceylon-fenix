@@ -2631,3 +2631,15 @@ Sequential carrier, and the nonempty arm passes the stored native Array
 directly to ArraySequence. The JVM entry and source range are recorded
 in `iterable-sequence-bindings.tsv`.
 [M229 evidence](docs/history/milestone-229-selected-iterable-sequence.md)
+
+## M230 selected Iterable.collect default
+
+The selected JVM build also verifies the original Iterable.ceylon body at
+lines 933–936 in the pinned export and emits its map-then-sequence
+composition. The selection and `iterable-collect-bindings.tsv` identify the
+static JVM body entry and its source range. The result argument is carried
+unchanged to the existing virtual map and its M229 materializer. The Java
+projection specializes `Result` to the nullable Integer storage domain and
+`Absent` to Null. The Ceylon source and native Array inputs keep the M229
+pinned bytes and the public Ceylon declarations are unchanged.
+[M230 evidence](docs/history/milestone-230-selected-iterable-collect.md)

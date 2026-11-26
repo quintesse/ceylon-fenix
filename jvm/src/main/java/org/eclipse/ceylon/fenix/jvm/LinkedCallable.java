@@ -12,29 +12,42 @@ final class LinkedCallable {
     static final ScalarIr.Callable SIGNATURE = new ScalarIr.Callable(LanguageRuntime.CALLABLE, INTEGER, List.of(INTEGER));
     static final ScalarIr.Callable OPTIONAL_SIGNATURE = new ScalarIr.Callable(LanguageRuntime.CALLABLE, INTEGER, List.of(OPTIONAL_INTEGER));
 
+    private static final ScalarIr.Callable OPTIONAL_RESULT = new ScalarIr.Callable(LanguageRuntime.CALLABLE,
+            OPTIONAL_INTEGER, List.of(INTEGER));
+    private static final ScalarIr.Callable OPTIONAL_INPUT_RESULT = new ScalarIr.Callable(LanguageRuntime.CALLABLE,
+            OPTIONAL_INTEGER, List.of(OPTIONAL_INTEGER));
+
     private LinkedCallable() {}
 
     static ScalarIr.Callable signature(Type type, Unit unit, boolean optional) {
+        return signature(type, unit, optional, false, false);
+    }
+
+    static ScalarIr.Callable signature(Type type, Unit unit, boolean optional, boolean paired, boolean nullableResult) {
+        var unary = unarySignature(type, unit, optional, nullableResult);
+        return unary != null || !paired ? unary : binarySignature(type, unit);
+    }
+
+    private static ScalarIr.Callable unarySignature(Type type, Unit unit, boolean optional, boolean nullableResult) {
         if (type == null) return null;
         var callable = type.resolveAliases();
         if (callable.getDeclaration() != unit.getCallableDeclaration() || !callable.getVarianceOverrides().isEmpty())
             return null;
         var integer = unit.getIntegerType();
-        if (!unit.getCallableReturnType(callable).isExactly(integer)) return null;
+        var optionalInteger = unit.getOptionalType(integer);
+        var result = unit.getCallableReturnType(callable);
+        boolean optionalOutput = nullableResult && result.isExactly(optionalInteger);
+        if (!optionalOutput && !result.isExactly(integer)) return null;
         var tuple = unit.getCallableTuple(callable);
-        if (tuple.isExactly(unit.getTupleType(List.of(integer), null, -1))) return SIGNATURE;
-        if (optional && tuple.isExactly(unit.getTupleType(List.of(unit.getOptionalType(integer)), null, -1)))
-            return OPTIONAL_SIGNATURE;
+        if (tuple.isExactly(unit.getTupleType(List.of(integer), null, -1)))
+            return optionalOutput ? OPTIONAL_RESULT : SIGNATURE;
+        if (optional && tuple.isExactly(unit.getTupleType(List.of(optionalInteger), null, -1)))
+            return optionalOutput ? OPTIONAL_INPUT_RESULT : OPTIONAL_SIGNATURE;
         return null;
     }
 
     static boolean nativeSignature(ScalarIr.Kind kind) {
-        return SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || binary(kind);
-    }
-
-    static ScalarIr.Callable signature(Type type, Unit unit, boolean optional, boolean paired) {
-        var unary = signature(type, unit, optional);
-        return unary != null || !paired ? unary : binarySignature(type, unit);
+        return SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind);
     }
 
     static ScalarIr.Callable binarySignature(Type input, Unit unit) {
@@ -75,7 +88,11 @@ final class LinkedCallable {
     }
 
     static boolean optionalInput(ScalarIr.Kind kind) {
-        return OPTIONAL_SIGNATURE.equals(kind);
+        return OPTIONAL_SIGNATURE.equals(kind) || OPTIONAL_INPUT_RESULT.equals(kind);
+    }
+
+    static boolean optionalResult(ScalarIr.Kind kind) {
+        return OPTIONAL_RESULT.equals(kind) || OPTIONAL_INPUT_RESULT.equals(kind);
     }
 
     static boolean widens(ScalarIr.Kind actual, ScalarIr.Kind target) {
@@ -88,6 +105,6 @@ final class LinkedCallable {
             return "Boolean(" + predicateName(callable.parameters().getFirst().carrier()) + ","
                     + predicateName(callable.parameters().getLast().carrier()) + ")";
         }
-        return optionalInput(kind) ? "Integer(Integer?)" : "Integer(Integer)";
+        return (optionalResult(kind) ? "Integer?" : "Integer") + (optionalInput(kind) ? "(Integer?)" : "(Integer)");
     }
 }

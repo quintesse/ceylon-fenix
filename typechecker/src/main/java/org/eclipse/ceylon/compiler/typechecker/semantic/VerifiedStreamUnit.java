@@ -200,8 +200,22 @@ public final class VerifiedStreamUnit {
     }
     public VerifiedStreamChain chain() { return chain; }
 
+    /** Verifies the selected default in a checked Iterable compilation unit. */
+    public static CollectBody verifyCollect(Tree.InterfaceDefinition syntax) {
+        var owner = syntax.getDeclarationModel();
+        require(owner == owner.getUnit().getIterableDeclaration());
+        var method = owner.getDirectMember("collect", null, false);
+        var declaration = syntax.getInterfaceBody().getStatements().stream()
+                .filter(Tree.MethodDeclaration.class::isInstance).map(Tree.MethodDeclaration.class::cast)
+                .filter(candidate -> candidate.getDeclarationModel() == method).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing checked Iterable.collect default"));
+        return verifyCollect(declaration, owner);
+    }
+
     private static CollectBody verifyCollect(Tree.MethodDeclaration syntax, Interface owner) {
         var method = syntax.getDeclarationModel();
+        require(method == owner.getDirectMember("collect", null, false) && method.getContainer() == owner
+                && method.isShared() && method.getTypeParameters().size() == 1 && method.getParameterLists().size() == 1);
         var unit = method.getUnit();
         var result = method.getTypeParameters().getFirst();
         var element = owner.getTypeParameters().getFirst().getType();

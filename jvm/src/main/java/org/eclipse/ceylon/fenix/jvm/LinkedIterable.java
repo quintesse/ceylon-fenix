@@ -23,14 +23,18 @@ final class LinkedIterable {
 
     final Interface owner;
     final Function map;
+    final Function collect;
+    final boolean collectDefault;
     final Function iterator;
 
     final boolean floatSource;
 
     final boolean floatNonempty;
 
-    LinkedIterable(Interface owner, boolean floatSource, boolean floatNonempty) {
+    LinkedIterable(Interface owner, boolean floatSource, boolean floatNonempty, boolean collectDefault) {
         this.owner = owner;
+        this.collectDefault = collectDefault;
+        collect = (Function) owner.getDirectMember("collect", null, false);
         this.floatSource = floatSource;
         this.floatNonempty = floatNonempty;
         map = (Function) owner.getDirectMember("map", null, false);
@@ -87,6 +91,26 @@ final class LinkedIterable {
         if (member instanceof Tree.QualifiedMemberExpression qualified) return qualified.getPrimary().getTypeModel();
         var enclosing = ModelUtil.getContainingClassOrInterface(member.getScope());
         return enclosing == null ? null : enclosing.getType();
+    }
+
+    boolean inheritsCollectOnSelf(Tree.StaticMemberOrTypeExpression member) {
+        // Source-library classes are emitted final. Select their own inherited bodies on self.
+        if (!(member instanceof Tree.BaseMemberExpression)
+                && !(member instanceof Tree.QualifiedMemberExpression qualified
+                        && qualified.getPrimary() instanceof Tree.This && slot(member, collect))) return false;
+        var receiver = receiverType(member);
+        if (!integerTransport(sourceProducer(receiver))) return false;
+        var producer = receiver.getDeclaration();
+        return producer.getMember("collect", null, false) == collect && producer.getMember("map", null, false) == map;
+    }
+
+    boolean nullableIntegerCollect(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
+        var target = member.getTarget();
+        var unit = owner.getUnit();
+        var result = unit.getOptionalType(unit.getIntegerType());
+        return target != null && target.getTypeArgumentList().size() == 1
+                && target.getTypeArgumentList().getFirst().isExactly(result)
+                && call.getTypeModel().isSubtypeOf(unit.getSequentialType(result));
     }
 
     boolean integerMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {

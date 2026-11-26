@@ -1073,7 +1073,9 @@ final class ScalarLowering {
                     else if (n instanceof Tree.Term term && linkedSequenceCarrier(term.getTypeModel()) != null
                             || n instanceof Tree.StaticMemberOrTypeExpression reference && linkedIterable != null
                                     && (linkedIterable.slot(reference, linkedIterable.map)
-                                            || linkedIterable.slot(reference, linkedIterable.iterator))
+                                            || linkedIterable.slot(reference, linkedIterable.iterator)
+                                            || sourceLibrary && linkedIterable.collectDefault
+                                                    && reference.getDeclaration() == linkedIterable.collect)
                                     && (sourceLibrary || reference instanceof Tree.QualifiedMemberExpression member
                                             && applicationIterableView(member.getPrimary()))
                             || n instanceof Tree.QualifiedMemberExpression member && (LinkedEmptySequence.slot(member) != null
@@ -2746,7 +2748,7 @@ final class ScalarLowering {
             if (signature != null) return signature;
         }
         if (sourceLibrary) {
-            var signature = LinkedCallable.signature(t, unit, linkedSingletonMap);
+            var signature = sourceLibraryCallable(t);
             if (!linkedCallable || signature == null)
                 reject(n, "Source libraries require an admitted fixed-unary Integer runtime callable");
             return signature;
@@ -3654,7 +3656,7 @@ final class ScalarLowering {
             }
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
-                        linkedFloatArray || linkedNumericProtocols.floating(), linkedFloatExtrema);
+                        linkedFloatArray || linkedNumericProtocols.floating(), linkedFloatExtrema, runtime.hasIterableCollect());
             }
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
@@ -5766,7 +5768,7 @@ final class ScalarLowering {
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
             var nativeCallable = sourceLibrary && linkedCallable
-                    ? LinkedCallable.signature(parameterType(pm), unit, linkedSingletonMap, linkedEveryPair) : null;
+                    ? sourceLibraryCallable(parameterType(pm)) : null;
             boolean runtimeCallable = nativeCallable != null
                     || applicationIterable != null && LinkedCallable.nativeSignature(applicationIterable.parameter(pm.getModel()));
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
@@ -9048,6 +9050,8 @@ final class ScalarLowering {
             return linkedTuple((Tree.ListedArgument) args.get(0), ((Tree.ListedArgument) args.get(1)).getExpression(), c);
         }
         if (usesLinkedEmptySlots() && linkedIterable != null && c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member) {
+            if (sourceLibrary && member.getDeclaration() == linkedIterable.collect)
+                return linkedIterableCollect(c, member);
             if (sourceLibrary && linkedIterable.slot(member, linkedIterable.map)
                     || applicationIterable != null && applicationIterable.map(c)) return linkedIterableMap(c, member);
             if (applicationIterableIterator(member)
@@ -9230,7 +9234,7 @@ final class ScalarLowering {
         }
         Declaration directTarget = c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression m ? m.getDeclaration() : null;
         boolean callableProperty = sourceLibrary && linkedCallable && directTarget instanceof Value
-                && LinkedCallable.signature(c.getPrimary().getTypeModel(), unit, linkedSingletonMap, linkedEveryPair) != null;
+                && sourceLibraryCallable(c.getPrimary().getTypeModel()) != null;
         boolean unbound = !sourceLibrary && unboundCallableOwner(ungroup(c.getPrimary())) != null;
         boolean direct = !unbound && (functions.contains(directTarget) || members.contains(directTarget) && !callableProperty
                 || directTarget != null && (language(directTarget, "print") || references.containsKey(directTarget) || javaBindings.staticTarget(directTarget).isPresent()));
@@ -11810,6 +11814,28 @@ final class ScalarLowering {
             reject(member.getPrimary(), "Singleton.map requires the public Singleton receiver");
         return new RuntimeMemberCall(LinkedSingleton.OWNER, receiver, member.getDeclaration().getName(),
                 List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+    }
+
+    private Callable sourceLibraryCallable(Type type) {
+        return LinkedCallable.signature(type, unit, linkedSingletonMap, linkedEveryPair,
+                linkedIterable != null && linkedIterable.collectDefault);
+    }
+
+    private Expr linkedIterableCollect(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
+        if (!linkedIterable.collectDefault || !linkedIterable.inheritsCollectOnSelf(member)
+                || !linkedIterable.nullableIntegerCollect(call, member))
+            reject(call, "Linked Iterable.collect requires the inherited bodies and the checked Integer? result");
+        var argument = linkedUnaryArgument(call, "Linked Iterable.collect");
+        var signature = sourceLibraryCallable(ungroup(argument).getTypeModel());
+        if (signature == null || !argument.getTypeModel().isSubtypeOf(LinkedSingleton.projection(member)))
+            reject(argument, "Linked Iterable.collect requires a compatible fixed unary callback");
+        var site = loc(call);
+        var resultType = new RuntimeCall(new Reference(LanguageRuntime.TYPE_DESCRIPTOR), LanguageRuntime.TYPE_DESCRIPTOR,
+                "union", List.of(new NominalDescriptor(LanguageRuntime.INTEGER, site),
+                        new NominalDescriptor(LanguageRuntime.NULL_CLASS, site)), site);
+        return new RuntimeCall(LinkedSingleton.OPTIONAL_SEQUENTIAL, LanguageRuntime.ITERABLE,
+                SelectedSequenceRuntimeProduct.COLLECT_DEFAULT,
+                List.of(resultType, linkedIterableOperand(member), boundary(expr(argument), signature, argument)), site);
     }
 
     private Expr linkedIterableMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {

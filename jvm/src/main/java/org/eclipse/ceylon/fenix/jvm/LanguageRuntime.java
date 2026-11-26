@@ -552,6 +552,33 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.ITERABLE_SEQUENCE_BINDINGS;
     private static final Map<String, Pin> SELECTED_ITERABLE_SEQUENCE_PINS = selectedIterableSequencePins();
 
+    private static final String SELECTED_ITERABLE_COLLECT_RECORD =
+            "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.ITERABLE_COLLECT_BINDINGS;
+    private static final Map<String, Pin> SELECTED_ITERABLE_COLLECT_PINS = selectedIterableCollectPins();
+
+    private static Map<String, Pin> selectedIterableCollectPins() {
+        var pins = new HashMap<>(SELECTED_ITERABLE_SEQUENCE_PINS);
+        pins.put(classEntry("ceylon.language.Iterable"),
+                new Pin(2543, "838f5c139a0b13534ef539aab65158ccd4860f550f9e6d54083a640fa2a27c3f"));
+        pins.put(classEntry("ceylon.language.Mapped$Cursor"),
+                new Pin(1374, "2c79e12dc4c64cd1ccfc1d17238d4e55d3eefd289b34b3ebd0962461407c8fab"));
+        pins.put(classEntry("ceylon.language.Mapped"),
+                new Pin(1867, "06d2f7e59f2322d2ed957b9709832e7db12c1c37242f4b44afc96c06a87cd41f"));
+        pins.put(classEntry("ceylon.language.Skipped"),
+                new Pin(906, "a2d7158002b2d398bf339ec22515be77f2a59f05539a6f6d771609180e95a4ed"));
+        pins.put(classEntry("ceylon.language.Taken$Cursor"),
+                new Pin(901, "3b07cec2a2d9dc8dbd9c088778493554c168edfa469f18f5f19df61345745e05"));
+        pins.put(classEntry("ceylon.language.Taken"),
+                new Pin(878, "06dbb2f49cfb9ac8d63b2d281546667528efedbd66872835332ee3db23d471ec"));
+        pins.put(SELECTED_ITERABLE_COLLECT_RECORD,
+                new Pin(545, "c4bab2ed73beac6623520896823061f135509d086d08bb1d65e8b282e1377491"));
+        pins.put(ENTRY_INDEX,
+                new Pin(13563, "a7d1c2b8daf10a4c275bbe28fd0ce02c1b892539076dfb40e65f5514ba28778a"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(9689, "814a79f9b83e450a4a2c8e0061557c8bad5825ba1c5691e0824b8fdc7830c32c"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedIterableSequencePins() {
         var pins = new HashMap<>(SELECTED_SEQUENCE_PINS);
         pins.put(SELECTED_ITERABLE_SEQUENCE_RECORD,
@@ -1210,8 +1237,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedIterableSequencePayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_ITERABLE_SEQUENCE_PINS, Set.of());
+    static void verifySelectedIterableCollectPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_ITERABLE_COLLECT_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1280,6 +1307,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_ITERABLE_COLLECT_RECORD) != null ? SELECTED_ITERABLE_COLLECT_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_SEQUENCE_RECORD) != null ? SELECTED_ITERABLE_SEQUENCE_PINS
                         : jar.getJarEntry(SELECTED_SEQUENCE_RECORD) != null ? SELECTED_SEQUENCE_PINS
                         : jar.getJarEntry(SELECTED_ARRAY_RECORD) != null ? SELECTED_ARRAY_PINS
@@ -1431,6 +1459,10 @@ final class LanguageRuntime {
 
     boolean hasIterableMap() {
         return entries.containsKey(ITERABLE_MAP_RECORD);
+    }
+
+    boolean hasIterableCollect() {
+        return entries.containsKey(SELECTED_ITERABLE_COLLECT_RECORD);
     }
 
     static boolean standaloneSingleton(String binding) {

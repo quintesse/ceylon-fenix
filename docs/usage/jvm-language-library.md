@@ -279,6 +279,33 @@ signature.
 [M228 contract](../../specs/r4-selected-array-sequence.md) ·
 [M229 contract](../../specs/r4-selected-iterable-sequence.md)
 
+### Collect with a nullable Integer result
+
+A source library compiled against the selected product can use the inherited
+`Iterable.collect<Integer?>` on self in a supplied class directly implementing
+`Iterable<Integer?,Null>` or `Iterable<Integer,Null>`. Both `collect` and
+`map` must be inherited from Iterable on that receiver. For example, a producer
+can declare this method:
+
+~~~ceylon
+shared Integer?[] collectOffset(Integer offset) {
+    return collect<Integer?>(function (Integer? item) {
+        if (exists number = item) { return number + offset; }
+        return null;
+    });
+}
+~~~
+
+The selected source-library Callable ABI carries unary Integer and Integer?
+inputs and returns independently. The generated caller invokes
+`Iterable.$collect$default` with the nullable result descriptor, the producer
+and the original Callable. The default passes the descriptor and Callable to
+virtual `map`, then passes that descriptor and the mapped stream to the
+selected sequence body. The call traverses eagerly and yields canonical
+Empty or an ArraySequence backed by nullable boxed Integer storage. The
+`[iterable_collect_bindings]` table records the source body and JVM signature.
+[M230 contract](../../specs/r4-selected-iterable-collect.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the
