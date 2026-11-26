@@ -1016,3 +1016,23 @@ applications in the JAR. Java's erased power bridge takes `Object`, checks
 for `Count` and calls the typed implementation. `Count` also implements
 `Numeric<Count>`. The observer exercises both Ceylon and Java call sites.
 [Approved M198 contract](../../specs/r4-linked-number-protocols.md)
+
+## Link the two-operand Float extrema
+
+Build the Float pair runtime and give its JAR to each direct Ceylon caller.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
+$runtime = 'build/ceylon.language-float-pair-extrema.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-pair-extrema $runtime
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/pair-extrema.jar --language-runtime $runtime "$fixture/consumer/PairExtrema.ceylon"
+~~~
+
+The runtime publishes `Float.smallest(x, y)` and `Float.largest(x, y)`
+with two required positional Float operands. Calls evaluate each operand
+once in source order and reach the original JVM Math operations through
+the verified Float owner. Mixed signed zeros yield negative zero for
+`smallest` and positive zero for `largest`. A NaN operand yields NaN.
+The same runtime includes the checked Float sum and product.
+[M204 contract](../../specs/r4-float-pair-extrema.md)

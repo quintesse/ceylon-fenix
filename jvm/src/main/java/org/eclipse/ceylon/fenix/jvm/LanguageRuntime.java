@@ -59,6 +59,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_PAIR_RECORD = "META-INF/ceylon-fenix/" + FloatPairRuntimeProduct.BINDINGS;
     private static final String FLOAT_AGGREGATES_RECORD = "META-INF/ceylon-fenix/" + FloatAggregateRuntimeProduct.BINDINGS;
     private static final String FLOAT_PROTOCOLS_RECORD = "META-INF/ceylon-fenix/" + FloatProtocolRuntimeProduct.BINDINGS;
     private static final String NUMBER_PROTOCOLS_RECORD = "META-INF/ceylon-fenix/" + NumberRuntimeProduct.BINDINGS;
@@ -729,6 +730,23 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_PAIR_PINS = floatPairPins();
+
+    private static Map<String, Pin> floatPairPins() {
+        var pins = new HashMap<>(FLOAT_AGGREGATES_PINS);
+        pins.put(FLOAT_PAIR_RECORD, new Pin(335, "dcfea3fac0bcec8366a677e069446ef0b7f54d5bddbb728675d3fe86267b5e85"));
+        pins.put(ENTRY_INDEX, new Pin(14497, "5c03836f30acb9fab04d7b7ecd2ccb72517117f62dfd23389fcafd33145cf949"));
+        pins.put(PROVENANCE, new Pin(11735, "0e9528e353abc8fca77d734a11aac58643a2c00042ea9a90fb6d70acbe98030d"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(9419, "2dfbdc4250ac0e739ba4ece394adcbff374cdba8e507899662d9151540b8f8b0"));
+        pins.put(classEntry(FLOAT), new Pin(12186, "f840ba6fb1aa696f4a2d1854592a24aa971f42a81b1517fe1c72e5756cdb4273"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatPairPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_PAIR_PINS, Set.of());
+    }
+
     static void verifyFloatAggregatesPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_AGGREGATES_PINS, Set.of());
     }
@@ -796,7 +814,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_AGGREGATES_RECORD) != null ? FLOAT_AGGREGATES_PINS
+                var pins = jar.getJarEntry(FLOAT_PAIR_RECORD) != null ? FLOAT_PAIR_PINS
+                        : jar.getJarEntry(FLOAT_AGGREGATES_RECORD) != null ? FLOAT_AGGREGATES_PINS
                         : jar.getJarEntry(FLOAT_PROTOCOLS_RECORD) != null ? FLOAT_PROTOCOLS_PINS
                         : jar.getJarEntry(NUMBER_PROTOCOLS_RECORD) != null ? NUMBER_PROTOCOLS_PINS
                         : jar.getJarEntry(BYTE_SINGLETON_RECORD) != null ? BYTE_SINGLETON_PINS
@@ -901,6 +920,10 @@ final class LanguageRuntime {
 
     boolean hasAdditiveProtocols() {
         return entries.containsKey(ADDITIVE_RECORD);
+    }
+
+    boolean hasFloatPair() {
+        return entries.containsKey(FLOAT_PAIR_RECORD);
     }
 
     boolean hasFloatAggregates() {

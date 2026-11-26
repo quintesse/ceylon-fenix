@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M203 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M204 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -231,6 +231,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M201: linked Float sum and product | Closed after independent round 1. Clean offline check passed 688 fresh tests in 532.834938 s | [Contract](specs/r4-linked-float-aggregates.md) · [Review and closure](docs/history/milestone-201-linked-float-aggregates.md#2026-11-25-closure) |
 | M202: deterministic private scalar helpers | Closed after independent round 1. Clean offline check passed 688 fresh tests in 533.7399824 s and isolated class outputs matched | [Contract](specs/r4-deterministic-scalar-helpers.md) · [Review and closure](docs/history/milestone-202-deterministic-scalar-helpers.md#2026-11-25-closure) |
 | M203: rebuilt successor witness replay | Closed after independent round 1. Offline incremental suite passed 688 fresh tests in 527.9467171 s and both isolated witness replays matched | [Contract](specs/r4-successor-witness-replay.md) · [Review and batch closure](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-closure) |
+| M204: original two-operand Float extrema | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.4062856 s and matched timing passed | [Contract](specs/r4-float-pair-extrema.md) · [Review and closure](docs/history/milestone-204-float-pair-extrema.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -426,13 +427,25 @@ remain open.
 
 R4 remains open for full JVM declaration selection, the mixed implementation
 and artifact inventory, and both witnesses on the complete independently
-rebuilt runtime. The measured next candidate is the original Float
-`smallest` and `largest` two-operand methods. Their native bodies compiled
-against the successor without new runtime owners and passed finite,
-signed-zero and NaN checks. Native Array, Float-precision Array accumulation,
-stream extrema and parse/format remain separate dependency groups. Further
-milestone scope awaits a separate request and approval.
+rebuilt runtime.
 [Batch reassessment and timing](docs/history/milestone-203-successor-witness-replay.md#2026-11-26-batch-reassessment)
+
+The [approved M204–M219 batch](specs/r4-complete-float-witness-proposal.md)
+closes the remaining Float member, text and collection paths before a
+complete-owner audit and replay of both witnesses. The user approved the
+batch on 2026-11-26. M204 closed after independent round 1. The verified
+successor publishes the original two-operand Float extrema through direct
+positional calls with finite values, signed zero, infinities and NaN
+verified through separately compiled Ceylon consumers.
+[M204 closure](docs/history/milestone-204-float-pair-extrema.md#2026-11-26-closure)
+
+M205 is next. It closes the direct Float constructor, properties and
+methods against the checked declaration and the pinned JVM implementations.
+The native Array support group needs a measured closure before its scope
+can be frozen. The pinned JVM and checked Ceylon stream extrema differ in
+numeric results and iterator consumption. The intended behavior needs an
+explicit decision before binding the native stream extrema. Float and R4
+remain open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

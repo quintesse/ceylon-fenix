@@ -1989,6 +1989,7 @@ final class ScalarLowering {
     private boolean linkedListPrefix;
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
+    private boolean linkedFloatPair;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3478,6 +3479,7 @@ final class ScalarLowering {
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
+            linkedFloatPair = runtime.hasFloatPair();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(), linkedNumericProtocols.floating());
             }
@@ -8386,6 +8388,13 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        var pair = FloatPairRuntimeProduct.target(c);
+        if (pair != null) {
+            if (!linkedFloatPair) reject(c, "Float pair extrema require the verified Float pair runtime");
+            var args = arguments(c);
+            for (var arg : args) consume(arg, Kind.FLOAT, c);
+            return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, pair.getName(), args, loc(c));
+        }
         var aggregate = LinkedFloatAggregates.target(c);
         if (aggregate != null) return linkedFloatAggregate(c, aggregate.getName());
         if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))

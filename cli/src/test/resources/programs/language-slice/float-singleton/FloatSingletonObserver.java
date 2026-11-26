@@ -8,6 +8,8 @@ import ceylon.language.Number;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
 import consumer.Consumer;
+import consumer.Operands;
+import consumer.PairExtrema;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
@@ -78,6 +80,7 @@ public final class FloatSingletonObserver {
         verifyProtocols(producer, consumer);
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
+        verifyPairExtrema(consumerOrigin);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -87,6 +90,45 @@ public final class FloatSingletonObserver {
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class);
+    }
+
+    private static void verifyPairExtrema(Path consumerOrigin) throws Exception {
+        require(origin(PairExtrema.class).equals(consumerOrigin), "pair consumer artifact");
+        var pair = new PairExtrema();
+        require(pair.minimum(3.25, -2.5) == -2.5 && pair.maximum(3.25, -2.5) == 3.25, "finite extrema");
+        require(pair.minimum(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY) == Double.NEGATIVE_INFINITY
+                && pair.minimum(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY) == Double.NEGATIVE_INFINITY
+                && pair.maximum(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY) == Double.POSITIVE_INFINITY
+                && pair.maximum(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY) == Double.POSITIVE_INFINITY,
+                "infinite extrema");
+        for (double sign : new double[] {1.0, -1.0}) {
+            require(Double.doubleToRawLongBits(pair.minimum(sign * 0.0, -sign * 0.0)) == Long.MIN_VALUE
+                    && Double.doubleToRawLongBits(pair.maximum(sign * 0.0, -sign * 0.0)) == 0,
+                    "signed zero in both orders");
+        }
+        require(Double.isNaN(pair.minimum(Double.NaN, 7.0)) && Double.isNaN(pair.minimum(7.0, Double.NaN))
+                && Double.isNaN(pair.maximum(Double.NaN, 7.0)) && Double.isNaN(pair.maximum(7.0, Double.NaN)),
+                "NaN in either operand");
+
+        var pulls = new StringBuilder();
+        Operands operands = new Operands() {
+            @Override
+            public double left() {
+                pulls.append('x');
+                return 3.25;
+            }
+
+            @Override
+            public double right() {
+                pulls.append('y');
+                return -2.5;
+            }
+        };
+        require(pair.pullMinimum(operands) == -2.5 && pulls.toString().equals("xy"),
+                "minimum consumes operands once in source order");
+        pulls.setLength(0);
+        require(pair.pullMaximum(operands) == 3.25 && pulls.toString().equals("xy"),
+                "maximum consumes operands once in source order");
     }
 
     private static void verifySourceIterable(Consumer consumer, Path producerOrigin, Object finished) throws Exception {

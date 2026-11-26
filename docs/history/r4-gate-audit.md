@@ -315,3 +315,32 @@ M196 compiler and remains an open application reproducibility issue.
 The independently rebuilt runtime is byte-identical. Continued R4
 implementation awaits separately requested and approved scope.
 [M197 batch closure](milestone-197-numeric-replay.md#2026-11-25-independent-round-1-and-batch-closure)
+
+## 2026-11-26 Post-M203 Float planning probe
+
+Against the reproduced M203 runtime, isolated javac on Temurin 25.0.4.1+1
+reconfirmed 18 diagnostics for the pinned `Float.java`. The remaining
+immediate gaps are Array, the checked Iterable indexed slot, parse and format
+holders, and the exception message carrier. A separate verified JVM probe of
+the exact native iterator `min` branch returned `2.0` for `[2.0, 1.0]`.
+This planning work used the archived runtime and made no compiler or fixture
+changes. No fresh suite result is claimed. The command and proposed closure
+criteria are in the [M204–M219 proposal](../../specs/r4-complete-float-witness-proposal.md).
+
+After batch approval, a scratch extraction of the pinned Array storage,
+factories and cursor compiled and ran against the same M203 runtime with
+`--limit-modules java.base -Xverify:all -ea`; `jdeps --missing-deps` was
+empty. The probe used an isolated descriptor guard for the three closed
+nonnullable Float carriers. It reproduced binary32/binary64 sum results
+of 0 and 1 and product results of 1 and 1−2^-46, including backing-array
+aliasing and canonical Finished. The variant adding the original iterable,
+List and Array copy constructors exposed one javac error for `List.getRest`.
+The checked default uses a live Sublist view. Pinned `Array.ofSize(1, -0.0)`
+stored positive zero. The iterable and factory paths preserve negative zero.
+Full Array conformance and verified compiler linkage remain open.
+
+The reproduction bundle is `build/r4-post203-plan/array-dependency-probe.zip`
+(SHA-256 `5ac61c786fcddba16e48e4a2614411d2b5d584e7b2493bdddccf52fbe596cd19`).
+Extract it in a fresh scratch directory and run `python <scratch>/probe.py`
+with Python 3 and JDK 25. The bundle includes the probe, pinned inputs, M203
+runtime, observed logs and scope limits. An extraction and rerun exited 0.

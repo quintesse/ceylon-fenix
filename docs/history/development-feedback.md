@@ -10467,3 +10467,79 @@ their XML and the exact inputs in both baseline worktrees. Of the
 11.275-second matched growth from M197, 7.944 seconds were present at M202
 and 3.331 seconds cover the additional M203 replay. The incremental
 completion remained within budget. [Independent review](milestone-203-successor-witness-replay.md#2026-11-25-independent-review-round-1)
+
+## 2026-11-26 M204 Float pair extrema clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1,
+Gradle 9.2.1 and four workers. The wrapper exited 0 in **548.4062856
+seconds**, 81.5937144 seconds under the limit. All 27 tasks executed.
+All 688 tests ran freshly (96 CLI, 421 JVM, 171 typechecker), with
+zero failures, errors or skips. Test identities match M203. Reports,
+before and after manifests, and the task timeline are under
+`build/m204/completion/`. The matching 794-path input manifest is
+`895cb6e2c3897feb3a73c3da9febdc720ef219a61fd25b75a5667ee4d0db67e8`.
+
+The Float CLI case adds a separately compiled caller, native and
+Ceylon descriptor checks and a Java observer for the selected Float
+methods. The case reuses the runtime build, library compilation,
+observer compilation and ordinary and registered launches. It adds
+two rejection permutations for the new binding record. The existing
+Byte and successor replay case adds a refusal against its already
+built, genuine predecessor runtime.
+
+| Seconds | M202 clean | M203 incremental | M204 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 533.740 | 527.947 | 548.406 |
+| Float transport and pair extrema | 13.712 | 13.935 | 14.748 |
+| Byte transport and witness replay | 24.226 | 27.553 | 29.125 |
+| Other 94 CLI cases, summed | 481.984 | 484.633 | 490.818 |
+| All 421 JVM cases, summed | 759.744 | 773.621 | 788.377 |
+| All 171 typechecker cases, summed | 106.692 | 100.540 | 108.457 |
+
+CLI check finished last in both clean runs, followed by compiler
+staging. The wrapper increased 14.666 seconds (2.748 percent) from
+the latest comparable clean run. Neither the wrapper nor any case
+crossed the growth threshold against M202. The current batch baseline
+M203 used the incremental command. Its wrapper is recorded separately.
+The two changed cases increased 0.813 and 1.572 JUnit seconds
+against M203. The case sums measure work across overlapping forks.
+Unchanged cases were broadly slower than M202, with median per-case
+increases of 0.033 seconds in CLI, 0.041 seconds in JVM and zero in
+typechecker.
+
+M197 was the start of the previous batch. Relative to it, this clean
+wrapper took 24.048 seconds longer and the expanded Byte/replay case
+took 14.192 seconds longer. The M202 and M203 investigations trace
+the inherited growth to the additional separately compiled and
+verified replays. Compared with M203, M204's two extended cases
+remain below the case growth threshold.
+[M204 evidence](milestone-204-float-pair-extrema.md#2026-11-26-frozen-completion) |
+[Matched M203 evidence](#2026-11-25-m203-matched-timing-comparison)
+
+## 2026-11-26 M204 matched timing comparison
+
+After checking the frozen input hashes, the existing M203 focused
+command, staging sequence and four-worker configuration were applied
+to M204. Each run executed all three filtered CLI cases freshly.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M204 | Delta |
+| --- | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 50.870 | +1.165 |
+| Float transport | 14.252 | 14.458 | +0.206 |
+| Byte transport and witness replay | 25.624 | 26.507 | +0.883 |
+| Boxed Float ownership control | 8.264 | 8.307 | +0.043 |
+
+The added source-library refusal against the genuine predecessor is
+the only change in the Byte/replay case. The Float case reuses the
+runtime generation, independent library and observer builds, and the
+verified launches. The archived M203 baseline and current M204
+comparison are in `build/m203/matched-timing/` and
+`build/m204/matched-timing/`.

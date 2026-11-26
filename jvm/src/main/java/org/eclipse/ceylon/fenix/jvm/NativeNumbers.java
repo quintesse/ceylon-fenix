@@ -66,7 +66,8 @@ final class NativeNumbers {
         return files;
     }
 
-    static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols) {
+    static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols,
+            boolean floatPair) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
@@ -79,6 +80,8 @@ final class NativeNumbers {
         }
         if (floatProtocols) inputs.put(FloatProtocolRuntimeProduct.SOURCE,
                 readPinned(FloatProtocolRuntimeProduct.SOURCE, FloatProtocolRuntimeProduct.SOURCE_DIGEST, resources));
+        if (floatPair) inputs.put(FloatPairRuntimeProduct.SOURCE,
+                readPinned(FloatPairRuntimeProduct.SOURCE, FloatPairRuntimeProduct.SOURCE_DIGEST, resources));
         return inputs;
     }
 
@@ -120,6 +123,8 @@ final class NativeNumbers {
                         .replace("new Exception(new String(\"NaN is not comparable\"))",
                                 "new Exception(\"NaN is not comparable\")");
             }
+            var pair = inputs.get(FloatPairRuntimeProduct.SOURCE);
+            if (pair != null) floatMembers += "\n" + new String(pair, StandardCharsets.UTF_8);
             sources.add(writeSource(directory, "Float.java", withBox(floating, floatBox + floatMembers).getBytes(StandardCharsets.UTF_8)));
         }
         return sources;

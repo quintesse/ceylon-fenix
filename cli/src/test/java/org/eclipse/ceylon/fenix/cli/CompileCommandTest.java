@@ -915,6 +915,7 @@ class CompileCommandTest {
         var iterableSource = root + "/producer/Values.ceylon";
         var consumerSource = root + "/consumer/Consumer.ceylon";
         var observer = root + "/FloatSingletonObserver.java";
+        var pairSource = root + "/consumer/PairExtrema.ceylon";
         var combined = "singleton-map/combined.ceylon";
         var map = "singleton-map/run.ceylon";
         var witness = root + "/withFloat.ceylon";
@@ -922,7 +923,7 @@ class CompileCommandTest {
         var suffix = root + "/float.out";
         var aggregates = root + "/withFloatAggregates.ceylon";
         var aggregateLines = root + "/float-aggregates.out";
-        for (var name : List.of(producerSource, iterableSource, consumerSource, observer, combined, map, witness,
+        for (var name : List.of(producerSource, iterableSource, consumerSource, pairSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
@@ -931,23 +932,25 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-aggregates.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-pair-extrema.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-aggregates", runtime.toString())));
+                "--float-pair-extrema", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
                 runtime.toString(), producerSource, iterableSource);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
-                runtime.toString(), consumerSource);
+                runtime.toString(), consumerSource, pairSource);
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class"),
                 jarClassDigests(producer).keySet());
-        assertEquals(Set.of("consumer/Consumer.class"), jarClassDigests(consumer).keySet());
+        assertEquals(Set.of("consumer/Consumer.class", "consumer/Operands.class", "consumer/PairExtrema.class"),
+                jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
         verifySourceFloatIterableBytecode(producer, consumer);
         verifyFloatAggregateBytecode(runtime, consumer);
+        verifyFloatPairBytecode(runtime, consumer);
 
         var compiled = command("--out", "float-combined", "--entry", "withFloatAggregates", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates);
@@ -979,7 +982,8 @@ class CompileCommandTest {
                 }
             }
         }
-        Files.copy(dir.resolve("observer/FloatSingletonObserver.class"), classes.resolve("FloatSingletonObserver.class"));
+        for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class"))
+            Files.copy(dir.resolve("observer").resolve(entry), classes.resolve(entry));
         var app = runtime.resolveSibling("combined.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", app.toString(), "-C", classes.toString(), ".")));
         var packaged = jarClassDigests(app);
@@ -1028,7 +1032,7 @@ class CompileCommandTest {
         assertTrue(refused.err.contains("Optional.ceylon:2:") && refused.err.contains("admit Iterable"), refused.err);
         assertTrue(refused.err.contains("Optional.ceylon:5:") && refused.err.contains("exact applied"), refused.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
-        verifyFloatRuntimeRefusals(runtime, consumer, root, consumerSource);
+        verifyFloatRuntimeRefusals(runtime, consumer, root, pairSource);
     }
 
     private void verifyFloatRuntimeRefusals(Path runtime, Path consumer, String root, String source) throws Exception {
@@ -1048,11 +1052,18 @@ class CompileCommandTest {
         var changedAggregate = dir.resolve("changed-float-aggregate-binding.jar");
         rewriteRuntime(runtime, strippedAggregate, aggregate, null);
         rewriteRuntime(runtime, changedAggregate, aggregate, new byte[] {0});
+        var pair = "META-INF/ceylon-fenix/float-pair-bindings.tsv";
+        var missingPair = dir.resolve("missing-float-pair-binding.jar");
+        var changedPair = dir.resolve("changed-float-pair-binding.jar");
+        rewriteRuntime(runtime, missingPair, pair, null);
+        rewriteRuntime(runtime, changedPair, pair, new byte[] {0});
         for (var rejected : Map.of(stripped, "missing entries [" + binding + "]",
                 changedBinding, "entry fingerprint mismatch: " + binding,
                 changedOwner, "entry fingerprint mismatch: " + floating,
-                strippedAggregate, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-omissions.tsv",
-                changedAggregate, "entry fingerprint mismatch: " + aggregate).entrySet()) {
+                strippedAggregate, "missing entries [" + aggregate + "]",
+                changedAggregate, "entry fingerprint mismatch: " + aggregate,
+                missingPair, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv",
+                changedPair, "entry fingerprint mismatch: " + pair).entrySet()) {
             var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
                     "--language-runtime", rejected.getKey().toString(), source);
             assertEquals(2, refused.exit, refused.err);
@@ -1078,6 +1089,7 @@ class CompileCommandTest {
         String floatValuesSource = floatRoot + "/producer/Values.ceylon";
         String floatConsumerSource = floatRoot + "/consumer/Consumer.ceylon";
         String floatObserver = floatRoot + "/FloatWitness.java";
+        String floatPairSource = floatRoot + "/consumer/PairExtrema.ceylon";
         String replaySource = floatRoot + "/replay.ceylon";
         String replayOracle = floatRoot + "/replay.out";
         String numberRoot = "number-protocols";
@@ -1087,7 +1099,7 @@ class CompileCommandTest {
         var fixtures = new ArrayList<>(List.of(producerSource, consumerSource, observer, mapSource, combinedSource,
                 floatSource, byteSource, numericSource, numericOracle, "boxed.ceylon", "boxed.out",
                 numberSource, numberObserver, floatProducerSource, floatValuesSource, floatConsumerSource,
-                floatObserver, replaySource, replayOracle));
+                floatObserver, floatPairSource, replaySource, replayOracle));
         fixtures.addAll(oracles);
         for (var name : fixtures) {
             var target = dir.resolve(name);
@@ -1130,6 +1142,12 @@ class CompileCommandTest {
         verifyFloatSingletonBytecode(runtime, floatProducer, floatConsumer);
         verifySourceFloatIterableBytecode(floatProducer, floatConsumer);
         verifyFloatAggregateBytecode(runtime, floatConsumer);
+        var rejectedPair = command("--library", "--source-root", floatRoot, "--out", "missing-pair.jar",
+                "--language-runtime", runtime.toString(), floatPairSource);
+        assertEquals(1, rejectedPair.exit, rejectedPair.err);
+        assertTrue(rejectedPair.err.contains("PairExtrema.ceylon:6:")
+                && rejectedPair.err.contains("Float pair extrema require the verified Float pair runtime"), rejectedPair.err);
+        assertFalse(Files.exists(dir.resolve("missing-pair.jar")));
 
         var scalar = launch("--out", "scalar", "--entry", "run", "--language-runtime", runtime.toString(), "boxed.ceylon");
         assertEquals(0, scalar.exit, scalar.err);
@@ -1972,6 +1990,30 @@ class CompileCommandTest {
                 var opcodes = methodInstructions(floating, name).stream().map(Instruction::opcode).toList();
                 assertTrue(opcodes.contains(Opcode.IF_ACMPEQ) || opcodes.contains(Opcode.IF_ACMPNE));
                 assertTrue(opcodes.contains(name.equals("sum") ? Opcode.DADD : Opcode.DMUL));
+            }
+        }
+    }
+
+    private static void verifyFloatPairBytecode(Path runtime, Path consumer) throws IOException {
+        try (var jar = new JarFile(runtime.toFile()); var source = new JarFile(consumer.toFile())) {
+            var owner = jarBytes(jar, "ceylon/language/Float.class");
+            var caller = jarBytes(source, "consumer/PairExtrema.class");
+            for (var entry : Map.of("smallest", "min", "largest", "max").entrySet()) {
+                var member = entry.getKey();
+                var operation = entry.getValue();
+                var nativeCalls = methodInstructions(owner, member).stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).toList();
+                assertEquals(1, nativeCalls.size());
+                assertEquals(Opcode.INVOKESTATIC, nativeCalls.getFirst().opcode());
+                assertEquals("java/lang/Math." + operation + "(DD)D", memberKey(nativeCalls.getFirst()));
+                var method = ClassFile.of().parse(owner).methods().stream()
+                        .filter(candidate -> candidate.methodName().equalsString(member)).findFirst().orElseThrow();
+                assertEquals("(DD)D", method.methodType().stringValue());
+                assertTrue(method.flags().has(java.lang.reflect.AccessFlag.PUBLIC) && method.flags().has(java.lang.reflect.AccessFlag.STATIC));
+                var calls = methodInstructions(caller, operation + "imum").stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKESTATIC)
+                        .map(CompileCommandTest::memberKey).filter(call -> call.startsWith("ceylon/language/Float.")).toList();
+                assertEquals(List.of("ceylon/language/Float." + member + "(DD)D"), calls);
             }
         }
     }

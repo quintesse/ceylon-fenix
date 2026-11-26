@@ -2262,3 +2262,18 @@ from those checked trees and emits both members on the existing runtime
 Float owner. The verified binding record attributes the JVM methods to
 the original source lines. The M199 native excerpt and adaptation remain
 unchanged. [M201 implementation and evidence](docs/history/milestone-201-linked-float-aggregates.md)
+
+## M204 original two-operand Float extrema
+
+`Float.pair-extrema` selects both original static JVM helpers, at lines
+289–291 and 293–295 of `language/runtime/ceylon/language/Float.java` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The whole upstream file has
+SHA-256 `794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+The excerpt keeps the license and method text, with LF and whitespace
+trimmed from line ends. Its SHA-256 is
+`b5305a5e95edb25cdae13207c7a864d649f23b5d7ffbec58a256582f7de76164`.
+The existing Float projection supplies the `Name` import. The builder
+pairs these methods with the checked declarations and supplies both
+public static `(DD)D` slots on the same verified Float owner. The checked
+Float.ceylon source stays byte-identical.
+[M204 contract](specs/r4-float-pair-extrema.md)

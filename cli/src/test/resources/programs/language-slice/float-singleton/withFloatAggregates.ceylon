@@ -1,5 +1,5 @@
 shared void withFloatAggregates() {
     withFloat();
     print(Float.sum(empty));
-    print(Float.product(Singleton<Float>(-0.0)));
+    print(Float.smallest(Float.product(Singleton<Float>(-0.0)), Float.largest(-1.0, 0.0)));
 }
