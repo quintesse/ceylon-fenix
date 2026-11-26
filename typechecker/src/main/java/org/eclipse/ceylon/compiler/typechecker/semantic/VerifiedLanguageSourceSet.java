@@ -18,7 +18,7 @@ import java.util.Map;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
-import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaGenericMembers;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Request;
@@ -149,9 +149,13 @@ public final class VerifiedLanguageSourceSet {
         }
 
         SemanticPipeline.declarations(units);
-        var members = PlatformJavaMembers.resolveRequests(STATIC_MEMBERS);
+        var surface = PlatformJavaGenericMembers.resolve(STATIC_MEMBERS);
+        var members = surface.staticMembers();
         var symbols = new IdentityHashMap<Declaration, Member>();
         var platform = new TrustedPlatformModel(javaBase, descriptorImport.systemModule(), members);
+        platform.attachGenerics(surface);
+        for (var callable : surface.callables())
+            symbols.put(platform.declaration(callable.member().key()), callable.member());
         for (var request : STATIC_MEMBERS) {
             var key = request.key();
             if (!members.containsKey(key)) throw new IOException("Missing pinned java.base symbol: " + key);

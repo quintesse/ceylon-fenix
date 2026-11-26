@@ -2,6 +2,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import java.util.*;
 import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaGenericMembers;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
 import org.eclipse.ceylon.fenix.interop.PlatformStringBuilder;
 import org.eclipse.ceylon.model.typechecker.model.*;
@@ -9,7 +10,9 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 
 /** Projects only resolved platform declarations selected for a trusted source build. */
 final class TrustedPlatformModel {
-    private final Map<String, org.eclipse.ceylon.model.typechecker.model.Class> owners = new TreeMap<>();
+    private final Module javaBase;
+    private final String systemModule;
+    private final Map<String, ClassOrInterface> owners = new TreeMap<>();
     private final Map<PlatformJavaMembers.Key, Declaration> declarations = new HashMap<>();
 
     TrustedPlatformModel(Module language, Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
@@ -28,6 +31,8 @@ final class TrustedPlatformModel {
 
     TrustedPlatformModel(Module javaBase, String systemModule,
             Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
+        this.javaBase = javaBase;
+        this.systemModule = systemModule;
         var ownerNames = new TreeSet<String>();
         for (var fact : members.values()) {
             ownerNames.add(fact.key().owner());
@@ -41,32 +46,11 @@ final class TrustedPlatformModel {
             ownerNames.add(PlatformStringBuilder.CHAR_ARRAY);
         }
         for (var name : ownerNames) {
-            int delimiter = name.lastIndexOf('.');
-            var packageName = name.substring(0, delimiter);
-            var pkg = javaBase.getPackage(packageName);
-            if (pkg == null) pkg = LanguageBootstrap.newPackage(javaBase, packageName);
-            var ownerName = name.substring(delimiter + 1);
-            var unit = new ExternalUnit();
-            unit.setPackage(pkg);
-            unit.setFilename(ownerName + ".class");
-            unit.setRelativePath(packageName.replace('.', '/') + "/" + unit.getFilename());
-            unit.setFullPath(systemModule + "/" + unit.getRelativePath());
-            unit.setSupportedBackends(Backend.Java.asSet());
-            var owner = new org.eclipse.ceylon.model.typechecker.model.Class() {
-                @Override public boolean isJava() { return true; }
-            };
-            bind(owner, ownerName, pkg, unit);
-            owner.setExtendedType(name.equals(PlatformStringBuilder.INDEX_ERROR) ? unit.getExceptionType() : unit.getBasicType());
+            var owner = bindOwner(name, false);
             if (builder && name.equals(PlatformStringBuilder.OWNER)) {
-                var parameters = new ParameterList();
-                parameters.setFirst(true);
-                parameters.setNamedParametersSupported(false);
-                owner.setParameterList(parameters);
+                ((org.eclipse.ceylon.model.typechecker.model.Class) owner).setParameterList(positionalParameters());
                 declarations.put(PlatformStringBuilder.CONSTRUCTOR.key(), owner);
             }
-            unit.addDeclaration(owner);
-            pkg.addUnit(unit);
-            owners.put(name, owner);
         }
         var ordered = members.values().stream()
                 .sorted(Comparator.comparing((PlatformJavaMembers.Member m) -> m.key().owner())
@@ -77,16 +61,112 @@ final class TrustedPlatformModel {
             var owner = owners.get(fact.key().owner());
             var unit = owner.getUnit();
             var member = fact.property() ? value(unit, owner, fact.ceylonName(), type(unit, fact.resultType()))
-                    : method(unit, owner, fact);
+                    : method(unit, owner, fact, type(unit, fact.resultType()),
+                            fact.parameterTypes().stream().map(descriptor -> type(unit, descriptor)).toList());
             member.setStatic(fact.isStatic());
-            owner.addMember(member);
-            unit.addDeclaration(member);
-            declarations.put(fact.key(), member);
+            registerMember(owner, fact.key(), member);
         }
         if (builder) {
             builderOverloads(PlatformStringBuilder.INSERT_STRING, PlatformStringBuilder.INSERT_CHAR_ARRAY);
             builderOverloads(PlatformStringBuilder.SUBSTRING_FROM, PlatformStringBuilder.SUBSTRING_RANGE);
         }
+    }
+
+    private ClassOrInterface bindOwner(String name, boolean isInterface) {
+        int delimiter = name.lastIndexOf('.');
+        var packageName = name.substring(0, delimiter);
+        var pkg = javaBase.getPackage(packageName);
+        if (pkg == null) pkg = LanguageBootstrap.newPackage(javaBase, packageName);
+        var ownerName = name.substring(delimiter + 1);
+        var unit = new ExternalUnit();
+        unit.setPackage(pkg);
+        unit.setFilename(ownerName + ".class");
+        unit.setRelativePath(packageName.replace('.', '/') + "/" + unit.getFilename());
+        unit.setFullPath(systemModule + "/" + unit.getRelativePath());
+        unit.setSupportedBackends(Backend.Java.asSet());
+        ClassOrInterface owner = isInterface ? new Interface() {
+            @Override public boolean isJava() { return true; }
+        } : new org.eclipse.ceylon.model.typechecker.model.Class() {
+            @Override public boolean isJava() { return true; }
+        };
+        bind(owner, ownerName, pkg, unit);
+        owner.setExtendedType(isInterface ? unit.getObjectType()
+                : name.equals(PlatformStringBuilder.INDEX_ERROR) ? unit.getExceptionType() : unit.getBasicType());
+        unit.addDeclaration(owner);
+        pkg.addUnit(unit);
+        owners.put(name, owner);
+        return owner;
+    }
+
+    void attachGenerics(PlatformJavaGenericMembers.Surface surface) {
+        for (var fact : surface.owners()) {
+            var owner = bindOwner(fact.name(), fact.isInterface());
+            var unit = owner.getUnit();
+            var parameters = new ArrayList<TypeParameter>();
+            for (var name : fact.parameters()) {
+                var parameter = new TypeParameter();
+                bind(parameter, name, owner, unit);
+                parameter.setDeclaration(owner);
+                parameter.setExtendedType(unit.getAnythingType());
+                parameter.setReified(false);
+                parameter.setShared(false);
+                owner.addMember(parameter);
+                parameters.add(parameter);
+            }
+            owner.setTypeParameters(parameters);
+        }
+        for (var fact : surface.owners()) {
+            var owner = owners.get(fact.name());
+            for (var parent : fact.parents()) {
+                var type = type(owner, parent);
+                if (type.getDeclaration() instanceof Interface) {
+                    var satisfied = new ArrayList<>(owner.getSatisfiedTypes());
+                    satisfied.add(type);
+                    owner.setSatisfiedTypes(satisfied);
+                } else {
+                    owner.setExtendedType(type);
+                }
+            }
+        }
+        for (var callable : surface.callables()) {
+            var fact = callable.member();
+            var owner = owners.get(fact.key().owner());
+            if (callable.constructor()) {
+                ((org.eclipse.ceylon.model.typechecker.model.Class) owner).setParameterList(positionalParameters());
+                declarations.put(fact.key(), owner);
+                continue;
+            }
+            var unit = owner.getUnit();
+            var type = type(owner, callable.result());
+            var member = fact.property() ? value(unit, owner, fact.ceylonName(), type)
+                    : method(unit, owner, fact, type,
+                            callable.parameters().stream().map(parameter -> type(owner, parameter)).toList());
+            var referenceResult = callable.result() == PlatformJavaGenericMembers.Scalar.OBJECT
+                    || !(callable.result() instanceof PlatformJavaGenericMembers.Scalar);
+            member.setUnboxed(!referenceResult);
+            member.setUncheckedNullType(referenceResult);
+            registerMember(owner, fact.key(), member);
+        }
+    }
+
+    private Type type(ClassOrInterface receiver, PlatformJavaGenericMembers.TypeRef reference) {
+        var unit = receiver.getUnit();
+        return switch (reference) {
+            case PlatformJavaGenericMembers.Scalar scalar -> switch (scalar) {
+                case VOID, OBJECT -> unit.getAnythingType();
+                case BOOLEAN -> unit.getBooleanType();
+                case INT -> unit.getIntegerType();
+            };
+            case PlatformJavaGenericMembers.OwnerParameter parameter -> receiver.getTypeParameters().get(parameter.index()).getType();
+            case PlatformJavaGenericMembers.Applied applied -> owners.get(applied.owner()).appliedType(null,
+                    applied.arguments().stream().map(argument -> type(receiver, argument)).toList());
+        };
+    }
+
+    private void registerMember(ClassOrInterface owner, PlatformJavaMembers.Key key, Declaration member) {
+        owner.addMember(member);
+        owner.getUnit().addDeclaration(member);
+        declarations.put(key, member);
     }
 
     private void builderOverloads(PlatformStringBuilder first, PlatformStringBuilder second) {
@@ -139,18 +219,16 @@ final class TrustedPlatformModel {
         ModelUtil.setVisibleScope(declaration);
     }
 
-    private Function method(Unit unit, Scope owner, PlatformJavaMembers.Member fact) {
+    private static Function method(Unit unit, Scope owner, PlatformJavaMembers.Member fact, Type result, List<Type> parameters) {
         var method = new Function() { @Override public boolean isJava() { return true; } };
         bind(method, fact.ceylonName(), owner, unit);
-        method.setType(type(unit, fact.resultType()));
+        method.setType(result);
         method.setUnboxed(true);
         method.setDeclaredVoid(fact.resultType().equals("V"));
         method.setRefinedDeclaration(method);
-        var list = new ParameterList();
-        list.setFirst(true);
-        list.setNamedParametersSupported(false);
-        for (var descriptor : fact.parameterTypes()) {
-            var argument = value(unit, method, "arg" + list.getParameters().size(), type(unit, descriptor));
+        var list = positionalParameters();
+        for (var type : parameters) {
+            var argument = value(unit, method, "arg" + list.getParameters().size(), type);
             argument.setShared(false);
             var parameter = new Parameter();
             parameter.setName(argument.getName());
@@ -162,6 +240,13 @@ final class TrustedPlatformModel {
         }
         method.addParameterList(list);
         return method;
+    }
+
+    private static ParameterList positionalParameters() {
+        var parameters = new ParameterList();
+        parameters.setFirst(true);
+        parameters.setNamedParametersSupported(false);
+        return parameters;
     }
 
     private static Value value(Unit unit, Scope owner, String name, Type type) {

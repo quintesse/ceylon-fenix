@@ -11851,3 +11851,32 @@ and −0.048 seconds. The full run reproduced the prior broad spread
 across unchanged cases, including cases that began after the checker
 had completed. The staged substitution again did not reproduce the
 full-suite slowdown. [Round-2 timing confirmation](milestone-220-descriptor-aware-jvm-frontend.md#round-2-timing-confirmation)
+
+## 2026-11-26 M221 fresh incremental validation
+
+The prescribed fresh offline wrapper exited 0 in **544.6511516
+seconds** on Windows 11 Pro 26200 with Ryzen 9 5950X, Temurin
+25.0.4.1+1, Gradle 9.2.1 and four workers. All 691 tests ran freshly
+and passed without failures, errors or skips. Test identities match
+M220, including 96 CLI, 421 JVM and 174 checker cases. The expanded
+acceptance covers three whole original units, JDK generic constructors
+and members, inherited owner identity, type argument substitution and
+located type and constructor rejections. All 935 frozen inputs matched
+SHA-256 `ae80aef812ae7b460e55fea1125bbc0fd75c4fe0032a36078a6a264fcbb57132`.
+[Command, coverage and reports](milestone-221-generic-java-platform-types.md#2026-11-26-fresh-incremental-validation)
+
+CLI finished last. The wrapper was 3.590 seconds faster than M220 and
+17.543 seconds slower than M219. The whole-source case took 2.061
+seconds against 2.196 in M220, and no individual case crossed the
+growth thresholds. The batch baseline comparison prompted matched
+staged compiler measurements.
+
+The matched compiler runs took 60.341 seconds for M219, 58.718
+for M221 and 58.636 for M220. Only the staged typechecker JAR
+varied. All nine CLI case executions passed, with the same real
+subprocess and packaged program checks. Complete Float replay was
+22.558 seconds in M221 versus 22.486 in M220 and 23.693 in M219.
+Most unchanged full-suite CLI cases were slower than in M219,
+including 42 of 58 cases after the checker completed. The matched
+results and downstream recompile and staging account for the
+batch timing signal. [Matched measurements](milestone-221-generic-java-platform-types.md#matched-staged-compiler-measurements)

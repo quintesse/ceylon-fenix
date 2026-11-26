@@ -8,6 +8,8 @@ import javax.lang.model.element.*;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
 
 /** Detached symbols from the JDK 25 java.base module for the trusted library build. */
 public final class PlatformJavaMembers {
@@ -43,35 +45,41 @@ public final class PlatformJavaMembers {
 
     public static Map<Key, Member> resolveRequests(List<Request> requests) throws IOException {
         return JavaSymbolReader.analyze(List.of(), (task, diagnostics) -> {
-            if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR))
-                throw new IllegalStateException("Cannot read JDK 25 platform symbols: " + diagnostics.getDiagnostics());
-            var elements = task.getElements();
-            var types = task.getTypes();
-            var javaBase = elements.getModuleElement("java.base");
-            var members = new HashMap<Key, Member>();
-            var builder = requests.stream().anyMatch(PlatformStringBuilder.requests()::contains);
-            if (builder) verifyBuilderException(elements, types, javaBase);
-            for (var request : requests) {
-                var key = request.key();
-                var owner = elements.getTypeElement(javaBase, key.owner());
-                if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
-                        || !elements.getBinaryName(owner).contentEquals(key.owner())) continue;
-                boolean builderInstance = key.owner().equals(PlatformStringBuilder.OWNER)
-                        && PlatformStringBuilder.requests().contains(request);
-                if (key.owner().equals(PlatformStringBuilder.OWNER) && !builderInstance) continue;
-                boolean constructor = builderInstance && request.equals(PlatformStringBuilder.CONSTRUCTOR.request());
-                var candidates = builderInstance && !constructor ? elements.getAllMembers(owner) : owner.getEnclosedElements();
-                for (var declaration : candidates) {
-                    var modifiers = declaration.getModifiers();
-                    if (!declaration.getSimpleName().contentEquals(key.name()) || !modifiers.contains(Modifier.PUBLIC)
-                            || modifiers.contains(Modifier.STATIC) != request.isStatic()) continue;
-                    var member = member(request, declaration, types, elements, constructor);
-                    if (member != null && (!builderInstance || accessibleBuilder(member, constructor)))
-                        members.put(key, member);
-                }
-            }
-            return Map.copyOf(members);
+            requireSymbols(diagnostics);
+            return resolveRequests(requests, task.getElements(), task.getTypes());
         });
+    }
+
+    static void requireSymbols(DiagnosticCollector<JavaFileObject> diagnostics) {
+        if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR))
+            throw new IllegalStateException("Cannot read JDK 25 platform symbols: " + diagnostics.getDiagnostics());
+    }
+
+    static Map<Key, Member> resolveRequests(List<Request> requests, Elements elements, Types types) {
+        var javaBase = elements.getModuleElement("java.base");
+        var members = new HashMap<Key, Member>();
+        var builder = requests.stream().anyMatch(PlatformStringBuilder.requests()::contains);
+        if (builder) verifyBuilderException(elements, types, javaBase);
+        for (var request : requests) {
+            var key = request.key();
+            var owner = elements.getTypeElement(javaBase, key.owner());
+            if (owner == null || !owner.getModifiers().contains(Modifier.PUBLIC)
+                    || !elements.getBinaryName(owner).contentEquals(key.owner())) continue;
+            boolean builderInstance = key.owner().equals(PlatformStringBuilder.OWNER)
+                    && PlatformStringBuilder.requests().contains(request);
+            if (key.owner().equals(PlatformStringBuilder.OWNER) && !builderInstance) continue;
+            boolean constructor = builderInstance && request.equals(PlatformStringBuilder.CONSTRUCTOR.request());
+            var candidates = builderInstance && !constructor ? elements.getAllMembers(owner) : owner.getEnclosedElements();
+            for (var declaration : candidates) {
+                var modifiers = declaration.getModifiers();
+                if (!declaration.getSimpleName().contentEquals(key.name()) || !modifiers.contains(Modifier.PUBLIC)
+                        || modifiers.contains(Modifier.STATIC) != request.isStatic()) continue;
+                var member = member(request, declaration, types, elements, constructor);
+                if (member != null && (!builderInstance || accessibleBuilder(member, constructor)))
+                    members.put(key, member);
+            }
+        }
+        return Map.copyOf(members);
     }
 
     private static Member member(Request request, Element declaration, Types types, Elements elements, boolean constructor) {

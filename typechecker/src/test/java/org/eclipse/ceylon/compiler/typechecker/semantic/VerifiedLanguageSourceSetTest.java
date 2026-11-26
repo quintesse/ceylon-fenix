@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,11 +20,14 @@ import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -78,12 +82,16 @@ class VerifiedLanguageSourceSetTest {
                 List.of("java.lang.NumberFormatException"));
         checkPlatformUse(units.get(SOURCE + "formatFloat.ceylon"),
                 new Key("java.lang.Math", "log10", "(D)D"), 258, false, List.of());
+        var contextual = units.get(SOURCE + "Contextual.ceylon");
+        var nativeMap = units.get(SOURCE + "serialization/NativeMap.ceylon");
+        var deque = units.get(SOURCE + "serialization/NativeDeque.ceylon");
+        checkGenericBindings(contextual, nativeMap, deque);
+        checkGenericRejections(language);
         var remaining = result.units().stream().filter(unit -> !unit.successful()).collect(
                 Collectors.toMap(unit -> unit.unit().sourceName().substring(SOURCE.length()),
                         unit -> unit.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).count()));
-        assertEquals(Map.of("Contextual.ceylon", 9L, "StringBuilder.ceylon", 76L, "StringTokens.ceylon", 10L,
-                "process.ceylon", 17L, "runtime.ceylon", 9L, "serialization/NativeDeque.ceylon", 8L,
-                "serialization/NativeMap.ceylon", 16L, "system.ceylon", 7L), remaining);
+        assertEquals(Map.of("StringBuilder.ceylon", 76L, "StringTokens.ceylon", 10L,
+                "process.ceylon", 17L, "runtime.ceylon", 9L, "system.ceylon", 8L), remaining);
 
         var declarations = result.units().stream().flatMap(unit -> unit.declarations().stream()).toList();
         assertEquals(Map.of(COMMON, 313L, HEADER, 44L, JVM, 19L, OTHER, 19L),
@@ -107,10 +115,8 @@ class VerifiedLanguageSourceSetTest {
         checkReplacement(tokens, "discardSeparators", 16, 157);
         checkReplacement(tokens, "groupSeparators", 17, 158);
         checkReplacement(tokens, "limit", 18, 159);
-        var contextual = units.get(SOURCE + "Contextual.ceylon");
         checkReplacement(contextual, "Element", 54, 69);
         checkReplacement(contextual, "newValue", 61, 88);
-        var nativeMap = units.get(SOURCE + "serialization/NativeMap.ceylon");
         checkReplacement(nativeMap, "Key", 17, 28);
         checkReplacement(nativeMap, "Element", 17, 28);
         var privateMember = branch(nativeMap, "m", JVM);
@@ -153,10 +159,100 @@ class VerifiedLanguageSourceSetTest {
         var ordinary = CeylonTypechecker.check(List.of(
                 new SourceUnit("application.ceylon", "application", """
                         import java.lang { System }
+                        import java.util { HashMap }
                         shared String newline() => System.lineSeparator();
+                        value map => HashMap<Integer,String>();
                         """)));
         assertFalse(ordinary.successful());
         assertTrue(ordinary.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.message().contains("java.lang")));
+        assertTrue(ordinary.diagnostics().stream().anyMatch(d -> d.line() == 2 && d.message().contains("java.util")));
+    }
+
+    private static void checkGenericBindings(UnitResult contextual, UnitResult map, UnitResult deque) {
+        for (var unit : List.of(contextual, map, deque)) assertTrue(unit.successful(), unit.diagnostics()::toString);
+        assertEquals(7, contextual.platformUses().size());
+        assertEquals(13, map.platformUses().size());
+        assertEquals(5, deque.platformUses().size());
+        var contextualElement = jvmOwnerType(contextual).getTypeParameters().getFirst();
+        var mapParameters = jvmOwnerType(map).getTypeParameters();
+        var mapKey = mapParameters.getFirst();
+        var mapElement = mapParameters.getLast();
+        checkConstructor(contextual, 75, "java.lang.ThreadLocal", "ThreadLocal<Element>()");
+        checkConstructor(map, 34, "java.util.HashMap", "HashMap<Key,Element>()");
+        checkConstructor(deque, 25, "java.util.ArrayDeque", "ArrayDeque<Anything>()");
+        assertSame(contextualElement, callableResult(contextual, 78, "get").getDeclaration());
+        assertSame(mapElement, callableResult(map, 41, "get").getDeclaration());
+        assertSame(mapElement, callableResult(map, 56, "iterator").getTypeArgumentList().getFirst().getDeclaration());
+        assertSame(mapElement, callableResult(map, 61, "next").getDeclaration());
+        assertSame(mapKey, callableResult(map, 76, "iterator").getTypeArgumentList().getFirst().getDeclaration());
+        assertSame(mapKey, callableResult(map, 81, "next").getDeclaration());
+        var inherited = deque.platformUses().stream().filter(use -> use.line() == 36).findFirst().orElseThrow();
+        assertEquals(new Key("java.util.Deque", "isEmpty", "()Z"), inherited.member().key());
+        assertEquals("java.util.Collection", inherited.member().declaringOwner());
+        assertTrue(inherited.member().property());
+        assertEquals("Boolean", javaType(deque, 36, "empty").asString());
+    }
+
+    private static TypeDeclaration jvmOwnerType(UnitResult unit) {
+        return unit.unit().compilationUnit().getDeclarations().stream()
+                .map(Tree.Declaration::getDeclarationModel)
+                .filter(model -> model.getNativeBackends().equals(Backend.Java.asSet()))
+                .map(TypeDeclaration.class::cast).findFirst().orElseThrow();
+    }
+
+    private static void checkConstructor(UnitResult unit, int line, String owner, String signature) {
+        var use = unit.platformUses().stream().filter(binding -> binding.line() == line).findFirst().orElseThrow();
+        assertEquals(new Key(owner, "<init>", "()V"), use.member().key());
+        assertEquals(owner, use.member().declaringOwner());
+        assertFalse(use.member().isStatic());
+        assertEquals(signature, javaType(unit, line, owner.substring(owner.lastIndexOf('.') + 1)).asString());
+    }
+
+    private static Type callableResult(UnitResult unit, int line, String member) {
+        var model = unit.unit().compilationUnit().getUnit();
+        return model.getCallableReturnType(javaType(unit, line, member));
+    }
+
+    private static Type javaType(UnitResult unit, int line, String member) {
+        var types = new ArrayList<Type>();
+        SemanticPipeline.visit(unit.unit().compilationUnit(), new Visitor() {
+            @Override public void visit(Tree.MemberOrTypeExpression node) {
+                var declaration = node.getDeclaration();
+                if (declaration != null && declaration.isJava() && member.equals(declaration.getName())
+                        && node.getToken().getLine() == line)
+                    types.add(node.getTypeModel());
+                super.visit(node);
+            }
+        });
+        assertEquals(1, types.size());
+        return types.getFirst();
+    }
+
+    private static void checkGenericRejections(Module language) {
+        var diagnostics = analyzeProbe(LanguageBootstrap.newPackage(language, "probe"), "generics.ceylon", """
+                import java.lang { ThreadLocal }
+                import java.util { HashMap, ArrayDeque, Deque, JIterator=Iterator }
+                native("jvm") void proof() {
+                    value map = HashMap<Integer,String>();
+                    JIterator<Integer> keys = map.keySet().iterator();
+                    JIterator<String> items = map.values().iterator();
+                    Deque<String> concrete = ArrayDeque<String>();
+                    value local = ThreadLocal<String>();
+                    local.set("ok");
+                    JIterator<Integer> wrongItems = map.values().iterator();
+                    JIterator<String> wrongKeys = map.keySet().iterator();
+                    Deque<Integer> wrongDeque = ArrayDeque<String>();
+                    local.set(1);
+                    value wrongConstructor = ArrayDeque<String>(1);
+                    value abstractConstructor = Deque<String>();
+                }
+                """, true);
+        assertEquals(List.of(10, 11, 12, 13, 14, 15), diagnostics.stream().map(Diagnostic::line).toList(),
+                diagnostics::toString);
+        assertTrue(diagnostics.get(0).message().contains("Iterator<String>"));
+        assertTrue(diagnostics.get(1).message().contains("Iterator<Integer>"));
+        assertTrue(diagnostics.get(2).message().contains("ArrayDeque<String>"));
+        assertTrue(diagnostics.get(3).message().contains("String"));
     }
 
     private static void checkPlatformUse(UnitResult unit, Key key, int line, boolean field, List<String> thrown) {
@@ -196,15 +292,25 @@ class VerifiedLanguageSourceSetTest {
         external.setName(List.of("example"));
         external.setLanguageModule(language);
         external.addImport(new ModuleImport(null, language, false, false));
-        var path = "visibility.ceylon";
-        var parsed = CeylonParserFacade.parse(path, """
+        var errors = analyzeProbe(LanguageBootstrap.newPackage(external, "example"), "visibility.ceylon", """
                 import ceylon.language.impl { BaseIterator }
                 import ceylon.language.serialization { Element }
                 void run() {}
-                """);
+                """, false);
+        assertEquals(1, errors.size(), errors::toString);
+        assertEquals(402, errors.getFirst().code());
+        assertEquals(1, errors.getFirst().line());
+        assertEquals(8, errors.getFirst().column());
+        assertTrue(errors.getFirst().message().contains("ceylon.language.impl"));
+    }
+
+    private static List<Diagnostic> analyzeProbe(org.eclipse.ceylon.model.typechecker.model.Package pkg,
+                                                 String path, String source, boolean jvm) {
+        var parsed = CeylonParserFacade.parse(path, source);
         assertTrue(parsed.successful(), parsed.diagnostics()::toString);
-        var unit = new CheckedUnit(path, "example", parsed.compilationUnit());
-        LanguageBootstrap.bind(unit, LanguageBootstrap.newPackage(external, "example"));
+        var unit = new CheckedUnit(path, pkg.getNameAsString(), parsed.compilationUnit());
+        LanguageBootstrap.bind(unit, pkg);
+        if (jvm) unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
         var previous = TypeCache.setEnabled(false);
         var diagnostics = new SemanticDiagnostics();
         try {
@@ -215,12 +321,7 @@ class VerifiedLanguageSourceSetTest {
             TypeCache.setEnabled(previous);
             Type.resetDepth(0);
         }
-        var errors = diagnostics.sorted().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
-        assertEquals(1, errors.size(), errors::toString);
-        assertEquals(402, errors.getFirst().code());
-        assertEquals(1, errors.getFirst().line());
-        assertEquals(8, errors.getFirst().column());
-        assertTrue(errors.getFirst().message().contains("ceylon.language.impl"));
+        return diagnostics.sorted().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
     }
 
     private static void stageSources(Path root) throws IOException {
