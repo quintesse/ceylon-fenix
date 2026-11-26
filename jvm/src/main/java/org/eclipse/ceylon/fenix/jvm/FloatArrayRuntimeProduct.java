@@ -165,7 +165,7 @@ final class FloatArrayRuntimeProduct {
                     "Exact Float construction, indexed reads and mutation use the verified JVM owner. Other Ceylon Array representations retain their previous boundaries.");
     }
 
-    private static String select(List<String> lines, int first, int last) {
+    static String select(List<String> lines, int first, int last) {
         return String.join("\n", lines.subList(first - 1, last)) + "\n";
     }
 

@@ -242,8 +242,17 @@ publishes the same `string.jar` and `selection.tsv`. The report includes
 the checked branches and a `[category_bindings]` table that matches the
 JAR's `META-INF/ceylon-fenix/category-bindings.tsv` entry. The ordinary
 `--language-runtime` reader verifies the fingerprints of all entries.
+The same product exposes native `Array<Element>` to separately compiled JVM
+callers for the `Integer|Null` element descriptor in either member order.
+Its iterable constructor accepts a producer, a sized List or another Array.
+An Array held through the public `List` interface returns a live `getRest()`
+view, so indexed changes remain visible in existing views and their cursors.
+The `[nullable_array_bindings]` table records the native ranges, List bodies
+and descriptors. Ordinary Ceylon lowering still uses its existing collection
+representation.
 [M225 contract](../../specs/r4-selected-string-contains-every.md) ·
-[M226 contract](../../specs/r4-selected-string-contains-any.md)
+[M226 contract](../../specs/r4-selected-string-contains-any.md) ·
+[M227 contract](../../specs/r4-selected-nullable-array.md)
 
 ## Compile independent Iterator libraries
 

@@ -12002,3 +12002,28 @@ batch-start baseline. The expanded case took 12.672 seconds compared
 with 12.068 seconds. The 98 unchanged CLI cases took 10.303 fewer
 JUnit seconds. No growth threshold was reached.
 [Runtime growth review](milestone-226-selected-string-contains-any.md#2026-11-26-runtime-growth-review)
+
+## 2026-11-26 M227 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **567.1192077 seconds** on Windows 11 Pro
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28
+tasks executed freshly. All 694 tests passed (99 CLI, 421 JVM and 174
+checker) with zero failures, errors or skips. CLI tests, check and
+compiler staging finished last. The existing selected linkage case
+adds native nullable Array storage and live List tail coverage through
+a separate JVM observer compiled against the published runtime and
+relocated alongside the JAR. All 944 frozen inputs match SHA-256
+`da8096ac1a6e0faad6d4ed458cc1227a4b1eba9a08c8d06732dffadf6f860151`.
+JUnit XML, logs and manifests are under `build/m227/completion/`.
+[Command and evidence](milestone-227-selected-nullable-array.md#2026-11-26-fresh-clean-validation)
+
+The wrapper took 11.328 fewer seconds than M226 and 22.066 fewer
+seconds than batch-start M225. The expanded case took 12.661 seconds
+versus 12.672 and 12.068, respectively. The 98 unchanged CLI cases
+took 12.025 fewer JUnit seconds than M226 and 22.328 fewer than M225.
+No growth threshold was reached.
+[Runtime growth review](milestone-227-selected-nullable-array.md#2026-11-26-runtime-growth-review)

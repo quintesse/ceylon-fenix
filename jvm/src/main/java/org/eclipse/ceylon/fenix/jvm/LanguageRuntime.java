@@ -544,6 +544,30 @@ final class LanguageRuntime {
     }
 
     private static final Map<String, Pin> SELECTED_STRING_PINS = selectedStringPins();
+    private static final String SELECTED_ARRAY_RECORD = "META-INF/ceylon-fenix/" + SelectedArrayRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_ARRAY_PINS = selectedArrayPins();
+
+    private static Map<String, Pin> selectedArrayPins() {
+        var pins = new HashMap<>(SELECTED_STRING_PINS);
+        pins.put(ENTRY_INDEX, new Pin(12679, "e84cca208cd97270406ffc5848771ea9d0712968085b37e79e14075c8564514f"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(8618, "634210d16438d51019bf44b95c05062e8f12218a8baf773f62614db966e55a9f"));
+        pins.put(PROVENANCE, new Pin(9576, "d1d032ca0114badfbfb99219653a7106196fac81a02156277cd4dbb8686343b9"));
+        pins.put(SELECTED_ARRAY_RECORD, new Pin(3254, "e6fe7ef66cda580babcbee7333e58ec3f1a1858b6b8b99af504d86f69c2696a5"));
+        pins.put(classEntry("ceylon.language.Array$ArrayIterator"),
+                new Pin(1676, "7bc514d60c07a62dd43e103c6302cbc53f537567235dd4ae8004cc15a904e007"));
+        pins.put(classEntry("ceylon.language.Array"),
+                new Pin(7946, "e1d4b703a38801a0f770a03936e31704afe0887143677855a6d0509b788e25cf"));
+        pins.put(classEntry("ceylon.language.List$impl$Sublist$Cursor"),
+                new Pin(1111, "9b1a98022926df1a97cbc71d95c74de0b6534c005ab36c565ae5e0ce2b190e48"));
+        pins.put(classEntry("ceylon.language.List$impl$Sublist"),
+                new Pin(1828, "762f82be8ea126e779c29b459962c48377e14678ea104ba0005bd6a8bb7d58b7"));
+        pins.put(classEntry("ceylon.language.List$impl"),
+                new Pin(3539, "8728ce2cd5ceb6f39f0ba8d1cf444eef9af14ec3bc679cdf9365346498d86776"));
+        pins.put(classEntry(TYPE_DESCRIPTOR),
+                new Pin(5174, "9efcdc6f430e1d18a19db6a662a242d279ed12d88aef8926394e823bb5792782"));
+        return Map.copyOf(pins);
+    }
 
     private static Map<String, Pin> selectedStringPins() {
         var pins = new HashMap<>(STRING_PINS);
@@ -1121,8 +1145,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedStringPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_STRING_PINS, Set.of());
+    static void verifySelectedArrayPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_ARRAY_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1191,6 +1215,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_ARRAY_RECORD) != null ? SELECTED_ARRAY_PINS
                         : jar.getJarEntry(CATEGORY_RECORD) != null ? SELECTED_STRING_PINS
                         : jar.getJarEntry(STRING_RECORD) != null ? STRING_PINS
                         : jar.getJarEntry(ITERABLE_MAP_RECORD) != null ? ITERABLE_MAP_PINS

@@ -4475,40 +4475,43 @@ class CompileCommandTest {
         var mode = "--selected-string-contains-every";
         assertBatchExit("", buildSelectedLanguage(mode, export, output));
         var built = output.resolve("string.jar");
-        var relocated = Files.createDirectory(dir.resolve("relocated"));
-        var jar = Files.copy(built, relocated.resolve("string.jar"));
         var reportName = "selection.tsv";
         var report = selectionReport(built);
-        assertTrue(report.get("[build]").contains("runtime_sha256\t" + sha256(Files.readAllBytes(jar))));
+        assertTrue(report.get("[build]").contains("runtime_sha256\t" + sha256(Files.readAllBytes(built))));
         var category = "language/src/ceylon/language/Category.ceylon";
         var string = "language/runtime/ceylon/language/String.java";
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(21, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(31, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
         var source = dir.resolve("category-contains-every.ceylon");
         var observer = dir.resolve("CategoryObserver.java");
-        for (var file : List.of(source, observer)) {
+        var nullableArrayObserver = dir.resolve("NullableArrayObserver.java");
+        for (var file : List.of(source, observer, nullableArrayObserver)) {
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + file.getFileName())) {
                 Files.copy(Objects.requireNonNull(fixture), file);
             }
         }
+        var empty = Files.createDirectory(dir.resolve("empty"));
+        var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
+                "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString())));
+        var relocated = Files.createDirectory(dir.resolve("relocated"));
+        var jar = Files.copy(built, relocated.resolve("string.jar"));
+        var observerClasses = Files.move(compiledObserver, relocated.resolve("observer"));
         var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", jar.toString(), source.toString());
         assertEquals(0, compiled.exit, compiled.err);
         var classes = Files.move(dir.resolve("app/classes"), relocated.resolve("classes"));
         assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(jar).keySet()));
         assertCategoryBytecode(jar, classes, report);
-        var empty = Files.createDirectory(dir.resolve("empty"));
-        var observerClasses = Files.createDirectory(relocated.resolve("observer"));
-        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
-                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", jar.toString(),
-                "-d", observerClasses.toString(), observer.toString())));
+        assertNullableArrayBytecode(jar, report, pins);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), jar.toString()),
-                "CategoryObserver", jar.toString(), classes.toString())));
+                "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString())));
 
         for (var method : List.of("containsEvery", "containsAny")) {
             var name = "unsupported-" + method;
@@ -4528,6 +4531,15 @@ class CompileCommandTest {
         assertTrue(changed.err.contains("entry fingerprint mismatch: ceylon/language/Category$impl.class"), changed.err);
         assertFalse(Files.exists(dir.resolve("changed")));
 
+        var tamperedArray = dir.resolve("tampered-array.jar");
+        var arrayEntry = "ceylon/language/Array.class";
+        rewriteRuntime(jar, tamperedArray, arrayEntry, new byte[] {0});
+        var changedArray = command("--out", "changed-array", "--entry", "run", "--language-runtime",
+                tamperedArray.toString(), source.toString());
+        assertEquals(2, changedArray.exit, changedArray.err);
+        assertTrue(changedArray.err.contains("entry fingerprint mismatch: " + arrayEntry), changedArray.err);
+        assertFalse(Files.exists(dir.resolve("changed-array")));
+
         var originalReport = Files.readString(output.resolve(reportName));
         Files.writeString(export.resolve(string), "\n// modified native source\n", StandardOpenOption.APPEND);
         var rejected = buildSelectedLanguage(mode, export, output);
@@ -4536,6 +4548,42 @@ class CompileCommandTest {
         assertEquals(-1, Files.mismatch(jar, built));
         assertEquals(originalReport, Files.readString(output.resolve(reportName)));
         try (var published = Files.list(output)) { assertEquals(2, published.count()); }
+    }
+
+    private static void assertNullableArrayBytecode(Path jar, Map<String, List<String>> report,
+            Map<String, List<String>> pins) throws IOException {
+        var arraySource = "language/src/ceylon/language/Array.ceylon";
+        var listSource = "language/src/ceylon/language/List.ceylon";
+        var nativeSource = "language/runtime/ceylon/language/Array.java";
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var constructor = "(" + descriptor + "Lceylon/language/Iterable;)V";
+        var rest = "()Lceylon/language/List;";
+        var record = "META-INF/ceylon-fenix/nullable-array-bindings.tsv";
+        assertTrue(report.get("[sources]").contains(nativeSource + "\t" + pins.get(nativeSource).getFirst()
+                + "\tjava_counterpart\t\t" + arraySource));
+        assertTrue(report.get("[branches]").stream().anyMatch(line -> line.startsWith(arraySource + "\t\t64\tConstructor\t")
+                && line.contains("\temitted\t") && line.endsWith("ceylon.language.Array\t<init>\t" + constructor)));
+        assertTrue(report.get("[branches]").stream().anyMatch(line -> line.startsWith(listSource + "\trest\t131\t")
+                && line.contains("\temitted\t") && line.endsWith("ceylon.language.List$impl\tgetRest\t" + rest)));
+        try (var archive = new JarFile(jar.toFile())) {
+            var provenance = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            for (var source : List.of(arraySource, listSource, nativeSource))
+                assertTrue(provenance.contains(pins.get(source).getFirst() + "\t" + source + "\n"));
+            assertTrue(report.get("[build]").contains("nullable_array_bindings\t" + record));
+            assertEquals(jarText(archive, record).lines().toList(), report.get("[nullable_array_bindings]"));
+            var source = archive.getInputStream(archive.getJarEntry("ceylon/language/Array.class")).readAllBytes();
+            var cursor = archive.getInputStream(archive.getJarEntry("ceylon/language/List$impl$Sublist$Cursor.class")).readAllBytes();
+            var companion = archive.getInputStream(archive.getJarEntry("ceylon/language/List$impl.class")).readAllBytes();
+            assertEquals(List.of("ceylon/language/Array.$ceylon$language$List$impl()Lceylon/language/List$impl;",
+                            "ceylon/language/List$impl.getRest" + rest),
+                    methodCalls(source, "getRest", rest).stream().map(CompileCommandTest::memberKey).toList());
+            assertEquals(List.of("ceylon/language/finished_.get_()Lceylon/language/Finished;",
+                            "ceylon/language/List$impl.getElement(J)Ljava/lang/Object;"),
+                    methodCalls(cursor, "next", "()Ljava/lang/Object;").stream().map(CompileCommandTest::memberKey).toList());
+            var indexed = methodCalls(companion, "getElement", "(J)Ljava/lang/Object;").getFirst();
+            assertEquals("ceylon/language/List.getFromFirst(J)Ljava/lang/Object;", memberKey(indexed));
+            assertEquals(Opcode.INVOKEINTERFACE, indexed.opcode());
+        }
     }
 
     private static void assertCategoryBindings(Map<String, List<String>> report, String method, int declaration, int callback,

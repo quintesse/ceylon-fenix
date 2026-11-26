@@ -29,7 +29,7 @@ final class FloatIndexedRuntimeProduct {
 
     static void emit(VerifiedStreamUnit iterable, VerifiedSequences lists, Map<String, String> generated) {
         verifyIterable(iterable);
-        verifyList(lists);
+        verifyList((Tree.InterfaceDefinition) lists.list().syntax());
         var streamPath = "ceylon/language/Iterable.java";
         var stream = generated.get(streamPath);
         var boundary = stream.indexOf("\n}\n");
@@ -48,7 +48,42 @@ final class FloatIndexedRuntimeProduct {
         generated.compute("ceylon/language/List.java", (path, contents) ->
                 contents.replace("List<Element> getRest()", "List<? extends Element> getRest()"));
         generated.compute("ceylon/language/List$impl.java", (path, contents) ->
-                contents.substring(0, contents.lastIndexOf("}\n")) + REST + "}\n");
+                contents.substring(0, contents.lastIndexOf("}\n")) + REST.formatted(FLOAT_ADAPTERS, BOTTOM_ASSERTION) + "}\n");
+    }
+
+    static void emitSelectedTail(Tree.InterfaceDefinition checked, Map<String, String> generated) {
+        verifyList(checked);
+        var tail = REST.formatted("", """
+                var owner = elementType.getKlass();
+                        target = owner.getPackageName() + "::" + owner.getSimpleName();
+                """)
+                .replace("List<? extends Element>", "List<Element>")
+                .replace("""
+                                        var element = owner.getFromFirst(index++);
+                                        if (element == null && !elementType.containsNull()) throw missingElement(elementType);
+                                        return element;
+                        """, "                return getElement(index++);\n");
+        generated.put("ceylon/language/List$impl.java", """
+                package ceylon.language;
+
+                import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+
+                public final class List$impl<Element> {
+                    private final TypeDescriptor elementType;
+                    private final List<Element> owner;
+
+                    public List$impl(TypeDescriptor elementType, List<Element> owner) {
+                        this.elementType = elementType;
+                        this.owner = owner;
+                    }
+                """ + tail + """
+                    private Element getElement(long index) {
+                        var element = owner.getFromFirst(index);
+                        if (element == null && !elementType.containsNull()) throw missingElement(elementType);
+                        return element;
+                    }
+                }
+                """);
     }
 
     private static final String REST = """
@@ -62,17 +97,7 @@ final class FloatIndexedRuntimeProduct {
                     return (List<? extends Element>) (List<?>) empty_.get_();
                 }
 
-                @SuppressWarnings("unchecked")
-                public static Iterable<Float, Null> $floatIterable(List<Float> list) {
-                    return (Iterable<Float, Null>) (java.lang.Object) list;
-                }
-
-                @SuppressWarnings("unchecked")
-                public static List<Float> $floatRest(List<Float> list) {
-                    return (List<Float>) list.getRest();
-                }
-
-                private final class Sublist implements List<Element>, Iterable<Element, Null> {
+            %s    private final class Sublist implements List<Element>, Iterable<Element, Null> {
                     private final long from;
                     private final long to;
 
@@ -110,12 +135,7 @@ final class FloatIndexedRuntimeProduct {
                 private static AssertionError missingElement(TypeDescriptor elementType) {
                     // The supported union descriptors admit null. A rejected null has a nominal or bottom target.
                     java.lang.String target;
-                    if (elementType == TypeDescriptor.nothing()) target = "ceylon.language::Nothing";
-                    else {
-                        var owner = elementType.getKlass();
-                        target = owner.getPackageName() + "::" + owner.getSimpleName();
-                    }
-                    var nl = System.lineSeparator();
+                    %s        var nl = System.lineSeparator();
                     return new AssertionError("Assertion failed" + nl + "\\tviolated is Element null" + nl
                             + "\\t\\texpression has type ceylon.language::null which is not a subtype of " + target);
                 }
@@ -143,6 +163,27 @@ final class FloatIndexedRuntimeProduct {
                     throw new AssertionError("Assertion failed" + previous + nl + "\\tviolated " + condition + later
                             + nl + "\\t\\tleft-hand expression is " + lhs + nl + "\\t\\tright-hand expression is " + rhs);
                 }
+            """;
+
+    private static final String FLOAT_ADAPTERS = """
+                @SuppressWarnings("unchecked")
+                public static Iterable<Float, Null> $floatIterable(List<Float> list) {
+                    return (Iterable<Float, Null>) (java.lang.Object) list;
+                }
+
+                @SuppressWarnings("unchecked")
+                public static List<Float> $floatRest(List<Float> list) {
+                    return (List<Float>) list.getRest();
+                }
+
+            """;
+
+    private static final String BOTTOM_ASSERTION = """
+            if (elementType == TypeDescriptor.nothing()) target = "ceylon.language::Nothing";
+                    else {
+                        var owner = elementType.getKlass();
+                        target = owner.getPackageName() + "::" + owner.getSimpleName();
+                    }
             """;
 
     static String omissions(String previous) {
@@ -188,8 +229,7 @@ final class FloatIndexedRuntimeProduct {
                 && reads(result(loop.getElseClause().getBlock()), unit.getNullValueDeclaration()), "Iterable cursor, match and miss");
     }
 
-    private static void verifyList(VerifiedSequences checked) {
-        var syntax = (Tree.InterfaceDefinition) checked.list().syntax();
+    private static void verifyList(Tree.InterfaceDefinition syntax) {
         var list = syntax.getDeclarationModel();
         var unit = list.getUnit();
         var element = list.getTypeParameters().getFirst().getType();

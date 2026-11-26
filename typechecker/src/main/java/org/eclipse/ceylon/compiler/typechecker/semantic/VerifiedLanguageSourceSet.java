@@ -65,6 +65,8 @@ public final class VerifiedLanguageSourceSet {
     public record SelectedPlatformUse(Tree.MemberOrTypeExpression expression, PlatformUse use) {}
 
     private static final Set<String> RETAINED_SELECTIONS = Set.of(
+            SOURCE_ROOT + "ceylon/language/Array.ceylon",
+            SOURCE_ROOT + "ceylon/language/List.ceylon",
             SOURCE_ROOT + "ceylon/language/Category.ceylon",
             SOURCE_ROOT + "ceylon/language/String.ceylon",
             SOURCE_ROOT + "ceylon/language/Contextual.ceylon",

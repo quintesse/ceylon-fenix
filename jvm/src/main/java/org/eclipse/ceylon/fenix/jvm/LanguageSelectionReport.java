@@ -18,7 +18,7 @@ final class LanguageSelectionReport {
     static void write(Path report, VerifiedLanguageSourceSet.Result selection,
                       List<VerifiedJvmLeaves.Body> emitted,
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
-                      Path jar) throws IOException {
+                      SelectedArrayRuntimeProduct.Emission array, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -30,6 +30,7 @@ final class LanguageSelectionReport {
         row(records, "leaf_source_map", "META-INF/ceylon-fenix/jvm-leaf-source-map.tsv");
         if (contextual != null) row(records, "contextual_source_map", "META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP);
         if (category != null) row(records, "category_bindings", "META-INF/ceylon-fenix/" + CategoryRuntimeProduct.BINDINGS);
+        if (array != null) row(records, "nullable_array_bindings", "META-INF/ceylon-fenix/" + SelectedArrayRuntimeProduct.BINDINGS);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -54,6 +55,7 @@ final class LanguageSelectionReport {
         var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, Binding>();
         if (contextual != null) bindings.putAll(contextual.branches());
         if (category != null) bindings.putAll(category.branches());
+        if (array != null) bindings.putAll(array.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -92,6 +94,7 @@ final class LanguageSelectionReport {
             }
         }
         if (category != null) records.append("[category_bindings]\n").append(category.bindings());
+        if (array != null) records.append("[nullable_array_bindings]\n").append(array.bindings());
         Files.writeString(report, records);
     }
 

@@ -18,6 +18,7 @@ public final class CategoryObserver {
             origin(owner, runtime);
         }
         origin(application, Path.of(args[1]).toRealPath());
+        NullableArrayObserver.verify(runtime, Path.of(args[2]).toRealPath());
 
         var receiver = String.instance("A🚀BC");
         var matching = new Guarded(false, Character.instance(0x1f680), String.instance("BC"), Character.instance('A'));
@@ -36,7 +37,7 @@ public final class CategoryObserver {
         application.getMethod("main", java.lang.String[].class).invoke(null, (Object) new java.lang.String[0]);
     }
 
-    private static void origin(Class<?> owner, Path expected) throws Exception {
+    static void origin(Class<?> owner, Path expected) throws Exception {
         var origin = Path.of(owner.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
         check(origin.equals(expected), "Wrong defining origin for " + owner);
     }
