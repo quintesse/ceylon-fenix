@@ -1369,3 +1369,24 @@ inputs use the public Float carriers and preserve lazy listed evaluation.
 The source-library calling conventions and formatter defaults have separate
 admission rules.
 [M218d contract](../../specs/r4-checked-float-callable-references.md)
+
+## Use formatter callable arities
+
+In a standalone application linked to the complete Float runtime, an inferred
+`Float.format` or `formatFloat` value accepts one through five arguments.
+A fixed callable type can select one arity. Missing trailing arguments use
+the original formatter's defaults.
+
+```ceylon
+value render = Float.format;
+String(Float,Integer) padded = render;
+print(render(1234.5));
+print(padded(1234.5, 2));
+print(render(1234.5, 1, 2, ',', null));
+```
+
+Supplied arguments evaluate in written order. Explicit `null` is a supplied
+fifth argument. A fixed five-argument view can also require a Character or
+require Null in that position. Use positional arguments when invoking a
+callable value.
+[M218e contract](../../specs/r4-formatter-callable-arities.md)

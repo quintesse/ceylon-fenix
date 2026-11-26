@@ -971,6 +971,8 @@ class CompileCommandTest {
         var standaloneLines = root + "/standalone-float-streams.out";
         var callableWitness = root + "/withFloatCallables.ceylon";
         var callableLines = root + "/float-callables.out";
+        var formatterCallableWitness = root + "/withFormatterCallables.ceylon";
+        var formatterCallableLines = root + "/formatter-callables.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
@@ -979,7 +981,7 @@ class CompileCommandTest {
                 nativeAggregateConsumer, nativeAggregateWitness, nativeAggregateLines,
                 nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines,
                 checkedCallsConsumer, checkedCallsWitness, checkedCallsLines, standaloneStreams, standaloneLines,
-                callableWitness, callableLines)) {
+                callableWitness, callableLines, formatterCallableWitness, formatterCallableLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -1017,16 +1019,19 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withFloatCallables", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withFormatterCallables", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
                 builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness,
-                checkedCallsWitness, standaloneStreams, callableWitness);
+                checkedCallsWitness, standaloneStreams, callableWitness, formatterCallableWitness);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyFormatterCallableBytecode(classes, program, entryMethod);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFloatCallableBytecode(classes, program, entryMethod);
         entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1168,6 +1173,8 @@ class CompileCommandTest {
         assertEquals(256, expected.lines().count());
         expected += Files.readString(dir.resolve(callableLines));
         assertEquals(299, expected.lines().count());
+        expected += Files.readString(dir.resolve(formatterCallableLines));
+        assertEquals(333, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -2246,6 +2253,38 @@ class CompileCommandTest {
             assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
                     && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
         }
+    }
+
+    private static void verifyFormatterCallableBytecode(Path classes, byte[] program, String entry) throws IOException {
+        var expected = Map.of("ceylon/language/Float", "format", "ceylon/language/formatFloat_", "formatFloat");
+        var verified = new HashSet<String>();
+        var closures = methodInstructions(program, entry).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).filter(invoke -> invoke.name().equalsString("<init>"))
+                .map(invoke -> invoke.owner().asInternalName())
+                .filter(owner -> owner.startsWith("org/eclipse/ceylon/fenix/generated/Program$$closure")).distinct().toList();
+        var defaults = List.of("$minDecimalPlaces(D)J", "$maxDecimalPlaces(DJ)J", "$decimalSeparator(DJJ)I",
+                "$thousandsSeparator(DJJI)Lceylon/language/Character;");
+        for (var closure : closures) {
+            var methods = ClassFile.of().parse(Files.readAllBytes(classes.resolve(closure + ".class"))).methods();
+            var arities = new HashSet<Integer>();
+            for (var method : methods) {
+                if (!method.methodName().equalsString("$invoke")) continue;
+                var calls = method.code().orElseThrow().elementList().stream().filter(InvokeInstruction.class::isInstance)
+                        .map(InvokeInstruction.class::cast).filter(call -> expected.containsKey(call.owner().asInternalName())).toList();
+                if (calls.isEmpty()) continue;
+                var runtimeOwner = calls.getLast().owner().asInternalName();
+                var target = runtimeOwner + "." + expected.get(runtimeOwner);
+                int arity = method.methodTypeSymbol().parameterCount();
+                assertTrue(arities.add(arity), closure);
+                var bindings = new ArrayList<String>();
+                for (var helper : defaults.subList(arity - 1, defaults.size())) bindings.add(target + helper);
+                bindings.add(target + "(DJJILceylon/language/Character;)Ljava/lang/String;");
+                assertEquals(bindings, calls.stream().map(CompileCommandTest::memberKey).toList(), closure);
+                verified.add(runtimeOwner);
+            }
+            if (!arities.isEmpty()) assertEquals(Set.of(1, 2, 3, 4, 5), arities, closure);
+        }
+        assertEquals(expected.keySet(), verified);
     }
 
     private static void verifyFloatCallableBytecode(Path classes, byte[] program, String entry) throws IOException {

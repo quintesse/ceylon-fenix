@@ -104,17 +104,26 @@ final class ScalarIr {
     record PackExpr(CallbackPack type, List<Expr> elements, Location location) implements Expr {
         PackExpr { elements = List.copyOf(elements); }
     }
-    record Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit) implements Kind {
-        Callable(String binding, Logical result, List<Logical> parameters) { this(binding,result,parameters,false); }
+    record Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit, int requiredArity) implements Kind {
+        Callable(String binding, Logical result, List<Logical> parameters) { this(binding, result, parameters, false); }
+        Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit) {
+            this(binding, result, parameters, defaultBit, parameters.size());
+        }
         Callable { parameters = List.copyOf(parameters); }
+        boolean ranged() { return requiredArity < parameters.size(); }
+        boolean acceptsArity(int arity) { return requiredArity <= arity && arity <= parameters.size(); }
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
-                   boolean ownerCapture, Location location, Reference libraryOwner) {
+                   boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies) {
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location) {
             this(binding, signature, captures, body, ownerCapture, location, null);
         }
-        Closure { captures = List.copyOf(captures); }
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location, Reference libraryOwner) {
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, List.of());
+        }
+        Closure { captures = List.copyOf(captures); shorterBodies = List.copyOf(shorterBodies); }
     }
     // Deferred regions retain typed slots and captures, never frontend trees.
     enum ProducerSource { ITERATOR, OWNED_INDEXES }

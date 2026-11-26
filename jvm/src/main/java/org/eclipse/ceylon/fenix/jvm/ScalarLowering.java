@@ -737,6 +737,7 @@ final class ScalarLowering {
     }
     private Expr convertResult(Expr value,Kind target,Node site) {
         return target == OBJECT || floatStreams != null && publicFloatStreamKind(target)
+                || value.type() instanceof Callable from && target instanceof Callable to && rangedPrefix(from, to)
                 || emptyRepresentationChange(value.type(), target) || tupleWidening(value.type(), target)
                 || linkedFloatIndexed && floatListTransport(value.type(), target)
                 || widensFloatAbsence(value.type(), target)
@@ -2775,14 +2776,31 @@ final class ScalarLowering {
         var inputs = unit.getCallableArgumentTypes(type);
         return inputs.size() == arity && inputs.stream().allMatch(Type::isNothing);
     }
+    private static boolean rangedPrefix(Callable from, Callable to) {
+        int arity = to.parameters().size();
+        if (!from.ranged() || to.ranged() || to.defaultBit() || !from.acceptsArity(arity)
+                || !from.result().equals(to.result())) return false;
+        for (int i = 0; i < arity; i++) {
+            var offered = to.parameters().get(i);
+            var accepted = from.parameters().get(i);
+            if (!offered.equals(accepted) && !(LinkedString.OPTIONAL_CHARACTER.equals(accepted.carrier())
+                    && (offered.carrier() == Kind.CHARACTER || offered.carrier() == Kind.NULL))) return false;
+        }
+        return true;
+    }
+
     private Callable signature(Logical result, List<Logical> parameters, Node n) {
+        return signature(result, parameters, parameters.size(), n);
+    }
+
+    private Callable signature(Logical result, List<Logical> parameters, int requiredArity, Node n) {
         // A private interface instance method has at most 254 JVM argument slots.
         if (parameters.stream().mapToInt(a -> numeric(a.carrier()) && a.carrier()!=Kind.BYTE ? 2 : 1).sum() > 254)
             reject(n, "Callable signature exceeds JVM parameter-slot limit");
         for (var signature : signatures)
-            if (!signature.defaultBit() && !emptyCollectValues.contains(signature)
+            if (!signature.defaultBit() && signature.requiredArity() == requiredArity && !emptyCollectValues.contains(signature)
                     && signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
-        var signature = new Callable("$sig" + signatures.size(), result, parameters);
+        var signature = new Callable("$sig" + signatures.size(), result, parameters, false, requiredArity);
         signatures.add(signature); return signature;
     }
     private Expr localRead(Declaration d, Node n) {
@@ -2799,7 +2817,8 @@ final class ScalarLowering {
                     ? parameterType(f.getInitializerParameter())
                     : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType();
             var k = required(bindingKinds.get(d));
-            if (!(k instanceof CallbackPack) && !k.equals(frame.listedEntryPayload)
+            if (!(k instanceof CallbackPack) && !(k instanceof Callable callable && callable.ranged())
+                    && !k.equals(frame.listedEntryPayload)
                     && !provenListCarrier(capturedType, k) && !emptyCollectValues.contains(k))
                 closed(capturedType, n);
             if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType())
@@ -3045,6 +3064,10 @@ final class ScalarLowering {
         if (pairedStreams.containsKey(f))
             reject(n, pairedOperation(f) + " requires a direct call");
         if (unzipOwner(f) != null) reject(n, f.getName() + " requires a direct call");
+        if (receiver == null && ordinaryApplicationFunctions.contains(f)
+                && f.getFirstParameterList().getParameters().stream().anyMatch(org.eclipse.ceylon.model.typechecker.model.Parameter::isDefaulted)
+                && n instanceof Tree.StaticMemberOrTypeExpression member)
+            return defaultedReference(member, f, false);
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
@@ -7018,6 +7041,7 @@ final class ScalarLowering {
                 || value.type() == Kind.STRING)) return;
         if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
                 && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
+        if (value.type() instanceof Callable from && expected instanceof Callable to && rangedPrefix(from, to)) return;
         if (LinkedCallable.widens(value.type(), expected)) return;
         boolean text = expected == Kind.NULLABLE_STRING && text(value);
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
@@ -7500,6 +7524,10 @@ final class ScalarLowering {
                 return linkedFloatBound(member, method, runtimeFloatBox(expr(member.getPrimary()), member), member.getTypeModel());
         }
         if (!linkedCompleteFloat) return null;
+        if (linkedFloatFormat && site instanceof Tree.StaticMemberOrTypeExpression member) {
+            var formatter = LinkedFloatFormat.target(member, true);
+            if (formatter != null) return defaultedReference(member, formatter, true);
+        }
         var target = LinkedFloatCallables.staticTarget(site);
         if (target == null) return null;
         var primary = (Tree.StaticMemberOrTypeExpression) site;
@@ -8312,6 +8340,8 @@ final class ScalarLowering {
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         var floatView = namedFloatView(declaration, declaration.getType());
         if (floatView != null) return floatView;
+        if (!declaration.isVariable() && value.type() instanceof Callable callable && callable.ranged()
+                && declaration.getType().isExactly(initializer.getTypeModel())) return callable;
         if (floatStreams != null && !declaration.isVariable() && value.type() instanceof Callable
                 && floatStreams.streamCallable(initializer) && declaration.getType().isExactly(initializer.getTypeModel())) return value.type();
         if (applicationIterable != null && applicationIterable.callback(declaration)) return LinkedCallable.OPTIONAL_SIGNATURE;
@@ -9199,6 +9229,8 @@ final class ScalarLowering {
             var checkedParameters = unit.getCallableArgumentTypes(checkedTarget);
             if (checkedResult == null || checkedParameters.size() != signature.parameters().size())
                 reject(c, "Indirect invocation requires a checked callable signature matching its argument slots");
+            if (signature.ranged() && unit.getCallableRequiredParamCount(checkedTarget) != signature.requiredArity())
+                reject(c, "Indirect invocation requires the checked callable arity range");
             // Exact Empty signatures can cross a function boundary.
             // Nothing supplies no arguments that could reach the callback.
             if ((checkedResult.isExactly(unit.getNullType()) || checkedResult.isExactly(unit.getEmptyType()))
@@ -9210,7 +9242,7 @@ final class ScalarLowering {
             }
             var args = arguments(c,nullableStreamCallback(signature,checkedResult,checkedParameters));
             if(signature.defaultBit() && args.size()==1) args.add(binaryDefault(c));
-            if (args.size() != signature.parameters().size()) reject(c, "Indirect invocation requires exact arity");
+            if (!signature.acceptsArity(args.size())) reject(c, "Indirect invocation requires its checked arity");
             for (int i = 0; i < args.size(); i++) {
                 var parameter=signature.parameters().get(i).carrier();
                 boolean sortCallback = false;
@@ -9575,9 +9607,6 @@ final class ScalarLowering {
         if (!linkedFloatFormat) reject(call, "Float formatting requires the verified Float formatter runtime");
         var written = CheckedArguments.written(call, target);
         if (written == null) reject(call, "Linked Float formatting requires listed or specified arguments");
-        var owner = target.isStatic() ? LanguageRuntime.FLOAT : FloatFormatHelpersRuntimeProduct.OWNER;
-        var method = target.getName();
-        var formals = target.getFirstParameterList().getParameters();
         var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
         for (var entry : written.entrySet()) {
             var parameter = entry.getKey();
@@ -9587,10 +9616,60 @@ final class ScalarLowering {
             consume(value, expected, site);
             supplied.put(parameter, boundary(value, expected, site));
         }
-        return completeCall(call, formals, supplied,
-                (formal, prior) -> new RuntimeCall(formatterParameter(formal, call), owner,
-                        method + "$" + formal.getName(), prior, loc(call)),
-                args -> new RuntimeCall(Kind.STRING, owner, method, args, loc(call)));
+        return completeFormatterCall(target, supplied, call);
+    }
+
+    private Expr completeFormatterCall(org.eclipse.ceylon.model.typechecker.model.Function target,
+            LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied, Tree.Term site) {
+        var owner = target.isStatic() ? LanguageRuntime.FLOAT : FloatFormatHelpersRuntimeProduct.OWNER;
+        var method = target.getName();
+        return completeCall(site, target.getFirstParameterList().getParameters(), supplied,
+                (formal, prior) -> new RuntimeCall(formatterParameter(formal, site), owner,
+                        method + "$" + formal.getName(), prior, loc(site)),
+                args -> new RuntimeCall(Kind.STRING, owner, method, args, loc(site)));
+    }
+
+    private Expr defaultedReference(Tree.StaticMemberOrTypeExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function target, boolean formatter) {
+        var type = member.getTypeModel();
+        var tuple = unit.getCallableTuple(type);
+        var inputs = unit.getCallableArgumentTypes(type);
+        var minimum = unit.getCallableRequiredParamCount(type);
+        var formals = target.getFirstParameterList().getParameters();
+        if (member.getTarget() == null || member.getTarget().getDeclaration() != target
+                || !member.getTarget().getFullType().isExactly(type) || tuple == null || unit.isCallableVariadic(type)
+                || minimum >= inputs.size() || unit.getTupleMaximumLength(tuple) != inputs.size()
+                || inputs.size() != formals.size()) reject(member, "Defaulted references require their exact checked finite signature");
+        for (int i = 0; i < inputs.size(); i++) {
+            var formal = formals.get(i);
+            if (formal.isSequenced() || formal.isDefaulted() != (i >= minimum) || !formal.getType().isExactly(inputs.get(i)))
+                reject(member, "Defaulted references require a required prefix and checked trailing defaults");
+        }
+        var result = target.isDeclaredVoid() ? new Logical(Kind.VOID, List.of()) : closed(unit.getCallableReturnType(type), member);
+        var parameters = inputs.stream().map(input -> closed(input, member)).toList();
+        var signature = signature(result, parameters, minimum, member);
+        var bodies = new ArrayList<Function>();
+        for (int arity = signature.requiredArity(); arity <= parameters.size(); arity++) {
+            var args = new ArrayList<Parameter>();
+            var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+            for (int i = 0; i < arity; i++) {
+                var name = "$arg" + i;
+                var kind = parameters.get(i).carrier();
+                var formal = formals.get(i);
+                var physical = formatter ? formatterParameter(formal, member) : parameterKind(formal, member);
+                args.add(new Parameter(kind, name));
+                supplied.put(formal, boundary(new LocalRead(kind, name, loc(member)), physical, member));
+            }
+            var value = formatter ? completeFormatterCall(target, supplied, member)
+                    : completeCall(member, functionResult(target, 1, member), target, formals, supplied);
+            var returnValue = boundary(value, result.carrier(), member);
+            var statement = stmt(result.carrier() == Kind.VOID ? "eval" : "return", null, null, returnValue, List.of(), List.of(), member);
+            bodies.add(new Function("$invoke", result.carrier(), args, List.of(statement), loc(member)));
+        }
+        var name = "$closure" + nextClosure++;
+        var full = bodies.removeLast();
+        closures.add(new Closure(name, signature, List.of(), full, false, loc(member), null, bodies));
+        return new ConstructExpr(signature, name, List.of(), loc(member));
     }
 
     private Kind formatterParameter(org.eclipse.ceylon.model.typechecker.model.Parameter formal, Node site) {
@@ -9598,7 +9677,7 @@ final class ScalarLowering {
         return scalar(formal.getType(), site);
     }
 
-    private Expr completeCall(Tree.InvocationExpression call, Kind result, Declaration target,
+    private Expr completeCall(Tree.Term call, Kind result, Declaration target,
             List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
             LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied) {
         return completeCall(call, formals, supplied,
@@ -9606,7 +9685,7 @@ final class ScalarLowering {
                 args -> new DirectCall(result, bind(target), args, loc(call)));
     }
 
-    private Expr completeCall(Tree.InvocationExpression call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
+    private Expr completeCall(Tree.Term call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
             LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied,
             java.util.function.BiFunction<org.eclipse.ceylon.model.typechecker.model.Parameter, List<Expr>, Expr> defaultCall,
             java.util.function.Function<List<Expr>, Expr> invocation) {
@@ -12260,7 +12339,10 @@ final class ScalarLowering {
                 return new CastExpr(target, raw, loc(n));
             if (LinkedCallable.nativeSignature(from) && LinkedCallable.nativeSignature(to))
                 reject(n, "A definite-input callable cannot accept an optional argument");
-            if (from.parameters().size() != to.parameters().size()) throw new IllegalStateException("Substitution changed arity");
+            if ((from.ranged() || to.ranged()) && !rangedPrefix(from, to))
+                reject(n, "Defaulted callable views require an exact checked fixed prefix");
+            if (!from.ranged() && from.parameters().size() != to.parameters().size())
+                throw new IllegalStateException("Substitution changed arity");
             String name = "$closure" + nextClosure++;
             var parameters = new ArrayList<Parameter>(); var operands = new ArrayList<Expr>();
             operands.add(new LocalRead(from, "$target", loc(n)));

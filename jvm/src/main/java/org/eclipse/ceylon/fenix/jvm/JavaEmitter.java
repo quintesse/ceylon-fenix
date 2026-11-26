@@ -446,9 +446,12 @@ final class JavaEmitter {
         emitCondition();
         for (var signature : app.signatures()) {
             reference(CeylonJvmCompiler.MAIN_CLASS);
-            line("private interface " + signature.binding() + " { " + type(signature.result().carrier()) + " $invoke("
-                    + String.join(", ", java.util.stream.IntStream.range(0, signature.parameters().size())
-                        .mapToObj(i -> type(signature.parameters().get(i).carrier()) + " $arg" + i).toList()) + "); }", null);
+            var slots = java.util.stream.IntStream.rangeClosed(signature.requiredArity(), signature.parameters().size())
+                    .mapToObj(arity -> type(signature.result().carrier()) + " $invoke("
+                            + String.join(", ", java.util.stream.IntStream.range(0, arity)
+                                .mapToObj(i -> type(signature.parameters().get(i).carrier()) + " $arg" + i).toList()) + ");")
+                    .toList();
+            line("private interface " + signature.binding() + " { " + String.join(" ", slots) + " }", null);
         }
         for(var box:app.boxes()) {
             var name=boxName(box.primitive());
@@ -477,6 +480,7 @@ final class JavaEmitter {
             line("}", null);
             instance = closure.ownerCapture() ? "this.$owner" : "this";
             function(closure.body(), false, false);
+            for (var shorter : closure.shorterBodies()) function(shorter, false, false);
             instance = "this";
             line("}", null);
         }

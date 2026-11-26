@@ -11695,3 +11695,38 @@ case increase of 0.123 seconds. A matched rerun of the same candidate
 varied by 0.417 seconds. Warmed old-input compiles emitted identical classes
 and became slightly faster. The full reports and phase controls are linked
 in the [milestone reconciliation](milestone-218d-checked-float-callable-references.md#2026-11-26-round-2-matched-growth-reconciliation).
+
+
+## 2026-11-26 M218e round 2 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **536.4417862 seconds** with all 27 tasks
+freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and Temurin
+25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688 tests passed
+(96 CLI, 421 JVM and 171 typechecker) without failures, errors or skips.
+Suite identities match M218d. All 876 frozen source, build and fixture
+paths retained SHA-256
+`1d6412b70e410d01b6eaddd1844bf98ae123fb4cd9ebd97d1aa995ebfdf35534`.
+
+The maintained CLI fixture now includes both formatters and their checked
+callable arities. Both launchers preserve the 299-line prefix and match all
+333 observations. The JVM case keeps its identity and checks the newly
+admitted ordinary range and both of its fixed views. The clean wrapper
+improved 5.337 seconds over M218d. The CLI worker began at +14.187 seconds
+alongside the checker and two JVM workers. The CLI check and compiler
+staging finished last. No comparable clean timing crossed the growth
+criteria. Full reports and case comparison are in `build/m218e/round-2/`.
+[Milestone evidence](milestone-218e-formatter-callable-arities.md#2026-11-26-round-2-canonical-completion)
+
+
+The exact matched Float case took 21.149 seconds versus 21.024 in the
+M218d repeat and 14.252 in M203. The cumulative +6.897 seconds remain
+within the prior accepted +6.772 to +7.189 range. The staged expanded
+compile and closure verification account for the local +0.125 seconds
+along with the unchanged launch and publishing topology. In the clean
+suite the updated JVM case moved from 5.406 to 5.739 seconds as it gained
+one successful ordinary defaulted compiler invocation and launch while
+retaining five refusals. [Growth reconciliation](milestone-218e-formatter-callable-arities.md#2026-11-26-matched-growth-reconciliation)

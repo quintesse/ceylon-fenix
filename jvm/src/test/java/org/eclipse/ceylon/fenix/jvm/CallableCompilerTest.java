@@ -88,8 +88,19 @@ class CallableCompilerTest {
             """);
     }
     @Test void positionalDefaultsRejectOtherDeclarationAndReferenceForms() throws Exception {
+        objects.execute("""
+            Integer f(Integer n = 1) => n;
+            shared void run() {
+                value reference = f;
+                Integer() zero = reference;
+                Integer(Integer) one = reference;
+                print(reference());
+                print(reference(7));
+                print(zero());
+                print(one(9));
+            }
+            """, "1\n7\n1\n9\n");
         for (String source : List.of(
-                "Integer f(Integer n = 1) => n; shared void run() { value reference = f; }",
                 "Integer f(Integer? n = null) => 0; shared void run() {}",
                 "class C() { shared Integer f(Integer n = 1) => n; } shared void run() {}",
                 "class C(Integer n = 1) {} shared void run() {}",

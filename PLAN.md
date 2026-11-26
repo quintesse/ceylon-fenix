@@ -261,6 +261,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M218b: checked Float calls and Object transport | Checkpoint closed after independent round 4. The clean offline check passed 688 fresh tests in 552.6576025 s and the timing finding is closed | [Contract](specs/r4-checked-float-calls.md) · [Review and closure](docs/history/milestone-218b-checked-float-calls.md#2026-11-26-closure) |
 | M218c: standalone Float streams | Checkpoint closed after independent round 4. The clean offline check passed 688 fresh tests in 544.2722838 s and the timing finding is closed | [Contract](specs/r4-standalone-float-streams.md) · [Review and closure](docs/history/milestone-218c-standalone-float-streams.md#2026-11-26-closure) |
 | M218d: checked Float callable references | Checkpoint closed after independent round 2. The clean offline check passed 688 fresh tests in 541.7784689 s and the timing finding is closed | [Contract](specs/r4-checked-float-callable-references.md) · [Review and closure](docs/history/milestone-218d-checked-float-callable-references.md#2026-11-26-closure) |
+| M218e: formatter callable arities | Checkpoint closed after independent review. The clean offline check passed 688 fresh tests in 536.4417862 s and the timing finding is closed | [Contract](specs/r4-formatter-callable-arities.md) · [Review and closure](docs/history/milestone-218e-formatter-callable-arities.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -562,9 +563,14 @@ Transparent source class aliases support direct construction and qualify the
 checked instance references. Both launchers preserve the 256-line prefix.
 [M218d closure](docs/history/milestone-218d-checked-float-callable-references.md#2026-11-26-closure)
 
-Continue with M218e formatter callable arities. Generic reified Absent
-forwarding and the complete M218 source acceptance audit remain open. M219
-follows that audit. Float and R4 remain open.
+M218e closed after independent review. Both formatter declarations support
+inferred application callables with arities one through five and fixed
+views. The callable bodies use the original definition-owned defaults.
+[M218e closure](docs/history/milestone-218e-formatter-callable-arities.md#2026-11-26-closure)
+
+Continue with M218f constrained reified Absent forwarding. The complete
+M218 source acceptance audit remains open, and M219 follows that audit.
+Float and R4 remain open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including
