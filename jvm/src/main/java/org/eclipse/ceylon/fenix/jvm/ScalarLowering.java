@@ -1998,6 +1998,7 @@ final class ScalarLowering {
     private boolean linkedFloatParse;
     private boolean linkedBuilder;
     private boolean linkedFormatHelpers;
+    private boolean linkedFloatFormat;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3229,6 +3230,7 @@ final class ScalarLowering {
                 || linkedCharacter != null && (d == linkedCharacter.character || linkedCharacter.protocols.containsKey(d))
                 || linkedOptionalBooleanParser != null && d == linkedOptionalBooleanParser
                 || linkedFloatParse && LinkedFloatParseResult.nullableParser(d, unit)
+                || linkedFloatFormat && d == unit.getLanguageModuleDeclaration("formatFloat")
                 || !sourceLibrary && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
@@ -3502,6 +3504,7 @@ final class ScalarLowering {
             linkedFloatParse = runtime.hasFloatParse();
             linkedBuilder = runtime.hasStringBuilder();
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
+            linkedFloatFormat = runtime.hasFloatFormat();
             if (linkedBuilder) {
                 var builder = LinkedStringBuilder.owner(checked.units().getFirst().compilationUnit().getUnit());
                 references.put(builder, LinkedStringBuilder.CARRIER);
@@ -8553,6 +8556,8 @@ final class ScalarLowering {
             for (var arg : args) consume(arg, Kind.FLOAT, c);
             return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, pair.getName(), args, loc(c));
         }
+        var formatter = LinkedFloatFormat.target(c);
+        if (formatter != null) return linkedFloatFormatCall(c, formatter);
         var parse = LinkedFloatParseResult.parse(c);
         if (parse != null) {
             if (!linkedFloatParse) reject(c, "Float parsing requires the verified Float parser runtime");
@@ -9180,9 +9185,45 @@ final class ScalarLowering {
         var raw = completeCall(call, result, function, formals, supplied);
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, call.getTypeModel(), call);
     }
+    private Expr linkedFloatFormatCall(Tree.InvocationExpression call, org.eclipse.ceylon.model.typechecker.model.Function target) {
+        if (!linkedFloatFormat) reject(call, "Float formatting requires the verified Float formatter runtime");
+        var written = LinkedFloatFormat.written(call, target);
+        if (written == null) reject(call, "Linked Float formatting requires listed or specified arguments");
+        var owner = target.isStatic() ? LanguageRuntime.FLOAT : FloatFormatHelpersRuntimeProduct.OWNER;
+        var method = target.getName();
+        var formals = target.getFirstParameterList().getParameters();
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var entry : written.entrySet()) {
+            var parameter = entry.getKey();
+            var site = entry.getValue();
+            var expected = formatterParameter(parameter, site);
+            var value = expr(site);
+            consume(value, expected, site);
+            supplied.put(parameter, boundary(value, expected, site));
+        }
+        return completeCall(call, formals, supplied,
+                (formal, prior) -> new RuntimeCall(formatterParameter(formal, call), owner,
+                        method + "$" + formal.getName(), prior, loc(call)),
+                args -> new RuntimeCall(Kind.STRING, owner, method, args, loc(call)));
+    }
+
+    private Kind formatterParameter(org.eclipse.ceylon.model.typechecker.model.Parameter formal, Node site) {
+        if (LinkedFloatFormat.optionalCharacter(formal.getType(), unit)) return optionalPrimitive(Kind.CHARACTER);
+        return scalar(formal.getType(), site);
+    }
+
     private Expr completeCall(Tree.InvocationExpression call, Kind result, Declaration target,
             List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
             LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied) {
+        return completeCall(call, formals, supplied,
+                (formal, prior) -> new DirectCall(parameterKind(formal, call), defaultBinding(formal), prior, loc(call)),
+                args -> new DirectCall(result, bind(target), args, loc(call)));
+    }
+
+    private Expr completeCall(Tree.InvocationExpression call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
+            LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied,
+            java.util.function.BiFunction<org.eclipse.ceylon.model.typechecker.model.Parameter, List<Expr>, Expr> defaultCall,
+            java.util.function.Function<List<Expr>, Expr> invocation) {
         var prelude = new ArrayList<Statement>();
         // Insertion order follows the written arguments. Formal order governs only the defaults and final call.
         supplied.replaceAll((formal, value) -> snapshotArgument(value, prelude));
@@ -9192,12 +9233,11 @@ final class ScalarLowering {
             if (value == null) {
                 if (!formal.isDefaulted())
                     reject(call, "Call requires an explicit argument for parameter '" + formal.getName() + "'");
-                value = snapshotArgument(new DirectCall(parameterKind(formal, call), defaultBinding(formal),
-                        arguments, loc(call)), prelude);
+                value = snapshotArgument(defaultCall.apply(formal, List.copyOf(arguments)), prelude);
             }
             arguments.add(value);
         }
-        var direct = new DirectCall(result, bind(target), arguments, loc(call));
+        var direct = invocation.apply(List.copyOf(arguments));
         return prelude.isEmpty() ? direct : region(prelude, direct, call);
     }
     private Expr snapshotArgument(Expr value, List<Statement> prelude) {

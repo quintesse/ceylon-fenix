@@ -86,6 +86,7 @@ final class SourceLibrarySymbols {
     private final boolean floatParse;
     private final boolean stringBuilder;
     private final boolean formatHelpers;
+    private final boolean floatFormat;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -102,7 +103,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -125,6 +126,7 @@ final class SourceLibrarySymbols {
         this.floatParse = floatParse;
         this.stringBuilder = stringBuilder;
         this.formatHelpers = formatHelpers;
+        this.floatFormat = floatFormat;
         this.numericProtocols = numericProtocols;
     }
 
@@ -132,9 +134,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -191,6 +193,7 @@ final class SourceLibrarySymbols {
                             || floatParseResult && member.getDeclarationModel()
                                     == member.getUnit().getLanguageModuleDeclaration("ParseException")
                             || floatParse && LinkedFloatParseResult.nullableParser(member.getDeclarationModel(), member.getUnit())
+                            || floatFormat && member.getDeclarationModel() == member.getUnit().getLanguageModuleDeclaration("formatFloat")
                             || stringBuilder && LinkedStringBuilder.importable(member.getDeclarationModel(), member.getUnit())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
@@ -556,6 +559,8 @@ final class SourceLibrarySymbols {
         if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
         if (iterable.floatNonempty && type.isExactly(unit.getOptionalType(unit.getFloatType())))
             return new TypeUse(LanguageRuntime.FLOAT, LanguageRuntime.FLOAT, "Float?", Set.of(LanguageRuntime.FLOAT));
+        if (floatFormat && LinkedFloatFormat.optionalCharacter(type, unit))
+            return new TypeUse(LanguageRuntime.CHARACTER, LanguageRuntime.CHARACTER, "Character?", Set.of(LanguageRuntime.CHARACTER));
         if (numericSingletons.contains(LinkedSingleton.Numeric.BYTE) && type.isExactly(LinkedSingleton.Numeric.BYTE.element(unit))) return BYTE;
         if (sharedIteration) {
             if (type.isExactly(unit.getIntegerType())) return INTEGER;
@@ -928,6 +933,14 @@ final class SourceLibrarySymbols {
                     if (!floatPair) reject(invocation, "Float pair extrema require the verified Float pair runtime");
                     var args = listedArguments(invocation, 2, "Linked Float pair extrema require two listed positional arguments");
                     for (var argument : args) expression(argument.getExpression());
+                    break;
+                }
+                var formatter = LinkedFloatFormat.target(invocation);
+                if (formatter != null) {
+                    if (!floatFormat) reject(invocation, "Float formatting requires the verified Float formatter runtime");
+                    var written = LinkedFloatFormat.written(invocation, formatter);
+                    if (written == null) reject(invocation, "Linked Float formatting requires listed or specified arguments");
+                    for (var argument : written.values()) expression(argument);
                     break;
                 }
                 if (LinkedFloatParseResult.parse(invocation) != null) {

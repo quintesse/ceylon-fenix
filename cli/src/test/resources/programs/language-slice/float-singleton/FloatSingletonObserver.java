@@ -156,7 +156,127 @@ public final class FloatSingletonObserver {
         long payload = 0x7ff8123456789abcL;
         require(Double.doubleToRawLongBits((double) round.invoke(null, Double.longBitsToDouble(payload))) == payload,
                 "rounding preserves the native NaN payload");
+        verifyPublicFormatter(inputs);
         return owner;
+    }
+
+    private static void verifyPublicFormatter(FormatterInputs inputs) {
+        // Expected values adapted from the pinned language/test/numbers.ceylon input.
+        checkFormatting(inputs, 1234.5678, 1, 9, '.', -1, "1234.5678");
+        checkFormatting(inputs, 1234.5678, 4, 4, '.', -1, "1234.5678");
+        checkFormatting(inputs, 5678.1234, 1, 9, '.', -1, "5678.1234");
+        checkFormatting(inputs, 5678.1234, 4, 4, '.', -1, "5678.1234");
+        checkFormatting(inputs, 1234.5678, 2, 2, '.', -1, "1234.57");
+        checkFormatting(inputs, 5678.1234, 3, 3, '.', -1, "5678.123");
+        checkFormatting(inputs, 1234.1234, 1, 9, '.', -1, "1234.1234");
+        checkFormatting(inputs, 1234.1234, 4, 4, '.', -1, "1234.1234");
+        checkFormatting(inputs, 0.1234, 1, 9, '.', -1, "0.1234");
+        checkFormatting(inputs, 0.1234, 4, 4, '.', -1, "0.1234");
+        checkFormatting(inputs, 1234.0, 1, 9, '.', -1, "1234.0");
+        checkFormatting(inputs, 1234.0, 0, 9, '.', -1, "1234");
+        checkFormatting(inputs, 1234.1234, 6, 9, '.', -1, "1234.123400");
+        checkFormatting(inputs, 1234.1234, 0, 2, '.', -1, "1234.12");
+        checkFormatting(inputs, 0.0001, 2, 2, '.', -1, "0.00");
+        checkFormatting(inputs, 0.0001, 0, 2, '.', -1, "0");
+        checkFormatting(inputs, -0.0, 1, 9, '.', -1, "0.0");
+        checkFormatting(inputs, 0.0/0, 1, 9, '.', -1, "NaN");
+        checkFormatting(inputs, 1.0/0, 1, 9, '.', -1, "Infinity");
+        checkFormatting(inputs, -1.0/0, 1, 9, '.', -1, "-Infinity");
+        checkFormatting(inputs, 100000.0, 1, 9, '.', -1, "100000.0");
+        checkFormatting(inputs, 200000.0, 1, 9, '.', -1, "200000.0");
+        checkFormatting(inputs, 300000.0, 1, 9, '.', -1, "300000.0");
+        checkFormatting(inputs, 900000.0, 1, 9, '.', -1, "900000.0");
+        checkFormatting(inputs, 999999.999, 1, 9, '.', -1, "999999.999");
+        checkFormatting(inputs, 1000000000.0, 1, 9, '.', -1, "1000000000.0");
+        checkFormatting(inputs, 2000000000.0, 1, 9, '.', -1, "2000000000.0");
+        checkFormatting(inputs, 3000000000.0, 1, 9, '.', -1, "3000000000.0");
+        checkFormatting(inputs, 9000000000.0, 1, 9, '.', -1, "9000000000.0");
+        checkFormatting(inputs, 9999999999.999, 1, 9, '.', -1, "9999999999.999");
+        checkFormatting(inputs, -1.234567e+10, 1, 9, '.', -1, "-12345670000.0");
+        checkFormatting(inputs, -1.234567e+15, 1, 9, '.', -1, "-1234567000000000.0");
+        checkFormatting(inputs, -1.234567e+20, 1, 9, '.', -1, "-123456700000000000000.0");
+        checkFormatting(inputs, -1.234e+20, 1, 9, '.', -1, "-123400000000000000000.0");
+        checkFormatting(inputs, -1.234e+25, 1, 9, '.', -1, "-12340000000000000000000000.0");
+        checkFormatting(inputs, -1.234e+30, 1, 9, '.', -1, "-1234000000000000000000000000000.0");
+        checkFormatting(inputs, 0.99, 0, 0, '.', -1, "1");
+        checkFormatting(inputs, 0.99, 1, 1, '.', -1, "1.0");
+        checkFormatting(inputs, 1.1525, 1, 1, '.', -1, "1.2");
+        checkFormatting(inputs, 1.1525, 3, 3, '.', -1, "1.152");
+        checkFormatting(inputs, -1.1525, 1, 1, '.', -1, "-1.2");
+        checkFormatting(inputs, -1.1525, 3, 3, '.', -1, "-1.152");
+        checkFormatting(inputs, 1.111111111111115, 0, 100, '.', -1, "1.11111111111112");
+        checkFormatting(inputs, 1.111111111111145, 0, 100, '.', -1, "1.11111111111114");
+        checkFormatting(inputs, 0.1, 1, 1, ',', -1, "0,1");
+        checkFormatting(inputs, 0.1, 1, 1, '.', ',', "0.1");
+        checkFormatting(inputs, 111.1, 1, 1, '.', ',', "111.1");
+        checkFormatting(inputs, 1111.1, 1, 1, '.', ',', "1,111.1");
+        checkFormatting(inputs, 111111.1, 1, 1, '.', ',', "111,111.1");
+        checkFormatting(inputs, 1.0e20, 1, 1, '.', ',', "100,000,000,000,000,000,000.0");
+        checkFormatting(inputs, -0.0, 1, 1, '.', -1, "0.0");
+        checkFormatting(inputs, -0.01, 1, 1, '.', -1, "0.0");
+        checkFormatting(inputs, -0.01, 2, 2, '.', -1, "-0.01");
+        checkFormatting(inputs, 1.0e10, 0, 0, '.', -1, "10000000000");
+        checkFormatting(inputs, 1.0e20, 0, 0, '.', -1, "100000000000000000000");
+
+        checkFormatting(inputs, Double.MIN_VALUE, 1, 400, '.', -1, "0." + "0".repeat(323) + "494065645841247");
+        checkFormatting(inputs, Double.MAX_VALUE, 1, 400, '.', -1, "179769313486232" + "0".repeat(294) + ".0");
+        int decimal = 0x1f600;
+        int group = 0x1f31f;
+        checkFormatting(inputs, -1234.5, 2, 2, decimal, group, "-1🌟234😀50");
+        checkFormatting(inputs, -0.0, 2, 2, decimal, -1, "0😀00");
+        checkFormatting(inputs, -0.005, 0, 2, decimal, -1, "0");
+        checkFormatting(inputs, -1.0, -12, -3, '.', -1, "-1");
+        checkFormatting(inputs, -1.5, -2, -1, '.', -1, "-2");
+        checkFormatting(inputs, 1.234, 3, -1, '.', -1, "1.234");
+        checkFormatting(inputs, 2345.7, 0, 0, decimal, group, "2🌟346");
+        checkFormatting(inputs, 2.5, 0, 0, '.', -1, "2");
+        checkFormatting(inputs, 3.5, 0, 0, '.', -1, "4");
+        checkFormatting(inputs, 0.25, 1, 2, '+', -1, "0+25");
+        checkFormatting(inputs, Double.NaN, 0, 0, '.', -1, "NaN");
+        checkFormatting(inputs, Double.POSITIVE_INFINITY, 0, 0, '.', -1, "Infinity");
+        checkFormatting(inputs, Double.NEGATIVE_INFINITY, 0, 0, '.', -1, "-Infinity");
+
+        var thousands = "Assertion failed: thousandsSeparator may not be '-' or a numeric digit."
+                + System.lineSeparator() + "\tviolated !thousandsSeparator.digit\n                && !thousandsSeparator == '-'";
+        var invalidDecimal = "Assertion failed: The decimalSeparator may not be '-' or a numeric digit."
+                + System.lineSeparator() + "\tviolated !decimalSeparator.digit\n            && !decimalSeparator == '-'";
+        var duplicate = "Assertion failed: The same character may not be used for both\n"
+                + "thousandsSeparator and decimalSeparator." + System.lineSeparator()
+                + "\tviolated thousandsSeparator != decimalSeparator" + System.lineSeparator()
+                + "\t\tleft-hand expression is 😀" + System.lineSeparator() + "\t\tright-hand expression is 😀";
+        checkInvalidFormatting(inputs, Double.NaN, '-', 0x1d7cf, thousands);
+        checkInvalidFormatting(inputs, Double.NEGATIVE_INFINITY, 0x1d7cf, -1, invalidDecimal);
+        checkInvalidFormatting(inputs, 0.0, decimal, decimal, duplicate);
+        checkInvalidFormatting(inputs, 0.0, '-', '-', thousands);
+        checkInvalidFormatting(inputs, 1.0, '7', group, invalidDecimal);
+        checkInvalidFormatting(inputs, 1.0, '+', 0x0664, thousands);
+
+        require(inputs.defaults(-1234.5678).equals("-1234.5678")
+                && inputs.namedDefaults(-1234.5678).equals("-1234.57")
+                && Float.format(1.0).equals("1.0") && Float.format(1.0, 0).equals("1")
+                && Float.format(1.125, 0, 2).equals("1.12") && Float.format(1.125, 0, 2, ',').equals("1,12"),
+                "separately linked defaults and positional JVM forwarding");
+    }
+
+    private static void checkFormatting(FormatterInputs inputs, double number, long min, long max, int decimal,
+            int group, String expected) {
+        var separator = group == -1 ? null : ceylon.language.Character.instance(group);
+        require(inputs.top(number, min, max, decimal, separator).equals(expected)
+                && inputs.statically(number, min, max, decimal, separator).equals(expected),
+                "public formatter result for " + number + ", precision " + min + ".." + max + ", expected " + expected);
+    }
+
+    private static void checkInvalidFormatting(FormatterInputs inputs, double number, int decimal, int group, String expected) {
+        var separator = group == -1 ? null : ceylon.language.Character.instance(group);
+        for (boolean statically : new boolean[] {false, true}) {
+            try {
+                if (statically) inputs.statically(number, 0, 0, decimal, separator);
+                else inputs.top(number, 0, 0, decimal, separator);
+                throw new AssertionError("invalid separator accepted");
+            } catch (ceylon.language.AssertionError error) {
+                require(error.getMessage().equals(expected), "original separator diagnostic: " + error.getMessage());
+            }
+        }
     }
 
     private static String spanText(Iterator<ceylon.language.Character> cursor) {

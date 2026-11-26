@@ -10996,3 +10996,67 @@ incremental command, and the matched section above compares identical
 commands. Aggregated JUnit durations measure work across overlapping
 forks.
 [M211 evidence](milestone-211-float-format-helpers.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M212 matched timing comparison
+
+The same three CLI cases ran freshly on M212's frozen inputs with the
+established staging and worker configuration. M203 and M211 are the
+matched batch and preceding milestone comparisons.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M211 | M212 |
+| --- | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 54.241 | 54.847 |
+| Expanded Float case | 14.252 | 18.355 | 18.664 |
+| Byte transport and replay | 25.624 | 26.058 | 26.270 |
+| Boxed Float ownership control | 8.264 | 8.242 | 8.357 |
+
+The wrapper grew 0.606 seconds against M211 and 5.141 against M203.
+The expanded Float case grew 0.309 and 4.412 seconds with the complete
+public formatter witness and changed formatter binding refusal. The
+cumulative case increase of 31.0 percent stays 0.588 seconds below
+the absolute threshold. The controls moved by no more than 0.212
+seconds against M211 and 0.646 against M203. Reports and comparisons
+are in `build/m212/matched-timing/`.
+[M212 evidence](milestone-212-float-formatter.md#matched-batch-baseline-comparison)
+
+## 2026-11-26 M212 Float formatter clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle
+9.2.1 with four workers. The wrapper exited 0 in **541.8159002 seconds**,
+88.1840998 seconds under budget. All 27 tasks executed and all 688 tests
+ran freshly (96 CLI, 421 JVM and 171 typechecker) with zero failures,
+errors or skips. Test identities match M211. Reports and the matching
+840-path manifests are in `build/m212/completion/` at SHA-256
+`b160958d482be9786d6a618b604e147f1da5c3a3450c163a251d27b430df914e`.
+
+The existing Float case adds the public formatter and its caller,
+the fixture oracle, Unicode and assertion controls, call evaluation
+traces, and a changed binding refusal. It reuses the runtime publisher,
+independent Ceylon caller and ordinary and registered packaged launches.
+The 133-line oracle preserves the first 113 lines.
+
+| Seconds | M203 incremental | M211 clean | M212 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 542.725 | 541.816 |
+| Expanded Float case | 13.935 | 18.161 | 18.657 |
+| Byte transport and replay case | 27.553 | 28.746 | 28.536 |
+| Other 94 CLI cases, summed | 484.633 | 481.020 | 479.895 |
+| All 421 JVM cases, summed | 773.621 | 770.946 | 760.546 |
+| All 171 typechecker cases, summed | 100.540 | 107.098 | 108.213 |
+
+The CLI check finished last, followed by compiler staging. The
+comparable clean wrapper decreased 0.909 seconds (0.17 percent) from
+M211. The expanded Float case grew 0.496 seconds and Byte replay
+decreased 0.210. No comparable clean threshold was crossed. The M203
+incremental wrapper is a separate measurement, with equivalent cases
+and commands compared in the matched section above. JUnit sums
+represent work across overlapping forks.
+[M212 evidence](milestone-212-float-formatter.md#2026-11-26-frozen-completion)

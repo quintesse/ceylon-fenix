@@ -2426,3 +2426,19 @@ initializer, step and cursor using the pinned native Character
 methods. It preserves the constructor's successor check even when
 only traversal is used.
 [M211 contract](specs/r4-float-format-helpers.md)
+
+## M212 checked Float formatter
+
+The original `formatFloat.ceylon` and `Float.ceylon` remain unchanged.
+The compiler lowers the checked formatter body and verifies the five
+forwarded formals of `Float.format`. The JVM overloads and default methods
+follow the pinned native Float.java lines 343–396. The projection lowers
+the checked defaults and forwards them through the same formatter owner.
+Native Float method annotations remain part of the full owner audit.
+
+The maintained formatting oracle adapts 55 cases from the pinned
+`language/test/numbers.ceylon`, SHA-256
+`027e00089d48bc75cc7932d0171690d55d66bba01578c677c26e6f0d3758acb7`.
+It runs the two full-range endpoint cases and additional Unicode,
+numeric, assertion and evaluation-order controls.
+[M212 contract](specs/r4-float-formatter.md)

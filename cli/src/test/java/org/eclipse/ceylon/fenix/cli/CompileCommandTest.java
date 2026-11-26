@@ -946,11 +946,13 @@ class CompileCommandTest {
         var formatConsumer = root + "/consumer/FormatterInputs.ceylon";
         var formatWitness = root + "/withFormatterInputs.ceylon";
         var formatLines = root + "/formatter-inputs.out";
+        var formatter = root + "/withFormatter.ceylon";
+        var formatterLines = root + "/formatter.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
                 parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines,
-                formatConsumer, formatWitness, formatLines)) {
+                formatConsumer, formatWitness, formatLines, formatter, formatterLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -958,9 +960,9 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-format-helpers.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-format.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-format-helpers", runtime.toString())));
+                "--float-format", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
@@ -985,15 +987,18 @@ class CompileCommandTest {
         verifyFloatExtremumBytecode(runtime, consumer);
         verifyFloatParseResultBytecode(producer, consumer);
 
-        var compiled = command("--out", "float-combined", "--entry", "withFormatterInputs", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withFormatter", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
-                builderWitness, formatWitness);
+                builderWitness, formatWitness, formatter);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyFloatFormatterBytecode(runtime, consumer, program, entryMethod);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFormatHelpersBytecode(runtime, consumer, program, entryMethod);
         var builderEntry = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1067,6 +1072,8 @@ class CompileCommandTest {
         assertEquals(100, expected.lines().count());
         expected += Files.readString(dir.resolve(formatLines));
         assertEquals(113, expected.lines().count());
+        expected += Files.readString(dir.resolve(formatterLines));
+        assertEquals(133, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1212,12 +1219,15 @@ class CompileCommandTest {
         var substitutedBuilder = dir.resolve("substituted-string-builder.jar");
         var helpers = "ceylon/language/formatFloat_.class";
         var substitutedHelpers = dir.resolve("substituted-float-format-helpers.jar");
+        var formatBinding = "META-INF/ceylon-fenix/float-format-bindings.tsv";
+        var changedFormatBinding = dir.resolve("changed-float-format-binding.jar");
         mutations.rewrite(missingParserBinding, parserBinding, null);
         var failure = mutations.bytes("ceylon/language/ParseException.class");
         mutations.rewrite(changedParser, parserOwner, failure);
         mutations.rewrite(changedImplementation, implementation, failure);
         mutations.rewrite(substitutedBuilder, builder, mutations.bytes("ceylon/language/String.class"));
         mutations.rewrite(substitutedHelpers, helpers, failure);
+        mutations.rewrite(changedFormatBinding, formatBinding, new byte[] {0});
         for (var rejected : Map.ofEntries(
                 Map.entry(stripped, "missing entries [" + binding + "]"),
                 Map.entry(changedBinding, "entry fingerprint mismatch: " + binding),
@@ -1238,7 +1248,8 @@ class CompileCommandTest {
                 Map.entry(changedParser, "entry fingerprint mismatch: " + parserOwner),
                 Map.entry(changedImplementation, "entry fingerprint mismatch: " + implementation),
                 Map.entry(substitutedBuilder, "entry fingerprint mismatch: " + builder),
-                Map.entry(substitutedHelpers, "entry fingerprint mismatch: " + helpers)).entrySet()) {
+                Map.entry(substitutedHelpers, "entry fingerprint mismatch: " + helpers),
+                Map.entry(changedFormatBinding, "entry fingerprint mismatch: " + formatBinding)).entrySet()) {
             var refused = command("--library", "--source-root", root, "--out", "refused-float.jar",
                     "--language-runtime", rejected.getKey().toString(), source);
             assertEquals(2, refused.exit, refused.err);
@@ -1250,6 +1261,7 @@ class CompileCommandTest {
         assertRegistrationRefused(registeredLaunch(app, changedImplementation.toString()), "entry fingerprint mismatch: " + implementation);
         assertRegistrationRefused(registeredLaunch(app, substitutedBuilder.toString()), "entry fingerprint mismatch: " + builder);
         assertRegistrationRefused(registeredLaunch(app, substitutedHelpers.toString()), "entry fingerprint mismatch: " + helpers);
+        assertRegistrationRefused(registeredLaunch(app, changedFormatBinding.toString()), "entry fingerprint mismatch: " + formatBinding);
         for (var artifact : protectedDigests.entrySet())
             assertEquals(artifact.getValue(), sha256(Files.readAllBytes(artifact.getKey())));
     }
@@ -2268,6 +2280,45 @@ class CompileCommandTest {
                         .map(instruction -> instruction.type().asInternalName()).toList();
                 assertEquals(List.of("ceylon/language/" + entry.getValue()), test);
             }
+        }
+    }
+
+    private static void verifyFloatFormatterBytecode(Path runtime, Path consumer, byte[] program, String entry) throws IOException {
+        var descriptor = "(DJJILceylon/language/Character;)Ljava/lang/String;";
+        var top = "ceylon/language/formatFloat_.formatFloat";
+        var member = "ceylon/language/Float.format";
+        assertTrue(floatProtocolCalls(program, entry).containsAll(List.of(top + descriptor, member + descriptor,
+                top + "$decimalSeparator(DJJ)I", member + "$minDecimalPlaces(D)J")));
+        try (var jar = new JarFile(consumer.toFile())) {
+            var caller = jarBytes(jar, "consumer/FormatterInputs.class");
+            assertEquals(List.of(top + descriptor), floatProtocolCalls(caller, "top"));
+            assertEquals(List.of(member + descriptor), floatProtocolCalls(caller, "statically"));
+            assertEquals(List.of(top + "$minDecimalPlaces(D)J", top + "$maxDecimalPlaces(DJ)J",
+                    top + "$decimalSeparator(DJJ)I", top + "$thousandsSeparator(DJJI)Lceylon/language/Character;",
+                    top + descriptor), floatProtocolCalls(caller, "defaults"));
+            assertEquals(List.of(member + "$minDecimalPlaces(D)J", member + "$decimalSeparator(DJJ)I",
+                    member + "$thousandsSeparator(DJJI)Lceylon/language/Character;", member + descriptor),
+                    floatProtocolCalls(caller, "namedDefaults"));
+        }
+        try (var jar = new JarFile(runtime.toFile())) {
+            var format = jarBytes(jar, "ceylon/language/formatFloat_.class");
+            var body = ClassFile.of().parse(format).methods().stream()
+                    .filter(methodModel -> methodModel.methodName().equalsString("formatFloat")
+                            && methodModel.methodType().equalsString(descriptor))
+                    .findFirst().orElseThrow().code().orElseThrow();
+            var calls = body.elementList().stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+            assertTrue(calls.containsAll(List.of("ceylon/language/StringBuilder.containsAny(Lceylon/language/Iterable;)Z",
+                    "ceylon/language/CharacterSpan.<init>(II)V", "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;",
+                    "ceylon/language/formatFloat_.halfEven(D)D", "ceylon/language/formatFloat_.scaleByPowerOfTen(DJ)D",
+                    "ceylon/language/Character.getDigit(I)Z")));
+            var floating = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Float.class"));
+            var wrapper = floating.methods().stream().filter(model -> model.methodName().equalsString("format")
+                    && model.methodType().equalsString(descriptor)).findFirst().orElseThrow().code().orElseThrow();
+            assertEquals(List.of(top + descriptor), wrapper.elementList().stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList());
+            assertEquals(18, new String(jarBytes(jar, "META-INF/ceylon-fenix/float-format-bindings.tsv"), StandardCharsets.UTF_8)
+                    .lines().skip(1).count());
         }
     }
 

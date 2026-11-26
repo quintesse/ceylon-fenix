@@ -1180,3 +1180,22 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 Supply this JAR through `--language-runtime` for application and
 source-library compilation.
 [M211 contract](../../specs/r4-float-format-helpers.md)
+
+## Format a Float
+
+The formatter runtime executes `Float.format` and the deprecated
+`formatFloat` function. Direct calls accept positional arguments or named
+specified arguments written as `name = expression;`, with the original
+defaults. Argument expressions run in written order. The optional thousands
+separator accepts a Character or `null`.
+Separators may be supplementary Unicode characters. The formatter
+validates them before handling signed zero, NaN and infinities.
+
+```powershell
+$runtime = 'build/ceylon.language-float-format.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-format $runtime
+```
+
+Supply the runtime JAR through `--language-runtime` for application and
+source-library compilation.
+[M212 contract](../../specs/r4-float-formatter.md)

@@ -60,6 +60,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_FORMAT_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.FORMAT_BINDINGS;
     private static final String FLOAT_FORMAT_HELPERS_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.BINDINGS;
     private static final String STRING_BUILDER_RECORD = "META-INF/ceylon-fenix/" + StringBuilderRuntimeProduct.BINDINGS;
     private static final String FLOAT_PARSE_RECORD = "META-INF/ceylon-fenix/" + FloatParseRuntimeProduct.BINDINGS;
@@ -844,6 +845,22 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_FORMAT_PINS = floatFormatPins();
+
+    private static Map<String, Pin> floatFormatPins() {
+        var pins = new HashMap<>(FLOAT_FORMAT_HELPERS_PINS);
+        pins.put(classEntry(FLOAT), new Pin(15198, "b51e7bf2a90453d926fe9d15885255d9df61fe29c357a62caee48a9735c8494d"));
+        pins.put(classEntry(FloatFormatHelpersRuntimeProduct.OWNER),
+                new Pin(5520, "5cf73b7aec53e011a1a31f2bbe5f3708d5e9f169ae0e6c61362c593e92151536"));
+        pins.put(FLOAT_FORMAT_RECORD, new Pin(1485, "03158d705a14b22aad4147c704943ed990116f4c5a99ffdfff14da04d2135e75"));
+        pins.put(ENTRY_INDEX, new Pin(16345, "9d1f12d175d71b914d4d552235e63e01c66aa781eab7ddc3fa89ef5e3ded206b"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatFormatPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_FORMAT_PINS, Set.of());
+    }
+
     static void verifyFloatFormatHelpersPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_FORMAT_HELPERS_PINS, Set.of());
     }
@@ -943,7 +960,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_FORMAT_HELPERS_RECORD) != null ? FLOAT_FORMAT_HELPERS_PINS
+                var pins = jar.getJarEntry(FLOAT_FORMAT_RECORD) != null ? FLOAT_FORMAT_PINS
+                        : jar.getJarEntry(FLOAT_FORMAT_HELPERS_RECORD) != null ? FLOAT_FORMAT_HELPERS_PINS
                         : jar.getJarEntry(STRING_BUILDER_RECORD) != null ? STRING_BUILDER_PINS
                         : jar.getJarEntry(FLOAT_PARSE_RECORD) != null ? FLOAT_PARSE_PINS
                         : jar.getJarEntry(FLOAT_PARSER_RECORD) != null ? FLOAT_PARSER_PINS
@@ -1058,6 +1076,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD); }
     boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD); }
 
     boolean hasStringBuilder() { return entries.containsKey(STRING_BUILDER_RECORD); }
