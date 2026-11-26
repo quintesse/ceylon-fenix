@@ -1080,3 +1080,26 @@ or when it reaches the decisive infinity. The optional result in a
 source-library signature is the runtime Float box or null. The
 successor also includes the prior direct and pair Float members.
 [M206 contract](../../specs/r4-float-stream-extrema.md)
+
+
+## Carry a Float parse result across source libraries
+
+Build the verified runtime, then compile the producer and consumer
+separately with that same explicit JAR.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
+$runtime = 'build/ceylon.language-float-parse-result.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-parse-result $runtime
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/parse-result-producer.jar --language-runtime $runtime "$fixture/producer/ParseResults.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/parse-result-consumer.jar --language-runtime $runtime "$fixture/consumer/ParseResultReader.ceylon"
+~~~
+
+The checked `Float|ParseException` source signature uses Object on
+the JVM. The producer can supply a runtime Float box or construct
+`ParseException(message)`. The consumer uses checked `is Float` and
+`is ParseException` guards and can forward the same object across the
+boundary. This product includes the result transport for the future
+Float parser.
+[M207 contract](../../specs/r4-float-parse-result.md)

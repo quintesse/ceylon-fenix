@@ -2334,3 +2334,22 @@ descriptor. The Java Void generic marker is used in signatures only. This
 projection leaves the native JVM Array, List and iterator extrema paths
 for the later implementation decision.
 [M206 contract](specs/r4-float-stream-extrema.md)
+
+
+## M207 Float parse result transport
+
+The successor reuses the runtime ParseException class emitted from the
+checked original constructor delegation in ParseException.ceylon. The
+source SHA-256 is
+`2d9bd921e2041f865d1b7da510ac10e0ac7f1a8128d43d0a5ec83b1982a385bf`.
+The Java projection retains its unboxed String parameter and inherited
+Exception message. The existing runtime Float instance and doubleValue
+methods carry the numeric arm. The binding ledger verifies those owners
+and the existing nominal descriptor factory.
+
+The runtime's class entries remain byte-identical to the predecessor.
+The compiler uses the Object descriptor for the exact public
+Float|ParseException union with a runtime Float box or ParseException.
+The nominal descriptor resolves ParseException to the existing class.
+General union reification and the parsing implementation are separate.
+[M207 contract](specs/r4-float-parse-result.md)

@@ -5,12 +5,14 @@ import ceylon.language.Integer;
 import ceylon.language.Iterable;
 import ceylon.language.Iterator;
 import ceylon.language.Number;
+import ceylon.language.ParseException;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
 import consumer.Consumer;
 import consumer.Direct;
 import consumer.DirectOperands;
 import consumer.Extrema;
+import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
 import java.nio.file.Path;
@@ -20,6 +22,7 @@ import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
 import producer.Nonempty;
+import producer.ParseResults;
 import producer.Producer;
 import producer.Values;
 
@@ -88,6 +91,7 @@ public final class FloatSingletonObserver {
         verifyPairExtrema(consumerOrigin);
         verifyDirectMembers(consumerOrigin);
         verifyStreamExtrema(producer, producerOrigin, consumerOrigin, finished);
+        verifyParseResult(producerOrigin, consumerOrigin);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -96,7 +100,7 @@ public final class FloatSingletonObserver {
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
-                Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class);
+                Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class, ParseException.class);
     }
 
     private static void verifyPairExtrema(Path consumerOrigin) throws Exception {
@@ -341,6 +345,44 @@ public final class FloatSingletonObserver {
             } catch (IllegalStateException raised) {
                 require(raised == failure && calls[0] == 1 && calls[1] == 2, "same exception and no later pulls");
             }
+        }
+    }
+
+    private static void verifyParseResult(Path producerOrigin, Path consumerOrigin) throws Exception {
+        require(origin(ParseResults.class).equals(producerOrigin) && origin(ParseResultReader.class).equals(consumerOrigin),
+                "separate parse result producer and consumer");
+        var producer = new ParseResults();
+        var consumer = new ParseResultReader();
+        var text = "invalid Ω 😀";
+        var success = producer.success(-0.0);
+        var failure = producer.failure(text);
+        var typed = producer.exactFailure(text);
+        require(raw(floatPayload(success).doubleValue()) == Long.MIN_VALUE
+                && raw(consumer.number(success)) == Long.MIN_VALUE
+                && raw(consumer.numberFrom(-0.0)) == Long.MIN_VALUE && consumer.message(success).isEmpty(),
+                "Float union arm uses the runtime Float box");
+        require(failure.getClass() == ParseException.class && typed.getClass() == ParseException.class
+                && ParseException.class.getSuperclass() == ceylon.language.Exception.class
+                && consumer.number(failure) == 0.0 && consumer.message(failure).equals(text)
+                && consumer.exactMessage(typed).equals(text) && consumer.messageFrom(typed).equals(text)
+                && ((ParseException) failure).getCause() == null, "failure union arm and checked Unicode message");
+        var nominal = TypeDescriptor.klass(ParseException.class);
+        require(nominal.getKlass() == failure.getClass() && nominal.arguments().isEmpty()
+                && Float.class.getClassLoader() == nominal.getKlass().getClassLoader(), "nominal failure and Float loader identity");
+        require(consumer.message(new DerivedParseFailure(text)).equals(text),
+                "ParseException admission uses the runtime subtype test");
+        for (var arm : List.of(success, failure)) {
+            var calls = new int[1];
+            require(producer.forward(arm) == arm && consumer.forward(arm) == arm && consumer.next(() -> {
+                calls[0]++;
+                return arm;
+            }) == arm && calls[0] == 1, "both union arms forward the original object");
+        }
+    }
+
+    private static final class DerivedParseFailure extends ParseException {
+        DerivedParseFailure(String message) {
+            super(message);
         }
     }
 

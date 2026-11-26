@@ -1365,7 +1365,8 @@ final class JavaEmitter {
             case CaseTest x -> {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
-                var carrier=x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
+                var carrier=(x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
+                        || x.tested() == Kind.FLOAT && runtimeFloatUnion(x.operand().type()))
                         ? reference(LanguageRuntime.FLOAT)
                         : sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
@@ -1451,7 +1452,8 @@ final class JavaEmitter {
                     var transport = LinkedSingleton.Numeric.forPrimitive(source);
                     yield mapped(x, reference(transport.box.binding()) + ".instance(" + value + ")");
                 }
-                if (source instanceof NextResult next && next.runtimeNumeric() && next.element().equals(target)) {
+                if (source instanceof NextResult next && next.runtimeNumeric() && next.element().equals(target)
+                        || runtimeFloatUnion(source) && target == Kind.FLOAT) {
                     var transport = LinkedSingleton.Numeric.forPrimitive(target);
                     yield mapped(x, "((" + reference(transport.box.binding()) + ")(" + value + "))." + transport.read + "()");
                 }

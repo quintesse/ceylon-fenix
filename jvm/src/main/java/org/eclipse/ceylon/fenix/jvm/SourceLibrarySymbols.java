@@ -82,6 +82,7 @@ final class SourceLibrarySymbols {
     private final boolean floatAggregates;
     private final boolean floatPair;
     private final boolean floatDirect;
+    private final boolean floatParseResult;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -97,7 +98,8 @@ final class SourceLibrarySymbols {
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
-            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect) {
+            boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
+            boolean floatParseResult) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -116,6 +118,7 @@ final class SourceLibrarySymbols {
         this.floatAggregates = floatAggregates;
         this.floatPair = floatPair;
         this.floatDirect = floatDirect;
+        this.floatParseResult = floatParseResult;
         this.numericProtocols = numericProtocols;
     }
 
@@ -123,9 +126,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -179,6 +182,8 @@ final class SourceLibrarySymbols {
                             || sharedCharacter && member.getDeclarationModel().getName().equals("Character")
                             || numericSingletons.stream().anyMatch(transport ->
                                     member.getDeclarationModel() == transport.element(member.getUnit()).getDeclaration())
+                            || floatParseResult && member.getDeclarationModel()
+                                    == member.getUnit().getLanguageModuleDeclaration("ParseException")
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
@@ -423,6 +428,12 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (floatParseResult && LinkedFloatParseResult.failure(type, unit)) {
+            var failure = NominalRuntimeProduct.FAILURE;
+            return new TypeUse(failure, failure, "ParseException", Set.of(failure));
+        }
+        if (floatParseResult && LinkedFloatParseResult.result(type, unit))
+            return new TypeUse("java.lang.Object", "java.lang.Object", "Float|ParseException", Set.of("java.lang.Object"));
         var numericOwner = numericProtocols.binaryName(declaration);
         if (numericOwner != null) {
             if (numericProtocols.floatApplication(type)) {
@@ -816,7 +827,8 @@ final class SourceLibrarySymbols {
                     reject(term, "Unsupported source-library reference");
             }
             case Tree.QualifiedMemberExpression member -> {
-                if (floatDirect && FloatDirectRuntimeProduct.target(member) instanceof Value) {
+                if (floatParseResult && LinkedFloatParseResult.message(member)
+                        || floatDirect && FloatDirectRuntimeProduct.target(member) instanceof Value) {
                     expression(member.getPrimary());
                     break;
                 }
@@ -835,6 +847,10 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (floatParseResult && LinkedFloatParseResult.constructor(invocation)) {
+                    expression(unaryArgument(invocation, "Linked ParseException requires one listed String argument").getExpression());
+                    break;
+                }
                 if (floatDirect && FloatDirectRuntimeProduct.constructor(invocation)) {
                     expression(unaryArgument(invocation, "Linked Float construction requires one listed Float argument").getExpression());
                     break;
@@ -990,6 +1006,9 @@ final class SourceLibrarySymbols {
 
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
+        var unit = type.getDeclaration().getUnit();
+        if (floatParseResult && (LinkedFloatParseResult.result(type, unit) || LinkedFloatParseResult.failure(type, unit)))
+            return true;
         if (iterable.floatNonempty && type.isExactly(type.getDeclaration().getUnit().getOptionalType(
                 type.getDeclaration().getUnit().getFloatType()))) return true;
         var cursor = iterator.application(type.resolveAliases());

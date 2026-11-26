@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-26. **M1–M206 are completed and closed after independent review.
+Updated 2026-11-26. **M1–M207 are completed and closed after independent review.
 M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
 **M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
 **M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
@@ -234,6 +234,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M204: original two-operand Float extrema | Closed after independent round 1. Clean offline check passed 688 fresh tests in 548.4062856 s and matched timing passed | [Contract](specs/r4-float-pair-extrema.md) · [Review and closure](docs/history/milestone-204-float-pair-extrema.md#2026-11-26-closure) |
 | M205: original Float constructor and direct members | Closed after independent round 1. Clean offline check passed 688 fresh tests in 538.0917452 s and matched timing passed | [Contract](specs/r4-float-direct-members.md) · [Review and closure](docs/history/milestone-205-float-direct-members.md#2026-11-26-closure) |
 | M206: checked Float stream extrema | Closed after independent round 1. Clean offline check passed 688 fresh tests in 540.6727212 s and matched timing passed | [Contract](specs/r4-float-stream-extrema.md) · [Review and closure](docs/history/milestone-206-float-stream-extrema.md#2026-11-26-closure) |
+| M207: linked Float parse result | Closed after independent round 1. Clean offline check passed 688 fresh tests in 544.4349275 s and matched timing passed | [Contract](specs/r4-float-parse-result.md) · [Review and closure](docs/history/milestone-207-float-parse-result.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -454,13 +455,19 @@ and their cursors. Standalone calls use the established public Empty
 and Float Singleton inputs under the earlier Float traversal boundary.
 [M206 closure](docs/history/milestone-206-float-stream-extrema.md#2026-11-26-closure)
 
-M207 is next. It links the checked ParseException constructor and
-the Float|ParseException result path. The native Array support group
-needs a measured closure before its scope can be frozen. The pinned
-JVM and checked Ceylon stream extrema differ in numeric results and
-iterator consumption. The intended behavior needs an explicit
-decision before binding the native stream extrema. Float and R4
-remain open.
+M207 closed after independent round 1. The verified runtime carries
+the exact Float|ParseException result across separately compiled Ceylon
+libraries. Both arms retain object identity and narrow through the
+existing runtime Float and checked ParseException owners.
+[M207 closure](docs/history/milestone-207-float-parse-result.md#2026-11-26-closure)
+
+M208 is next. It selects the checked Float parser's Character and
+control-flow prerequisites and the JVM Double.parseDouble leaf. The
+native Array support group needs a measured closure before its scope
+can be frozen. The pinned JVM and checked Ceylon stream extrema differ
+in numeric results and iterator consumption. The intended behavior
+needs an explicit decision before binding the native stream extrema.
+Float and R4 remain open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

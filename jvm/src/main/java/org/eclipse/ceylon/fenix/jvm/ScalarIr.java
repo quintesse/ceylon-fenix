@@ -23,8 +23,11 @@ final class ScalarIr {
     record NextResult(Kind element, boolean runtimeNumeric) implements Kind {
         NextResult(Kind element) { this(element, false); }
     }
-    record UnionValue(Set<Kind> cases, boolean nullable) implements Kind {
+    record UnionValue(Set<Kind> cases, boolean nullable, boolean runtimeFloat) implements Kind {
         UnionValue { cases = Set.copyOf(cases); }
+    }
+    static boolean runtimeFloatUnion(Kind kind) {
+        return kind instanceof UnionValue union && union.runtimeFloat();
     }
     // Checked Result|Element with optional owner Absent in the verified reduce family.
     record ReductionValue(Variable result, Kind element, boolean absent) implements Kind {}

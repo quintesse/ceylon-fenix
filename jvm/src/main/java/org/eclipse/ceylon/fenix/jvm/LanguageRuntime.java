@@ -59,6 +59,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_PARSE_RESULT_RECORD = "META-INF/ceylon-fenix/" + LinkedFloatParseResult.BINDINGS;
     private static final String FLOAT_EXTREMA_RECORD = "META-INF/ceylon-fenix/" + FloatExtremaRuntimeProduct.BINDINGS;
     private static final String FLOAT_DIRECT_RECORD = "META-INF/ceylon-fenix/" + FloatDirectRuntimeProduct.BINDINGS;
     private static final String FLOAT_PAIR_RECORD = "META-INF/ceylon-fenix/" + FloatPairRuntimeProduct.BINDINGS;
@@ -777,6 +778,19 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_PARSE_RESULT_PINS = floatParseResultPins();
+
+    private static Map<String, Pin> floatParseResultPins() {
+        var pins = new HashMap<>(FLOAT_EXTREMA_PINS);
+        pins.put(FLOAT_PARSE_RESULT_RECORD, new Pin(587, "34ffb8a1a11791b75cdc5a860ba47793f61eb07b94c1c31f2e4fc7ebf9e2ff5a"));
+        pins.put(ENTRY_INDEX, new Pin(14865, "10afbce141c2671c1608e99afa3ab0a0839b26c19e5306d9f620c6acc404911e"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatParseResultPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_PARSE_RESULT_PINS, Set.of());
+    }
+
     static void verifyFloatExtremaPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_EXTREMA_PINS, Set.of());
     }
@@ -856,7 +870,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_EXTREMA_RECORD) != null ? FLOAT_EXTREMA_PINS
+                var pins = jar.getJarEntry(FLOAT_PARSE_RESULT_RECORD) != null ? FLOAT_PARSE_RESULT_PINS
+                        : jar.getJarEntry(FLOAT_EXTREMA_RECORD) != null ? FLOAT_EXTREMA_PINS
                         : jar.getJarEntry(FLOAT_DIRECT_RECORD) != null ? FLOAT_DIRECT_PINS
                         : jar.getJarEntry(FLOAT_PAIR_RECORD) != null ? FLOAT_PAIR_PINS
                         : jar.getJarEntry(FLOAT_AGGREGATES_RECORD) != null ? FLOAT_AGGREGATES_PINS
@@ -966,6 +981,10 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasFloatParseResult() {
+        return entries.containsKey(FLOAT_PARSE_RESULT_RECORD);
+    }
+
     boolean hasFloatExtrema() {
         return entries.containsKey(FLOAT_EXTREMA_RECORD);
     }
@@ -1008,6 +1027,7 @@ final class LanguageRuntime {
 
     static boolean standaloneReference(String binding) {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
+                || NominalRuntimeProduct.FAILURE.equals(binding)
                 || STRING.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)

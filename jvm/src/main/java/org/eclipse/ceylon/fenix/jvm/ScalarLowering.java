@@ -1993,6 +1993,7 @@ final class ScalarLowering {
     private boolean linkedFloatPair;
     private boolean linkedFloatDirect;
     private boolean linkedFloatExtrema;
+    private boolean linkedFloatParseResult;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2272,7 +2273,8 @@ final class ScalarLowering {
         if(!closedUnion || !shape.isUnion() || unionCases(shape).stream().noneMatch(part->part.isExactly(tested)))
             reject(site,"Type tests require an exact admitted union case");
         var kind=caseKind(tested,site);
-        if(numeric(kind))nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>()));
+        if(numeric(kind) && !runtimeFloatUnion(value.type()))
+            nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         return new CaseTest(value,kind,negative,loc(site));
     }
     private boolean openStreamPresent(Type type) {
@@ -2348,7 +2350,10 @@ final class ScalarLowering {
         var second=element(cases.getLast(),site);
         if(first==Kind.ERASED || second==Kind.ERASED || first.equals(second))
             reject(site,"Union cases require distinct closed runtime types");
-        return new UnionValue(Set.of(first,second),cases.size()!=union.size());
+        var carriers = Set.of(first, second);
+        boolean runtimeFloat = linkedFloatParseResult && carriers.contains(Kind.FLOAT)
+                && carriers.contains(required(references.get(linkedParseFailure)));
+        return new UnionValue(carriers, cases.size() != union.size(), runtimeFloat);
     }
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
@@ -3426,7 +3431,7 @@ final class ScalarLowering {
     }
     private final Map<Declaration, Reference> linkedRuntimeObjects = new IdentityHashMap<>();
     private final Map<Declaration, String> linkedRuntimeProperties = new IdentityHashMap<>();
-    private Declaration linkedBooleanParser, linkedOptionalBooleanParser, linkedParseFailure, linkedParseMessage;
+    private Declaration linkedBooleanParser, linkedOptionalBooleanParser, linkedParseFailure;
 
     private void linkBooleanRuntime(Unit checking) {
         linkedBooleanParser = required(checking.getBooleanDeclaration().getDirectMember("parse", null, false));
@@ -3435,8 +3440,6 @@ final class ScalarLowering {
         var reference = new Reference(NominalRuntimeProduct.FAILURE);
         references.put(linkedParseFailure, reference);
         referenceModels.put(reference, linkedParseFailure);
-        linkedParseMessage = required(((ClassOrInterface) checking.getLanguageModuleDeclaration("Throwable"))
-                .getDirectMember("message", null, false));
     }
 
     private boolean runtimeObject(Declaration declaration) {
@@ -3486,6 +3489,7 @@ final class ScalarLowering {
             linkedFloatPair = runtime.hasFloatPair();
             linkedFloatDirect = runtime.hasFloatDirect();
             linkedFloatExtrema = runtime.hasFloatExtrema();
+            linkedFloatParseResult = runtime.hasFloatParseResult();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                         linkedNumericProtocols.floating(), linkedFloatExtrema);
@@ -6700,7 +6704,7 @@ final class ScalarLowering {
         }
         Kind present=is.getNot()?complement:matching;
         Kind other=is.getNot()?matching:complement;
-        if (numeric(present) && !runtimeNumericResult(value.type()))
+        if (numeric(present) && !runtimeNumericResult(value.type()) && !runtimeFloatUnion(value.type()))
             nativeViews.computeIfAbsent(present,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         var captured=new Capture(name,value,present,other,test);
         view(variable,captured,present);
@@ -6726,7 +6730,7 @@ final class ScalarLowering {
         }
         else if(value.type() instanceof OptionalReference optional)present=optional.element();
         else if (value.type() == ThrowableValue.OPTIONAL) present = ThrowableValue.PRESENT;
-        else if(value.type() instanceof UnionValue union && union.nullable())present=new UnionValue(union.cases(),false);
+        else if(value.type() instanceof UnionValue union && union.nullable())present=new UnionValue(union.cases(),false,union.runtimeFloat());
         else if(value.type() instanceof OptionalValue optional)present=optional.present();
         else if(value.type()==Kind.STRING || value.type()==Kind.NULLABLE_STRING)present=Kind.STRING;
         else if(value.type()==Kind.ERASED && (owner==originalIterable || selectedSequenceBody()) && openStreamPresent(variable.getDeclarationModel().getType()))
@@ -7596,10 +7600,8 @@ final class ScalarLowering {
             return linkedFloatMember(member, property, List.of(), member);
         if(t instanceof Tree.QualifiedMemberExpression m && nativeType(m.getPrimary().getTypeModel())) return nativeProperty(m);
         if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
-                && member.getMemberOperator() instanceof Tree.MemberOp
-                && member.getDeclaration() == linkedParseMessage
-                && member.getPrimary().getTypeModel().getDeclaration() == linkedParseFailure)
-            return new MemberCall(Kind.STRING, receiver(member), "getMessage", List.of(), loc(member));
+                && LinkedFloatParseResult.message(member))
+            return new RuntimeMemberCall(Kind.STRING, receiver(member), "getMessage", List.of(), loc(member));
         if (t instanceof Tree.QualifiedMemberExpression member && originalResources != null
                 && member.getDeclaration() == originalResources.cause() && member.getMemberOperator() instanceof Tree.MemberOp
                 && !member.getStaticMethodReference()) {
@@ -11346,6 +11348,9 @@ final class ScalarLowering {
             return new CastExpr(target, new CastExpr(Kind.ERASED, raw, loc(n)), loc(n));
         if (target instanceof ThrowableValue && (raw.type() instanceof CaughtFailure || raw.type() instanceof ThrowableValue))
             return new CastExpr(target, raw, loc(n));
+        if (runtimeFloatUnion(target) && raw.type() == Kind.FLOAT)
+            return new CastExpr(target, runtimeFloatBox(raw, n), loc(n));
+        if (runtimeFloatUnion(raw.type()) && target == Kind.FLOAT) return new NumericCastExpr(target, raw, loc(n));
         if(target instanceof UnionValue || raw.type() instanceof UnionValue
                 || target instanceof ReductionValue || raw.type() instanceof ReductionValue
                 || target instanceof DefaultedElement || raw.type() instanceof DefaultedElement) {
