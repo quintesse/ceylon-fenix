@@ -25,6 +25,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageDescriptors;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedArray;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedFloatParser;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedFormatHelpers;
@@ -115,6 +116,19 @@ public final class LanguageLibraryBuilder {
     private LanguageLibraryBuilder() {}
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("--selected-jvm-leaves")) {
+            if (args.length != 3) {
+                System.err.println("Usage: LanguageLibraryBuilder --selected-jvm-leaves <source-export> <new-output-directory>");
+                System.exit(2);
+            }
+            try {
+                buildSelectedJvmLeaves(Path.of(args[1]), Path.of(args[2]));
+            } catch (IOException | IllegalArgumentException | IllegalStateException failure) {
+                System.err.println(failure.getMessage());
+                System.exit(1);
+            }
+            return;
+        }
         var product = args.length == 0 ? Product.MINIMAL : switch (args[0]) {
             case "--boxed-integer" -> Product.BOXED_INTEGER;
             case "--boxed-comparison" -> Product.BOXED_COMPARISON;
@@ -197,6 +211,15 @@ public final class LanguageLibraryBuilder {
     /** Extends the ordering runtime with the original identityHash and infinity JVM bodies. */
     public static void buildWithJvmLeaves(Path outputJar) throws IOException {
         buildWithJvmLeaves(outputJar, LanguageLibraryBuilder::resource);
+    }
+
+    /** Publishes the mixed leaves JAR and selection report from an explicit pinned source export. */
+    public static void buildSelectedJvmLeaves(Path sourceExport, Path outputDirectory) throws IOException {
+        var selection = VerifiedLanguageSourceSet.check(sourceExport);
+        if (!selection.successful()) throw new IOException("Cannot check pinned language source: "
+                + selection.units().stream().flatMap(unit -> unit.diagnostics().stream())
+                        .filter(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR).toList());
+        build(outputDirectory, LanguageLibraryBuilder::resource, Product.JVM_LEAVES, selection);
     }
 
     /** Adds the shared Iterator protocol and value-based Integer box. */
@@ -381,7 +404,12 @@ public final class LanguageLibraryBuilder {
 
     private static void build(Path outputJar, Function<String, InputStream> resources, Product product)
             throws IOException {
-        var output = outputJar.toAbsolutePath().normalize();
+        build(outputJar, resources, product, null);
+    }
+
+    private static void build(Path destination, Function<String, InputStream> resources, Product product,
+                              VerifiedLanguageSourceSet.Result selection) throws IOException {
+        var output = destination.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
 
@@ -456,7 +484,8 @@ public final class LanguageLibraryBuilder {
         var numericInputs = boxedInteger ? NativeNumbers.readBoxedInputs(name -> resources.apply(NUMERIC + name), iterator, boxedFloat, floatProtocols, floatPair, floatDirect, nativeFloatAggregates, nativeFloatExtrema, completeFloat)
                 : Map.<String, byte[]>of();
         var checked = switch (product) {
-            case JVM_LEAVES -> VerifiedLanguageSlice.checkWithJvmLeaves(resources);
+            case JVM_LEAVES -> selection == null ? VerifiedLanguageSlice.checkWithJvmLeaves(resources)
+                    : VerifiedLanguageSlice.checkWithOrdering(resources);
             case ITERATOR -> VerifiedLanguageSlice.checkWithJvmLeaves(resources, true);
             case RUNTIME_OBJECTS -> VerifiedLanguageSlice.checkWithRuntimeObjects(resources);
             case NOMINAL_DESCRIPTORS -> VerifiedLanguageSlice.checkWithNominalRuntime(resources);
@@ -514,7 +543,11 @@ public final class LanguageLibraryBuilder {
         if (iterator) generated.put("ceylon/language/Iterator.java", JavaEmitter.emitIterator(checked.iterator()));
         var leafBindings = new StringBuilder("source\tsha256\tdeclaration\tbackend\tjdk-owner\tjdk-member\tjdk-descriptor\towner\tmember\tdescriptor\n");
         var leafMap = new StringBuilder("owner\tgenerated-line\tsource\tline\tcolumn\n");
-        for (var body : checked.jvmLeaves()) {
+        var leafBodies = selection == null ? checked.jvmLeaves() : selection.units().stream()
+                .map(VerifiedLanguageSourceSet.UnitResult::selectedLeaf).filter(Objects::nonNull)
+                .map(VerifiedLanguageSourceSet.SelectedLeaf::body)
+                .sorted(Comparator.comparing(VerifiedJvmLeaves.Body::leaf)).toList();
+        for (var body : leafBodies) {
             var leaf = body.leaf();
             var path = leaf.owner().replace('.', '/');
             var emitted = JavaEmitter.emitJvmLeaf(body);
@@ -612,7 +645,7 @@ public final class LanguageLibraryBuilder {
                 provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
                 provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
             }
-            for (var body : checked.jvmLeaves()) provenance.put(body.leaf().upstream(), body.leaf().digest());
+            for (var body : leafBodies) provenance.put(body.leaf().upstream(), body.leaf().digest());
             if (iterator) provenance.put("language/src/ceylon/language/Iterator.ceylon", VerifiedStreamUnit.RESOURCES.getFirst().sha256());
             if (iterableMap) provenance.put(IterableMapRuntimeProduct.UPSTREAM, VerifiedStreamUnit.ITERABLE.sha256());
             if (string) {
@@ -789,9 +822,12 @@ public final class LanguageLibraryBuilder {
             else if (runtimeObjects) LanguageRuntime.verifyRuntimeObjectsPayload(classes);
             else if (iterator) LanguageRuntime.verifyIteratorPayload(classes);
             if (jvmLeaves && !iterator) LanguageRuntime.verifyJvmLeavesPayload(classes);
-            var jar = stage.resolve("library.jar");
+            var publication = selection == null ? stage : Files.createDirectory(stage.resolve("publication"));
+            var jar = publication.resolve(selection == null ? "library.jar" : "leaves.jar");
             packageClasses(classes, jar);
-            new OutputPublication().publish(jar, output);
+            if (selection != null)
+                JvmLeafSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, jar);
+            new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);

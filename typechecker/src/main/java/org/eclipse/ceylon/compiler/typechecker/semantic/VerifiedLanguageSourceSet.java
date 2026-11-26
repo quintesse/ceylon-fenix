@@ -58,9 +58,10 @@ public final class VerifiedLanguageSourceSet {
                          BackendSelection declaredBackend, BackendSelection effectiveBackend,
                          Disposition disposition, int headerLine) {}
     public record PlatformUse(int line, Member member, String classLocation) {}
+    public record SelectedLeaf(VerifiedJvmLeaves.Body body, Branch branch, PlatformUse platformUse) {}
 
     public record UnitResult(CheckedUnit unit, List<String> javaCounterparts, List<Diagnostic> diagnostics,
-                             List<Branch> declarations, List<PlatformUse> platformUses) {
+                             List<Branch> declarations, List<PlatformUse> platformUses, SelectedLeaf selectedLeaf) {
         public UnitResult {
             javaCounterparts = List.copyOf(javaCounterparts);
             diagnostics = List.copyOf(diagnostics);
@@ -175,10 +176,22 @@ public final class VerifiedLanguageSourceSet {
         var bySource = new HashMap<String, List<Diagnostic>>();
         for (var diagnostic : diagnostics.sorted())
             bySource.computeIfAbsent(diagnostic.sourceName(), name -> new ArrayList<>()).add(diagnostic);
+        var leaves = new HashMap<String, VerifiedJvmLeaves.Body>();
+        if (bySource.values().stream().flatMap(List::stream)
+                .noneMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR)) {
+            var verifier = VerifiedJvmLeaves.attach(platform, members);
+            for (var leaf : VerifiedJvmLeaves.Leaf.values()) {
+                var unit = units.stream().filter(candidate -> candidate.sourceName().equals(leaf.upstream()))
+                        .findFirst().orElseThrow(() -> new IOException("Missing pinned JVM leaf: " + leaf.upstream()));
+                var body = verifier.verify(leaf, unit, diagnostics);
+                if (body == null) throw new IOException("Cannot verify pinned JVM leaf: " + diagnostics.sorted());
+                leaves.put(unit.sourceName(), body);
+            }
+        }
         var results = new ArrayList<UnitResult>();
         for (var unit : units)
             results.add(LanguageJvmDeclarations.select(unit, counterparts.get(unit.sourceName()), symbols,
-                    bySource.getOrDefault(unit.sourceName(), List.of())));
+                    bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName())));
         return new Result(metadata, digests, results);
     }
 

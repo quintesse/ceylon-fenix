@@ -191,8 +191,9 @@ final class JavaEmitter {
                         body.implementation().getIdentifier().getToken().getCharPositionInLine() + 1));
         emitter.line("    private " + owner + "() {}", null);
         if (leaf == VerifiedJvmLeaves.Leaf.IDENTITY_HASH) {
-            emitter.line("    public static long " + leaf.member() + "(java.lang.Object " + body.parameter() + ") {", null);
-            target = "(long) " + target + "(" + body.parameter() + ")";
+            var argument = body.argument().getIdentifier().getText();
+            emitter.line("    public static long " + leaf.member() + "(java.lang.Object " + argument + ") {", null);
+            target = "(long) " + target + "(" + argument + ")";
         } else {
             emitter.line("    public static double " + leaf.member() + "() {", null);
         }

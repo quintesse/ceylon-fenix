@@ -1,0 +1,97 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.TreeMap;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
+
+/** Accounts for the pinned frontend inputs and the two selection-driven JVM emissions. */
+final class JvmLeafSelectionReport {
+    private JvmLeafSelectionReport() {}
+
+    static void write(Path report, VerifiedLanguageSourceSet.Result selection,
+                      List<VerifiedJvmLeaves.Body> emitted, Path jar) throws IOException {
+        var records = new StringBuilder();
+        section(records, "build", "key", "value");
+        row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
+        row(records, "runtime_jar", jar.getFileName());
+        row(records, "runtime_sha256", NativeNumbers.digest(Files.readAllBytes(jar)));
+        row(records, "support_attribution", "Existing mixed-build inputs and JVM support projections");
+        row(records, "support_sources", "META-INF/ceylon-fenix/library-sources.tsv");
+        row(records, "leaf_bindings", "META-INF/ceylon-fenix/jvm-leaf-bindings.tsv");
+        row(records, "leaf_source_map", "META-INF/ceylon-fenix/jvm-leaf-source-map.tsv");
+        row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
+        row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
+
+        var units = new TreeMap<String, VerifiedLanguageSourceSet.UnitResult>();
+        var javaOwners = new TreeMap<String, String>();
+        for (var unit : selection.units()) {
+            var source = unit.unit().sourceName();
+            units.put(source, unit);
+            for (var java : unit.javaCounterparts()) javaOwners.put(java, source);
+        }
+        var descriptors = selection.descriptors().sourceDigests();
+        section(records, "sources", "upstream_path", "sha256", "kind", "java_counterparts", "ceylon_declaration_unit");
+        new TreeMap<>(selection.sourceDigests()).forEach((source, digest) -> {
+            var unit = units.get(source);
+            if (unit != null) row(records, source, digest, "declaration", String.join(", ", unit.javaCounterparts()), "");
+            else if (descriptors.containsKey(source)) row(records, source, digest, "descriptor", "", "");
+            else row(records, source, digest, "java_counterpart", "", javaOwners.get(source));
+        });
+
+        section(records, "branches", "upstream_path", "name", "line", "syntax", "top_level", "declared_backend",
+                "effective_backend", "disposition", "header_line", "emission", "reason", "owner", "member", "descriptor");
+        var bindings = new IdentityHashMap<VerifiedLanguageSourceSet.Branch, VerifiedJvmLeaves.Leaf>();
+        for (var unit : units.values()) {
+            var leaf = unit.selectedLeaf();
+            if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body()))
+                bindings.put(leaf.branch(), leaf.body().leaf());
+        }
+        for (var unit : units.values()) {
+            for (var branch : unit.declarations()) {
+                var binding = bindings.get(branch);
+                var reason = switch (branch.disposition()) {
+                    case CEYLON -> binding == null ? "Outside the two selected JVM bodies" : "";
+                    case CONTRACT -> "Declaration contract or Java counterpart supplies implementation";
+                    case EXCLUDED -> "Outside the selected JVM backend";
+                };
+                row(records, unit.unit().sourceName(), branch.name(), branch.line(), branch.syntax(), branch.topLevel(),
+                        branch.declaredBackend(), branch.effectiveBackend(), branch.disposition(), branch.headerLine(),
+                        binding == null ? "omitted" : "emitted", reason, binding == null ? "" : binding.owner(),
+                        binding == null ? "" : binding.member(), binding == null ? "" : binding.descriptor());
+            }
+        }
+
+        section(records, "platform_uses", "upstream_path", "line", "owner", "member", "descriptor", "declaring_owner",
+                "class_location", "static", "field", "property", "emitted");
+        for (var unit : units.values()) {
+            for (var use : unit.platformUses()) {
+                var member = use.member();
+                var key = member.key();
+                var leaf = unit.selectedLeaf();
+                row(records, unit.unit().sourceName(), use.line(), key.owner(), key.name(), key.descriptor(),
+                        member.declaringOwner(), use.classLocation(), member.isStatic(), member.field(), member.property(),
+                        leaf != null && leaf.platformUse() == use && bindings.containsKey(leaf.branch()));
+            }
+        }
+        Files.writeString(report, records);
+    }
+
+    private static void section(StringBuilder records, String name, String... columns) {
+        records.append('[').append(name).append("]\n").append(String.join("\t", columns)).append('\n');
+    }
+
+    private static void row(StringBuilder records, Object... fields) {
+        var separator = "";
+        for (var field : fields) {
+            records.append(separator).append(field == null ? "" : field.toString()
+                    .replace("\\", "\\\\").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n"));
+            separator = "\t";
+        }
+        records.append('\n');
+    }
+}

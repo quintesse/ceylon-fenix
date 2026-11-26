@@ -24,6 +24,13 @@ tasks.named('test') {
 tasks.register('prepareCompiler') { dependsOn stage }
 tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }
 
+// Complete pinned export for the selected JVM leaves witness. Keep these out of the staged compiler.
+tasks.named('processTestResources') {
+    from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
+        into 'org/eclipse/ceylon/fenix/pinned-language'
+    }
+}
+
 // One maintained oracle is shared by API and relocated source-launch tests.
 tasks.named('processTestResources') {
     from(rootProject.file('jvm/src/test/resources/programs/text-predicates')) {

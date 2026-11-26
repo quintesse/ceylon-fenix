@@ -3,6 +3,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.BackendSelection.*;
 import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Disposition.*;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -14,6 +15,7 @@ import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.BackendSelection;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.PlatformUse;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedLeaf;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
@@ -37,11 +39,12 @@ final class LanguageJvmDeclarations {
     private LanguageJvmDeclarations() {}
 
     static UnitResult select(CheckedUnit unit, List<String> counterparts, Map<Declaration, Member> symbols,
-                             List<Diagnostic> diagnostics) {
+                             List<Diagnostic> diagnostics, VerifiedJvmLeaves.Body leaf) throws IOException {
         var root = unit.compilationUnit();
         var declarations = new ArrayList<Candidate>();
         var sites = new IdentityHashMap<Declaration, Candidate>();
         var uses = new ArrayList<PlatformUse>();
+        var leafUses = new ArrayList<PlatformUse>(1);
         SemanticPipeline.visit(root, new Visitor() {
             private Candidate enclosing;
 
@@ -66,9 +69,11 @@ final class LanguageJvmDeclarations {
             @Override public void visit(Tree.MemberOrTypeExpression expression) {
                 var declaration = expression.getDeclaration();
                 var member = symbols.get(declaration);
-                if (member != null && (enclosing == null || enclosing.effective() != OTHER) && counterparts.isEmpty())
-                    uses.add(new PlatformUse(expression.getToken().getLine(), member,
-                            declaration.getUnit().getFullPath()));
+                if (member != null && (enclosing == null || enclosing.effective() != OTHER) && counterparts.isEmpty()) {
+                    var use = new PlatformUse(expression.getToken().getLine(), member, declaration.getUnit().getFullPath());
+                    uses.add(use);
+                    if (leaf != null && expression == leaf.member()) leafUses.add(use);
+                }
                 super.visit(expression);
             }
         });
@@ -94,6 +99,7 @@ final class LanguageJvmDeclarations {
         }
 
         var branches = new ArrayList<Branch>();
+        SelectedLeaf selection = null;
         for (var candidate : declarations) {
             var model = candidate.model();
             var disposition = CEYLON;
@@ -103,11 +109,19 @@ final class LanguageJvmDeclarations {
                        || ModelUtil.getNativeDeclaration(model, Backend.Java) != null))
                 disposition = CONTRACT;
             var linkedHeader = headerLinks.get(candidate);
-            branches.add(new Branch(model.getName(), candidate.line(), candidate.node().getNodeType(),
+            var branch = new Branch(model.getName(), candidate.line(), candidate.node().getNodeType(),
                     candidate.topLevel(), candidate.declared(), candidate.effective(),
-                    disposition, linkedHeader == null ? 0 : linkedHeader.line()));
+                    disposition, linkedHeader == null ? 0 : linkedHeader.line());
+            branches.add(branch);
+            if (leaf != null && candidate.node() == leaf.implementation()
+                    && linkedHeader != null && linkedHeader.node() == leaf.header() && disposition == CEYLON
+                    && leafUses.size() == 1 && leafUses.getFirst().member().key().equals(leaf.platform()))
+                selection = new SelectedLeaf(leaf, branch, leafUses.getFirst());
         }
-        return new UnitResult(unit, counterparts, diagnostics, branches, uses);
+        if (leaf != null && selection == null)
+            throw new IOException("Verified JVM leaf is not selected with its native header and platform member: "
+                    + unit.sourceName());
+        return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection);
     }
 
     private static boolean selectedInHeader(Candidate candidate, Map<Candidate, Set<Tree.Statement>> inheritedStatements) {

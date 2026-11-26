@@ -4183,10 +4183,12 @@ class CompileCommandTest {
         assertTrue(missing.err.contains("test.ceylon:5:") && missing.err.contains("requires the JVM-leaves language runtime JAR"), missing.err);
         assertFalse(Files.exists(dir.resolve("missing")));
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("leaves.jar");
-        var build = process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--jvm-leaves", runtime.toString()));
-        assertBatchExit("", build);
+        var export = dir.resolve("pinned-source-export");
+        var pins = stagePinnedLanguage(export);
+        Files.writeString(export.resolve("unrelated.ceylon"), "! this file must not be read");
+        var runtime = dir.resolve("relocated/leaves.jar");
+        assertBatchExit("", buildSelectedLeaves(export, runtime.getParent()));
+        assertSelectedLeafReport(runtime, pins);
         var linked = launch("--out", "linked", "--entry", "run", "--language-runtime", runtime.toString(), "test.ceylon");
         assertEquals(0, linked.exit, linked.err);
         assertEquals("", linked.err);
@@ -4213,6 +4215,9 @@ class CompileCommandTest {
         try (var jar = new JarFile(runtime.toFile())) {
             byte[] hashClass = jar.getInputStream(jar.getJarEntry(owner)).readAllBytes();
             var hashCode = instructions(hashClass);
+            assertEquals(1, hashCode.stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                    .filter("java/lang/System.identityHashCode(Ljava/lang/Object;)I"::equals).count());
             assertTrue(java.util.stream.IntStream.range(0, hashCode.size() - 1).anyMatch(index ->
                     hashCode.get(index) instanceof InvokeInstruction call
                             && memberKey(call).equals("java/lang/System.identityHashCode(Ljava/lang/Object;)I")
@@ -4248,6 +4253,120 @@ class CompileCommandTest {
                 "-sourcepath", empty.toString(), "-classpath", runtime.toString(), "-d", observer.toString(), java.toString()));
         assertBatchExit("true\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-cp",
                 String.join(File.pathSeparator, classes.toString(), runtime.toString(), observer.toString()), "JvmLeafObserver")));
+    }
+
+    @Test void selectedJvmLeavesRejectInvalidPinsBeforePublication() throws Exception {
+        var export = dir.resolve("export");
+        stagePinnedLanguage(export);
+        var changed = "language/src/ceylon/language/identityHash.ceylon";
+        var missing = "language/runtime/ceylon/language/Array.java";
+        var source = export.resolve(changed);
+        var bytes = Files.readAllBytes(source);
+        Files.writeString(source, "\n// Modified JVM source\n", StandardOpenOption.APPEND);
+        var output = dir.resolve("runtime");
+        var mismatch = buildSelectedLeaves(export, output);
+        assertEquals(1, mismatch.exit, mismatch.err);
+        assertTrue(mismatch.err.contains("Pinned language source mismatch: " + changed), mismatch.err);
+        assertFalse(Files.exists(output));
+        Files.write(source, bytes);
+        Files.delete(export.resolve(missing));
+        Files.createDirectory(output);
+        var sentinel = Files.writeString(output.resolve("existing"), "preserve");
+        var absent = buildSelectedLeaves(export, output);
+        assertEquals(1, absent.exit, absent.err);
+        assertTrue(absent.err.contains("Cannot read pinned language source: " + missing), absent.err);
+        assertEquals("preserve", Files.readString(sentinel));
+        try (var outputs = Files.list(output)) { assertEquals(List.of(sentinel), outputs.toList()); }
+        try (var stages = Files.list(dir)) {
+            assertTrue(stages.noneMatch(path -> path.getFileName().toString().startsWith(".fenix-library-")));
+        }
+    }
+
+    private Run buildSelectedLeaves(Path export, Path output) throws Exception {
+        return process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
+                "--selected-jvm-leaves", export.toString(), output.toString()));
+    }
+
+    private Map<String, List<String>> stagePinnedLanguage(Path export) throws IOException {
+        var root = "/org/eclipse/ceylon/fenix/";
+        var pins = new TreeMap<String, List<String>>();
+        try (var manifest = Objects.requireNonNull(getClass().getResourceAsStream(root + "pinned-language-sources.tsv"))) {
+            for (var row : new String(manifest.readAllBytes(), UTF_8).lines().skip(1).toList()) {
+                var fields = row.split("\t", -1);
+                var path = fields[0];
+                var output = export.resolve(path);
+                Files.createDirectories(output.getParent());
+                var bundled = path.startsWith("language/src/") ? getClass().getResourceAsStream(
+                        root + "bootstrap/" + path.substring("language/src/".length())) : null;
+                try (var input = bundled != null ? bundled : Objects.requireNonNull(
+                        getClass().getResourceAsStream(root + "pinned-language/" + path), path)) {
+                    Files.copy(input, output);
+                }
+                pins.put(path, List.of(fields[1], fields[2]));
+            }
+        }
+        return pins;
+    }
+
+    private static void assertSelectedLeafReport(Path runtime, Map<String, List<String>> pins) throws Exception {
+        var report = new LinkedHashMap<String, List<String>>();
+        List<String> rows = null;
+        for (var line : Files.readAllLines(runtime.resolveSibling("selection.tsv"))) {
+            if (line.startsWith("[")) {
+                rows = new ArrayList<>();
+                report.put(line, rows);
+            } else {
+                Objects.requireNonNull(rows).add(line);
+            }
+        }
+        assertEquals(Set.of("[build]", "[sources]", "[branches]", "[platform_uses]"), report.keySet());
+        var digest = sha256(Files.readAllBytes(runtime));
+        assertEquals("56e08bfd1866d826403549f9d3c74486c3f65ba84bbe273b898fcca460bcd378", digest);
+        assertTrue(report.get("[build]").contains("runtime_sha256\t" + digest));
+        assertTrue(report.get("[build]").contains("upstream_revision\t060c4faecbcf0f334565832354683b4bb1d31e2c"));
+        assertEquals(27, jarClassDigests(runtime).size());
+        try (var jar = new JarFile(runtime.toFile())) { assertEquals(34, jar.size()); }
+
+        var sources = report.get("[sources]").stream().skip(1).map(line -> line.split("\t", -1)).toList();
+        assertEquals(List.copyOf(pins.keySet()), sources.stream().map(fields -> fields[0]).toList());
+        var kinds = new TreeMap<String, Integer>();
+        for (var fields : sources) {
+            assertEquals(pins.get(fields[0]), List.of(fields[1], fields[3]), fields[0]);
+            kinds.merge(fields[2], 1, Integer::sum);
+            if (fields[2].equals("java_counterpart"))
+                assertTrue(List.of(pins.get(fields[4]).get(1).split(", ")).contains(fields[0]), fields[0]);
+        }
+        assertEquals(Map.of("descriptor", 7, "declaration", 223, "java_counterpart", 27), kinds);
+        var dispositions = new TreeMap<String, Integer>();
+        var emitted = new ArrayList<List<String>>();
+        for (var line : report.get("[branches]").subList(1, report.get("[branches]").size())) {
+            var fields = line.split("\t", -1);
+            assertTrue(pins.containsKey(fields[0]), line);
+            dispositions.merge(fields[7], 1, Integer::sum);
+            if (fields[9].equals("emitted")) emitted.add(List.of(fields));
+            else {
+                assertEquals("omitted", fields[9], line);
+                assertFalse(fields[10].isEmpty(), line);
+                assertEquals(List.of("", "", ""), List.of(fields).subList(11, 14), line);
+            }
+        }
+        assertEquals(Map.of("CEYLON", 1589, "CONTRACT", 476, "EXCLUDED", 133), dispositions);
+        assertEquals(List.of(
+                List.of("language/src/ceylon/language/identityHash.ceylon", "identityHash", "17", "MethodDefinition",
+                        "true", "JVM", "JVM", "CEYLON", "14", "emitted", "",
+                        "ceylon.language.identityHash_", "identityHash", "(Ljava/lang/Object;)J"),
+                List.of("language/src/ceylon/language/infinity.ceylon", "infinity", "24", "AttributeGetterDefinition",
+                        "true", "JVM", "JVM", "CEYLON", "22", "emitted", "",
+                        "ceylon.language.infinity_", "get_", "()D")), emitted);
+
+        var uses = report.get("[platform_uses]");
+        assertEquals(117, uses.size());
+        assertEquals(List.of(
+                "language/src/ceylon/language/identityHash.ceylon\t22\tjava.lang.System\tidentityHashCode"
+                        + "\t(Ljava/lang/Object;)I\tjava.lang.System\tjrt:/java.base/java/lang/System.class\ttrue\tfalse\tfalse\ttrue",
+                "language/src/ceylon/language/infinity.ceylon\t29\tjava.lang.Double\tPOSITIVE_INFINITY"
+                        + "\tD\tjava.lang.Double\tjrt:/java.base/java/lang/Double.class\ttrue\ttrue\ttrue\ttrue"),
+                uses.stream().filter(line -> line.endsWith("\ttrue")).toList());
     }
 
     @Test void linksOriginalBooleanCasesAndNativeIteratorHelpersWithClosedDescriptors() throws Exception {

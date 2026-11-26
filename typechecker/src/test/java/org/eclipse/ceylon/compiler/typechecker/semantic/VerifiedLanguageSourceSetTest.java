@@ -81,6 +81,9 @@ class VerifiedLanguageSourceSetTest {
                 new Key("java.lang.System", "identityHashCode", "(Ljava/lang/Object;)I"), 22, false, List.of());
         checkPlatformUse(units.get(SOURCE + "infinity.ceylon"),
                 new Key("java.lang.Double", "POSITIVE_INFINITY", "D"), 29, true, List.of());
+        checkSelectedLeaf(units.get(SOURCE + "identityHash.ceylon"), 14, 17, 22);
+        checkSelectedLeaf(units.get(SOURCE + "infinity.ceylon"), 22, 24, 29);
+        assertEquals(2, result.units().stream().filter(unit -> unit.selectedLeaf() != null).count());
         checkPlatformUse(units.get(SOURCE + "operatingSystem.ceylon"),
                 new Key("java.lang.System", "lineSeparator", "()Ljava/lang/String;"), 84, false, List.of());
         checkPlatformUse(units.get(SOURCE + "parseFloat.ceylon"),
@@ -432,6 +435,41 @@ class VerifiedLanguageSourceSetTest {
             Type.resetDepth(0);
         }
         return diagnostics.sorted().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
+    }
+
+    private static void checkSelectedLeaf(UnitResult unit, int headerLine, int implementationLine, int useLine) {
+        var selected = unit.selectedLeaf();
+        assertNotNull(selected);
+        var body = selected.body();
+        var sites = unit.unit().compilationUnit().getDeclarations();
+        assertTrue(sites.stream().anyMatch(site -> site == body.header()));
+        assertTrue(sites.stream().anyMatch(site -> site == body.implementation()));
+        assertTrue(unit.declarations().stream().anyMatch(branch -> branch == selected.branch()));
+        assertTrue(unit.platformUses().stream().anyMatch(use -> use == selected.platformUse()));
+        assertEquals(JVM, selected.branch().effectiveBackend());
+        assertEquals(CEYLON, selected.branch().disposition());
+        assertEquals(headerLine, selected.branch().headerLine());
+        assertEquals(implementationLine, selected.branch().line());
+        assertEquals(useLine, selected.platformUse().line());
+        assertSame(body.platform(), selected.platformUse().member().key());
+        var block = switch (body.implementation()) {
+            case Tree.MethodDefinition method -> method.getBlock();
+            case Tree.AttributeGetterDefinition getter -> getter.getBlock();
+            default -> throw new AssertionError(body.implementation().getNodeType());
+        };
+        assertSame(body.result(), block.getStatements().getFirst());
+        var imported = block.getImportList().getImports().getFirst().getImportMemberOrTypeList()
+                .getImportMemberOrTypes().getFirst();
+        assertSame(imported.getDeclarationModel(), body.member().getDeclaration().getContainer());
+        var term = body.result().getExpression().getTerm();
+        if (term instanceof Tree.InvocationExpression call) {
+            assertSame(body.member(), call.getPrimary());
+            var argument = (Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst();
+            assertSame(body.argument(), argument.getExpression().getTerm());
+        } else {
+            assertSame(body.member(), term);
+            assertNull(body.argument());
+        }
     }
 
     private static void stageSources(Path root) throws IOException {

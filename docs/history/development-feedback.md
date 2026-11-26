@@ -11899,3 +11899,32 @@ case took 3.862 seconds versus 2.061 at M221. The historical M203
 cumulative Float case measured 22.399 seconds versus 22.041 at M219
 after the previously reviewed witness expansion.
 [Command and reports](milestone-222-complete-jvm-library-frontend.md#2026-11-26-fresh-incremental-validation)
+
+## 2026-11-26 M223 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **568.3972248 seconds** on Windows 11 Pro 26200
+with a Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 tasks
+ran freshly. All 692 tests passed (97 CLI, 421 JVM and 174 checker)
+with zero failures, errors or skips. The CLI suite and compiler
+staging finished last. One new case covers early pin rejection and
+destination preservation. Existing acceptance now follows the selected
+trees into the staged leaves JAR, checks the report and exercises the
+separately compiled Ceylon and Java callers. All 936 frozen inputs match
+SHA-256 `5f78995f6ac1aa22ef168c6af965e5495772487aeb9e50eab2c1f1911400beff`.
+The before and after manifests, complete XML and timed logs are in
+`build/m223/completion/`. [Command and coverage](milestone-223-selected-jvm-leaves.md#2026-11-26-fresh-clean-validation)
+
+The clean wrapper was 27.013 seconds (4.99%) slower than M218f,
+triggering the growth investigation. The 94 unchanged CLI tests added
+18.092 seconds, startup added 1.182, and the expanded M219 Float replay
+added 3.771 across the intervening work. The M223 leaf witness added
+2.745 seconds and the new refusal took 1.238. No individual case
+crossed the threshold. The batch-start M222 comparison uses individual
+case timings because its wrapper was incremental. Matched artifact
+builds measure 1.234–1.719 seconds for the required selection and
+reporting work. The focused controls isolate the remaining clean-run
+increase to variation in unchanged work. [Runtime growth investigation](milestone-223-selected-jvm-leaves.md#2026-11-26-runtime-growth-investigation)

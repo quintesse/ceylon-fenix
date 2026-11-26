@@ -138,6 +138,43 @@ The example prints `true` on two lines. Java can independently call
 `jvm-leaf-bindings.tsv` and `jvm-leaf-source-map.tsv` under
 `META-INF/ceylon-fenix/`. [Spec 171](../../specs/171-trusted-jvm-leaves.md)
 
+### Build the JVM leaves from a pinned source export
+
+Pass a local Ceylon source export of revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, with its root immediately above
+`language/`. The builder verifies the seven descriptors, 223 declaration
+units and 27 native Java counterparts, checks the Ceylon declarations with
+JDK 25 signatures, and emits `identityHash` and `infinity` from the checked
+JVM branches. It uses the staged compiler's mixed-build inputs for the
+supporting owners. From the Fenix root, run the following commands with a
+fresh output directory.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$export = 'C:/path/to/pinned-ceylon-export'
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --selected-jvm-leaves $export build/selected-leaves
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/selected-leaves-app --entry run --language-runtime build/selected-leaves/leaves.jar cli/src/test/resources/programs/language-slice/jvm-leaves.ceylon
+java --limit-modules java.base -cp 'build/selected-leaves-app/classes;build/selected-leaves/leaves.jar' org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+Java callers can use `LanguageLibraryBuilder.buildSelectedJvmLeaves(Path sourceExport, Path outputDirectory)`.
+The builder publishes `leaves.jar` and `selection.tsv` together after
+verification and compilation. Missing or modified pinned inputs are
+reported by upstream path. An existing destination is preserved.
+
+`selection.tsv` is UTF-8 with LF line endings. Each bracketed section
+starts with a tab-separated column header. Fields escape backslash, tab,
+carriage return and line feed as `\\`, `\t`, `\r` and `\n`.
+`[build]` records the revision, JAR digest and supporting JAR records.
+`[sources]` lists verified paths, digests, source kinds and counterpart
+links. `[branches]` lists declaration selections and emission outcomes.
+A `header_line` of zero indicates no link. The two emitted rows give JVM
+owners, members and descriptors. Omission reasons describe this
+selection-driven route. The JAR's source and binding records account for
+its supporting owners. `[platform_uses]` records the checked Java
+expressions and identifies the two uses that drive emission.
+[M223 contract](../../specs/r4-selected-jvm-leaves.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the

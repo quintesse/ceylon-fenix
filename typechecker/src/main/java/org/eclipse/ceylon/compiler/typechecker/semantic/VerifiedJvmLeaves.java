@@ -40,8 +40,8 @@ public final class VerifiedJvmLeaves {
         public Declaration declaration(Unit unit) { return unit.getLanguageModuleDeclaration(name); }
     }
 
-    public record Body(Leaf leaf, Key platform, String parameter, Tree.Declaration implementation,
-                       Tree.Return result, Tree.QualifiedMemberExpression member) {}
+    public record Body(Leaf leaf, Key platform, Tree.Declaration header, Tree.Declaration implementation,
+                       Tree.Return result, Tree.BaseMemberExpression argument, Tree.QualifiedMemberExpression member) {}
 
     private record Binding(org.eclipse.ceylon.model.typechecker.model.Class owner, Declaration member, Key key) {}
 
@@ -103,7 +103,7 @@ public final class VerifiedJvmLeaves {
                 || !(body.getStatements().getFirst() instanceof Tree.Return result) || result.getExpression() == null)
             return mismatch(checked, diagnostics, body, "Expected one return in the JVM implementation of " + leaf.name);
         var term = result.getExpression().getTerm();
-        String parameterName = null;
+        Tree.BaseMemberExpression argument = null;
         if (leaf == Leaf.IDENTITY_HASH) {
             var parameter = ((Function) declaration).getFirstParameterList().getParameters().getFirst();
             if (!(term instanceof Tree.InvocationExpression call)
@@ -113,7 +113,7 @@ public final class VerifiedJvmLeaves {
                     || !(arg.getExpression().getTerm() instanceof Tree.BaseMemberExpression read)
                     || read.getDeclaration() != parameter.getModel())
                 return mismatch(checked, diagnostics, term, "Expected the original Identifiable parameter at the platform call");
-            parameterName = parameter.getName();
+            argument = read;
             term = call.getPrimary();
         }
         if (!(term instanceof Tree.QualifiedMemberExpression member) || member.getDeclaration() != binding.member()
@@ -121,7 +121,7 @@ public final class VerifiedJvmLeaves {
                 || !(member.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
                 || qualifier.getDeclaration() != binding.owner())
             return mismatch(checked, diagnostics, term, "Expected checked JVM member " + leaf.platform);
-        return new Body(leaf, binding.key(), parameterName, site, result, member);
+        return new Body(leaf, binding.key(), headerSite, site, result, argument, member);
     }
 
     private static boolean headerType(Leaf leaf, Unit unit, Declaration header, Tree.Declaration syntax) {
