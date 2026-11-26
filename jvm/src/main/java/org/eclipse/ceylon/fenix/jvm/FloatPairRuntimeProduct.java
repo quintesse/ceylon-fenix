@@ -18,15 +18,9 @@ final class FloatPairRuntimeProduct {
 
     private FloatPairRuntimeProduct() {}
 
-    static Function target(Tree.InvocationExpression invocation) {
-        if (!(invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member)
-                || !(member.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
-                || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || !(member.getDeclaration() instanceof Function method)
-                || !method.isStatic() || !METHODS.contains(method.getName())) return null;
-        var floating = member.getUnit().getFloatDeclaration();
-        return qualifier.getDeclaration() == floating && method.getContainer() == floating
-                && floating.getDirectMember(method.getName(), null, false) == method ? method : null;
+    static Function target(Tree.InvocationExpression invocation, boolean imported) {
+        var method = FloatDirectRuntimeProduct.staticTarget(invocation, imported);
+        return method != null && (METHODS.contains(method.getName())) ? method : null;
     }
 
     static String bindings(VerifiedNativeNumbers verified) {

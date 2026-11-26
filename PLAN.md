@@ -258,6 +258,7 @@ evidence are preserved. Historical pending statements do not override this table
 | M216: native Float sum and product | Closed after independent round 1. The clean offline check passed 688 fresh tests in 547.5441457 s and the matched growth finding is closed | [Contract](specs/r4-native-float-aggregates.md) · [Review and closure](docs/history/milestone-216-native-float-aggregates.md#2026-11-26-closure) |
 | M217: native Float stream extrema | Closed after independent round 1. The clean offline check passed 688 fresh tests in 545.1977317 s and the matched growth finding is closed | [Contract](specs/r4-native-float-extrema.md) · [Review and closure](docs/history/milestone-217-native-float-extrema.md#2026-11-26-closure) |
 | M218a: complete native JVM Float owner | Checkpoint closed after independent round 1. The clean offline check passed 688 fresh tests in 558.0359583 s and the matched growth finding is closed. M218 source acceptance remains open | [Contract](specs/r4-complete-native-float-owner.md) · [Review and closure](docs/history/milestone-218a-complete-native-float-owner.md#2026-11-26-closure) |
+| M218b: checked Float calls and Object transport | Checkpoint closed after independent round 4. The clean offline check passed 688 fresh tests in 552.6576025 s and the timing finding is closed | [Contract](specs/r4-checked-float-calls.md) · [Review and closure](docs/history/milestone-218b-checked-float-calls.md#2026-11-26-closure) |
 
 The completed [library reuse investigation](specs/language-library-reuse-report.md)
 provides roadmap R1–R5. The user approved M40 and M41 together within the
@@ -541,10 +542,16 @@ M218a closed after independent round 1. It builds and verifies the complete
 pinned JVM Float owner with the four Fenix service methods.
 [M218a closure](docs/history/milestone-218a-complete-native-float-owner.md#2026-11-26-closure)
 
-M218 source acceptance remains open for checked call forms, aliases and
-callable references, Object equality, standalone Float producers and
-reified Absent forwarding. M219 follows the complete M218 audit.
-Float and R4 remain open.
+M218b closed after independent round 4. It supports direct specified named
+Float calls, nested static import aliases and checked Object transport in
+applications and separate source libraries. The canonical offline check
+passed within budget after restoring early CLI worker admission.
+[M218b closure](docs/history/milestone-218b-checked-float-calls.md#2026-11-26-closure)
+
+Continue M218 with callable values. Checked source class-alias declarations,
+application-local Float producers, generic reified Absent forwarding and the
+complete source acceptance audit remain open. M219 follows the complete M218
+audit. Float and R4 remain open.
 
 The [approved M163–M170 batch](specs/jvm-r3-control-and-resources-proposal.md)
 targets observable gaps in R3 expression and control execution, including

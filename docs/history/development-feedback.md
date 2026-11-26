@@ -11429,3 +11429,99 @@ seconds from M217. The M203 incremental wrapper remains context.
 The matched comparison above covers the batch thresholds. Aggregated
 case times measure work across overlapping forks.
 [M218a evidence](milestone-218a-complete-native-float-owner.md#2026-11-26-frozen-completion)
+## 2026-11-26 M218b first frozen clean worker overlap
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+On Windows 11 Pro 26200 with Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1, the frozen wrapper exited 0 in **678.5644219 seconds**.
+All 688 tests passed (96 CLI, 421 JVM, 171 typechecker) without failures,
+errors or skips. Test identities match M218a. The Float behavior case now
+checks 197 application lines, exact Object boxes and named source and
+library calls with exception identity. The freeze retained 868 paths
+under SHA-256 `d206937e7c76e4b7c910631d4169c306f3aa2776765b8b7abaed8e0176b36fac`.
+This invocation exceeded the 630-second completion limit. Its reports
+are retained in `build/m218b/completion/`.
+
+Against M218a (558.0359583 seconds), CLI JUnit started +113.334 seconds
+later and execution time increased +7.165 seconds across the same 96
+cases. The four worker slots initially ran typechecker and three JVM
+forks. The CLI began after the typechecker finished. The prior invocation
+overlapped the CLI, typechecker and two JVM forks from the start. The
+CLI check finished last, followed by compiler staging.
+[Milestone timing investigation](milestone-218b-checked-float-calls.md#2026-11-26-first-frozen-clean-and-worker-scheduling-investigation)
+
+
+## 2026-11-26 M218b round-2 clean timing
+
+The same clean offline command under JDK 25, Gradle 9.2.1 and four workers
+executed all 27 tasks and all 688 tests in **648.7389483 seconds**.
+The 96 CLI, 421 JVM and 171 typechecker tests passed with zero failures,
+errors or skips. The maintained independent Float source library now
+forwards Object through an initialized immutable local. Reports and
+the 868-path SHA-256 manifest
+`d7d1836f4e47805c619ffe0201242e0570683f9b737bf728066d916a441bf0f5`
+are in `build/m218b/round-2/`.
+
+CLI overlap was restored, but elapsed time exceeded the limit by
+18.739 seconds. The 88.915-second increase in summed CLI test duration
+covered 92 of 96 cases, with large companion movements in the JVM and
+unchanged typechecker suites. CLI check and compiler staging finished
+last. The exact warmed baseline control and affected-case comparisons
+are retained in the milestone record.
+[Milestone timing investigation](milestone-218b-checked-float-calls.md#2026-11-26-round-2-clean-and-broader-host-slowdown)
+
+
+## 2026-11-26 M218b quiet canonical worker admission
+
+The canonical clean command ran the same 27 tasks and 688 tests with
+zero failures, errors or skips in **661.9231773 seconds**. It was the
+same 868-path source, build and fixture candidate as round 2, with
+SHA-256 `d7d1836f4e47805c619ffe0201242e0570683f9b737bf728066d916a441bf0f5`.
+The quiet host removed the competing process workload. The CLI started
+109.289 seconds later than M218a when the typechecker and three JVM
+forks acquired the initial workers, while actual CLI test duration
+decreased 5.399 seconds. The command exceeded the 630-second budget.
+The quiet matched comparison and starting worker allocations are
+retained in `build/m218b/matched-repeat/` and
+`build/m218b/quiet-completion/`.
+[Milestone investigation](milestone-218b-checked-float-calls.md#2026-11-26-quiet-host-canonical-run-and-worker-admission)
+
+
+## 2026-11-26 M218b round 4 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+On the quiet Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin
+25.0.4.1+1 host with Gradle 9.2.1 and four workers, the wrapper exited 0
+in **552.6576025 seconds**. All 27 tasks executed and all 688 tests
+passed (96 CLI, 421 JVM and 171 typechecker), without failures, errors
+or skips. Identities match M218a, and all 868 source, build and fixture
+paths retain SHA-256
+`1a1ee46cc7d03198bab7f05b907e210d6d713684214f172b6a61f49ba06d8a25`.
+The integrated Float case preserves its 173-line prefix and executes
+24 new observations, including named calls, nested static aliases and
+an Object value transported through a separately compiled source library.
+
+A test compile ordering rule moved CLI JUnit from +126.239 seconds in the
+preceding quiet clean to +16.802. Actual CLI test duration stayed near
+535.5 seconds on both runs. The initial execution accommodated CLI, two
+JVM forks and the typechecker, with the third JVM fork joining after the
+checker. The per-task and global worker limits are the same. The CLI
+check and staging finished last. Full reports, worker samples and
+staged archive digests are in `build/m218b/round-4/`.
+
+The quiet matched Float case measured 21.184 compared with 21.000
+seconds in M218a and 14.252 in M203. Earlier accepted work through M218a
+accounts for 6.748 seconds of the 6.932-second cumulative increase.
+The isolated expanded application and consumer compilation account for
+about 0.076 seconds locally. The same frozen candidate had measured
+22.161 seconds in the first paired case, with similar movement in Byte
+and boxed Float after the unrelated load cleared. Launch and same-input
+compile controls stayed near flat. Both matched runs preserve the CLI-only
+task graph and artifacts.
+[Milestone timing and coverage](milestone-218b-checked-float-calls.md#2026-11-26-round-4-canonical-completion)

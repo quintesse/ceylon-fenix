@@ -1191,6 +1191,7 @@ final class JavaEmitter {
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());
         if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
+        if (k == OBJECT) return reference(OBJECT.binding());
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));

@@ -1303,3 +1303,24 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 
 Supply the JAR through `--language-runtime`.
 [M218a contract](../../specs/r4-complete-native-float-owner.md)
+
+## Use checked Float calls and Object equality
+
+With the complete native Float runtime, applications and source libraries
+can use specified named arguments for the Float constructor and direct
+Float methods. Explicit nested imports can rename the original Float static
+functions, including the pair and stream operations, parser and formatter.
+
+```ceylon
+import ceylon.language { Float { low=smallest } }
+
+shared Float lowerBound(Float first, Float second)
+        => low { y=second; x=first; };
+```
+
+Float.equals accepts an admitted non-null Object value. A checked Object
+signature carries source references unchanged and uses the language runtime's
+boxes for scalar values. Source libraries also admit initialized immutable
+Object locals. Use the complete-owner JAR through
+`--language-runtime`.
+[M218b contract](../../specs/r4-checked-float-calls.md)

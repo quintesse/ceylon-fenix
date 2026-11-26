@@ -23,19 +23,13 @@ final class FloatExtremaRuntimeProduct {
 
     private FloatExtremaRuntimeProduct() {}
 
-    static Function target(Tree.InvocationExpression call) {
-        if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
-                || !(member.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
-                || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || !(member.getDeclaration() instanceof Function method)
-                || !method.isStatic() || !NAMES.contains(method.getName())) return null;
-        var floating = member.getUnit().getFloatDeclaration();
-        return qualifier.getDeclaration() == floating && method.getContainer() == floating
-                && floating.getDirectMember(method.getName(), null, false) == method ? method : null;
+    static Function target(Tree.InvocationExpression call, boolean imported) {
+        var method = FloatDirectRuntimeProduct.staticTarget(call, imported);
+        return method != null && (NAMES.contains(method.getName())) ? method : null;
     }
 
     static Type absence(Tree.InvocationExpression call) {
-        var reference = ((Tree.QualifiedMemberExpression) call.getPrimary()).getTarget();
+        var reference = ((Tree.StaticMemberOrTypeExpression) call.getPrimary()).getTarget();
         var arguments = reference.getTypeArgumentList();
         if (arguments.size() != 1) return null;
         var type = arguments.getFirst().resolveAliases();

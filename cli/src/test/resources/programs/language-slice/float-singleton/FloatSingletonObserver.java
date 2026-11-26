@@ -11,6 +11,8 @@ import ceylon.language.Singleton;
 import ceylon.language.finished_;
 import consumer.ArrayConsumer;
 import consumer.Builder;
+import consumer.CheckedFloatCalls;
+import consumer.CheckedFloatOperands;
 import consumer.Consumer;
 import consumer.Direct;
 import consumer.DirectOperands;
@@ -103,6 +105,7 @@ public final class FloatSingletonObserver {
 
         verifyProtocols(producer, consumer);
         verifyCompleteFloatOwner();
+        verifyCheckedCalls(producer, consumerOrigin);
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
         verifyNativeAggregates(consumer, consumerOrigin, finished);
@@ -1198,6 +1201,87 @@ public final class FloatSingletonObserver {
                 return index < values.length ? Float.instance(values[index]) : finished;
             };
         };
+    }
+
+    private static void verifyCheckedCalls(Producer producer, Path artifact) throws Exception {
+        require(origin(CheckedFloatCalls.class).equals(artifact), "checked Float source library origin");
+        var calls = new CheckedFloatCalls();
+        require(Double.doubleToRawLongBits(calls.construct(-0.0)) == Long.MIN_VALUE
+                && calls.otherPair(2.0, 3.0) == 3.0, "checked constructor and positional alias");
+        require(calls.forward(producer) == producer && !calls.matches(1.0, producer),
+                "independent source object crosses the exact Object carrier unchanged");
+        var boxedFloat = calls.boxFloat(-0.0);
+        require(boxedFloat instanceof Float floating && floating.$getType$() == Float.$TypeDescriptor$
+                && Double.doubleToRawLongBits(floating.doubleValue()) == Long.MIN_VALUE,
+                "Object transports the runtime Float box with raw negative zero");
+        require(calls.boxInteger(1).getClass() == Integer.class
+                && calls.boxByte((byte) 1).getClass() == ceylon.language.Byte.class
+                && calls.boxString("1").getClass() == ceylon.language.String.class
+                && calls.boxCharacter('1').getClass() == ceylon.language.Character.class
+                && calls.boxBoolean(true) == ceylon.language.Boolean.instance(true),
+                "Object transports genuine runtime scalar boxes");
+        for (var direction : new long[]{-1L, 1L}) {
+            for (var magnitude : new long[]{9007199254740991L, 9007199254740992L, 9007199254740993L}) {
+                long integer = direction * magnitude;
+                var boxed = calls.boxInteger(integer);
+                var nativeFloat = calls.boxFloat((double) integer);
+                var expected = magnitude < 9007199254740992L;
+                require(calls.matches((double) integer, boxed) == expected
+                        && boxed.equals(nativeFloat) == expected
+                        && nativeFloat.equals(boxed) == expected, "symmetric M30 precision fence");
+            }
+        }
+        require(!calls.matches(1.0, calls.boxByte((byte) 1))
+                && !calls.matches(1.0, calls.boxString("1"))
+                && !calls.matches(1.0, calls.boxCharacter('1'))
+                && !calls.matches(1.0, calls.boxBoolean(true)), "nonnumeric and distinct Byte boxes");
+        require(calls.parseAlias("bad") instanceof ParseException
+                && calls.parseAlias("-0.0") instanceof Float zero
+                && Double.doubleToRawLongBits(zero.doubleValue()) == Long.MIN_VALUE
+                && calls.formatAlias(1.234).equals("1.23"), "imported parser and formatter preserve checked carriers");
+        var array = Array.instanceForFloats(new double[]{6.0, 2.0});
+        require(calls.minAlias(array).doubleValue() == 2.0 && calls.maxAlias(array).doubleValue() == 6.0
+                && calls.sumAlias(array) == 8.0 && calls.productAlias(array) == 12.0, "imported stream operations");
+
+        var probes = new CheckedCallEffects(producer);
+        require(calls.pair(probes) == 3.0 && probes.trace.toString().equals("yr"),
+                "right named argument written first");
+        probes.trace.setLength(0);
+        require(calls.subtract(probes) == 5.0 && probes.trace.toString().equals("ry"),
+                "instance receiver evaluated before its explicit named argument");
+        probes.trace.setLength(0);
+        require(!calls.equal(probes) && probes.trace.toString().equals("ro"),
+                "Float equals evaluates the receiver and nonnumeric operand once");
+        requireAbrupt(probes, 'y', "y", () -> calls.pair(probes));
+        requireAbrupt(probes, 'r', "r", () -> calls.subtract(probes));
+        requireAbrupt(probes, 'o', "ro", () -> calls.equal(probes));
+    }
+
+    private static void requireAbrupt(CheckedCallEffects probes, char failing, String trace, Runnable call) {
+        probes.trace.setLength(0);
+        probes.failing = failing;
+        try {
+            call.run();
+            throw new AssertionError("Expected original operand exception");
+        } catch (IllegalStateException failure) {
+            require(failure == probes.failure && probes.trace.toString().equals(trace), "abrupt named call order");
+        }
+    }
+
+    private static final class CheckedCallEffects implements CheckedFloatOperands {
+        final StringBuilder trace = new StringBuilder();
+        final IllegalStateException failure = new IllegalStateException("original operand failure");
+        final Object item;
+        char failing;
+
+        CheckedCallEffects(Object item) { this.item = item; }
+        private void observe(char step) {
+            trace.append(step);
+            if (step == failing) throw failure;
+        }
+        public double receiver() { observe('r'); return 8.0; }
+        public double right() { observe('y'); return 3.0; }
+        public Object argument() { observe('o'); return item; }
     }
 
     private static void verifyCompleteFloatOwner() throws Throwable {

@@ -1225,6 +1225,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER); }
     boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA); }
     boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES); }
     boolean hasFloatArrayOperations() { return entries.containsKey(FLOAT_ARRAY_OPERATIONS); }

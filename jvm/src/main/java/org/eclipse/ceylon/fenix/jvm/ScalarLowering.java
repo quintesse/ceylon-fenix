@@ -729,7 +729,7 @@ final class ScalarLowering {
                 || originalIterable != null && target.equals(references.get(originalIterable)));
     }
     private Expr convertResult(Expr value,Kind target,Node site) {
-        return emptyRepresentationChange(value.type(), target) || tupleWidening(value.type(), target)
+        return target == OBJECT || emptyRepresentationChange(value.type(), target) || tupleWidening(value.type(), target)
                 || linkedFloatIndexed && floatListTransport(value.type(), target)
                 || widensFloatAbsence(value.type(), target)
                 || target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
@@ -2032,6 +2032,7 @@ final class ScalarLowering {
     private boolean linkedNativeFloatAggregates;
     private boolean linkedFloatPair;
     private boolean linkedFloatDirect;
+    private boolean linkedCompleteFloat;
     private boolean linkedFloatExtrema;
     private boolean linkedNativeFloatExtrema;
     private boolean linkedFloatParseResult;
@@ -2407,6 +2408,7 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
         if (linkedFormatHelpers && LinkedCharacterSpan.exact(t, unit)) return LinkedCharacterSpan.CARRIER;
@@ -2760,9 +2762,9 @@ final class ScalarLowering {
     private Expr localRead(Declaration d, Node n) {
         if (bindingKinds.get(d) instanceof CallbackPack && (!readingPack || frames.peek()!=packBody))
             reject(n,"Listed callback pack is only available to direct traversal in its retained stage");
-        // The genuine equals(Object) refinement admits an unused ABI input, not an Object value domain.
-        if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
-                && typed.getType().isExactly(unit.getObjectType())) reject(n, "Object refinement inputs cannot be inspected or transported");
+        // Older source equality refinements have an erased ABI-only input.
+        if (d instanceof TypedDeclaration typed && typed.getType().isExactly(unit.getObjectType())
+                && bindingKinds.get(d) != OBJECT) reject(n, "Object refinement inputs cannot be inspected or transported");
         for (var frame : frames) if (frame.outer.contains(d)) {
             boolean mutable = d instanceof Value v && v.isVariable();
             if (mutable && (!frame.callable || !eagerMutableIntegers.contains(d)))
@@ -3268,6 +3270,8 @@ final class ScalarLowering {
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
     private boolean allowedImport(Declaration d) {
+        if (linkedCompleteFloat && (d == unit.getObjectDeclaration()
+                || FloatDirectRuntimeProduct.staticDeclaration(d, unit))) return true;
         if (linkedBuilder && LinkedStringBuilder.importable(d, unit)) return true;
         if (linkedFloatArray && d == unit.getArrayDeclaration()) return true;
         if (linkedFloatIndexed && d == unit.getListDeclaration()) return true;
@@ -3547,6 +3551,7 @@ final class ScalarLowering {
             linkedNativeFloatAggregates = runtime.hasNativeFloatAggregates();
             linkedFloatPair = runtime.hasFloatPair();
             linkedFloatDirect = runtime.hasFloatDirect();
+            linkedCompleteFloat = runtime.hasCompleteFloatOwner();
             linkedFloatExtrema = runtime.hasFloatExtrema();
             linkedNativeFloatExtrema = runtime.hasNativeFloatExtrema();
             linkedFloatParseResult = runtime.hasFloatParseResult();
@@ -6928,6 +6933,7 @@ final class ScalarLowering {
                 || value.type() == expected || expected == ThrowableValue.OPTIONAL
                     && (value.type() == Kind.NULL || value.type() == ThrowableValue.PRESENT))) return;
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
+        if (expected == OBJECT && objectTransport(value.type())) return;
         if (expected == Identity.IDENTIFIABLE) {
             if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
             return;
@@ -7361,12 +7367,16 @@ final class ScalarLowering {
 
     private Expr linkedFloatMember(Tree.QualifiedMemberExpression member, TypedDeclaration declaration,
             List<Expr> operands, Tree.Term site) {
-        var receiver = runtimeFloatBox(expr(member.getPrimary()), member);
+        return linkedFloatMember(runtimeFloatBox(expr(member.getPrimary()), member), declaration, operands, site);
+    }
+
+    private Expr linkedFloatMember(Expr receiver, TypedDeclaration declaration, List<Expr> operands, Tree.Term site) {
         var args = operands;
         if (declaration.getName().equals("equals")) {
             var argument = operands.getFirst();
             Expr boxed;
-            if (argument.type() == Kind.FLOAT) boxed = runtimeFloatBox(argument, site);
+            if (linkedCompleteFloat) boxed = boundary(argument, OBJECT, site);
+            else if (argument.type() == Kind.FLOAT) boxed = runtimeFloatBox(argument, site);
             else if (argument.type() == Kind.INTEGER)
                 boxed = new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER,
                         "instance", List.of(argument), loc(site));
@@ -7389,6 +7399,26 @@ final class ScalarLowering {
         if (result == Kind.FLOAT) return new RuntimeMemberCall(result, call, box.read, List.of(), loc(site));
         // The JVM hashCode returns an int, including when consumed by a Ceylon Integer expression.
         return method.equals("hashCode") ? new CastExpr(Kind.INTEGER, call, loc(site)) : call;
+    }
+
+    private static boolean objectTransport(Kind type) {
+        return type instanceof Reference || type instanceof Callable || runtimeFloatUnion(type)
+                || type == Identity.IDENTIFIABLE || type instanceof CaughtFailure || type == ThrowableValue.PRESENT
+                || numeric(type) || type == Kind.BOOLEAN || type == Kind.STRING || type == Kind.CHARACTER;
+    }
+
+    private Expr runtimeObject(Expr value, Node site) {
+        if (value.type() == Kind.FLOAT) return runtimeFloatBox(value, site);
+        if (value.type() == Kind.BYTE) return runtimeByteBox(value, site);
+        var owner = switch (value.type()) {
+            case Scalar.INTEGER -> LanguageRuntime.INTEGER;
+            case Scalar.BOOLEAN -> NominalRuntimeProduct.BOOLEAN;
+            case Scalar.STRING -> LanguageRuntime.STRING;
+            case Scalar.CHARACTER -> LanguageRuntime.CHARACTER;
+            default -> null;
+        };
+        return owner == null ? new CastExpr(OBJECT, value, loc(site))
+                : new RuntimeCall(new Reference(owner), owner, "instance", List.of(value), loc(site));
     }
 
     private Expr runtimeFloatBox(Expr value, Node site) {
@@ -8007,7 +8037,7 @@ final class ScalarLowering {
         exactStreams(initializer,model.getType(),variable);
         if(!(kind instanceof UnionValue))nonNull(value,variable);
         consume(value,kind,variable);
-        if(kind instanceof UnionValue)value=boundary(value,kind,variable);
+        if (kind == OBJECT || kind instanceof UnionValue) value = boundary(value, kind, variable);
         var previous=bindingKinds.put(model,kind); var name=bind(model);
         try {
             return region(List.of(stmt("local",name,kind,value,List.of(),List.of(),variable)),expr(clause.getExpression()),expression);
@@ -8635,20 +8665,28 @@ final class ScalarLowering {
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedFloatDirect && FloatDirectRuntimeProduct.constructor(c)) {
-            var arguments = arguments(c);
-            var box = LinkedSingleton.Numeric.FLOAT;
-            return new RuntimeMemberCall(Kind.FLOAT, new ConstructExpr(box.box, LanguageRuntime.FLOAT, arguments, loc(c)),
-                    box.read, List.of(), loc(c));
+            if (linkedCompleteFloat && c.getNamedArgumentList() != null)
+                return requiredLinkedCall(c, FloatDirectRuntimeProduct.constructorParameters(unit),
+                        args -> linkedFloatConstruction(c, args));
+            return linkedFloatConstruction(c, arguments(c));
         }
         if (linkedFloatDirect && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
-                && FloatDirectRuntimeProduct.target(member) instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+                && FloatDirectRuntimeProduct.target(member) instanceof org.eclipse.ceylon.model.typechecker.model.Function method) {
+            if (linkedCompleteFloat && c.getNamedArgumentList() != null) {
+                var prelude = new ArrayList<Statement>();
+                var receiver = snapshotArgument(runtimeFloatBox(expr(member.getPrimary()), member), prelude);
+                return region(prelude, requiredLinkedCall(c, method.getFirstParameterList().getParameters(),
+                        args -> linkedFloatMember(receiver, method, args, c)), c);
+            }
             return linkedFloatMember(member, method, arguments(c), c);
-        var pair = FloatPairRuntimeProduct.target(c);
+        }
+        var pair = FloatPairRuntimeProduct.target(c, linkedCompleteFloat);
         if (pair != null) {
             if (!linkedFloatPair) reject(c, "Float pair extrema require the verified Float pair runtime");
-            var args = arguments(c);
-            for (var arg : args) consume(arg, Kind.FLOAT, c);
-            return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, pair.getName(), args, loc(c));
+            if (linkedCompleteFloat && c.getNamedArgumentList() != null)
+                return requiredLinkedCall(c, pair.getFirstParameterList().getParameters(),
+                        args -> linkedFloatPair(c, pair.getName(), args));
+            return linkedFloatPair(c, pair.getName(), arguments(c));
         }
         if (linkedFloatArray) {
             var construction = LinkedFloatArray.constructor(c);
@@ -8664,12 +8702,12 @@ final class ScalarLowering {
             if (index == LinkedFloatIndex.Slot.LIST_INDEX || index == LinkedFloatIndex.Slot.ITERABLE_INDEX)
                 return linkedFloatIndexed(c, access, index);
         }
-        var formatter = LinkedFloatFormat.target(c);
+        var formatter = LinkedFloatFormat.target(c, linkedCompleteFloat);
         if (formatter != null) return linkedFloatFormatCall(c, formatter);
-        var parse = LinkedFloatParseResult.parse(c);
+        var parse = LinkedFloatParseResult.parse(c, linkedCompleteFloat);
         if (parse != null) {
             if (!linkedFloatParse) reject(c, "Float parsing requires the verified Float parser runtime");
-            var site = linkedUnaryArgument(c, "Linked Float parsing");
+            var site = floatUnaryArgument(c, "Linked Float parsing");
             var input = expr(site);
             boolean nullable = parse == LinkedFloatParseResult.Parse.NULLABLE;
             consume(input, nullable ? Kind.NULLABLE_STRING : Kind.STRING, site);
@@ -8677,9 +8715,9 @@ final class ScalarLowering {
             var raw = new RuntimeCall(result, parse.owner, parse.method, List.of(input), loc(c));
             return nullable ? linkedOptionalFloat(raw, c) : raw;
         }
-        var extremum = FloatExtremaRuntimeProduct.target(c);
+        var extremum = FloatExtremaRuntimeProduct.target(c, linkedCompleteFloat);
         if (extremum != null) return linkedFloatExtremum(c, extremum.getName());
-        var aggregate = LinkedFloatAggregates.target(c);
+        var aggregate = LinkedFloatAggregates.target(c, linkedCompleteFloat);
         if (aggregate != null) return linkedFloatAggregate(c, aggregate.getName());
         if (linkedEveryPair && LinkedPairs.call(c) && (sourceLibrary || linkedPairApplication(c)))
             return linkedPairCall(c);
@@ -9293,9 +9331,32 @@ final class ScalarLowering {
         var raw = completeCall(call, result, function, formals, supplied);
         return function.isDeclaredVoid() || statement ? raw : adapt(raw, call.getTypeModel(), call);
     }
+    private Expr linkedFloatConstruction(Tree.InvocationExpression call, List<Expr> arguments) {
+        var box = LinkedSingleton.Numeric.FLOAT;
+        return new RuntimeMemberCall(Kind.FLOAT, new ConstructExpr(box.box, LanguageRuntime.FLOAT, arguments, loc(call)),
+                box.read, List.of(), loc(call));
+    }
+
+    private Expr linkedFloatPair(Tree.InvocationExpression call, String method, List<Expr> arguments) {
+        for (var argument : arguments) consume(argument, Kind.FLOAT, call);
+        return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, method, arguments, loc(call));
+    }
+
+    private Expr requiredLinkedCall(Tree.InvocationExpression call,
+            List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
+            java.util.function.Function<List<Expr>, Expr> invocation) {
+        var written = CheckedArguments.written(call, formals);
+        if (written == null) reject(call, "Linked Float calls require listed or specified arguments");
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        written.forEach((formal, site) -> supplied.put(formal, expr(site)));
+        return completeCall(call, formals, supplied, (formal, prior) -> {
+            throw new IllegalStateException("Unexpected Float default: " + formal.getName());
+        }, invocation);
+    }
+
     private Expr linkedFloatFormatCall(Tree.InvocationExpression call, org.eclipse.ceylon.model.typechecker.model.Function target) {
         if (!linkedFloatFormat) reject(call, "Float formatting requires the verified Float formatter runtime");
-        var written = LinkedFloatFormat.written(call, target);
+        var written = CheckedArguments.written(call, target);
         if (written == null) reject(call, "Linked Float formatting requires listed or specified arguments");
         var owner = target.isStatic() ? LanguageRuntime.FLOAT : FloatFormatHelpersRuntimeProduct.OWNER;
         var method = target.getName();
@@ -9788,7 +9849,7 @@ final class ScalarLowering {
             @Override public void visit(Tree.InvocationExpression call) {
                 var construction = LinkedFloatArray.constructor(call);
                 if (construction != null && !construction.sized()) {
-                    var written = LinkedFloatFormat.written(call, construction.formals());
+                    var written = CheckedArguments.written(call, construction.formals());
                     if (written != null) supplied.addAll(written.values());
                 }
                 super.visit(call);
@@ -9835,7 +9896,7 @@ final class ScalarLowering {
     }
 
     private Expr linkedFloatArrayConstruction(Tree.InvocationExpression call, LinkedFloatArray.Construction construction) {
-        var written = LinkedFloatFormat.written(call, construction.formals());
+        var written = CheckedArguments.written(call, construction.formals());
         if (written == null) reject(call, "Linked Float Array construction requires listed or specified arguments");
         var descriptor = new RuntimeField(NominalDescriptor.TYPE, LanguageRuntime.FLOAT, "$TypeDescriptor$", loc(call));
         var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
@@ -9885,7 +9946,7 @@ final class ScalarLowering {
     private Expr linkedFloatArrayCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
             LinkedFloatArray.Slot slot, boolean statement) {
         var receiver = expr(member.getPrimary());
-        var written = LinkedFloatFormat.written(call, (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration());
+        var written = CheckedArguments.written(call, (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration());
         if (written == null) reject(call, "Linked Float Array calls require listed or specified arguments");
         var prelude = new ArrayList<Statement>();
         var saved = snapshotArgument(receiver, prelude);
@@ -10980,7 +11041,7 @@ final class ScalarLowering {
     private Expr linkedFloatAggregate(Tree.InvocationExpression call, String method) {
         if (!linkedFloatAggregates)
             reject(call, "Float aggregation requires the verified Float aggregate runtime");
-        var site = linkedUnaryArgument(call, "Linked Float aggregation");
+        var site = floatUnaryArgument(call, "Linked Float aggregation");
         if (!LinkedFloatAggregates.input(site.getTypeModel(), linkedIterable, linkedNativeFloatAggregates))
             reject(site, LinkedFloatAggregates.admittedInputs(linkedNativeFloatAggregates));
         var stream = linkedNativeFloatAggregates && LinkedFloatIndex.receiver(site.getTypeModel(), unit)
@@ -10992,7 +11053,7 @@ final class ScalarLowering {
     private Expr linkedFloatExtremum(Tree.InvocationExpression call, String method) {
         if (!linkedFloatExtrema)
             reject(call, "Float stream extrema require the verified Float stream extrema runtime");
-        var site = linkedUnaryArgument(call, "Linked Float stream extrema");
+        var site = floatUnaryArgument(call, "Linked Float stream extrema");
         var absence = FloatExtremaRuntimeProduct.absence(call);
         if (absence == null || !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable, linkedNativeFloatExtrema))
             reject(site, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
@@ -11042,6 +11103,15 @@ final class ScalarLowering {
         var present = boundary(boundary(snapshot, Kind.FLOAT, call), result, call);
         return region(prelude, new SelectExpr(result, new PresentExpr(snapshot, loc(call)), present,
                 boundary(new NullLiteral(loc(call)), result, call), loc(call)), call);
+    }
+
+    private Tree.Expression floatUnaryArgument(Tree.InvocationExpression call, String operation) {
+        if (linkedCompleteFloat && call.getNamedArgumentList() != null) {
+            var supplied = CheckedArguments.single(call);
+            if (supplied == null) reject(call, operation + " requires one specified input");
+            return supplied;
+        }
+        return linkedUnaryArgument(call, operation);
     }
 
     private Tree.Expression linkedUnaryArgument(Tree.InvocationExpression call, String operation) {
@@ -11835,6 +11905,10 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target)) return raw;
+        if (target == OBJECT) {
+            consume(raw, target, n);
+            return runtimeObject(raw, n);
+        }
         if (linkedFloatIndexed && floatListTransport(raw.type(), target)) {
             if (linkedFloatArray && raw.type().equals(LinkedFloatArray.CARRIER)) return new CastExpr(target, raw, loc(n));
             var list = raw.type().equals(LinkedFloatIndex.LIST) ? raw : new CastExpr(LinkedFloatIndex.LIST, raw, loc(n));

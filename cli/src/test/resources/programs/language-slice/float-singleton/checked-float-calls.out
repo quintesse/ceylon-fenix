@@ -1,0 +1,24 @@
+true
+pair y first
+pair x second
+2.0
+3.0
+instance receiver first
+instance rhs second
+5.0
+equals receiver first
+equals Object second
+false
+boxed Integer
+true
+false
+false
+false
+inside mixed boundary
+true
+true
+at mixed boundary
+false
+false
+7.0
+12.5

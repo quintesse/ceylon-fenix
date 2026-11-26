@@ -84,6 +84,7 @@ final class SourceLibrarySymbols {
     private final boolean nativeFloatExtrema;
     private final boolean floatPair;
     private final boolean floatDirect;
+    private final boolean completeFloat;
     private final boolean floatParseResult;
     private final boolean floatParse;
     private final boolean stringBuilder;
@@ -107,7 +108,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -128,6 +129,7 @@ final class SourceLibrarySymbols {
         this.nativeFloatExtrema = nativeFloatExtrema;
         this.floatPair = floatPair;
         this.floatDirect = floatDirect;
+        this.completeFloat = completeFloat;
         this.floatParseResult = floatParseResult;
         this.floatParse = floatParse;
         this.stringBuilder = stringBuilder;
@@ -142,9 +144,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -191,7 +193,8 @@ final class SourceLibrarySymbols {
         var members = imported.getImportMemberOrTypeList();
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member ->
-                    member.getImportMemberOrTypeList() == null && (Set.of("String", "null", "print", "shared", "formal",
+                    completeFloat && floatOwnerImport(member) || member.getImportMemberOrTypeList() == null
+                    && (completeFloat && member.getDeclarationModel() == member.getUnit().getObjectDeclaration() || Set.of("String", "null", "print", "shared", "formal",
                             "default", "actual").contains(member.getDeclarationModel().getName()) || sharedIteration
                             && Set.of("Iterator", "Finished", "finished", "Integer", "Boolean", "true", "false", "variable")
                                     .contains(member.getDeclarationModel().getName())
@@ -218,6 +221,15 @@ final class SourceLibrarySymbols {
                                     || member.getDeclarationModel() == member.getUnit().getAnythingType().getDeclaration())
                             || sharedSingleton && LinkedEmptyOrSingleton.declaration(member.getDeclarationModel(), member.getUnit())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
+    }
+
+    private static boolean floatOwnerImport(Tree.ImportMemberOrType member) {
+        var nested = member.getImportMemberOrTypeList();
+        return member.getDeclarationModel() == member.getUnit().getFloatDeclaration()
+                && nested != null && nested.getImportWildcard() == null
+                && nested.getImportMemberOrTypes().stream().allMatch(slot ->
+                        slot.getImportMemberOrTypeList() == null
+                        && FloatDirectRuntimeProduct.staticDeclaration(slot.getDeclarationModel(), slot.getUnit()));
     }
 
     private void packageName(String pkg, Node site) {
@@ -456,6 +468,8 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (completeFloat && declaration == unit.getObjectDeclaration())
+            return new TypeUse("java.lang.Object", "java.lang.Object", "Object", Set.of("java.lang.Object"));
         if (floatParseResult && LinkedFloatParseResult.failure(type, unit)) {
             var failure = NominalRuntimeProduct.FAILURE;
             return new TypeUse(failure, failure, "ParseException", Set.of(failure));
@@ -759,12 +773,17 @@ final class SourceLibrarySymbols {
                     if (returnType != null) {
                         var local = attribute.getDeclarationModel();
                         var initializer = attribute.getSpecifierOrInitializerExpression();
-                        boolean integer = local.getType().isExactly(attribute.getUnit().getIntegerType());
-                        if (!(integer || !local.isVariable() && (linkedCallable(local.getType(), attribute)
-                                || iterableMap && projectedStreamLocal(local.getType())
-                                || floatArray && local.getType().isExactly(attribute.getUnit().getFloatType())))
+                        var type = local.getType();
+                        var unit = attribute.getUnit();
+                        boolean integer = type.isExactly(unit.getIntegerType());
+                        boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
+                                || completeFloat && type.isExactly(unit.getObjectType());
+                        if (!(integer || !local.isVariable() && (linkedValue || linkedCallable(type, attribute)
+                                || iterableMap && projectedStreamLocal(type)))
                                 || initializer == null || initializer instanceof Tree.LazySpecifierExpression)
-                            reject(attribute, floatArray
+                            reject(attribute, completeFloat
+                                    ? "Source library locals require an initialized Integer or an immutable admitted Float, Object, collection, cursor or callable"
+                                    : floatArray
                                     ? "Source library locals require an initialized Integer or an immutable admitted Float, collection, cursor or callable"
                                     : iterableMap ? "Source library locals require an initialized Integer, fixed Integer callable or immutable projected Iterable or Iterator"
                                     : "Source library locals require an initialized Integer or fixed Integer(Integer) value");
@@ -802,6 +821,21 @@ final class SourceLibrarySymbols {
             }
         }
     }
+    private void floatArguments(Tree.InvocationExpression call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals) {
+        var written = CheckedArguments.written(call, formals);
+        if (written == null || written.size() != formals.size()) reject(call, "Linked Float calls require specified arguments");
+        written.values().forEach(this::expression);
+    }
+
+    private Tree.Expression floatUnaryArgument(Tree.InvocationExpression call, String message) {
+        if (completeFloat && call.getNamedArgumentList() != null) {
+            var supplied = CheckedArguments.single(call);
+            if (supplied == null) reject(call, message);
+            return supplied;
+        }
+        return unaryArgument(call, message).getExpression();
+    }
+
     private void typedExpression(Tree.Expression expression, Type expected) {
         expression(expression);
         requireJavaApplication(expression.getTypeModel(), expected, expression,
@@ -977,46 +1011,54 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (floatDirect && FloatDirectRuntimeProduct.constructor(invocation)) {
-                    expression(unaryArgument(invocation, "Linked Float construction requires one listed Float argument").getExpression());
+                    if (completeFloat && invocation.getNamedArgumentList() != null)
+                        floatArguments(invocation, FloatDirectRuntimeProduct.constructorParameters(term.getUnit()));
+                    else expression(unaryArgument(invocation, "Linked Float construction requires one listed Float argument").getExpression());
                     break;
                 }
                 if (floatDirect && primary instanceof Tree.QualifiedMemberExpression member
-                        && FloatDirectRuntimeProduct.target(member) instanceof Function) {
+                        && FloatDirectRuntimeProduct.target(member) instanceof Function method) {
                     expression(member.getPrimary());
-                    expression(unaryArgument(invocation, "Linked Float methods require one listed argument").getExpression());
+                    if (completeFloat && invocation.getNamedArgumentList() != null)
+                        floatArguments(invocation, method.getFirstParameterList().getParameters());
+                    else expression(unaryArgument(invocation, "Linked Float methods require one listed argument").getExpression());
                     break;
                 }
-                if (FloatPairRuntimeProduct.target(invocation) != null) {
+                var pair = FloatPairRuntimeProduct.target(invocation, completeFloat);
+                if (pair != null) {
                     if (!floatPair) reject(invocation, "Float pair extrema require the verified Float pair runtime");
-                    var args = listedArguments(invocation, 2, "Linked Float pair extrema require two listed positional arguments");
-                    for (var argument : args) expression(argument.getExpression());
+                    if (completeFloat && invocation.getNamedArgumentList() != null)
+                        floatArguments(invocation, pair.getFirstParameterList().getParameters());
+                    else
+                        for (var argument : listedArguments(invocation, 2, "Linked Float pair extrema require two listed positional arguments"))
+                            expression(argument.getExpression());
                     break;
                 }
-                var formatter = LinkedFloatFormat.target(invocation);
+                var formatter = LinkedFloatFormat.target(invocation, completeFloat);
                 if (formatter != null) {
                     if (!floatFormat) reject(invocation, "Float formatting requires the verified Float formatter runtime");
-                    var written = LinkedFloatFormat.written(invocation, formatter);
+                    var written = CheckedArguments.written(invocation, formatter);
                     if (written == null) reject(invocation, "Linked Float formatting requires listed or specified arguments");
                     for (var argument : written.values()) expression(argument);
                     break;
                 }
-                if (LinkedFloatParseResult.parse(invocation) != null) {
+                if (LinkedFloatParseResult.parse(invocation, completeFloat) != null) {
                     if (!floatParse) reject(invocation, "Float parsing requires the verified Float parser runtime");
-                    expression(unaryArgument(invocation, "Linked Float parsing requires one listed String input").getExpression());
+                    expression(floatUnaryArgument(invocation, "Linked Float parsing requires one listed or specified String input"));
                     break;
                 }
-                if (FloatExtremaRuntimeProduct.target(invocation) != null) {
+                if (FloatExtremaRuntimeProduct.target(invocation, completeFloat) != null) {
                     if (!iterable.floatNonempty) reject(invocation, "Float stream extrema require the verified Float stream extrema runtime");
-                    var argument = unaryArgument(invocation, "Linked Float stream extrema require one listed input").getExpression();
+                    var argument = floatUnaryArgument(invocation, "Linked Float stream extrema require one listed or specified input");
                     if (FloatExtremaRuntimeProduct.absence(invocation) == null
                             || !FloatExtremaRuntimeProduct.input(argument.getTypeModel(), iterable, nativeFloatExtrema))
                         reject(argument, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
                     expression(argument);
                     break;
                 }
-                if (LinkedFloatAggregates.target(invocation) != null) {
+                if (LinkedFloatAggregates.target(invocation, completeFloat) != null) {
                     if (!floatAggregates) reject(invocation, "Float aggregation requires the verified Float aggregate runtime");
-                    var argument = unaryArgument(invocation, "Linked Float aggregation requires one listed input").getExpression();
+                    var argument = floatUnaryArgument(invocation, "Linked Float aggregation requires one listed or specified input");
                     if (!LinkedFloatAggregates.input(argument.getTypeModel(), iterable, nativeFloatAggregates))
                         reject(argument, LinkedFloatAggregates.admittedInputs(nativeFloatAggregates));
                     expression(argument);
@@ -1127,7 +1169,7 @@ final class SourceLibrarySymbols {
     private boolean floatArrayCall(Tree.InvocationExpression invocation) {
         var construction = LinkedFloatArray.constructor(invocation);
         if (construction != null) {
-            var written = LinkedFloatFormat.written(invocation, construction.formals());
+            var written = CheckedArguments.written(invocation, construction.formals());
             if (written == null) reject(invocation, "Linked Float Array construction requires listed or specified arguments");
             for (var site : written.values()) {
                 var term = site.getTerm();
@@ -1142,7 +1184,7 @@ final class SourceLibrarySymbols {
         var slot = LinkedFloatArray.slot(member);
         if (slot != LinkedFloatArray.Slot.READ && slot != LinkedFloatArray.Slot.SET && slot != LinkedFloatArray.Slot.ITERATOR)
             return false;
-        var written = LinkedFloatFormat.written(invocation, (Function) member.getDeclaration());
+        var written = CheckedArguments.written(invocation, (Function) member.getDeclaration());
         if (written == null) reject(invocation, "Linked Float Array calls require listed or specified arguments");
         expression(member.getPrimary());
         written.values().forEach(this::expression);

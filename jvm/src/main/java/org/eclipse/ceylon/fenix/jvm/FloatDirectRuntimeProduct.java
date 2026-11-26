@@ -4,10 +4,13 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNativeNumbers;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Class;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
 import org.eclipse.ceylon.model.typechecker.model.Parameter;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
@@ -28,6 +31,9 @@ final class FloatDirectRuntimeProduct {
             "divided", "power", "wholePart", "fractionalPart", "magnitude", "integer", "timesInteger", "plusInteger",
             "powerOfInteger", "string", "largerThan", "smallerThan", "notSmallerThan", "notLargerThan");
 
+    private static final Set<String> STATIC_NAMES = Set.of("smallest", "largest", "parse", "format",
+            "min", "max", "sum", "product");
+
     record Slot(String name, String descriptor, boolean isStatic) {}
 
     private FloatDirectRuntimeProduct() {}
@@ -35,6 +41,30 @@ final class FloatDirectRuntimeProduct {
     static boolean constructor(Tree.InvocationExpression call) {
         return call.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == type.getUnit().getFloatDeclaration();
+    }
+
+    static boolean staticDeclaration(Declaration declaration, Unit unit) {
+        var floating = unit.getFloatDeclaration();
+        return declaration instanceof Function method && method.isStatic() && STATIC_NAMES.contains(method.getName())
+                && method.getContainer() == floating
+                && floating.getDirectMember(method.getName(), null, false) == method;
+    }
+
+    static Function staticTarget(Tree.InvocationExpression call, boolean imported) {
+        if (!(call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member)
+                || !staticDeclaration(member.getDeclaration(), call.getUnit())) return null;
+        if (member instanceof Tree.BaseMemberExpression && imported
+                || member instanceof Tree.QualifiedMemberExpression selected
+                    && selected.getMemberOperator() instanceof Tree.MemberOp
+                    && selected.getPrimary() instanceof Tree.BaseTypeExpression owner
+                    && owner.getDeclaration() == call.getUnit().getFloatDeclaration()) {
+            return (Function) member.getDeclaration();
+        }
+        return null;
+    }
+
+    static List<Parameter> constructorParameters(Unit unit) {
+        return ((Class) unit.getFloatDeclaration()).getDefaultConstructor().getParameterList().getParameters();
     }
 
     static TypedDeclaration target(Tree.QualifiedMemberExpression member) {

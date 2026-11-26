@@ -964,13 +964,17 @@ class CompileCommandTest {
         var nativeExtremaConsumer = root + "/consumer/NativeExtrema.ceylon";
         var nativeExtremaWitness = root + "/withNativeExtrema.ceylon";
         var nativeExtremaLines = root + "/native-extrema.out";
+        var checkedCallsConsumer = root + "/consumer/CheckedFloatCalls.ceylon";
+        var checkedCallsWitness = root + "/withCheckedFloatCalls.ceylon";
+        var checkedCallsLines = root + "/checked-float-calls.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
                 parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines,
                 formatConsumer, formatWitness, formatLines, formatter, formatterLines, floatList, indexed, arrayProducer, arrayConsumer, arrayWitness, arrayLines,
                 nativeAggregateConsumer, nativeAggregateWitness, nativeAggregateLines,
-                nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines)) {
+                nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines,
+                checkedCallsConsumer, checkedCallsWitness, checkedCallsLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -987,7 +991,8 @@ class CompileCommandTest {
                 runtime.toString(), producerSource, iterableSource, nonemptySource, resultProducerSource, floatList, arrayProducer);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
-                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer, formatConsumer, indexed, arrayConsumer, nativeAggregateConsumer, nativeExtremaConsumer);
+                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer, formatConsumer, indexed, arrayConsumer, nativeAggregateConsumer,
+                nativeExtremaConsumer, checkedCallsConsumer);
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class", "producer/Nonempty.class",
                         "producer/ParseResults.class", "producer/FloatList.class", "producer/SizedByLast.class", "producer/ArrayProducer.class"),
@@ -996,7 +1001,8 @@ class CompileCommandTest {
                         "consumer/Direct.class", "consumer/DirectOperands.class", "consumer/Extrema.class",
                         "consumer/ExtremaInputs.class", "consumer/ParseResultReader.class", "consumer/ParseResultSource.class",
                         "consumer/FloatParser.class", "consumer/Builder.class", "consumer/FormatterInputs.class", "consumer/Indexed.class",
-                        "consumer/ArrayConsumer.class", "consumer/NativeAggregate.class", "consumer/NativeExtrema.class"),
+                        "consumer/ArrayConsumer.class", "consumer/NativeAggregate.class", "consumer/NativeExtrema.class",
+                        "consumer/CheckedFloatCalls.class", "consumer/CheckedFloatOperands.class"),
                 jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
         verifySourceFloatIterableBytecode(producer, consumer);
@@ -1006,15 +1012,18 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withNativeExtrema", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withCheckedFloatCalls", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
-                builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness);
+                builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness, checkedCallsWitness);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyCheckedFloatCallBytecode(consumer, program, entryMethod);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFloatExtremumBytecode(runtime, consumer, program, entryMethod);
         entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1101,6 +1110,7 @@ class CompileCommandTest {
         }
         for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class",
                 "FloatSingletonObserver$DirectEffects.class", "FloatSingletonObserver$FloatIdentity.class",
+                "FloatSingletonObserver$CheckedCallEffects.class",
                 "FloatSingletonObserver$DerivedParseFailure.class", "FloatSingletonObserver$BuilderCandidates.class",
                 "FloatSingletonObserver$IndexedNumbers.class", "FloatSingletonObserver$CompilerNumber.class"))
             Files.copy(dir.resolve("observer").resolve(entry), classes.resolve(entry));
@@ -1140,6 +1150,8 @@ class CompileCommandTest {
         assertEquals(167, expected.lines().count());
         expected += Files.readString(dir.resolve(nativeExtremaLines));
         assertEquals(173, expected.lines().count());
+        expected += Files.readString(dir.resolve(checkedCallsLines));
+        assertEquals(197, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1163,6 +1175,7 @@ class CompileCommandTest {
                     shared Float|ParseException wrongParseNull() => null;
                     shared Float|ParseException wrongParseOwner() => PretendFailure();
                     shared void wrongArrayValue(Array<Float> array) => array.set(0, "wrong");
+                    shared Boolean wrongObject(Float operand) => operand.equals { that=null; };
                 }
                 class PretendFailure() {
                     shared String message => "lookalike";
@@ -1171,7 +1184,7 @@ class CompileCommandTest {
         var rejected = command("--library", "--source-root", root, "--out", "bad.jar", "--language-runtime",
                 runtime.toString(), consumerSource, bad);
         assertEquals(1, rejected.exit, rejected.err);
-        for (int line : new int[] {2, 3, 4, 5, 6, 7, 8, 9, 10})
+        for (int line : new int[] {2, 3, 4, 5, 6, 7, 8, 9, 10, 11})
             assertTrue(rejected.err.lines().anyMatch(error -> error.contains("Wrong.ceylon:" + line + ":")
                     && error.contains("assignable")), rejected.err);
         assertFalse(Files.exists(dir.resolve("bad.jar")));
@@ -2217,6 +2230,27 @@ class CompileCommandTest {
             assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
                     && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
         }
+    }
+
+    private static void verifyCheckedFloatCallBytecode(Path consumer, byte[] program, String entry) throws IOException {
+        byte[] reader;
+        try (var archive = new JarFile(consumer.toFile()); var input = archive.getInputStream(
+                archive.getJarEntry("consumer/CheckedFloatCalls.class"))) {
+            reader = input.readAllBytes();
+        }
+        var equality = "ceylon/language/Float.equals(Ljava/lang/Object;)Z";
+        assertTrue(methodInstructions(reader, "matches").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).anyMatch(equality::equals));
+        var boxed = java.lang.classfile.ClassFile.of().parse(reader).methods().stream()
+                .filter(method -> method.methodName().equalsString("boxFloat")).findFirst().orElseThrow();
+        assertEquals("(D)Ljava/lang/Object;", boxed.methodType().stringValue());
+        assertTrue(methodInstructions(reader, "boxFloat").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
+                .anyMatch("ceylon/language/Float.instance(D)Lceylon/language/Float;"::equals));
+        var bindings = methodInstructions(program, entry).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+        assertTrue(bindings.containsAll(List.of("ceylon/language/Float.<init>(D)V",
+                "ceylon/language/Float.smallest(DD)D", "ceylon/language/Float.largest(DD)D", equality)), bindings.toString());
     }
 
     private void verifyCompleteFloatAbi(Path runtime, Path empty) throws IOException, java.security.NoSuchAlgorithmException {

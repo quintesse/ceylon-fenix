@@ -430,7 +430,7 @@ final class FloatFormatHelpersRuntimeProduct {
             if (invocation.getNamedArgumentList() != null) {
                 require("smallestInteger".equals(functions.get(target)) && integerArguments(primary),
                         "checked named Integer extrema call");
-                var arguments = LinkedFloatFormat.written(invocation, (Function) target);
+                var arguments = CheckedArguments.written(invocation, (Function) target);
                 var formals = ((Function) target).getFirstParameterList().getParameters();
                 require(arguments != null && List.copyOf(arguments.keySet()).equals(formals), "original named operand order");
                 return "smallestInteger(" + String.join(", ", arguments.values().stream().map(this::expression).toList()) + ")";

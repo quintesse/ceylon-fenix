@@ -3,3 +3,8 @@ dependencies { api project(':typechecker') }
 // Separate worker JVMs isolate the legacy checker's process-global state.
 // JUnit remains sequential inside each worker; no compiler models are shared.
 tasks.named('test') { maxParallelForks = 3 }
+
+// Give the CLI worker a head start when both projects are in a clean check.
+tasks.named('compileTestJava') {
+    mustRunAfter(':cli:prepareParser', ':cli:testClasses')
+}

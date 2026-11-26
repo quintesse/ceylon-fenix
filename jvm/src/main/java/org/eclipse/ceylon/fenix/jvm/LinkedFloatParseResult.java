@@ -32,18 +32,13 @@ final class LinkedFloatParseResult {
         }
     }
 
-    static Parse parse(Tree.InvocationExpression call) {
+    static Parse parse(Tree.InvocationExpression call, boolean imported) {
         var unit = call.getUnit();
         var primary = call.getPrimary();
         if (primary instanceof Tree.BaseMemberExpression member
                 && nullableParser(member.getDeclaration(), unit)) return Parse.NULLABLE;
-        if (primary instanceof Tree.QualifiedMemberExpression member
-                && member.getMemberOperator() instanceof Tree.MemberOp
-                && member.getPrimary() instanceof Tree.BaseTypeExpression qualifier) {
-            var floating = unit.getFloatDeclaration();
-            if (qualifier.getDeclaration() == floating
-                    && member.getDeclaration() == floating.getDirectMember("parse", null, false)) return Parse.STATIC;
-        }
+        var target = FloatDirectRuntimeProduct.staticTarget(call, imported);
+        if (target != null && target.getName().equals("parse")) return Parse.STATIC;
         return null;
     }
 

@@ -8,16 +8,9 @@ import org.eclipse.ceylon.model.typechecker.model.Type;
 final class LinkedFloatAggregates {
     private LinkedFloatAggregates() {}
 
-    static Function target(Tree.InvocationExpression invocation) {
-        if (!(invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member)
-                || !(member.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
-                || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || !(member.getDeclaration() instanceof Function method)) return null;
-        var name = method.getName();
-        if (!method.isStatic() || !name.equals("sum") && !name.equals("product")) return null;
-        var floating = member.getUnit().getFloatDeclaration();
-        return qualifier.getDeclaration() == floating && method.getContainer() == floating
-                && floating.getDirectMember(name, null, false) == method ? method : null;
+    static Function target(Tree.InvocationExpression invocation, boolean imported) {
+        var method = FloatDirectRuntimeProduct.staticTarget(invocation, imported);
+        return method != null && (method.getName().equals("sum") || method.getName().equals("product")) ? method : null;
     }
 
     static String admittedInputs(boolean nativeDispatch) {
