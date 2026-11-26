@@ -12,6 +12,7 @@ import consumer.Consumer;
 import consumer.Direct;
 import consumer.DirectOperands;
 import consumer.Extrema;
+import consumer.FloatParser;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
@@ -100,10 +101,55 @@ public final class FloatSingletonObserver {
         rejects(element, null);
         rejects(TypeDescriptor.klass(Singleton.class, element), first);
         var parser = verifyParserInputs();
+        var implementation = verifyFloatParser(consumerOrigin);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
-                ParseException.class, parser, ceylon.language.String.class, util);
+                ParseException.class, parser, implementation, ceylon.language.String.class, util);
+    }
+
+    private static Class<?> verifyFloatParser(Path consumerOrigin) throws Exception {
+        require(origin(FloatParser.class).equals(consumerOrigin), "independent parser consumer artifact");
+        var parser = new FloatParser();
+        var suffixes = "PTGMkmunpf";
+        int[] exponents = {15, 12, 9, 6, 3, -3, -6, -9, -12, -15};
+        for (int i = 0; i < suffixes.length(); i++) {
+            var text = "-1.5" + suffixes.charAt(i);
+            var expected = Double.parseDouble("-1.5E" + exponents[i]);
+            verifyParsed(parser, text, expected);
+        }
+        verifyParsed(parser, "+.5e+2", 50.0);
+        verifyParsed(parser, "+1.e-2", 0.01);
+        verifyParsed(parser, "00000.", 0.0);
+        verifyParsed(parser, "-0e9", -0.0);
+        verifyParsed(parser, "-1e-9999", -0.0);
+        verifyParsed(parser, "1E9999", Double.POSITIVE_INFINITY);
+        require(parser.optional(null) == null, "nullable parser short circuit");
+
+        for (var text : List.of("", "+", "-.", ".", "1e", "1E+"))
+            verifyParseFailure(parser, text, "unexpected end of string");
+        for (var invalid : List.of(List.of("1😀9", "😀"), List.of(" 1", " "), List.of("1\t", "\t"),
+                List.of("1_0", "_"), List.of("1k!", "!"), List.of("1e+2k", "k"), List.of("NaN", "N"),
+                List.of("Infinity", "I"), List.of("0x1.0p0", "x"), List.of("٩", "٩")))
+            verifyParseFailure(parser, invalid.getFirst(), "unexpected character '" + invalid.getLast() + "'");
+        return Class.forName("ceylon.language.parseFloatInternal_", false, Float.class.getClassLoader());
+    }
+
+    private static void verifyParsed(FloatParser parser, String input, double expected) {
+        var checked = parser.checked(input);
+        var optional = parser.optional(input);
+        require(checked instanceof Float number && Double.doubleToRawLongBits(number.doubleValue())
+                == Double.doubleToRawLongBits(expected), "checked Float parse " + input);
+        require(optional != null && optional.getClass() == Float.class && Double.doubleToRawLongBits(optional.doubleValue())
+                == Double.doubleToRawLongBits(expected), "nullable Float parse " + input);
+    }
+
+    private static void verifyParseFailure(FloatParser parser, String input, String detail) {
+        var expected = "illegal format for Float: " + detail;
+        require(parser.checked(input) instanceof ParseException error && error.getClass() == ParseException.class
+                && expected.equals(error.getMessage()), "checked parse diagnostic " + input);
+        require(expected.equals(parser.message(input)) && parser.optional(input) == null,
+                "Ceylon failure arm and nullable parser " + input);
     }
 
     private static Class<?> verifyParserInputs() throws Exception {

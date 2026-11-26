@@ -24,7 +24,7 @@ final class FloatParserRuntimeProduct {
 
     private FloatParserRuntimeProduct() {}
 
-    static void emit(VerifiedFloatParser parser, Map<String, String> sources) {
+    static void emit(VerifiedFloatParser parser, Map<String, String> sources, String wrapper) {
         var source = new StringBuilder("""
                 package ceylon.language;
 
@@ -42,13 +42,15 @@ final class FloatParserRuntimeProduct {
                 .append(" + java.lang.System.lineSeparator() + \"\\tviolated false\");\n        };\n    }\n\n")
                 .append("    static double nativeParseFloat(java.lang.String string) {\n        return ")
                 .append(parser.leaf().key().owner()).append('.').append(parser.leaf().key().name())
-                .append("(string);\n    }\n}\n");
+                .append("(string);\n    }\n").append(wrapper).append("}\n");
+        if (!wrapper.isEmpty()) source.insert(source.indexOf("final class"), "public ");
         sources.put(OWNER.replace('.', '/') + ".java", source.toString());
     }
 
-    static void verify(ClassLoader loader) throws ReflectiveOperationException {
+    static void verify(ClassLoader loader, boolean publicWrapper) throws ReflectiveOperationException {
         var owner = loader.loadClass(OWNER);
-        if (Modifier.isPublic(owner.getModifiers())) throw new IllegalStateException("Float parser owner must be private");
+        if (Modifier.isPublic(owner.getModifiers()) != publicWrapper)
+            throw new IllegalStateException("Unexpected Float parser owner visibility");
         var lookup = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
         lookup.findStatic(owner, "parseSuffix", MethodType.methodType(long.class, int.class));
         lookup.findStatic(owner, "nativeParseFloat", MethodType.methodType(double.class, String.class));

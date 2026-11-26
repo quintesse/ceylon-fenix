@@ -1124,3 +1124,22 @@ Supply this JAR through `--language-runtime`. The private suffix and
 conversion methods are present for the original parser. M209 owns the
 public parse operations.
 [M208 contract](../../specs/r4-float-parser-inputs.md)
+
+## Parse Float values
+
+The Float parser product publishes `Float.parse(String)`, which
+returns Float|ParseException, and `parseFloat(String?)`, which
+returns Float? and yields null for a null or invalid input. Both
+use the checked original parser, including the first invalid
+character or unexpected end-of-string diagnostic.
+
+```powershell
+$runtime = 'build/ceylon.language-float-parse.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-parse $runtime
+```
+
+Supply this JAR through `--language-runtime` for application and
+source-library compilation. JVM callers receive a runtime Float
+or ParseException through Object for the checked result and a
+nullable runtime Float for the nullable wrapper.
+[M209 contract](../../specs/r4-float-parser.md)

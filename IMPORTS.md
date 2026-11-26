@@ -2374,3 +2374,20 @@ retaining its direct-message, cause-message and empty-message behavior.
 The adapted input SHA-256 is
 `0ed8e4b94e6cc262b8d09d66a5f5deabdbbe2bae302a3880685df7d13f710cbf`.
 [M208 contract](specs/r4-float-parser-inputs.md)
+
+## M209 checked Float parsing
+
+The successor compiles the complete parser body and both wrappers from
+the unchanged checked `parseFloat.ceylon` and `Float.ceylon`. The
+projection uses one private Java enum carrier for the checked
+ParseFloatState value constructors. It resolves reads through the
+checked Value declarations and validates case types through the
+distinct Constructor declarations. The grouped state transitions and
+accepting-state membership come from the checked tree.
+
+The original static Float.parse specification delegates to
+parseFloatInternal, matching the native JVM Float.java forwarding
+method. The successor keeps that JVM slot and uses the same private
+parser owner in the original nullable wrapper. It reuses the
+M208 Double.parseDouble, Character, String and Throwable bindings.
+[M209 contract](specs/r4-float-parser.md)

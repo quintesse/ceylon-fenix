@@ -4,6 +4,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 
@@ -18,6 +19,37 @@ final class LinkedFloatParseResult {
             Float case recovery\tceylon.language.Float\tdoubleValue\t()D
             closed nominal descriptor\torg.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor\tklass\t(Ljava/lang/Class;[Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;
             """;
+
+    enum Parse {
+        STATIC(LanguageRuntime.FLOAT, "parse"), NULLABLE(FloatParserRuntimeProduct.OWNER, "parseFloat");
+
+        final String owner;
+        final String method;
+
+        Parse(String owner, String method) {
+            this.owner = owner;
+            this.method = method;
+        }
+    }
+
+    static Parse parse(Tree.InvocationExpression call) {
+        var unit = call.getUnit();
+        var primary = call.getPrimary();
+        if (primary instanceof Tree.BaseMemberExpression member
+                && nullableParser(member.getDeclaration(), unit)) return Parse.NULLABLE;
+        if (primary instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp
+                && member.getPrimary() instanceof Tree.BaseTypeExpression qualifier) {
+            var floating = unit.getFloatDeclaration();
+            if (qualifier.getDeclaration() == floating
+                    && member.getDeclaration() == floating.getDirectMember("parse", null, false)) return Parse.STATIC;
+        }
+        return null;
+    }
+
+    static boolean nullableParser(Declaration declaration, Unit unit) {
+        return declaration != null && declaration == unit.getLanguageModuleDeclaration("parseFloat");
+    }
 
     private LinkedFloatParseResult() {}
 

@@ -10798,3 +10798,65 @@ catch fixture. The unchanged Byte replay increased 0.767 and 0.021
 seconds and the ownership control increased 0.026 and 0.021 seconds.
 No timing threshold was crossed. The comparison, XML and logs are
 in `build/m208/matched-timing/`.
+
+## 2026-11-26 M209 Float parser clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 with four workers. The wrapper exited 0 in
+**549.1730724 seconds**, 80.8269276 seconds under budget. All 27 tasks
+executed and 688 tests ran freshly (96 CLI, 421 JVM and 171
+typechecker), with zero failures, errors and skips. Test identities
+match M208. Reports and matching 822-path input manifests are in
+`build/m209/completion/`. The manifest SHA-256 is
+`9e5271313514b4618ca9c2ac528347a79ddc785adde53c2aa507a6d62467bb84`.
+
+The maintained Float family reuses the existing publisher, independent
+Ceylon source-library and runtime observer launches. It adds the
+original parser's public cases and checked call owners, plus compiler
+and registration refusal of a substituted parser. The two packaged
+87-line oracles preserve the 79-line prefix. An untimed replay compares
+both public forms against the checked source tree on 22,643 strings.
+
+| Seconds | M203 incremental | M208 clean | M209 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 549.149 | 549.173 |
+| Expanded Float case | 13.935 | 16.761 | 17.065 |
+| Byte transport and replay case | 27.553 | 29.478 | 29.817 |
+| Other 94 CLI cases, summed | 484.633 | 486.768 | 486.458 |
+| All 421 JVM cases, summed | 773.621 | 769.719 | 778.959 |
+| All 171 typechecker cases, summed | 100.540 | 106.862 | 105.364 |
+
+CLI check finished last, followed by compiler staging. The M209 clean
+wrapper increased 0.024 seconds from M208. The expanded Float case
+increased 0.304 seconds, and Byte replay increased 0.339. No wrapper
+or case threshold was crossed against the comparable clean runs.
+M203 used the incremental command. JUnit sums represent work across
+overlapping forks.
+[M209 evidence](milestone-209-float-parser.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M209 matched timing comparison
+
+All three focused CLI cases ran freshly on the frozen M209 inputs
+with the same staging and worker configuration as M203 and M208.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M208 | M209 |
+| --- | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 53.906 | 54.620 |
+| Expanded Float case | 14.252 | 17.456 | 18.191 |
+| Byte transport and replay | 25.624 | 26.391 | 26.369 |
+| Boxed Float ownership control | 8.264 | 8.290 | 8.304 |
+
+The wrapper increased 4.914 seconds against M203 and 0.714 against
+M208. The expanded Float case increased 3.939 and 0.735 seconds with
+the new parser cases and owner-refusal checks on the existing runtime
+and launch setup. The other two cases stayed within 0.745 seconds of
+M203 and 0.022 seconds of M208. No timing threshold was crossed. The
+comparison, XML and logs are in `build/m209/matched-timing/`.

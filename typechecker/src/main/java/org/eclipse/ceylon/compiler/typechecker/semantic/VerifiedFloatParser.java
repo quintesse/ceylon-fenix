@@ -11,7 +11,8 @@ import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 
 /** Selected bodies in the original Float parser unit after JVM semantic checking. */
-public record VerifiedFloatParser(PlatformJavaMembers.Member leaf, List<Suffix> suffixes, String assertion) {
+public record VerifiedFloatParser(PlatformJavaMembers.Member leaf, List<Suffix> suffixes, String assertion,
+        Tree.CompilationUnit checkedUnit, Function nativeHeader, Function suffixDeclaration) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/parseFloat.ceylon";
     public static final String SHA256 = "829036721cd555ee99fbd0025a74869041e277692b4cfa6d2da8914176881c47";
     static final PlatformJavaMembers.Request REQUEST = new PlatformJavaMembers.Request(
@@ -92,7 +93,7 @@ public record VerifiedFloatParser(PlatformJavaMembers.Member leaf, List<Suffix> 
                 && falsity.getDeclaration() == unit.getFalseValueDeclaration(), "checked assertion condition");
         var message = assertion.getAnnotationList().getAnonymousAnnotation().getStringLiteral().getText();
         return new VerifiedFloatParser(leaf, arms.entrySet().stream().map(arm -> new Suffix(arm.getKey(), arm.getValue())).toList(),
-                message);
+                message, root, (Function) header, suffixModel);
     }
 
     private static Tree.ImportMemberOrType onlyImport(Tree.ImportMemberOrTypeList list) {

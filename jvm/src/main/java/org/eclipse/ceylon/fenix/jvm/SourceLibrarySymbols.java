@@ -83,6 +83,7 @@ final class SourceLibrarySymbols {
     private final boolean floatPair;
     private final boolean floatDirect;
     private final boolean floatParseResult;
+    private final boolean floatParse;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -99,7 +100,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult) {
+            boolean floatParseResult, boolean floatParse) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -119,6 +120,7 @@ final class SourceLibrarySymbols {
         this.floatPair = floatPair;
         this.floatDirect = floatDirect;
         this.floatParseResult = floatParseResult;
+        this.floatParse = floatParse;
         this.numericProtocols = numericProtocols;
     }
 
@@ -126,9 +128,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -184,6 +186,7 @@ final class SourceLibrarySymbols {
                                     member.getDeclarationModel() == transport.element(member.getUnit()).getDeclaration())
                             || floatParseResult && member.getDeclarationModel()
                                     == member.getUnit().getLanguageModuleDeclaration("ParseException")
+                            || floatParse && LinkedFloatParseResult.nullableParser(member.getDeclarationModel(), member.getUnit())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
                             || iterableMap && (member.getDeclarationModel() == iterable.owner
@@ -865,6 +868,11 @@ final class SourceLibrarySymbols {
                     if (!floatPair) reject(invocation, "Float pair extrema require the verified Float pair runtime");
                     var args = listedArguments(invocation, 2, "Linked Float pair extrema require two listed positional arguments");
                     for (var argument : args) expression(argument.getExpression());
+                    break;
+                }
+                if (LinkedFloatParseResult.parse(invocation) != null) {
+                    if (!floatParse) reject(invocation, "Float parsing requires the verified Float parser runtime");
+                    expression(unaryArgument(invocation, "Linked Float parsing requires one listed String input").getExpression());
                     break;
                 }
                 if (FloatExtremaRuntimeProduct.target(invocation) != null) {

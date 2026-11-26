@@ -60,7 +60,8 @@ final class SourceLibraryCompiler {
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
                 sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols,
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
-                runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult());
+                runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
+                runtime != null && runtime.hasFloatParse());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

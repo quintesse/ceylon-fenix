@@ -1995,6 +1995,7 @@ final class ScalarLowering {
     private boolean linkedFloatExtrema;
     private boolean linkedFloatParseResult;
     private boolean linkedFloatParser;
+    private boolean linkedFloatParse;
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private final Set<Tree.Term> privateSingletonRoots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3222,6 +3223,7 @@ final class ScalarLowering {
         return (linkedFinished != null && d == classNameHeader) || nativeDeclaration(d, identityHashHeader)
                 || linkedCharacter != null && (d == linkedCharacter.character || linkedCharacter.protocols.containsKey(d))
                 || linkedOptionalBooleanParser != null && d == linkedOptionalBooleanParser
+                || linkedFloatParse && LinkedFloatParseResult.nullableParser(d, unit)
                 || !sourceLibrary && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
@@ -3492,6 +3494,7 @@ final class ScalarLowering {
             linkedFloatExtrema = runtime.hasFloatExtrema();
             linkedFloatParseResult = runtime.hasFloatParseResult();
             linkedFloatParser = runtime.hasFloatParser();
+            linkedFloatParse = runtime.hasFloatParse();
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                         linkedNumericProtocols.floating(), linkedFloatExtrema);
@@ -8521,6 +8524,17 @@ final class ScalarLowering {
             for (var arg : args) consume(arg, Kind.FLOAT, c);
             return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, pair.getName(), args, loc(c));
         }
+        var parse = LinkedFloatParseResult.parse(c);
+        if (parse != null) {
+            if (!linkedFloatParse) reject(c, "Float parsing requires the verified Float parser runtime");
+            var site = linkedUnaryArgument(c, "Linked Float parsing");
+            var input = expr(site);
+            boolean nullable = parse == LinkedFloatParseResult.Parse.NULLABLE;
+            consume(input, nullable ? Kind.NULLABLE_STRING : Kind.STRING, site);
+            var result = nullable ? new OptionalValue(Kind.FLOAT, true) : scalar(c.getTypeModel(), c);
+            var raw = new RuntimeCall(result, parse.owner, parse.method, List.of(input), loc(c));
+            return nullable ? linkedOptionalFloat(raw, c) : raw;
+        }
         var extremum = FloatExtremaRuntimeProduct.target(c);
         if (extremum != null) return linkedFloatExtremum(c, extremum.getName());
         var aggregate = LinkedFloatAggregates.target(c);
@@ -10614,7 +10628,7 @@ final class ScalarLowering {
     private Expr linkedFloatAggregate(Tree.InvocationExpression call, String method) {
         if (!linkedFloatAggregates)
             reject(call, "Float aggregation requires the verified Float aggregate runtime");
-        var site = floatStreamArgument(call, "Linked Float aggregation");
+        var site = linkedUnaryArgument(call, "Linked Float aggregation");
         if (!LinkedFloatAggregates.input(site.getTypeModel(), linkedIterable))
             reject(site, "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>");
         var stream = linkedFloatStream(site, "Linked Float aggregation");
@@ -10624,7 +10638,7 @@ final class ScalarLowering {
     private Expr linkedFloatExtremum(Tree.InvocationExpression call, String method) {
         if (!linkedFloatExtrema)
             reject(call, "Float stream extrema require the verified Float stream extrema runtime");
-        var site = floatStreamArgument(call, "Linked Float stream extrema");
+        var site = linkedUnaryArgument(call, "Linked Float stream extrema");
         var absence = FloatExtremaRuntimeProduct.absence(call);
         if (absence == null || !FloatExtremaRuntimeProduct.input(site.getTypeModel(), linkedIterable))
             reject(site, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
@@ -10635,19 +10649,23 @@ final class ScalarLowering {
         var raw = new RuntimeCall(Kind.ERASED, LanguageRuntime.FLOAT, method, List.of(descriptor, stream), loc(call));
         if (!absence.isNothing()) {
             var boxed = new CastExpr(new OptionalValue(Kind.FLOAT, true), raw, loc(call));
-            if (sourceLibrary) return boxed;
-            var prelude = new ArrayList<Statement>();
-            var snapshot = snapshotArgument(boxed, prelude);
-            var result = optionalPrimitive(Kind.FLOAT);
-            var present = boundary(boundary(snapshot, Kind.FLOAT, call), result, call);
-            return region(prelude, new SelectExpr(result, new PresentExpr(snapshot, loc(call)), present,
-                    boundary(new NullLiteral(loc(call)), result, call), loc(call)), call);
+            return linkedOptionalFloat(boxed, call);
         }
         return new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, loc(call)),
                 LinkedSingleton.Numeric.FLOAT.read, List.of(), loc(call));
     }
 
-    private Tree.Expression floatStreamArgument(Tree.InvocationExpression call, String operation) {
+    private Expr linkedOptionalFloat(Expr boxed, Node call) {
+        if (sourceLibrary) return boxed;
+        var prelude = new ArrayList<Statement>();
+        var snapshot = snapshotArgument(boxed, prelude);
+        var result = optionalPrimitive(Kind.FLOAT);
+        var present = boundary(boundary(snapshot, Kind.FLOAT, call), result, call);
+        return region(prelude, new SelectExpr(result, new PresentExpr(snapshot, loc(call)), present,
+                boundary(new NullLiteral(loc(call)), result, call), loc(call)), call);
+    }
+
+    private Tree.Expression linkedUnaryArgument(Tree.InvocationExpression call, String operation) {
         var positional = call.getPositionalArgumentList();
         if (call.getNamedArgumentList() != null || positional == null
                 || positional.getPositionalArguments().size() != 1
