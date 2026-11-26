@@ -1343,3 +1343,29 @@ Existing private Iterator formals, helpers and unprojected Iterable
 defaults keep their connected source components on the private owner.
 Direct Float extrema can print an optional result, with `<null>` for absence.
 [M218c contract](../../specs/r4-standalone-float-streams.md)
+
+## Use Float callable references
+
+A standalone application linked to the complete Float runtime can store and
+invoke required-parameter Float references. The constructor follows checked
+import aliases and a transparent `class Real(Float item) => Float(item)`
+declaration. A bound instance method captures its receiver when the value is
+created. An unbound method first takes the receiver and returns a bound method.
+An unbound property takes the receiver and returns the property value. The
+same transparent alias qualifies these unbound members, such as
+`Real.strictlyNegative`.
+
+```ceylon
+Float(Float) make = Float;
+value adding = Float.plus(make(1.0));
+value least = Float.min<Nothing>;
+print(adding(2.0));
+print(least(Singleton(4.0)));
+```
+
+The fixed static values include `smallest`, `largest`, `parse`, `sum`, `product`
+and `min` or `max` with explicit `Null` or `Nothing` type arguments. Stream
+inputs use the public Float carriers and preserve lazy listed evaluation.
+The source-library calling conventions and formatter defaults have separate
+admission rules.
+[M218d contract](../../specs/r4-checked-float-callable-references.md)

@@ -29,14 +29,17 @@ final class FloatExtremaRuntimeProduct {
     }
 
     static Type absence(Tree.InvocationExpression call) {
-        var reference = ((Tree.StaticMemberOrTypeExpression) call.getPrimary()).getTarget();
-        var arguments = reference.getTypeArgumentList();
+        return absence((Tree.StaticMemberOrTypeExpression) call.getPrimary(), call.getTypeModel());
+    }
+
+    static Type absence(Tree.StaticMemberOrTypeExpression primary, Type result) {
+        var unit = primary.getUnit();
+        var arguments = primary.getTarget().getTypeArgumentList();
         if (arguments.size() != 1) return null;
         var type = arguments.getFirst().resolveAliases();
-        if (!type.isNothing() && !type.isExactly(call.getUnit().getNullType())) return null;
-        var expected = type.isNothing() ? call.getUnit().getFloatType()
-                : call.getUnit().getOptionalType(call.getUnit().getFloatType());
-        return call.getTypeModel().isExactly(expected) ? type : null;
+        if (!type.isNothing() && !type.isExactly(unit.getNullType())) return null;
+        var expected = type.isNothing() ? unit.getFloatType() : unit.getOptionalType(unit.getFloatType());
+        return result != null && result.isExactly(expected) ? type : null;
     }
 
     static boolean input(Type type, LinkedIterable iterable, boolean nativeDispatch) {

@@ -11635,3 +11635,63 @@ preserves the prior Program and separate source-library classes, both
 runtime archives and both launchers' prior output. The three-test wrapper
 improved 0.442 seconds. The matched and phase logs are linked in the
 [milestone reconciliation](milestone-218c-standalone-float-streams.md#2026-11-26-round-4-matched-growth-reconciliation).
+
+
+## 2026-11-26 M218d clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **542.264635 seconds** with all 27 tasks
+freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and Temurin
+25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688 tests passed
+(96 CLI, 421 JVM and 171 typechecker) without failures, errors or skips.
+Suite identities match M218c. All 874 frozen source, build and fixture
+paths retained SHA-256
+`7d207be4a8c1d678a6eb006b6448f5dcb84be9fb32515e1dc5bae85a68c29a9f`.
+
+The maintained Float observations retain the 256-line prefix and total
+295 in both launchers. The case now inspects the actual JVM owners and
+descriptors used by required constructor, static and instance callable
+values. The clean wrapper improved 2.008 seconds over M218c. The CLI
+worker started at +16.413 seconds alongside the checker and two JVM
+workers. The CLI check and staging finished last. The comparable clean
+wrapper and individual cases stayed within the growth criteria. Reports
+and the comparison are in `build/m218d/completion/`.
+[Milestone evidence](milestone-218d-checked-float-callable-references.md#2026-11-26-canonical-completion)
+
+
+## 2026-11-26 M218d round 2 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **541.7784689 seconds** with all 27 tasks
+freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and Temurin
+25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688 tests passed
+(96 CLI, 421 JVM and 171 typechecker) without failures, errors or skips.
+Suite identities match M218c. All 874 frozen source, build and fixture
+paths retained SHA-256
+`596d95562857ebe92ea0ae4a90cb52e8d4915967b9510706a0d27599477f23e3`.
+
+The maintained fixture now includes unbound methods and properties on a
+checked transparent Float class alias. Both verified launchers preserve
+the 256-line prefix and match all 299 observations. The clean wrapper
+improved 2.494 seconds over M218c. The CLI worker began at +15.913 seconds
+alongside the checker and two JVM workers. The CLI check and compiler
+staging finished last. No comparable clean timing crossed the growth
+criteria. Full reports and case comparison are in `build/m218d/round-2/`.
+[Milestone evidence](milestone-218d-checked-float-callable-references.md#2026-11-26-round-2-canonical-completion)
+
+
+The exact matched Float timings were 21.441 and 21.024 seconds versus
+21.060 in M218c and 14.252 in M203. Both comparisons cross the cumulative
+growth criterion. Earlier accepted coverage accounts for +6.808 seconds.
+The new callable witness adds about 0.13 seconds of measured expanded
+compile, package, class verification and launch work, close to the clean
+case increase of 0.123 seconds. A matched rerun of the same candidate
+varied by 0.417 seconds. Warmed old-input compiles emitted identical classes
+and became slightly faster. The full reports and phase controls are linked
+in the [milestone reconciliation](milestone-218d-checked-float-callable-references.md#2026-11-26-round-2-matched-growth-reconciliation).

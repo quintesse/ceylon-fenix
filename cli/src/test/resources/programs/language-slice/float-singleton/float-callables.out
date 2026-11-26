@@ -1,0 +1,43 @@
+constructor value input
+true
+true
+true
+alias unbound receiver
+3.0
+alias unbound property
+true
+pair callable first
+pair callable second
+2.0
+3.0
+bind Float once
+bound argument
+5.0
+6.0
+unbound receiver once
+5.0
+6.0
+unbound property input
+true
+unbound property overflow
+equality Object once
+false
+true
+false
+2.75
+illegal format for Float: unexpected character '😀'
+true
+3.0
+7.0
+callable list constructed
+callable list first
+callable list second
+true
+true
+<null>
+source nonempty cursor
+source first
+source second
+callable native tail escaped
+5.0
+7.0

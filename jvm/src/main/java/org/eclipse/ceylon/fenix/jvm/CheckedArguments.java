@@ -17,6 +17,13 @@ final class CheckedArguments {
         return supplied != null && supplied.size() == 1 ? supplied.firstEntry().getValue() : null;
     }
 
+    static Tree.Expression singleListed(Tree.InvocationExpression call) {
+        if (call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null) return null;
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        return arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument listed
+                ? listed.getExpression() : null;
+    }
+
     static LinkedHashMap<Parameter, Tree.Expression> written(Tree.InvocationExpression call, Function method) {
         return written(call, method.getFirstParameterList().getParameters());
     }

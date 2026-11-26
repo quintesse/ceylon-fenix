@@ -20,12 +20,14 @@ import org.eclipse.ceylon.model.typechecker.model.Parameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
+import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Exact standalone source implementations of the two public Float stream owners. */
 final class LinkedFloatStreams {
     private final Map<Declaration, ScalarIr.Reference> parents = new IdentityHashMap<>();
     private final Map<Declaration, ScalarIr.Kind> results = new IdentityHashMap<>();
     private final Set<Declaration> publicBindings = identities();
+    private final Map<Declaration, Tree.Term> callableInitializers = new IdentityHashMap<>();
     private final Set<Tree.SequenceEnumeration> publicListings = Collections.newSetFromMap(new IdentityHashMap<>());
 
     LinkedFloatStreams(List<CheckedUnit> units, LinkedIterable iterable) {
@@ -76,12 +78,17 @@ final class LinkedFloatStreams {
     private void collectTransfers(List<CheckedUnit> units, LinkedIterable iterable, Set<Declaration> producers,
             Map<Declaration, List<Tree.Term>> sources, List<Tree.Term> demand, List<Tree.Term> privateInputs,
             Set<Declaration> privateFormals) {
+        var indirectCalls = new ArrayList<Tree.InvocationExpression>();
         for (var unit : units) unit.compilationUnit().visit(new Visitor() {
             @Override public void visit(Tree.InvocationExpression call) {
                 if (LinkedFloatAggregates.target(call, true) != null || FloatExtremaRuntimeProduct.target(call, true) != null) {
                     var input = CheckedArguments.single(call);
                     if (input != null && streamInput(input, iterable, producers)) demand.add(input);
                 }
+                var primary = ungroup(call.getPrimary());
+                if (primary instanceof Tree.BaseMemberExpression read && read.getDeclaration() instanceof Value
+                        || primary != call.getPrimary() && LinkedFloatCallables.streamInput(primary) != null)
+                    indirectCalls.add(call);
                 var array = LinkedFloatArray.constructor(call);
                 if (array != null && !array.sized()) {
                     var inputs = CheckedArguments.written(call, array.formals());
@@ -97,6 +104,8 @@ final class LinkedFloatStreams {
                 if (initializer != null) {
                     var value = initializer.getExpression();
                     transfer(binding, binding.getType(), value);
+                    if (!binding.isVariable() && binding.getType().getDeclaration() == attribute.getUnit().getCallableDeclaration()
+                            && binding.getType().isExactly(value.getTypeModel())) callableInitializers.put(binding, value);
                     if (binding.isClassOrInterfaceMember() && exactCursor(binding.getType(), attribute.getUnit())) {
                         privateFormals.add(binding);
                         privateInputs.add(value);
@@ -159,6 +168,24 @@ final class LinkedFloatStreams {
         }.setExceptionHandler((failure, site) -> {
             throw new IllegalStateException("Checked Float stream demand selection failed", failure);
         }));
+        for (var call : indirectCalls) {
+            if (!streamCallable(call.getPrimary())) continue;
+            var input = CheckedArguments.singleListed(call);
+            if (input != null && streamInput(input, iterable, producers)) demand.add(input);
+        }
+    }
+
+    boolean streamCallable(Tree.Term term) {
+        term = ungroup(term);
+        if (!(term instanceof Tree.BaseMemberExpression read) || !callableInitializers.containsKey(read.getDeclaration()))
+            return LinkedFloatCallables.streamInput(term) != null;
+        var visited = identities();
+        while (term instanceof Tree.BaseMemberExpression member && visited.add(member.getDeclaration())) {
+            var initializer = callableInitializers.get(member.getDeclaration());
+            if (initializer == null) break;
+            term = ungroup(initializer);
+        }
+        return LinkedFloatCallables.streamInput(term) != null;
     }
 
     private static boolean streamInput(Tree.Term input, LinkedIterable iterable, Set<Declaration> producers) {

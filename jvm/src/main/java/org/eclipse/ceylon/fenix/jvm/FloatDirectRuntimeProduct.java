@@ -51,13 +51,16 @@ final class FloatDirectRuntimeProduct {
     }
 
     static Function staticTarget(Tree.InvocationExpression call, boolean imported) {
-        if (!(call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member)
-                || !staticDeclaration(member.getDeclaration(), call.getUnit())) return null;
+        return call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member ? staticTarget(member, imported) : null;
+    }
+
+    static Function staticTarget(Tree.StaticMemberOrTypeExpression member, boolean imported) {
+        if (!staticDeclaration(member.getDeclaration(), member.getUnit())) return null;
         if (member instanceof Tree.BaseMemberExpression && imported
                 || member instanceof Tree.QualifiedMemberExpression selected
                     && selected.getMemberOperator() instanceof Tree.MemberOp
                     && selected.getPrimary() instanceof Tree.BaseTypeExpression owner
-                    && owner.getDeclaration() == call.getUnit().getFloatDeclaration()) {
+                    && owner.getDeclaration() == member.getUnit().getFloatDeclaration()) {
             return (Function) member.getDeclaration();
         }
         return null;
@@ -68,12 +71,15 @@ final class FloatDirectRuntimeProduct {
     }
 
     static TypedDeclaration target(Tree.QualifiedMemberExpression member) {
+        if (member.getStaticMethodReference()) return null;
+        return instanceTarget(member, member.getPrimary().getTypeModel());
+    }
+
+    static TypedDeclaration instanceTarget(Tree.QualifiedMemberExpression member, Type receiver) {
         if (!(member.getMemberOperator() instanceof Tree.MemberOp)
-                || member.getStaticMethodReference()
                 || !(member.getDeclaration() instanceof TypedDeclaration declaration)
                 || !NAMES.contains(declaration.getName())) return null;
         var floating = member.getUnit().getFloatDeclaration();
-        var receiver = member.getPrimary().getTypeModel();
         return receiver != null && receiver.isExactly(floating.getType())
                 && declaration.getContainer() == floating
                 && declaration == floating.getDirectMember(declaration.getName(), null, false) ? declaration : null;
