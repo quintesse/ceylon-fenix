@@ -60,6 +60,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_INDEXED_RECORD = "META-INF/ceylon-fenix/" + FloatIndexedRuntimeProduct.BINDINGS;
     private static final String FLOAT_FORMAT_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.FORMAT_BINDINGS;
     private static final String FLOAT_FORMAT_HELPERS_RECORD = "META-INF/ceylon-fenix/" + FloatFormatHelpersRuntimeProduct.BINDINGS;
     private static final String STRING_BUILDER_RECORD = "META-INF/ceylon-fenix/" + StringBuilderRuntimeProduct.BINDINGS;
@@ -857,6 +858,31 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_INDEXED_PINS = floatIndexedPins();
+
+    private static Map<String, Pin> floatIndexedPins() {
+        var pins = new HashMap<>(FLOAT_FORMAT_PINS);
+        pins.put(classEntry(ITERABLE), new Pin(1604, "d164910c7c7b85aeac13336ae3a695ddc151d46c30182afeae100b14cc0c0517"));
+        pins.put("ceylon/language/List$impl$Sublist$Cursor.class",
+                new Pin(1552, "b21108874b0f0cdeb04360b9fe5c3ffce0bf5f88fd54b6249abf32dfe24449e9"));
+        pins.put("ceylon/language/List$impl$Sublist.class",
+                new Pin(1829, "21f70fed7571288cf445f3f603dff3f3bebf95483c3ba43aebc60948c2d0734b"));
+        pins.put(classEntry(ListPrefixRuntimeProduct.OWNER),
+                new Pin(5130, "7c979a1621e27339df0b28bf257cc415630a87100cbff6d1edcf649cbc652010"));
+        pins.put(classEntry(LIST), new Pin(668, "64f972e8f860c19afe10e6a38cd768e9b4500d7bac51119d98e4535fb5e4500d"));
+        pins.put("ceylon/language/Mapped$Cursor.class",
+                new Pin(1374, "7b6c16abaee567e21355a0e5fcdfc46a08ded8203103f9bd0531d7a8bc2c3772"));
+        pins.put("ceylon/language/Mapped.class", new Pin(1920, "4ce7778d7436db9d5731373dadf8434506f74df78ae3689b546eab867962d56d"));
+        pins.put(FLOAT_INDEXED_RECORD, new Pin(556, "c97c605935eebdbafda082eb5c7ae92d4a09ac64572e6d66df3ea6bcf6580e01"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv", new Pin(9611, "aad532519e9754f5f9435d65c3511d2dc0eeb2c2a8f8a53c0a3660079babef7f"));
+        pins.put(ENTRY_INDEX, new Pin(16690, "034872334263c0b91ddc516769f34bf0bb3c3cfea354bf4b8f5fe9b0d453d222"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatIndexedPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_INDEXED_PINS, Set.of());
+    }
+
     static void verifyFloatFormatPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_FORMAT_PINS, Set.of());
     }
@@ -960,7 +986,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_FORMAT_RECORD) != null ? FLOAT_FORMAT_PINS
+                var pins = jar.getJarEntry(FLOAT_INDEXED_RECORD) != null ? FLOAT_INDEXED_PINS
+                        : jar.getJarEntry(FLOAT_FORMAT_RECORD) != null ? FLOAT_FORMAT_PINS
                         : jar.getJarEntry(FLOAT_FORMAT_HELPERS_RECORD) != null ? FLOAT_FORMAT_HELPERS_PINS
                         : jar.getJarEntry(STRING_BUILDER_RECORD) != null ? STRING_BUILDER_PINS
                         : jar.getJarEntry(FLOAT_PARSE_RECORD) != null ? FLOAT_PARSE_PINS
@@ -1076,6 +1103,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD); }
     boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD); }
     boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD); }
 

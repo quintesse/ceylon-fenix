@@ -87,6 +87,7 @@ final class SourceLibrarySymbols {
     private final boolean stringBuilder;
     private final boolean formatHelpers;
     private final boolean floatFormat;
+    private final boolean floatIndexed;
     private final LinkedNumericProtocols numericProtocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
@@ -103,7 +104,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -127,6 +128,7 @@ final class SourceLibrarySymbols {
         this.stringBuilder = stringBuilder;
         this.formatHelpers = formatHelpers;
         this.floatFormat = floatFormat;
+        this.floatIndexed = floatIndexed;
         this.numericProtocols = numericProtocols;
     }
 
@@ -134,9 +136,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -194,6 +196,7 @@ final class SourceLibrarySymbols {
                                     == member.getUnit().getLanguageModuleDeclaration("ParseException")
                             || floatParse && LinkedFloatParseResult.nullableParser(member.getDeclarationModel(), member.getUnit())
                             || floatFormat && member.getDeclarationModel() == member.getUnit().getLanguageModuleDeclaration("formatFloat")
+                            || floatIndexed && member.getDeclarationModel() == member.getUnit().getListDeclaration()
                             || stringBuilder && LinkedStringBuilder.importable(member.getDeclarationModel(), member.getUnit())
                             || numericProtocols.binaryName(member.getDeclarationModel()) != null
                             || numericProtocols.number() && comparisonDeclaration(member.getDeclarationModel())
@@ -270,7 +273,8 @@ final class SourceLibrarySymbols {
         } else if (syntax instanceof Tree.ClassDefinition klass) {
             var model = klass.getDeclarationModel();
             if (model.isAbstract() || !model.getTypeParameters().isEmpty() || klass.getCaseTypes() != null
-                    || klass.getExtendedType() != null || klass.getParameterList() == null
+                    || klass.getExtendedType() != null && !(floatIndexed && LinkedFloatIndex.explicitObject(klass))
+                    || klass.getParameterList() == null
                     || model.getSatisfiedTypes().size() > 1 && !numberParents(model))
                 reject(klass, "Source library classes require a concrete nongeneric positional initializer and at most one source interface");
             var appliedParents = new ArrayList<TypeUse>();
@@ -364,6 +368,11 @@ final class SourceLibrarySymbols {
                     parameters.add(checked.getModel());
                 }
                 member(declaration, method, owner, model, inputs, declaration.isDeclaredVoid() ? null : declaration.getType());
+            } else if (statement instanceof Tree.AttributeGetterDefinition getter && floatIndexed
+                    && LanguageRuntime.LIST.equals(LinkedFloatIndex.refinementOwner(getter.getDeclarationModel()))
+                    && List.of("size", "lastIndex").contains(getter.getDeclarationModel().getName())) {
+                var value = getter.getDeclarationModel();
+                member(value, getter, owner, model, List.of(), value.getType());
             } else if (statement instanceof Tree.AttributeDeclaration attribute) {
                 var value = attribute.getDeclarationModel();
                 boolean counter = sharedIteration && value.isVariable() && !value.isShared() && model instanceof org.eclipse.ceylon.model.typechecker.model.Class
@@ -399,7 +408,8 @@ final class SourceLibrarySymbols {
         boolean iteratorNext = sharedIteration && root == iterator.next();
         boolean iterableIterator = iterableMap && root == iterable.iterator;
         var numericOwner = numericProtocols.memberOwner(root);
-        if (!iteratorNext && !iterableIterator && numericOwner == null && !owners.containsKey(root.getContainer()))
+        var listOwner = floatIndexed ? LinkedFloatIndex.refinementOwner(declaration) : null;
+        if (!iteratorNext && !iterableIterator && numericOwner == null && listOwner == null && !owners.containsKey(root.getContainer()))
             reject(syntax, "Source library refinement requires a supplied source declaration");
         if (iteratorNext) {
             var application = iterator.application(model.getType().getSupertype(iterator.owner()));
@@ -417,7 +427,7 @@ final class SourceLibrarySymbols {
         var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
-        var rootOwner = iteratorNext ? LanguageRuntime.ITERATOR : iterableIterator ? LanguageRuntime.ITERABLE
+        var rootOwner = listOwner != null ? listOwner : iteratorNext ? LanguageRuntime.ITERATOR : iterableIterator ? LanguageRuntime.ITERABLE
                 : numericOwner != null ? numericOwner : owners.get(root.getContainer()).binaryName();
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
                 name, result, inputs, rootOwner, root.getName(), callable));
@@ -554,6 +564,9 @@ final class SourceLibrarySymbols {
             var builder = LanguageRuntime.STRING_BUILDER;
             return new TypeUse(builder, builder, "StringBuilder", Set.of(builder));
         }
+        if (floatIndexed && LinkedFloatIndex.list(type, unit))
+            return new TypeUse(applied(LanguageRuntime.LIST, List.of(LanguageRuntime.FLOAT)), LanguageRuntime.LIST,
+                    "List<Float>", Set.of(LanguageRuntime.LIST, LanguageRuntime.FLOAT));
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
@@ -635,6 +648,7 @@ final class SourceLibrarySymbols {
             signature(occupied, erased(member), actual, syntax);
             var root = root(actual);
             if (root != actual) {
+                if (floatIndexed && LinkedFloatIndex.refinementOwner(actual) != null) continue;
                 if (sharedIteration && root == iterator.next() || iterableMap && root == iterable.iterator) continue;
                 if (numericProtocols.memberOwner(root) != null) {
                     signature(occupied, signature(member.javaName(), LinkedNumericProtocols.erasedParameters(root)), actual, syntax);
@@ -722,6 +736,9 @@ final class SourceLibrarySymbols {
                 reject(statement, "Source library bodies do not support local declarations");
             switch (statement) {
                 case Tree.MethodDefinition method -> statements(method.getBlock(), method.getDeclarationModel().getType());
+                case Tree.AttributeGetterDefinition getter when floatIndexed
+                        && LanguageRuntime.LIST.equals(LinkedFloatIndex.refinementOwner(getter.getDeclarationModel())) ->
+                    statements(getter.getBlock(), getter.getDeclarationModel().getType());
                 case Tree.MethodDeclaration method -> {
                     if (method.getSpecifierExpression() != null)
                         typedExpression(method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType());
@@ -853,6 +870,11 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                var listSlot = LinkedFloatIndex.slot(member);
+                if (floatIndexed && (listSlot == LinkedFloatIndex.Slot.SIZE || listSlot == LinkedFloatIndex.Slot.REST)) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (formatHelpers && LinkedFormatText.reversed(member)) {
                     expression(member.getPrimary());
                     break;
@@ -885,6 +907,15 @@ final class SourceLibrarySymbols {
                     if (!stringBuilder) reject(invocation, "StringBuilder requires the verified StringBuilder runtime");
                     listedArguments(invocation, 0, "Linked StringBuilder construction has no arguments");
                     break;
+                }
+                if (primary instanceof Tree.QualifiedMemberExpression access) {
+                    var index = LinkedFloatIndex.slot(access);
+                    if (index == LinkedFloatIndex.Slot.LIST_INDEX || index == LinkedFloatIndex.Slot.ITERABLE_INDEX) {
+                        if (!floatIndexed) reject(invocation, "Float indexing requires the verified indexed collection runtime");
+                        expression(access.getPrimary());
+                        expression(unaryArgument(invocation, "Linked Float index requires one listed Integer").getExpression());
+                        break;
+                    }
                 }
                 if (formatHelpers && primary instanceof Tree.QualifiedMemberExpression member) {
                     if (LinkedFormatText.repeat(member)) {
@@ -1082,12 +1113,14 @@ final class SourceLibrarySymbols {
     private ScalarIr.Reference iterableReceiver(Type type) {
         var carrier = iterable.carrier(type);
         if (carrier != null) return carrier;
+        if (floatIndexed && LinkedFloatIndex.receiver(type, type.getDeclaration().getUnit())) return LinkedIterable.FLOAT;
         return owners.containsKey(type.resolveAliases().getDeclaration()) ? iterable.sourceProducer(type) : null;
     }
 
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
         var unit = type.getDeclaration().getUnit();
+        if (floatIndexed && LinkedFloatIndex.list(type, unit)) return true;
         if (formatHelpers && LinkedCharacterSpan.exact(type, unit)) return true;
         if (stringBuilder && LinkedStringBuilder.exact(type, unit)) return true;
         if (floatParseResult && (LinkedFloatParseResult.result(type, unit) || LinkedFloatParseResult.failure(type, unit)))

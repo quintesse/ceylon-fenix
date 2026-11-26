@@ -1199,3 +1199,20 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 Supply the runtime JAR through `--language-runtime` for application and
 source-library compilation.
 [M212 contract](../../specs/r4-float-formatter.md)
+
+## Read indexed Float collections
+
+A source library can export an exact `List<Float>` and implement it
+with a concrete source class that explicitly extends `Object()`.
+Both its List and Iterable views call its indexed implementation.
+The plain Iterable default acquires an iterator and reads in order,
+including on a negative index. A List tail uses the original live
+view with captured bounds.
+
+```powershell
+$runtime = 'build/ceylon.language-float-indexed.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-indexed $runtime
+```
+
+Supply the runtime JAR through `--language-runtime`.
+[M213 contract](../../specs/r4-float-indexed-collections.md)

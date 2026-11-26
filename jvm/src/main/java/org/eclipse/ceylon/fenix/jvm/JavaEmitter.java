@@ -263,12 +263,29 @@ final class JavaEmitter {
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
         var parents = owner.parents().isEmpty() ? "" : " implements "
                 + String.join(", ", owner.parents().stream().map(this::logicalType).toList());
+        boolean floatList = owner.parents().stream().anyMatch(parent -> parent.logical().equals("List<Float>"));
+        if (floatList) parents += ", " + linkedIterableType(LinkedIterable.FLOAT, false);
         line(visibility(owner.shared()) + (iface ? "interface " : "final class ") + declaration + parents + " {",
                 object.location());
         emitCondition();
         if (!iface) {
             if (owner.parents().stream().anyMatch(parent -> parent.logical().equals("Iterable<Float,Nothing>")))
                 emitNonemptyMapAbsence(object);
+            if (floatList) {
+                var slots = object.members().stream().map(member -> library.implementations().get(member.implementation()).javaName()).toList();
+                if (!slots.contains("getSize")) {
+                    line("public long getSize() {", object.location());
+                    line("var lastIndex = getLastIndex();", null);
+                    line("return 1 + (lastIndex == null ? -1 : lastIndex.longValue());", null);
+                    line("}", null);
+                }
+                if (!slots.contains("getRest")) {
+                    line("public " + reference(LanguageRuntime.LIST) + "<? extends " + reference(LanguageRuntime.FLOAT) + "> getRest() {", object.location());
+                    line("return new " + reference(ListPrefixRuntimeProduct.OWNER) + "<>(" + reference(LanguageRuntime.FLOAT)
+                            + ".$TypeDescriptor$, this).getRest();", null);
+                    line("}", null);
+                }
+            }
             boolean singleton = object.singleton() instanceof FirstAccessObject;
             var constructor = owner.constructor();
             var parameters = new ArrayList<String>();
@@ -1169,6 +1186,7 @@ final class JavaEmitter {
             return c.binding();
         }
         if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
+        if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (k instanceof Reference r) {
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));

@@ -15,6 +15,7 @@ import consumer.DirectOperands;
 import consumer.Extrema;
 import consumer.FloatParser;
 import consumer.FormatterInputs;
+import consumer.Indexed;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
@@ -25,8 +26,10 @@ import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
 import producer.Nonempty;
+import producer.FloatList;
 import producer.ParseResults;
 import producer.Producer;
+import producer.SizedByLast;
 import producer.Values;
 
 public final class FloatSingletonObserver {
@@ -106,10 +109,95 @@ public final class FloatSingletonObserver {
         var implementation = verifyFloatParser(consumerOrigin);
         var builder = verifyStringBuilder(consumerOrigin);
         var formatter = verifyFormatterInputs(consumerOrigin);
+        var sublist = verifyFloatIndexed(producerOrigin, consumerOrigin, finished);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
-                ParseException.class, parser, implementation, ceylon.language.String.class, builder, formatter, util);
+                ParseException.class, parser, implementation, ceylon.language.String.class, builder, formatter, util,
+                ceylon.language.List.class, ceylon.language.List$impl.class, sublist);
+    }
+
+    private static Class<?> verifyFloatIndexed(Path producerOrigin, Path consumerOrigin, Object finished) throws Exception {
+        require(origin(FloatList.class).equals(producerOrigin) && origin(SizedByLast.class).equals(producerOrigin)
+                && origin(Indexed.class).equals(consumerOrigin), "independent indexed producer and consumer artifacts");
+        var calls = new Indexed();
+        var list = new FloatList(1.5, 3);
+        require(list.getList() == list && list.getIterable() == list && calls.widen(list) == list,
+                "the public List and Iterable views preserve identity");
+        require(calls.size(list) == 3 && list.getSizeReads() == 1, "direct virtual size once");
+        var first = calls.byList(list, 0);
+        require(Double.doubleToRawLongBits(first.doubleValue()) == Long.MIN_VALUE
+                && calls.byIterable(calls.widen(list), 1).doubleValue() == 1.5 && list.getIndexedReads() == 12,
+                "both exact JVM owners dispatch to the source index");
+        require(calls.byList(list, -1) == null && calls.byIterable(calls.widen(list), 9) == null
+                && list.getSizeReads() == 1 && list.getIteratorOpens() == 0, "virtual index misses use no size or cursor");
+        var tail = calls.tail(list);
+        require(tail.getSize() == 2 && list.getSizeReads() == 3 && calls.widen(tail) == tail,
+                "rest reads owner size twice and captures bounds");
+        var tail2 = calls.tail(tail);
+        require((Object) calls.tail(tail2) == ceylon.language.empty_.get_()
+                && calls.byList(tail2, 0).doubleValue() == -2.0 && calls.byList(tail, 2) == null,
+                "nested live bounds and canonical empty tail");
+        var a = tail.iterator();
+        var b = tail.iterator();
+        require(calls.byList(tail, 0).doubleValue() == 1.5 && list.change() == 1
+                && ((Float) a.next()).doubleValue() == 4.5 && ((Float) b.next()).doubleValue() == 4.5
+                && ((Float) a.next()).doubleValue() == -2.0 && a.next() == finished && a.next() == finished
+                && calls.byIterable(calls.widen(tail), 0).doubleValue() == 4.5 && list.getIteratorOpens() == 0,
+                "live tail and independent indexed cursors");
+        var shrinking = new FloatList(3.0, 3);
+        var captured = calls.tail(shrinking);
+        var cursor = captured.iterator();
+        require(shrinking.shrink() == 1 && captured.getSize() == 2 && calls.byList(captured, 0) == null,
+                "tail retains bounds and observes a newly missing indexed value");
+        var nl = System.lineSeparator();
+        var missing = "Assertion failed" + nl + "\tviolated is Element null" + nl
+                + "\t\texpression has type ceylon.language::null which is not a subtype of ceylon.language::Float";
+        for (int i = 0; i < 2; i++) {
+            try {
+                cursor.next();
+                throw new AssertionError("cursor returned a null Float");
+            } catch (ceylon.language.AssertionError error) {
+                require(error.getMessage().equals(missing), "original live-tail assertion: " + error.getMessage());
+            }
+        }
+        require(shrinking.getIndexedReads() == 223 && cursor.next() == finished && cursor.next() == finished,
+                "each failed Float read advances the checked cursor");
+        var one = new SizedByLast(6.0);
+        require(calls.size(one) == 1 && one.getLastIndexReads() == 1
+                && (Object) calls.tail(one) == ceylon.language.empty_.get_() && one.getLastIndexReads() == 2,
+                "checked default size and one probe on a short tail");
+        try {
+            list.iterator();
+            throw new AssertionError("source iterator must throw");
+        } catch (ArithmeticException expected) {
+            require(list.getIteratorOpens() == 1, "source iterator failure proves dispatch bypass");
+        }
+        require(calls.byIterable(new Values(2, false), 1).doubleValue() == 2.75
+                && calls.byIterable(new Values(2, false), 2) == null
+                && calls.byIterable(new Values(2, false), -1) == null
+                && calls.byNonempty(new Nonempty(false), 0).getStrictlyNegative(),
+                "plain source Iterable default and Nothing absence");
+        var opens = new int[1];
+        var pulls = new int[1];
+        var fault = new IllegalStateException("indexed tail");
+        Iterable<Float, ceylon.language.Null> stream = () -> {
+            opens[0]++;
+            return () -> {
+                if (++pulls[0] == 1) return null;
+                throw fault;
+            };
+        };
+        require(calls.byIterable(stream, 0) == null && opens[0] == 1 && pulls[0] == 1,
+                "matched nullable element returns before the throwing tail");
+        pulls[0] = 0;
+        try {
+            calls.byIterable(stream, -1);
+            throw new AssertionError("negative iterable index skipped the original scan");
+        } catch (IllegalStateException expected) {
+            require(expected == fault && opens[0] == 2 && pulls[0] == 2, "negative scan preserves abrupt pull identity");
+        }
+        return tail.getClass();
     }
 
     private static Class<?> verifyFormatterInputs(Path consumerOrigin) throws Exception {

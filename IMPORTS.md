@@ -2442,3 +2442,18 @@ The maintained formatting oracle adapts 55 cases from the pinned
 It runs the two full-range endpoint cases and additional Unicode,
 numeric, assertion and evaluation-order controls.
 [M212 contract](specs/r4-float-formatter.md)
+
+## M213 checked indexed collections
+
+The unchanged `Iterable.ceylon` and `List.ceylon` supply the checked
+index loop, List's indexed formal, size and rest defaults, and the
+Sublist bounds and cursor. The linked rest returns a live view of its
+original List. Its JVM generic return admits a covariant List while
+retaining the existing erased descriptor.
+
+The source Float list implements both existing JVM interfaces.
+List and Iterable retain their independent JVM parent contracts.
+The compiler widens the genuine dual carrier without allocating an
+iterator adapter. The existing List companion also retains the
+String prefix behavior.
+[M213 contract](specs/r4-float-indexed-collections.md)

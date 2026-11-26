@@ -11060,3 +11060,81 @@ incremental wrapper is a separate measurement, with equivalent cases
 and commands compared in the matched section above. JUnit sums
 represent work across overlapping forks.
 [M212 evidence](milestone-212-float-formatter.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M213 round 1 indexed Float clean validation
+
+The standard clean offline check and compiler staging ran all 27 tasks
+and 688 fresh tests in **542.3524442 seconds**, with no failure, error
+or skip. The changed Float case took 19.561 seconds and Byte replay took
+28.762. The comparable M212 wrapper took 541.8159002 seconds, with Float
+and Byte cases at 18.657 and 28.536 seconds. The Float case is 5.626
+seconds longer than the M203 case from the incremental suite. The
+matched command measured 4.923 seconds of growth on the same candidate,
+below the 5-second absolute threshold. The independent review found a
+missing assertion detail and stale omission rows, so round 1 required
+changes. Reports and the 844-path input manifest are in
+`build/m213/round-1-completion/`.
+[Round 1 findings](milestone-213-float-indexed-collections.md#2026-11-26-independent-review-round-1)
+
+## 2026-11-26 M213 matched timing comparison
+
+The same three CLI cases ran freshly on both frozen M213 candidates with
+the established staging and worker configuration.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M212 | M213 round 1 | M213 round 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 54.847 | 55.689 | 55.553 |
+| Expanded Float case | 14.252 | 18.664 | 19.175 | 19.098 |
+| Byte transport and replay | 25.624 | 26.270 | 26.684 | 26.563 |
+| Boxed Float ownership control | 8.264 | 8.357 | 8.290 | 8.315 |
+
+The round 2 Float case increased 4.846 seconds against M203 and
+0.434 against M212. The wrapper increased 5.847 and 0.706 seconds.
+Both stayed below their absolute growth thresholds. Byte and boxed
+ownership controls moved by no more than 0.939 seconds from either
+baseline. Round 2 adds the checked live-tail assertion proof and
+omission ledger verification to the maintained indexed List and
+Iterable coverage. Reports and comparisons are in
+`build/m213/round-1-matched-timing/` and `build/m213/matched-timing/`.
+[Round 2 fixes](milestone-213-float-indexed-collections.md#2026-11-26-round-1-fixes-and-focused-verification)
+
+## 2026-11-26 M213 round 2 indexed Float clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle
+9.2.1 with four workers. The wrapper exited 0 in **544.8901443 seconds**,
+85.1098557 seconds under budget. All 27 tasks executed and all 688
+tests ran freshly (96 CLI, 421 JVM and 171 typechecker), with zero
+failures, errors or skips. Test identities match M212. Reports and
+matching 844-path manifests are in `build/m213/completion/` at SHA-256
+`309c6404ba7cbf43f037d55dbfde1f078bcdb62d2f46754349b4cdb0406839ab`.
+
+The maintained Float family adds separate Ceylon indexed List and
+Iterable calls, live tails, size and iterator effects, the complete
+assertion after shrinkage, and refused runtime substitution. It
+reuses both packaged launch routes and preserves all 133 output lines.
+
+| Seconds | M203 incremental | M212 clean | M213 round 2 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 541.816 | 544.890 |
+| Expanded Float case | 13.935 | 18.657 | 19.218 |
+| Byte transport and replay case | 27.553 | 28.536 | 28.846 |
+| Other 94 CLI cases, summed | 484.633 | 479.895 | 480.205 |
+| All 421 JVM cases, summed | 773.621 | 760.546 | 756.339 |
+| All 171 typechecker cases, summed | 100.540 | 108.213 | 107.561 |
+
+CLI check finished last, followed by compiler staging. The comparable
+clean wrapper increased 3.074 seconds (0.57 percent) from M212. The
+Float case grew 0.561 seconds and Byte replay grew 0.310. No comparable
+clean threshold was crossed. The M203 incremental signal uses a
+different command. The matched measurements above compare the same
+command and resolve that signal. Aggregated JUnit times measure work
+across overlapping forks.
+[M213 evidence](milestone-213-float-indexed-collections.md#2026-11-26-frozen-completion-round-2)
