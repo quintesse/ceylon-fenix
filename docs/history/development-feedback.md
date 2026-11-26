@@ -11979,3 +11979,26 @@ showed a consistent regression. A phase probe measured 5.992 seconds
 for verified export and publication and 3.626 seconds for separate
 compilation and relocated execution of both callers.
 [Runtime growth investigation](milestone-225-selected-string-contains-every.md#2026-11-26-runtime-growth-investigation)
+
+## 2026-11-26 M226 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **578.4476243 seconds** on Windows 11 Pro
+26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28
+tasks executed freshly. All 694 tests passed (99 CLI, 421 JVM and 174
+checker) with zero failures, errors or skips. CLI tests, check and
+compiler staging finished last. The existing String and Category
+linkage case now covers both checked defaults, independent early
+success and early failure, and each native bridge and callback. All
+942 frozen inputs match SHA-256
+`a62535fdff8d54ef42e52dc8f982d494d1f5fd2d2f7ca4e4128461bf2fc4048b`.
+[Command and evidence](milestone-226-selected-string-contains-any.md#2026-11-26-fresh-clean-validation)
+
+The wrapper took 10.737 fewer seconds than M225, the preceding and
+batch-start baseline. The expanded case took 12.672 seconds compared
+with 12.068 seconds. The 98 unchanged CLI cases took 10.303 fewer
+JUnit seconds. No growth threshold was reached.
+[Runtime growth review](milestone-226-selected-string-contains-any.md#2026-11-26-runtime-growth-review)

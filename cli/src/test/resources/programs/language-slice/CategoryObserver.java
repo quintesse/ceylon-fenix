@@ -26,6 +26,9 @@ public final class CategoryObserver {
         var failing = new Guarded(true, Character.instance('A'), Character.instance('Z'));
         check(!receiver.containsEvery(failing), "Failed membership should short circuit");
         failing.checkVisits(2);
+        var firstMatch = new Guarded(true, Character.instance('Z'), String.instance("BC"));
+        check(receiver.containsAny(firstMatch), "Matching boxed substring should short circuit");
+        firstMatch.checkVisits(2);
         var empty = new Guarded(false);
         check(String.containsEvery("A🚀BC", empty), "Exhausted cursor should succeed");
         empty.checkVisits(1);
@@ -58,7 +61,7 @@ public final class CategoryObserver {
             return () -> {
                 int index = reads++;
                 if (index < values.length) return values[index];
-                check(!poisonExhaustion && index == values.length, "Read past the first failure or exhaustion");
+                check(!poisonExhaustion && index == values.length, "Read after the decisive element or exhaustion");
                 return finished_.get_();
             };
         }

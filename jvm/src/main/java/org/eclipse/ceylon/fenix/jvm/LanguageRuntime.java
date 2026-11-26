@@ -547,24 +547,24 @@ final class LanguageRuntime {
 
     private static Map<String, Pin> selectedStringPins() {
         var pins = new HashMap<>(STRING_PINS);
-        pins.put(CATEGORY_RECORD, new Pin(1936, "5ad8fe70ae6e94e4a1f2e1f17dacb10dc487ea9ab40d68bee68142356fbf1c27"));
+        pins.put(CATEGORY_RECORD, new Pin(2771, "a5cb80066be03ca91bfaed55082e84b84876bf219e7877a72000fcc6f702d1e4"));
         pins.put("META-INF/ceylon-fenix/" + ContextualRuntimeProduct.SOURCE_MAP,
                 new Pin(3803, "fd016d90065cf976bc66e4190e4fb8932cb76bc8b77d10c14d8a3f0227125fd5"));
-        pins.put(ENTRY_INDEX, new Pin(12020, "ce3665376bac538c8dea111943a3f48ef0cfcd61db4df49faea3a5c1033fda2b"));
+        pins.put(ENTRY_INDEX, new Pin(12020, "7f5c3802e61074dac3a6babb5de7812fd0dccf20ea95f909a5cd1f479f5d3bb8"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
-                new Pin(8001, "4afa1c44e91a8b2d5bd7b73de50505803c27e7be178007169a2f3c941abbd565"));
+                new Pin(8041, "0e799f498abb8245cdeac993415f39ad8fd5fbf20847be1e8da9ae95a81fa567"));
         pins.put(PROVENANCE, new Pin(9360, "e12472014d6e45e38a4027f922d51116c0745c4c1775b90fd10475224e1d3c61"));
         pins.put(classEntry(CategoryRuntimeProduct.COMPANION),
-                new Pin(1020, "b815d7ea4cad4f392eb5e8bf43abf8bf49db14c20e74cc4b0fda6c7cdef21859"));
+                new Pin(1160, "e6e1e3a01c807ea5b6a59ba663dd9d4e84816161eb44ba35e22b1890a978b0a5"));
         pins.put(classEntry(CategoryRuntimeProduct.OWNER),
-                new Pin(489, "4487de481355c14e3c9c4d9cc99ef22772328d803add6a118bdb816b82db86a9"));
+                new Pin(519, "418845b85d08deea6506854e0b4c273d73532bcfd982d087080695411c63eca5"));
         pins.put(classEntry("ceylon.language.Contextual$Using"),
                 new Pin(1324, "e48ef8d111d0fb04ec4b523679c1b696600cef3b356d8b0cc986582877306b42"));
         pins.put(classEntry("ceylon.language.Contextual"),
                 new Pin(3395, "03ec674a4cf1cdb47a3f832a3e949b2530d7fb961db6c9d64f45b709c22c0609"));
         pins.put(classEntry("ceylon.language.Obtainable"),
                 new Pin(215, "d6c787c21d3e406840202c2666959d901fa88f12e7644b16ca7550c3471c6176"));
-        pins.put(classEntry(STRING), new Pin(6295, "ab5c4e4221196aa1f4c083222d716d8418b1b037289bfccd3bdb2856dd4bacb0"));
+        pins.put(classEntry(STRING), new Pin(6458, "d0b8e19a05ab9aba151a44327a59efb01425d10d5eb9f3f89dbd9b17f13af736"));
         pins.put(classEntry("ceylon.language.Usable"),
                 new Pin(109, "367da4f8292fa8b28634729504a24577672776c31b18cd4256e2d7d87e47b8c6"));
         return Map.copyOf(pins);

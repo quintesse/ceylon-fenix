@@ -9002,7 +9002,10 @@ final class ScalarLowering {
         }
         if (linkedString && LinkedString.constructor(c)) return linkedStringConstructor(c);
         if (linkedString && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
-            if (linkedCategory && LinkedString.containsEvery(member)) return linkedStringContainsEvery(member, c);
+            if (linkedCategory) {
+                var categoryDefault = LinkedString.categoryDefault(member);
+                if (categoryDefault != null) return linkedStringCategoryDefault(categoryDefault, member, c);
+            }
             var slot = LinkedString.slot(member, linkedListPrefix);
             if (slot != null) {
                 if (c.getNamedArgumentList() != null)
@@ -11740,14 +11743,14 @@ final class ScalarLowering {
         return new RuntimeMemberCall(Kind.BOOLEAN, receiver, LinkedString.Slot.PREFIX.method, List.of(prefix), loc(call));
     }
 
-    private Expr linkedStringContainsEvery(Tree.QualifiedMemberExpression member, Tree.InvocationExpression call) {
-        var input = linkedUnaryArgument(call, "String.containsEvery");
+    private Expr linkedStringCategoryDefault(String method, Tree.QualifiedMemberExpression member, Tree.InvocationExpression call) {
+        var input = linkedUnaryArgument(call, "String." + method);
         if (!LinkedString.exact(input.getTypeModel(), unit))
-            reject(input, "Linked String.containsEvery requires an exact String operand in the checked {Object*} slot");
+            reject(input, "Linked String." + method + " requires an exact String operand in the checked {Object*} slot");
         var receiver = expr(member.getPrimary());
         consume(receiver, Kind.STRING, member);
         var characters = linkedStringBox(expr(input), input);
-        return new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, "containsEvery", List.of(receiver, characters), loc(call));
+        return new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, method, List.of(receiver, characters), loc(call));
     }
 
     private Expr linkedStringObject(Expr input, Node site) {

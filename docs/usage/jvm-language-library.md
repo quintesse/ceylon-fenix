@@ -230,18 +230,20 @@ java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/selected-string-a
 java -Xverify:all --limit-modules java.base -cp "build/selected-string-app/classes;$runtime" org.eclipse.ceylon.fenix.generated.Program
 ~~~
 
-The example prints `true`, `false`, `true` and `false`. Ordinary Ceylon
-applications can call the checked inherited method with an exact String
-receiver and String operand. The operand is traversed as its original
-Character iterable. Separately compiled Java callers can also supply a
-runtime `Iterable` of Character boxes or boxed String substrings.
+The example prints `true`, `false`, `true`, `false` for `containsEvery`
+and `true`, `false`, `false` for `containsAny`. Ordinary Ceylon
+applications can call either checked inherited method with an exact
+String receiver and String operand. The operand is traversed as its
+original Character iterable. Separately compiled Java callers can also
+supply a runtime `Iterable` of Character boxes or boxed String substrings.
 
 `LanguageLibraryBuilder.buildSelectedStringContainsEvery(Path sourceExport, Path outputDirectory)`
 publishes the same `string.jar` and `selection.tsv`. The report includes
 the checked branches and a `[category_bindings]` table that matches the
 JAR's `META-INF/ceylon-fenix/category-bindings.tsv` entry. The ordinary
 `--language-runtime` reader verifies the fingerprints of all entries.
-[M225 contract](../../specs/r4-selected-string-contains-every.md)
+[M225 contract](../../specs/r4-selected-string-contains-every.md) ·
+[M226 contract](../../specs/r4-selected-string-contains-any.md)
 
 ## Compile independent Iterator libraries
 

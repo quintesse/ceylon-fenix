@@ -74,11 +74,16 @@ final class StringRuntimeProduct {
     }
 
     private static String categoryMembers(List<String> source, boolean membershipIncluded) {
-        return "\n" + (membershipIncluded ? "" : select(source, 1195, 1212))
-                + select(source, 1268, 1273)
-                + select(source, 3340, 3343).replace("Category$impl<? super java.lang.Object>", "Category$impl<java.lang.Object>")
-                        .replace("Object.$TypeDescriptor$, this", "this")
-                + select(source, 3350, 3353);
+        var members = new StringBuilder("\n");
+        if (!membershipIncluded) members.append(select(source, 1195, 1212));
+        members.append(select(source, 3340, 3343)
+                .replace("Category$impl<? super java.lang.Object>", "Category$impl<java.lang.Object>")
+                .replace("Object.$TypeDescriptor$, this", "this"));
+        for (var slot : CategoryRuntimeProduct.DEFAULTS) {
+            members.append(select(source, slot.scalarStart(), slot.scalarEnd()));
+            members.append(select(source, slot.instanceStart(), slot.instanceEnd()));
+        }
+        return members.toString();
     }
 
     private static String select(List<String> lines, int from, int to) {

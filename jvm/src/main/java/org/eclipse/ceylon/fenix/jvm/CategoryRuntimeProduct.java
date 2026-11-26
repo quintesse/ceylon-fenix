@@ -14,7 +14,7 @@ import org.eclipse.ceylon.fenix.jvm.LanguageSelectionReport.Binding;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 
-/** Projects the selected Category default and records its native String call edge. */
+/** Projects the selected Category defaults and records their native String call edges. */
 final class CategoryRuntimeProduct {
     static final String SOURCE = "language/src/ceylon/language/Category.ceylon";
     static final String STRING_SOURCE = "language/src/ceylon/language/String.ceylon";
@@ -24,12 +24,16 @@ final class CategoryRuntimeProduct {
     static final String BINDINGS = "category-bindings.tsv";
     static final String ACCESSOR = "$ceylon$language$Category$impl";
     static final String ITERABLE_PREDICATE = "(Lceylon/language/Iterable;)Z";
+    static final List<DefaultSlot> DEFAULTS = List.of(
+            new DefaultSlot("containsEvery", 1268, 1273, 3350, 3353),
+            new DefaultSlot("containsAny", 1261, 1266, 3345, 3348));
     static final String OMISSIONS = """
-            Category outside contains and containsEvery	This projection admits the selected default through native String
+            Category outside contains, containsEvery and containsAny	This projection admits the two checked defaults through native String
             Category companion reification	The checked loop dispatches on its receiver and uses Object erasure
-            String.containsEvery application inputs	This lowering admits exact String operands as Character iterables
+            String.containsEvery and String.containsAny application inputs	This lowering admits exact String operands as Character iterables
             """;
 
+    record DefaultSlot(String name, int scalarStart, int scalarEnd, int instanceStart, int instanceEnd) {}
     record Emission(Map<Branch, Binding> branches, String bindings) {}
 
     private CategoryRuntimeProduct() {}
@@ -46,12 +50,8 @@ final class CategoryRuntimeProduct {
                 && typeParameter.getSatisfiedTypes().size() == 1
                 && typeParameter.getSatisfiedTypes().getFirst().isExactly(unit.getObjectType()), "Category Element bound");
         var formal = (Function) model.getDirectMember("contains", null, false);
-        var defaultMethod = (Function) model.getDirectMember("containsEvery", null, false);
         require(formal.isShared() && formal.isFormal() && formal.getType().isExactly(unit.getBooleanType())
                 && parameter(formal, element), "formal membership contract");
-        require(defaultMethod.isShared() && defaultMethod.isDefault() && defaultMethod.getType().isExactly(unit.getBooleanType())
-                && parameter(defaultMethod, unit.getIterableType(element)), "default membership contract");
-        var definition = (Tree.MethodDefinition) site(categoryUnit, defaultMethod).declaration();
 
         var stringUnit = unit(selection, STRING_SOURCE);
         var string = stringUnit.unit().compilationUnit().getUnit().getStringDeclaration();
@@ -59,69 +59,78 @@ final class CategoryRuntimeProduct {
         var refinement = (Function) string.getDirectMember(formal.getName(), null, false);
         require(stringUnit.javaCounterparts().equals(List.of(NATIVE))
                 && applied != null && applied.isExactly(model.appliedType(null, List.of(unit.getObjectType())))
-                && string.getMember(defaultMethod.getName(), null, false) == defaultMethod
                 && refinement.isShared() && refinement.isNative() && refinement.isActual()
                 && refinement.getRefinedDeclaration() == formal && parameter(refinement, unit.getObjectType()),
-                "native String refinement and inherited Category<Object> slot");
+                "native String refinement of Category<Object> membership");
 
-        var loop = loop(definition, formal);
         var owner = model.getName();
         String generic = typeParameter.getName();
-        String elements = defaultMethod.getFirstParameterList().getParameters().getFirst().getName();
         String argument = formal.getFirstParameterList().getParameters().getFirst().getName();
         String iterator = unit.getIterableDeclaration().getMember("iterator", null, false).getName();
         String next = unit.getIteratorDeclaration().getDirectMember("next", null, false).getName();
-        generated.put("ceylon/language/" + owner + ".java", """
+        var interfaceSource = new StringBuilder("""
                 package ceylon.language;
                 public interface %s<%s> {
                     boolean %s(%s %s);
-                    boolean %s(Iterable<? extends %s, ?> %s);
                     %s$impl<%s> %s();
-                }
-                """.formatted(owner, generic, formal.getName(), generic, argument,
-                defaultMethod.getName(), generic, elements, owner, generic, ACCESSOR));
-        generated.put("ceylon/language/" + owner + "$impl.java", """
+                """.formatted(owner, generic, formal.getName(), generic, argument, owner, generic, ACCESSOR));
+        var companionSource = new StringBuilder("""
                 package ceylon.language;
                 public final class %1$s$impl<%2$s> {
                     private final %1$s<%2$s> receiver;
                     public %1$s$impl(%1$s<%2$s> receiver) { this.receiver = receiver; }
-                    @SuppressWarnings("unchecked")
-                    public boolean %3$s(Iterable<? extends %2$s, ?> %4$s) {
-                        var cursor = %4$s.%5$s();
-                        for (;;) {
-                            var %6$s = cursor.%7$s();
-                            if (%6$s == finished_.get_()) return %8$s;
-                            if (!receiver.%9$s((%2$s) %6$s)) return %10$s;
-                        }
-                    }
-                }
-                """.formatted(owner, generic, defaultMethod.getName(), elements, iterator,
-                loop.variable(), next, loop.exhausted(), formal.getName(), loop.early()));
+                """.formatted(owner, generic));
 
         var outputs = new IdentityHashMap<Branch, Binding>();
         var records = new StringBuilder("source\tline\towner\tmember\tdescriptor\tcontribution\n");
         link(outputs, records, categoryUnit, model, OWNER, "<type>", "Lceylon/language/Category;", "generated interface");
         link(outputs, records, categoryUnit, typeParameter, OWNER, generic, "T" + generic + ";", "contravariant source parameter with Object erasure");
         link(outputs, records, categoryUnit, formal, OWNER, formal.getName(), "(Ljava/lang/Object;)Z", "virtual membership slot");
-        link(outputs, records, categoryUnit, defaultMethod, COMPANION, defaultMethod.getName(), ITERABLE_PREDICATE, "generated for/else default");
         link(outputs, records, stringUnit, refinement, LanguageRuntime.STRING, refinement.getName(), "(Ljava/lang/Object;)Z", "verified native counterpart");
-        row(records, STRING_SOURCE, site(stringUnit, string).branch().line(), LanguageRuntime.STRING, defaultMethod.getName(),
-                ITERABLE_PREDICATE, "inherits " + OWNER + "." + defaultMethod.getName());
-        row(records, SOURCE, loop.callLine(), COMPANION, defaultMethod.getName(), ITERABLE_PREDICATE,
-                "dispatches " + OWNER + "." + formal.getName() + "(Ljava/lang/Object;)Z");
         row(records, NATIVE, "1195-1198", LanguageRuntime.STRING, formal.getName(), "(Ljava/lang/Object;)Z", "boxed native membership");
         row(records, NATIVE, "1200-1212", LanguageRuntime.STRING, formal.getName(), "(Ljava/lang/String;Ljava/lang/Object;)Z",
                 "native membership for boxed String and Character");
-        row(records, NATIVE, "1268-1273", LanguageRuntime.STRING, defaultMethod.getName(), "(Ljava/lang/String;Lceylon/language/Iterable;)Z",
-                "native scalar bridge boxes receiver");
         row(records, NATIVE, "3340-3343", LanguageRuntime.STRING, ACCESSOR, "()Lceylon/language/Category$impl;",
                 "native accessor with exact Object and receiver-only constructor");
-        row(records, NATIVE, "3350-3353", LanguageRuntime.STRING, defaultMethod.getName(), ITERABLE_PREDICATE,
-                "native instance bridge calls generated companion");
+        var stringLine = site(stringUnit, string).branch().line();
+        for (var slot : DEFAULTS) {
+            String name = slot.name();
+            var method = (Function) model.getDirectMember(name, null, false);
+            require(method.isShared() && method.isDefault() && method.getType().isExactly(unit.getBooleanType())
+                    && parameter(method, unit.getIterableType(element))
+                    && string.getMember(name, null, false) == method, "inherited Category<Object>." + name);
+            var definition = (Tree.MethodDefinition) site(categoryUnit, method).declaration();
+            var loop = loop(definition, formal);
+            String elements = method.getFirstParameterList().getParameters().getFirst().getName();
+            interfaceSource.append("    boolean %s(Iterable<? extends %s, ?> %s);\n".formatted(name, generic, elements));
+            companionSource.append("""
+                        @SuppressWarnings("unchecked")
+                        public boolean %1$s(Iterable<? extends %2$s, ?> %3$s) {
+                            var cursor = %3$s.%4$s();
+                            for (;;) {
+                                var %5$s = cursor.%6$s();
+                                if (%5$s == finished_.get_()) return %7$s;
+                                if (%8$sreceiver.%9$s((%2$s) %5$s)) return %10$s;
+                            }
+                        }
+                    """.formatted(name, generic, elements, iterator, loop.variable(), next,
+                    loop.exhausted(), loop.negated() ? "!" : "", formal.getName(), loop.early()));
+
+            link(outputs, records, categoryUnit, method, COMPANION, name, ITERABLE_PREDICATE, "generated for/else default");
+            row(records, STRING_SOURCE, stringLine, LanguageRuntime.STRING, name, ITERABLE_PREDICATE, "inherits " + OWNER + "." + name);
+            row(records, SOURCE, loop.callLine(), COMPANION, name, ITERABLE_PREDICATE,
+                    "dispatches " + OWNER + "." + formal.getName() + "(Ljava/lang/Object;)Z");
+            row(records, NATIVE, slot.scalarStart() + "-" + slot.scalarEnd(), LanguageRuntime.STRING, name,
+                    "(Ljava/lang/String;Lceylon/language/Iterable;)Z", "native scalar bridge boxes receiver");
+            row(records, NATIVE, slot.instanceStart() + "-" + slot.instanceEnd(), LanguageRuntime.STRING, name,
+                    ITERABLE_PREDICATE, "native instance bridge calls generated companion");
+        }
+        generated.put("ceylon/language/" + owner + ".java", interfaceSource.append("}\n").toString());
+        generated.put("ceylon/language/" + owner + "$impl.java", companionSource.append("}\n").toString());
         return new Emission(outputs, records.toString());
     }
 
-    private record Loop(String variable, boolean early, boolean exhausted, int callLine) {}
+    private record Loop(String variable, boolean negated, boolean early, boolean exhausted, int callLine) {}
 
     private static Loop loop(Tree.MethodDefinition definition, Function formal) {
         require(definition.getBlock().getStatements().size() == 1
@@ -141,18 +150,19 @@ final class CategoryRuntimeProduct {
         var condition = (Tree.IfStatement) forClause.getBlock().getStatements().getFirst();
         var conditions = condition.getIfClause().getConditionList().getConditions();
         require(condition.getElseClause() == null && conditions.size() == 1
-                && conditions.getFirst() instanceof Tree.BooleanCondition test
-                && test.getExpression().getTerm() instanceof Tree.NotOp, "negated membership");
-        var negation = (Tree.NotOp) ((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm();
-        require(negation.getTerm() instanceof Tree.InvocationExpression, "predicate invocation");
-        var invocation = (Tree.InvocationExpression) negation.getTerm();
+                && conditions.getFirst() instanceof Tree.BooleanCondition, "one Boolean membership condition");
+        var predicate = ((Tree.BooleanCondition) conditions.getFirst()).getExpression().getTerm();
+        boolean negated = predicate instanceof Tree.NotOp;
+        if (predicate instanceof Tree.NotOp negation) predicate = negation.getTerm();
+        require(predicate instanceof Tree.InvocationExpression, "predicate invocation");
+        var invocation = (Tree.InvocationExpression) predicate;
         require(invocation.getPrimary() instanceof Tree.BaseMemberExpression target && target.getDeclaration() == formal
                 && invocation.getNamedArgumentList() == null && invocation.getPositionalArgumentList() != null
                 && invocation.getPositionalArgumentList().getPositionalArguments().size() == 1
                 && invocation.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument argument
                 && argument.getExpression().getTerm() instanceof Tree.BaseMemberExpression read
                 && read.getDeclaration() == variable.getDeclarationModel(), "formal virtual call on the current element");
-        return new Loop(variable.getDeclarationModel().getName(), boolReturn(condition.getIfClause().getBlock()),
+        return new Loop(variable.getDeclarationModel().getName(), negated, boolReturn(condition.getIfClause().getBlock()),
                 boolReturn(statement.getElseClause().getBlock()), invocation.getToken().getLine());
     }
 
@@ -202,11 +212,15 @@ final class CategoryRuntimeProduct {
         var lookup = MethodHandles.publicLookup();
         require(category.isInterface() && category.isAssignableFrom(string), "String implements generated Category");
         lookup.findVirtual(category, "contains", MethodType.methodType(boolean.class, Object.class));
-        lookup.findVirtual(category, "containsEvery", MethodType.methodType(boolean.class, iterable));
-        lookup.findVirtual(companion, "containsEvery", MethodType.methodType(boolean.class, iterable));
         lookup.findVirtual(string, ACCESSOR, MethodType.methodType(companion));
-        lookup.findStatic(string, "containsEvery", MethodType.methodType(boolean.class, String.class, iterable));
-        lookup.findVirtual(string, "containsEvery", MethodType.methodType(boolean.class, iterable));
+        var iterablePredicate = MethodType.methodType(boolean.class, iterable);
+        var scalarBridge = MethodType.methodType(boolean.class, String.class, iterable);
+        for (var slot : DEFAULTS) {
+            lookup.findVirtual(category, slot.name(), iterablePredicate);
+            lookup.findVirtual(companion, slot.name(), iterablePredicate);
+            lookup.findStatic(string, slot.name(), scalarBridge);
+            lookup.findVirtual(string, slot.name(), iterablePredicate);
+        }
     }
 
     private static void require(boolean condition, String subject) {

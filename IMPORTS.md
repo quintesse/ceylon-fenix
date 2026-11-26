@@ -2590,3 +2590,14 @@ generated companion, whose checked loop requires no Object type
 descriptor. The extracted membership bodies and both dispatch bodies
 keep their original Java text. The tokenizer sources remain pinned for
 the post-R6 compatibility work. [M225 evidence](docs/history/milestone-225-selected-string-contains-every.md)
+
+## M226 second selected Category default on native String
+
+The selected build continues to consume the same pinned Category.ceylon,
+String.ceylon and native String.java bytes. It adds the original native
+`containsAny` scalar bridge at lines 1261–1266 and its boxed dispatch at
+lines 3345–3348. Both additions retain the original Java text and use the
+M225 receiver-only companion accessor. The generator projects the predicate
+and Boolean returns from the checked `containsAny` body and retains the
+checked `containsEvery` path on the same Category owner.
+[M226 evidence](docs/history/milestone-226-selected-string-contains-any.md)
