@@ -34,6 +34,7 @@ final class LinkedFloatAggregates {
                 || LinkedSingleton.Numeric.FLOAT.singleton.equals(LinkedSingleton.carrier(type, false,
                         java.util.Set.of(LinkedSingleton.Numeric.FLOAT)))
                 || exactIterable(type)
-                || iterable != null && LinkedIterable.FLOAT.equals(iterable.sourceProducer(type));
+                || iterable != null && (LinkedIterable.floatTransport(iterable.carrier(type))
+                        || LinkedIterable.floatTransport(iterable.sourceProducer(type)));
     }
 }

@@ -24,7 +24,7 @@ final class IterableMapRuntimeProduct {
 
     private IterableMapRuntimeProduct() {}
 
-    static void emit(VerifiedStreamUnit checked, Map<String, String> generated) {
+    static void emit(VerifiedStreamUnit checked, Map<String, String> generated, boolean nonemptyFloat) {
         var owner = checked.declaration();
         var iterator = (Function) owner.getDirectMember("iterator", null, false);
         var map = (Function) owner.getDirectMember("map", null, false);
@@ -34,7 +34,7 @@ final class IterableMapRuntimeProduct {
                 && iterator.getFirstParameterList().getParameters().isEmpty()
                 && iterator.getType().getDeclaration() == owner.getUnit().getIteratorDeclaration()
                 && iterator.getType().getTypeArgumentList().getFirst().isExactly(element.getType()), "iterator formal and checked map");
-        generated.put("ceylon/language/Iterable.java", """
+        var projection = """
                 package ceylon.language;
 
                 import ceylon.language.impl.BaseIterator;
@@ -92,7 +92,25 @@ final class IterableMapRuntimeProduct {
                     }
                 }
                 """.formatted(element.getName(), owner.getTypeParameters().getLast().getName(), iterator.getName(),
-                        map.getTypeParameters().getFirst().getName(), map.getName()));
+                        map.getTypeParameters().getFirst().getName(), map.getName());
+        if (nonemptyFloat) projection = projection.replace(
+                "    Iterator<Element> iterator();",
+                """
+                    Iterator<Element> iterator();
+
+                    default TypeDescriptor $mappedAbsentType$() {
+                        return TypeDescriptor.klass(Null.class);
+                    }""".indent(4).stripTrailing())
+                .replace("        // The admitted receivers inheriting the default have checked Absent=Null.\n", "")
+                .replace("return TypeDescriptor.klass(Iterable.class, resultType, TypeDescriptor.klass(Null.class));",
+                        "return TypeDescriptor.klass(Iterable.class, resultType, $mappedAbsentType$());")
+                .replace("    public Iterator<R> iterator() {", """
+                    public TypeDescriptor $mappedAbsentType$() {
+                        return source.$mappedAbsentType$();
+                    }
+
+                    public Iterator<R> iterator() {""".indent(4).stripTrailing());
+        generated.put("ceylon/language/Iterable.java", projection);
     }
 
     static void verify(ClassLoader loader) throws ReflectiveOperationException {

@@ -10604,3 +10604,66 @@ M203. The Float case grew 0.780 and 0.986 seconds. Both control cases
 were faster than M204. The Float case adds direct member and error
 coverage while sharing its build and launch setup. No threshold was
 crossed. Logs and XML are in `build/m205/matched-timing/`.
+
+## 2026-11-26 M206 Float stream extrema clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 with four workers. The wrapper exited 0 in **540.6727212
+seconds**, 89.3272788 seconds under budget. All 27 tasks executed.
+All 688 tests ran freshly (96 CLI, 421 JVM, 171 typechecker), with
+zero failures, errors or skips. Test identifiers match M205.
+XML, timeline and the 806-path matching input manifests are under
+`build/m206/completion/`. Their SHA-256 is
+`26aab19fa74c61ab8d81e365feb2e0fc6dbd12d8fc804fa983609107c606b0dc`.
+
+The existing Float case now covers both checked extrema, separate
+nullable and nonempty source producers and callers, the result carrier
+and runtime descriptor, traversal cutoffs and runtime refusals. It reuses
+the same Ceylon producer and consumer compilation, observer build and
+verified launches. The packaged oracle preserves the first 56
+observations and appends three extrema results.
+
+| Seconds | M203 incremental | M205 clean | M206 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 538.092 | 540.673 |
+| Expanded Float case | 13.935 | 14.041 | 14.571 |
+| Byte transport and replay case | 27.553 | 28.656 | 28.877 |
+| Other 94 CLI cases, summed | 484.633 | 481.341 | 481.632 |
+| All 421 JVM cases, summed | 773.621 | 774.573 | 764.340 |
+| All 171 typechecker cases, summed | 100.540 | 105.419 | 106.918 |
+
+CLI check finished last in both clean runs, followed by compiler staging.
+The M206 clean wrapper took 2.581 seconds longer (0.48 percent).
+The expanded Float case took 0.530 seconds longer. Neither the wrapper
+nor any case crossed a growth threshold against M205. The M203
+incremental wall time is separate. The Float and Byte/replay cases
+increased 0.636 and 1.324 JUnit seconds against M203. JUnit sums measure
+work across overlapping forks.
+[M206 evidence](milestone-206-float-stream-extrema.md#2026-11-26-frozen-completion)
+
+## 2026-11-26 M206 matched timing comparison
+
+All three focused CLI cases ran freshly on the frozen candidate, using
+the staged compiler and matched configuration from M203 and M205.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M205 | M206 |
+| --- | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 51.520 | 51.798 |
+| Expanded Float case | 14.252 | 15.238 | 15.142 |
+| Byte transport and replay | 25.624 | 26.444 | 26.735 |
+| Boxed Float ownership control | 8.264 | 8.253 | 8.259 |
+
+The wrapper grew 2.092 seconds from M203 and 0.278 from M205. The
+expanded Float case grew 0.890 seconds from M203 and took 0.096
+seconds less than M205. The Byte replay increased 1.111 and 0.291
+seconds from those baselines. The boxed Float ownership control
+held within 0.006 seconds of both. Evidence is in
+`build/m206/matched-timing/`.

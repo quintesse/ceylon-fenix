@@ -1056,3 +1056,27 @@ direct instance calls such as `x.plus(y)` and property reads such as
 accepts statically numeric operands. The runtime also includes
 the earlier Float pair extrema and checked aggregates.
 [M205 contract](../../specs/r4-float-direct-members.md)
+
+
+## Link checked Float stream extrema
+
+Build the verified runtime and compile the producer and consumer as
+separate source libraries.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline
+$fixture = 'cli/src/test/resources/programs/language-slice/float-singleton'
+$runtime = 'build/ceylon.language-float-stream-extrema.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-stream-extrema $runtime
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/extrema-producer.jar --language-runtime $runtime "$fixture/producer/Values.ceylon" "$fixture/producer/Nonempty.ceylon"
+java -cp "cli/build/parser/lib/*" cli/compile.java --library --source-root $fixture --out build/extrema-consumer.jar --language-runtime $runtime "$fixture/consumer/Extrema.ceylon"
+~~~
+
+`Float.min` and `Float.max` return Float? for an input with Null
+absence and Float for an input with Nothing absence. A nonempty
+input also accepts an explicitly nullable `Float.min<Null>` or
+`Float.max<Null>` call. The original checked loop stops on a NaN
+or when it reaches the decisive infinity. The optional result in a
+source-library signature is the runtime Float box or null. The
+successor also includes the prior direct and pair Float members.
+[M206 contract](../../specs/r4-float-stream-extrema.md)

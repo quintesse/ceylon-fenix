@@ -469,13 +469,16 @@ final class SourceLibrarySymbols {
             }
             if (applied == null)
                 reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>"
-                        + (iterable.floatSource ? " or Iterable<Float,Null>" : ""));
-            var element = LinkedIterable.FLOAT.equals(applied) ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER;
-            var logical = LinkedIterable.FLOAT.equals(applied) ? "Float"
+                        + (iterable.floatSource ? " or Iterable<Float,Null>" : "")
+                        + (iterable.floatNonempty ? " or Iterable<Float,Nothing>" : ""));
+            var nonempty = LinkedIterable.FLOAT_NONEMPTY.equals(applied);
+            var absent = nonempty ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
+            var element = LinkedIterable.floatTransport(applied) ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER;
+            var logical = LinkedIterable.floatTransport(applied) ? "Float"
                     : LinkedIterable.OPTIONAL.equals(applied) ? "Integer?" : "Integer";
-            return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(element, LanguageRuntime.NULL_CLASS)),
-                    LanguageRuntime.ITERABLE, "Iterable<" + logical + ",Null>",
-                    Set.of(LanguageRuntime.ITERABLE, element, LanguageRuntime.NULL_CLASS));
+            return new TypeUse(applied(LanguageRuntime.ITERABLE, List.of(element, absent)),
+                    LanguageRuntime.ITERABLE, "Iterable<" + logical + "," + (nonempty ? "Nothing" : "Null") + ">",
+                    Set.of(LanguageRuntime.ITERABLE, element, absent));
         }
         var singleton = publicSingleton ? LinkedSingleton.carrier(type, optionalSingleton, numericSingletons) : null;
         var transport = LinkedSingleton.numericSingleton(singleton);
@@ -523,6 +526,8 @@ final class SourceLibrarySymbols {
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
+        if (iterable.floatNonempty && type.isExactly(unit.getOptionalType(unit.getFloatType())))
+            return new TypeUse(LanguageRuntime.FLOAT, LanguageRuntime.FLOAT, "Float?", Set.of(LanguageRuntime.FLOAT));
         if (numericSingletons.contains(LinkedSingleton.Numeric.BYTE) && type.isExactly(LinkedSingleton.Numeric.BYTE.element(unit))) return BYTE;
         if (sharedIteration) {
             if (type.isExactly(unit.getIntegerType())) return INTEGER;
@@ -846,6 +851,15 @@ final class SourceLibrarySymbols {
                     for (var argument : args) expression(argument.getExpression());
                     break;
                 }
+                if (FloatExtremaRuntimeProduct.target(invocation) != null) {
+                    if (!iterable.floatNonempty) reject(invocation, "Float stream extrema require the verified Float stream extrema runtime");
+                    var argument = unaryArgument(invocation, "Linked Float stream extrema require one listed input").getExpression();
+                    if (FloatExtremaRuntimeProduct.absence(invocation) == null
+                            || !FloatExtremaRuntimeProduct.input(argument.getTypeModel(), iterable))
+                        reject(argument, "Linked Float stream extrema require exact Float input and Absent=Null or Nothing");
+                    expression(argument);
+                    break;
+                }
                 if (LinkedFloatAggregates.target(invocation) != null) {
                     if (!floatAggregates) reject(invocation, "Float aggregation requires the verified Float aggregate runtime");
                     var argument = unaryArgument(invocation, "Linked Float aggregation requires one listed input").getExpression();
@@ -976,6 +990,8 @@ final class SourceLibrarySymbols {
 
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
+        if (iterable.floatNonempty && type.isExactly(type.getDeclaration().getUnit().getOptionalType(
+                type.getDeclaration().getUnit().getFloatType()))) return true;
         var cursor = iterator.application(type.resolveAliases());
         return cursor != null && (cursor.box().equals(LanguageRuntime.INTEGER)
                 || iterable.floatSource && cursor.box().equals(LanguageRuntime.FLOAT));

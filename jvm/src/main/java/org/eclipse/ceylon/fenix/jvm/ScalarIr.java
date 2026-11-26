@@ -12,8 +12,10 @@ final class ScalarIr {
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
     }
     record OptionalReference(Reference element) implements Kind {}
-    // The open Iterable slot uses Object. Closed scalar results use the existing private boxes.
-    record OptionalValue(Kind present) implements Kind {}
+    // The open Iterable slot uses Object. Closed linked results may use their public box.
+    record OptionalValue(Kind present, boolean runtimeBox) implements Kind {
+        OptionalValue(Kind present) { this(present, false); }
+    }
     static boolean runtimeNumericResult(Kind kind) {
         return kind instanceof NextResult result && result.runtimeNumeric();
     }

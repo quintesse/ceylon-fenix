@@ -59,6 +59,7 @@ final class LanguageRuntime {
     private static final String ADDITIVE_RECORD = "META-INF/ceylon-fenix/" + AdditiveRuntimeProduct.BINDINGS;
     private static final String BINARY_RECORD = "META-INF/ceylon-fenix/" + BinaryRuntimeProduct.BINDINGS;
     private static final String BOXED_BYTE_RECORD = "META-INF/ceylon-fenix/" + ByteRuntimeProduct.BINDINGS;
+    private static final String FLOAT_EXTREMA_RECORD = "META-INF/ceylon-fenix/" + FloatExtremaRuntimeProduct.BINDINGS;
     private static final String FLOAT_DIRECT_RECORD = "META-INF/ceylon-fenix/" + FloatDirectRuntimeProduct.BINDINGS;
     private static final String FLOAT_PAIR_RECORD = "META-INF/ceylon-fenix/" + FloatPairRuntimeProduct.BINDINGS;
     private static final String FLOAT_AGGREGATES_RECORD = "META-INF/ceylon-fenix/" + FloatAggregateRuntimeProduct.BINDINGS;
@@ -759,6 +760,27 @@ final class LanguageRuntime {
         return Map.copyOf(pins);
     }
 
+    private static final Map<String, Pin> FLOAT_EXTREMA_PINS = floatExtremaPins();
+
+    private static Map<String, Pin> floatExtremaPins() {
+        var pins = new HashMap<>(FLOAT_DIRECT_PINS);
+        pins.put(FLOAT_EXTREMA_RECORD, new Pin(444, "0c98ce2911269386793bb061fc05632d61c87556df161ad75d4e06bdb5c679e7"));
+        pins.put(ENTRY_INDEX, new Pin(14742, "99f617576d3ef20389bdf62aeeac7d33744d7aaf43e860e4d02dc64ffed0d99c"));
+        pins.put(PROVENANCE, new Pin(12139, "89c80be45329791b19f53a62108aa56f91e1ee950fe92b9797e88dfc78e716c8"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(9481, "217edec9a19846d7cce56b130f43b1643533e6db96515469bcb8f8ad3eeceed1"));
+        pins.put(classEntry(FLOAT), new Pin(14233, "f00e6888066053ef3b3c4efe5ebfbf9954482cfdcf12a0fb4190998a18c7ac36"));
+        pins.put(classEntry(TYPE_DESCRIPTOR), new Pin(5567, "ac5e3c149a9beced89ce97ee9f940973e72b5e334cb1cc19fbeb27dd918bd439"));
+        pins.put(classEntry(ITERABLE), new Pin(1256, "7d3771c23589e91e282abb8639df010894c94a74915bbe9f8bdf8fc438e9dd52"));
+        pins.put(classEntry("ceylon.language.Mapped"), new Pin(1920, "8db682cdfc047679bad277df46b5fea8b0392b25ddd6cd3c39bb5a79ae752874"));
+        pins.put(classEntry("ceylon.language.Mapped$Cursor"), new Pin(1374, "d6b007070e8ca253aad68a6c4085424f72dd6c65da2fffa9b6b94c9bc71907aa"));
+        return Map.copyOf(pins);
+    }
+
+    static void verifyFloatExtremaPayload(Path classes) throws IOException {
+        verifyPayload(classes, FLOAT_EXTREMA_PINS, Set.of());
+    }
+
     static void verifyFloatDirectPayload(Path classes) throws IOException {
         verifyPayload(classes, FLOAT_DIRECT_PINS, Set.of());
     }
@@ -834,7 +856,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(FLOAT_DIRECT_RECORD) != null ? FLOAT_DIRECT_PINS
+                var pins = jar.getJarEntry(FLOAT_EXTREMA_RECORD) != null ? FLOAT_EXTREMA_PINS
+                        : jar.getJarEntry(FLOAT_DIRECT_RECORD) != null ? FLOAT_DIRECT_PINS
                         : jar.getJarEntry(FLOAT_PAIR_RECORD) != null ? FLOAT_PAIR_PINS
                         : jar.getJarEntry(FLOAT_AGGREGATES_RECORD) != null ? FLOAT_AGGREGATES_PINS
                         : jar.getJarEntry(FLOAT_PROTOCOLS_RECORD) != null ? FLOAT_PROTOCOLS_PINS
@@ -941,6 +964,10 @@ final class LanguageRuntime {
 
     boolean hasAdditiveProtocols() {
         return entries.containsKey(ADDITIVE_RECORD);
+    }
+
+    boolean hasFloatExtrema() {
+        return entries.containsKey(FLOAT_EXTREMA_RECORD);
     }
 
     boolean hasFloatDirect() {

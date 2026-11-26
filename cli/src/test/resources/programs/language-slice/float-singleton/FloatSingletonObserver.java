@@ -10,13 +10,16 @@ import ceylon.language.finished_;
 import consumer.Consumer;
 import consumer.Direct;
 import consumer.DirectOperands;
+import consumer.Extrema;
 import consumer.Operands;
 import consumer.PairExtrema;
 import java.nio.file.Path;
 import java.util.List;
+import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
+import producer.Nonempty;
 import producer.Producer;
 import producer.Values;
 
@@ -84,6 +87,7 @@ public final class FloatSingletonObserver {
         verifyAggregates(producer, consumer, finished);
         verifyPairExtrema(consumerOrigin);
         verifyDirectMembers(consumerOrigin);
+        verifyStreamExtrema(producer, producerOrigin, consumerOrigin, finished);
 
         var expectedInteger = TypeDescriptor.klass(Integer.class);
         rejects(expectedInteger, first);
@@ -324,12 +328,12 @@ public final class FloatSingletonObserver {
 
         for (boolean sum : new boolean[] {true, false}) {
             calls = new int[2];
-            var nan = tracked(calls, finished, null, Double.NaN, 2.75);
+            Iterable<Float, ceylon.language.Null> nan = tracked(calls, finished, null, Double.NaN, 2.75);
             require(Double.isNaN(sum ? consumer.sum(nan) : consumer.product(nan)) && calls[0] == 1 && calls[1] == 3,
                     "aggregate drains after NaN");
             var failure = new IllegalStateException("second pull");
             calls = new int[2];
-            var failing = tracked(calls, finished, failure, Double.NaN, 2.75, 5.0);
+            Iterable<Float, ceylon.language.Null> failing = tracked(calls, finished, failure, Double.NaN, 2.75, 5.0);
             try {
                 if (sum) consumer.sum(failing);
                 else consumer.product(failing);
@@ -340,7 +344,99 @@ public final class FloatSingletonObserver {
         }
     }
 
-    private static Iterable<Float, ceylon.language.Null> tracked(int[] calls, Object finished,
+    private static void verifyStreamExtrema(Producer producer, Path producerOrigin, Path consumerOrigin, Object finished)
+            throws Exception {
+        require(origin(Extrema.class).equals(consumerOrigin) && origin(Nonempty.class).equals(producerOrigin),
+                "separately compiled extrema consumer and nonempty producer");
+        var extrema = new Extrema();
+        require(extrema.leastEmpty() == null
+                && raw(extrema.greatestSingleton(producer.one(-0.0))) == Long.MIN_VALUE, "Empty and Singleton extrema");
+        var nullable = new Values(2, false);
+        var nonempty = new Nonempty(false);
+        require(raw(extrema.least(nullable).doubleValue()) == Long.MIN_VALUE
+                && extrema.greatest(nullable).doubleValue() == 2.75
+                && raw(extrema.leastNonempty(nonempty)) == Long.MIN_VALUE
+                && extrema.greatestNonempty(nonempty) == 2.75, "Ceylon producer results");
+        require(raw(extrema.widened(nonempty).doubleValue()) == Long.MIN_VALUE
+                && (Object) extrema.asNullable(nonempty) == nonempty
+                && extrema.total(nonempty) == 2.75, "explicit nullable Absent and covariant identity");
+        require(extrema.orElse(new Values(0, false)) == -1.0 && extrema.orElse(nullable) == 2.75,
+                "nullable and present source-library Float? branches");
+        var once = new int[1];
+        require(extrema.from(() -> {
+            once[0]++;
+            return nullable;
+        }).doubleValue() == 0.0 && once[0] == 1, "stream argument evaluated exactly once");
+
+        var nullType = TypeDescriptor.klass(ceylon.language.Null.class);
+        var nothing = TypeDescriptor.nothing();
+        require(!nothing.containsNull() && nullType.containsNull() && !nothing.equals(nullType)
+                && !nothing.equals(TypeDescriptor.union(TypeDescriptor.klass(Integer.class), nullType)), "reified bottom distinct from Null");
+        var callback = new FloatIdentity();
+        var floatType = Float.$TypeDescriptor$;
+        var mappedBottom = nonempty.map(floatType, callback).map(floatType, callback);
+        var mappedNullable = nullable.map(floatType, callback);
+        require(((ReifiedType) mappedBottom).$getType$().arguments().equals(List.of(floatType, nothing))
+                && ((ReifiedType) mappedNullable).$getType$().arguments().equals(List.of(floatType, nullType))
+                && extrema.greatestNonempty(mappedBottom) == 2.75, "inherited map preserves both absence carriers");
+
+        double nan = Double.longBitsToDouble(0xfff8000000000042L);
+        var throwingTail = new IllegalStateException("extremum throwing tail");
+        for (boolean minimum : new boolean[] {true, false}) {
+            java.util.function.Function<Iterable<Float, ceylon.language.Null>, Float> optional =
+                    minimum ? extrema::least : extrema::greatest;
+            java.util.function.ToDoubleFunction<Iterable<Float, Void>> definite =
+                    minimum ? extrema::leastNonempty : extrema::greatestNonempty;
+            var calls = new int[2];
+            require(optional.apply(tracked(calls, finished, null)) == null
+                    && calls[0] == 1 && calls[1] == 1, "nullable empty consumes one Finished");
+            calls = new int[2];
+            try {
+                definite.applyAsDouble(tracked(calls, finished, null));
+                throw new AssertionError("lying nonempty extremum returned");
+            } catch (ceylon.language.AssertionError failure) {
+                require(failure.getMessage().contains("violated is Absent null")
+                        && calls[0] == 1 && calls[1] == 1, "bottom assertion uses the original single pull");
+            }
+            for (double first : new double[] {-0.0, 0.0}) {
+                calls = new int[2];
+                require(raw(optional.apply(tracked(calls, finished, null, first, -first)).doubleValue())
+                        == (minimum ? Long.MIN_VALUE : 0L)
+                        && calls[0] == 1 && calls[1] == 3, "ordered signed zero pulls");
+            }
+            double decisive = minimum ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+            for (double cutoff : new double[] {nan, decisive}) {
+                calls = new int[2];
+                require(raw(optional.apply(tracked(calls, finished, throwingTail, cutoff, 7.0)).doubleValue()) == raw(cutoff)
+                        && calls[0] == 1 && calls[1] == 1, "preserve cutoff bits and skip throwing tail");
+            }
+            calls = new int[2];
+            require(raw(optional.apply(tracked(calls, finished, null, 2.0, nan, decisive)).doubleValue()) == raw(nan)
+                    && calls[0] == 1 && calls[1] == 2, "preserve NaN payload after a regular operand");
+            calls = new int[2];
+            try {
+                optional.apply(tracked(calls, finished, throwingTail, -decisive));
+                throw new AssertionError("opposite infinity ignored a throwing tail");
+            } catch (IllegalStateException actual) {
+                require(actual == throwingTail && calls[0] == 1 && calls[1] == 2, "nondecisive infinity propagates next failure");
+            }
+        }
+    }
+
+    private static final class FloatIdentity extends AbstractCallable<Float> {
+        FloatIdentity() {
+            super(Float.$TypeDescriptor$, TypeDescriptor.klass(ceylon.language.Tuple.class,
+                            Float.$TypeDescriptor$, Float.$TypeDescriptor$, TypeDescriptor.klass(ceylon.language.Empty.class)),
+                    "Float identity", (short) -1);
+        }
+
+        @Override
+        public Float $call$(Object value) {
+            return (Float) value;
+        }
+    }
+
+    private static <Absent> Iterable<Float, Absent> tracked(int[] calls, Object finished,
             RuntimeException failure, double... values) {
         return () -> {
             calls[0]++;

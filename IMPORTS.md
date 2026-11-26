@@ -2310,3 +2310,27 @@ The prior unboxed OverflowException bridge still forwards its message to
 the Java String Exception constructor. The pinned OverflowException.ceylon
 declaration keeps its original message parameter and inheritance.
 [M205 contract](specs/r4-float-direct-members.md)
+
+
+## M206 checked Float stream extrema
+
+The checked Float.ceylon source retains its upstream SHA-256
+`827328c6d9e1a4c240e1537587e1527b6ea3989ed333a44dbbcdbbfb2c01b4bc`.
+The projection selects the original max declaration and body at
+lines 99-122 and min at lines 129-152. It derives the floating initializer,
+condition operators and properties from the checked syntax. It follows the
+checked bindings for the traversal input, accumulator update, early return
+and empty assertion. An explicit descriptor tests whether Null satisfies
+the checked Absent. The projection returns the selected runtime Float box,
+or null on the checked nullable path.
+
+The successor TypeDescriptor projection adds a singleton bottom and its
+null-admission predicate to the existing Fenix nominal and bounded union
+representation. Its packaged source SHA-256 is
+`96512c4ab2725cd298bb5901ad4a57e0f5c5fe66329eaf565193452a1dc097db`.
+The Iterable.map projection derives a mapped result's absence from the
+source's virtual slot. Compiled nonempty Float producers supply the bottom
+descriptor. The Java Void generic marker is used in signatures only. This
+projection leaves the native JVM Array, List and iterator extrema paths
+for the later implementation decision.
+[M206 contract](specs/r4-float-stream-extrema.md)

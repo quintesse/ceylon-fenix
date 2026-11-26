@@ -267,6 +267,8 @@ final class JavaEmitter {
                 object.location());
         emitCondition();
         if (!iface) {
+            if (owner.parents().stream().anyMatch(parent -> parent.logical().equals("Iterable<Float,Nothing>")))
+                emitNonemptyMapAbsence(object);
             boolean singleton = object.singleton() instanceof FirstAccessObject;
             var constructor = owner.constructor();
             var parameters = new ArrayList<String>();
@@ -506,9 +508,16 @@ final class JavaEmitter {
     }
 
     private String linkedIterableType(Kind carrier, boolean wildcardAbsent) {
-        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LinkedIterable.FLOAT.equals(carrier)
+        var absence = LinkedIterable.FLOAT_NONEMPTY.equals(carrier) ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
+        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LinkedIterable.floatTransport(carrier)
                 ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER)
-                + "," + (wildcardAbsent ? "?" : reference(LanguageRuntime.NULL_CLASS)) + ">";
+                + "," + (wildcardAbsent ? "?" : reference(absence)) + ">";
+    }
+
+    private void emitNonemptyMapAbsence(ObjectType object) {
+        var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
+        line("public " + descriptor + " " + LinkedIterable.MAPPED_ABSENCE
+                + "() { return " + descriptor + ".nothing(); }", object.location());
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
@@ -1143,6 +1152,7 @@ final class JavaEmitter {
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
+            if (p.runtimeBox()) return reference(LanguageRuntime.FLOAT);
             if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
             if (sharedIntegerBox(p.present())) return reference(LanguageRuntime.INTEGER);
             if (numeric(p.present())) return boxName(p.present());
@@ -1355,7 +1365,9 @@ final class JavaEmitter {
             case CaseTest x -> {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
-                var carrier=sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
+                var carrier=x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
+                        ? reference(LanguageRuntime.FLOAT)
+                        : sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
                     :x.tested()==Kind.CHARACTER?reference(LanguageRuntime.CHARACTER):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
@@ -1443,6 +1455,10 @@ final class JavaEmitter {
                     var transport = LinkedSingleton.Numeric.forPrimitive(target);
                     yield mapped(x, "((" + reference(transport.box.binding()) + ")(" + value + "))." + transport.read + "()");
                 }
+                if (target instanceof OptionalValue optional && optional.runtimeBox() && source == Kind.FLOAT)
+                    yield mapped(x, reference(LanguageRuntime.FLOAT) + ".instance(" + value + ")");
+                if (source instanceof OptionalValue optional && optional.runtimeBox() && target == Kind.FLOAT)
+                    yield mapped(x, "(" + value + ").doubleValue()");
                 if (sharedIntegerBox(source) && !numeric(target))
                     yield mapped(x, reference(LanguageRuntime.INTEGER) + ".instance(" + value + ")");
                 if (!numeric(source) && sharedIntegerBox(target))

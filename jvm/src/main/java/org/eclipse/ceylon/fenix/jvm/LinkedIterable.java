@@ -17,21 +17,32 @@ final class LinkedIterable {
     static final ScalarIr.Reference FLOAT = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
             List.of(ScalarIr.Kind.FLOAT));
 
+    static final ScalarIr.Reference FLOAT_NONEMPTY = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
+            List.of(ScalarIr.Kind.FLOAT, ScalarIr.Kind.BOTTOM));
+    static final String MAPPED_ABSENCE = "$mappedAbsentType$";
+
     final Interface owner;
     final Function map;
     final Function iterator;
 
     final boolean floatSource;
 
-    LinkedIterable(Interface owner, boolean floatSource) {
+    final boolean floatNonempty;
+
+    LinkedIterable(Interface owner, boolean floatSource, boolean floatNonempty) {
         this.owner = owner;
         this.floatSource = floatSource;
+        this.floatNonempty = floatNonempty;
         map = (Function) owner.getDirectMember("map", null, false);
         iterator = (Function) owner.getDirectMember("iterator", null, false);
     }
 
     static boolean projected(ScalarIr.Kind kind) {
-        return integerTransport(kind) || FLOAT.equals(kind);
+        return integerTransport(kind) || floatTransport(kind);
+    }
+
+    static boolean floatTransport(ScalarIr.Kind kind) {
+        return FLOAT.equals(kind) || FLOAT_NONEMPTY.equals(kind);
     }
 
     static boolean integerTransport(ScalarIr.Kind kind) {
@@ -44,8 +55,11 @@ final class LinkedIterable {
         if (type.getDeclaration() != owner || !type.getVarianceOverrides().isEmpty()) return null;
         var unit = owner.getUnit();
         var arguments = type.getTypeArgumentList();
-        if (arguments.size() != 2 || !arguments.getLast().isExactly(unit.getNullType())) return null;
+        if (arguments.size() != 2) return null;
         var element = arguments.getFirst();
+        var absent = arguments.getLast();
+        if (floatNonempty && absent.isNothing() && element.isExactly(unit.getFloatType())) return FLOAT_NONEMPTY;
+        if (!absent.isExactly(unit.getNullType())) return null;
         if (element.isExactly(unit.getIntegerType())) return INTEGER;
         if (floatSource && element.isExactly(unit.getFloatType())) return FLOAT;
         return element.isExactly(unit.getOptionalType(unit.getIntegerType())) ? OPTIONAL : null;
