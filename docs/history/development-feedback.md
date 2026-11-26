@@ -11794,3 +11794,60 @@ Javac adapter, packaging and positive launches. That accounts for the
 tracks unchanged peer and same-candidate variation. The previous batch
 attribution remains applicable.
 [Timing reconciliation](milestone-219-complete-float-witness-replay.md#2026-11-26-matched-runtime-growth)
+
+## 2026-11-26 M220 fresh incremental validation
+
+The prescribed fresh offline incremental wrapper exited 0 in
+**558.7978574 seconds** on Windows 11 Pro 26200 with Ryzen 9 5950X,
+Temurin 25.0.4.1+1, Gradle 9.2.1, and four workers. All 691 tests
+passed, including 96 CLI, 421 JVM and 174 typechecker tests, with no
+failures, errors or skips. Coverage adds the descriptor-aware JVM
+source set, source/counterpart pin rejection, and ordinary application
+isolation. The 934 frozen inputs matched SHA-256
+`4f98e3a5929b4a7f0ac4be8a26a0e2a74aecc892354278cf036c22a6fddf7fe5`.
+The exact command and XML report paths are in the
+[M220 validation record](milestone-220-descriptor-aware-jvm-frontend.md#2026-11-26-fresh-incremental-validation).
+
+CLI finished last. The wrapper grew by 31.6893019 seconds against
+M219, the batch-start and preceding comparable baseline. All 96
+existing CLI case identities match and their summed wall times grew
+29.005 seconds. Existing cases and the three added checker cases
+stayed below their individual timing thresholds. The wrapper
+threshold triggered the staged compiler timing investigation.
+[M220 comparison](milestone-220-descriptor-aware-jvm-frontend.md#2026-11-26-runtime-growth-review)
+
+With fixed CLI/JVM/model/ANTLR artifacts, the isolated matched CLI suite
+substituted only the staged typechecker JAR. All runs passed. M219 took
+61.213 and 59.754 seconds compared with 60.078 and 59.878 for M220.
+The Float producer/consumer case took 24.081 and 22.898 seconds on
+M219 versus 23.044 and 22.907 on M220. The Byte and boxed Float controls
+stayed within 0.038 and 0.110 seconds across all runs. The reversal and
+unchanged controls account for the runtime signal as run-to-run variation
+and incremental setup. [Matched evidence](milestone-220-descriptor-aware-jvm-frontend.md#matched-staged-compiler-measurements)
+
+## 2026-11-26 M220 round-2 fresh incremental validation
+
+All 691 tests ran freshly and passed in **548.241359 seconds** with
+the prescribed incremental wrapper, on the same Windows/JDK/Gradle
+configuration as the M220 first round. There were 96 CLI, 421 JVM and
+174 checker tests without failures, errors or skips. Coverage adds
+paired native header signature and replaced initializer regressions
+to the whole-source test. All 934 inputs retained manifest SHA-256
+`a5ae502b49cb6624d0ecffa6cb35bf6a751758493ba7add93145fdec35a66a9e`.
+The command, XML report paths and input delta are in the
+[round-2 validation record](milestone-220-descriptor-aware-jvm-frontend.md#2026-11-26-round-2-fresh-incremental-validation).
+
+CLI finished last. Round 2 was 10.556 seconds faster than round 1
+and 21.133 seconds slower than M219. No individual test breached the
+growth thresholds. The expanded whole-source test took 2.196 seconds
+versus 2.221 in round 1. The batch baseline difference prompted
+a confirmation against the exact round-2 staged compiler.
+
+The exact round-2 staged compiler took 59.690 seconds versus 60.798
+for M219 with fixed companion artifacts and the same three CLI cases.
+All six executions passed. The complete Float case took 23.075 versus
+24.109 seconds, while the Byte and boxed controls differed by 0.026
+and −0.048 seconds. The full run reproduced the prior broad spread
+across unchanged cases, including cases that began after the checker
+had completed. The staged substitution again did not reproduce the
+full-suite slowdown. [Round-2 timing confirmation](milestone-220-descriptor-aware-jvm-frontend.md#round-2-timing-confirmation)

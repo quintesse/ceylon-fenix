@@ -1,0 +1,129 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.BackendSelection.*;
+import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Disposition.*;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.BackendSelection;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.PlatformUse;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
+import org.eclipse.ceylon.compiler.typechecker.util.NativeUtil;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
+
+final class LanguageJvmDeclarations {
+    private record Candidate(Tree.Declaration node, Candidate parent, boolean topLevel,
+                             BackendSelection declared, BackendSelection effective) {
+        Declaration model() { return node.getDeclarationModel(); }
+
+        int line() {
+            var identifier = node.getIdentifier();
+            return (identifier == null ? node.getToken() : identifier.getToken()).getLine();
+        }
+    }
+
+    private LanguageJvmDeclarations() {}
+
+    static UnitResult select(CheckedUnit unit, List<String> counterparts, Map<Declaration, Member> symbols,
+                             List<Diagnostic> diagnostics) {
+        var root = unit.compilationUnit();
+        var declarations = new ArrayList<Candidate>();
+        var sites = new IdentityHashMap<Declaration, Candidate>();
+        var uses = new ArrayList<PlatformUse>();
+        SemanticPipeline.visit(root, new Visitor() {
+            private Candidate enclosing;
+
+            @Override public void visit(Tree.Declaration node) {
+                var previous = enclosing;
+                var declared = backend(node);
+                var effective = previous == null ? COMMON : previous.effective();
+                // A whole JS subtree is excluded, including declarations without their own native annotation.
+                if (effective != OTHER && declared != COMMON) effective = declared;
+                var topLevel = root.getDeclarations().contains(node);
+                var candidate = new Candidate(node, previous, topLevel, declared, effective);
+                var model = node.getDeclarationModel();
+                if (model != null && (topLevel || model.isClassOrInterfaceMember() || declared != COMMON)) {
+                    declarations.add(candidate);
+                    sites.put(model, candidate);
+                }
+                enclosing = candidate;
+                super.visit(node);
+                enclosing = previous;
+            }
+
+            @Override public void visit(Tree.MemberOrTypeExpression expression) {
+                var declaration = expression.getDeclaration();
+                var member = symbols.get(declaration);
+                if (member != null && (enclosing == null || enclosing.effective() != OTHER) && counterparts.isEmpty())
+                    uses.add(new PlatformUse(expression.getToken().getLine(), member,
+                            declaration.getUnit().getFullPath()));
+                super.visit(expression);
+            }
+        });
+
+        var headerLinks = new IdentityHashMap<Candidate, Candidate>();
+        var inheritedStatements = new IdentityHashMap<Candidate, Set<Tree.Statement>>();
+        for (var implementation : declarations) {
+            if (implementation.declared() != JVM || implementation.effective() != JVM) continue;
+            var header = ModelUtil.getNativeHeader(implementation.model());
+            var headerSite = sites.get(header);
+            if (headerSite == null || !header.isNativeHeader()
+                    || ModelUtil.getNativeDeclaration(header, Backend.Java) != implementation.model()) continue;
+            headerLinks.put(implementation, headerSite);
+            var body = switch (implementation.node()) {
+                case Tree.ClassDefinition definition -> definition.getClassBody();
+                case Tree.InterfaceDefinition definition -> definition.getInterfaceBody();
+                case Tree.ObjectDefinition definition -> definition.getClassBody();
+                default -> null;
+            };
+            Set<Tree.Statement> inherited = Collections.newSetFromMap(new IdentityHashMap<>());
+            if (body != null) inherited.addAll(NativeUtil.mergeStatements(body, headerSite.node(), Backend.Java));
+            inheritedStatements.put(headerSite, inherited);
+        }
+
+        var branches = new ArrayList<Branch>();
+        for (var candidate : declarations) {
+            var model = candidate.model();
+            var disposition = CEYLON;
+            if (candidate.effective() == OTHER) disposition = EXCLUDED;
+            else if (!counterparts.isEmpty() || !selectedInHeader(candidate, inheritedStatements)
+                    || candidate.declared() == HEADER && (!ModelUtil.isImplemented(model)
+                       || ModelUtil.getNativeDeclaration(model, Backend.Java) != null))
+                disposition = CONTRACT;
+            var linkedHeader = headerLinks.get(candidate);
+            branches.add(new Branch(model.getName(), candidate.line(), candidate.node().getNodeType(),
+                    candidate.topLevel(), candidate.declared(), candidate.effective(),
+                    disposition, linkedHeader == null ? 0 : linkedHeader.line()));
+        }
+        return new UnitResult(unit, counterparts, diagnostics, branches, uses);
+    }
+
+    private static boolean selectedInHeader(Candidate candidate, Map<Candidate, Set<Tree.Statement>> inheritedStatements) {
+        // Signatures and replaced statements belong to the header contract. Only merged body
+        // statements and their descendants contribute code from the paired header.
+        for (var child = candidate; child.parent() != null; child = child.parent()) {
+            var inherited = inheritedStatements.get(child.parent());
+            if (inherited != null) return inherited.contains(child.node());
+        }
+        return true;
+    }
+
+    private static BackendSelection backend(Tree.Declaration node) {
+        var backends = TreeUtil.getNativeBackend(node.getAnnotationList(), null);
+        if (backends.none()) return COMMON;
+        if (backends.header()) return HEADER;
+        return backends.supports(Backend.Java) ? JVM : OTHER;
+    }
+}

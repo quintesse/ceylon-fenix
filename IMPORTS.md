@@ -2552,3 +2552,22 @@ bridges and their declared method metadata, are retained. The ABI
 contains four additional Fenix methods. Float.ceylon stays byte-identical.
 The remaining source compiler transport is recorded separately.
 [M218a contract](specs/r4-complete-native-float-owner.md)
+
+## M220 descriptor-aware JVM source selection
+
+The trusted source inventory pins 230 Ceylon paths and the 27 Java
+counterparts named by 24 native contracts at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The original build selections
+and content hashes come from the [R4 source inventory](docs/history/r4-inventory.md#source-selection-and-package-coverage).
+The frontend accepts an explicit local source export.
+
+The offline test assembles that export with 208 existing original
+Ceylon resources and 49 additional fixture streams under
+`typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language/`.
+The 22 Ceylon additions keep their original paths under `language/src/`
+and the 27 Java files keep their original paths under `language/runtime/`.
+All 257 source streams match their pinned upstream SHA-256 digests, retain
+their original headers and fall under the preserved
+[language license](licenses/language-LICENSE). No source adaptations were made.
+The Java streams are verified as counterpart inputs.
+[M220 contract](specs/r4-descriptor-aware-jvm-frontend.md)

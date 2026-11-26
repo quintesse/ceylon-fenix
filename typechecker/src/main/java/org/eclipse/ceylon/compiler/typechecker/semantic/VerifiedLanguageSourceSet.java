@@ -1,0 +1,222 @@
+package org.eclipse.ceylon.compiler.typechecker.semantic;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Key;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Request;
+import org.eclipse.ceylon.model.typechecker.context.TypeCache;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Module;
+import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
+import org.eclipse.ceylon.model.typechecker.model.Package;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+
+/** Trusted JVM frontend for the pinned original ceylon.language source set. */
+public final class VerifiedLanguageSourceSet {
+    public static final String REVISION = "060c4faecbcf0f334565832354683b4bb1d31e2c";
+    static final String SOURCE_ROOT = "language/src/";
+    private static final String JAVA_ROOT = "language/runtime/";
+    private static final String MANIFEST = "/org/eclipse/ceylon/fenix/pinned-language-sources.tsv";
+    private static final Key LINE_SEPARATOR = new Key("java.lang.System", "lineSeparator", "()Ljava/lang/String;");
+    private static final List<Request> STATIC_MEMBERS = List.of(
+            new Request(VerifiedJvmLeaves.Leaf.IDENTITY_HASH.platform, true, false),
+            new Request(VerifiedJvmLeaves.Leaf.INFINITY.platform, true, false),
+            new Request(LINE_SEPARATOR, true, false),
+            VerifiedFloatParser.REQUEST,
+            VerifiedFormatHelpers.REQUEST);
+
+    public enum BackendSelection { COMMON, HEADER, JVM, OTHER }
+    public enum Disposition { CEYLON, CONTRACT, EXCLUDED }
+    public record Branch(String name, int line, String syntax, boolean topLevel,
+                         BackendSelection declaredBackend, BackendSelection effectiveBackend,
+                         Disposition disposition, int headerLine) {}
+    public record PlatformUse(int line, Member member, String classLocation) {}
+
+    public record UnitResult(CheckedUnit unit, List<String> javaCounterparts, List<Diagnostic> diagnostics,
+                             List<Branch> declarations, List<PlatformUse> platformUses) {
+        public UnitResult {
+            javaCounterparts = List.copyOf(javaCounterparts);
+            diagnostics = List.copyOf(diagnostics);
+            declarations = List.copyOf(declarations);
+            platformUses = List.copyOf(platformUses);
+        }
+
+        public boolean successful() {
+            return diagnostics.stream().noneMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR);
+        }
+    }
+
+    public record Result(VerifiedLanguageDescriptors descriptors, Map<String, String> sourceDigests,
+                         List<UnitResult> units) {
+        public Result {
+            sourceDigests = Map.copyOf(sourceDigests);
+            units = List.copyOf(units);
+        }
+
+        public boolean successful() {
+            return units.stream().allMatch(UnitResult::successful);
+        }
+    }
+
+    private record Pin(String path, String sha256, List<String> javaCounterparts) {}
+
+    private VerifiedLanguageSourceSet() {}
+
+    /**
+     * Reads the pinned paths from an explicit local checkout or source export.
+     * The result includes semantic diagnostics from all declaration units.
+     */
+    public static Result check(Path root) throws IOException {
+        return check(path -> Files.newInputStream(root.resolve(path)));
+    }
+
+    static Result check(LanguageBootstrap.Resources resources) throws IOException {
+        var pins = pins();
+        var digests = new LinkedHashMap<String, String>();
+        var sources = new LinkedHashMap<Pin, byte[]>();
+        var descriptors = new HashMap<String, byte[]>();
+        for (var pin : pins) {
+            var bytes = read(pin, resources);
+            digests.put(pin.path(), pin.sha256());
+            if (pin.path().startsWith(SOURCE_ROOT)) {
+                var resource = LanguageBootstrap.ROOT + pin.path().substring(SOURCE_ROOT.length());
+                if (VerifiedLanguageDescriptors.selects(resource)) descriptors.put(resource, bytes);
+                else sources.put(pin, bytes);
+            }
+        }
+        var metadata = VerifiedLanguageDescriptors.check(name -> {
+            var bytes = descriptors.get(name);
+            return bytes == null ? null : new ByteArrayInputStream(bytes);
+        });
+        var previous = TypeCache.setEnabled(false);
+        try {
+            return analyze(metadata, digests, sources);
+        } finally {
+            TypeCache.setEnabled(previous);
+            Type.resetDepth(0);
+        }
+    }
+
+    private static Result analyze(VerifiedLanguageDescriptors metadata, Map<String, String> digests,
+                                  Map<Pin, byte[]> sources) throws IOException {
+        var language = module(metadata.module().name(), metadata.module().version());
+        language.setGroupId(metadata.module().group());
+        language.setLanguageModule(language);
+        var descriptorImport = metadata.module().jvmImport();
+        var javaBase = module(descriptorImport.name(), descriptorImport.declaredVersion());
+        javaBase.setLanguageModule(language);
+        var backend = Backend.fromAnnotation(descriptorImport.annotations().getFirst().arguments().getFirst());
+        language.addImport(new ModuleImport(null, javaBase, false, false, backend.asSet()));
+        var packages = new HashMap<String, Package>();
+        for (var descriptor : metadata.packages()) {
+            var pkg = LanguageBootstrap.newPackage(language, descriptor.name());
+            pkg.setShared(descriptor.shared());
+            packages.put(descriptor.name(), pkg);
+        }
+        var units = new ArrayList<CheckedUnit>();
+        var counterparts = new HashMap<String, List<String>>();
+        for (var entry : sources.entrySet()) {
+            var pin = entry.getKey();
+            var path = pin.path();
+            var packageName = path.substring(SOURCE_ROOT.length(), path.lastIndexOf('/')).replace('/', '.');
+            var pkg = packages.get(packageName);
+            if (pkg == null) throw new IOException("Missing pinned package descriptor for " + path);
+            var parsed = CeylonParserFacade.parse(path, new String(entry.getValue(), StandardCharsets.UTF_8));
+            if (!parsed.successful()) throw new IOException("Cannot parse pinned language source: " + parsed.diagnostics());
+            var unit = new CheckedUnit(path, packageName, parsed.compilationUnit());
+            LanguageBootstrap.bind(unit, pkg);
+            unit.compilationUnit().getUnit().setSupportedBackends(backend.asSet());
+            units.add(unit);
+            counterparts.put(path, pin.javaCounterparts());
+        }
+
+        SemanticPipeline.declarations(units);
+        var members = PlatformJavaMembers.resolveRequests(STATIC_MEMBERS);
+        var symbols = new IdentityHashMap<Declaration, Member>();
+        var platform = new TrustedPlatformModel(javaBase, descriptorImport.systemModule(), members);
+        for (var request : STATIC_MEMBERS) {
+            var key = request.key();
+            if (!members.containsKey(key)) throw new IOException("Missing pinned java.base symbol: " + key);
+            symbols.put(platform.declaration(key), members.get(key));
+        }
+        SemanticPipeline.remaining(units);
+        var diagnostics = new SemanticDiagnostics();
+        diagnostics.collect(units);
+        var bySource = new HashMap<String, List<Diagnostic>>();
+        for (var diagnostic : diagnostics.sorted())
+            bySource.computeIfAbsent(diagnostic.sourceName(), name -> new ArrayList<>()).add(diagnostic);
+        var results = new ArrayList<UnitResult>();
+        for (var unit : units)
+            results.add(LanguageJvmDeclarations.select(unit, counterparts.get(unit.sourceName()), symbols,
+                    bySource.getOrDefault(unit.sourceName(), List.of())));
+        return new Result(metadata, digests, results);
+    }
+
+    private static Module module(String name, String version) {
+        var module = new Module();
+        module.setName(List.of(name.split("\\.")));
+        module.setVersion(version);
+        module.setAvailable(true);
+        return module;
+    }
+
+    private static List<Pin> pins() throws IOException {
+        var pins = new LinkedHashMap<String, Pin>();
+        try (var stream = VerifiedLanguageSourceSet.class.getResourceAsStream(MANIFEST)) {
+            if (stream == null) throw new IOException("Missing pinned language source inventory");
+            var rows = new String(stream.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+            if (rows.isEmpty() || !rows.getFirst().equals("upstream_path\tsha256\tjava_counterparts"))
+                throw new IOException("Invalid pinned language source inventory header");
+            for (var row : rows.subList(1, rows.size())) {
+                var columns = row.split("\t", -1);
+                if (columns.length != 3 || !columns[1].matches("[0-9a-f]{64}")
+                        || !columns[0].matches("language/(src|runtime)/ceylon/language/[A-Za-z0-9_/]+\\.(ceylon|java)")
+                        || !(columns[0].startsWith(SOURCE_ROOT) && columns[0].endsWith(".ceylon")
+                             || columns[0].startsWith(JAVA_ROOT) && columns[0].endsWith(".java") && columns[2].isEmpty()))
+                    throw new IOException("Invalid pinned language inventory row: " + row);
+                var java = columns[2].isEmpty() ? List.<String>of() : List.of(columns[2].split(", "));
+                if (pins.putIfAbsent(columns[0], new Pin(columns[0], columns[1], java)) != null)
+                    throw new IOException("Duplicate pinned language source: " + columns[0]);
+            }
+        }
+        var selectedJava = pins.values().stream().flatMap(pin -> pin.javaCounterparts().stream()).sorted().toList();
+        var java = pins.keySet().stream().filter(path -> path.startsWith(JAVA_ROOT)).sorted().toList();
+        if (!selectedJava.equals(java)) throw new IOException("Unpaired pinned language Java counterpart");
+        return List.copyOf(pins.values());
+    }
+
+    private static byte[] read(Pin pin, LanguageBootstrap.Resources resources) throws IOException {
+        byte[] bytes;
+        try (InputStream stream = resources.open(pin.path())) {
+            if (stream == null) throw new IOException("Resource is missing");
+            bytes = stream.readAllBytes();
+        } catch (IOException failure) {
+            throw new IOException("Cannot read pinned language source: " + pin.path(), failure);
+        }
+        try {
+            var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            if (!digest.equals(pin.sha256())) throw new IOException("Pinned language source mismatch: " + pin.path());
+        } catch (NoSuchAlgorithmException failure) {
+            throw new AssertionError(failure);
+        }
+        return bytes;
+    }
+}

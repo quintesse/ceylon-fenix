@@ -13,12 +13,21 @@ final class TrustedPlatformModel {
     private final Map<PlatformJavaMembers.Key, Declaration> declarations = new HashMap<>();
 
     TrustedPlatformModel(Module language, Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
+        this(boundedBootstrapImport(language), "jrt:/java.base", members);
+    }
+
+    private static Module boundedBootstrapImport(Module language) {
         var javaBase = new Module();
         javaBase.setName(List.of("java", "base"));
         javaBase.setVersion("25");
         javaBase.setAvailable(true);
         javaBase.setLanguageModule(language);
         language.addImport(new ModuleImport(null, javaBase, false, false, Backend.Java.asSet()));
+        return javaBase;
+    }
+
+    TrustedPlatformModel(Module javaBase, String systemModule,
+            Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
         var ownerNames = new TreeSet<String>();
         for (var fact : members.values()) {
             ownerNames.add(fact.key().owner());
@@ -41,7 +50,7 @@ final class TrustedPlatformModel {
             unit.setPackage(pkg);
             unit.setFilename(ownerName + ".class");
             unit.setRelativePath(packageName.replace('.', '/') + "/" + unit.getFilename());
-            unit.setFullPath("jrt:/java.base/" + unit.getRelativePath());
+            unit.setFullPath(systemModule + "/" + unit.getRelativePath());
             unit.setSupportedBackends(Backend.Java.asSet());
             var owner = new org.eclipse.ceylon.model.typechecker.model.Class() {
                 @Override public boolean isJava() { return true; }
