@@ -67,7 +67,7 @@ final class NativeNumbers {
     }
 
     static Map<String, byte[]> readBoxedInputs(Function<String, InputStream> resources, boolean iterator, boolean boxedFloat, boolean floatProtocols,
-            boolean floatPair, boolean floatDirect) {
+            boolean floatPair, boolean floatDirect, boolean nativeFloatAggregates) {
         var inputs = new LinkedHashMap<String, byte[]>();
         for (var name : INTEGER_SOURCES) inputs.put(name, readPinned(name, PINS.get(name), resources));
         inputs.put(BOX, readPinned(BOX, BOX_PIN, resources));
@@ -88,6 +88,8 @@ final class NativeNumbers {
             inputs.put(FloatDirectRuntimeProduct.EXCEPTION_SOURCE, readPinned(FloatDirectRuntimeProduct.EXCEPTION_SOURCE,
                     FloatDirectRuntimeProduct.EXCEPTION_SOURCE_DIGEST, resources));
         }
+        if (nativeFloatAggregates) inputs.put(FloatNativeAggregateRuntimeProduct.SOURCE,
+                readPinned(FloatNativeAggregateRuntimeProduct.SOURCE, FloatNativeAggregateRuntimeProduct.SOURCE_DIGEST, resources));
         return inputs;
     }
 
@@ -119,6 +121,13 @@ final class NativeNumbers {
                             import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""")
                     .replace(" No runtime box.", "")
                     .replace("public final class Float {", "public final class Float implements NumericValue, ReifiedType {");
+            var nativeAggregates = inputs.get(FloatNativeAggregateRuntimeProduct.SOURCE);
+            if (nativeAggregates != null) {
+                floating = floating.replace("import org.eclipse.ceylon.compiler.java.metadata.Name;",
+                        "import org.eclipse.ceylon.compiler.java.metadata.Name;\nimport org.eclipse.ceylon.compiler.java.metadata.TypeInfo;");
+                var excerpt = new String(nativeAggregates, StandardCharsets.UTF_8);
+                floatMembers = excerpt.substring(excerpt.indexOf("    public static double sum(")) + floatMembers;
+            }
             var floatBox = new String(inputs.get(FLOAT_BOX), StandardCharsets.UTF_8);
             var protocols = inputs.get(FloatProtocolRuntimeProduct.SOURCE);
             if (protocols != null) {

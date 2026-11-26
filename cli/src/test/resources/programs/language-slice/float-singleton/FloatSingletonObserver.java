@@ -18,9 +18,12 @@ import consumer.Extrema;
 import consumer.FloatParser;
 import consumer.FormatterInputs;
 import consumer.Indexed;
+import consumer.NativeAggregate;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
@@ -37,7 +40,7 @@ import producer.SizedByLast;
 import producer.Values;
 
 public final class FloatSingletonObserver {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws Throwable {
         var runtime = Path.of(args[0]).toRealPath();
         var producer = Path.of(args[1]).toRealPath();
         var consumer = Path.of(args[2]).toRealPath();
@@ -62,7 +65,7 @@ public final class FloatSingletonObserver {
         System.out.println("independent Float Singleton transport preserves payload, descriptors and Finished");
     }
 
-    public static List<Class<?>> verifyTransport(Path producerOrigin, Path consumerOrigin) throws Exception {
+    public static List<Class<?>> verifyTransport(Path producerOrigin, Path consumerOrigin) throws Throwable {
         require(origin(Producer.class).equals(producerOrigin), "producer artifact");
         require(origin(Consumer.class).equals(consumerOrigin), "consumer artifact");
         var producer = new Producer();
@@ -98,6 +101,7 @@ public final class FloatSingletonObserver {
         verifyProtocols(producer, consumer);
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
+        verifyNativeAggregates(consumer, consumerOrigin, finished);
         verifyPairExtrema(consumerOrigin);
         verifyDirectMembers(consumerOrigin);
         verifyStreamExtrema(producer, producerOrigin, consumerOrigin, finished);
@@ -897,6 +901,96 @@ public final class FloatSingletonObserver {
             } catch (IllegalStateException raised) {
                 require(raised == failure && calls[0] == 1 && calls[1] == 2, "same exception and no later pulls");
             }
+        }
+    }
+
+    private static void verifyNativeAggregates(Consumer plain, Path consumerOrigin, Object finished) throws Throwable {
+        require(origin(NativeAggregate.class).equals(consumerOrigin), "separate native aggregate consumer artifact");
+        var consumer = new NativeAggregate();
+        var array = Array.instanceForFloats(new double[] {16_777_216.0, 1.0, -16_777_216.0});
+        require(consumer.sumArray(array) == 1.0, "binary64 Array sum");
+        double epsilon = Math.scalb(1.0, -23);
+        var factors = Array.instanceForFloats(new double[] {1 + epsilon, 1 - epsilon});
+        require(raw(consumer.productArray(factors)) == raw(1.0 - Math.scalb(1.0, -46)), "binary64 Array product");
+
+        var method = MethodType.methodType(double.class, Iterable.class);
+        var lookup = MethodHandles.publicLookup();
+        var sum = lookup.findStatic(Float.class, "sum", method);
+        var product = lookup.findStatic(Float.class, "product", method);
+        Iterable<?, ?> floatSum = Array.instance(new float[] {16_777_216.0f, 1.0f, -16_777_216.0f});
+        Iterable<?, ?> floatProduct = Array.instance(new float[] {(float)(1 + epsilon), (float)(1 - epsilon)});
+        require(raw((double)sum.invokeExact(floatSum)) == 0 && (double)product.invokeExact(floatProduct) == 1.0,
+                "binary32 Array loop rounds before widening");
+
+        double[] contents = {8.5};
+        var zero = Array.instanceForFloats(contents);
+        new ArrayConsumer().write(zero, 0, -0.0);
+        require(raw(contents[0]) == Long.MIN_VALUE && raw(consumer.sumArray(zero)) == 0
+                && raw(consumer.productArray(zero)) == Long.MIN_VALUE, "native Array aggregates see stored signed zero");
+        var empty = Array.instanceForFloats(new double[0]);
+        require(raw(consumer.sumArray(empty)) == 0 && consumer.productArray(empty) == 1.0, "empty Array identities");
+
+        var indexed = new FloatList(2.75, 3);
+        require(consumer.sumList(indexed) == 0.75 && indexed.getSizeReads() == 1
+                && indexed.getIndexedReads() == 123 && indexed.getIteratorOpens() == 0,
+                "typed source List is sized once and indexed in order without a cursor");
+        var one = new FloatList(4.5, 1);
+        require(raw(consumer.productList(one)) == Long.MIN_VALUE && one.getSizeReads() == 1
+                && one.getIndexedReads() == 1 && one.getIteratorOpens() == 0, "typed source List preserves negative zero");
+        for (boolean multiplying : new boolean[] {false, true}) {
+            for (double first : new double[] {Double.NaN, -0.0, Double.POSITIVE_INFINITY}) {
+                var raised = new IllegalStateException("array aggregate tail");
+                var list = new FailingAggregateList(first, raised);
+                try {
+                    if (multiplying) consumer.productList(list);
+                    else consumer.sumList(list);
+                    throw new AssertionError("indexed aggregate suppressed a failure");
+                } catch (IllegalStateException failure) {
+                    require(failure == raised && list.sizes == 1 && list.reads == 12,
+                            "indexed aggregate propagates the same failure in encounter order");
+                }
+                int[] effects = new int[2];
+                Iterable<Float, ceylon.language.Null> iterable = tracked(effects, finished, raised, first, 1);
+                try {
+                    if (multiplying) plain.product(iterable);
+                    else plain.sum(iterable);
+                    throw new AssertionError("iterator aggregate suppressed a failure");
+                } catch (IllegalStateException failure) {
+                    require(failure == raised && effects[0] == 1 && effects[1] == 2,
+                            "iterator aggregate propagates the same failure without another pull");
+                }
+            }
+        }
+    }
+
+    private static final class FailingAggregateList implements ceylon.language.List<Float>, Iterable<Float, ceylon.language.Null> {
+        private final double first;
+        private final RuntimeException failure;
+        private int sizes;
+        private long reads;
+
+        private FailingAggregateList(double first, RuntimeException failure) {
+            this.first = first;
+            this.failure = failure;
+        }
+
+        public long getSize() {
+            sizes++;
+            return 3;
+        }
+
+        public Float getFromFirst(long index) {
+            reads = reads * 10 + index + 1;
+            if (index == 0) return Float.instance(first);
+            throw failure;
+        }
+
+        public ceylon.language.List<? extends Float> getRest() {
+            throw new AssertionError("aggregate opened the List tail");
+        }
+
+        public Iterator<Float> iterator() {
+            throw new AssertionError("indexed aggregate acquired a cursor");
         }
     }
 

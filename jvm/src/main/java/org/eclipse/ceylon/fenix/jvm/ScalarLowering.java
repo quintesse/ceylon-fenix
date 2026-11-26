@@ -2029,6 +2029,7 @@ final class ScalarLowering {
     private boolean linkedListPrefix;
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
+    private boolean linkedNativeFloatAggregates;
     private boolean linkedFloatPair;
     private boolean linkedFloatDirect;
     private boolean linkedFloatExtrema;
@@ -3542,6 +3543,7 @@ final class ScalarLowering {
             linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
+            linkedNativeFloatAggregates = runtime.hasNativeFloatAggregates();
             linkedFloatPair = runtime.hasFloatPair();
             linkedFloatDirect = runtime.hasFloatDirect();
             linkedFloatExtrema = runtime.hasFloatExtrema();
@@ -10977,9 +10979,11 @@ final class ScalarLowering {
         if (!linkedFloatAggregates)
             reject(call, "Float aggregation requires the verified Float aggregate runtime");
         var site = linkedUnaryArgument(call, "Linked Float aggregation");
-        if (!LinkedFloatAggregates.input(site.getTypeModel(), linkedIterable))
-            reject(site, "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>");
-        var stream = linkedFloatStream(site, "Linked Float aggregation");
+        if (!LinkedFloatAggregates.input(site.getTypeModel(), linkedIterable, linkedNativeFloatAggregates))
+            reject(site, LinkedFloatAggregates.admittedInputs(linkedNativeFloatAggregates));
+        var stream = linkedNativeFloatAggregates && LinkedFloatIndex.receiver(site.getTypeModel(), unit)
+                ? boundary(expr(site), LinkedIterable.FLOAT, site)
+                : linkedFloatStream(site, "Linked Float aggregation");
         return new RuntimeCall(Kind.FLOAT, LanguageRuntime.FLOAT, method, List.of(stream), loc(call));
     }
 

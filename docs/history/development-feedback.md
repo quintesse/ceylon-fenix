@@ -11272,3 +11272,56 @@ seconds from M214. The M203 incremental wrapper remains context.
 The matched comparison above covers the batch thresholds. Aggregated
 case times measure work across overlapping forks.
 [M215 evidence](milestone-215-float-array-operations.md#2026-11-26-round-2-frozen-completion)
+
+## 2026-11-26 M216 matched timing comparison
+
+The fresh three-case CLI comparison uses the frozen 857-path M216
+candidate and the same M203 and M215 command.
+
+| Seconds | M203 | M215 | M216 |
+| --- | ---: | ---: | ---: |
+| Matched wrapper | 49.706 | 55.950 | 56.783 |
+| Expanded Float case | 14.252 | 19.453 | 20.020 |
+| Byte transport and replay | 25.624 | 26.409 | 26.718 |
+| Boxed Float owner | 8.264 | 8.483 | 8.461 |
+
+The Float case crossed the batch investigation threshold by growing
+5.768 seconds over M203. The 0.567-second increase from M215 includes
+the new real registered artifact refusal at median 0.205 seconds, the
+typed Java carrier refusal at median 0.033 seconds and a 0.021-second
+median publication difference. The rest varies within the range of the
+unchanged Byte control and the two M216 matches. The earlier Float
+witnesses still run, along with the native Array and indexed List
+branches, checked Iterator control, and separate artifact and type
+checks.
+[M216 growth evidence](milestone-216-native-float-aggregates.md#matched-timing-and-growth-reconciliation)
+
+## 2026-11-26 M216 native Float aggregates clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The final clean wrapper exited 0 in 547.5441457 seconds on Windows 11 Pro
+build 26200 with a Ryzen 9 5950X, Temurin 25.0.4.1+1, Gradle 9.2.1 and
+four workers. All 27 tasks executed. The 688 fresh tests passed
+(96 CLI, 421 JVM and 171 typechecker), with no skips and unchanged
+test identities. The expanded Float case retains the prior 161
+lines and adds six native aggregate lines. It includes separate Array
+and List callers, primitive Float and Double accumulation, and
+typed Java carrier and registered native-ledger refusals.
+
+| Seconds | M203 incremental | M215 clean | M216 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 546.047 | 547.544 |
+| Expanded Float case | 13.935 | 19.221 | 19.652 |
+| Byte transport and replay | 27.553 | 29.063 | 29.069 |
+| Other 94 CLI cases, summed | 484.633 | 480.834 | 482.133 |
+| All 421 JVM cases, summed | 773.621 | 761.067 | 768.508 |
+| All 171 typechecker cases, summed | 100.540 | 107.591 | 106.233 |
+
+CLI check finished last. The compatible clean wrapper changed +1.498
+seconds from M215. The M203 incremental wrapper remains context.
+The matched comparison above covers the batch thresholds. Aggregated
+case times measure work across overlapping forks.
+[M216 evidence](milestone-216-native-float-aggregates.md#2026-11-26-frozen-completion)

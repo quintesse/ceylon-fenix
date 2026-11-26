@@ -2502,3 +2502,17 @@ input adapter. Both paths call the original Iterable constructor.
 The Java primitive observer uses the pinned typed factories from M214.
 
 [M215 contract](specs/r4-float-array-operations.md)
+
+## M216 native Float sum and product
+
+`numeric/Float.native-aggregates` retains the upstream copyright header
+and lines 51–143 of the pinned native `language/runtime/ceylon/language/Float.java`.
+The excerpt drops trailing whitespace and uses LF. Its SHA-256 is
+`5499dbf4c5fde5da9d54eebba7564d2d72f372b0d8566f4a625a1bbec9dd3374`.
+The complete upstream Float.java SHA-256 stays
+`794a3575e4a277b7540829122a27a04b97b1fb246e602b9c12737cce397a755e`.
+The runtime adds the existing TypeInfo import and inserts these two
+methods on the verified Float owner. The checked declarations and both
+native method bodies retain their signatures. The native record replaces
+the checked-body aggregate record for this product.
+[M216 contract](specs/r4-native-float-aggregates.md)

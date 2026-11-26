@@ -80,6 +80,7 @@ final class SourceLibrarySymbols {
     private final boolean iterableMap;
     private final boolean everyPair;
     private final boolean floatAggregates;
+    private final boolean nativeFloatAggregates;
     private final boolean floatPair;
     private final boolean floatDirect;
     private final boolean floatParseResult;
@@ -105,7 +106,7 @@ final class SourceLibrarySymbols {
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
             boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
             boolean everyPair, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
-            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray) {
+            boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates) {
         this.diagnostics = diagnostics;
         this.iterator = iterator;
         this.sharedIteration = sharedIteration;
@@ -122,6 +123,7 @@ final class SourceLibrarySymbols {
         this.iterableMap = iterableMap;
         this.everyPair = everyPair;
         this.floatAggregates = floatAggregates;
+        this.nativeFloatAggregates = nativeFloatAggregates;
         this.floatPair = floatPair;
         this.floatDirect = floatDirect;
         this.floatParseResult = floatParseResult;
@@ -138,9 +140,9 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedNumericProtocols numericProtocols,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -1013,8 +1015,8 @@ final class SourceLibrarySymbols {
                 if (LinkedFloatAggregates.target(invocation) != null) {
                     if (!floatAggregates) reject(invocation, "Float aggregation requires the verified Float aggregate runtime");
                     var argument = unaryArgument(invocation, "Linked Float aggregation requires one listed input").getExpression();
-                    if (!LinkedFloatAggregates.input(argument.getTypeModel(), iterable))
-                        reject(argument, "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>");
+                    if (!LinkedFloatAggregates.input(argument.getTypeModel(), iterable, nativeFloatAggregates))
+                        reject(argument, LinkedFloatAggregates.admittedInputs(nativeFloatAggregates));
                     expression(argument);
                     break;
                 }

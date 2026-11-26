@@ -1254,3 +1254,19 @@ Ceylon Float reads and writes. `Array.instance(float[])` and
 `Array.instance(double[])` retain their distinct Java element types.
 
 [M215 contract](../../specs/r4-float-array-operations.md)
+
+## Use native Float sum and product
+
+With this runtime, the original Float aggregate methods use the storage
+loop for a primitive Array, the index loop for a List or the cursor loop
+for another admitted Float Iterable. A Ceylon Float Array accumulates in
+binary64. The JVM method also retains its binary32 loop for Java Float
+Array storage. Ordinary typed calls require a Ceylon Float Iterable.
+
+```powershell
+$runtime = 'build/ceylon.language-float-native-aggregates.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-native-aggregates $runtime
+```
+
+Supply the JAR through `--language-runtime`.
+[M216 contract](../../specs/r4-native-float-aggregates.md)

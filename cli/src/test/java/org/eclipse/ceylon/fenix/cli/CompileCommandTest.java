@@ -954,11 +954,15 @@ class CompileCommandTest {
         var arrayConsumer = root + "/consumer/ArrayConsumer.ceylon";
         var arrayWitness = root + "/withArray.ceylon";
         var arrayLines = root + "/array.out";
+        var nativeAggregateConsumer = root + "/consumer/NativeAggregate.ceylon";
+        var nativeAggregateWitness = root + "/withNativeAggregates.ceylon";
+        var nativeAggregateLines = root + "/native-aggregates.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
                 parserInputs, parserLines, nativeCatch, parserConsumerSource, parser, parseLines, builderConsumer, builderWitness, builderLines,
-                formatConsumer, formatWitness, formatLines, formatter, formatterLines, floatList, indexed, arrayProducer, arrayConsumer, arrayWitness, arrayLines)) {
+                formatConsumer, formatWitness, formatLines, formatter, formatterLines, floatList, indexed, arrayProducer, arrayConsumer, arrayWitness, arrayLines,
+                nativeAggregateConsumer, nativeAggregateWitness, nativeAggregateLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -966,16 +970,16 @@ class CompileCommandTest {
             }
         }
 
-        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-array-operations.jar");
+        var runtime = Files.createDirectory(dir.resolve("relocated")).resolve("float-native-aggregates.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--float-array-operations", runtime.toString())));
+                "--float-native-aggregates", runtime.toString())));
         var producer = dir.resolve("producer.jar");
         var consumer = dir.resolve("consumer.jar");
         var made = launch("--library", "--source-root", root, "--out", "producer.jar", "--language-runtime",
                 runtime.toString(), producerSource, iterableSource, nonemptySource, resultProducerSource, floatList, arrayProducer);
         assertEquals(0, made.exit, made.err);
         var consumed = command("--library", "--source-root", root, "--out", "consumer.jar", "--language-runtime",
-                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer, formatConsumer, indexed, arrayConsumer);
+                runtime.toString(), consumerSource, pairSource, directSource, extremaSource, resultConsumerSource, parserConsumerSource, builderConsumer, formatConsumer, indexed, arrayConsumer, nativeAggregateConsumer);
         assertEquals(0, consumed.exit, consumed.err);
         assertEquals(Set.of("producer/Producer.class", "producer/Values.class", "producer/Cursor.class", "producer/Nonempty.class",
                         "producer/ParseResults.class", "producer/FloatList.class", "producer/SizedByLast.class", "producer/ArrayProducer.class"),
@@ -984,11 +988,10 @@ class CompileCommandTest {
                         "consumer/Direct.class", "consumer/DirectOperands.class", "consumer/Extrema.class",
                         "consumer/ExtremaInputs.class", "consumer/ParseResultReader.class", "consumer/ParseResultSource.class",
                         "consumer/FloatParser.class", "consumer/Builder.class", "consumer/FormatterInputs.class", "consumer/Indexed.class",
-                        "consumer/ArrayConsumer.class"),
+                        "consumer/ArrayConsumer.class", "consumer/NativeAggregate.class"),
                 jarClassDigests(consumer).keySet());
         verifyFloatSingletonBytecode(runtime, producer, consumer);
         verifySourceFloatIterableBytecode(producer, consumer);
-        verifyFloatAggregateBytecode(runtime, consumer);
         verifyFloatPairBytecode(runtime, consumer);
         verifyFloatDirectBytecode(runtime, consumer);
         verifyFloatExtremumBytecode(runtime, consumer);
@@ -996,15 +999,18 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withArray", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withNativeAggregates", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
-                builderWitness, formatWitness, formatter, arrayWitness);
+                builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyNativeFloatAggregateBytecode(runtime, consumer, program, entryMethod);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyFloatArrayOperationsBytecode(runtime, producer, consumer, program, entryMethod);
         entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1053,6 +1059,25 @@ class CompileCommandTest {
                     dir.resolve(observer).toString()), diagnostics.toString(UTF_8));
             assertEquals("", diagnostics.toString(UTF_8));
         }
+        var wrongArrayCarrier = Files.writeString(dir.resolve("WrongNativeAggregate.java"), """
+                import ceylon.language.Array;
+                import ceylon.language.Float;
+                final class WrongNativeAggregate {
+                    double sum() { return Float.sum(Array.instance(new float[]{1f})); }
+                    double product() { return Float.product(Array.instance(new double[]{1d})); }
+                }
+                """);
+        try (var diagnostics = new ByteArrayOutputStream()) {
+            assertEquals(1, ToolProvider.getSystemJavaCompiler().run(null, diagnostics, diagnostics,
+                    "--release", "25", "-proc:none", "-implicit:none", "-Xlint:unchecked", "-Werror",
+                    "-sourcepath", empty.toString(), "--module-path", empty.toString(),
+                    "-cp", runtime.toString(), "-d", dir.resolve("observer").toString(),
+                    wrongArrayCarrier.toString()), diagnostics.toString(UTF_8));
+            var report = diagnostics.toString(UTF_8);
+            assertTrue(report.contains("WrongNativeAggregate.java:4:") && report.contains("WrongNativeAggregate.java:5:")
+                    && report.contains("2 errors"), report);
+            assertFalse(Files.exists(dir.resolve("observer/WrongNativeAggregate.class")));
+        }
         for (var dependency : List.of(producer, consumer)) {
             try (var archive = new JarFile(dependency.toFile())) {
                 for (var entry : jarClassDigests(dependency).keySet()) {
@@ -1065,7 +1090,8 @@ class CompileCommandTest {
         }
         for (var entry : List.of("FloatSingletonObserver.class", "FloatSingletonObserver$1.class",
                 "FloatSingletonObserver$DirectEffects.class", "FloatSingletonObserver$FloatIdentity.class",
-                "FloatSingletonObserver$DerivedParseFailure.class", "FloatSingletonObserver$BuilderCandidates.class"))
+                "FloatSingletonObserver$DerivedParseFailure.class", "FloatSingletonObserver$BuilderCandidates.class",
+                "FloatSingletonObserver$FailingAggregateList.class"))
             Files.copy(dir.resolve("observer").resolve(entry), classes.resolve(entry));
         var app = runtime.resolveSibling("combined.jar");
         var jar = java.util.spi.ToolProvider.findFirst("jar").orElseThrow();
@@ -1099,6 +1125,8 @@ class CompileCommandTest {
         assertEquals(133, expected.lines().count());
         expected += Files.readString(dir.resolve(arrayLines));
         assertEquals(161, expected.lines().count());
+        expected += Files.readString(dir.resolve(nativeAggregateLines));
+        assertEquals(167, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -1204,7 +1232,7 @@ class CompileCommandTest {
         var protectedDigests = new java.util.LinkedHashMap<Path, String>();
         for (var path : List.of(runtime, app, producer, consumer))
             protectedDigests.put(path, sha256(Files.readAllBytes(path)));
-        var aggregate = "META-INF/ceylon-fenix/float-aggregate-bindings.tsv";
+        var aggregate = "META-INF/ceylon-fenix/float-native-aggregate-bindings.tsv";
         var strippedAggregate = dir.resolve("missing-float-aggregate-binding.jar");
         var changedAggregate = dir.resolve("changed-float-aggregate-binding.jar");
         mutations.rewrite(strippedAggregate, aggregate, null);
@@ -1267,7 +1295,7 @@ class CompileCommandTest {
                 Map.entry(stripped, "missing entries [" + binding + "]"),
                 Map.entry(changedBinding, "entry fingerprint mismatch: " + binding),
                 Map.entry(changedOwner, "entry fingerprint mismatch: " + floating),
-                Map.entry(strippedAggregate, "missing entries [" + aggregate + "]"),
+                Map.entry(strippedAggregate, "entry fingerprint mismatch: META-INF/ceylon-fenix/library-sources.tsv"),
                 Map.entry(changedAggregate, "entry fingerprint mismatch: " + aggregate),
                 Map.entry(missingPair, "missing entries [" + pair + "]"),
                 Map.entry(changedPair, "entry fingerprint mismatch: " + pair),
@@ -1294,6 +1322,7 @@ class CompileCommandTest {
             assertTrue(refused.err.contains(rejected.getValue()), refused.err);
             assertFalse(Files.exists(dir.resolve("refused-float.jar")));
         }
+        assertRegistrationRefused(registeredLaunch(app, changedAggregate.toString()), "entry fingerprint mismatch: " + aggregate);
         assertRegistrationRefused(registeredLaunch(app, changedFailure.toString()), "entry fingerprint mismatch: " + parseFailure);
         assertRegistrationRefused(registeredLaunch(app, changedParser.toString()), "entry fingerprint mismatch: " + parserOwner);
         assertRegistrationRefused(registeredLaunch(app, changedImplementation.toString()), "entry fingerprint mismatch: " + implementation);
@@ -2224,6 +2253,54 @@ class CompileCommandTest {
                 var opcodes = methodInstructions(floating, name).stream().map(Instruction::opcode).toList();
                 assertTrue(opcodes.contains(Opcode.IF_ACMPEQ) || opcodes.contains(Opcode.IF_ACMPNE));
                 assertTrue(opcodes.contains(name.equals("sum") ? Opcode.DADD : Opcode.DMUL));
+            }
+        }
+    }
+
+    private static void verifyNativeFloatAggregateBytecode(Path runtime, Path consumer, byte[] program,
+            String entry) throws IOException {
+        try (var jar = new JarFile(runtime.toFile()); var source = new JarFile(consumer.toFile())) {
+            var floating = jarBytes(jar, "ceylon/language/Float.class");
+            var caller = jarBytes(source, "consumer/NativeAggregate.class");
+            var plain = jarBytes(source, "consumer/Consumer.class");
+            var methods = ClassFile.of().parse(floating).methods();
+            for (var name : List.of("sum", "product")) {
+                var method = methods.stream().filter(candidate -> candidate.methodName().equalsString(name))
+                        .findFirst().orElseThrow();
+                var key = "ceylon/language/Float." + name + "(Lceylon/language/Iterable;)D";
+                assertTrue(floatProtocolCalls(program, entry).contains(key));
+                for (var suffix : List.of("Array", "List"))
+                    assertEquals(1, floatProtocolCalls(caller, name + suffix).stream().filter(key::equals).count());
+                for (var suffix : List.of("", "One", "Empty"))
+                    assertEquals(1, floatProtocolCalls(plain, name + suffix).stream().filter(key::equals).count());
+                assertEquals("(Lceylon/language/Iterable;)D", method.methodType().stringValue());
+                assertEquals("(Lceylon/language/Iterable<+Lceylon/language/Float;+Ljava/lang/Object;>;)D", genericSignature(method));
+                assertEquals(List.of("ceylon/language/Array.toArray()Ljava/lang/Object;", "ceylon/language/List.getSize()J",
+                        "ceylon/language/List.getFromFirst(J)Ljava/lang/Object;",
+                        "ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                        "ceylon/language/Iterator.next()Ljava/lang/Object;",
+                        "ceylon/language/finished_.get_()Lceylon/language/Finished;"), floatProtocolCalls(floating, name));
+                var opcodes = methodInstructions(floating, name).stream().map(Instruction::opcode).toList();
+                boolean sum = name.equals("sum");
+                assertTrue(opcodes.containsAll(List.of(Opcode.FALOAD, Opcode.F2D, Opcode.DALOAD,
+                        sum ? Opcode.FADD : Opcode.FMUL, sum ? Opcode.DADD : Opcode.DMUL)));
+                var code = method.code().orElseThrow().elementList();
+                var doubleArrayTest = code.stream().filter(TypeCheckInstruction.class::isInstance)
+                        .map(TypeCheckInstruction.class::cast)
+                        .filter(test -> test.opcode() == Opcode.INSTANCEOF && test.type().asInternalName().equals("[D"))
+                        .findFirst().orElseThrow();
+                // A recognized Array with other backing continues at the same List test as a non-Array input.
+                var branch = code.subList(code.indexOf(doubleArrayTest) + 1, code.size()).stream()
+                        .filter(Instruction.class::isInstance).findFirst().orElseThrow();
+                assertEquals(Opcode.IFEQ, ((Instruction) branch).opcode());
+                var target = ((java.lang.classfile.instruction.BranchInstruction) branch).target();
+                var label = code.stream().filter(java.lang.classfile.instruction.LabelTarget.class::isInstance)
+                        .map(java.lang.classfile.instruction.LabelTarget.class::cast)
+                        .filter(binding -> binding.label() == target).findFirst().orElseThrow();
+                var listTest = code.subList(code.indexOf(label) + 1, code.size()).stream()
+                        .filter(Instruction.class::isInstance).limit(2).toList().getLast();
+                assertEquals(Opcode.INSTANCEOF, ((Instruction) listTest).opcode());
+                assertEquals("ceylon/language/List", ((TypeCheckInstruction) listTest).type().asInternalName());
             }
         }
     }

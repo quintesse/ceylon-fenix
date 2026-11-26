@@ -20,6 +20,12 @@ final class LinkedFloatAggregates {
                 && floating.getDirectMember(name, null, false) == method ? method : null;
     }
 
+    static String admittedInputs(boolean nativeDispatch) {
+        return nativeDispatch ? "Linked Float aggregation requires Array<Float>, List<Float>, "
+                + "Empty, Singleton<Float> or an admitted Float Iterable"
+                : "Linked Float aggregation requires Empty, Singleton<Float> or exact Iterable<Float,Null>";
+    }
+
     static boolean exactIterable(Type input) {
         var type = input.resolveAliases();
         var unit = type.getDeclaration().getUnit();
@@ -29,7 +35,9 @@ final class LinkedFloatAggregates {
                 && arguments.getLast().isExactly(unit.getNullType());
     }
 
-    static boolean input(Type type, LinkedIterable iterable) {
+    static boolean input(Type type, LinkedIterable iterable, boolean nativeDispatch) {
+        var unit = type.getDeclaration().getUnit();
+        if (nativeDispatch && (LinkedFloatArray.exact(type, unit) || LinkedFloatIndex.receiver(type, unit))) return true;
         return LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))
                 || LinkedSingleton.Numeric.FLOAT.singleton.equals(LinkedSingleton.carrier(type, false,
                         java.util.Set.of(LinkedSingleton.Numeric.FLOAT)))
