@@ -11138,3 +11138,80 @@ different command. The matched measurements above compare the same
 command and resolve that signal. Aggregated JUnit times measure work
 across overlapping forks.
 [M213 evidence](milestone-213-float-indexed-collections.md#2026-11-26-frozen-completion-round-2)
+
+## 2026-11-26 M214 matched timing comparison
+
+The same three fresh CLI cases ran with the established staging and
+worker configuration. The initial and final M214 candidates differ
+only in the Java observer compilation mechanism.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*CompileCommandTest.transportsByteThroughIndependentlyCompiledSingletonConsumers' --rerun --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+| Seconds | M203 | M213 | M214 initial | M214 final |
+| --- | ---: | ---: | ---: | ---: |
+| Focused wrapper | 49.706 | 55.553 | 55.868 | 55.033 |
+| Expanded Float case | 14.252 | 19.098 | 19.802 | 19.015 |
+| Byte transport and replay | 25.624 | 26.563 | 26.151 | 26.144 |
+| Boxed Float ownership control | 8.264 | 8.315 | 8.321 | 8.264 |
+
+The initial Float case grew 5.550 seconds (38.9 percent) from M203 and
+triggered a growth investigation. The new Array publication and genuine
+refusal have measurable costs. Profiling the Java observer isolated an
+avoidable subprocess cost. Reusing the loaded JDK compiler saved
+0.615–0.690 seconds in six isolated comparisons with identical output
+class bytes. The explicit classpath still rejects an omitted producer.
+All independent Ceylon compilations, genuine packaged launches and
+individual refusal controls are retained.
+
+The final matched Float case was 0.787 seconds faster than the initial
+M214 candidate, 0.083 seconds faster than M213 and 4.763 seconds above
+M203. The final wrapper increased 5.327 seconds from M203 and
+decreased 0.520 seconds from M213. The unchanged control cases moved
+by at most 0.520 seconds against either baseline. All cases stayed
+below the absolute thresholds. Logs, reports and phase evidence are
+in `build/m214/matched-timing/`, `build/m214/unoptimized-matched-timing/`
+and `build/m214/phase/`.
+[Investigation evidence](milestone-214-float-array-storage.md#growth-finding-and-same-candidate-comparison)
+
+## 2026-11-26 M214 native Float Array clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 with four workers. The wrapper exited 0 in
+**542.0759629 seconds**, 87.9240371 seconds under budget. All 27 tasks
+executed and all 688 tests ran freshly (96 CLI, 421 JVM and 171
+typechecker), with zero failures, errors or skips. JUnit identities
+match M213. Reports and matching 847-path manifests are in
+`build/m214/completion/` at SHA-256
+`81b96261b956a3545847a19e55652c7dac99ad2c2c801ee8c6ae85752fbb7279`.
+
+The maintained Float family publishes the pinned native Array storage
+owner and adds ABI, distinct primitive backing, descriptor, copying,
+iterator, rest and runtime ownership checks and a causal Array refusal.
+The existing independently compiled Java observer runs under both
+runtime loaders. Both packaged application launches retain all 133
+lines. The Java observer compiles with the same isolated inputs
+through the loaded JDK compiler.
+
+| Seconds | M203 incremental | M213 clean | M214 clean |
+| --- | ---: | ---: | ---: |
+| Wrapper | 527.947 | 544.890 | 542.076 |
+| Expanded Float case | 13.935 | 19.218 | 18.878 |
+| Byte transport and replay case | 27.553 | 28.846 | 28.454 |
+| Other 94 CLI cases, summed | 484.633 | 480.205 | 478.931 |
+| All 421 JVM cases, summed | 773.621 | 756.339 | 765.200 |
+| All 171 typechecker cases, summed | 100.540 | 107.561 | 105.630 |
+
+CLI check finished last, followed by compiler staging. The comparable
+clean wrapper decreased 2.814 seconds (0.52 percent) from M213.
+The Float case decreased 0.340 seconds and Byte replay decreased
+0.392. No clean threshold was crossed. Equivalent comparisons
+against the M203 incremental baseline use the matched case command
+above. Aggregated JUnit durations measure work across overlapping
+forks.
+[M214 evidence](milestone-214-float-array-storage.md#2026-11-26-frozen-completion)

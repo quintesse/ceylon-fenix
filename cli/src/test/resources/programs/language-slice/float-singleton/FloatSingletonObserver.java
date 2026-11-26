@@ -1,3 +1,4 @@
+import ceylon.language.Array;
 import ceylon.language.Comparable;
 import ceylon.language.Exponentiable;
 import ceylon.language.Float;
@@ -22,6 +23,7 @@ import consumer.PairExtrema;
 import java.nio.file.Path;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
+import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
@@ -110,11 +112,94 @@ public final class FloatSingletonObserver {
         var builder = verifyStringBuilder(consumerOrigin);
         var formatter = verifyFormatterInputs(consumerOrigin);
         var sublist = verifyFloatIndexed(producerOrigin, consumerOrigin, finished);
+        var arrayCursor = verifyFloatArray(finished);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
                 ParseException.class, parser, implementation, ceylon.language.String.class, builder, formatter, util,
-                ceylon.language.List.class, ceylon.language.List$impl.class, sublist);
+                ceylon.language.List.class, ceylon.language.List$impl.class, sublist,
+                Array.class, Array.ofSize_.class, ConstructorName.class, arrayCursor);
+    }
+
+    private static Class<?> verifyFloatArray(Object finished) {
+        long nanBits = 0x7ff8123456789abcL;
+        var source = new double[] {-0.0, 1.5, Double.longBitsToDouble(nanBits)};
+        var array = Array.instanceForFloats(source);
+        require(array.toArray() == source && array.getSize() == 3 && !array.getEmpty()
+                && array.$getType$().getKlass() == Array.class
+                && array.$getType$().arguments().getFirst() == Float.$TypeDescriptor$, "real Float Array owner and backing");
+        require(array.getFromFirst(-1) == null && array.getFromFirst(Long.MAX_VALUE) == null
+                && Double.doubleToRawLongBits(array.getFromFirst(0).doubleValue()) == Long.MIN_VALUE
+                && Double.doubleToRawLongBits(array.getFromFirst(2).doubleValue()) == nanBits, "boxed Float index results");
+        var before = array.iterator();
+        var after = array.iterator();
+        require(before != after && Double.doubleToRawLongBits(((Float) before.next()).doubleValue()) == Long.MIN_VALUE
+                && ((ReifiedType) before).$getType$().arguments().getFirst() == Float.$TypeDescriptor$,
+                "separate descriptor-carrying Array cursors");
+        var tail = array.getRest();
+        var copied = new Array<>(Float.$TypeDescriptor$, array);
+        source[1] = 8.5;
+        require(tail.getSize() == 2 && tail.getFromFirst(0).doubleValue() == 8.5
+                && ((Float) before.next()).doubleValue() == 8.5
+                && Double.doubleToRawLongBits(((Float) before.next()).doubleValue()) == nanBits
+                && before.next() == finished && before.next() == finished
+                && Double.doubleToRawLongBits(((Float) after.next()).doubleValue()) == Long.MIN_VALUE,
+                "live alias, rest, independent iteration and canonical Finished");
+        require(copied.toArray() != source && copied.getFromFirst(1).doubleValue() == 1.5, "native Array-to-Array copy");
+
+        var plain = new Array<>(Float.$TypeDescriptor$, new Values(2, false));
+        require(plain.toArray() instanceof double[] && plain.getSize() == 2
+                && Double.doubleToRawLongBits(plain.getFromFirst(0).doubleValue()) == Long.MIN_VALUE
+                && plain.getFromFirst(1).doubleValue() == 2.75, "plain source Iterable materialization");
+        var list = new FloatList(2.5, 3);
+        var indexCalls = new Indexed();
+        var listTail = indexCalls.tail(list);
+        var listCopy = new Array<>(Float.$TypeDescriptor$, indexCalls.widen(listTail));
+        require(listCopy.getSize() == 2 && listCopy.getFromFirst(0).doubleValue() == 2.5
+                && listCopy.getFromFirst(1).doubleValue() == -2.0 && list.getIndexedReads() == 23
+                && list.getIteratorOpens() == 0, "List constructor consumes captured tail indexes");
+        try {
+            new Array<>(Float.$TypeDescriptor$, list.getIterable());
+            throw new AssertionError("source List constructor ignored the throwing cursor");
+        } catch (ArithmeticException expected) {
+            require(list.getSizeReads() == 3 && list.getIteratorOpens() == 1 && list.getIndexedReads() == 23,
+                    "native List constructor reads size then opens one cursor");
+        }
+
+        float[] binary32 = {-0.0f, 2.5f};
+        var javaFloats = Array.instance(binary32);
+        var javaDoubles = Array.instance(source);
+        require(javaFloats.toArray() == binary32 && javaFloats.iterator().next() instanceof java.lang.Float
+                && java.lang.Float.floatToRawIntBits(javaFloats.getFromFirst(0)) == 0x80000000
+                && javaFloats.$getType$().arguments().getFirst().equals(TypeDescriptor.klass(java.lang.Float.class))
+                && javaDoubles.toArray() == source && javaDoubles.iterator().next() instanceof java.lang.Double
+                && javaDoubles.$getType$().arguments().getFirst().equals(TypeDescriptor.klass(java.lang.Double.class)),
+                "Java Float and Double factories retain distinct boxes and true primitive backing");
+        var repeated = new Array<Float>(Float.$TypeDescriptor$, Array.ofSize_, 1L, Float.instance(-0.0));
+        var empty = new Array<Float>(Float.$TypeDescriptor$, Array.ofSize_, -5L, Float.instance(1.0));
+        require(Double.doubleToRawLongBits(repeated.getFromFirst(0).doubleValue()) == 0
+                && empty.getEmpty() && empty.getSize() == 0 && empty.iterator().next() == finished
+                && Array.instanceForFloats(null) == null && Array.instance((float[]) null) == null
+                && Array.ofSize_.class.getAnnotation(ConstructorName.class).value().equals("ofSize"),
+                "native named constructor, zero fill and empty factories");
+        long limit = ceylon.language.runtime_.get_().getMaxArraySize();
+        try {
+            new Array<Float>(Float.$TypeDescriptor$, Array.ofSize_, limit + 1, Float.instance(1.0));
+            throw new AssertionError("oversize Array accepted");
+        } catch (ceylon.language.AssertionError expected) {
+            require(expected.getMessage().equals("array size must be no larger than " + limit), "pinned size limit");
+        }
+        var integer = TypeDescriptor.klass(Integer.class);
+        for (var rejected : List.of(integer, TypeDescriptor.nothing(),
+                TypeDescriptor.union(integer, TypeDescriptor.klass(ceylon.language.Null.class)))) {
+            try {
+                new Array<Integer>(rejected, () -> { throw new AssertionError("unsupported descriptor opened input"); });
+                throw new AssertionError("unsupported Array descriptor accepted");
+            } catch (IllegalArgumentException expected) {
+                require(expected.getMessage().contains("descriptor"), "descriptor refusal at Array boundary");
+            }
+        }
+        return before.getClass();
     }
 
     private static Class<?> verifyFloatIndexed(Path producerOrigin, Path consumerOrigin, Object finished) throws Exception {

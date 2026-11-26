@@ -17,7 +17,7 @@ public record VerifiedArray(CheckedUnit unit, Class declaration, Tree.Constructo
         Function collect, Function indexedRead, Function sort, Function sortInPlace) {
     public static final String SOURCE = LanguageBootstrap.ROOT + "ceylon/language/Array.ceylon";
     static final int BYTES = 12074;
-    static final String SHA256 = "42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6";
+    public static final String SHA256 = "42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6";
 
     public boolean ownsMember(Declaration member) {
         return member == empty.getDeclarationModel() || member == size.getDeclarationModel()

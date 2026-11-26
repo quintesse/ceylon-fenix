@@ -1216,3 +1216,21 @@ java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 
 Supply the runtime JAR through `--language-runtime`.
 [M213 contract](../../specs/r4-float-indexed-collections.md)
+
+## Build the native Float Array runtime
+
+The Float Array runtime supplies the original JVM Array owner with
+constructors, typed primitive storage, independent cursors, and live
+List rest. It supports closed Ceylon Float, Java Float and Java Double
+descriptors. The Java factories retain the caller's primitive storage.
+The Iterable constructor copies its input.
+
+```powershell
+$runtime = 'build/ceylon.language-float-array.jar'
+java -cp "cli/build/parser/lib/*" org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --float-array $runtime
+```
+
+The selected Array ABI can be used from the verified JVM runtime.
+The public Ceylon Array linking and primitive conversions follow in
+M215.
+[M214 contract](../../specs/r4-float-array-storage.md)

@@ -64,11 +64,13 @@ public final class VerifiedLanguageSlice {
     private final VerifiedStringBuilder stringBuilder;
     private final VerifiedFormatHelpers formatHelpers;
     private final VerifiedSpan span;
+    private final VerifiedArray array;
 
     public VerifiedFloatParser floatParser() { return floatParser; }
     public VerifiedStringBuilder stringBuilder() { return stringBuilder; }
     public VerifiedFormatHelpers formatHelpers() { return formatHelpers; }
     public VerifiedSpan span() { return span; }
+    public VerifiedArray array() { return array; }
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
@@ -76,7 +78,7 @@ public final class VerifiedLanguageSlice {
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
-            VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span) {
+            VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span, VerifiedArray array) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -100,6 +102,7 @@ public final class VerifiedLanguageSlice {
         this.stringBuilder = stringBuilder;
         this.formatHelpers = formatHelpers;
         this.span = span;
+        this.array = array;
     }
 
     // Other bootstrap callers retain their existing source selection and admission rules.
@@ -351,7 +354,7 @@ public final class VerifiedLanguageSlice {
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
                 optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
-                language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span());
+                language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span(), language.array());
     }
 
     private static void verifyCallable(List<CheckedUnit> units) {

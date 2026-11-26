@@ -2457,3 +2457,29 @@ The compiler widens the genuine dual carrier without allocating an
 iterator adapter. The existing List companion also retains the
 String prefix behavior.
 [M213 contract](specs/r4-float-indexed-collections.md)
+
+## M214 native Array storage group
+
+The original native `language/runtime/ceylon/language/Array.java` is
+retained byte-for-byte at SHA-256
+`bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`.
+`FloatArrayRuntimeProduct` selects its fields, constructors, copy and
+classification bodies, Float-family factories, size, indexed read,
+cursor and List rest forwarding. It uses the pinned `Array.ceylon`
+model to check the named constructor and inherited List rest.
+
+The generated class keeps JVM List, Iterable, reification and Java
+Serializable. The unlinked search, range and mutation parents and
+their metadata stay outside the projection. The used
+`getArrayElementClass` queries resolve on the three closed nonnullable
+Float descriptors through the existing descriptor owner. The default
+constructor rejects other descriptors before reading input. The List
+companion accessor drops its `@Override` annotation because the
+existing JVM List contract has no companion accessor slot.
+
+The original `model/src/org/eclipse/ceylon/compiler/java/metadata/ConstructorName.java`
+is compiled unchanged at SHA-256
+`eadf2af825b875cff912e6741cc91f8a017a05a0dfa6bf9cf7ce8a5b58759db2`.
+Array's copied constructor and member metadata retains the upstream
+owners. The runtime ledger accounts for the projections and open slots.
+[M214 contract](specs/r4-float-array-storage.md)
