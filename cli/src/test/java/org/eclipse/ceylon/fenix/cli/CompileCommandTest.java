@@ -967,6 +967,8 @@ class CompileCommandTest {
         var checkedCallsConsumer = root + "/consumer/CheckedFloatCalls.ceylon";
         var checkedCallsWitness = root + "/withCheckedFloatCalls.ceylon";
         var checkedCallsLines = root + "/checked-float-calls.out";
+        var standaloneStreams = root + "/withStandaloneFloatStreams.ceylon";
+        var standaloneLines = root + "/standalone-float-streams.out";
         for (var name : List.of(producerSource, iterableSource, nonemptySource, resultProducerSource, consumerSource,
                 pairSource, directSource, extremaSource, resultConsumerSource, observer, combined, map, witness,
                 prefix, suffix, aggregates, aggregateLines, direct, directLines, extrema, extremaLines, parseResult, resultLines,
@@ -974,7 +976,7 @@ class CompileCommandTest {
                 formatConsumer, formatWitness, formatLines, formatter, formatterLines, floatList, indexed, arrayProducer, arrayConsumer, arrayWitness, arrayLines,
                 nativeAggregateConsumer, nativeAggregateWitness, nativeAggregateLines,
                 nativeExtremaConsumer, nativeExtremaWitness, nativeExtremaLines,
-                checkedCallsConsumer, checkedCallsWitness, checkedCallsLines)) {
+                checkedCallsConsumer, checkedCallsWitness, checkedCallsLines, standaloneStreams, standaloneLines)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -1012,15 +1014,19 @@ class CompileCommandTest {
         verifyFloatIndexedBytecode(runtime, producer, consumer);
         verifyFloatArrayBytecode(runtime);
 
-        var compiled = command("--out", "float-combined", "--entry", "withCheckedFloatCalls", "--language-runtime",
+        var compiled = command("--out", "float-combined", "--entry", "withStandaloneFloatStreams", "--language-runtime",
                 runtime.toString(), map, combined, witness, aggregates, direct, extrema, parseResult, parserInputs, parser,
-                builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness, checkedCallsWitness);
+                builderWitness, formatWitness, formatter, arrayWitness, nativeAggregateWitness, nativeExtremaWitness,
+                checkedCallsWitness, standaloneStreams);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("float-combined/classes");
         var appClasses = directoryClassDigests(classes);
         assertTrue(Collections.disjoint(appClasses.keySet(), jarClassDigests(runtime).keySet()));
         var program = Files.readAllBytes(classes.resolve("org/eclipse/ceylon/fenix/generated/Program.class"));
         var entryMethod = methodInstructions(program, "main").stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
+        verifyStandaloneFloatStreamBytecode(program, entryMethod);
+        entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).findFirst().orElseThrow().name().stringValue();
         verifyCheckedFloatCallBytecode(consumer, program, entryMethod);
         entryMethod = methodInstructions(program, entryMethod).stream().filter(InvokeInstruction.class::isInstance)
@@ -1152,6 +1158,8 @@ class CompileCommandTest {
         assertEquals(173, expected.lines().count());
         expected += Files.readString(dir.resolve(checkedCallsLines));
         assertEquals(197, expected.lines().count());
+        expected += Files.readString(dir.resolve(standaloneLines));
+        assertEquals(256, expected.lines().count());
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
                 "-cp", app + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
         assertBatchExit(expected, registeredLaunch(app, runtime.toString()));
@@ -2230,6 +2238,18 @@ class CompileCommandTest {
             assertTrue(elements.stream().anyMatch(element -> element instanceof InvokeInstruction call
                     && memberKey(call).equals("ceylon/language/Float.power(Lceylon/language/Float;)Lceylon/language/Float;")));
         }
+    }
+
+    private static void verifyStandaloneFloatStreamBytecode(byte[] program, String entry) {
+        var calls = methodInstructions(program, entry).stream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+        for (var binding : List.of("ceylon/language/Float.sum(Lceylon/language/Iterable;)D",
+                "ceylon/language/Float.product(Lceylon/language/Iterable;)D",
+                "ceylon/language/Iterator.next()Ljava/lang/Object;",
+                "ceylon/language/Array.$listedFloats([Ljava/util/function/DoubleSupplier;)Lceylon/language/Iterable;"))
+            assertTrue(calls.contains(binding), calls.toString());
+        assertTrue(calls.stream().anyMatch(call -> call.startsWith("ceylon/language/Float.min(")), calls.toString());
+        assertTrue(calls.stream().anyMatch(call -> call.startsWith("ceylon/language/Float.max(")), calls.toString());
     }
 
     private static void verifyCheckedFloatCallBytecode(Path consumer, byte[] program, String entry) throws IOException {

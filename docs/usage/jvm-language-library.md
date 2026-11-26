@@ -1324,3 +1324,22 @@ boxes for scalar values. Source libraries also admit initialized immutable
 Object locals. Use the complete-owner JAR through
 `--language-runtime`.
 [M218b contract](../../specs/r4-checked-float-calls.md)
+
+
+## Use standalone Float streams
+
+With the complete Float runtime, a standalone application can pass source
+implementations of `Iterable<Float,Null>` or `Iterable<Float,Nothing>` to
+the verified Float stream operations. A closed nonempty view can widen to
+a nullable-absence view while retaining the same receiver. Direct cursor
+reads use the runtime's Float box and Finished singleton. Listed Float
+streams such as `{first(), second()}` acquire independent cursors and
+evaluate each expression when pulled.
+
+Public linkage begins at verified Float stream operations or a transfer from
+a public Float Array or List. Local listings and closed absence widening in
+legacy code retain their private representation.
+Existing private Iterator formals, helpers and unprojected Iterable
+defaults keep their connected source components on the private owner.
+Direct Float extrema can print an optional result, with `<null>` for absence.
+[M218c contract](../../specs/r4-standalone-float-streams.md)

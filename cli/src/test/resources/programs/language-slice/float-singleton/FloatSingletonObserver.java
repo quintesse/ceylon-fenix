@@ -25,10 +25,15 @@ import consumer.NativeExtrema;
 import consumer.ParseResultReader;
 import consumer.Operands;
 import consumer.PairExtrema;
+import java.io.ByteArrayOutputStream;
 import java.io.ObjectStreamClass;
+import java.io.PrintStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.ParameterizedType;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
@@ -106,6 +111,7 @@ public final class FloatSingletonObserver {
         verifyProtocols(producer, consumer);
         verifyCompleteFloatOwner();
         verifyCheckedCalls(producer, consumerOrigin);
+        verifyStandaloneFloatStreams();
         verifySourceIterable(consumer, producerOrigin, finished);
         verifyAggregates(producer, consumer, finished);
         verifyNativeAggregates(consumer, consumerOrigin, finished);
@@ -1201,6 +1207,53 @@ public final class FloatSingletonObserver {
                 return index < values.length ? Float.instance(values[index]) : finished;
             };
         };
+    }
+
+    private static void verifyStandaloneFloatStreams() throws ReflectiveOperationException {
+        var app = Class.forName("org.eclipse.ceylon.fenix.generated.Program", false,
+                FloatSingletonObserver.class.getClassLoader());
+        var view = Arrays.stream(app.getDeclaredMethods()).filter(method -> method.getReturnType() == Iterable.class
+                && Arrays.equals(method.getParameterTypes(), new Class<?>[]{Array.class})).findFirst().orElseThrow();
+        view.setAccessible(true);
+        var array = Array.instanceForFloats(new double[]{-0.0, 2.0});
+        require(view.invoke(null, array) == array, "array and List widening retain the exact native receiver");
+
+        var nested = List.of(app.getDeclaredClasses());
+        for (var absence : List.of(ceylon.language.Null.class, Void.class)) {
+            var owner = nested.stream().filter(type -> hasStreamParent(type, Iterable.class, Float.class, absence))
+                    .findFirst().orElseThrow();
+            var iterator = (ParameterizedType) owner.getDeclaredMethod("iterator").getGenericReturnType();
+            require(iterator.getRawType() == Iterator.class
+                    && Arrays.equals(iterator.getActualTypeArguments(), new Class<?>[]{Float.class}),
+                    "standalone producer exposes Iterator<Float> through the checked slot");
+        }
+        var cursorType = nested.stream().filter(type -> hasStreamParent(type, Iterator.class, Float.class))
+                .findFirst().orElseThrow();
+        var constructor = cursorType.getDeclaredConstructor(long.class, double.class, boolean.class);
+        constructor.setAccessible(true);
+        var cursor = (Iterator<?>) constructor.newInstance(1L, -0.0, false);
+        var output = new ByteArrayOutputStream();
+        var outer = System.out;
+        try (var capture = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            var item = cursor.next();
+            require(item instanceof Float box && box.getClass() == Float.class
+                    && box.$getType$() == Float.$TypeDescriptor$
+                    && Double.doubleToRawLongBits(box.doubleValue()) == Long.MIN_VALUE,
+                    "standalone Float cursor yields the actual runtime box and raw negative zero");
+            var sentinel = finished_.get_();
+            require(cursor.next() == sentinel && cursor.next() == sentinel,
+                    "standalone Float cursor returns the same Finished after exhaustion");
+        } finally {
+            System.setOut(outer);
+        }
+        require(output.toString(StandardCharsets.UTF_8).lines().toList()
+                .equals(List.of("source first", "source finished", "source finished")), "one execution for each explicit pull");
+    }
+
+    private static boolean hasStreamParent(Class<?> type, Class<?> owner, Class<?>... arguments) {
+        return Arrays.stream(type.getGenericInterfaces()).anyMatch(parent -> parent instanceof ParameterizedType applied
+                && applied.getRawType() == owner && Arrays.equals(applied.getActualTypeArguments(), arguments));
     }
 
     private static void verifyCheckedCalls(Producer producer, Path artifact) throws Exception {

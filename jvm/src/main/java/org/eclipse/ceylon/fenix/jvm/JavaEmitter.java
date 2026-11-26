@@ -28,6 +28,7 @@ final class JavaEmitter {
     private Map<Reference, String> comparisonOwners = Map.of();
     private Variable extremumElement;
     private boolean checkPlatformResult;
+    private boolean publicFloatCursors;
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -438,6 +439,8 @@ final class JavaEmitter {
     }
     private String conditionName() { return library == null ? "condition" : "$condition"; }
     Output emit(Application app) {
+        publicFloatCursors = app.objects().stream().flatMap(object -> object.interfaces().stream())
+                .anyMatch(parent -> LinkedIterable.floatTransport(parent) || LinkedSingleton.Numeric.FLOAT.cursor.equals(parent));
         line("package org.eclipse.ceylon.fenix.generated;", null);
         line("public final class Program {", null);
         emitCondition();
@@ -497,6 +500,7 @@ final class JavaEmitter {
                         .map(p -> type(p.type()) + " " + p.binding()).toList());
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
+            if (object.interfaces().contains(LinkedIterable.FLOAT_NONEMPTY)) emitNonemptyMapAbsence(object);
             if (object.streamAbsence() == StreamAbsence.OPEN)
                 line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
             if (object.streamAbsence() == StreamAbsence.NONEMPTY)
@@ -1187,6 +1191,8 @@ final class JavaEmitter {
             return c.binding();
         }
         if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
+        if (publicFloatCursors && LinkedSingleton.Numeric.FLOAT.cursor.equals(k))
+            return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (LinkedFloatArray.CARRIER.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());

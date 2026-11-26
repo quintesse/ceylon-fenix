@@ -1,0 +1,59 @@
+true
+true
+true
+true
+true
+true
+true
+source cursor
+source first
+source second
+source finished
+2.75
+source cursor
+source finished
+<null>
+source nonempty cursor
+source first
+source second
+source finished
+true
+source nonempty cursor
+source first
+source second
+source finished
+2.75
+source cursor
+source first
+true
+source nonempty cursor
+source first
+true
+source second
+2.75
+source finished
+true
+source nonempty cursor
+source first
+source second
+decisive tail escaped
+source nonempty cursor
+source first
+source second
+NaN tail escaped
+listed constructed
+list first
+true
+list first
+list second
+-0.0
+list first
+list second
+2.75
+3.0
+2.0
+true
+true
+-0.0
+2.75
+true

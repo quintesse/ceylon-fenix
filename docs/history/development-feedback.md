@@ -11525,3 +11525,113 @@ and boxed Float after the unrelated load cleared. Launch and same-input
 compile controls stayed near flat. Both matched runs preserve the CLI-only
 task graph and artifacts.
 [Milestone timing and coverage](milestone-218b-checked-float-calls.md#2026-11-26-round-4-canonical-completion)
+
+
+## 2026-11-26 M218c initial frozen clean
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Under Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1,
+Gradle 9.2.1 and four workers, the wrapper exited 0 in
+**542.5722066 seconds**. All 27 tasks and all 688 fresh tests executed.
+The 96 CLI, 421 JVM and 171 typechecker tests passed without failures,
+errors or skips, and identities match M218b. Reports and the
+871-path freeze with SHA-256
+`51a9131e3bcf2ab53b0e29856cca0cb2b663287c259a720f933dcf31229b4f91`
+are in `build/m218c/completion/`.
+
+The integrated Float case retains the 197-line prefix and expands to
+246 lines, adding standalone producer and cursor ownership, lazy listed
+streams, signed zero, native abrupt traversal, closed absence widening
+and older private producer controls. The CLI check and compiler staging
+finished last. The comparable clean wrapper is 10.085 seconds faster
+than M218b.
+[Milestone evidence](milestone-218c-standalone-float-streams.md#2026-11-26-initial-frozen-clean)
+
+
+## 2026-11-26 M218c round 2 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The full wrapper used Windows 11 Pro 26200, Ryzen 9 5950X, Temurin
+25.0.4.1+1 and Gradle 9.2.1 with four workers. It exited 0 in
+**545.2237097 seconds**. All 27 tasks executed and all 688 fresh tests
+passed (96 CLI, 421 JVM and 171 typechecker) without errors, failures
+or skips. Identities match M218b. All 871 inputs retained SHA-256
+`8ca138b606e22f60bf06dce942fcb3b1480905b2e905f0246ef5e57a99366a61`.
+
+The maintained Float case now includes a prior private cursor helper
+and two legacy producers sharing that cursor alongside separate public
+producers. The 197 prior output lines remain the prefix of 248
+observations under ordinary and registered launches. The clean wrapper
+improved 7.434 seconds over M218b, Float improved 0.049 and Byte
+improved 0.839. The CLI check and staging finished last.
+[Milestone evidence](milestone-218c-standalone-float-streams.md#2026-11-26-round-2-canonical-completion)
+
+
+## 2026-11-26 M218c round 3 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **545.2334521 seconds** with all 27
+steps freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and
+Temurin 25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688
+tests passed (96 CLI, 421 JVM and 171 typechecker) without failures,
+errors or skips. Suite identities match M218b. All 871 frozen source,
+build and fixture paths retained SHA-256
+`91f73e4a532e1cbe8ced65ff8cfc7a104f5aec3fdfedfca35ed1a7c32ff8b420`.
+
+The maintained Float observations retain the 197-line prefix and total
+251 in both launchers. The case includes a legacy captured cursor and
+standalone iterator parameter alongside a separate public native
+aggregate, with identity-preserving Array and List widening. The clean
+wrapper took 7.424 seconds less than M218b. The CLI worker opened at
++16.040 seconds alongside the checker and two JVM workers. The CLI
+check and compiler staging finished last. There were no comparable
+clean growth flags. Full reports and the comparison are in
+`build/m218c/round-3/`.
+[Milestone evidence](milestone-218c-standalone-float-streams.md#2026-11-26-round-3-canonical-completion)
+
+
+## 2026-11-26 M218c round 4 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The timed wrapper exited 0 in **544.2722838 seconds** with all 27
+steps freshly executed on Windows 11 Pro 26200, Ryzen 9 5950X and
+Temurin 25.0.4.1+1, using Gradle 9.2.1 with four workers. All 688
+tests passed (96 CLI, 421 JVM and 171 typechecker) without failures,
+errors or skips. Suite identities match M218b. All 871 frozen source,
+build and fixture paths retained SHA-256
+`29070c0fd9c2b3e84771b45e46041b28885c10dc5ff1ddf2ad1e544cb8fc7e13`.
+
+The maintained Float observations retain the 197-line prefix and total
+256 in both launchers. Existing named listings and absence widening retain
+their private carriers when used through private arguments and returns.
+The separately measured native helper and Array/List paths retain public
+stream linkage. The clean wrapper improved 8.385 seconds over M218b.
+The CLI worker started at +14.957 seconds alongside the checker and two
+JVM workers. The CLI check and compiler staging finished last. No
+comparable clean timing crossed the growth criteria. Reports and the
+comparison are in `build/m218c/round-4/`.
+[Milestone evidence](milestone-218c-standalone-float-streams.md#2026-11-26-round-4-canonical-completion)
+
+
+The matched Float case took 21.060 seconds versus 21.184 at M218b and
+14.252 at M203. The cumulative comparison still crosses the review
+threshold. Earlier accepted coverage accounts for 6.932 seconds, while
+the current cumulative delta is 6.808 seconds. Same-input staged compile
+medians moved by about 0.02 seconds, and the new fixture and three
+existing launches added hundredths of a second. The staged replay
+preserves the prior Program and separate source-library classes, both
+runtime archives and both launchers' prior output. The three-test wrapper
+improved 0.442 seconds. The matched and phase logs are linked in the
+[milestone reconciliation](milestone-218c-standalone-float-streams.md#2026-11-26-round-4-matched-growth-reconciliation).
