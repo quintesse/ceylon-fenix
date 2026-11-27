@@ -2943,3 +2943,33 @@ method from verified native lines 52–54 and 1099–1103. The selected
 catalog records complete Byte and partial Float and Integer.
 The independent complete Float runtime retains its earlier pin.
 [M237.4 evidence](docs/history/milestone-237-4-native-ceylon-boxed-array-views.md)
+
+## M238.4 binary runtime descriptors
+
+The descriptor product adds the existing pinned native metadata inputs
+`Module.java`, `Package.java` and `Import.java`. Their source and classfile
+identity matches the native metadata catalog and the selected String product.
+The original `Ceylon.java` retains its existing source owner. All four files
+originate in `model/src/org/eclipse/ceylon/compiler/java/metadata/`
+at `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+Two additional unchanged native model support interfaces originate at that
+same revision under `model/src/org/eclipse/ceylon/model/loader/mirror/`.
+
+| Original file | Raw SHA-256 |
+| --- | --- |
+| `AnnotatedMirror.java` | `b38449a23c1c9173e77848cb60d7f134d7807905d2a07eaac94d055ebaa9d977` |
+| `AnnotationMirror.java` | `fa8c2e54595f576455488446e78c0f2310490deb456d1762f02e4a922a6c803e` |
+
+Both keep their source headers and are covered by the existing Apache-2.0
+model license. The descriptor product stages them on isolated javac paths and
+attributes their classfiles separately from the original 64-source group and
+the Fenix reader and graph adapter. No other mirror source is staged.
+
+The seven unchanged Ceylon descriptor inputs retain their properties record
+and source digests. The holder ledger adds a checked source path/digest and
+Fenix emitter, generated Java digest, binary name and classfile digest for each
+descriptor. The registered reader uses JDK ClassFile and the actual metadata
+definition bytes to decode annotations and defaults. Full upstream model
+loading remains outside the descriptor product.
+[M238.4 evidence](docs/history/milestone-238-4-binary-runtime-descriptors.md)

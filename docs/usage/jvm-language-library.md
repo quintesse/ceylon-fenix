@@ -1080,6 +1080,13 @@ their original source-unit and package identities. General
 metamodel lookup and other descriptor conversions remain open.
 [M238.3 contract](../../specs/r4-registered-nominal-type-model.md)
 
+The current descriptor build initializes that same graph from seven compiled
+descriptor holders. Each holder's binary annotations and omitted defaults
+are read from the verified snapshot. The module and its six packages map
+back to their own loader-local holder classes. Earlier exact descriptor
+artifacts remain usable with newly compiled launchers.
+[M238.4 contract](../../specs/r4-binary-runtime-descriptors.md)
+
 ## Build the runtime-owned Float slice
 
 Build the boxed Float variant after staging the compiler. Pass it as the

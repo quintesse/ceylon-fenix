@@ -350,3 +350,14 @@ complete wrapper texts and the 24 deferred wrapper entries are
 preserved. The complete Float, earlier selected and registered
 products retain their independently pinned profiles.
 [M237.4 evidence](milestone-237-4-native-ceylon-boxed-array-views.md)
+
+## 2026-11-27 M238.4 module and package descriptor classfiles
+
+The `--module-descriptors` runtime adds seven checked holders for the
+original module and six package sources. Three existing native metadata
+definitions join this profile and two unchanged model mirror interfaces join
+the isolated model inputs. The loader-local graph consumes classfile facts
+and resolves each module/package model object to its own holder identity.
+The previous descriptor, model-only, nominal, Float and selected String
+products retain their admissions.
+[M238.4 evidence](milestone-238-4-binary-runtime-descriptors.md)

@@ -7171,6 +7171,15 @@ class CompileCommandTest {
         assertEquals(2, rejectedDescriptor.exit, rejectedDescriptor.err);
         assertTrue(rejectedDescriptor.err.contains("entry fingerprint mismatch: " + descriptorPath), rejectedDescriptor.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
+        var corruptHolder = dir.resolve("substituted-module-holder.jar");
+        var holderPath = "ceylon/language/$module_.class";
+        rewriteRuntime(runtime, corruptHolder, holderPath, new byte[]{0});
+        var rejectedHolder = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
+                corruptHolder.toString(), mapSource, source);
+        assertEquals(2, rejectedHolder.exit, rejectedHolder.err);
+        assertTrue(rejectedHolder.err.contains("entry fingerprint mismatch: " + holderPath), rejectedHolder.err);
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
+        assertRegistrationRefused(registeredLaunch(packaged, corruptHolder.toString()), "entry fingerprint mismatch: " + holderPath);
         var bad = root + "/unsupported-prefix.ceylon";
         Files.writeString(dir.resolve(bad), "shared void run() { print(\"a\".startsWith(['x','y'])); }");
         var unsupported = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
@@ -7195,13 +7204,23 @@ class CompileCommandTest {
         var sources = new String(jarBytes(runtime, records + "runtime-model-sources.tsv"), UTF_8).lines().skip(1).toList();
         assertEquals(62, sources.stream().filter(row -> row.endsWith("\tunchanged")).count());
         assertEquals(2, sources.stream().filter(row -> row.endsWith("\tadapted")).count());
-        assertEquals(1, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
+        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
+        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tunchanged-mirror")).count());
         var owners = new String(jarBytes(runtime, records + "runtime-model-classes.tsv"), UTF_8).lines().skip(1).toList();
-        assertEquals(97, owners.size());
+        assertEquals(103, owners.size());
         for (var line : owners) {
             var row = line.split("\\t", -1);
             assertEquals(row[1], sha256(jarBytes(runtime, row[0])));
             assertTrue(sources.stream().anyMatch(source -> source.startsWith(row[2] + "\t")), row[2]);
+        }
+        var holders = new String(jarBytes(runtime, records + "runtime-descriptor-holders.tsv"), UTF_8).lines().skip(1).toList();
+        assertEquals(7, holders.size());
+        for (var line : holders) {
+            var row = line.split("\t", -1);
+            assertEquals(row[4].replace('.', '/') + ".class", row[5]);
+            var bytes = jarBytes(runtime, row[5]);
+            assertEquals(row[6], sha256(bytes));
+            assertEquals(row[5], ClassFile.of().parse(bytes).thisClass().asInternalName() + ".class");
         }
         for (var role : List.of("language", "model", "common"))
             assertEquals("cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",

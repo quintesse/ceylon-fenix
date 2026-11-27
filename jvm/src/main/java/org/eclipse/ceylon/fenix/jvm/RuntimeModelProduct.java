@@ -25,13 +25,20 @@ final class RuntimeModelProduct {
     static final String BINDING = RECORDS + "runtime-model-binding.tsv";
     private static final String ADAPTER = "org/eclipse/ceylon/fenix/runtime/model/RegisteredLanguageModel";
     private static final String ADAPTER_INPUT = "RegisteredLanguageModel.java";
+    private static final String BINARY_READER = "BinaryDescriptorReader.java";
+    private static final String RESOURCE = "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/" + INPUTS;
+    private static final Map<String, String> MIRRORS = Map.of(
+            "org/eclipse/ceylon/model/loader/mirror/AnnotatedMirror.java",
+            "b38449a23c1c9173e77848cb60d7f134d7807905d2a07eaac94d055ebaa9d977",
+            "org/eclipse/ceylon/model/loader/mirror/AnnotationMirror.java",
+            "fa8c2e54595f576455488446e78c0f2310490deb456d1762f02e4a922a6c803e");
     private static final String STRING_OWNER = "ceylon.language.String";
     private static final String STRING_DECLARATION = "language/src/ceylon/language/String.ceylon";
     private static final String LICENSE = "META-INF/licenses/common-LICENSE";
 
     private final Map<String, String> owners = new TreeMap<>();
     private final byte[] manifest;
-    private final byte[] adapter;
+    private final Map<String, byte[]> support = new TreeMap<>();
     private final byte[] license;
     private final TreeSet<String> outputs;
 
@@ -41,7 +48,21 @@ final class RuntimeModelProduct {
                 "5d0b438735f84cf18255adb61b596bd54b131b28426b3c8f436ee77da6987eae")));
         outputs.add(ADAPTER + ".class");
         outputs.add(ADAPTER + "$Graph.class");
-        adapter = read(resources, ADAPTER_INPUT);
+        var pkg = ADAPTER.substring(0, ADAPTER.lastIndexOf('/') + 1);
+        for (var source : List.of(ADAPTER_INPUT, BINARY_READER)) {
+            var relative = pkg + source;
+            support.put(relative, read(resources, source));
+            owners.put(relative, RESOURCE + source);
+        }
+        for (var entry : MIRRORS.entrySet()) {
+            var relative = entry.getKey();
+            support.put(relative, pinned(resources, "java/" + relative, entry.getValue()));
+            owners.put(relative, RESOURCE + "java/" + relative);
+            outputs.add(relative.replace(".java", ".class"));
+        }
+        for (var binary : List.of("BinaryDescriptorReader", "BinaryDescriptorReader$Holder",
+                "BinaryDescriptorReader$Values", "BinaryDescriptorReader$Facts"))
+            outputs.add(pkg + binary + ".class");
         license = pinned(resources, "common-LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30");
     }
 
@@ -54,9 +75,8 @@ final class RuntimeModelProduct {
             javaFiles.add(write(sources.resolve(relative), pinned(resources, "java/" + relative, row[1])));
             product.owners.put(relative, row[0]);
         }
-        javaFiles.add(write(sources.resolve(ADAPTER + ".java"), product.adapter));
-        product.owners.put(ADAPTER + ".java", "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/"
-                + INPUTS + ADAPTER_INPUT);
+        for (var input : product.support.entrySet())
+            javaFiles.add(write(sources.resolve(input.getKey()), input.getValue()));
         return product;
     }
 
@@ -91,9 +111,17 @@ final class RuntimeModelProduct {
                 throw new IOException("Unattributed runtime model class: " + entry);
             classRecord.append(entry).append('\t').append(NativeNumbers.digest(bytes)).append('\t').append(owner).append('\n');
         }
-        var sources = new String(manifest, StandardCharsets.UTF_8)
-                + owners.get(ADAPTER + ".java") + "\t" + NativeNumbers.digest(adapter) + "\t\t\t\tfenix\n";
-        write(classes.resolve(SOURCE_RECORD), sources.getBytes(StandardCharsets.UTF_8));
+        var sources = new StringBuilder(new String(manifest, StandardCharsets.UTF_8));
+        for (var input : support.entrySet()) {
+            var relative = input.getKey();
+            var fingerprint = NativeNumbers.digest(input.getValue());
+            sources.append(owners.get(relative)).append('\t').append(fingerprint);
+            if (MIRRORS.containsKey(relative))
+                sources.append("\t060c4faecbcf0f334565832354683b4bb1d31e2c\tmodel/src/").append(relative)
+                        .append('\t').append(fingerprint).append("\tunchanged-mirror\n");
+            else sources.append("\t\t\t\tfenix\n");
+        }
+        write(classes.resolve(SOURCE_RECORD), sources.toString().getBytes(StandardCharsets.UTF_8));
         write(classes.resolve(CLASS_RECORD), classRecord.toString().getBytes(StandardCharsets.UTF_8));
         write(classes.resolve(BINDING), graphBinding.toString().getBytes(StandardCharsets.UTF_8));
         write(classes.resolve(LICENSE), license);

@@ -68,6 +68,10 @@ public final class LanguageLibraryBuilder {
             RESOURCE_ROOT + "library/" + CheckedEmissionRuntimeProduct.UTIL_EXCERPT, CheckedEmissionRuntimeProduct.UTIL_EXCERPT_SHA256);
     private static final Pin NATIVE_SOURCE_CATALOG = new Pin(NativeSourceInventory.SOURCE,
             RESOURCE_ROOT + "library/" + NativeSourceInventory.SOURCE, NativeSourceInventory.SHA256);
+    private static final List<Pin> DESCRIPTOR_METADATA = List.of(
+            metadata("Module", "79730a2efcdcfa6dc4f6d89abc5b680bf1394a97084416590e6ba1b0e438e345"),
+            metadata("Package", "67b2133cde9df5bd70db84c5c4fc9f30060a7f5dfea555049af0819985a92e08"),
+            metadata("Import", "fafc36912a8e1d49b25c298de93cb782be7ace38343e37f7c42192ce59851e5b"));
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
                     "01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"),
@@ -537,6 +541,9 @@ public final class LanguageLibraryBuilder {
         var descriptors = product == Product.MODULE_DESCRIPTORS || boxedFloat ? VerifiedLanguageDescriptors.check(resources) : null;
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readBuildInput(pin, selectedNative, resources));
+        if (product == Product.MODULE_DESCRIPTORS) {
+            for (var pin : DESCRIPTOR_METADATA) inputs.put(pin, readPinned(pin, resources));
+        }
         if (boxedByte) inputs.put(BYTE_NATIVE, readPinned(BYTE_NATIVE, resources));
         if (selectedString) inputs.put(BYTE_NATIVE, selectedNative.boxedByte());
         if (boxedByte || selectedString) inputs.put(DEFAULTED, readBuildInput(DEFAULTED, selectedNative, resources));
@@ -862,6 +869,8 @@ public final class LanguageLibraryBuilder {
             if (selectedString) selectedNative.inventory().verifyProvenance(provenance);
             var runtimeModel = product == Product.MODULE_DESCRIPTORS
                     ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources) : null;
+            var binaryDescriptors = runtimeModel == null ? null
+                    : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -1001,6 +1010,7 @@ public final class LanguageLibraryBuilder {
                 runtimeModel.record(classes, checked, provenance, STRING_PIN.upstream(), STRING_PIN.digest());
                 NominalModelBindings.record(classes, checked, provenance);
                 NominalDescriptorProduct.record(classes);
+                binaryDescriptors.record(classes);
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);

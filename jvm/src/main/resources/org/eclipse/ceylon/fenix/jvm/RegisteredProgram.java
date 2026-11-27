@@ -41,6 +41,8 @@ public final class RegisteredProgram {
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String MODEL_BINDING = "META-INF/ceylon-fenix/runtime-model-binding.tsv";
     private static final String NOMINAL_BINDING = "META-INF/ceylon-fenix/runtime-nominal-bindings.tsv";
+    private static final String BINARY_BINDING = "META-INF/ceylon-fenix/runtime-descriptor-holders.tsv";
+    private static final String METADATA = "org.eclipse.ceylon.compiler.java.metadata.";
     private static final String MODEL_ADAPTER = "org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel";
     private static final String EXPECTED_INDEX = "@ENTRY_INDEX_SHA256@";
     private static final int EXPECTED_INDEX_SIZE = @ENTRY_INDEX_SIZE@;
@@ -203,9 +205,17 @@ public final class RegisteredProgram {
             var lookup = MethodHandles.privateLookupIn(bridge, MethodHandles.lookup());
             if (entries.containsKey(NOMINAL_BINDING)) {
                 var nominal = nominalBindings(facts, entries, provenance, loader);
-                var bootstrap = lookup.findStatic(bridge, "bootstrap",
-                        MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class, Map.class));
-                bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner, nominal);
+                if (entries.containsKey(BINARY_BINDING)) {
+                    var descriptors = binaryBindings(facts, entries, provenance, sources, loader);
+                    var bootstrap = lookup.findStatic(bridge, "bootstrap", MethodType.methodType(void.class,
+                            Map.class, Map.class, Map.class, Class.class, Map.class, Map.class, byte[].class));
+                    bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources),
+                            owner, nominal, descriptors, entries.get(DESCRIPTORS));
+                } else {
+                    var bootstrap = lookup.findStatic(bridge, "bootstrap",
+                            MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class, Map.class));
+                    bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner, nominal);
+                }
             } else {
                 var bootstrap = lookup.findStatic(bridge, "bootstrap",
                         MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class));
@@ -216,6 +226,46 @@ public final class RegisteredProgram {
         } catch (Throwable failure) {
             throw new IOException("Cannot install the registered language model", failure);
         }
+    }
+
+    private static Map<Class<?>, byte[]> binaryBindings(ModuleFacts facts, Map<String, byte[]> entries,
+            Map<String, String> provenance, Map<String, String> sources, ArtifactLoader loader)
+            throws IOException, ClassNotFoundException {
+        var rows = text(entries, BINARY_BINDING).lines().skip(1).toList();
+        if (rows.size() != sources.size()) throw new IOException("Unexpected descriptor holder count");
+        var result = new HashMap<Class<?>, byte[]>();
+        var remaining = new HashSet<>(sources.values());
+        for (var line : rows) {
+            var row = line.split("\\t", -1);
+            if (row.length != 9) throw new IOException("Malformed descriptor holder binding");
+            var name = row[1];
+            var path = switch (row[0]) {
+                case "module" -> name.equals(facts.coordinates().get("name")) ? sources.get("module") : null;
+                case "package" -> facts.packages().containsKey(name) ? sources.get(name) : null;
+                default -> null;
+            };
+            var binary = name + ".$" + row[0] + "_";
+            if (path == null || !remaining.remove(path) || !path.equals(row[2])
+                    || !row[3].equals(provenance.get(path)) || !binary.equals(row[4]) || !classEntry(binary).equals(row[5]))
+                throw new IOException("Unexpected descriptor holder binding: " + line);
+            var bytes = entries.get(row[5]);
+            if (bytes == null || !row[6].equals(digest(bytes)))
+                throw new IOException("Descriptor holder fingerprint mismatch: " + binary);
+            addDescriptorInput(loader, result, binary, bytes);
+        }
+        for (var annotation : Set.of("Ceylon", "Module", "Package", "Import")) {
+            var binary = METADATA + annotation;
+            addDescriptorInput(loader, result, binary, entries.get(classEntry(binary)));
+        }
+        return Map.copyOf(result);
+    }
+
+    private static void addDescriptorInput(ArtifactLoader loader, Map<Class<?>, byte[]> inputs, String binary, byte[] bytes)
+            throws IOException, ClassNotFoundException {
+        if (bytes == null) throw new IOException("Missing registered descriptor input: " + binary);
+        var owner = Class.forName(binary, false, loader);
+        if (owner.getClassLoader() != loader || inputs.putIfAbsent(owner, bytes) != null)
+            throw new IOException("Unexpected descriptor defining loader or duplicate holder: " + binary);
     }
 
     private static Map<Class<?>, Map<String, String>> nominalBindings(ModuleFacts facts, Map<String, byte[]> entries,

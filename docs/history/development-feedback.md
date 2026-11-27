@@ -12593,3 +12593,37 @@ SHA-256 `0cc6eb7a7913e972a25b02d028453f570d725b928b2f6af0600d0c1c54de8c59`
 on `c06b1f57c901ed44b4de53ad31073519a2e91ee3`. The wrapper, timeline,
 XML and comparisons are under `build/m237-4/completion/`.
 [M237.4 growth evidence](milestone-237-4-native-ceylon-boxed-array-views.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M238.4 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 executed all 28 actionable tasks. The wrapper exited 0 in
+**589.230667 seconds**. All 694 tests passed with no failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identities match M237.4.
+CLI finished last.
+
+The existing registration test now covers seven emitted holders, the
+registered classfile reader and its defaults, reverse model and class
+identity, rejected malformed bytes, and preservation after recheck.
+Registration took 43.546 JUnit seconds compared with 41.691 for M237.4 and
+33.093 for M229. Selected linkage took 19.856 compared with 19.774 and
+13.821. The wrapper grew by 6.795 seconds (+1.17%) from M237.4 and
+20.039 seconds (+3.52%) from M229. The latter triggered a cumulative
+review. The two expanded cases account for 16.488 of the serial CLI
+command class's 20.170-second cumulative increase. Five paired samples
+attribute about 1.337 seconds of the current registration increase to
+descriptor building, observation, strict launches and refusal checks.
+The 630-second batch reference was met.
+
+The 1,051 inputs have matching before and after manifests at SHA-256
+`345bdaaa76e5c582ea1925ab62008f4030bc6a8b5fba5739893bbbf1f18c3bc9`
+on `9678c7a846c320ff4625e9d7cb4b1b0129ab8d0a`. The wrapper, timeline,
+XML and comparisons are under `build/m238-4/completion/`.
+[M238.4 growth evidence](milestone-238-4-binary-runtime-descriptors.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved the frozen candidate and the cumulative
+timing disposition. [M238.4 closure](milestone-238-4-binary-runtime-descriptors.md#2026-11-27-closure)

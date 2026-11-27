@@ -16,6 +16,8 @@ final class RegisteredLanguageObserver {
     private static final String LICENSE = "META-INF/licenses/language-LICENSE";
     private static final String INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
     private static final String DESCRIPTORS = "META-INF/ceylon-fenix/language-descriptors.properties";
+    private static final String HOLDER = "ceylon/language/$module_.class";
+    private static final String ADAPTER = "org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel";
     private static final String BOX = "ceylon/language/String.class";
     private static final String DECOY = "META-INF/ceylon-fenix/absent-resource.txt";
 
@@ -44,6 +46,7 @@ final class RegisteredLanguageObserver {
             var foreign = plain.loadClass("ceylon.language.String");
             verify(artifact, expanded, application, oracle, foreign);
             verify(expanded, artifact, application, oracle, foreign);
+            malformed(artifact);
             snapshots(artifact, expanded, snapshots, oracle, foreign);
         }
         refusedDirectories(expanded, snapshots, oracle);
@@ -116,11 +119,29 @@ final class RegisteredLanguageObserver {
         var firstGraph = graph(first, artifact, secondFinished.getClass().getClassLoader().loadClass("ceylon.language.String"));
         var secondGraph = graph(second, artifact, foreign);
         check(firstGraph != secondGraph && firstGraph.getClass() != secondGraph.getClass(), "distinct graph per registration");
+        var holder = descriptor(first, firstGraph);
+        check(holder != null && first.owns(holder) && descriptor(first, secondGraph) == null,
+                "registration rejects a foreign model object");
         first.register(artifact);
         refused(() -> first.register(otherForm), "already registered");
-        check(firstGraph == graph(first, artifact, foreign) && firstFinished == finished(first)
+        check(firstGraph == graph(first, artifact, foreign) && holder == descriptor(first, firstGraph)
+                && firstFinished == finished(first)
                 && Arrays.equals(read(first, LICENSE), expectedLicense),
                 "conflict preserves pre-existing owner and resource");
+    }
+
+    private static Class<?> descriptor(RegisteredProgram.Registration registration, Object graph) throws Exception {
+        var lookup = registration.definingLoader().loadClass(ADAPTER).getDeclaredMethod("resolveDescriptor", Object.class);
+        lookup.setAccessible(true);
+        return (Class<?>) lookup.invoke(null, graph);
+    }
+
+    private static void malformed(Path artifact) throws Exception {
+        var registration = RegisteredProgram.register(artifact);
+        try (var application = registration.applicationLoader()) {
+            var observer = Class.forName("RegisteredModelObserver", true, application);
+            observer.getMethod("checkMalformed", ClassLoader.class, Path.class).invoke(null, registration.definingLoader(), artifact);
+        }
     }
 
     private static Object graph(RegisteredProgram.Registration registration, Path artifact, Class<?> foreign) throws Exception {
@@ -144,9 +165,13 @@ final class RegisteredLanguageObserver {
             var snapshot = RegisteredProgram.register(copy);
             var canonical = finished(snapshot);
             var graph = graph(snapshot, copy.toRealPath(), foreign);
+            var holder = descriptor(snapshot, graph);
             if (Files.isDirectory(copy)) {
-                Files.writeString(copy.resolve(LICENSE), "replacement license");
+                Files.writeString(copy.resolve(HOLDER), "replacement descriptor class");
+                refused(() -> snapshot.register(copy), "entry fingerprint mismatch: " + HOLDER);
+                refused(() -> RegisteredProgram.register(copy), "entry fingerprint mismatch: " + HOLDER);
                 Files.writeString(copy.resolve(BOX), "replacement class");
+                Files.writeString(copy.resolve(LICENSE), "replacement license");
                 refused(() -> snapshot.register(copy), "entry fingerprint mismatch");
                 refused(() -> RegisteredProgram.register(copy), "entry fingerprint mismatch");
             } else {
@@ -155,7 +180,8 @@ final class RegisteredLanguageObserver {
             }
             var boxed = Class.forName("ceylon.language.String", false, snapshot.definingLoader());
             check(snapshot.owns(boxed) && origin(boxed).equals(copy.toRealPath()) && canonical == finished(snapshot)
-                    && graph == graph(snapshot, copy.toRealPath(), foreign)
+                    && graph == graph(snapshot, copy.toRealPath(), foreign) && holder == descriptor(snapshot, graph)
+                    && Arrays.equals(read(snapshot, HOLDER), oracle.get(HOLDER))
                     && Arrays.equals(read(snapshot, BOX), oracle.get(BOX))
                     && Arrays.equals(read(snapshot, LICENSE), oracle.get(LICENSE)), "original snapshot survives disk replacement");
         }
