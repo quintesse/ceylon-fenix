@@ -200,3 +200,23 @@ forward. The three shortcut rows are outside that denominator. The
 remaining general checked shapes, metadata, native support and mixed
 metamodel dependencies still require per-input reconciliation.
 [M236.1 product](milestone-236-1-checked-emission-foundation.md#2026-11-27-reproducible-selected-product)
+
+## 2026-11-27 M237.1 native source checkpoint
+
+The selected runtime publishes a catalog of all 163 pinned runtime Java
+inputs and the distinct 64 metadata candidates. It retains the trusted
+frontend's 27 Java counterparts, including six linked whole owners, six
+partial owners and 15 pending owners. Its 67 runtime helper entries
+include the 14 new whole getter and box owners, eight template outputs
+with selected outer owners, two existing whole owners, two existing
+partial owners and 41 pending helpers. The catalog marks the IDE launcher
+excluded. The four reification/loader inputs include one whole owner,
+one partial owner and two pending owners. The metamodel, Java serialization
+and Java collection wrapper groups remain pending.
+
+The metadata catalog accounts for 15 existing owners and 49 pending
+owners. The compiled helper input paths and class hashes appear in a
+separate archive ledger. The new selected product contains 140 classes
+and 36 resources. The 109 existing bound declaration rows, the three
+checked shortcut rows and all 116 platform-use rows carry forward.
+[Catalog and product](milestone-237-1-native-source-foundation.md#2026-11-27-reproducible-selected-product)

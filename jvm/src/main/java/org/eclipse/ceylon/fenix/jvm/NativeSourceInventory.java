@@ -1,0 +1,129 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
+
+/** Catalogs the pinned Java inputs independently of this product's compilation admission. */
+final class NativeSourceInventory {
+    static final String DIRECTORY = "native-inputs/";
+    static final String SOURCE = DIRECTORY + "inventory.tsv";
+    static final String SHA256 = "c616e18addcdbfce375cd35a7ae0c62506a107659b94cd1bb7f47bbf613bca72";
+    static final String RECORD = "native-source-inventory.tsv";
+    static final String BINDINGS = "native-helper-bindings.tsv";
+    static final String OMISSIONS = """
+            Remaining native Java candidates\tOnly the catalog's 14 newly admitted JDK-only getters and boxes are compiled here. Existing native projections retain their earlier provenance.
+            Metadata support closure\tThe catalog accounts for 64 model metadata definitions and 15 existing owners. The other 49 candidates remain pending.
+            Checked capture lowering\tThe relocated Java consumer uses the original getters and boxes. Ceylon capture lowering remains open.
+            """;
+
+    private static final String RUNTIME = "language/runtime/";
+    private static final String MODEL = "model/src/";
+    private static final String METADATA = MODEL + "org/eclipse/ceylon/compiler/java/metadata/";
+    private static final String HEADER = "upstream_path\tsha256\trole\tdisposition";
+    private enum Role { COUNTERPART, RUNTIME_HELPER, METAMODEL, REIFICATION, SERIALIZATION, COLLECTION_WRAPPER, IDE_LAUNCHER, METADATA }
+    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, GENERATED_PARTIAL, ADMITTED_WHOLE, PENDING, EXCLUDED }
+
+    record Entry(String source, String sha256, Role role, Disposition disposition) {
+        String resource() { return DIRECTORY + javaPath(); }
+        String classPath() { return javaPath().substring(0, javaPath().length() - ".java".length()) + ".class"; }
+        private String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
+    }
+
+    private final List<Entry> entries;
+    private final List<Entry> admitted;
+    private final Map<String, Entry> bySource;
+    private final String record;
+
+    private NativeSourceInventory(List<Entry> entries, String record) {
+        this.entries = List.copyOf(entries);
+        admitted = entries.stream().filter(entry -> entry.disposition() == Disposition.ADMITTED_WHOLE).toList();
+        bySource = entries.stream().collect(Collectors.toUnmodifiableMap(Entry::source, entry -> entry));
+        this.record = record;
+    }
+
+    static NativeSourceInventory parse(byte[] bytes) throws IOException {
+        var record = new String(bytes, StandardCharsets.UTF_8);
+        var rows = record.lines().toList();
+        if (rows.isEmpty() || !rows.getFirst().equals(HEADER)) throw new IOException("Invalid native source inventory header");
+        var entries = new ArrayList<Entry>();
+        var previous = "";
+        for (var row : rows.subList(1, rows.size())) {
+            var fields = row.split("\t", -1);
+            if (fields.length != 4 || fields[0].compareTo(previous) <= 0
+                    || !fields[0].endsWith(".java") || !fields[1].matches("[0-9a-f]{64}"))
+                throw new IOException("Invalid or duplicate native inventory row: " + row);
+            var role = Role.valueOf(fields[2]);
+            if (!fields[0].startsWith(role == Role.METADATA ? METADATA : RUNTIME))
+                throw new IOException("Invalid native inventory source root: " + row);
+            previous = fields[0];
+            entries.add(new Entry(fields[0], fields[1], role, Disposition.valueOf(fields[3])));
+        }
+        compare(entries, entry -> entry.role() != Role.METADATA, 163,
+                "a751bd2f3150f1fa6b008bbc7dca2aab4bb8bf5c2151e00812e6ce77718e3177", "runtime candidates");
+        compare(entries, entry -> entry.disposition() == Disposition.ADMITTED_WHOLE, 14,
+                "f5233d99cf23fa735a77cd34d52463ef85c3ef8c09cc1b6c85bf500e81d2bd32", "admitted helpers");
+        compare(entries, entry -> entry.role() == Role.METADATA, 64,
+                "0fd374d6693f8ca89b75bfc36d05f3eafcb829150abb88d8b223bda509c92a33", "model metadata");
+        return new NativeSourceInventory(entries, record);
+    }
+
+    private static void compare(List<Entry> entries, Predicate<Entry> selected, int expected, String digest, String group)
+            throws IOException {
+        var subset = entries.stream().filter(selected).toList();
+        var lock = new StringBuilder();
+        for (var entry : subset) lock.append(entry.source()).append('\t').append(entry.sha256()).append('\n');
+        if (subset.size() != expected || !NativeNumbers.digest(lock.toString().getBytes(StandardCharsets.UTF_8)).equals(digest))
+            throw new IOException("Native source inventory mismatch: " + group);
+    }
+
+    List<Entry> admitted() { return admitted; }
+    String record() { return record; }
+
+    void verifyReuse(VerifiedLanguageSourceSet.Result frontend, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers)
+            throws IOException {
+        var counterparts = frontend.units().stream().flatMap(unit -> unit.javaCounterparts().stream()).collect(Collectors.toSet());
+        var expected = entries.stream().filter(entry -> entry.role() == Role.COUNTERPART)
+                .map(Entry::source).collect(Collectors.toSet());
+        if (!expected.equals(counterparts)) throw new IOException("Native source inventory counterpart paths differ from the checked export");
+        for (var path : counterparts) verifyDigest(path, frontend.sourceDigests().get(path));
+        var generated = entries.stream().filter(entry -> entry.disposition() == Disposition.GENERATED_PARTIAL)
+                .map(Entry::source).collect(Collectors.toSet());
+        if (!generated.equals(wrappers.stream().map(PrimitiveArrayRuntimeProduct.Wrapper::upstream).collect(Collectors.toSet())))
+            throw new IOException("Native source inventory wrapper paths differ from the generated sources");
+        for (var wrapper : wrappers) verifyDigest(wrapper.upstream(), wrapper.digest());
+    }
+
+    void verifyProvenance(Map<String, String> provenance) throws IOException {
+        for (var pin : provenance.entrySet())
+            if (bySource.containsKey(pin.getKey())) verifyDigest(pin.getKey(), pin.getValue());
+    }
+
+    private void verifyDigest(String path, String digest) throws IOException {
+        var entry = bySource.get(path);
+        if (entry == null || !entry.sha256().equals(digest))
+            throw new IOException("Native source inventory digest differs: " + path);
+    }
+
+    String reconcile(Path classes) throws IOException {
+        for (var entry : entries) {
+            var present = Files.isRegularFile(classes.resolve(entry.classPath()));
+            var expected = entry.disposition() != Disposition.PENDING && entry.disposition() != Disposition.EXCLUDED;
+            if (present != expected) throw new IOException("Native source inventory owner disagrees with build: " + entry.source());
+        }
+        var ledger = new StringBuilder("upstream_path\tsource_sha256\tclass_entry\tclass_sha256\tselection\n");
+        for (var entry : admitted) {
+            var path = entry.classPath();
+            ledger.append(entry.source()).append('\t').append(entry.sha256()).append('\t').append(path).append('\t')
+                    .append(NativeNumbers.digest(Files.readAllBytes(classes.resolve(path)))).append("\tunchanged whole Java source\n");
+        }
+        return ledger.toString();
+    }
+}

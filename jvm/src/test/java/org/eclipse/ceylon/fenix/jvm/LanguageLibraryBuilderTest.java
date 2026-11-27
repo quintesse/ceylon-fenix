@@ -133,6 +133,15 @@ class LanguageLibraryBuilderTest {
         var duplicate = Files.writeString(directory.resolve("Duplicate.java"),
                 "package ceylon.language.impl; class Container$$holder {}");
         assertThrows(IllegalStateException.class, () -> CheckedEmissionRuntimeProduct.stagedOwners(List.of(carrier, duplicate)));
+        var getter = directory.resolve("Getter.java");
+        try (var source = LanguageLibraryBuilder.resource(NativeSourceInventory.DIRECTORY + "org/eclipse/ceylon/compiler/java/language/Getter.java")) {
+            Files.copy(source, getter);
+        }
+        var alias = Files.writeString(directory.resolve("DuplicateGetter.java"),
+                "package org.eclipse.ceylon.compiler.java.language; interface getter {}");
+        var nativeCollision = assertThrows(IllegalStateException.class,
+                () -> CheckedEmissionRuntimeProduct.stagedOwners(List.of(getter, alias)));
+        assertEquals("Checked JVM owner path collides: org.eclipse.ceylon.compiler.java.language.getter", nativeCollision.getMessage());
         assertFalse(Files.exists(directory.resolve("selected-product")));
         if (System.getProperty("os.name").startsWith("Windows")) {
             var output = directory.resolve("case.jar");
@@ -223,6 +232,14 @@ class LanguageLibraryBuilderTest {
             assertTrue(error.getMessage().startsWith("Pinned library input mismatch:"), error.getMessage());
             assertTrue(error.getMessage().endsWith(corrupt.equals(PrimitiveArrayRuntimeProduct.TEMPLATE)
                     ? PrimitiveArrayRuntimeProduct.TEMPLATE_UPSTREAM : corrupt), error.getMessage());
+        }
+        var helper = "org/eclipse/ceylon/compiler/java/language/Getter.java";
+        for (boolean remove : List.of(false, true)) {
+            var problem = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildSelectedStringContainsEvery(
+                    directory.resolve("unused-export"), output, name -> name.equals(NativeSourceInventory.DIRECTORY + helper)
+                            ? remove ? null : new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+            assertEquals((remove ? "Missing pinned library input: " : "Pinned library input mismatch: ")
+                    + "language/runtime/" + helper, problem.getMessage());
         }
         assertFalse(Files.exists(output.getParent()));
     }

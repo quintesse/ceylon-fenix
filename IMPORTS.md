@@ -2767,3 +2767,43 @@ The local three-line excerpt has SHA-256
 It uses the same verified member staging as the primitive-array exception
 factory. The Ceylon source and public declarations retain their original bytes.
 [M236.1 evidence](docs/history/milestone-236-1-checked-emission-foundation.md)
+
+## M237.1 selected native getter and capture helpers
+
+The [native input catalog](jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/native-inputs/inventory.tsv)
+records all 163 Java paths in the pinned `language/runtime` tree and
+the distinct 64 model metadata paths from
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The runtime and metadata
+comparison locks match the original path and digest membership. The
+selected builder compares the catalog with the trusted frontend's 27
+counterparts, the eight verified generated wrapper texts, and raw pins
+reused in product provenance.
+
+The following whole-file copies retain their copyright and Apache-2.0
+headers, original formatting, bodies and JVM declarations. Their source
+root is `language/runtime/org/eclipse/ceylon/compiler/java/language/`.
+
+| Upstream filename | SHA-256 |
+| --- | --- |
+| `Getter.java` | `db82f6cf93c2ba1f9128a5b07922b70d8ec40ecb5fb4e325a6441296d0e53946` |
+| `GetterBoolean.java` | `f8c1bc23e5b11457fbe7ce5ff762a0811c2e99ac7afb27c40435c87f84876c8b` |
+| `GetterByte.java` | `6089dc45dfcab49b4d8e47ec45a4a13e9810386cc013904f8a922b474d491fac` |
+| `GetterChar.java` | `ae0fe7131535d6b85035f87d14b186cb3c1a08ee9b18f903a08dddb47b5da58a` |
+| `GetterDouble.java` | `057f554bbc2eff50636973a475f9115d5edd4417ac0bdc66b682404073c5dc47` |
+| `GetterFloat.java` | `1cd75afef1944968747045c99e6a3eef6d667fd51abb9dc43f714f1780c9ab73` |
+| `GetterInt.java` | `ca580f47c05f896af501264da34f950a3360ff13a1e6cd8c8cc336b41d686e20` |
+| `GetterLong.java` | `40937955fbc42795278fd86317447da6a0af27a15a1aaafc1143a63fa70c74de` |
+| `VariableBox.java` | `e8bbb4f3909f70fff6cc64b67ce3ed219139e9a2e9eed493d8181c7e31513a5e` |
+| `VariableBoxBoolean.java` | `1089921bbf6e3379730e4e16ca402bed071756c7c44367b704500879c0976bcc` |
+| `VariableBoxByte.java` | `c0ebe6e4e6071983650181f8153b02cd633be2b315500c64e36286816ec3965d` |
+| `VariableBoxDouble.java` | `cad48796f212442576a85363fab30403e57451520d67edbbe2ec2fa454d9f72e` |
+| `VariableBoxInt.java` | `fa2cd2bff0beb158f1d59f0193cff52cecaeda3139c55a687db3cff2135d128d` |
+| `VariableBoxLong.java` | `f2fd8531b92185c349ac20eb923ee9a8666b0f28f1a73da98549037d6dc55ac7` |
+
+The archive retains the original language and model license streams and
+the existing distribution notices. No common component enters this
+selected runtime. No component NOTICE exists under these pinned roots.
+The Java observer exercises the classes through their actual typed
+interfaces. Checked Ceylon capture emission and the remaining metadata
+owners stay open.
+[M237.1 evidence](docs/history/milestone-237-1-native-source-foundation.md)

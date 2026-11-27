@@ -580,6 +580,53 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_CHECKED_EMISSION_PINS = selectedCheckedEmissionPins();
 
+    private static final String SELECTED_NATIVE_HELPERS_RECORD =
+            "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD;
+    private static final Map<String, Pin> SELECTED_NATIVE_HELPERS_PINS = selectedNativeHelpersPins();
+
+    private static Map<String, Pin> selectedNativeHelpersPins() {
+        var pins = new HashMap<>(SELECTED_CHECKED_EMISSION_PINS);
+        pins.put(ENTRY_INDEX,
+                new Pin(20137, "df933bf17d7ce2109c425eadd95e533254a5d33e1cf53086021b0af7c93a2f17"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(12369, "3ebeba14a101514b45140376c683f4a2ff45026b76d15983fa5a6b45629f4257"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(14443, "97ee250a43ce4667e868cc9edfc6f2509c5346894ec6768a42b837a82fbc7250"));
+        pins.put("META-INF/ceylon-fenix/native-helper-bindings.tsv",
+                new Pin(4213, "d2c12dc6e3517f7e5e19e3152f7f7d2052b3897ad58ab2e2d4d194c7e3db23e2"));
+        pins.put(SELECTED_NATIVE_HELPERS_RECORD,
+                new Pin(37151, "c616e18addcdbfce375cd35a7ae0c62506a107659b94cd1bb7f47bbf613bca72"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/Getter.class",
+                new Pin(252, "221ed2235f6342751fca3c996f691776cdb2404b7d04f1bb189d6e60d113a246"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterBoolean.class",
+                new Pin(170, "adfad1678e81a7573c577f0b83905ede831395a90a775c1813c92c0e8a35ebd8"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterByte.class",
+                new Pin(164, "e60c45ee818db0cb9dda0f552b8dc673547a9d7a118ec71f4980fdcc9248e712"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterChar.class",
+                new Pin(164, "aca95ce04cd66098a31a5eae8296a73dce612dd191b7e9a71500ceb743fcc9d3"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterDouble.class",
+                new Pin(168, "d5f22858ea684bc0ef9f335c6b39872f91e7be4cdc14bb04a7fe6331815d1fcd"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterFloat.class",
+                new Pin(166, "4f89bddf066bee185fa58d0cf12363131fceecc41cb950750f12b177c2957586"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterInt.class",
+                new Pin(162, "593228f917ffa9e110d977f6b67d2802b8bb8752da52bce2c88640f093bca92b"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/GetterLong.class",
+                new Pin(164, "36fd4fe20fb109c472e7ff609a278b3d4bffabcea1d4e9da379bf752f7486223"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBox.class",
+                new Pin(599, "b231ed7cdb4168a9a77a6714ccbf2db8c6bb63b157359cff4959b494a6ba4232"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBoxBoolean.class",
+                new Pin(448, "6fb43c5b4a0082432096f7fe357f9e65d016c92fec626addb24e6264bf0b7367"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBoxByte.class",
+                new Pin(442, "b4edd3de4b65e2abc360a7ef6bcf7055f3876ea19bb3973ac79fc5f5ea3b6656"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBoxDouble.class",
+                new Pin(446, "433345cfe16aa5f0f76c0792eb7c50db9c1f81ab2a66176259bed3e11f067977"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBoxInt.class",
+                new Pin(440, "1357ece7c459a7c52995f5ac6f7981e87b6a664f315d11ac7068d6e422a24993"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/VariableBoxLong.class",
+                new Pin(438, "e69e214bf04fd0c6c91fbd3a8be104b8f9ffe1c25a79eac0dc33d1a89dab9597"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedCheckedEmissionPins() {
         var pins = new HashMap<>(SELECTED_SERIALIZATION_PINS);
         pins.put(SELECTED_CHECKED_EMISSION_RECORD,
@@ -1419,8 +1466,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedCheckedEmissionPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_CHECKED_EMISSION_PINS, Set.of());
+    static void verifySelectedNativeHelpersPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_NATIVE_HELPERS_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1489,6 +1536,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_NATIVE_HELPERS_RECORD) != null ? SELECTED_NATIVE_HELPERS_PINS
                         : jar.getJarEntry(SELECTED_CHECKED_EMISSION_RECORD) != null ? SELECTED_CHECKED_EMISSION_PINS
                         : jar.getJarEntry(SELECTED_SERIALIZATION_RECORD) != null ? SELECTED_SERIALIZATION_PINS
                         : jar.getJarEntry(SELECTED_PRIMITIVE_ARRAY_RECORD) != null ? SELECTED_PRIMITIVE_ARRAY_PINS

@@ -25,7 +25,7 @@ final class LanguageSelectionReport {
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
                       OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings,
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
-                      String checkedBindings, Path jar) throws IOException {
+                      String checkedBindings, String nativeHelperBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -51,6 +51,10 @@ final class LanguageSelectionReport {
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
+        if (nativeHelperBindings != null) {
+            row(records, "native_source_inventory", "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD);
+            row(records, "native_helper_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.BINDINGS);
+        }
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -132,6 +136,7 @@ final class LanguageSelectionReport {
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
+        if (nativeHelperBindings != null) records.append("[native_helper_bindings]\n").append(nativeHelperBindings);
         Files.writeString(report, records);
     }
 

@@ -4534,14 +4534,20 @@ class CompileCommandTest {
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/CheckedEmissionObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), checkedEmissionSource);
         }
+        var nativeHelpersSource = dir.resolve("NativeHelpersObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/NativeHelpersObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), nativeHelpersSource);
+        }
         var serializationClasses = Files.createDirectory(dir.resolve("serialization-classes"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
-                "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString())));
+                "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString(),
+                nativeHelpersSource.toString())));
         var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
         var serializationJar = dir.resolve("serialization-observer.jar");
         try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar))) {
-            for (var owner : List.of(serializationOwner, "ceylon/language/serialization/CheckedEmissionObserver")) {
+            for (var owner : List.of(serializationOwner, "ceylon/language/serialization/CheckedEmissionObserver",
+                    "ceylon/language/serialization/NativeHelpersObserver")) {
                 outputJar.putNextEntry(new JarEntry(owner + ".class"));
                 Files.copy(serializationClasses.resolve(owner + ".class"), outputJar);
                 outputJar.closeEntry();
@@ -4567,6 +4573,7 @@ class CompileCommandTest {
         assertPrimitiveArrayBytecode(output, jar, observerClasses, report);
         assertSerializationBytecode(jar, report);
         assertCheckedEmissionBytecode(jar, report);
+        assertNativeHelperBytecode(jar, serialization, report, pins);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5359,6 +5366,81 @@ class CompileCommandTest {
                                 && field.owner().asInternalName().equals(holder) && field.name().equalsString("$value")));
             }
         }
+    }
+
+    private static void assertNativeHelperBytecode(Path runtime, Path observerJar, Map<String, List<String>> report,
+                                                   Map<String, List<String>> frontendPins) throws Exception {
+        var records = "META-INF/ceylon-fenix/";
+        var catalogPath = records + "native-source-inventory.tsv";
+        var bindings = records + "native-helper-bindings.tsv";
+        var prefix = "org/eclipse/ceylon/compiler/java/language/";
+        var carriers = Map.of("", "Ljava/lang/Object;", "Boolean", "Z", "Byte", "B", "Char", "C", "Double", "D", "Float", "F", "Int", "I", "Long", "J");
+        assertTrue(report.get("[build]").contains("native_source_inventory\t" + catalogPath));
+        assertTrue(report.get("[build]").contains("native_helper_bindings\t" + bindings));
+        try (var archive = new JarFile(runtime.toFile()); var observer = new JarFile(observerJar.toFile())) {
+            var catalog = new String(archive.getInputStream(archive.getJarEntry(catalogPath)).readAllBytes(), UTF_8);
+            var rows = catalog.lines().skip(1).map(row -> row.split("\t")).toList();
+            assertEquals(163, rows.stream().filter(row -> row[0].startsWith("language/runtime/")).count());
+            assertEquals(64, rows.stream().filter(row -> row[2].equals("METADATA")).count());
+            assertEquals(49, rows.stream().filter(row -> row[2].equals("METADATA") && row[3].equals("PENDING")).count());
+            assertEquals(27, rows.stream().filter(row -> row[2].equals("COUNTERPART")).count());
+            assertEquals(14, rows.stream().filter(row -> row[3].equals("ADMITTED_WHOLE")).count());
+            for (var row : rows) {
+                if (row[2].equals("COUNTERPART")) assertEquals(frontendPins.get(row[0]).getFirst(), row[1], row[0]);
+                if (row[3].equals("PENDING") || row[3].equals("EXCLUDED")) {
+                    var javaPath = row[0].replaceFirst("^(language/runtime|model/src)/", "");
+                    assertNull(archive.getJarEntry(javaPath.substring(0, javaPath.length() - 5) + ".class"), row[0]);
+                }
+            }
+            var ledger = new String(archive.getInputStream(archive.getJarEntry(bindings)).readAllBytes(), UTF_8).lines().toList();
+            assertEquals(15, ledger.size());
+            assertEquals(ledger, report.get("[native_helper_bindings]"));
+            var program = observer.getInputStream(observer.getJarEntry("ceylon/language/serialization/NativeHelpersObserver.class")).readAllBytes();
+            var calls = methodCalls(program, "capture", "()V");
+            var fields = instructions(program).stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast).toList();
+            for (var type : carriers.entrySet()) {
+                var getter = prefix + "Getter" + type.getKey();
+                var descriptor = type.getValue();
+                var getterEntry = getter + ".class";
+                assertNativeHelperEntry(archive, rows, ledger, getterEntry);
+                var klass = ClassFile.of().parse(archive.getInputStream(archive.getJarEntry(getterEntry)).readAllBytes());
+                assertTrue(klass.flags().has(java.lang.reflect.AccessFlag.INTERFACE));
+                var method = klass.methods().getFirst();
+                assertEquals("get_", method.methodName().stringValue());
+                assertEquals("()" + descriptor, method.methodType().stringValue());
+                assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                        && memberKey(call).equals(getter + ".get_()" + descriptor)), getter);
+                if (type.getKey().equals("Char") || type.getKey().equals("Float")) continue;
+                var box = prefix + "VariableBox" + type.getKey();
+                var boxEntry = box + ".class";
+                assertNativeHelperEntry(archive, rows, ledger, boxEntry);
+                var owner = ClassFile.of().parse(archive.getInputStream(archive.getJarEntry(boxEntry)).readAllBytes());
+                var field = owner.fields().stream().filter(candidate -> candidate.fieldName().equalsString("ref")).findFirst().orElseThrow();
+                assertEquals(descriptor, field.fieldType().stringValue());
+                assertTrue(field.flags().has(java.lang.reflect.AccessFlag.PUBLIC));
+                for (var args : List.of("()V", "(" + descriptor + ")V")) {
+                    assertTrue(owner.methods().stream().anyMatch(candidate -> candidate.methodName().equalsString("<init>")
+                            && candidate.methodType().equalsString(args)), box + args);
+                    assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESPECIAL
+                            && memberKey(call).equals(box + ".<init>" + args)), box + args);
+                }
+                for (var operation : List.of(Opcode.GETFIELD, Opcode.PUTFIELD))
+                    assertTrue(fields.stream().anyMatch(access -> access.opcode() == operation && access.owner().asInternalName().equals(box)
+                            && access.name().equalsString("ref") && access.type().equalsString(descriptor)), box + operation);
+            }
+            for (var license : List.of("language", "model")) {
+                var path = "META-INF/licenses/" + license + "-LICENSE";
+                assertEquals("cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                        sha256(archive.getInputStream(archive.getJarEntry(path)).readAllBytes()));
+            }
+        }
+    }
+
+    private static void assertNativeHelperEntry(JarFile archive, List<String[]> rows, List<String> ledger, String entry) throws Exception {
+        var source = "language/runtime/" + entry.substring(0, entry.length() - 6) + ".java";
+        var pinned = rows.stream().filter(row -> row[0].equals(source) && row[3].equals("ADMITTED_WHOLE")).findFirst().orElseThrow();
+        var bytes = archive.getInputStream(archive.getJarEntry(entry)).readAllBytes();
+        assertTrue(ledger.contains(source + "\t" + pinned[1] + "\t" + entry + "\t" + sha256(bytes) + "\tunchanged whole Java source"));
     }
 
     private static void assertMemberCalls(JarFile archive, String owner, String method, String descriptor,

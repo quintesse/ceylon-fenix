@@ -12315,3 +12315,29 @@ and 13.821. No growth threshold was met.
 [Validation and timing](milestone-236-1-checked-emission-foundation.md#2026-11-27-round-2-fresh-clean-validation) ·
 [M235 baseline](#2026-11-27-m235-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M237.1 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **582.3520424 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests ran freshly with zero failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identifiers match M236.1 and
+M229. Manifests, reports, wrapper log and task timeline are in
+`build/m237/completion/`. SHA-256
+`c7d530b41027874dfc7dda243f46bc2c3e1615ead046270524a34f76fe9ea7a8`
+identifies the 986 matching inputs on base `9ac7e35`.
+
+The selected linkage case exercises all fourteen original Java owners
+through a separate relocated observer. The JVM cases cover damaged or
+missing inputs and a conflicting helper owner. CLI finished last.
+The wrapper took 11.503 seconds longer than M236.1 and
+13.160 seconds longer than batch-start M229.
+The expanded linkage took 18.253 JUnit seconds versus 17.426
+and 13.821. No growth threshold was met.
+[Validation and timing](milestone-237-1-native-source-foundation.md#2026-11-27-fresh-clean-validation) ·
+[M236.1 baseline](#2026-11-27-m2361-round-2-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)

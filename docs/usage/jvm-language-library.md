@@ -1708,3 +1708,16 @@ A Variance-typed Java caller can obtain their rendered names through
 `getString()` or `toString()`. The interface retains the checked case
 order and its nominal descriptor. Full metamodel linkage remains open.
 [M236.1 contract](../../specs/r4-checked-emission-foundation.md)
+
+## Use the original Java getter and capture helpers
+
+The selected runtime contains the eight original Getter interfaces and
+six VariableBox classes in `org.eclipse.ceylon.compiler.java.language`.
+Java consumers can capture a box and read its current field through the
+matching getter. The boxes preserve their original primitive or reference
+constructor and field signatures. Reference boxes can hold null.
+
+The selected archive includes the pinned native source catalog and
+a separate ledger for the fourteen compiled whole-file helpers.
+Checked Ceylon capture lowering remains open.
+[M237.1 contract](../../specs/r4-native-source-foundation.md)
