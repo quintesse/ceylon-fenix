@@ -830,6 +830,7 @@ public final class LanguageLibraryBuilder {
             if (checkedEmission != null) {
                 for (var source : CheckedEmissionRuntimeProduct.SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var source : CheckedEmissionRuntimeProduct.GENERIC_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
+                for (var source : CheckedEmissionRuntimeProduct.STREAM_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var entry : checkedEmission.sources().entrySet())
                     javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
             }
@@ -881,6 +882,8 @@ public final class LanguageLibraryBuilder {
                     checkedBindings.getBytes(StandardCharsets.UTF_8));
             if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS),
                     checkedEmission.genericBindings().getBytes(StandardCharsets.UTF_8));
+            if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.STREAM_BINDINGS),
+                    checkedEmission.streamBindings().getBytes(StandardCharsets.UTF_8));
             if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
                     serialization.bindings().getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
@@ -957,7 +960,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedNativeMetadataPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedStreamBodiesPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);

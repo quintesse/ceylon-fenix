@@ -2842,3 +2842,20 @@ with their original Apache-2.0 headers, formatting and line endings.
 The archive retains the original model license, SHA-256
 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`.
 [M237.2 evidence](docs/history/milestone-237-2-native-metadata-foundation.md)
+
+## M236.3 checked Boolean stream bodies
+
+The selected builder reads three original bodies from its verified
+export at `060c4faecbcf0f334565832354683b4bb1d31e2c`. Their existing
+source pins remain byte-exact.
+
+| Original path | SHA-256 |
+| --- | --- |
+| `language/src/ceylon/language/any.ceylon` | `58a0624d9a6f9f2bc952d9c9f9c426298f81e175851d3d27983812b6efa0822f` |
+| `language/src/ceylon/language/every.ceylon` | `035e29a07dfdb4134e52c9d8792a1244658c0ba04a1eeebf2eade3df20324c69` |
+| `language/src/ceylon/language/count.ceylon` | `cc021bfa471fc26a134f228694de9cc2882336733120d38749c009366cbfda9f` |
+
+The emitted bodies use the selected Iterable and Iterator slots,
+canonical Finished, native Boolean conversion and the existing native
+Integer successor. No additional upstream source copies are required.
+[M236.3 evidence](docs/history/milestone-236-3-checked-boolean-stream-holders.md)

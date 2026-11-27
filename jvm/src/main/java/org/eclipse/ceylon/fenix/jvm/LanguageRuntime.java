@@ -36,6 +36,8 @@ final class LanguageRuntime {
             .map(VerifiedRuntimeObjects.Source::owner).collect(java.util.stream.Collectors.toUnmodifiableSet());
     static final String CLASS_NAME = "ceylon.language.className_";
     static final String INTEGER = "ceylon.language.Integer";
+    static final String BOOLEAN = "ceylon.language.Boolean";
+    static final String NULL = "ceylon.language.Null";
     static final String FLOAT = "ceylon.language.Float";
     static final String ITERATOR = "ceylon.language.Iterator";
     static final String ITERABLE = "ceylon.language.Iterable";
@@ -591,6 +593,25 @@ final class LanguageRuntime {
     private static final String SELECTED_NATIVE_METADATA_RECORD =
             "META-INF/ceylon-fenix/" + NativeSourceInventory.METADATA_BINDINGS;
     private static final Map<String, Pin> SELECTED_NATIVE_METADATA_PINS = selectedNativeMetadataPins();
+
+    private static final String SELECTED_STREAM_BODIES_RECORD =
+            "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS;
+    private static final Map<String, Pin> SELECTED_STREAM_BODIES_PINS = selectedStreamBodiesPins();
+
+    private static Map<String, Pin> selectedStreamBodiesPins() {
+        var pins = new HashMap<>(SELECTED_NATIVE_METADATA_PINS);
+        pins.put(ENTRY_INDEX, new Pin(27648, "b10c800e115c890cee519b67a09b5dc86203287bcf1b4f96d78fd5d9b3a77dd5"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(12996, "8a54c6de73f6e2f972ab950947fb55764483b69b0aeca01b6b079f4ae2b53699"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(21616, "01e1aeacb55a349f928cfa79383bcaeb1686ae703ce7ea37360f572c330f3119"));
+        pins.put(SELECTED_STREAM_BODIES_RECORD,
+                new Pin(9755, "dfe0237c6247d11a631f8b85d6e17aa28425c7b32748b36f8e5a38114fcab161"));
+        pins.put("ceylon/language/any_.class", new Pin(1022, "9557ef84dd4ff894beb224dc245608fd0d3ebcdcaa60a22a807bca585d87b5ae"));
+        pins.put("ceylon/language/count_.class", new Pin(1112, "26c83cd45460f073233bd96c3e2c86c7d3a6ef2be25b7d3ed446dda245439565"));
+        pins.put("ceylon/language/every_.class", new Pin(1042, "1d0289941be0b1e122556f8c806833f33fe06845646aa8ae488cb24008428c3d"));
+        return Map.copyOf(pins);
+    }
 
     private static Map<String, Pin> selectedNativeMetadataPins() {
         var pins = new HashMap<>(SELECTED_GENERIC_INTERFACES_PINS);
@@ -1611,8 +1632,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedNativeMetadataPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_NATIVE_METADATA_PINS, Set.of());
+    static void verifySelectedStreamBodiesPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_STREAM_BODIES_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1681,6 +1702,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_STREAM_BODIES_RECORD) != null ? SELECTED_STREAM_BODIES_PINS
                         : jar.getJarEntry(SELECTED_NATIVE_METADATA_RECORD) != null ? SELECTED_NATIVE_METADATA_PINS
                         : jar.getJarEntry(SELECTED_GENERIC_INTERFACES_RECORD) != null ? SELECTED_GENERIC_INTERFACES_PINS
                         : jar.getJarEntry(SELECTED_NATIVE_HELPERS_RECORD) != null ? SELECTED_NATIVE_HELPERS_PINS
@@ -1869,6 +1891,7 @@ final class LanguageRuntime {
                 || SelectedSpanRuntimeProduct.OWNER.equals(binding)
                 || SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE.equals(binding) || SelectedSequenceRuntimeProduct.SLICE_INTERFACE.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
+                || BOOLEAN.equals(binding) || NULL.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)
                 || "ceylon.language.Multiplicable".equals(binding) || "ceylon.language.Numeric".equals(binding)

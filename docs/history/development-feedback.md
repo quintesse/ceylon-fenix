@@ -12398,3 +12398,30 @@ SHA-256 `edec5607f2d1e4b70126ae7d43275652ea6a53d87d3f88e3f6969b9300ff15fe`
 on `cc64b8797aaaaeb6de5698931fb00b1a13341899`. The wrapper, timeline,
 XML, environment and comparisons are in `build/m237-2/completion/`.
 [M237.2 growth disposition](milestone-237-2-native-metadata-foundation.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M236.3 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **574.6448741 seconds**. All 694 cases passed with no failures,
+errors or skips. The 99 CLI, 421 JVM and 174 checker identities
+match the earlier comparisons. CLI finished last.
+
+The expanded selected linkage case adds three original checked
+Boolean stream bodies, guarded cursor and mapped producer witnesses,
+and primitive ABI checks. It took 19.294 JUnit seconds versus
+19.206 at M237.2, 18.484 at M236.2 and 13.821 at M229. The batch
+comparison flags this case at +5.473 seconds (+39.60%). Paired
+compile and strict launch measurements show a small marginal cost.
+The whole run was 0.427 seconds faster than M237.2, 3.858 faster
+than M236.2 and 5.453 slower than M229.
+
+All 1,038 input paths have the same before and after manifest
+SHA-256 `d708746fc8ca82adc12ffb0a6213e3f1e5837ce8bb00620e86a10e7e17faa388`
+on `033fae9ac4373ac5cd2606712ceb9d67b1a2e7d0`. The wrapper, timeline,
+XML and comparisons are in `build/m236-3/completion/`.
+[M236.3 growth disposition](milestone-236-3-checked-boolean-stream-holders.md#2026-11-27-runtime-growth-review)

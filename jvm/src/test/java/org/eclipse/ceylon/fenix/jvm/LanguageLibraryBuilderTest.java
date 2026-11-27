@@ -27,6 +27,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNullRuntime;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.junit.jupiter.api.Test;
@@ -190,6 +191,17 @@ class LanguageLibraryBuilderTest {
                 selection, List.of(staged), refinement, "language/runtime/ceylon/language/Array.java"));
         assertTrue(rejected.getMessage().contains("JVM signature collision ceylon.language.meta.model.Gettable#set(Ljava/lang/Object;)"),
                 rejected::getMessage);
+        name.setName("setIfAssignable");
+        var stream = SelectedArrayRuntimeProduct.unit(selection, "language/src/ceylon/language/any.ceylon");
+        var checked = (Tree.MethodDefinition) stream.selectedDeclarations().getFirst().declaration();
+        var loop = (Tree.ForStatement) checked.getBlock().getStatements().getFirst();
+        var iterator = (Tree.ValueIterator) loop.getForClause().getForIterator();
+        var input = (Tree.BaseMemberExpression) iterator.getSpecifierExpression().getExpression().getTerm();
+        input.setDeclaration(input.getUnit().getFalseValueDeclaration());
+        var badStream = assertThrows(IllegalStateException.class, () -> CheckedEmissionRuntimeProduct.emit(
+                selection, List.of(staged), refinement, "language/runtime/ceylon/language/Array.java"));
+        assertTrue(badStream.getMessage().endsWith("expected the checked stream input and immutable Boolean loop variable"),
+                badStream::getMessage);
         assertArrayEquals(before, Files.readAllBytes(staged));
     }
     private static void assertLibraryRefusal(Path directory, String key, String pkg, String source,

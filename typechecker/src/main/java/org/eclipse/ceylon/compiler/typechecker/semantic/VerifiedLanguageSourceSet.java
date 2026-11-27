@@ -85,6 +85,9 @@ public final class VerifiedLanguageSourceSet {
             SOURCE_ROOT + "ceylon/language/meta/declaration/Variance.ceylon",
             SOURCE_ROOT + "ceylon/language/Correspondence.ceylon",
             SOURCE_ROOT + "ceylon/language/meta/model/Gettable.ceylon",
+            SOURCE_ROOT + "ceylon/language/any.ceylon",
+            SOURCE_ROOT + "ceylon/language/every.ceylon",
+            SOURCE_ROOT + "ceylon/language/count.ceylon",
             SOURCE_ROOT + "ceylon/language/Contextual.ceylon",
             SOURCE_ROOT + "ceylon/language/Usable.ceylon",
             SOURCE_ROOT + "ceylon/language/Obtainable.ceylon");

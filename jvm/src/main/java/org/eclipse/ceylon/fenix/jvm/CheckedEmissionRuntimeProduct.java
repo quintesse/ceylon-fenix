@@ -36,6 +36,9 @@ final class CheckedEmissionRuntimeProduct {
     private static final String GETTABLE = "language/src/ceylon/language/meta/model/Gettable.ceylon";
     private static final String INDEXED = "ceylon.language::IndexedCorrespondenceMutator";
     static final List<String> GENERIC_SOURCES = List.of(CORRESPONDENCE, GETTABLE);
+    private static final List<String> STREAM_NAMES = List.of("any", "every", "count");
+    static final List<String> STREAM_SOURCES = STREAM_NAMES.stream()
+            .map(name -> "language/src/ceylon/language/" + name + ".ceylon").toList();
     private record Root(String source, String qualifiedName) {}
     private static final List<Root> GENERIC_ROOTS = List.of(
             new Root(CORRESPONDENCE, "ceylon.language::CorrespondenceMutator"), new Root(CORRESPONDENCE, INDEXED),
@@ -43,6 +46,7 @@ final class CheckedEmissionRuntimeProduct {
             new Root(GETTABLE, "ceylon.language.meta.model::Gettable"));
     static final String BINDINGS = "checked-emission-bindings.tsv";
     static final String GENERIC_BINDINGS = "checked-generic-interface-bindings.tsv";
+    static final String STREAM_BINDINGS = "checked-stream-body-bindings.tsv";
     static final String UTIL_EXCERPT = "checked-emission/Util.rethrow.txt";
     static final String UTIL_EXCERPT_SHA256 = "50aa34f5647f8140233fbb2b9c8cf4246d9ba58fa0ec010e8686c56b9c8be88a";
     static final String OMISSIONS = """
@@ -50,6 +54,7 @@ final class CheckedEmissionRuntimeProduct {
             Variance source metadata and metamodel\tThe ordered cases and nominal descriptor are emitted. Descriptive annotations and mixed metamodel linkage remain open.
             Checked generic interface coverage\tFour full interfaces are linked. Ordinary Correspondence defaults, other owners, class and nested-body lowering, and descriptive annotations remain open.
             Gettable metamodel behavior\tThe checked sealed contract and native-compatible formal signatures are linked. ValueImpl, ValueConstructorImpl, lookup and mutation policy remain open.
+            Checked stream body coverage\tOriginal Boolean-stream any, every and count functions are linked. Predicate-taking Iterable defaults, for/else and other control flow remain open.
             """;
     private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
     private static final String THROW = "(Ljava/lang/Throwable;)V";
@@ -68,8 +73,11 @@ final class CheckedEmissionRuntimeProduct {
     private final StringBuilder ledger = new StringBuilder("kind\tsource\tline\tcolumn\tchecked_owner\tdeclaration\tinherited_slot\tjvm_owner\tmember\tdescriptor\n");
     private final StringBuilder genericLedger = new StringBuilder(
             "kind\tsource\tline\tcolumn\tchecked_owner\tdeclaration\tlogical\tjvm_owner\tmember\tdescriptor\n");
+    private final StringBuilder streamLedger = new StringBuilder(
+            "kind\tsource\tsource_sha256\tline\tcolumn\tchecked_owner\tdeclaration\tlogical\tjvm_owner\tmember\tdescriptor\n");
 
-    record Emission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings, String genericBindings) {}
+    record Emission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings,
+                    String genericBindings, String streamBindings) {}
     record ArrayRefinement(Tree.ClassDefinition array, Tree.StaticType parent, Tree.MethodDeclaration set, Function formal) {
         String javaParent() {
             var type = parent.getTypeModel();
@@ -114,7 +122,18 @@ final class CheckedEmissionRuntimeProduct {
         }
         for (var owner : generic) product.emitGenericInterface(owner, (Tree.InterfaceDefinition) owner.syntax());
         product.bindArray(array, nativePath);
-        return new Emission(product.branches, product.generated, product.ledger.toString(), product.genericLedger.toString());
+        for (int i = 0; i < STREAM_SOURCES.size(); i++) {
+            var path = STREAM_SOURCES.get(i);
+            var unit = SelectedArrayRuntimeProduct.unit(selection, path);
+            var name = "ceylon.language::" + STREAM_NAMES.get(i);
+            var selected = unit.selectedDeclarations().stream()
+                    .filter(site -> site.branch().topLevel() && site.declaration() instanceof Tree.MethodDefinition
+                            && site.declaration().getDeclarationModel().getQualifiedNameString().equals(name))
+                    .findFirst().orElseThrow(() -> new IllegalStateException("Missing checked stream function " + name));
+            product.emitStream(product.allocate(unit, selected), selection.sourceDigests().get(path));
+        }
+        return new Emission(product.branches, product.generated, product.ledger.toString(), product.genericLedger.toString(),
+                product.streamLedger.toString());
     }
 
     private static SelectedDeclaration genericRoot(UnitResult unit, String qualifiedName) {
@@ -122,6 +141,27 @@ final class CheckedEmissionRuntimeProduct {
                 .filter(site -> site.branch().topLevel() && site.declaration() instanceof Tree.InterfaceDefinition
                         && site.declaration().getDeclarationModel().getQualifiedNameString().equals(qualifiedName))
                 .findFirst().orElseThrow(() -> new IllegalStateException("Missing checked generic root " + qualifiedName));
+    }
+
+    private void emitStream(Owner owner, String digest) {
+        var syntax = (Tree.MethodDefinition) owner.syntax();
+        var stream = CheckedStreamBody.lower(owner.unit().unit().sourceName(), syntax);
+        var function = stream.function();
+        var slot = slot(owner, owner.model(), function.binding(), stream.descriptor());
+        branches.put(owner.selected().branch(), new Binding(owner.binary(), slot.name(), slot.descriptor(), "Checked Boolean stream body"));
+        var checked = owner.model().getQualifiedNameString();
+        streamRow("body", function.location(), digest, checked, checked, stream.logical(), owner.binary(), slot.name(), slot.descriptor());
+        for (var site : stream.sites())
+            streamRow(site.kind(), site.at(), digest, checked, site.declaration(), "", site.jvmOwner(), site.member(), site.descriptor());
+        generated.put(owner.path(), JavaEmitter.emitCheckedHolder(owner.pkg(), owner.name(), function));
+    }
+
+    private void streamRow(String kind, ScalarIr.Location at, String digest, String checked, String declaration,
+                           String logical, String owner, String member, String descriptor) {
+        streamLedger.append(kind).append('\t').append(at.source()).append('\t').append(digest).append('\t')
+                .append(at.line()).append('\t').append(at.column()).append('\t').append(checked).append('\t')
+                .append(declaration).append('\t').append(logical).append('\t').append(owner).append('\t')
+                .append(member).append('\t').append(descriptor).append('\n');
     }
 
     static ArrayRefinement arrayRefinement(VerifiedLanguageSourceSet.Result selection) {

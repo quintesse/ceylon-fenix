@@ -7416,8 +7416,8 @@ final class ScalarLowering {
         consume(result,kind,t); result=boundary(result,kind,t);
         var next="$s"+nextSnapshot++; var newRead=new LocalRead(kind,next,loc(t));
         var value=t instanceof Tree.PostfixIncrementOp || t instanceof Tree.PostfixDecrementOp?oldRead:newRead;
-        return region(List.of(stmt("local",oldName,kind,old,List.of(),List.of(),t),stmt("local",next,kind,result,List.of(),List.of(),t),
-            stmt(field?"store":"assign",field?storage.get(d):bind(d),null,newRead,List.of(),List.of(),t)),boundary(value,scalar(t.getTypeModel(),t),t),t);
+        return region(updateStatements(old, oldRead, result, newRead, field?"store":"assign", field?storage.get(d):bind(d)),
+                boundary(value,scalar(t.getTypeModel(),t),t),t);
     }
     private Expr nativeOperator(Tree.BinaryOperatorExpression n) {
         var left=expr(n.getLeftTerm()); var right=expr(n.getRightTerm());
@@ -10313,7 +10313,7 @@ final class ScalarLowering {
         target.tracksExhaustion = true;
         target.next = "next";
         target.finished = new Reference(LanguageRuntime.SINGLETON);
-        target.runtimeFloat = true;
+        target.unboxing = new RuntimeUnboxing(LinkedSingleton.Numeric.FLOAT.box, "doubleValue");
         List<Statement> body;
         loops.push(target);
         try {

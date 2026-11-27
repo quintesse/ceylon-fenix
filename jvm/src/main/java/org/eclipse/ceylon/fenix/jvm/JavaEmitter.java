@@ -180,6 +180,29 @@ final class JavaEmitter {
         emitter.line("}", null);
         return emitter.output().source();
     }
+
+    static String emitCheckedHolder(String pkg, String owner, Function function) {
+        var emitter = new JavaEmitter();
+        emitter.line("package " + pkg + ";", null);
+        emitter.line("public final class " + owner + " {", function.location());
+        emitter.line("private " + owner + "() {}", null);
+        emitter.emitCondition();
+        var parameters = function.parameters().stream().map(emitter::checkedParameter).toList();
+        var signature = "public static " + emitter.type(function.result()) + " " + function.binding()
+                + "(" + String.join(", ", parameters) + ")";
+        emitter.functionBody(function, signature, false);
+        emitter.line("}", null);
+        return emitter.output().source();
+    }
+
+    private String checkedParameter(Parameter parameter) {
+        var carrier = type(parameter.type());
+        if (parameter.type() instanceof Reference applied && !applied.arguments().isEmpty()) {
+            var arguments = applied.arguments().stream().map(argument -> "? extends " + type(argument)).toList();
+            carrier += "<" + String.join(", ", arguments) + ">";
+        }
+        return carrier + " " + parameter.binding();
+    }
     static Output emitJvmLeaf(VerifiedJvmLeaves.Body body) {
         var emitter = new JavaEmitter();
         var leaf = body.leaf();
@@ -1245,9 +1268,8 @@ final class JavaEmitter {
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
                     Expr converted;
                     if (s.type() == Kind.CHARACTER) converted = new CharacterCast(s.type(), raw, s.location());
-                    else if (s.loop().runtimeFloat) converted = new RuntimeMemberCall(Kind.FLOAT,
-                            new CastExpr(LinkedSingleton.Numeric.FLOAT.box, raw, s.location()), "doubleValue",
-                            List.of(), s.location());
+                    else if (s.loop().unboxing != null) converted = new RuntimeMemberCall(s.type(),
+                            new CastExpr(s.loop().unboxing.owner(), raw, s.location()), s.loop().unboxing.method(), List.of(), s.location());
                     else if (numeric(s.type())) converted = new NumericCastExpr(s.type(), raw, s.location());
                     else converted = new CastExpr(s.type(), raw, s.location());
                     line("final "+type(s.type())+" "+s.binding()+" = "+expression(converted)+";",s.location());

@@ -260,3 +260,20 @@ emitted, three shorthand refinements and the native Array.set edge
 match M236.2. General generated metadata emission, runtime class-file
 reading and interpretation remain separate work.
 [M237.2 evidence](milestone-237-2-native-metadata-foundation.md)
+
+## 2026-11-27 M236.3 checked Boolean stream bodies
+
+The selected build adds the original `any.ceylon`, `every.ceylon`
+and `count.ceylon` method-definition bindings. The 2,198 branch
+occurrences now include 128 emitted and 1,478 omitted CEYLON
+occurrences. The three predicate-taking `Iterable` definitions
+retain their earlier dispositions.
+
+The separate checked stream-body ledger joins method, statement and
+local sites to the verified source digests and native cursor and
+scalar operations. The 257 source rows, 116 platform uses with 29
+emitted, earlier shortcut and native/generic bindings, and all 64
+metadata definitions carry forward. The selected product contains
+196 classes and 39 resources. Broader loop and expression forms
+and predicate-taking defaults remain open.
+[M236.3 evidence](milestone-236-3-checked-boolean-stream-holders.md)

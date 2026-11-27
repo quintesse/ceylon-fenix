@@ -293,10 +293,11 @@ final class ScalarIr {
         Capture(String binding,Expr value,Kind present) { this(binding,value,present,Kind.NULL,null); }
     }
     // Each source loop owns one target; transfers retain that exact object.
+    record RuntimeUnboxing(Reference owner, String method) {}
     static final class Loop {
         final int id;
         boolean tracksExhaustion;
-        boolean runtimeFloat;
+        RuntimeUnboxing unboxing;
         String next;
         Reference finished;
         Loop(int id) { this.id = id; }
@@ -321,6 +322,14 @@ final class ScalarIr {
         Statement { body = List.copyOf(body); alternative = List.copyOf(alternative); captures = List.copyOf(captures); }
     }
     record Parameter(Kind type, String binding) {}
+
+    static List<Statement> updateStatements(Expr old, LocalRead savedOld, Expr updated, LocalRead savedUpdate,
+                                            String operation, String destination) {
+        var at = savedOld.location();
+        return List.of(new Statement("local", savedOld.binding(), savedOld.type(), old, List.of(), List.of(), at),
+                new Statement("local", savedUpdate.binding(), savedUpdate.type(), updated, List.of(), List.of(), at),
+                new Statement(operation, destination, null, savedUpdate, List.of(), List.of(), at));
+    }
     enum BodyKind { ABSTRACT, IMPLEMENTED, OVERRIDABLE }
     // Dispatch slot and source implementation identity are deliberately independent.
     record Function(String binding, Kind result, List<Parameter> parameters,

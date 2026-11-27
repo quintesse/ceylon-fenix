@@ -1753,3 +1753,15 @@ The archive includes a separate ledger of the 64 verified source
 paths and compiled class digests. Generated annotation application
 and reflective Ceylon declaration mapping remain open.
 [M237.2 contract](../../specs/r4-native-metadata-foundation.md)
+
+## Call the selected Boolean stream functions
+
+Java consumers can call `ceylon.language.any_.any(stream)`,
+`ceylon.language.every_.every(stream)` and
+`ceylon.language.count_.count(stream)` with the selected
+`Iterable<Boolean,Null>` of native Ceylon Boolean values. The methods
+return primitive Java `boolean`, `boolean` and `long`, respectively.
+Any and every stop as soon as the result is decided. Count pulls
+through canonical Finished. Selected `Iterable.map` can lazily supply
+the Boolean stream from a separately compiled Ceylon producer.
+[M236.3 contract](../../specs/r4-checked-boolean-stream-holders.md)

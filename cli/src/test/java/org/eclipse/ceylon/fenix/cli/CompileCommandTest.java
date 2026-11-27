@@ -4492,7 +4492,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(125, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(128, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4502,6 +4502,7 @@ class CompileCommandTest {
         var collectObserver = dir.resolve("IterableCollectObserver.java");
         var sliceObserver = dir.resolve("ArraySequenceSliceObserver.java");
         var spanObserver = dir.resolve("SequenceSpanObserver.java");
+        var streamObserver = dir.resolve("BooleanStreamObserver.java");
         var operatingSystemObserver = dir.resolve("OperatingSystemObserver.java");
         var primitiveArrayObserver = dir.resolve("PrimitiveArrayObserver.java");
         var producerRoot = dir.resolve("sources");
@@ -4510,7 +4511,7 @@ class CompileCommandTest {
         var spanSource = producerRoot.resolve("producer/SpanReader.ceylon");
         Files.createDirectories(producerSource.getParent());
         for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
-                operatingSystemObserver, primitiveArrayObserver, producerSource, sliceSource, spanSource)) {
+                streamObserver, operatingSystemObserver, primitiveArrayObserver, producerSource, sliceSource, spanSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4528,7 +4529,7 @@ class CompileCommandTest {
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
                 collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString(),
-                primitiveArrayObserver.toString())));
+                primitiveArrayObserver.toString(), streamObserver.toString())));
         var serializationSource = dir.resolve("SerializationHelpersObserver.java");
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/SerializationHelpersObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), serializationSource);
@@ -4587,6 +4588,7 @@ class CompileCommandTest {
         assertNativeHelperBytecode(jar, serialization, report, pins);
         assertGenericInterfaceBytecode(jar, serialization, report);
         assertNativeMetadataBytecode(jar, serialization, report);
+        assertCheckedStreamBytecode(jar, observerClasses, report);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5380,6 +5382,62 @@ class CompileCommandTest {
         }
     }
 
+    private static void assertCheckedStreamBytecode(Path runtime, Path observer, Map<String, List<String>> report) throws IOException {
+        var binding = "META-INF/ceylon-fenix/checked-stream-body-bindings.tsv";
+        var input = "(Lceylon/language/Iterable;)";
+        assertTrue(report.get("[build]").contains("checked_stream_body_bindings\t" + binding));
+        var caller = Files.readAllBytes(observer.resolve("BooleanStreamObserver.class"));
+        try (var archive = new JarFile(runtime.toFile())) {
+            var rows = new String(jarBytes(archive, binding), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[checked_stream_body_bindings]"));
+            assertEquals(3, rows.stream().filter(row -> row.startsWith("body\t")).count());
+            var previousIterable = "language/src/ceylon/language/Iterable.ceylon";
+            for (var item : Map.of("any", 978, "every", 996, "count", 958).entrySet()) {
+                var name = item.getKey();
+                var descriptor = input + (name.equals("count") ? "J" : "Z");
+                var owner = "ceylon/language/" + name + "_";
+                assertTrue(report.get("[branches]").stream().anyMatch(row -> row.startsWith(previousIterable + "\t" + name + "\t"
+                        + item.getValue() + "\t") && row.contains("\tomitted\t")), name);
+                assertTrue(rows.stream().anyMatch(row -> row.startsWith("body\tlanguage/src/ceylon/language/" + name + ".ceylon\t")
+                        && row.contains("ceylon.language::Iterable<ceylon.language::Boolean,ceylon.language::Null>")
+                        && row.endsWith(owner.replace('/', '.') + "\t" + name + "\t" + descriptor)), rows::toString);
+                var calls = methodCalls(caller, name, descriptor);
+                assertEquals(1, calls.size());
+                assertEquals(Opcode.INVOKESTATIC, calls.getFirst().opcode());
+                assertEquals(owner + "." + name + descriptor, memberKey(calls.getFirst()));
+                var body = jarBytes(archive, owner + ".class");
+                var steps = methodCalls(body, name, descriptor).stream()
+                        .filter(call -> !call.owner().asInternalName().equals(owner)
+                                && !call.owner().asInternalName().equals("java/lang/AssertionError")).toList();
+                var expected = new ArrayList<>(List.of("ceylon/language/Iterable.iterator()Lceylon/language/Iterator;",
+                        "ceylon/language/Iterator.next()Ljava/lang/Object;", "ceylon/language/finished_.get_()Lceylon/language/Finished;",
+                        "ceylon/language/Boolean.booleanValue()Z"));
+                if (name.equals("count")) expected.add("ceylon/language/Integer.getSuccessor(J)J");
+                assertEquals(expected, steps.stream().map(CompileCommandTest::memberKey).toList());
+                assertEquals(List.of(Opcode.INVOKEINTERFACE, Opcode.INVOKEINTERFACE, Opcode.INVOKESTATIC, Opcode.INVOKEVIRTUAL),
+                        steps.subList(0, 4).stream().map(InvokeInstruction::opcode).toList());
+                var instructions = methodInstructions(body, name);
+                assertTrue(instructions.stream().anyMatch(instruction -> instruction.opcode() == Opcode.IF_ACMPNE
+                        || instruction.opcode() == Opcode.IF_ACMPEQ));
+                assertEquals(List.of("ceylon/language/Boolean"), instructions.stream().filter(TypeCheckInstruction.class::isInstance)
+                        .map(TypeCheckInstruction.class::cast).map(instruction -> instruction.type().asInternalName()).toList());
+                var ops = instructions.stream().map(Instruction::opcode).toList();
+                if (name.equals("count")) {
+                    assertEquals(List.of(Opcode.LCONST_0, Opcode.LSTORE_1), ops.subList(0, 2));
+                    assertEquals(2, Collections.frequency(ops, Opcode.LSTORE_1));
+                    assertEquals(Opcode.LLOAD_1, ops.get(ops.indexOf(Opcode.LRETURN) - 1));
+                    assertTrue(rows.stream().anyMatch(row -> row.startsWith("postfix-increment\t")
+                            && row.contains("\tceylon.language::count.count\t")));
+                } else {
+                    var returned = new ArrayList<Opcode>();
+                    for (int i = 1; i < ops.size(); i++) if (ops.get(i) == Opcode.IRETURN) returned.add(ops.get(i - 1));
+                    assertEquals(name.equals("any") ? List.of(Opcode.ICONST_1, Opcode.ICONST_0)
+                            : List.of(Opcode.ICONST_0, Opcode.ICONST_1), returned);
+                }
+            }
+        }
+    }
+
     private static void assertGenericInterfaceBytecode(Path runtime, Path observerJar, Map<String, List<String>> report) throws IOException {
         var binding = "META-INF/ceylon-fenix/checked-generic-interface-bindings.tsv";
         var correspondence = "language/src/ceylon/language/Correspondence.ceylon";
@@ -5389,7 +5447,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1481, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1478, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")
