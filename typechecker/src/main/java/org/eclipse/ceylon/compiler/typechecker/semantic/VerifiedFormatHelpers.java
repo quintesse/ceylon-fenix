@@ -19,7 +19,7 @@ public record VerifiedFormatHelpers(Tree.CompilationUnit checkedUnit, Function l
 
     static VerifiedFormatHelpers verify(List<CheckedUnit> units, TrustedPlatformModel platform,
             Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
-        var syntax = units.stream().filter(unit -> SOURCE.equals(unit.sourceName())).findFirst().orElseThrow().compilationUnit();
+        var syntax = units.stream().filter(unit -> VerifiedLanguageSourceSet.matchesSource(unit, SOURCE)).findFirst().orElseThrow().compilationUnit();
         var unit = syntax.getUnit();
         var header = (Function) syntax.getDeclarations().stream().map(Tree.Declaration::getDeclarationModel)
                 .filter(model -> model.isNativeHeader() && model.getName().equals("log10")).findFirst().orElseThrow();

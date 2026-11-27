@@ -26,7 +26,7 @@ final class FloatCompleteRuntimeProduct {
 
     private FloatCompleteRuntimeProduct() {}
 
-    static String source(byte[] original, byte[] scalar) {
+    static String source(byte[] original, byte[] scalar, boolean nominalInstanceEquality) {
         var upstream = new String(original, StandardCharsets.UTF_8).replace("\r\n", "\n");
         var helpers = new String(scalar, StandardCharsets.UTF_8).replace("\r\n", "\n");
         var start = helpers.indexOf("    public static <T> T compare(");
@@ -40,6 +40,9 @@ final class FloatCompleteRuntimeProduct {
 
                 import org.eclipse.ceylon.fenix.runtime.NumericValue;""");
         source = replace(source, "min = Math.max(min, x);", "min = Math.min(min, x);");
+        if (nominalInstanceEquality)
+            source = replace(source, "return equals(value, that);",
+                    "return (that instanceof Integer || that instanceof Float) && equals(value, that);");
         source = replace(source, """
                         else if (that instanceof Float) {
                             return value == ((Float)that).value;

@@ -617,7 +617,7 @@ final class SourceLibrarySymbols {
                     "List<Float>", Set.of(LanguageRuntime.LIST, LanguageRuntime.FLOAT));
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
-        if (numericSingletons.contains(LinkedSingleton.Numeric.FLOAT) && type.isExactly(unit.getFloatType())) return FLOAT;
+        if ((completeFloat || numericSingletons.contains(LinkedSingleton.Numeric.FLOAT)) && type.isExactly(unit.getFloatType())) return FLOAT;
         if (iterable.floatNonempty && type.isExactly(unit.getOptionalType(unit.getFloatType())))
             return new TypeUse(LanguageRuntime.FLOAT, LanguageRuntime.FLOAT, "Float?", Set.of(LanguageRuntime.FLOAT));
         if (floatFormat && LinkedFloatFormat.optionalCharacter(type, unit))

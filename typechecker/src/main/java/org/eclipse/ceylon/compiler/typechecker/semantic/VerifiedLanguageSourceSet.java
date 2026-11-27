@@ -119,7 +119,7 @@ public final class VerifiedLanguageSourceSet {
     }
 
     public record Result(VerifiedLanguageDescriptors descriptors, Map<String, String> sourceDigests,
-                         List<UnitResult> units) {
+                         List<UnitResult> units, VerifiedMixedFloat mixedFloat) {
         public Result {
             sourceDigests = Map.copyOf(sourceDigests);
             units = List.copyOf(units);
@@ -142,7 +142,20 @@ public final class VerifiedLanguageSourceSet {
         return check(path -> Files.newInputStream(root.resolve(path)));
     }
 
+    public static Result checkWithMixedFloat(Path root) throws IOException {
+        return check(path -> Files.newInputStream(root.resolve(path)), true);
+    }
+
+    static boolean matchesSource(CheckedUnit unit, String resource) {
+        return unit.sourceName().equals(resource) || resource.startsWith(LanguageBootstrap.ROOT)
+                && unit.sourceName().equals(SOURCE_ROOT + resource.substring(LanguageBootstrap.ROOT.length()));
+    }
+
     static Result check(LanguageBootstrap.Resources resources) throws IOException {
+        return check(resources, false);
+    }
+
+    private static Result check(LanguageBootstrap.Resources resources, boolean mixedFloat) throws IOException {
         var pins = pins();
         var digests = new LinkedHashMap<String, String>();
         var sources = new LinkedHashMap<Pin, byte[]>();
@@ -162,7 +175,7 @@ public final class VerifiedLanguageSourceSet {
         });
         var previous = TypeCache.setEnabled(false);
         try {
-            return analyze(metadata, digests, sources);
+            return analyze(metadata, digests, sources, mixedFloat);
         } finally {
             TypeCache.setEnabled(previous);
             Type.resetDepth(0);
@@ -170,7 +183,7 @@ public final class VerifiedLanguageSourceSet {
     }
 
     private static Result analyze(VerifiedLanguageDescriptors metadata, Map<String, String> digests,
-                                  Map<Pin, byte[]> sources) throws IOException {
+                                  Map<Pin, byte[]> sources, boolean mixedFloat) throws IOException {
         var language = module(metadata.module().name(), metadata.module().version());
         language.setGroupId(metadata.module().group());
         language.setLanguageModule(language);
@@ -238,7 +251,9 @@ public final class VerifiedLanguageSourceSet {
         for (var unit : units)
             results.add(LanguageJvmDeclarations.select(unit, counterparts.get(unit.sourceName()), symbols,
                     bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName()), ownerRoots));
-        return new Result(metadata, digests, results);
+        var floating = mixedFloat && results.stream().allMatch(UnitResult::successful)
+                ? VerifiedMixedFloat.verify(units, language, platform, members) : null;
+        return new Result(metadata, digests, results, floating);
     }
 
     private static Module module(String name, String version) {

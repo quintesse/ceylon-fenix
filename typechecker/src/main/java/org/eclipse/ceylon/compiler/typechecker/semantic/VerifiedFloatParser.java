@@ -26,7 +26,7 @@ public record VerifiedFloatParser(PlatformJavaMembers.Member leaf, List<Suffix> 
 
     static VerifiedFloatParser verify(List<CheckedUnit> units, TrustedPlatformModel platform,
             Map<PlatformJavaMembers.Key, PlatformJavaMembers.Member> members) {
-        var root = units.stream().filter(unit -> SOURCE.equals(unit.sourceName())).findFirst().orElseThrow().compilationUnit();
+        var root = units.stream().filter(unit -> VerifiedLanguageSourceSet.matchesSource(unit, SOURCE)).findFirst().orElseThrow().compilationUnit();
         var unit = root.getUnit();
         var header = root.getDeclarations().stream().map(Tree.Declaration::getDeclarationModel)
                 .filter(model -> model.isNativeHeader() && "nativeParseFloat".equals(model.getName()))

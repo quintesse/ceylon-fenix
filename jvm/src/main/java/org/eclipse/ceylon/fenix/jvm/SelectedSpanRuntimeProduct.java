@@ -166,6 +166,7 @@ final class SelectedSpanRuntimeProduct {
             import ceylon.language.Sequential;
 
             public interface SequenceSpans<Element> extends Sequence<Element>, Iterable<Element, Null> {
+                Element getFromFirst(long index);
                 Element getLast();
 
                 default Sequential<Element> span(long from, long to) {

@@ -4497,7 +4497,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(260, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(319, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4513,6 +4513,7 @@ class CompileCommandTest {
         var wrapperIterableObserver = dir.resolve("WrapperIterableObserver.java");
         var orderingObserver = dir.resolve("CheckedOrderingObserver.java");
         var numericObserver = dir.resolve("CheckedNumericObserver.java");
+        var mixedFloatObserver = dir.resolve("MixedFloatObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
         var sliceSource = producerRoot.resolve("producer/SliceReader.ceylon");
@@ -4521,10 +4522,11 @@ class CompileCommandTest {
         var greatestSource = producerRoot.resolve("producer/greatest.ceylon");
         var addSource = producerRoot.resolve("producer/addFrom.ceylon");
         var multiplySource = producerRoot.resolve("producer/multiplyFrom.ceylon");
+        var mixedFloatSource = producerRoot.resolve("producer/MixedFloatCalls.ceylon");
         Files.createDirectories(producerSource.getParent());
         for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
-                streamObserver, operatingSystemObserver, primitiveArrayObserver, wrapperIterableObserver, orderingObserver, numericObserver, producerSource, sliceSource, spanSource,
-                leastSource, greatestSource, addSource, multiplySource)) {
+                streamObserver, operatingSystemObserver, primitiveArrayObserver, wrapperIterableObserver, orderingObserver, numericObserver, mixedFloatObserver, producerSource, sliceSource, spanSource,
+                leastSource, greatestSource, addSource, multiplySource, mixedFloatSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4535,7 +4537,7 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + compiledProducer + System.lineSeparator(),
                 command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
                         "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString(), spanSource.toString(),
-                        leastSource.toString(), greatestSource.toString(), addSource.toString(), multiplySource.toString()));
+                        leastSource.toString(), greatestSource.toString(), addSource.toString(), multiplySource.toString(), mixedFloatSource.toString()));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
@@ -4543,7 +4545,7 @@ class CompileCommandTest {
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
                 collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString(),
-                primitiveArrayObserver.toString(), wrapperIterableObserver.toString(), streamObserver.toString(), orderingObserver.toString(), numericObserver.toString())));
+                primitiveArrayObserver.toString(), wrapperIterableObserver.toString(), streamObserver.toString(), orderingObserver.toString(), numericObserver.toString(), mixedFloatObserver.toString())));
         var serializationSource = dir.resolve("SerializationHelpersObserver.java");
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/SerializationHelpersObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), serializationSource);
@@ -4610,6 +4612,7 @@ class CompileCommandTest {
         assertCheckedStreamBytecode(jar, observerClasses, report);
         assertCheckedOrderingBytecode(jar, producer, classes, report, pins);
         assertCheckedNumericBytecode(jar, producer, report, pins);
+        assertMixedFloatBytecode(jar, producer, report, pins);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5483,7 +5486,7 @@ class CompileCommandTest {
         var string = "()Ljava/lang/String;";
         assertTrue(report.get("[build]").contains("checked_emission_bindings\t" + binding));
         assertEquals(116, report.get("[platform_uses]").size() - 1);
-        assertEquals(29, report.get("[platform_uses]").stream().filter(row -> row.endsWith("\ttrue")).count());
+        assertEquals(31, report.get("[platform_uses]").stream().filter(row -> row.endsWith("\ttrue")).count());
         assertEquals(2198, report.get("[branches]").size() - 1);
         var source = "language/src/" + variance + ".ceylon";
         try (var archive = new JarFile(runtime.toFile())) {
@@ -5518,6 +5521,44 @@ class CompileCommandTest {
                         .map(FieldInstruction.class::cast).anyMatch(field -> field.opcode() == Opcode.GETSTATIC
                                 && field.owner().asInternalName().equals(holder) && field.name().equalsString("$value")));
             }
+        }
+    }
+
+    private static void assertMixedFloatBytecode(Path runtime, Path producer, Map<String, List<String>> report,
+            Map<String, List<String>> pins) throws IOException {
+        var records = "META-INF/ceylon-fenix/";
+        try (var archive = new JarFile(runtime.toFile()); var library = new JarFile(producer.toFile())) {
+            var rows = new String(jarBytes(archive, records + "mixed-complete-float.tsv"), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[mixed_float_bindings]"));
+            assertEquals(122, rows.stream().filter(row -> row.startsWith("classfile\t")).count());
+            assertEquals(18, rows.stream().filter(row -> row.endsWith("\tsynthetic bridge")).count());
+            assertEquals(38, rows.stream().filter(row -> row.startsWith("binding\t") && row.contains("\tchecked ")).count());
+            assertEquals(8, rows.stream().filter(row -> row.startsWith("helper\t")).count());
+            var targets = Set.copyOf(rows.stream().filter(row -> row.startsWith("shared-link\t")).map(row -> row.split("\t"))
+                    .map(fields -> fields[2] + "." + fields[3] + fields[4]).toList());
+            assertEquals(Set.of("ceylon/language/Exception.<init>(Lceylon/language/String;)V",
+                    "ceylon/language/Iterable.getFromFirst(J)Ljava/lang/Object;", "ceylon/language/String.measure(Ljava/lang/String;JJ)Ljava/lang/String;",
+                    "org/eclipse/ceylon/compiler/java/Util.throwableMessage(Ljava/lang/Throwable;)Ljava/lang/String;",
+                    "ceylon/language/String.repeat(Ljava/lang/String;J)Ljava/lang/String;",
+                    "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;"), targets);
+            var provenance = new String(jarBytes(archive, records + "library-sources.tsv"), UTF_8).lines().toList();
+            for (var source : List.of("language/runtime/ceylon/language/Float.java", "language/src/ceylon/language/parseFloat.ceylon",
+                    "language/src/ceylon/language/formatFloat.ceylon", "language/src/ceylon/language/StringBuilder.ceylon",
+                    "language/src/ceylon/language/Span.ceylon"))
+                assertTrue(provenance.contains(pins.get(source).getFirst() + "\t" + source), source);
+            var caller = jarBytes(library, "producer/MixedFloatCalls.class");
+            for (var item : List.of(List.of("magnitude", "(Lceylon/language/Number;)D", "ceylon/language/Number.getMagnitude()Ljava/lang/Object;"),
+                    List.of("powerOfInteger", "(Lceylon/language/Number;J)D", "ceylon/language/Number.powerOfInteger(J)Ljava/lang/Object;"),
+                    List.of("power", "(Lceylon/language/Exponentiable;D)D", "ceylon/language/Exponentiable.power(Ljava/lang/Object;)Ljava/lang/Object;"),
+                    List.of("compare", "(Lceylon/language/Number;D)Lceylon/language/Comparison;", "ceylon/language/Comparable.compare(Ljava/lang/Object;)Lceylon/language/Comparison;"))) {
+                var virtual = methodCalls(caller, item.get(0), item.get(1)).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
+                        .map(CompileCommandTest::memberKey).toList();
+                assertEquals(List.of(item.get(2)), virtual);
+            }
+            var format = methodCalls(caller, "format", "(D)Ljava/lang/String;").stream().map(CompileCommandTest::memberKey)
+                    .filter(call -> call.startsWith("ceylon/language/Float.format")).toList();
+            assertEquals(5, format.size());
+            assertEquals(4, format.stream().filter(call -> call.contains("format$")).count());
         }
     }
 
@@ -5669,7 +5710,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1349, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1331, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")

@@ -25,7 +25,7 @@ public record VerifiedMeasure(CheckedUnit unit, Tree.ClassDefinition owner, Tree
 
     static VerifiedMeasure verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers,
                                     Declaration rangeFirst, Declaration rangeLast, Declaration iterator) {
-        var source = units.stream().filter(u -> SOURCE.equals(u.sourceName())).findFirst().orElseThrow();
+        var source = units.stream().filter(u -> VerifiedLanguageSourceSet.matchesSource(u, SOURCE)).findFirst().orElseThrow();
         var declarations = source.compilationUnit().getDeclarations();
         require(declarations.size() == 2);
         var owner = (Tree.ClassDefinition) declarations.getFirst();

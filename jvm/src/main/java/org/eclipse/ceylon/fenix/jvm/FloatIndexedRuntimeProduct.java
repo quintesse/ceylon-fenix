@@ -28,8 +28,16 @@ final class FloatIndexedRuntimeProduct {
     private FloatIndexedRuntimeProduct() {}
 
     static void emit(VerifiedStreamUnit iterable, VerifiedSequences lists, Map<String, String> generated) {
-        verifyIterable(iterable);
+        emitIterableIndex(iterable.syntax(), generated);
         verifyList((Tree.InterfaceDefinition) lists.list().syntax());
+        generated.compute("ceylon/language/List.java", (path, contents) ->
+                contents.replace("List<Element> getRest()", "List<? extends Element> getRest()"));
+        generated.compute("ceylon/language/List$impl.java", (path, contents) ->
+                contents.substring(0, contents.lastIndexOf("}\n")) + REST.formatted(FLOAT_ADAPTERS, BOTTOM_ASSERTION) + "}\n");
+    }
+
+    static void emitIterableIndex(Tree.InterfaceDefinition iterable, Map<String, String> generated) {
+        verifyIterable(iterable);
         var streamPath = "ceylon/language/Iterable.java";
         var stream = generated.get(streamPath);
         var boundary = stream.indexOf("\n}\n");
@@ -45,10 +53,6 @@ final class FloatIndexedRuntimeProduct {
                         return null;
                     }
                 """.stripTrailing() + stream.substring(boundary));
-        generated.compute("ceylon/language/List.java", (path, contents) ->
-                contents.replace("List<Element> getRest()", "List<? extends Element> getRest()"));
-        generated.compute("ceylon/language/List$impl.java", (path, contents) ->
-                contents.substring(0, contents.lastIndexOf("}\n")) + REST.formatted(FLOAT_ADAPTERS, BOTTOM_ASSERTION) + "}\n");
     }
 
     static void emitSelectedTail(Tree.InterfaceDefinition checked, Map<String, String> generated) {
@@ -204,11 +208,11 @@ final class FloatIndexedRuntimeProduct {
                         "The selected List rest and source Float size defaults use the checked bodies. Other List defaults remain open.");
     }
 
-    private static void verifyIterable(VerifiedStreamUnit checked) {
-        var model = checked.declaration();
+    private static void verifyIterable(Tree.InterfaceDefinition checked) {
+        var model = checked.getDeclarationModel();
         var unit = model.getUnit();
         var indexed = (Function) model.getDirectMember("getFromFirst", null, false);
-        var body = checked.syntax().getInterfaceBody().getStatements().stream()
+        var body = checked.getInterfaceBody().getStatements().stream()
                 .filter(Tree.MethodDefinition.class::isInstance).map(Tree.MethodDefinition.class::cast)
                 .filter(node -> node.getDeclarationModel() == indexed).findFirst().orElseThrow();
         var parameter = indexed.getFirstParameterList().getParameters().getFirst();

@@ -280,22 +280,25 @@ public final class LanguageLibraryBuilder {
             readCatalogInputs(inventory.metadata(), admitted, resources);
             readCatalogInputs(inventory.metamodel(), admitted, resources);
         }
-        var selection = VerifiedLanguageSourceSet.check(sourceExport);
+        var selection = support == Product.STRING ? VerifiedLanguageSourceSet.checkWithMixedFloat(sourceExport)
+                : VerifiedLanguageSourceSet.check(sourceExport);
         if (!selection.successful()) throw new IOException("Cannot check pinned language source: "
                 + selection.units().stream().flatMap(unit -> unit.diagnostics().stream())
                         .filter(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR).toList());
         if (inventory != null) inventory.verifyReuse(selection, wrappers);
-        if (inventory != null) readSelectedNative(sourceExport, selection, SELECTED_FLOAT_NATIVE);
         var nativeInputs = support == Product.STRING
                 ? new SelectedNative(readSelectedNative(sourceExport, selection, STRING_PIN),
                         readSelectedNative(sourceExport, selection, ARRAY_NATIVE), readSelectedNative(sourceExport, selection, BYTE_NATIVE),
                         readSelectedNative(sourceExport, selection, SELECTED_INTEGER_NATIVE),
-                        wrappers, inventory, Collections.unmodifiableMap(admitted))
+                        readSelectedNative(sourceExport, selection, SELECTED_FLOAT_NATIVE),
+                        readSelectedNative(sourceExport, selection, new Pin(VerifiedFormatHelpers.SOURCE,
+                                "language/src/ceylon/language/formatFloat.ceylon", VerifiedFormatHelpers.SHA256)), wrappers, inventory, Collections.unmodifiableMap(admitted))
                 : null;
         build(outputDirectory, resources, support, selection, nativeInputs);
     }
 
-    private record SelectedNative(byte[] string, byte[] array, byte[] boxedByte, byte[] integer, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers,
+    private record SelectedNative(byte[] string, byte[] array, byte[] boxedByte, byte[] integer,
+                                  byte[] floating, byte[] formatter, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers,
                                   NativeSourceInventory inventory, Map<Pin, byte[]> admitted) {}
 
     private static void readCatalogInputs(List<NativeSourceInventory.Entry> entries,
@@ -512,6 +515,7 @@ public final class LanguageLibraryBuilder {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         boolean selectedString = selectedNative != null;
+        var mixedFloat = selectedString ? Objects.requireNonNull(selection.mixedFloat()) : null;
         boolean selectedContextual = selection != null && (product == Product.FIXED_UNARY_CALLABLE || selectedString);
 
         boolean completeFloat = product == Product.COMPLETE_FLOAT_OWNER;
@@ -591,7 +595,10 @@ public final class LanguageLibraryBuilder {
         boolean jvmLeaves = product == Product.JVM_LEAVES || iterator;
         boolean boxedOrdering = product == Product.BOXED_ORDERING || jvmLeaves;
         boolean boxedComparison = product == Product.BOXED_COMPARISON || boxedOrdering;
-        var numericInputs = boxedInteger ? NativeNumbers.readBoxedInputs(name -> resources.apply(NUMERIC + name), iterator, boxedFloat || selectedString, floatProtocols, floatPair, floatDirect, nativeFloatAggregates, nativeFloatExtrema, completeFloat)
+        var numericInputs = boxedInteger ? NativeNumbers.readBoxedInputs(name -> mixedFloat != null && name.equals(FloatCompleteRuntimeProduct.SOURCE)
+                ? new ByteArrayInputStream(selectedNative.floating()) : resources.apply(NUMERIC + name), iterator,
+                boxedFloat || selectedString, floatProtocols, floatPair, floatDirect || mixedFloat != null,
+                nativeFloatAggregates, nativeFloatExtrema, completeFloat || mixedFloat != null)
                 : Map.<String, byte[]>of();
         var checked = switch (product) {
             case JVM_LEAVES -> selection == null ? VerifiedLanguageSlice.checkWithJvmLeaves(resources)
@@ -713,9 +720,9 @@ public final class LanguageLibraryBuilder {
         if (selectedString) for (var wrapper : selectedNative.wrappers())
             generated.put(wrapper.path() + ".java", wrapper.projection());
         if (string) {
-            StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser, formatHelpers);
+            StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser || mixedFloat != null, formatHelpers || mixedFloat != null);
             generated.put(StringRuntimeProduct.SOURCE,
-                    StringRuntimeProduct.extract(stringNative, listPrefix, floatParser, formatHelpers, selectedString));
+                    StringRuntimeProduct.extract(stringNative, listPrefix, floatParser || mixedFloat != null, formatHelpers || mixedFloat != null, selectedString));
         }
         String formatterMembers = "";
         if (formatHelpers) {
@@ -728,6 +735,18 @@ public final class LanguageLibraryBuilder {
         var builderBindings = stringBuilder ? StringBuilderRuntimeProduct.emit(checked.stringBuilder(), generated) : null;
         var parse = floatParse ? FloatParseRuntimeProduct.project(checked.floatParser(), checked.nativeNumbers(), generated) : null;
         if (floatParser) FloatParserRuntimeProduct.emit(checked.floatParser(), generated, parse == null ? "" : parse.wrapper());
+        String mixedBuilderBindings = null;
+        if (mixedFloat != null) {
+            FloatFormatHelpersRuntimeProduct.emit(mixedFloat.formatter(), mixedFloat.extrema(), generated,
+                    mixedFloat.numbers(), new String(selectedNative.formatter(), StandardCharsets.UTF_8));
+            CharacterSpanRuntimeProduct.emit(mixedFloat.span(), generated);
+            mixedBuilderBindings = StringBuilderRuntimeProduct.emit(mixedFloat.builder(), generated);
+            var mixedParse = FloatParseRuntimeProduct.project(mixedFloat.parser(), mixedFloat.numbers(), generated);
+            FloatParserRuntimeProduct.emit(mixedFloat.parser(), generated, mixedParse.wrapper());
+            var iterable = SelectedArrayRuntimeProduct.unit(selection, IterableMapRuntimeProduct.UPSTREAM).unit();
+            FloatIndexedRuntimeProduct.emitIterableIndex((org.eclipse.ceylon.compiler.typechecker.tree.Tree.InterfaceDefinition)
+                    iterable.compilationUnit().getDeclarations().getFirst(), generated);
+        }
         if (everyPair) EveryPairRuntimeProduct.emit(checked.everyPair(), checked.emptySequenceRuntime(), generated);
         var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated, selectedString) : null;
         var checkedNumeric = selectedString ? numericSources.stream()
@@ -749,6 +768,8 @@ public final class LanguageLibraryBuilder {
         var extrema = floatExtrema ? FloatExtremaRuntimeProduct.project(checked.nativeNumbers()) : null;
         var directSlots = floatDirect ? FloatDirectRuntimeProduct.slots(checked.nativeNumbers())
                 : List.<FloatDirectRuntimeProduct.Slot>of();
+        var mixedSlots = mixedFloat == null ? List.<FloatDirectRuntimeProduct.Slot>of()
+                : FloatDirectRuntimeProduct.slots(mixedFloat.numbers());
         var floatSlots = floatProtocols ? FloatProtocolRuntimeProduct.slots(checked.nativeNumbers().floating())
                 : List.<FloatProtocolRuntimeProduct.Slot>of();
         var binaryBindings = binary || selectedString ? BinaryRuntimeProduct.emit(checkedNumeric.stream()
@@ -805,6 +826,10 @@ public final class LanguageLibraryBuilder {
                 provenance.put(pin.upstream(), pin.digest());
                 var bytes = selectedArray != null && pin == CALLABLE_DESCRIPTOR_PIN
                         ? SelectedArrayRuntimeProduct.withNullAdmission(entry.getValue()) : entry.getValue();
+                if (mixedFloat != null && pin == CALLABLE_DESCRIPTOR_PIN) {
+                    bytes = MixedFloatRuntimeProduct.withBottomDescriptor(bytes, readPinned(FLOAT_EXTREMA_DESCRIPTOR_PIN, resources));
+                    provenance.put(FLOAT_EXTREMA_DESCRIPTOR_PIN.upstream(), FLOAT_EXTREMA_DESCRIPTOR_PIN.digest());
+                }
                 if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
                     bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources);
                     provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
@@ -812,6 +837,13 @@ public final class LanguageLibraryBuilder {
                 if (selectedString && pin.resource().equals(UTIL_SOURCE)) {
                     bytes = PrimitiveArrayRuntimeProduct.withExceptionFactory(bytes, readPinned(PRIMITIVE_ARRAY_EXCERPT, resources));
                     bytes = appendUtilMember(bytes, readPinned(RETHROW_UTIL_EXCERPT, resources));
+                    var parserUtil = new String(readPinned(FLOAT_PARSER_UTIL, resources), StandardCharsets.UTF_8);
+                    var member = "    public static String throwableMessage(java.lang.Throwable t) {";
+                    int from = parserUtil.indexOf(member);
+                    if (from < 0 || parserUtil.indexOf(member, from + member.length()) >= 0)
+                        throw new IOException("Unexpected pinned Throwable message helper");
+                    bytes = appendUtilMember(bytes, parserUtil.substring(from, parserUtil.lastIndexOf('}')).getBytes(StandardCharsets.UTF_8));
+                    provenance.put(FLOAT_PARSER_UTIL.upstream(), FLOAT_PARSER_UTIL.digest());
                 }
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
                 else write(classes.resolve(pin.resource()), bytes);
@@ -882,6 +914,13 @@ public final class LanguageLibraryBuilder {
                 for (var source : CheckedEmissionRuntimeProduct.STREAM_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var entry : checkedEmission.sources().entrySet())
                     javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
+            }
+            if (mixedFloat != null) {
+                for (var name : List.of("parseFloat", "formatFloat", "StringBuilder", "Span", "Range", "Measure", "ParseException", "Exception")) {
+                    var path = "language/src/ceylon/language/" + name + ".ceylon";
+                    provenance.put(path, Objects.requireNonNull(selection.sourceDigests().get(path), path));
+                }
+                provenance.put(FloatDirectRuntimeProduct.EXCEPTION_UPSTREAM, FloatDirectRuntimeProduct.EXCEPTION_UPSTREAM_DIGEST);
             }
             if (selectedString) selectedNative.inventory().verifyProvenance(provenance);
             var runtimeModel = product == Product.MODULE_DESCRIPTORS
@@ -1009,6 +1048,11 @@ public final class LanguageLibraryBuilder {
                     pairBindings.getBytes(StandardCharsets.UTF_8));
             if (floatDirect) write(classes.resolve(RECORDS + FloatDirectRuntimeProduct.BINDINGS),
                     FloatDirectRuntimeProduct.bindings(directSlots).getBytes(StandardCharsets.UTF_8));
+            var mixedFloatBindings = mixedFloat == null ? null : MixedFloatRuntimeProduct.bindings(classes, selection, mixedSlots);
+            if (mixedFloatBindings != null) {
+                write(classes.resolve(RECORDS + MixedFloatRuntimeProduct.BINDINGS), mixedFloatBindings.getBytes(StandardCharsets.UTF_8));
+                write(classes.resolve(RECORDS + StringBuilderRuntimeProduct.BINDINGS), mixedBuilderBindings.getBytes(StandardCharsets.UTF_8));
+            }
             if (completeFloat) write(classes.resolve(RECORDS + FloatCompleteRuntimeProduct.BINDINGS),
                     FloatCompleteRuntimeProduct.bindings(checked.nativeNumbers(), directSlots).getBytes(StandardCharsets.UTF_8));
             if (nativeFloatExtrema) write(classes.resolve(RECORDS + FloatNativeExtremaRuntimeProduct.BINDINGS),
@@ -1042,7 +1086,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifyCheckedNumeric(classes);
+            if (selectedString) LanguageRuntime.verifyMixedFloat(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1094,7 +1138,7 @@ public final class LanguageLibraryBuilder {
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
-                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, jar);
+                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, mixedFloatBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1231,6 +1275,12 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.FIXED_UNARY_CALLABLE.ordinal()) CallableRuntimeProduct.verify(loader);
             if (contextual) ContextualRuntimeProduct.verify(loader);
             if (selectedString) {
+                FloatCompleteRuntimeProduct.verify(loader);
+                FloatParseRuntimeProduct.verify(loader);
+                FloatParserRuntimeProduct.verify(loader, true);
+                FloatFormatHelpersRuntimeProduct.verify(loader);
+                StringBuilderRuntimeProduct.verify(loader);
+                CharacterSpanRuntimeProduct.verify(loader);
                 AdditiveRuntimeProduct.verify(loader);
                 BinaryRuntimeProduct.verify(loader);
                 ByteRuntimeProduct.verify(loader);

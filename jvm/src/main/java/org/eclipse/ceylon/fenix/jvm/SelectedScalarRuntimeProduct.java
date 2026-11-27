@@ -13,7 +13,6 @@ import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 final class SelectedScalarRuntimeProduct {
     static final String BINDINGS = "selected-scalar-bindings.tsv";
     static final String OMISSIONS = """
-            Mixed Float owner	The selected runtime carries the bounded scalar and descriptor projection. The complete Float owner remains in its independent product.
             Mixed Integer owner	The selected runtime carries the existing scalar projection, mixed Float equality and native reification members.
             """;
 
@@ -71,7 +70,7 @@ final class SelectedScalarRuntimeProduct {
             var output = "ceylon/language/" + name + ".class";
             var detail = switch (name) {
                 case "Byte" -> "Unchanged whole source; checked Binary, Invertible and Enumerable parents";
-                case "Float" -> "M191 numeric/Float.java and Float.box bounded scalar and descriptor implementation";
+                case "Float" -> "Pinned complete native Float with guarded Fenix scalar carrier, nominal equality, comparison and minimum adaptations";
                 default -> "Integer.box and Integer.float-box; original reification at lines 52–54 and 1099–1103";
             };
             record.append(String.join("\t", path, provenance.get(path), output,

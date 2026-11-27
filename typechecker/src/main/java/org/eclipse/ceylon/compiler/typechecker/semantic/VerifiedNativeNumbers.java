@@ -40,7 +40,7 @@ public final class VerifiedNativeNumbers {
         require(integer.isNative() && floating.isNative() && integer.isFinal() && floating.isFinal());
         var bytes=(ClassOrInterface)pkg.getDirectMember("Byte",null,false);
         require(bytes.isNative() && bytes.isFinal());
-        var byteUnits=units.stream().filter(x->x.sourceName().equals(BYTE.source())).toList();
+        var byteUnits=units.stream().filter(x->VerifiedLanguageSourceSet.matchesSource(x, BYTE.source())).toList();
         require(byteUnits.size()==1 && byteUnits.getFirst().compilationUnit().getDeclarations().size()==1
             && byteUnits.getFirst().compilationUnit().getDeclarations().getFirst() instanceof Tree.ClassDefinition b && b.getDeclarationModel()==bytes);
         require(bytes.getSatisfiedTypes().size()==3);
@@ -50,7 +50,7 @@ public final class VerifiedNativeNumbers {
                 && edge.getVarianceOverrides().isEmpty() && edge.getTypeArgumentList().size()==1 && edge.getTypeArgumentList().getFirst().getDeclaration()==bytes);
         }
 
-        var u=units.stream().filter(x->x.sourceName().equals(PINS.stream().filter(p->p.name().equals("Float")).findFirst().orElseThrow().source())).findFirst().orElseThrow();
+        var u=units.stream().filter(x->VerifiedLanguageSourceSet.matchesSource(x, LanguageBootstrap.ROOT + "ceylon/language/Float.ceylon")).findFirst().orElseThrow();
         var declaration=(Tree.ClassDefinition)u.compilationUnit().getDeclarations().getFirst();
         require(declaration.getDeclarationModel()==floating);
         var predicates=new ArrayList<Tree.AttributeDeclaration>();

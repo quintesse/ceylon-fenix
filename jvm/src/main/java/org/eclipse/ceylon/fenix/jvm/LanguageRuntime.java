@@ -1668,6 +1668,8 @@ final class LanguageRuntime {
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String MIXED_FLOAT = "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS;
+    private static final Pin MIXED_FLOAT_INDEX = new Pin(36574, "9ef9bd94dff0b38dd76434a6bfe2fa0337ed981be93e93d7aac4988f1fa41a99");
     private static final String CHECKED_NUMERIC_RECORD = "META-INF/ceylon-fenix/" + CheckedNumericRuntimeProduct.BINDINGS;
     private static final Pin CHECKED_NUMERIC_INDEX = new Pin(35457, "b19366f119107fef223f9c20dbd18cb690173a74d29593489e922049bff34070");
     private static final String CHECKED_ORDERING_RECORD = "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS;
@@ -1716,9 +1718,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifyCheckedNumeric(Path classes) throws IOException {
+    static void verifyMixedFloat(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, CHECKED_NUMERIC_INDEX, "Checked numeric"), Set.of());
+        verifyPayload(classes, indexedPins(index, MIXED_FLOAT_INDEX, "Mixed complete Float"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1760,7 +1762,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(CHECKED_NUMERIC_RECORD) != null
+                var pins = jar.getJarEntry(MIXED_FLOAT) != null
+                        ? indexedPins(jar, MIXED_FLOAT_INDEX, "Mixed complete Float")
+                        : jar.getJarEntry(CHECKED_NUMERIC_RECORD) != null
                         ? indexedPins(jar, CHECKED_NUMERIC_INDEX, "Checked numeric")
                         : jar.getJarEntry(CHECKED_ORDERING_RECORD) != null
                         ? indexedPins(jar, CHECKED_ORDERING_INDEX, "Checked ordering")
@@ -1916,24 +1920,25 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasMixedFloat() { return entries.containsKey(MIXED_FLOAT); }
     boolean hasCheckedNumeric() { return entries.containsKey(CHECKED_NUMERIC_RECORD); }
     boolean hasCheckedOrdering() { return entries.containsKey(CHECKED_ORDERING_RECORD); }
-    boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER); }
-    boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA); }
-    boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES); }
+    boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER) || hasMixedFloat(); }
+    boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA) || hasMixedFloat(); }
+    boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES) || hasMixedFloat(); }
     boolean hasFloatArrayOperations() { return entries.containsKey(FLOAT_ARRAY_OPERATIONS); }
-    boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD); }
-    boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD); }
-    boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD); }
+    boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD) || hasMixedFloat(); }
+    boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD) || hasMixedFloat(); }
+    boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD) || hasMixedFloat(); }
 
     boolean hasStringBuilder() { return entries.containsKey(STRING_BUILDER_RECORD); }
 
-    boolean hasFloatParse() { return entries.containsKey(FLOAT_PARSE_RECORD); }
+    boolean hasFloatParse() { return entries.containsKey(FLOAT_PARSE_RECORD) || hasMixedFloat(); }
 
-    boolean hasFloatParser() { return entries.containsKey(FLOAT_PARSER_RECORD); }
+    boolean hasFloatParser() { return entries.containsKey(FLOAT_PARSER_RECORD) || hasMixedFloat(); }
 
     boolean hasFloatParseResult() {
-        return entries.containsKey(FLOAT_PARSE_RESULT_RECORD);
+        return entries.containsKey(FLOAT_PARSE_RESULT_RECORD) || hasMixedFloat();
     }
 
     boolean hasFloatExtrema() {
@@ -1941,11 +1946,11 @@ final class LanguageRuntime {
     }
 
     boolean hasFloatDirect() {
-        return entries.containsKey(FLOAT_DIRECT_RECORD);
+        return entries.containsKey(FLOAT_DIRECT_RECORD) || hasMixedFloat();
     }
 
     boolean hasFloatPair() {
-        return entries.containsKey(FLOAT_PAIR_RECORD);
+        return entries.containsKey(FLOAT_PAIR_RECORD) || hasMixedFloat();
     }
 
     boolean hasFloatAggregates() {
@@ -1953,11 +1958,11 @@ final class LanguageRuntime {
     }
 
     boolean hasFloatProtocols() {
-        return entries.containsKey(FLOAT_PROTOCOLS_RECORD);
+        return entries.containsKey(FLOAT_PROTOCOLS_RECORD) || hasMixedFloat();
     }
 
     boolean hasNumberProtocols() {
-        return entries.containsKey(NUMBER_PROTOCOLS_RECORD);
+        return entries.containsKey(NUMBER_PROTOCOLS_RECORD) || hasMixedFloat();
     }
 
     boolean hasBinaryProtocol() {

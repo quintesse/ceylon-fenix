@@ -16,7 +16,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "8d5ecaf651a838f9a697afc08d9b6b5fc5236828cf874c731b7291110c8bf2c4";
+    static final String SHA256 = "1160c4dbbc34b2db424d199d51a28df25aa4dee39c266f98075f6fcfb4bd3719";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
     static final String METAMODEL_BINDINGS = "native-metamodel-bindings.tsv";
@@ -35,7 +35,7 @@ final class NativeSourceInventory {
     private static final String METADATA = MODEL + METADATA_PACKAGE_PATH;
     private static final String HEADER = "upstream_path\tsha256\trole\tdisposition";
     private enum Role { COUNTERPART, RUNTIME_HELPER, METAMODEL, REIFICATION, SERIALIZATION, COLLECTION_WRAPPER, IDE_LAUNCHER, METADATA }
-    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, GENERATED_WHOLE, ADMITTED_WHOLE, PENDING, EXCLUDED }
+    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, ADAPTED_WHOLE, GENERATED_WHOLE, ADMITTED_WHOLE, PENDING, EXCLUDED }
 
     record Entry(String source, String sha256, Role role, Disposition disposition) {
         String resource() { return role == Role.METADATA ? javaPath() : DIRECTORY + javaPath(); }
@@ -78,6 +78,8 @@ final class NativeSourceInventory {
             var disposition = Disposition.valueOf(fields[3]);
             if (role == Role.METADATA && disposition != Disposition.WHOLE_OWNER)
                 throw new IOException("Native metadata must have a whole owner: " + row);
+            if (disposition == Disposition.ADAPTED_WHOLE && role != Role.COUNTERPART)
+                throw new IOException("An adapted whole owner must have a native counterpart: " + row);
             if (disposition == Disposition.ADMITTED_WHOLE && role != Role.RUNTIME_HELPER)
                 throw new IOException("Invalid admitted runtime helper: " + row);
             entries.add(new Entry(fields[0], fields[1], role, disposition));

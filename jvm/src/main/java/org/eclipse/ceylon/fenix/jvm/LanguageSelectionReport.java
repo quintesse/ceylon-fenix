@@ -28,7 +28,7 @@ final class LanguageSelectionReport {
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
                       String checkedBindings, NativeSourceInventory.Bindings nativeBindings,
                       CheckedOrderingRuntimeProduct.Emission ordering, String orderingBindings,
-                      CheckedNumericRuntimeProduct.Emission numeric, String numericBindings, Path jar) throws IOException {
+                      CheckedNumericRuntimeProduct.Emission numeric, String numericBindings, String mixedFloatBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -67,6 +67,7 @@ final class LanguageSelectionReport {
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS);
         if (checkedEmission != null) row(records, "checked_stream_body_bindings",
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS);
+        if (mixedFloatBindings != null) row(records, "mixed_float_bindings", "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS);
         if (numeric != null) row(records, "checked_numeric_bindings", "META-INF/ceylon-fenix/" + CheckedNumericRuntimeProduct.BINDINGS);
         if (ordering != null) row(records, "checked_ordering_bindings", "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS);
         if (nativeBindings != null) {
@@ -107,6 +108,7 @@ final class LanguageSelectionReport {
         if (ordering != null) bindings.putAll(ordering.branches());
         if (scalarBindings != null) SelectedScalarRuntimeProduct.bindBranches(selection, bindings);
         if (numeric != null) bindings.putAll(numeric.branches());
+        if (mixedFloatBindings != null) MixedFloatRuntimeProduct.bindBranches(selection, bindings);
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -143,7 +145,12 @@ final class LanguageSelectionReport {
                         leaf != null && leaf.platformUse() == use && bindings.containsKey(leaf.branch())
                         || contextual != null && contextual.platformUses().contains(use)
                         || operatingSystem != null && operatingSystem.platformUses().contains(use)
-                        || serialization != null && serialization.platformUses().contains(use));
+                        || serialization != null && serialization.platformUses().contains(use)
+                        || mixedFloatBindings != null
+                            && (unit.unit().sourceName().equals("language/src/ceylon/language/parseFloat.ceylon")
+                                && key.equals(selection.mixedFloat().parser().leaf().key())
+                                || unit.unit().sourceName().equals("language/src/ceylon/language/formatFloat.ceylon")
+                                && key.equals(selection.mixedFloat().formatter().leaf().key())));
             }
         }
         if (category != null) records.append("[category_bindings]\n").append(category.bindings());
@@ -166,6 +173,7 @@ final class LanguageSelectionReport {
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());
         if (checkedEmission != null) records.append("[checked_annotation_protocol_bindings]\n").append(checkedEmission.annotationBindings());
         if (checkedEmission != null) records.append("[checked_stream_body_bindings]\n").append(checkedEmission.streamBindings());
+        if (mixedFloatBindings != null) records.append("[mixed_float_bindings]\n").append(mixedFloatBindings);
         if (numeric != null) records.append("[checked_numeric_bindings]\n").append(numericBindings);
         if (ordering != null) records.append("[checked_ordering_bindings]\n").append(orderingBindings);
         if (nativeBindings != null) {

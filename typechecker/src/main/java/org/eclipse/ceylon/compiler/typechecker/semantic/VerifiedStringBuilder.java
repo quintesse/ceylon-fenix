@@ -112,7 +112,7 @@ public record VerifiedStringBuilder(Tree.ClassDefinition implementation, Tree.Me
     }
 
     private static Tree.CompilationUnit source(List<CheckedUnit> units, String name) {
-        return units.stream().filter(unit -> unit.sourceName().equals(PACKAGE + name + ".ceylon"))
+        return units.stream().filter(unit -> VerifiedLanguageSourceSet.matchesSource(unit, PACKAGE + name + ".ceylon"))
                 .findFirst().orElseThrow().compilationUnit();
     }
 

@@ -12720,3 +12720,17 @@ The expanded selected case verifies eleven original numeric units, nine bodies, 
 All 1,066 input hashes match the frozen manifest SHA-256 `20dcfd1014d6e7fc92c12c46d72ef5bd4563c5376166a7efcf777e13b2414244` on `171365ef4aa3ad9b65816ec6af1b0b497d888944`. The wrapper, exact test reports and comparisons are in `build/m236-5b/completion/`. [M236.5b growth evidence](milestone-236-5b-checked-numeric-protocols.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved the frozen candidate and the cumulative timing disposition. [M236.5b closure](milestone-236-5b-checked-numeric-protocols.md#2026-11-27-closure)
+
+## 2026-11-27 M237.6 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 executed all 28 tasks. The wrapper exited 0 in **585.5000678 seconds**. The 99 CLI, 421 JVM and 174 checker cases passed with zero failures, errors or skips. All 694 identities match M236.5b. CLI finished last. The batch's 630-second reference was met.
+
+The selected linkage case now exercises the complete native Float in the same source-built runtime as the live primitive array views and checked numeric protocols. It verifies separately compiled erased virtual calls, parser, formatting defaults, source attribution and all six shared ABI links. Selected linkage took 21.962 JUnit seconds, compared with 22.249 in M236.5b and 13.821 in M229. Combined registration took 43.882 seconds, compared with 44.300 and 33.093. The wrapper decreased 5.202 seconds against M236.5b. The increase of 16.308 seconds over M229 is 2.87%, below the cumulative wrapper screen. Both established individual flags remain. They account for 18.930 seconds of growth while the other 72 CLI command cases together took 1.807 fewer seconds. Three alternating matched build, compile and observer pairs added a total of 0.183 seconds across phase medians.
+
+All 1,070 frozen inputs match SHA-256 `24ae86a8dcdade9df1831af7615ab962782a2ec6011597a09e37a39acaae00fa` on `2c524530c0ec6a9c2f9707e55b24e757fe4dce9b`. The wrapper, timeline, XML reports and comparisons are under `build/m237-6/completion/`. [M237.6 growth evidence](milestone-237-6-mixed-complete-float.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved M237.6 and accepted the marginal and cumulative timing disposition. [M237.6 closure](milestone-237-6-mixed-complete-float.md#2026-11-27-closure)

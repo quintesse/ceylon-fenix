@@ -129,7 +129,7 @@ final class NativeNumbers {
             sources.add(writeSource(directory, name, bytes));
         }
         if (complete != null) {
-            var source = FloatCompleteRuntimeProduct.source(complete, inputs.get("Float.java"));
+            var source = FloatCompleteRuntimeProduct.source(complete, inputs.get("Float.java"), selectedNativeInteger != null);
             sources.add(writeSource(directory, "Float.java", source.getBytes(StandardCharsets.UTF_8)));
         } else if (boxedFloat) {
             var floating = new String(inputs.get("Float.java"), StandardCharsets.UTF_8)

@@ -96,7 +96,7 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
     }
 
     static VerifiedSpan verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers) {
-        var source = units.stream().filter(u -> u.sourceName().equals(SOURCE)).findFirst().orElseThrow();
+        var source = units.stream().filter(u -> VerifiedLanguageSourceSet.matchesSource(u, SOURCE)).findFirst().orElseThrow();
         var declarations = source.compilationUnit().getDeclarations();
         require(declarations.size() == 2);
         var span = (Tree.ClassDefinition) declarations.getFirst();
