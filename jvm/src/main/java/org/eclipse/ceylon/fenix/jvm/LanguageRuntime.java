@@ -1668,6 +1668,8 @@ final class LanguageRuntime {
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String CHECKED_ORDERING_RECORD = "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS;
+    private static final Pin CHECKED_ORDERING_INDEX = new Pin(34327, "8e007680aeea21e4d896133ff8f5bc2680b6d138092898116c209a215a29ed97");
     private static final String COMPLETE_WRAPPERS_RECORD = "META-INF/ceylon-fenix/" + PrimitiveIterableRuntimeProduct.OWNERS;
     private static final Pin COMPLETE_WRAPPERS_INDEX =
             new Pin(34212, "b082c7b5dac74a19092cbf639b514d06676e08b949a27a7f2cfd150b529784fc");
@@ -1712,9 +1714,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifyCompletePrimitiveWrappers(Path classes) throws IOException {
+    static void verifyCheckedOrdering(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, COMPLETE_WRAPPERS_INDEX, "Complete primitive wrappers"), Set.of());
+        verifyPayload(classes, indexedPins(index, CHECKED_ORDERING_INDEX, "Checked ordering"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1756,7 +1758,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(COMPLETE_WRAPPERS_RECORD) != null
+                var pins = jar.getJarEntry(CHECKED_ORDERING_RECORD) != null
+                        ? indexedPins(jar, CHECKED_ORDERING_INDEX, "Checked ordering")
+                        : jar.getJarEntry(COMPLETE_WRAPPERS_RECORD) != null
                         ? indexedPins(jar, COMPLETE_WRAPPERS_INDEX, "Complete primitive wrappers")
                         : jar.getJarEntry(CHECKED_ANNOTATION_RECORD) != null
                         ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
@@ -1908,6 +1912,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasCheckedOrdering() { return entries.containsKey(CHECKED_ORDERING_RECORD); }
     boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER); }
     boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA); }
     boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES); }

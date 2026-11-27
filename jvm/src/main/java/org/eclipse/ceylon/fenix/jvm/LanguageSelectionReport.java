@@ -26,7 +26,8 @@ final class LanguageSelectionReport {
                       OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings, String primitiveViewBindings,
                       String ceylonViewBindings, String scalarBindings,
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
-                      String checkedBindings, NativeSourceInventory.Bindings nativeBindings, Path jar) throws IOException {
+                      String checkedBindings, NativeSourceInventory.Bindings nativeBindings,
+                      CheckedOrderingRuntimeProduct.Emission ordering, String orderingBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -65,6 +66,7 @@ final class LanguageSelectionReport {
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS);
         if (checkedEmission != null) row(records, "checked_stream_body_bindings",
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS);
+        if (ordering != null) row(records, "checked_ordering_bindings", "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS);
         if (nativeBindings != null) {
             row(records, "native_source_inventory", "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD);
             row(records, "native_helper_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.BINDINGS);
@@ -100,6 +102,7 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) bindings.putAll(operatingSystem.branches());
         if (serialization != null) bindings.putAll(serialization.branches());
         if (checkedEmission != null) bindings.putAll(checkedEmission.branches());
+        if (ordering != null) bindings.putAll(ordering.branches());
         if (scalarBindings != null) SelectedScalarRuntimeProduct.bindBranches(selection, bindings);
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
@@ -160,6 +163,7 @@ final class LanguageSelectionReport {
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());
         if (checkedEmission != null) records.append("[checked_annotation_protocol_bindings]\n").append(checkedEmission.annotationBindings());
         if (checkedEmission != null) records.append("[checked_stream_body_bindings]\n").append(checkedEmission.streamBindings());
+        if (ordering != null) records.append("[checked_ordering_bindings]\n").append(orderingBindings);
         if (nativeBindings != null) {
             records.append("[native_helper_bindings]\n").append(nativeBindings.helpers());
             records.append("[native_metamodel_bindings]\n").append(nativeBindings.metamodel());

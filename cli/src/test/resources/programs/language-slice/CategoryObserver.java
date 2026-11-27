@@ -25,6 +25,7 @@ public final class CategoryObserver {
         ArraySequenceSliceObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
         SequenceSpanObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
         BooleanStreamObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
+        CheckedOrderingObserver.verify(runtime, Path.of(args[2]).toRealPath(), producer);
 
         var receiver = String.instance("A🚀BC");
         var matching = new Guarded(false, Character.instance(0x1f680), String.instance("BC"), Character.instance('A'));

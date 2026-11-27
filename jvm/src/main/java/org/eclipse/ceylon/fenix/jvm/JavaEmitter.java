@@ -52,6 +52,9 @@ final class JavaEmitter {
                 """.formatted(new JavaEmitter().expression(getter)));
     }
     static Map<String, String> emitComparison(List<ComparisonOwner> owners) {
+        return emitComparison(owners, "");
+    }
+    static Map<String, String> emitComparison(List<ComparisonOwner> owners, String metadata) {
         var names = new LinkedHashMap<Reference, String>();
         for (var owner : owners) names.put(owner.object().type(), "ceylon.language." + owner.name());
         var cases = owners.stream().filter(owner -> owner.object().hasSingletonHolder())
@@ -61,6 +64,7 @@ final class JavaEmitter {
             var emitter = new JavaEmitter();
             emitter.comparisonOwners = names;
             emitter.line("package ceylon.language;", null);
+            if (owner.object().abstractClass()) metadata.lines().forEach(line -> emitter.line(line, null));
             emitter.comparisonOwner(owner, cases);
             generated.put("ceylon/language/" + owner.name() + ".java", emitter.output().source());
         }
@@ -98,10 +102,14 @@ final class JavaEmitter {
         return emitter.output().source();
     }
     static Map<String, String> emitGenericComparable(ObjectType comparable, String other) {
+        return emitGenericComparable(comparable, other, "");
+    }
+    static Map<String, String> emitGenericComparable(ObjectType comparable, String other, String metadata) {
         var declaration = "<" + other + " extends java.lang.Object & Comparable<" + other + ">>";
         var application = "<" + other + ">";
         var emitter = new JavaEmitter();
         emitter.line("package ceylon.language;", null);
+        metadata.lines().forEach(line -> emitter.line(line, null));
         emitter.line("public interface Comparable" + declaration + " {", comparable.location());
         emitter.line("default Comparable$impl" + application + " $ceylon$language$Comparable$impl() {"
                 + " return new Comparable$impl<>(this); }", null);
@@ -166,7 +174,8 @@ final class JavaEmitter {
         return Map.of("ceylon/language/Number.java", emitter.output().source(),
                 "ceylon/language/Number$impl.java", companion.output().source());
     }
-    static String emitExtremum(String name, Function function) {
+    static String emitExtremum(String name, Function function) { return emitExtremum(name, function, false); }
+    static String emitExtremum(String name, Function function, boolean recursiveBound) {
         var emitter = new JavaEmitter();
         emitter.extremumElement = (Variable)function.result();
         emitter.line("package ceylon.language;", null);
@@ -175,7 +184,8 @@ final class JavaEmitter {
         emitter.emitCondition();
         var parameters = String.join(", ", function.parameters().stream()
                 .map(parameter -> emitter.type(parameter.type()) + " " + parameter.binding()).toList());
-        emitter.functionBody(function, "public static <Element extends " + LanguageRuntime.COMPARABLE + "> Element "
+        emitter.functionBody(function, "public static <Element extends " + LanguageRuntime.COMPARABLE
+                + (recursiveBound ? "<Element>" : "") + "> Element "
                 + name + "(" + parameters + ")", false);
         emitter.line("}", null);
         return emitter.output().source();

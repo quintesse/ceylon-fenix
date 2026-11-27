@@ -147,7 +147,7 @@ final class SourceLibrarySymbols {
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
-            LinkedNumericProtocols numericProtocols,
+            LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
@@ -159,7 +159,10 @@ final class SourceLibrarySymbols {
             if (symbols.windows)
                 symbols.windowsPaths(unit.packageName(), syntax.getUnit().getFilename(), site);
             for (var declaration : unit.compilationUnit().getDeclarations()) {
-                try { symbols.inventory(unit.packageName(), declaration); }
+                try {
+                    if (staticForwarders.contains(declaration)) symbols.allocateOwner(unit.packageName(), declaration, false, Shape.VALUE);
+                    else symbols.inventory(unit.packageName(), declaration);
+                }
                 catch (Rejected ignored) { /* Check other declarations in the batch. */ }
             }
         }
@@ -254,7 +257,6 @@ final class SourceLibrarySymbols {
         }
     }
     private void inventory(String pkg, Tree.Declaration syntax) {
-        var model = syntax.getDeclarationModel();
         Shape shape;
         if (syntax instanceof Tree.InterfaceDefinition) shape = Shape.INTERFACE;
         else if (syntax instanceof Tree.ClassDefinition) shape = Shape.CLASS;
@@ -262,11 +264,16 @@ final class SourceLibrarySymbols {
         else if (syntax instanceof Tree.AttributeDeclaration) shape = Shape.VALUE;
         else { reject(syntax, "Unsupported source-library declaration"); return; }
         boolean type = shape == Shape.CLASS || shape == Shape.INTERFACE;
+        registerOwner(owners, syntax, allocateOwner(pkg, syntax, type, shape));
+    }
+
+    private Owner allocateOwner(String pkg, Tree.Declaration syntax, boolean type, Shape shape) {
+        var model = syntax.getDeclarationModel();
         requireName(model.getName(), type, syntax);
         var owner = new Owner(pkg, ownerName(model.getName(), type), shape, model.isShared(), source, syntax);
         var nameKey = ownerKey(owner.binaryName(), windows);
         if (!binaryNames.add(nameKey)) reject(syntax, "Generated library owner collides: " + owner.binaryName());
-        registerOwner(owners, syntax, owner);
+        return owner;
     }
 
     static String ownerName(String name, boolean type) { return type ? name : name + "_"; }

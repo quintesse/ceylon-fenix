@@ -59,8 +59,9 @@ final class SourceLibraryCompiler {
                 numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect());
         var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices(),
                 runtime != null && runtime.hasSequenceSpans());
+        var forwarders = CheckedStaticForwarders.select(checked, runtime);
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols,
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, forwarders.keySet(),
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
                 runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),
@@ -71,7 +72,7 @@ final class SourceLibraryCompiler {
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
-        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null, slices); }
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null, slices, forwarders.keySet()); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()
@@ -83,6 +84,7 @@ final class SourceLibraryCompiler {
             throw new IllegalStateException("Unsupported application machinery reached library lowering");
         Map<String, JavaEmitter.Output> emitted;
         try (var phase = CompilerPhase.start("emission")) { emitted = JavaEmitter.emitLibrary(library, linkage); }
+        forwarders.values().forEach(forwarder -> emitted.put(forwarder.owner(), forwarder.emit()));
         if (library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR)))
             emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
                     JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
@@ -152,8 +154,11 @@ final class SourceLibraryCompiler {
             for (var binary : closureBinaries)
                 if (!Files.isRegularFile(classes.resolve(binary.replace('.', '/') + ".class")))
                     throw new IllegalStateException("Missing generated closure binary " + binary);
-            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion));
-            write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
+            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion, forwarders.values()));
+            var declarations = new StringBuilder(declarationMap(linkage));
+            forwarders.values().stream().sorted(Comparator.comparing(CheckedStaticForwarders.Forwarder::owner))
+                    .forEach(forwarder -> declarations.append(forwarder.declarations()));
+            write(metadata.resolve("declarations.tsv"), declarations.toString());
             var jar = stage.resolve("library.jar");
             LanguageLibraryBuilder.packageClasses(classes, jar);
             dependencies.recheck();
@@ -187,13 +192,16 @@ final class SourceLibraryCompiler {
         return owners;
     }
     private static String provenance(List<SourceUnit> sources, SourceLibrarySymbols.Linkage linkage, Set<String> inventory,
-            boolean firstAccess, boolean embeddedAssertion) {
+            boolean firstAccess, boolean embeddedAssertion, Collection<CheckedStaticForwarders.Forwarder> forwarders) {
         var out = new StringBuilder();
         sources.stream().sorted(Comparator.comparing(SourceUnit::sourceName)).forEach(source -> out.append("source\t")
                 .append(NativeNumbers.digest(source.source().getBytes(StandardCharsets.UTF_8))).append('\t')
                 .append(source.packageName()).append('\t').append(source.sourceName()).append('\n'));
         for (var owner : owners(linkage))
             out.append("source-owner\t").append(owner.binaryName()).append('\t').append(owner.sourceName()).append('\n');
+        forwarders.stream().sorted(Comparator.comparing(CheckedStaticForwarders.Forwarder::owner))
+                .forEach(forwarder -> out.append("source-owner\t").append(forwarder.owner()).append('\t')
+                        .append(forwarder.source()).append('\n'));
         for (var owner : inventory) out.append("emitted-owner\t").append(owner).append('\n');
         if (linkage.sharedIteration()) out.append("runtime-protocol\t").append(LanguageRuntime.ITERATOR)
                 .append(".next\t()Ljava/lang/Object;\n");

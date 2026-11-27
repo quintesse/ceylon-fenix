@@ -39,6 +39,11 @@ public record VerifiedCharacterRuntime(Tree.ClassDefinition character,
         var character = declaration(units, Source.CHARACTER, Tree.ClassDefinition.class);
         var ordinal = declaration(units, Source.ORDINAL, Tree.InterfaceDefinition.class);
         var enumerable = declaration(units, Source.ENUMERABLE, Tree.InterfaceDefinition.class);
+        return verify(character, ordinal, enumerable);
+    }
+
+    static VerifiedCharacterRuntime verify(Tree.ClassDefinition character, Tree.InterfaceDefinition ordinal,
+            Tree.InterfaceDefinition enumerable) {
         var model = character.getDeclarationModel();
         var ord = ordinal.getDeclarationModel();
         var en = enumerable.getDeclarationModel();

@@ -24,18 +24,22 @@ final class CharacterRuntimeProduct {
     private CharacterRuntimeProduct() {}
 
     static String emit(VerifiedCharacterRuntime checked, Map<String, String> generated) {
+        return emit(checked, generated, false);
+    }
+
+    static String emit(VerifiedCharacterRuntime checked, Map<String, String> generated, boolean metadata) {
         var ordinal = checked.ordinal().getDeclarationModel();
         var enumerable = checked.enumerable().getDeclarationModel();
         var other = enumerable.getTypeParameters().getFirst().getName();
         var use = "<" + other + ">";
-        var ordinalSource = new StringBuilder(header(ordinal)).append(" {\n");
+        var ordinalSource = new StringBuilder(header(ordinal, metadata)).append(" {\n");
         for (var statement : checked.ordinal().getInterfaceBody().getStatements()) {
             var member = ((Tree.AttributeDeclaration) statement).getDeclarationModel();
             require(member.isFormal(), member.getName());
             ordinalSource.append("    ").append(signature(member, ordinal)).append(";\n");
         }
         generated.put("ceylon/language/Ordinal.java", ordinalSource.append("}\n").toString());
-        var enumerableSource = new StringBuilder(header(enumerable))
+        var enumerableSource = new StringBuilder(header(enumerable, metadata))
                 .append(" extends ").append(ordinal.getName()).append(use).append(" {\n")
                 .append("""
                             default Enumerable$impl<%s> $ceylon$language$Enumerable$impl() {
@@ -88,8 +92,9 @@ final class CharacterRuntimeProduct {
                 """;
     }
 
-    private static String header(Interface model) {
-        return "package ceylon.language;\npublic interface " + model.getName() + parameters(model);
+    private static String header(Interface model, boolean metadata) {
+        return "package ceylon.language;\n" + (metadata ? CheckedEmissionRuntimeProduct.checkedTypeMetadata(model) : "")
+                + "public interface " + model.getName() + parameters(model);
     }
 
     private static String parameters(Interface model) {

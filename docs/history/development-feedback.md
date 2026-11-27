@@ -12692,3 +12692,17 @@ timing. A matched replay of the unchanged canonical Empty and native
 Callable case had medians of 13.338 and 13.311 seconds. The full-suite
 increase of 1.204 seconds did not recur.
 [M237.5 closure](milestone-237-5-full-primitive-wrapper-iterables.md#2026-11-27-closure)
+
+## 2026-11-27 M236.5a fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 executed all 28 tasks. The wrapper exited 0 in **591.6085138 seconds**. The 99 CLI, 421 JVM and 174 checker cases all passed without failures, errors or skips. All 694 identities match M237.5. CLI finished last. The batch's 630-second reference was met.
+
+The expanded selected case verifies six original ordering units, source-library generic forwarding, ordinary Ceylon dispatch, native Byte and Character, and independent Java implementations inheriting defaults. It took 21.293 JUnit seconds, compared with 21.104 in M237.5 and 13.821 in M229. Combined registration took 44.118 seconds, compared with 44.124 and 33.093. The wrapper decreased 4.496 seconds compared with M237.5. The 22.417-second increase over M229 keeps the cumulative screen open for review. Selected linkage and registration account for 18.497 of the serial CLI command class's 22.389-second increase over M229. Three matched pairs measured about 0.245 seconds of marginal builder, producer, application and observer cost. No marginal screen opened.
+
+All 1,062 input hashes match the frozen manifest SHA-256 `126217322438627d02bf7139a91ded754a04a3d9378563d30806b244b50e32fc` on `b89d61b5a806aa881c1860c41a9b14e590f2dcaa`. The wrapper, timeline, XML and comparisons are in `build/m236-5a/completion/`. [M236.5a growth evidence](milestone-236-5a-checked-ordering.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved the candidate and the cumulative timing disposition. The selected linkage and registration signals remain accounted for by the established expanded cases and the paired phase measurements. [M236.5a closure](milestone-236-5a-checked-ordering.md#2026-11-27-closure)

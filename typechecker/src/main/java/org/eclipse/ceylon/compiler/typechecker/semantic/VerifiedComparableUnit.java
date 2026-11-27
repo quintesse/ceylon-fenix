@@ -18,9 +18,9 @@ public final class VerifiedComparableUnit {
         this.unit = unit; this.declaration = declaration; this.owners = List.copyOf(owners); this.metadata = Set.copyOf(metadata);
     }
     static VerifiedComparableUnit verified(List<CheckedUnit> units, Module module) {
-        var selected = units.stream().filter(u -> u.sourceName().equals(SOURCE)).toList();
-        require(selected.size() == 1);
-        var unit = selected.getFirst();
+        return verified(units.stream().filter(u -> u.sourceName().equals(SOURCE)).findFirst().orElseThrow(), module);
+    }
+    static VerifiedComparableUnit verified(CheckedUnit unit, Module module) {
         var ds = unit.compilationUnit().getDeclarations();
         require(ds.size() == 1 && ds.getFirst() instanceof Tree.InterfaceDefinition);
         var declaration = (Tree.InterfaceDefinition)ds.getFirst();

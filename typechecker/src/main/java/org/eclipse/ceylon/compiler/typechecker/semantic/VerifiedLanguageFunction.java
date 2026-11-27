@@ -67,7 +67,9 @@ public final class VerifiedLanguageFunction {
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
         var selected = units.stream().filter(u -> u.sourceName().equals(descriptor.source())).toList();
         if (selected.size() != 1) throw new IllegalStateException("Expected sole pinned " + descriptor.name() + " unit");
-        var unit = selected.getFirst();
+        return verified(descriptor, selected.getFirst(), module);
+    }
+    static VerifiedLanguageFunction verified(Descriptor descriptor, CheckedUnit unit, Module module) {
         var declarations = unit.compilationUnit().getDeclarations();
         var matches = declarations.stream().filter(d -> d.getDeclarationModel() == module.getPackage("ceylon.language").getDirectMember(descriptor.name(), null, false)).toList();
         if (descriptor.name().equals("zipPairs") || descriptor.name().equals("zipEntries")) {

@@ -45,13 +45,14 @@ final class LanguageJvmDeclarations {
     private LanguageJvmDeclarations() {}
 
     static UnitResult select(CheckedUnit unit, List<String> counterparts, Map<Declaration, Member> symbols,
-                             List<Diagnostic> diagnostics, VerifiedJvmLeaves.Body leaf) throws IOException {
+                             List<Diagnostic> diagnostics, VerifiedJvmLeaves.Body leaf, Set<Declaration> ownerRoots) throws IOException {
         var root = unit.compilationUnit();
         var declarations = new ArrayList<Candidate>();
         var sites = new IdentityHashMap<Declaration, Candidate>();
         var uses = new ArrayList<PlatformUse>();
         var leafUses = new ArrayList<PlatformUse>(1);
-        boolean retainSelection = VerifiedLanguageSourceSet.retainsSelection(unit);
+        boolean retainSelection = VerifiedLanguageSourceSet.retainsSelection(unit)
+                || root.getDeclarations().stream().anyMatch(node -> ownerRoots.contains(node.getDeclarationModel()));
         List<SelectedPlatformUse> selectedUses = retainSelection ? new ArrayList<>() : List.of();
         var shortcuts = new ArrayList<Shortcut>();
         SemanticPipeline.visit(root, new Visitor() {

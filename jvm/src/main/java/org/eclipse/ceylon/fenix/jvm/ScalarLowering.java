@@ -1894,7 +1894,11 @@ final class ScalarLowering {
             for (var declaration : declarations(unit)) declaration.visit(visitor);
         } else unit.compilationUnit().visit(visitor);
     }
+    private Set<Tree.Declaration> staticForwarders = Set.of();
+
     private List<Tree.Declaration> declarations(CheckedUnit u) {
+        if (!staticForwarders.isEmpty())
+            return u.compilationUnit().getDeclarations().stream().filter(d -> !staticForwarders.contains(d)).toList();
         return streamBodies.keySet().stream().anyMatch(d->d.getUnit()==u.compilationUnit().getUnit()) ? u.compilationUnit().getDeclarations().stream().filter(d->streamProtocol(d.getDeclarationModel())).toList() : selectedOwners.containsKey(u) ? u.compilationUnit().getDeclarations().stream().filter(selectedOwners.get(u)::contains).toList() : u.compilationUnit().getDeclarations();
     }
     private boolean ordering(org.eclipse.ceylon.model.typechecker.model.Function f) {
@@ -3536,8 +3540,9 @@ final class ScalarLowering {
         return lower(checked, entry, null);
     }
     Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, LinkedIterator iterator,
-                             LinkedArraySequenceSlices slices) {
+                             LinkedArraySequenceSlices slices, Set<Tree.Declaration> staticForwarders) {
         sourceLibrary = true;
+        this.staticForwarders = staticForwarders;
         linkedIterator = iterator;
         linkedArraySequenceSlices = slices;
         return lower(checked, null, runtime);

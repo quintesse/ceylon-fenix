@@ -25,6 +25,7 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.util.TypePrinter;
 
@@ -442,6 +443,29 @@ final class CheckedEmissionRuntimeProduct {
         require(variables.keySet().stream().allMatch(variable -> variable.getSatisfiedTypes().isEmpty() || seen.contains(variable)),
                 site, "complete explicit bounds");
         return constraints;
+    }
+
+    static String checkedTypeMetadata(TypeDeclaration owner) {
+        var out = new StringBuilder();
+        var variables = owner.getTypeParameters();
+        if (!variables.isEmpty()) {
+            var annotations = new ArrayList<String>();
+            for (int position = 0; position < variables.size(); position++) {
+                var variable = variables.get(position);
+                var variance = variable.isCovariant() ? "OUT" : variable.isContravariant() ? "IN" : "NONE";
+                annotations.add(variableMetadata(variable, new SourceLibrarySymbols.TypeVariable(
+                        owner.getQualifiedNameString(), position, variable.getName(), variance)));
+            }
+            typeParameters(out, "", annotations);
+        }
+        if (!owner.getSatisfiedTypes().isEmpty())
+            out.append('@').append(METADATA).append("SatisfiedTypes(").append(typeMetadata(owner.getSatisfiedTypes())).append(")\n");
+        if (owner.getSelfType() != null)
+            out.append('@').append(METADATA).append("CaseTypes(of = ")
+                    .append(JavaEmitter.quote(owner.getSelfType().getDeclaration().getName())).append(")\n");
+        else if (owner.getCaseTypes() != null && !owner.getCaseTypes().isEmpty())
+            out.append('@').append(METADATA).append("CaseTypes(").append(typeMetadata(owner.getCaseTypes())).append(")\n");
+        return out.toString();
     }
 
     private static String variableMetadata(TypeParameter variable, SourceLibrarySymbols.TypeVariable symbol) {

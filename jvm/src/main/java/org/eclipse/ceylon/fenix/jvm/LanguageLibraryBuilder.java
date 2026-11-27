@@ -27,6 +27,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageDescriptors;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedOrderingRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedArray;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedFloatParser;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedFormatHelpers;
@@ -630,13 +631,15 @@ public final class LanguageLibraryBuilder {
             var aliases = VerifiedLanguageSlice.verifiedExportAliases(selection);
             generated.put("ceylon/language/" + aliases.owner() + ".java", project(aliases));
         }
-        if (boxedComparison) {
+        var checkedOrdering = selectedString
+                ? CheckedOrderingRuntimeProduct.emit(VerifiedOrderingRuntime.from(selection), generated, diagnostics) : null;
+        if (boxedComparison && checkedOrdering == null) {
             var comparison = new ScalarLowering(diagnostics).lowerComparison(checked.comparison());
             if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
                 throw new IllegalStateException("Cannot lower pinned Comparison: " + diagnostics);
             generated.putAll(JavaEmitter.emitComparison(comparison));
         }
-        if (boxedOrdering) {
+        if (boxedOrdering && checkedOrdering == null) {
             var ordering = new ScalarLowering(diagnostics);
             var comparable = ordering.lowerComparable(checked.comparable(), checked.comparison());
             if (comparable == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
@@ -685,7 +688,8 @@ public final class LanguageLibraryBuilder {
             runtimeRecords = RuntimeObjectProduct.records(checked, projection);
         }
         var nominalRecords = nominal ? NominalRuntimeProduct.emit(checked.nominalRuntime(), generated) : Map.<String, String>of();
-        var characterBindings = character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
+        var characterBindings = checkedOrdering != null ? checkedOrdering.characterBindings()
+                : character ? CharacterRuntimeProduct.emit(checked.characterRuntime(), generated) : null;
         var emptyBindings = emptySequence ? EmptySequenceRuntimeProduct.emit(checked.emptySequenceRuntime(), generated, string, listPrefix) : null;
 
         var tupleBindings = tuple ? TupleRuntimeProduct.emit(checked.emptySequenceRuntime(), generated) : null;
@@ -914,6 +918,9 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + SelectedSpanRuntimeProduct.BINDINGS),
                         selectedSequence.spanBindings().getBytes(StandardCharsets.UTF_8));
             }
+            var orderingBindings = checkedOrdering == null ? null : checkedOrdering.bindings(classes);
+            if (orderingBindings != null) write(classes.resolve(RECORDS + CheckedOrderingRuntimeProduct.BINDINGS),
+                    orderingBindings.getBytes(StandardCharsets.UTF_8));
             var nativeBindings = selectedString ? selectedNative.inventory().reconcile(classes) : null;
             if (nativeBindings != null) {
                 write(classes.resolve(RECORDS + NativeSourceInventory.RECORD), selectedNative.inventory().record().getBytes(StandardCharsets.UTF_8));
@@ -1029,7 +1036,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifyCompletePrimitiveWrappers(classes);
+            if (selectedString) LanguageRuntime.verifyCheckedOrdering(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1081,7 +1088,7 @@ public final class LanguageLibraryBuilder {
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
-                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, jar);
+                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1322,6 +1329,9 @@ public final class LanguageLibraryBuilder {
         if (nominal) omissions += NominalRuntimeProduct.omissions(optionalSingleton);
         if (character) omissions += string ? CharacterRuntimeProduct.OMISSIONS.replace("ranges, String and full collections", "ranges and full collections")
                 : CharacterRuntimeProduct.OMISSIONS;
+        if (selectedString) omissions = omissions.replace(
+                "Ordinal and Enumerable annotations and documentation\tChecked declaration metadata is omitted from the Java projections",
+                "Ordinal and Enumerable documentation\tDescriptive documentation metadata is outside the checked ordering runtime");
         if (floatParser) omissions = omissions.replace(
                 "beyond toInt and makeUnimplementedMixinAccessException",
                 "beyond toInt, makeUnimplementedMixinAccessException and throwableMessage");

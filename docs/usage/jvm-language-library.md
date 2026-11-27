@@ -1877,3 +1877,9 @@ bounds, applied and self cases, and default arguments are available as
 checked compiler metadata. Language-level annotation construction and
 general metamodel queries remain open.
 [M236.4 contract](../../specs/r4-checked-annotation-protocols.md)
+
+## Checked comparison protocols and source-library forwarders
+
+The verified selected String runtime emits the original `Comparable`, `Comparison`, `Ordinal`, `Enumerable`, `smallest` and `largest` units from its single checked source set. The authenticated `checked-ordering.tsv` record connects source branches and shorthand refinements to erased JVM slots, generic signatures and emitted calls. `Character` and `Byte` retain their native assignments and bridges. Character supplies both ordering and enumeration. Byte supplies enumeration.
+
+A source library compiled with `--language-runtime` pointing to this selected product can publish a shared positional forwarding function such as `shared T least<T>(T first, T second) given T satisfies Comparable<T> => smallest(first, second);`. The checked shape accepts two required arguments of its recursive type variable and one expression forwarding them to `smallest` or `largest`. The library JAR calls the authenticated runtime holder and preserves operand order, including an intentional reversal in the source. Normal library package, owner collision and transactional publication checks apply. Generic class methods and the remaining numeric protocol group are outside this increment. [M236.5 specification](../../specs/r4-checked-numeric-protocol-emission.md)

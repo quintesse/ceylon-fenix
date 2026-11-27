@@ -21,9 +21,9 @@ public final class VerifiedComparisonUnit {
         this.metadataOwners = List.copyOf(owners); this.metadata = Set.copyOf(metadata);
     }
     static VerifiedComparisonUnit verified(List<CheckedUnit> units, Module module) {
-        var selected = units.stream().filter(u -> u.sourceName().equals(SOURCE)).toList();
-        require(selected.size() == 1);
-        var unit = selected.getFirst();
+        return verified(units.stream().filter(u -> u.sourceName().equals(SOURCE)).findFirst().orElseThrow(), module);
+    }
+    static VerifiedComparisonUnit verified(CheckedUnit unit, Module module) {
         var ds = unit.compilationUnit().getDeclarations();
         require(ds.size() == 4 && ds.getFirst() instanceof Tree.ClassDefinition);
         var base = (Tree.ClassDefinition)ds.getFirst();
