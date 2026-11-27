@@ -1669,6 +1669,8 @@ final class LanguageRuntime {
     private static final Pin RUNTIME_TYPE_METAMODEL_INDEX = new Pin(29865, "25971823a7e65f11401dce5745ac18c723dbb43f5bd8551d3ab54150279dc0b6");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String INTEGER_PARSER = "META-INF/ceylon-fenix/" + IntegerParserRuntimeProduct.BINDINGS;
+    private static final Pin INTEGER_PARSER_INDEX = new Pin(36913, "cca36464505a39d0abb16c50ec86bc881c42fd29e8b544952a5586df32070e89");
     private static final String MIXED_FLOAT = "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS;
     private static final Pin MIXED_FLOAT_INDEX = new Pin(36574, "9ef9bd94dff0b38dd76434a6bfe2fa0337ed981be93e93d7aac4988f1fa41a99");
     private static final String CHECKED_NUMERIC_RECORD = "META-INF/ceylon-fenix/" + CheckedNumericRuntimeProduct.BINDINGS;
@@ -1720,9 +1722,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifyMixedFloat(Path classes) throws IOException {
+    static void verifySelectedIntegerParserPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, MIXED_FLOAT_INDEX, "Mixed complete Float"), Set.of());
+        verifyPayload(classes, indexedPins(index, INTEGER_PARSER_INDEX, "Checked Integer parser"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1764,7 +1766,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(MIXED_FLOAT) != null
+                var pins = jar.getJarEntry(INTEGER_PARSER) != null
+                        ? indexedPins(jar, INTEGER_PARSER_INDEX, "Checked Integer parser")
+                        : jar.getJarEntry(MIXED_FLOAT) != null
                         ? indexedPins(jar, MIXED_FLOAT_INDEX, "Mixed complete Float")
                         : jar.getJarEntry(CHECKED_NUMERIC_RECORD) != null
                         ? indexedPins(jar, CHECKED_NUMERIC_INDEX, "Checked numeric")
@@ -1923,6 +1927,8 @@ final class LanguageRuntime {
     boolean hasAdditiveProtocols() {
         return entries.containsKey(ADDITIVE_RECORD);
     }
+
+    boolean hasIntegerParser() { return entries.containsKey(INTEGER_PARSER); }
 
     boolean hasTypeMetamodel() { return entries.containsKey(TypeMetamodelProduct.RECORD); }
 

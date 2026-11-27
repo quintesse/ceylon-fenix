@@ -30,6 +30,7 @@ final class JavaEmitter {
     private String staticTypeParameter = "Element";
     private boolean checkPlatformResult;
     private boolean publicFloatCursors;
+    private boolean directReturns;
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
@@ -251,6 +252,32 @@ final class JavaEmitter {
         var signature = "public static " + emitter.type(function.result()) + " " + function.binding()
                 + "(" + String.join(", ", parameters) + ")";
         emitter.functionBody(function, signature, false);
+        emitter.line("}", null);
+        return emitter.output().source();
+    }
+
+    record CheckedStaticMethod(Function function, boolean shared) {}
+    record CheckedStaticField(String name, Kind type, Expr initializer) {}
+
+    static String emitCheckedHolder(String pkg, String owner, boolean shared, List<CheckedStaticMethod> methods,
+                                    List<CheckedStaticField> fields) {
+        var emitter = new JavaEmitter();
+        // Let javac verify both completion and definite assignment for checked holder bodies.
+        emitter.directReturns = true;
+        emitter.line("package " + pkg + ";", null);
+        emitter.line((shared ? "public " : "") + "final class " + owner + " {", null);
+        emitter.line("private " + owner + "() {}", null);
+        emitter.emitCondition();
+        for (var field : fields)
+            emitter.line("static final " + emitter.type(field.type()) + " " + field.name() + " = "
+                    + emitter.expression(field.initializer()) + ";", field.initializer().location());
+        for (var method : methods) {
+            var function = method.function();
+            var signature = (method.shared() ? "public " : "") + "static " + emitter.type(function.result()) + " "
+                    + function.binding() + "(" + String.join(", ",
+                            function.parameters().stream().map(emitter::checkedParameter).toList()) + ")";
+            emitter.functionBody(function, signature, false);
+        }
         emitter.line("}", null);
         return emitter.output().source();
     }
@@ -1223,7 +1250,7 @@ final class JavaEmitter {
         }
         line(signature + " {", f.location());
         statements(f.body());
-        if (f.result() != Kind.VOID && f.result() != NonReturning.INSTANCE)
+        if (!directReturns && f.result() != Kind.VOID && f.result() != NonReturning.INSTANCE)
             line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
         line("}", null);
     }
@@ -1265,7 +1292,7 @@ final class JavaEmitter {
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
-            if (p.runtimeBox()) return reference(LanguageRuntime.FLOAT);
+            if (p.runtimeBox()) return reference(publicNumericBox(p.present()).binding());
             if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
             if (sharedIntegerBox(p.present())) return reference(LanguageRuntime.INTEGER);
             if (numeric(p.present())) return boxName(p.present());
@@ -1450,8 +1477,10 @@ final class JavaEmitter {
                     statements(s.body());
                     line("}", null);
                 }
-                case "return" -> line("if (" + conditionName() + "(true)) { return "
-                        + (genericReturn == null ? e : "(" + genericReturn + ") (" + e + ")") + "; }", s.location());
+                case "return" -> {
+                    var returned = "return " + (genericReturn == null ? e : "(" + genericReturn + ") (" + e + ")") + ";";
+                    line(directReturns ? returned : "if (" + conditionName() + "(true)) { " + returned + " }", s.location());
+                }
                 case "while" -> {
                     line(label(s.loop()) + ": while (" + conditionName() + "(true)) {", s.location());
                     String test = expression(s.expression());
@@ -1490,9 +1519,10 @@ final class JavaEmitter {
             case CaseTest x -> {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
-                var carrier=(x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
-                        || x.tested() == Kind.FLOAT && runtimeFloatUnion(x.operand().type()))
-                        ? reference(LanguageRuntime.FLOAT)
+                var boxed = x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
+                        ? optional.present() : runtimeUnionBox(x.operand().type());
+                var carrier=boxed == x.tested()
+                        ? reference(publicNumericBox(boxed).binding())
                         : sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
                     :x.tested()==Kind.CHARACTER?reference(LanguageRuntime.CHARACTER):type(x.tested());
@@ -1590,14 +1620,14 @@ final class JavaEmitter {
                     yield mapped(x, reference(transport.box.binding()) + ".instance(" + value + ")");
                 }
                 if (source instanceof NextResult next && next.runtimeNumeric() && next.element().equals(target)
-                        || runtimeFloatUnion(source) && target == Kind.FLOAT) {
-                    var transport = LinkedSingleton.Numeric.forPrimitive(target);
-                    yield mapped(x, "((" + reference(transport.box.binding()) + ")(" + value + "))." + transport.read + "()");
+                        || runtimeUnionBox(source) == target) {
+                    yield mapped(x, "((" + reference(publicNumericBox(target).binding()) + ")(" + value + "))."
+                            + publicNumericRead(target) + "()");
                 }
-                if (target instanceof OptionalValue optional && optional.runtimeBox() && source == Kind.FLOAT)
-                    yield mapped(x, reference(LanguageRuntime.FLOAT) + ".instance(" + value + ")");
-                if (source instanceof OptionalValue optional && optional.runtimeBox() && target == Kind.FLOAT)
-                    yield mapped(x, "(" + value + ").doubleValue()");
+                if (target instanceof OptionalValue optional && optional.runtimeBox() && source == optional.present())
+                    yield mapped(x, reference(publicNumericBox(source).binding()) + ".instance(" + value + ")");
+                if (source instanceof OptionalValue optional && optional.runtimeBox() && target == optional.present())
+                    yield mapped(x, "(" + value + ")." + publicNumericRead(target) + "()");
                 if (sharedIntegerBox(source) && !numeric(target))
                     yield mapped(x, reference(LanguageRuntime.INTEGER) + ".instance(" + value + ")");
                 if (!numeric(source) && sharedIntegerBox(target))

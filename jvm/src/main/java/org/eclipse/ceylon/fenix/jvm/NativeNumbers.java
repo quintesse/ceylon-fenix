@@ -113,11 +113,15 @@ final class NativeNumbers {
             integer = integer.replace("implements NumericValue {", "implements NumericValue, ReifiedType {")
                     .replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
                             import org.eclipse.ceylon.fenix.runtime.NumericValue;
+                            import org.eclipse.ceylon.compiler.java.metadata.Defaulted;
                             import org.eclipse.ceylon.compiler.java.metadata.Ignore;
+                            import org.eclipse.ceylon.compiler.java.metadata.Name;
+                            import org.eclipse.ceylon.compiler.java.metadata.TypeInfo;
                             import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
                             import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""");
             box += "\n" + String.join("\n", original.subList(51, 54)) + "\n\n"
-                    + String.join("\n", original.subList(1098, 1103)) + "\n";
+                    + String.join("\n", original.subList(1098, 1103)) + "\n"
+                    + IntegerParserRuntimeProduct.nativeMembers(original);
         }
         var combined = withBox(integer, box);
         var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);

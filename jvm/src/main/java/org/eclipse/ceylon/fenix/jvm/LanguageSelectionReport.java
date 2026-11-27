@@ -28,7 +28,7 @@ final class LanguageSelectionReport {
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
                       String checkedBindings, NativeSourceInventory.Bindings nativeBindings,
                       CheckedOrderingRuntimeProduct.Emission ordering, String orderingBindings,
-                      CheckedNumericRuntimeProduct.Emission numeric, String numericBindings, String mixedFloatBindings, Path jar) throws IOException {
+                      CheckedNumericRuntimeProduct.Emission numeric, String numericBindings, String mixedFloatBindings, String integerParserBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -67,6 +67,7 @@ final class LanguageSelectionReport {
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS);
         if (checkedEmission != null) row(records, "checked_stream_body_bindings",
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS);
+        if (integerParserBindings != null) row(records, "checked_integer_parser_bindings", "META-INF/ceylon-fenix/" + IntegerParserRuntimeProduct.BINDINGS);
         if (mixedFloatBindings != null) row(records, "mixed_float_bindings", "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS);
         if (numeric != null) row(records, "checked_numeric_bindings", "META-INF/ceylon-fenix/" + CheckedNumericRuntimeProduct.BINDINGS);
         if (ordering != null) row(records, "checked_ordering_bindings", "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS);
@@ -109,6 +110,7 @@ final class LanguageSelectionReport {
         if (scalarBindings != null) SelectedScalarRuntimeProduct.bindBranches(selection, bindings);
         if (numeric != null) bindings.putAll(numeric.branches());
         if (mixedFloatBindings != null) MixedFloatRuntimeProduct.bindBranches(selection, bindings);
+        if (integerParserBindings != null) IntegerParserRuntimeProduct.bindBranches(selection, bindings);
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -174,6 +176,7 @@ final class LanguageSelectionReport {
         if (checkedEmission != null) records.append("[checked_annotation_protocol_bindings]\n").append(checkedEmission.annotationBindings());
         if (checkedEmission != null) records.append("[checked_stream_body_bindings]\n").append(checkedEmission.streamBindings());
         if (mixedFloatBindings != null) records.append("[mixed_float_bindings]\n").append(mixedFloatBindings);
+        if (integerParserBindings != null) records.append("[checked_integer_parser_bindings]\n").append(integerParserBindings);
         if (numeric != null) records.append("[checked_numeric_bindings]\n").append(numericBindings);
         if (ordering != null) records.append("[checked_ordering_bindings]\n").append(orderingBindings);
         if (nativeBindings != null) {

@@ -12748,3 +12748,17 @@ The combined registration case now builds the checked type protocols and origina
 All 1,075 frozen inputs match SHA-256 `8fa9475d30ee62d4d27224799b4791a0ba87d935fbd95495c5653a8ea83f12ba` on `489ad4a73ce8da48c0d20bf0f2a27aaa8c05e94b`. The wrapper, timeline, exact test reports and comparisons are in `build/m236-6/completion/`. [M236.6 growth evidence](milestone-236-6-checked-type-metamodel-protocols.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved M236.6 and accepted the marginal and cumulative timing disposition. The matched phases account for 7.16713 seconds of the registration case increase. [M236.6 closure](milestone-236-6-checked-type-metamodel-protocols.md#2026-11-27-closure)
+
+## 2026-11-27 M237.7 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 executed all 28 tasks. The wrapper exited 0 in **595.3174482 seconds**. The 99 CLI, 421 JVM and 174 checker cases passed with zero failures, errors or skips. All 694 identities match M236.6. CLI finished last. The batch's 630-second reference was met.
+
+The selected case now links the original checked Integer parser and native forwarders, compiles an ordinary Ceylon caller, and exercises the real runtime box through a separately compiled arithmetic class. Selected linkage took 23.272 JUnit seconds compared with 21.805 in M236.6 and 13.821 in M229. Combined registration took 51.467 seconds compared with 51.272 and 33.093. The wrapper grew 2.754 seconds against M236.6 and 26.126 seconds against M229. The cumulative screen remains localized to the two expanded cases, which account for 27.825 seconds of growth, while the other 72 command cases decreased 1.777 seconds. Three matched phase pairs measured 3.130 seconds in total, including 3.061 seconds for the independent Ceylon compile and launch.
+
+All 1,079 frozen inputs match SHA-256 `e18d0d7bd914f3116d9de43e8b94c2fe068fbb54049c4aa59b919cdfc14031b9` on `150b4e45c6e0ecf7ce5900497e50b7b18cf000d4`. The wrapper, timeline, exact test reports and comparisons are under `build/m237-7/completion/`. [M237.7 growth evidence](milestone-237-7-checked-parse-integer.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved M237.7 and accepted the marginal and cumulative timing disposition. Three matched phase pairs measured 3.1302 seconds of marginal work. [M237.7 closure](milestone-237-7-checked-parse-integer.md#2026-11-27-closure)

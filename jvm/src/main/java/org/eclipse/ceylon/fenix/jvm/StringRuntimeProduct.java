@@ -27,9 +27,12 @@ final class StringRuntimeProduct {
             String pad metadata\tThe checked defaulted parameter and retained overloads provide the default; the JVM Defaulted annotation is omitted
             """;
 
+    static final int INTEGER_PARSER_FIRST_START = 2232;
+    static final int INTEGER_PARSER_FIRST_END = 2239;
+
     private StringRuntimeProduct() {}
 
-    static String extract(byte[] source, boolean listPrefix, boolean floatParser, boolean formatHelpers, boolean category) {
+    static String extract(byte[] source, boolean listPrefix, boolean floatParser, boolean formatHelpers, boolean category, boolean integerParser) {
         // Ranges refer to the checked-in upstream bytes; the builder checks their digest before extraction.
         var lines = new String(source, StandardCharsets.UTF_8).lines().toList();
         String categoryInterface = category ? "Category<java.lang.Object>, " : "";
@@ -62,6 +65,7 @@ final class StringRuntimeProduct {
                 + (listPrefix ? prefixMembers(lines) : "")
                 + (category ? categoryMembers(lines, listPrefix) : "")
                 + (floatParser ? "\n" + select(lines, 1526, 1555) : "")
+                + (integerParser ? "\n" + select(lines, INTEGER_PARSER_FIRST_START, INTEGER_PARSER_FIRST_END) : "")
                 + (formatHelpers ? "\n" + select(lines, 1742, 1757) + "\n" + select(lines, 1764, 1776) : "")
                 + (category ? "\n" + select(lines, 162, 167).replace("Locale.ROOT", "java.util.Locale.ROOT")
                         + "\n" + select(lines, 294, 298) : "") + "}\n";

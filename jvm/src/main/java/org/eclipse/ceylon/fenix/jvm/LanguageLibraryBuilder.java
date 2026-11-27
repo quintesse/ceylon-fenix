@@ -300,6 +300,7 @@ public final class LanguageLibraryBuilder {
                         readSelectedNative(sourceExport, selection, ARRAY_NATIVE), readSelectedNative(sourceExport, selection, BYTE_NATIVE),
                         readSelectedNative(sourceExport, selection, SELECTED_INTEGER_NATIVE),
                         readSelectedNative(sourceExport, selection, SELECTED_FLOAT_NATIVE),
+                        readSelectedNative(sourceExport, selection, new Pin("", IntegerParserRuntimeProduct.SOURCE, IntegerParserRuntimeProduct.SHA)),
                         readSelectedNative(sourceExport, selection, new Pin(VerifiedFormatHelpers.SOURCE,
                                 "language/src/ceylon/language/formatFloat.ceylon", VerifiedFormatHelpers.SHA256)), wrappers, inventory, Collections.unmodifiableMap(admitted))
                 : null;
@@ -307,7 +308,7 @@ public final class LanguageLibraryBuilder {
     }
 
     private record SelectedNative(byte[] string, byte[] array, byte[] boxedByte, byte[] integer,
-                                  byte[] floating, byte[] formatter, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers,
+                                  byte[] floating, byte[] integerParser, byte[] formatter, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers,
                                   NativeSourceInventory inventory, Map<Pin, byte[]> admitted) {}
 
     private static void readCatalogInputs(List<NativeSourceInventory.Entry> entries,
@@ -743,7 +744,7 @@ public final class LanguageLibraryBuilder {
         if (string) {
             StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser || mixedFloat != null, formatHelpers || mixedFloat != null);
             generated.put(StringRuntimeProduct.SOURCE,
-                    StringRuntimeProduct.extract(stringNative, listPrefix, floatParser || mixedFloat != null, formatHelpers || mixedFloat != null, selectedString));
+                    StringRuntimeProduct.extract(stringNative, listPrefix, floatParser || mixedFloat != null, formatHelpers || mixedFloat != null, selectedString, selectedString));
         }
         String formatterMembers = "";
         if (formatHelpers) {
@@ -768,6 +769,7 @@ public final class LanguageLibraryBuilder {
             FloatIndexedRuntimeProduct.emitIterableIndex((org.eclipse.ceylon.compiler.typechecker.tree.Tree.InterfaceDefinition)
                     iterable.compilationUnit().getDeclarations().getFirst(), generated);
         }
+        if (selectedString) IntegerParserRuntimeProduct.emit(selection, selectedNative.integerParser(), generated);
         if (everyPair) EveryPairRuntimeProduct.emit(checked.everyPair(), checked.emptySequenceRuntime(), generated);
         var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated, selectedString) : null;
         var checkedNumeric = selectedString ? numericSources.stream()
@@ -825,6 +827,7 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve("META-INF/licenses/common-LICENSE"), readPinned(license, resources));
                 provenance.put(license.upstream(), license.digest());
                 provenance.put(SELECTED_INTEGER_NATIVE.upstream(), SELECTED_INTEGER_NATIVE.digest());
+                provenance.put(IntegerParserRuntimeProduct.SOURCE, IntegerParserRuntimeProduct.SHA);
                 provenance.put(SELECTED_FLOAT_NATIVE.upstream(), SELECTED_FLOAT_NATIVE.digest());
                 for (var name : List.of("Integer", "Float", "Byte", "annotations")) {
                     var path = "language/src/ceylon/language/" + name + ".ceylon";
@@ -1076,6 +1079,9 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + MixedFloatRuntimeProduct.BINDINGS), mixedFloatBindings.getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + StringBuilderRuntimeProduct.BINDINGS), mixedBuilderBindings.getBytes(StandardCharsets.UTF_8));
             }
+            var integerParserBindings = selectedString ? IntegerParserRuntimeProduct.bindings(classes, selection, selectedNative.integer(), selectedNative.string()) : null;
+            if (integerParserBindings != null) write(classes.resolve(RECORDS + IntegerParserRuntimeProduct.BINDINGS),
+                    integerParserBindings.getBytes(StandardCharsets.UTF_8));
             if (completeFloat) write(classes.resolve(RECORDS + FloatCompleteRuntimeProduct.BINDINGS),
                     FloatCompleteRuntimeProduct.bindings(checked.nativeNumbers(), directSlots).getBytes(StandardCharsets.UTF_8));
             if (nativeFloatExtrema) write(classes.resolve(RECORDS + FloatNativeExtremaRuntimeProduct.BINDINGS),
@@ -1110,7 +1116,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifyMixedFloat(classes);
+            if (selectedString) LanguageRuntime.verifySelectedIntegerParserPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1163,7 +1169,7 @@ public final class LanguageLibraryBuilder {
             if (report)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
-                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, mixedFloatBindings, jar);
+                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, mixedFloatBindings, integerParserBindings, jar);
             new OutputPublication().publish(report ? publication : jar, output);
         } finally {
             try (var paths = Files.walk(stage)) {
