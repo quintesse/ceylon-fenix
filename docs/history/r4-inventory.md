@@ -320,3 +320,18 @@ descriptor-free selected artifacts retain their profiles. Declaration
 model materialization, reified type conversion and dependency linking
 remain open.
 [M238.2 evidence](milestone-238-2-explicit-runtime-model-graph.md)
+
+## 2026-11-27 M238.3 registered nominal type applications
+
+The descriptor runtime now materializes two checked class headers
+in the registered graph and applies the descriptors from actual
+Character and Singleton<Character> instances. The graph keeps the
+original module, package and descriptor units, adds two authenticated
+declaration units and binds Singleton's actual covariant Element
+parameter. The isolated compiler selects three original JVM
+conversion methods by their owner and signature. The descriptor
+product adds four nested JVM owners, two authenticated records and
+a larger exact index. The M190 and M238.2 identities remain admitted.
+General class/member loading, broader descriptor conversion and the
+remaining metamodel and serialization work stay open.
+[M238.3 evidence](milestone-238-3-registered-nominal-type-model.md)

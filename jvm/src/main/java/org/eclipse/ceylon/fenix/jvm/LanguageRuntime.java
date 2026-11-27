@@ -1664,9 +1664,10 @@ final class LanguageRuntime {
     // The legacy descriptor pins also serve as the unchanged base of the Float profiles.
     private static final Pin RUNTIME_MODEL_INDEX =
             new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
+    private static final Pin RUNTIME_NOMINAL_INDEX =
+            new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
 
-    private static Map<String, Pin> runtimeModelPins(byte[] bytes) throws IOException {
-        var pin = RUNTIME_MODEL_INDEX;
+    private static Map<String, Pin> runtimeModelPins(byte[] bytes, Pin pin) throws IOException {
         if (bytes.length != pin.size() || !digest(bytes).equals(pin.sha256()))
             throw new IOException("Runtime model entry index fingerprint mismatch");
         var pins = new TreeMap<String, Pin>();
@@ -1680,15 +1681,17 @@ final class LanguageRuntime {
 
     private static Map<String, Pin> runtimeModelPins(JarFile archive) throws IOException {
         var index = archive.getJarEntry(ENTRY_INDEX);
-        if (index == null || index.isDirectory() || index.getSize() != RUNTIME_MODEL_INDEX.size())
+        var pin = archive.getJarEntry(NominalModelBindings.RECORD) == null ? RUNTIME_MODEL_INDEX : RUNTIME_NOMINAL_INDEX;
+        if (index == null || index.isDirectory() || index.getSize() != pin.size())
             throw new IOException("Runtime model entry index fingerprint mismatch");
         try (var input = archive.getInputStream(index)) {
-            return runtimeModelPins(input.readNBytes(RUNTIME_MODEL_INDEX.size() + 1));
+            return runtimeModelPins(input.readNBytes(pin.size() + 1), pin);
         }
     }
 
     static void verifyRuntimeModelPayload(Path classes) throws IOException {
-        verifyPayload(classes, runtimeModelPins(Files.readAllBytes(classes.resolve(ENTRY_INDEX))), Set.of());
+        var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
+        verifyPayload(classes, runtimeModelPins(index, RUNTIME_NOMINAL_INDEX), Set.of());
     }
 
     static void verifyEveryPairPayload(Path classes) throws IOException {

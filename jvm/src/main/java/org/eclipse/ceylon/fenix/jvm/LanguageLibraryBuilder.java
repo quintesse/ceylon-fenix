@@ -762,6 +762,10 @@ public final class LanguageLibraryBuilder {
                 provenance.put(pin.upstream(), pin.digest());
                 var bytes = selectedArray != null && pin == CALLABLE_DESCRIPTOR_PIN
                         ? SelectedArrayRuntimeProduct.withNullAdmission(entry.getValue()) : entry.getValue();
+                if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
+                    bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources);
+                    provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
+                }
                 if (selectedString && pin.resource().equals(UTIL_SOURCE)) {
                     bytes = PrimitiveArrayRuntimeProduct.withExceptionFactory(bytes, readPinned(PRIMITIVE_ARRAY_EXCERPT, resources));
                     bytes = appendUtilMember(bytes, readPinned(RETHROW_UTIL_EXCERPT, resources));
@@ -964,7 +968,11 @@ public final class LanguageLibraryBuilder {
             if (floatArrayOperations) write(classes.resolve(RECORDS + FloatArrayRuntimeProduct.OPERATIONS),
                     FloatArrayRuntimeProduct.OPERATIONS_RECORD.getBytes(StandardCharsets.UTF_8));
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
-            if (runtimeModel != null) runtimeModel.record(classes, checked, provenance, STRING_PIN.upstream(), STRING_PIN.digest());
+            if (runtimeModel != null) {
+                runtimeModel.record(classes, checked, provenance, STRING_PIN.upstream(), STRING_PIN.digest());
+                NominalModelBindings.record(classes, checked, provenance);
+                NominalDescriptorProduct.record(classes);
+            }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
             if (selectedString) LanguageRuntime.verifySelectedPrimitiveViewsPayload(classes);

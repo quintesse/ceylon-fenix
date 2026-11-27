@@ -2,26 +2,71 @@ package org.eclipse.ceylon.fenix.runtime.model;
 
 import java.lang.module.ModuleFinder;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.common.Backends;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
 import org.eclipse.ceylon.model.typechecker.model.Package;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
+import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 
 /** Loader-local model materialized from the registered artifact's authenticated facts. */
 final class RegisteredLanguageModel {
-    private record Graph(Map<Class<?>, Package> owners, String namespace, java.lang.Module systemModule) {}
+    private record Graph(Map<Class<?>, Package> owners, String namespace, java.lang.Module systemModule,
+            Module module, Map<Class<?>, org.eclipse.ceylon.model.typechecker.model.Class> declarations,
+            Map<TypeDescriptor, Type> converted) implements TypeDescriptor.Resolver {
+        @Override public Module findModuleForClass(Class<?> owner) {
+            if (!declarations.containsKey(owner)) throw new IllegalArgumentException("Unbound nominal owner: " + owner.getName());
+            return module;
+        }
+
+        @Override public TypeDeclaration findTypeDeclaration(Module owner, String binaryName) {
+            if (owner == module) {
+                for (var binding : declarations.entrySet()) {
+                    if (!binding.getKey().getName().equals(binaryName)) continue;
+                    var declaration = binding.getValue();
+                    var pkg = owners.get(binding.getKey());
+                    if (pkg.getModule() == module && pkg.getDirectMember(declaration.getName(), null, false) == declaration)
+                        return declaration;
+                }
+            }
+            throw new IllegalArgumentException("Unbound nominal declaration: " + binaryName);
+        }
+
+        @Override public synchronized Type resolve(TypeDescriptor descriptor) {
+            if (!(descriptor instanceof TypeDescriptor.Class nominal))
+                throw new IllegalArgumentException("Expected a registered nominal descriptor");
+            var owner = nominal.getKlass();
+            findModuleForClass(owner);
+            var arguments = nominal.arguments();
+            var arity = declarations.get(owner).getTypeParameters().size();
+            if (arguments.size() != arity)
+                throw new IllegalArgumentException("Wrong registered nominal arity: " + owner.getName());
+            if (arity != 0 && (!(arguments.getFirst() instanceof TypeDescriptor.Class argument)
+                    || argument.getKlass() != ceylon.language.Character.class))
+                throw new IllegalArgumentException("Expected the registered Character argument");
+            var existing = converted.get(descriptor);
+            if (existing != null) return existing;
+            var type = nominal.toType(this);
+            converted.put(descriptor, type);
+            return type;
+        }
+    }
 
     private static volatile Graph graph;
 
     private RegisteredLanguageModel() {}
 
     private static synchronized void bootstrap(Map<String, String> coordinates, Map<String, Boolean> visibility,
-            Map<String, String> paths, Class<?> owner) {
+            Map<String, String> paths, Class<?> owner, Map<Class<?>, Map<String, String>> nominal) {
         if (graph != null) throw new IllegalStateException("Language model already installed");
         if (owner.getClassLoader() != RegisteredLanguageModel.class.getClassLoader())
             throw new IllegalArgumentException("Language model owner belongs to another loader");
@@ -59,7 +104,47 @@ final class RegisteredLanguageModel {
         if (bound == null) throw new IllegalArgumentException("Language model owner package is undeclared");
         var owners = new IdentityHashMap<Class<?>, Package>();
         owners.put(owner, bound);
-        graph = new Graph(Collections.unmodifiableMap(owners), coordinates.get("namespace"), provider);
+        var declarations = new IdentityHashMap<Class<?>, org.eclipse.ceylon.model.typechecker.model.Class>();
+        for (var entry : nominal.entrySet()) {
+            var binary = entry.getKey();
+            var fields = entry.getValue();
+            var pkg = language.getDirectPackage(fields.get("package"));
+            if (pkg == null || binary.getClassLoader() != RegisteredLanguageModel.class.getClassLoader()
+                    || !binary.getName().equals(pkg.getNameAsString() + "." + fields.get("name"))
+                    || binary.getEnclosingClass() != null)
+                throw new IllegalArgumentException("Invalid nominal owner: " + binary.getName());
+            declarations.put(binary, declaration(pkg, fields));
+            owners.put(binary, pkg);
+        }
+        graph = new Graph(Collections.unmodifiableMap(owners), coordinates.get("namespace"), provider, language,
+                Collections.unmodifiableMap(declarations), new HashMap<>());
+    }
+
+    private static org.eclipse.ceylon.model.typechecker.model.Class declaration(Package pkg, Map<String, String> fields) {
+        var unit = unit(pkg, fields.get("source"));
+        var declaration = new org.eclipse.ceylon.model.typechecker.model.Class();
+        declaration.setName(fields.get("name"));
+        declaration.setShared(Boolean.parseBoolean(fields.get("shared")));
+        declaration.setFinal(Boolean.parseBoolean(fields.get("final")));
+        declaration.setSerializable(Boolean.parseBoolean(fields.get("serializable")));
+        if (fields.get("native").equals("header")) declaration.setNativeBackends(Backends.HEADER);
+        declaration.setContainer(pkg);
+        declaration.setScope(pkg);
+        declaration.setUnit(unit);
+        var name = fields.get("parameter");
+        if (!name.isEmpty()) {
+            var parameter = new TypeParameter();
+            parameter.setName(name);
+            parameter.setCovariant(fields.get("variance").equals("out"));
+            parameter.setDeclaration(declaration);
+            parameter.setContainer(declaration);
+            parameter.setScope(declaration);
+            parameter.setUnit(unit);
+            declaration.setTypeParameters(List.of(parameter));
+        }
+        unit.addDeclaration(declaration);
+        pkg.addMember(declaration);
+        return declaration;
     }
 
     private static Module module(String name, String version) {
@@ -86,6 +171,10 @@ final class RegisteredLanguageModel {
 
     private static Package resolvePackage(Class<?> owner) {
         return graph.owners().get(owner);
+    }
+
+    private static Type resolveType(TypeDescriptor descriptor) {
+        return graph.resolve(descriptor);
     }
 
     private static java.lang.Module resolveSystemModule(Class<?> owner) {

@@ -2900,3 +2900,26 @@ adapter outputs and include anonymous and member class ownership.
 The authenticated String binding identifies the checked declaration,
 native input and emitted binary owner.
 [M238.2 evidence](docs/history/milestone-238-2-explicit-runtime-model-graph.md)
+
+## M238.3 registered nominal type conversion
+
+The complete pinned upstream `TypeDescriptor.java` is retained under
+`model-support/upstream/` for the exact model-bearing descriptor build.
+The original copyright and license header is unchanged. Its SHA-256
+is `76b9066af771fae3bb9ef53ae08572c9666c3456cd6c271f1d36eb38d5a3b42e`
+at `060c4faecbcf0f334565832354683b4bb1d31e2c`. The isolated
+javac parser checks enclosing classes, names, parameter types and
+source spans before selecting Generic.applyUseSiteVariance,
+Class.toType and Class.toProducedType.
+
+The factory and ordinary descriptor operations come from the existing
+binary-callable projection. The model-bearing build adds the selected
+methods and the graph resolver interface. The adaptations replace
+global module/model discovery and recursion with calls to the
+registered graph. The copied variance branch retains its actual
+`Type.setVariance` calls. An authenticated ledger records the three
+spans, exact input and output hashes and the substitutions. The
+separate nominal bindings ledger traces the Character JVM owner to
+its unchanged native Java and checked Ceylon inputs, and Singleton to
+its checked Ceylon implementation.
+[M238.3 evidence](docs/history/milestone-238-3-registered-nominal-type-model.md)

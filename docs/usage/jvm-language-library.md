@@ -1071,6 +1071,15 @@ String is a different class. Earlier descriptor and Float products
 retain their respective registration profiles.
 [M238.2 contract](../../specs/r4-explicit-runtime-model-graph.md)
 
+The current descriptor product also resolves the actual runtime
+descriptors for Character and Singleton<Character> to applied types
+in that registration. Singleton's argument refers to the same
+Character type that the registration resolves directly. This
+internal lookup uses the two checked class headers and preserves
+their original source-unit and package identities. General
+metamodel lookup and other descriptor conversions remain open.
+[M238.3 contract](../../specs/r4-registered-nominal-type-model.md)
+
 ## Build the runtime-owned Float slice
 
 Build the boxed Float variant after staging the compiler. Pass it as the

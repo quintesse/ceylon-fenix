@@ -40,6 +40,7 @@ public final class RegisteredProgram {
     private static final String DESCRIPTORS = "META-INF/ceylon-fenix/language-descriptors.properties";
     private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
     private static final String MODEL_BINDING = "META-INF/ceylon-fenix/runtime-model-binding.tsv";
+    private static final String NOMINAL_BINDING = "META-INF/ceylon-fenix/runtime-nominal-bindings.tsv";
     private static final String MODEL_ADAPTER = "org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel";
     private static final String EXPECTED_INDEX = "@ENTRY_INDEX_SHA256@";
     private static final int EXPECTED_INDEX_SIZE = @ENTRY_INDEX_SIZE@;
@@ -181,15 +182,17 @@ public final class RegisteredProgram {
                 || !binding[2].startsWith(binding[1] + "::")
                 || !binding[0].equals(binding[2].replace("::", ".")) || !entries.containsKey(classEntry(binding[0])))
             throw new IOException("Unexpected runtime model owner: " + MODEL_BINDING);
-        var provenance = new HashSet<String>();
-        for (var line : text(entries, PROVENANCE).lines().skip(1).toList())
-            provenance.add(line.split("\\t", -1)[1]);
-        requireSource(provenance, binding[3]);
-        requireSource(provenance, binding[4]);
+        var provenance = new HashMap<String, String>();
+        for (var line : text(entries, PROVENANCE).lines().skip(1).toList()) {
+            var source = line.split("\\t", -1);
+            provenance.put(source[1], source[0]);
+        }
+        requireSource(provenance.keySet(), binding[3]);
+        requireSource(provenance.keySet(), binding[4]);
         var sources = new HashMap<String, String>();
         for (var pkg : facts.packages().keySet())
-            sources.put(pkg, requireSource(provenance, descriptorPath(pkg, "package.ceylon")));
-        sources.put("module", requireSource(provenance, descriptorPath(facts.coordinates().get("name"), "module.ceylon")));
+            sources.put(pkg, requireSource(provenance.keySet(), descriptorPath(pkg, "package.ceylon")));
+        sources.put("module", requireSource(provenance.keySet(), descriptorPath(facts.coordinates().get("name"), "module.ceylon")));
         var coordinates = new HashMap<>(facts.coordinates());
         coordinates.put("ownerPackage", binding[1]);
         try {
@@ -198,14 +201,46 @@ public final class RegisteredProgram {
             if (bridge.getClassLoader() != loader || owner.getClassLoader() != loader)
                 throw new IOException("Unexpected defining loader for the runtime model");
             var lookup = MethodHandles.privateLookupIn(bridge, MethodHandles.lookup());
-            var bootstrap = lookup.findStatic(bridge, "bootstrap",
-                    MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class));
-            bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner);
+            if (entries.containsKey(NOMINAL_BINDING)) {
+                var nominal = nominalBindings(facts, entries, provenance, loader);
+                var bootstrap = lookup.findStatic(bridge, "bootstrap",
+                        MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class, Map.class));
+                bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner, nominal);
+            } else {
+                var bootstrap = lookup.findStatic(bridge, "bootstrap",
+                        MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class));
+                bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner);
+            }
         } catch (VirtualMachineError | ThreadDeath fatal) {
             throw fatal;
         } catch (Throwable failure) {
             throw new IOException("Cannot install the registered language model", failure);
         }
+    }
+
+    private static Map<Class<?>, Map<String, String>> nominalBindings(ModuleFacts facts, Map<String, byte[]> entries,
+            Map<String, String> provenance, ArtifactLoader loader) throws IOException, ClassNotFoundException {
+        var result = new HashMap<Class<?>, Map<String, String>>();
+        var rows = text(entries, NOMINAL_BINDING).lines().skip(1).toList();
+        if (rows.size() != 2) throw new IOException("Unexpected registered nominal binding count");
+        for (var line : rows) {
+            var row = line.split("\\t", -1);
+            if (row.length != 18 || !"class".equals(row[3]) || !facts.packages().containsKey(row[1])
+                    || !row[2].startsWith(row[1] + "::") || !row[0].equals(row[2].replace("::", "."))
+                    || !row[5].equals(provenance.get(row[4])) || !row[9].equals(provenance.get(row[8]))
+                    || !"none".equals(row[16]) || !"none".equals(row[17]))
+                throw new IOException("Unexpected registered nominal binding: " + line);
+            var bytes = entries.get(classEntry(row[0]));
+            if (bytes == null || !row[6].equals(digest(bytes)))
+                throw new IOException("Registered nominal class fingerprint mismatch: " + row[0]);
+            var type = Class.forName(row[0], false, loader);
+            var name = row[2].substring(row[1].length() + 2);
+            var fields = Map.of("package", row[1], "name", name, "source", row[4], "shared", row[10],
+                    "final", row[11], "serializable", row[12], "native", row[13], "parameter", row[14], "variance", row[15]);
+            if (type.getClassLoader() != loader || result.putIfAbsent(type, fields) != null)
+                throw new IOException("Unexpected registered nominal defining loader or duplicate owner: " + row[0]);
+        }
+        return Map.copyOf(result);
     }
 
     private static String text(Map<String, byte[]> entries, String name) throws IOException {

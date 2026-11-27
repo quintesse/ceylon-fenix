@@ -2,6 +2,8 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.util.JavacTask;
+import com.sun.source.util.SourcePositions;
+import com.sun.source.util.Trees;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
@@ -11,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import javax.tools.*;
 import org.eclipse.ceylon.fenix.profile.CompilerPhase;
@@ -19,14 +22,20 @@ final class IsolatedJavac {
     private static final List<String> OPTIONS = List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8");
 
     static List<CompilationUnitTree> parse(Collection<Path> sources) throws IOException {
+        return parse(sources, (unit, positions) -> unit);
+    }
+
+    static <T> List<T> parse(Collection<Path> sources, BiFunction<CompilationUnitTree, SourcePositions, T> select)
+            throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         try (var manager = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
             var task = (JavacTask) compiler.getTask(new StringWriter(), manager, diagnostics, OPTIONS,
                     null, manager.getJavaFileObjectsFromPaths(sources));
-            var units = new ArrayList<CompilationUnitTree>();
-            task.parse().forEach(units::add);
+            var units = new ArrayList<T>();
+            var positions = Trees.instance(task).getSourcePositions();
+            task.parse().forEach(unit -> units.add(select.apply(unit, positions)));
             if (diagnostics.getDiagnostics().stream().anyMatch(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR))
                 throw new IllegalStateException("Cannot inventory staged Java source: " + diagnostics.getDiagnostics());
             return units;

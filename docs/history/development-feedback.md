@@ -12539,3 +12539,30 @@ SHA-256 `97bf137fd066763f4dd5975d9200ebbee55299f403e3829b787e0b6c00c27a14`
 on `5c16547dcf2f4a7bb849ad07573465c4758a4d98`. The wrapper, timeline,
 XML and timing comparisons are in `build/m238-2/round-2/completion/`.
 [M238.2 round 2 evidence](milestone-238-2-explicit-runtime-model-graph.md#2026-11-27-round-2-clean-validation-and-growth)
+
+## 2026-11-27 M238.3 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **582.6350914 seconds**. The 99 CLI, 421 JVM and 174 checker
+identities match M238.2. All 694 passed with zero failures,
+errors or skips. CLI finished last.
+
+The combined registration case now checks applied types for actual
+Character and Singleton<Character> runtime descriptors. It took
+42.170 JUnit seconds, up 0.564 from M238.2 and 9.077 from M229.
+The selected linkage peer took 19.845 seconds, up 0.213 from M238.2
+and 6.024 from M229. Both retain earlier cumulative signals and
+prior coverage. The wrapper increased 2.659 seconds from M238.2
+and 13.443 from M229, below the timing growth screens and the
+630-second batch reference.
+
+The 1,046 inputs have matching before and after manifests at
+SHA-256 `6bb486d288dede4c656a276c266ab7a1d8dd6d0fe13b12683ede340efd9f86e9`
+on `71c3fe79e61d0ae195a8ef449386b6927c621fb6`. The wrapper, timeline,
+XML and comparisons are under `build/m238-3/completion/`.
+[M238.3 growth evidence](milestone-238-3-registered-nominal-type-model.md#2026-11-27-runtime-growth-review)
