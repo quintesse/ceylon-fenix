@@ -9,12 +9,12 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.nio.file.Path;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.CheckedDeclarationGraph;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Disposition;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedOrderingRuntime;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
-import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
@@ -27,7 +27,6 @@ final class CheckedOrderingRuntimeProduct {
     static final String BINDINGS = "checked-ordering.tsv";
     private static final String PREFIX = "ceylon.language.";
     private static final String OBJECT = "Ljava/lang/Object;";
-    private static final String COMPARABLE = "Lceylon/language/Comparable;";
     private static final String COMPARISON = "Lceylon/language/Comparison;";
 
     record Slot(String owner, String member, String descriptor) {
@@ -38,7 +37,7 @@ final class CheckedOrderingRuntimeProduct {
     private record Site(String source, Node syntax, Declaration declaration, String kind, Slot slot) {}
 
     record Emission(Map<Branch, LanguageSelectionReport.Binding> branches, List<Site> sites,
-                    Set<Slot> derived, String characterBindings) {
+                    Set<Slot> derived, String characterBindings, CheckedDeclarationGraph graph) {
         String bindings(Path classes) throws IOException {
             var out = new StringBuilder("kind\tsource\tline\tdeclaration\towner\tmember\tdescriptor\n");
             var classFiles = new HashMap<String, ClassModel>();
@@ -62,16 +61,8 @@ final class CheckedOrderingRuntimeProduct {
                 if (method != null && method.code().isPresent())
                     calls(out, "jvm-call", site.source(), line, slot, method);
                 if (site.kind().equals("parameter") || site.kind().equals("bound") || site.kind().equals("owner")) continue;
-                var targets = new TreeSet<String>();
-                site.syntax().visit(new Visitor() {
-                    @Override public void visit(Tree.MemberOrTypeExpression expression) {
-                        var target = expression.getDeclaration();
-                        if (target != null && !target.isParameter())
-                            targets.add(target.getRefinedDeclaration().getQualifiedNameString());
-                        super.visit(expression);
-                    }
-                }.setExceptionHandler((error, node) -> { throw new IllegalStateException("Ordering dependency traversal", error); }));
-                for (var target : targets) row(out, "checked-reference", site.source(), line, target, slot);
+                for (var target : graph.attributedReferences(site.source(), site.syntax()))
+                    row(out, "checked-reference", site.source(), line, target, slot);
             }
             for (var slot : derived) {
                 row(out, "derived", "", 0, "", slot);
@@ -91,18 +82,17 @@ final class CheckedOrderingRuntimeProduct {
         }
     }
 
-    static Emission emit(VerifiedOrderingRuntime checked, Map<String, String> output, List<Diagnostic> diagnostics) {
+    static Emission emit(VerifiedOrderingRuntime checked, CheckedRuntimeAllocation allocation,
+            Map<String, String> output, List<Diagnostic> diagnostics) {
         var sites = new ArrayList<Site>();
         var branches = new IdentityHashMap<Branch, LanguageSelectionReport.Binding>();
-        var slots = new IdentityHashMap<Declaration, Slot>();
-        var derived = new LinkedHashSet<Slot>();
         for (var unit : checked.units()) {
             String source = unit.unit().sourceName();
             for (var selected : unit.selectedDeclarations()) {
                 var branch = selected.branch();
                 var syntax = selected.declaration();
                 var declaration = syntax.getDeclarationModel();
-                var slot = allocate(syntax);
+                var slot = allocation.slot(syntax);
                 var kind = switch (syntax) {
                     case Tree.TypeParameterDeclaration ignored -> "parameter";
                     case Tree.TypeConstraint ignored -> "bound";
@@ -114,71 +104,63 @@ final class CheckedOrderingRuntimeProduct {
                 sites.add(new Site(source, syntax, declaration, kind, slot));
                 branches.put(branch, new LanguageSelectionReport.Binding(slot.owner(), slot.member(), slot.descriptor(),
                         "Checked ordering " + kind));
-                if (kind.equals("default")) derived.add(new Slot(binary((Declaration) declaration.getContainer()), slot.member(), slot.descriptor()));
-                if (syntax instanceof Tree.ObjectDefinition object) {
-                    var owner = binary(object.getDeclarationModel()) + "_";
-                    derived.add(new Slot(owner, "<init>", "()V"));
-                    derived.add(new Slot(owner + "$$holder", "<type>", descriptor(owner + "$$holder")));
-                }
-                if (!kind.equals("bound") && slots.put(declaration, slot) != null)
-                    throw new IllegalStateException("Duplicate checked ordering declaration " + declaration.getQualifiedNameString());
             }
             if (unit.declarations().stream().filter(branch -> branch.disposition() == Disposition.CEYLON)
                     .anyMatch(branch -> !branches.containsKey(branch)))
                 throw new IllegalStateException("Incomplete checked ordering attribution for " + source);
             for (var refinement : unit.selectedRefinements()) {
-                var root = Objects.requireNonNull(slots.get(refinement.inherited()), "Unallocated ordering refinement root");
-                var slot = new Slot(PREFIX + refinement.owner().getName() + "_", root.member(), root.descriptor());
+                var slot = allocation.slot(refinement.syntax());
                 sites.add(new Site(source, refinement.syntax(), refinement.declaration(), "shortcut", slot));
             }
-        }
-        derived.add(new Slot(PREFIX + "Comparison", "<init>", "(Ljava/lang/String;)V"));
-        for (var owner : List.of("Comparable", "Enumerable")) {
-            derived.add(new Slot(PREFIX + owner, "$ceylon$language$" + owner + "$impl", "()Lceylon/language/" + owner + "$impl;"));
-            derived.add(new Slot(PREFIX + owner + "$impl", "<init>", "(Lceylon/language/" + owner + ";)V"));
         }
 
         var generated = new TreeMap<String, String>();
         var lowering = new ScalarLowering(diagnostics);
+        lowering.checkedAllocation(allocation);
         var comparison = checked.comparison();
-        generated.putAll(JavaEmitter.emitComparison(lowering.lowerComparison(comparison), metadata(comparison.base().getDeclarationModel())));
+        var comparisonFiles = new LinkedHashMap<String, String>();
+        var comparisonModel = comparison.base().getDeclarationModel();
+        comparisonFiles.put(comparisonModel.getName(), allocation.source(comparisonModel));
+        for (var syntax : comparison.cases())
+            comparisonFiles.put(syntax.getDeclarationModel().getName() + "_", allocation.source(syntax.getDeclarationModel()));
+        generated.putAll(JavaEmitter.emitComparison(lowering.lowerComparison(comparison), metadata(comparisonModel), comparisonFiles));
         var comparable = checked.comparable();
         var model = comparable.declaration().getDeclarationModel();
         generated.putAll(JavaEmitter.emitGenericComparable(Objects.requireNonNull(lowering.lowerComparable(comparable, comparison)),
-                model.getTypeParameters().getFirst().getName(), metadata(model)));
+                model.getTypeParameters().getFirst().getName(), metadata(model),
+                allocation.source(model), allocation.companionSource(model)));
         for (var extremum : checked.extrema()) {
-            var name = extremum.declaration().getName();
-            var slot = slots.get(extremum.declaration());
-            generated.put(slot.source(), JavaEmitter.emitExtremum(name, Objects.requireNonNull(lowering.lowerExtremum(extremum)), true));
+            var slot = allocation.member(extremum.declaration());
+            var bound = allocation.binary(CheckedStaticForwarders.recursiveBound(extremum.declaration()));
+            generated.put(slot.source(), JavaEmitter.emitCheckedNumericHolder(slot.member(), bound,
+                    extremum.declaration().getTypeParameters().getFirst().getName(), Objects.requireNonNull(lowering.lowerExtremum(extremum))));
         }
-        var characterBindings = CharacterRuntimeProduct.emit(checked.ordinalProtocols(), generated, true);
-        for (var entry : generated.entrySet())
-            if (output.putIfAbsent(entry.getKey(), entry.getValue()) != null)
-                throw new IllegalStateException("Competing checked ordering writer: " + entry.getKey());
+        var characterBindings = CharacterRuntimeProduct.emit(checked.ordinalProtocols(), generated, true, allocation);
+        allocation.publish(CheckedRuntimeAllocation.Writer.ORDERING, generated, output);
         if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
             throw new IllegalStateException("Cannot lower checked ordering: " + diagnostics);
         return new Emission(Collections.unmodifiableMap(branches), List.copyOf(sites),
-                Collections.unmodifiableSet(derived), characterBindings);
+                allocation.orderingDerived(), characterBindings, allocation.graph());
     }
 
-    private static Slot allocate(Tree.Declaration syntax) {
+    static Slot allocate(Tree.Declaration syntax, CheckedRuntimeAllocation allocation) {
         var declaration = syntax.getDeclarationModel();
         if (syntax instanceof Tree.TypeParameterDeclaration || syntax instanceof Tree.TypeConstraint) {
-            var owner = binary((Declaration) declaration.getContainer());
+            var owner = allocation.binary((Declaration) declaration.getContainer());
             return new Slot(owner, "<type>", descriptor(owner));
         }
         if (syntax instanceof Tree.InterfaceDefinition || syntax instanceof Tree.ClassDefinition) {
-            var owner = binary(declaration);
+            var owner = allocation.binary(declaration);
             return new Slot(owner, "<type>", descriptor(owner));
         }
         if (syntax instanceof Tree.ObjectDefinition) {
-            var owner = binary(declaration) + "_";
+            var owner = allocation.binary(declaration);
             return new Slot(owner, "get_", "()" + descriptor(owner));
         }
-        if (declaration.isToplevel()) return Objects.requireNonNull(staticSlot(declaration));
+        if (declaration.isToplevel()) return allocation.forwarder((Function) declaration);
         var owner = (TypeDeclaration) declaration.getContainer();
         var member = (TypedDeclaration) declaration;
-        var binary = binary(owner) + (member.isDefault() ? "$impl" : "");
+        var binary = allocation.binary(owner) + (member.isDefault() ? "$impl" : "");
         var result = erased(owner, member.getType());
         if (member instanceof Function method) {
             var parameters = new StringBuilder("(");
@@ -187,17 +169,6 @@ final class CheckedOrderingRuntimeProduct {
             return new Slot(binary, member.getName(), parameters.append(')').append(result).toString());
         }
         return new Slot(binary, SourceLibrarySymbols.getter(member.getName()), "()" + result);
-    }
-
-    static Slot staticSlot(Declaration declaration) {
-        var name = declaration.getName();
-        var owner = switch (name) {
-            case "smallest" -> LanguageRuntime.SMALLEST;
-            case "largest" -> LanguageRuntime.LARGEST;
-            default -> null;
-        };
-        return owner == null || declaration != declaration.getUnit().getLanguageModuleDeclaration(name) ? null
-                : new Slot(owner, name, "(" + COMPARABLE + COMPARABLE + ")" + COMPARABLE);
     }
 
     private static String erased(TypeDeclaration owner, Type type) {
@@ -211,7 +182,6 @@ final class CheckedOrderingRuntimeProduct {
     }
 
     private static String metadata(TypeDeclaration owner) { return CheckedEmissionRuntimeProduct.checkedTypeMetadata(owner); }
-    private static String binary(Declaration owner) { return PREFIX + owner.getName(); }
     static String descriptor(String owner) { return "L" + owner.replace('.', '/') + ";"; }
 
     static void row(StringBuilder out, String kind, String source, int line, String declaration, Slot slot) {

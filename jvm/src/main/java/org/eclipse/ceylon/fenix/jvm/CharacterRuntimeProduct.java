@@ -28,6 +28,11 @@ final class CharacterRuntimeProduct {
     }
 
     static String emit(VerifiedCharacterRuntime checked, Map<String, String> generated, boolean metadata) {
+        return emit(checked, generated, metadata, null);
+    }
+
+    static String emit(VerifiedCharacterRuntime checked, Map<String, String> generated, boolean metadata,
+            CheckedRuntimeAllocation allocation) {
         var ordinal = checked.ordinal().getDeclarationModel();
         var enumerable = checked.enumerable().getDeclarationModel();
         var other = enumerable.getTypeParameters().getFirst().getName();
@@ -38,7 +43,8 @@ final class CharacterRuntimeProduct {
             require(member.isFormal(), member.getName());
             ordinalSource.append("    ").append(signature(member, ordinal)).append(";\n");
         }
-        generated.put("ceylon/language/Ordinal.java", ordinalSource.append("}\n").toString());
+        generated.put(allocation == null ? "ceylon/language/Ordinal.java" : allocation.source(ordinal),
+                ordinalSource.append("}\n").toString());
         var enumerableSource = new StringBuilder(header(enumerable, metadata))
                 .append(" extends ").append(ordinal.getName()).append(use).append(" {\n")
                 .append("""
@@ -65,15 +71,17 @@ final class CharacterRuntimeProduct {
                         .append("(").append(arguments).append("); }\n");
                 var body = switch (statement) {
                     case Tree.AttributeDeclaration attribute -> projection(attribute.getSpecifierOrInitializerExpression()
-                            .getExpression().getTerm(), member);
-                    case Tree.MethodDeclaration method -> projection(method.getSpecifierExpression().getExpression().getTerm(), member);
+                            .getExpression().getTerm(), member, allocation);
+                    case Tree.MethodDeclaration method -> projection(method.getSpecifierExpression().getExpression().getTerm(), member, allocation);
                     default -> throw new IllegalStateException("Unexpected pinned Enumerable body " + member.getName());
                 };
                 companion.append("    public ").append(signature).append(" { return ").append(body).append("; }\n");
             }
         }
-        generated.put("ceylon/language/Enumerable.java", enumerableSource.append("}\n").toString());
-        generated.put("ceylon/language/Enumerable$impl.java", companion.append("}\n").toString());
+        generated.put(allocation == null ? "ceylon/language/Enumerable.java" : allocation.source(enumerable),
+                enumerableSource.append("}\n").toString());
+        generated.put(allocation == null ? "ceylon/language/Enumerable$impl.java" : allocation.companionSource(enumerable),
+                companion.append("}\n").toString());
         return """
                 source\tselection\towner\tmember\tdescriptor
                 language/src/ceylon/language/Comparable.ceylon\tself application with Object erasure\tceylon.language.Comparable\tcompare\t(Ljava/lang/Object;)Lceylon/language/Comparison;
@@ -122,19 +130,25 @@ final class CharacterRuntimeProduct {
         return "long";
     }
 
-    private static String projection(Tree.Term term, TypedDeclaration member) {
+    private static String projection(Tree.Term term, TypedDeclaration member, CheckedRuntimeAllocation allocation) {
         return switch (term) {
             case Tree.InvocationExpression call -> {
                 var target = (Tree.BaseMemberExpression) call.getPrimary();
                 var function = (Function) target.getDeclaration();
                 require(function.isFormal() && function.getContainer() == member.getContainer(), member.getName());
                 var argument = (Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst();
-                yield "owner." + function.getName() + "(" + projection(argument.getExpression().getTerm(), member) + ")";
+                var binding = allocation == null ? function.getName() : allocation.dispatch(call, function, target.getTarget());
+                yield "owner." + binding + "(" + projection(argument.getExpression().getTerm(), member, allocation) + ")";
             }
             case Tree.QualifiedMemberExpression read -> {
                 require(read.getDeclaration() == read.getUnit().getIntegerDeclaration().getDirectMember("sign", null, false),
                         member.getName());
-                yield "Integer.getSign(" + projection(read.getPrimary(), member) + ")";
+                var symbol = "Integer.getSign";
+                if (allocation != null) {
+                    var slot = allocation.integerSign(read);
+                    symbol = slot.owner().substring(slot.owner().lastIndexOf('.') + 1) + "." + slot.member();
+                }
+                yield symbol + "(" + projection(read.getPrimary(), member, allocation) + ")";
             }
             case Tree.BaseMemberExpression read -> {
                 var parameter = ((Function) member).getFirstParameterList().getParameters().getFirst();
@@ -142,7 +156,7 @@ final class CharacterRuntimeProduct {
                 yield parameter.getName();
             }
             case Tree.NaturalLiteral literal -> Long.parseLong(literal.getText()) + "L";
-            case Tree.NegativeOp negative -> "-" + projection(negative.getTerm(), member);
+            case Tree.NegativeOp negative -> "-" + projection(negative.getTerm(), member, allocation);
             default -> throw new IllegalStateException("Unexpected pinned Enumerable expression " + member.getName());
         };
     }

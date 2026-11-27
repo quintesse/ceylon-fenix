@@ -20,6 +20,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedPlatformUse;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedRefinement;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
+import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
@@ -45,7 +46,8 @@ final class LanguageJvmDeclarations {
     private LanguageJvmDeclarations() {}
 
     static UnitResult select(CheckedUnit unit, List<String> counterparts, Map<Declaration, Member> symbols,
-                             List<Diagnostic> diagnostics, VerifiedJvmLeaves.Body leaf, Set<Declaration> ownerRoots) throws IOException {
+                             List<Diagnostic> diagnostics, VerifiedJvmLeaves.Body leaf, Set<Declaration> ownerRoots,
+                             CheckedDeclarationGraph.Builder graph) throws IOException {
         var root = unit.compilationUnit();
         var declarations = new ArrayList<Candidate>();
         var sites = new IdentityHashMap<Declaration, Candidate>();
@@ -57,9 +59,12 @@ final class LanguageJvmDeclarations {
         var shortcuts = new ArrayList<Shortcut>();
         SemanticPipeline.visit(root, new Visitor() {
             private Candidate enclosing;
+            private Node bodyOwner;
+            private boolean metadata;
 
             @Override public void visit(Tree.Declaration node) {
                 var previous = enclosing;
+                var previousOwner = bodyOwner;
                 var declared = backend(node);
                 var effective = previous == null ? COMMON : previous.effective();
                 // A whole JS subtree is excluded, including declarations without their own native annotation.
@@ -70,19 +75,48 @@ final class LanguageJvmDeclarations {
                 if (model != null && (topLevel || model.isClassOrInterfaceMember() || declared != COMMON)) {
                     declarations.add(candidate);
                     sites.put(model, candidate);
+                    bodyOwner = node;
                 }
                 enclosing = candidate;
                 super.visit(node);
                 enclosing = previous;
+                bodyOwner = previousOwner;
             }
 
             @Override public void visit(Tree.SpecifierStatement statement) {
-                if (retainSelection && enclosing != null && statement.getRefinement() && enclosing.effective() != OTHER)
+                var previous = bodyOwner;
+                if (enclosing != null && statement.getRefinement() && enclosing.effective() != OTHER) {
                     shortcuts.add(new Shortcut(enclosing, statement));
+                    bodyOwner = statement;
+                }
                 super.visit(statement);
+                bodyOwner = previous;
+            }
+
+            @Override public void visit(Tree.AnnotationList annotations) {
+                var previous = metadata;
+                metadata = true;
+                super.visit(annotations);
+                metadata = previous;
+            }
+
+            @Override public void visit(Tree.InvocationExpression expression) {
+                record(expression);
+                super.visit(expression);
+            }
+
+            @Override public void visit(Tree.OperatorExpression expression) {
+                record(expression);
+                super.visit(expression);
+            }
+
+            private void record(Tree.Term expression) {
+                if (bodyOwner != null && enclosing.effective() != OTHER && counterparts.isEmpty())
+                    graph.reference(bodyOwner, enclosing.model(), expression, metadata);
             }
 
             @Override public void visit(Tree.MemberOrTypeExpression expression) {
+                record(expression);
                 var declaration = expression.getDeclaration();
                 var member = symbols.get(declaration);
                 if (member != null && (enclosing == null || enclosing.effective() != OTHER) && counterparts.isEmpty()) {
@@ -131,6 +165,7 @@ final class LanguageJvmDeclarations {
                     candidate.topLevel(), candidate.declared(), candidate.effective(),
                     disposition, linkedHeader == null ? 0 : linkedHeader.line());
             branches.add(branch);
+            graph.declaration(unit, candidate.node(), linkedHeader == null ? null : linkedHeader.node(), branch, counterparts);
             if (retainSelection && (disposition == CEYLON || disposition == CONTRACT && !counterparts.isEmpty()))
                 selectedDeclarations.add(new SelectedDeclaration(candidate.node(),
                         linkedHeader == null ? null : linkedHeader.node(), branch));
@@ -151,9 +186,12 @@ final class LanguageJvmDeclarations {
                 continue;
             var declaration = statement.getDeclaration();
             if (declaration != null && declaration.getContainer() instanceof ClassOrInterface owner
-                    && statement.getRefined() != null && statement.getSpecifierExpression() != null)
-                refinements.add(new SelectedRefinement(statement, owner, declaration, statement.getRefined(),
-                        statement.getSpecifierExpression().getExpression(), enclosing.effective()));
+                    && statement.getRefined() != null && statement.getSpecifierExpression() != null) {
+                var refinement = new SelectedRefinement(statement, owner, declaration, statement.getRefined(),
+                        statement.getSpecifierExpression().getExpression(), enclosing.effective());
+                graph.refinement(unit, refinement);
+                if (retainSelection) refinements.add(refinement);
+            }
         }
         return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection, selectedDeclarations, selectedUses, refinements);
     }

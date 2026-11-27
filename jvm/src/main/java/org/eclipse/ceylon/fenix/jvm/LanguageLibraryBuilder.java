@@ -691,7 +691,9 @@ public final class LanguageLibraryBuilder {
             generated.put("ceylon/language/" + aliases.owner() + ".java", project(aliases));
         }
         var ordering = selectedString ? VerifiedOrderingRuntime.from(selection) : null;
-        var checkedOrdering = ordering == null ? null : CheckedOrderingRuntimeProduct.emit(ordering, generated, diagnostics);
+        var checkedAllocation = ordering == null ? null : new CheckedRuntimeAllocation(selection, ordering,
+                CheckedNumericRuntimeProduct.units(selection), generated.keySet());
+        var checkedOrdering = ordering == null ? null : CheckedOrderingRuntimeProduct.emit(ordering, checkedAllocation, generated, diagnostics);
         if (boxedComparison && checkedOrdering == null) {
             var comparison = new ScalarLowering(diagnostics).lowerComparison(checked.comparison());
             if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
@@ -820,7 +822,7 @@ public final class LanguageLibraryBuilder {
         var checkedNumeric = selectedString ? numericSources.stream()
                 .map(source -> VerifiedNumericUnit.verifiedExport(source, selection)).toList() : checked.numericProtocols();
         if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
-        var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, generated, diagnostics) : null;
+        var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1006,10 +1008,12 @@ public final class LanguageLibraryBuilder {
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
+            if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
+            if (checkedAllocation != null) checkedAllocation.verifyDispatches(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

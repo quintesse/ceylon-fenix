@@ -42,6 +42,7 @@ final class CheckedStaticForwarders {
     static Map<Tree.Declaration, Forwarder> select(TypecheckResult checked, LanguageRuntime runtime) {
         var selected = new LinkedHashMap<Tree.Declaration, Forwarder>();
         if (runtime == null || !runtime.hasCheckedOrdering() && !runtime.hasCheckedNumeric()) return selected;
+        var bindings = new CheckedStaticBindings(runtime);
         for (var unit : checked.units()) for (var declaration : unit.compilationUnit().getDeclarations()) {
             if (!(declaration instanceof Tree.MethodDeclaration method)) continue;
             var model = method.getDeclarationModel();
@@ -56,13 +57,10 @@ final class CheckedStaticForwarders {
                     || !(primary.getDeclaration() instanceof Function target)
                     || call.getPositionalArgumentList() == null || call.getNamedArgumentList() != null)
                 continue;
-            var slot = runtime.hasCheckedOrdering() ? CheckedOrderingRuntimeProduct.staticSlot(target) : null;
-            var bound = method.getUnit().getLanguageModuleDeclaration("Comparable");
-            if (slot == null && runtime.hasCheckedNumeric()) {
-                slot = CheckedNumericRuntimeProduct.staticSlot(target);
-                bound = CheckedNumericRuntimeProduct.staticBound(target);
-            }
-            if (slot == null || !runtime.owns(slot.owner()) || variable(target, bound) == null) continue;
+            var bound = recursiveBound(target);
+            if (bound == null || variable(target, bound) == null) continue;
+            var binding = bindings.resolve(target, bound);
+            if (binding == null) continue;
             var variable = variable(model, bound);
             if (variable == null || call.getTypeModel().getDeclaration() != variable
                     || primary.getTarget().getTypeArgumentList().size() != 1
@@ -79,9 +77,15 @@ final class CheckedStaticForwarders {
             }
             if (arguments.size() == 2 && call.getPositionalArgumentList().getPositionalArguments().size() == 2)
                 selected.put(method, new Forwarder(model.getName(), unit.packageName(), unit.sourceName(), method,
-                        bound.getQualifiedNameString().replace("::", "."), slot, List.copyOf(arguments)));
+                        bound.getQualifiedNameString().replace("::", "."), binding.slot(), List.copyOf(arguments)));
         }
         return selected;
+    }
+
+    static Declaration recursiveBound(Function method) {
+        if (method.getTypeParameters().size() != 1) return null;
+        var bounds = method.getTypeParameters().getFirst().getSatisfiedTypes();
+        return bounds.size() == 1 ? bounds.getFirst().getDeclaration() : null;
     }
 
     private static TypeParameter variable(Function method, Declaration bound) {

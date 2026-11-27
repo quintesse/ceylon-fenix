@@ -21,26 +21,19 @@ public record VerifiedOrderingRuntime(VerifiedComparableUnit comparable, Verifie
         if (!source.successful()) throw new IllegalArgumentException("Ordering requires a verified language source set");
         var module = source.units().getFirst().unit().compilationUnit().getUnit().getPackage().getModule();
         var language = module.getPackage("ceylon.language");
-        Map<Declaration, Tree.Declaration> declarations = new IdentityHashMap<>();
-        Map<Declaration, VerifiedLanguageSourceSet.UnitResult> units = new IdentityHashMap<>();
-        for (var unit : source.units()) for (var syntax : unit.unit().compilationUnit().getDeclarations()) {
-            var model = syntax.getDeclarationModel();
-            if (declarations.put(model, syntax) != null)
-                throw new IllegalStateException("Duplicate checked owner " + model.getQualifiedNameString());
-            units.put(model, unit);
-        }
+        var graph = source.graph();
         var roots = ROOTS.stream().map(name -> language.getDirectMember(name, null, false)).toList();
-        var selected = roots.stream().map(root -> Objects.requireNonNull(units.get(root))).toList();
+        var selected = roots.stream().map(root -> graph.unit(graph.root(root).unit().sourceName())).toList();
         if (new HashSet<>(selected).size() != ROOTS.size()) throw new IllegalStateException("Incomplete ordering source family");
         var comparable = VerifiedComparableUnit.verified(selected.get(0).unit(), module);
         var comparison = VerifiedComparisonUnit.verified(selected.get(1).unit(), module);
         var characterModel = language.getDirectMember("Character", null, false);
-        var ordinal = (Tree.InterfaceDefinition) declarations.get(roots.get(2));
-        var enumerable = (Tree.InterfaceDefinition) declarations.get(roots.get(3));
-        var ordinalProtocols = VerifiedCharacterRuntime.verify((Tree.ClassDefinition) declarations.get(characterModel), ordinal, enumerable);
+        var ordinal = (Tree.InterfaceDefinition) graph.root(roots.get(2)).syntax();
+        var enumerable = (Tree.InterfaceDefinition) graph.root(roots.get(3)).syntax();
+        var ordinalProtocols = VerifiedCharacterRuntime.verify((Tree.ClassDefinition) graph.root(characterModel).syntax(), ordinal, enumerable);
         var extrema = roots.subList(4, 6).stream().map(root -> {
             var descriptor = VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d -> d.name().equals(root.getName())).findFirst().orElseThrow();
-            return VerifiedLanguageFunction.verified(descriptor, units.get(root).unit(), module);
+            return VerifiedLanguageFunction.verified(descriptor, graph.root(root).unit(), module);
         }).toList();
         return new VerifiedOrderingRuntime(comparable, comparison, ordinalProtocols, extrema, selected);
     }

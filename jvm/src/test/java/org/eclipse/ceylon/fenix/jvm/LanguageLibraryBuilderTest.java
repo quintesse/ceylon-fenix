@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -180,6 +182,7 @@ class LanguageLibraryBuilderTest {
         }
         var selection = VerifiedLanguageSourceSet.check(export);
         assertTrue(selection.successful());
+        assertCheckedOwnerAllocation(selection, staged);
         var refinement = CheckedEmissionRuntimeProduct.arrayRefinement(selection);
         var source = "language/src/ceylon/language/meta/model/Gettable.ceylon";
         var unit = SelectedArrayRuntimeProduct.unit(selection, source);
@@ -214,6 +217,92 @@ class LanguageLibraryBuilderTest {
         assertTrue(badStream.getMessage().endsWith("expected the checked stream input and immutable Boolean loop variable"),
                 badStream::getMessage);
         assertArrayEquals(before, Files.readAllBytes(staged));
+    }
+
+    private static void assertCheckedOwnerAllocation(VerifiedLanguageSourceSet.Result selection, Path staged) throws IOException {
+        var graph = selection.graph();
+        assertEquals(223, selection.units().size());
+        assertEquals(2198, graph.sites().stream().filter(site -> site.branch() != null).count());
+        var order = org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedOrderingRuntime.from(selection);
+        var numeric = CheckedNumericRuntimeProduct.units(selection);
+        var allocation = new CheckedRuntimeAllocation(selection, order, numeric, Set.of());
+        var sites = graph.unit("language/src/ceylon/language/Comparison.ceylon");
+        assertEquals(3, sites.selectedRefinements().size());
+        for (var refinement : sites.selectedRefinements()) {
+            var shortcut = graph.site(refinement.syntax());
+            assertTrue(graph.signature(shortcut).stream().anyMatch(edge -> edge.target() == refinement.inherited()));
+            assertTrue(allocation.slot(shortcut.syntax()).owner().endsWith(refinement.owner().getName() + "_"));
+        }
+        var numericModel = graph.unit("language/src/ceylon/language/Number.ceylon").selectedDeclarations().getFirst().declaration();
+        var parents = graph.signature(graph.site(numericModel)).stream().filter(edge -> edge.kind().name().equals("SATISFIES"))
+                .map(edge -> edge.target().getName()).toList();
+        assertTrue(parents.containsAll(List.of("Numeric", "Comparable")));
+        var plus = graph.unit("language/src/ceylon/language/plus.ceylon").selectedDeclarations().getFirst().declaration();
+        var expressions = graph.expressions(graph.site(plus));
+        assertTrue(expressions.stream().anyMatch(edge -> edge.syntax() instanceof Tree.SumOp));
+        assertTrue(expressions.stream().anyMatch(edge -> edge.kind().name().equals("METADATA")));
+        assertTrue(expressions.stream().anyMatch(edge -> edge.kind().name().equals("LOCAL")));
+        var missing = assertThrows(IllegalStateException.class, () -> new CheckedRuntimeAllocation(selection, order,
+                numeric.stream().filter(unit -> !unit.unit().sourceName().endsWith("/Summable.ceylon")).toList(), Set.of()));
+        assertTrue(missing.getMessage().contains("/plus.ceylon:") && missing.getMessage().contains("missing checked holder provider"),
+                missing::getMessage);
+        var collision = assertThrows(IllegalStateException.class, () -> new CheckedRuntimeAllocation(selection, order,
+                numeric, Set.of("ceylon/language/Equal_$$Holder.java")));
+        assertTrue(collision.getMessage().contains("ceylon.language.equal_$$holder"), collision::getMessage);
+
+        var dir = Files.createDirectories(staged.resolveSibling("derived-graph-claim"));
+        var primary = Files.writeString(dir.resolve("equal_.java"), """
+                package ceylon.language;
+                class equal_ { private static class $holder {} }
+                """);
+        var secondary = Files.writeString(dir.resolve("Carrier.java"), """
+                package ceylon.language;
+                class Carrier {}
+                class Equal_$$Holder {}
+                """);
+        var hosted = assertThrows(IllegalStateException.class, () -> allocation.verifyStaged(dir, List.of(primary, secondary)));
+        assertTrue(hosted.getMessage().contains("ceylon.language.Equal_$$Holder"), hosted::getMessage);
+        var emitted = new TreeMap<String, String>();
+        var diagnostics = new ArrayList<Diagnostic>();
+        CheckedOrderingRuntimeProduct.emit(order, allocation, emitted, diagnostics);
+        CheckedNumericRuntimeProduct.emit(selection, order, allocation, emitted, diagnostics);
+        assertTrue(diagnostics.isEmpty(), diagnostics::toString);
+        var generatedRoot = staged.resolveSibling("allocated-sources");
+        var generatedPaths = new ArrayList<Path>();
+        for (var entry : emitted.entrySet()) {
+            var path = generatedRoot.resolve(entry.getKey());
+            Files.createDirectories(path.getParent());
+            generatedPaths.add(Files.writeString(path, entry.getValue()));
+        }
+        var separate = Files.writeString(generatedRoot.resolve("Separate.java"), """
+                package ceylon.language;
+                final class Separate { private static final class ItsOwnMember {} }
+                """);
+        generatedPaths.add(separate);
+        assertDoesNotThrow(() -> allocation.verifyStaged(generatedRoot, generatedPaths));
+        var comparable = generatedRoot.resolve("ceylon/language/Comparable.java");
+        var legitimate = Files.readString(comparable);
+        var namedMember = legitimate.substring(0, legitimate.lastIndexOf('}')) + "    final class Unassigned {}\n}\n";
+        for (var contaminant : List.of(namedMember, legitimate + "final class Extra {}\n")) {
+            Files.writeString(comparable, contaminant);
+            var unassigned = assertThrows(IOException.class, () -> allocation.verifyStaged(generatedRoot, generatedPaths));
+            assertTrue(unassigned.getMessage().contains("unassigned checked JVM owner ceylon.language."
+                    + (contaminant == namedMember ? "Comparable$Unassigned" : "Extra")), unassigned::getMessage);
+        }
+        Files.writeString(comparable, legitimate);
+        var binary = graph.unit("language/src/ceylon/language/Binary.ceylon");
+        var shift = binary.selectedDeclarations().stream().map(site -> site.declaration().getDeclarationModel())
+                .filter(declaration -> declaration.getName().equals("rightLogicalShift")).findFirst().orElseThrow();
+        shift.setName("leftLogicalShift");
+        try {
+            var erased = assertThrows(IllegalStateException.class,
+                    () -> new CheckedRuntimeAllocation(selection, order, numeric, Set.of()));
+            assertTrue(erased.getMessage().contains("competing checked erased slot") && erased.getMessage().contains("leftLogicalShift"),
+                    erased::getMessage);
+        } finally {
+            shift.setName("rightLogicalShift");
+        }
+        assertFalse(Files.exists(staged.resolveSibling("selected-product")));
     }
     private static void assertLibraryRefusal(Path directory, String key, String pkg, String source,
             String message, int expectedLine) throws Exception {

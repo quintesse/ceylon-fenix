@@ -12840,3 +12840,27 @@ On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below
 The combined registration case now checks native String traversal, Integer, String and Character narrowing, present null and one original lookup across ordinary and independently compiled Ceylon paths. Earlier controls still execute. The wrapper moved +19.6544336 seconds against M238.5 and -22.4652165 against round 1. Combined registration moved +4.515 seconds and selected linkage moved +0.920. The same-host registration phases moved +3.556767 seconds. The marginal screen flagged wrapper. The CLI CompileCommandTest class started 2.696 seconds later than on M238.5. Its 16.304-second increase includes 4.515 seconds for registration, 0.920 for selected linkage and 10.872 summed across the other unchanged command cases, within JUnit rounding. The closing wrapper tail moved 0.655 seconds. The round 1 standalone stream flag did not recur.
 
 All 1,094 frozen inputs match SHA-256 `9f9d6ce868f55a070cb56534ea778ded097b2cf997f1578df50006a9e22bb0fa` at `07d21a76f8e1c326a43921bd99db398444ef53f0`. The wrapper output, timeline, XML, identities, manifests and growth comparisons are under `build/m237-9/completion/`. [Round 2 evidence](milestone-237-9-checked-internal-map.md#2026-11-27-round-2-verification)
+
+## 2026-11-27 M236.8 fresh clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below exited 0 in 608.5205104 seconds. CLI finished last. All 694 earlier cases ran freshly and passed, including 99 CLI, 421 JVM and 174 typechecker cases with zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing JVM collision case now verifies the whole-export graph and tests competing owners and erased slots plus a missing holder dependency. The existing selected compiler case refuses a same-named static target and inspects both multiply and modulo interface hops. The wrapper moved -14.9471574 seconds against M237.9, combined registration -0.874, and selected linkage +0.295. The matched phase sum changed +0.634438 seconds, including +0.344786 for the registered source build and +0.224351 for the earlier selected source build. No marginal screen fired. The expanded JVM collision check took 7.779 seconds against 7.807 on M237.9. The CLI command case group started 1.220 seconds earlier and its unchanged cases accounted for 12.451 fewer summed seconds. This explains most of the wrapper reduction alongside the case deltas and the 0.699-second shorter closing tail. The cumulative flags remain the two previously expanded CLI families.
+
+All 1,097 frozen inputs match SHA-256 `160ce4b2baaa6cb3ce5536e819557f92f2f9a8f5458c612e4f365d6cf4844051` at `d0ec65c766c15fb175d823a2423af08d8e70a57b`. The wrapper timing, timeline, test identities, manifests and growth comparisons are under `build/m236-8/completion/`. [M236.8 evidence](milestone-236-8-checked-owner-dependency-graph.md#2026-11-27-clean-validation-and-growth)
+
+## 2026-11-27 M236.8 round 2 clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below exited 0 in 615.9947503 seconds. CLI finished last. All 694 prior tests ran freshly and passed, including 99 CLI, 421 JVM and 174 typechecker tests with zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The selected and registered paths now verify equality's platform provider, the genuine native sign call and allocated companion and setter slots. The JVM allocation case rejects extra named binaries in otherwise complete writer files. The wrapper changed -7.4729175 seconds against M237.9 and +7.4742399 against round 1. Combined registration changed +0.301, selected linkage +0.364 and the JVM allocation check +0.024. Matched phases changed +0.861505 seconds. No marginal screen fired. Against M237.9 the CLI command class started 1.376 seconds earlier and its other command cases accounted for 7.248 fewer summed seconds. Its final wrapper tail took 0.484 seconds longer. Against round 1, the same class's other command cases accounted for 5.203 more summed seconds and the final wrapper tail took 1.183 seconds longer. The cumulative flags remain the two previously expanded CLI families.
+
+All 1,097 frozen inputs match SHA-256 `13489caa64065f741c5b37daf1081efc6ba562a91aeb0c1ae3e256a2c6723902` at `d0ec65c766c15fb175d823a2423af08d8e70a57b`. The wrapper, timelines, XML, identifiers and growth comparisons are under `build/m236-8/completion/`. [M236.8 round 2 evidence](milestone-236-8-checked-owner-dependency-graph.md#2026-11-27-round-2-verification)

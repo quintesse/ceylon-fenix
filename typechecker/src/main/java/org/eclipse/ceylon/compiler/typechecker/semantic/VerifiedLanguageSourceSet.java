@@ -119,7 +119,7 @@ public final class VerifiedLanguageSourceSet {
     }
 
     public record Result(VerifiedLanguageDescriptors descriptors, Map<String, String> sourceDigests,
-                         List<UnitResult> units, VerifiedMixedFloat mixedFloat) {
+                         List<UnitResult> units, VerifiedMixedFloat mixedFloat, CheckedDeclarationGraph graph) {
         public Result {
             sourceDigests = Map.copyOf(sourceDigests);
             units = List.copyOf(units);
@@ -255,12 +255,13 @@ public final class VerifiedLanguageSourceSet {
         for (var name : List.of("Type", "UnionType", "IntersectionType", "Functional", "Qualified", "nothingType"))
             ownerRoots.add(model.getDirectMember(name, null, false));
         var results = new ArrayList<UnitResult>();
+        var graph = new CheckedDeclarationGraph.Builder();
         for (var unit : units)
             results.add(LanguageJvmDeclarations.select(unit, counterparts.get(unit.sourceName()), symbols,
-                    bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName()), ownerRoots));
+                    bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName()), ownerRoots, graph));
         var floating = mixedFloat && results.stream().allMatch(UnitResult::successful)
                 ? VerifiedMixedFloat.verify(units, language, platform, members) : null;
-        return new Result(metadata, digests, results, floating);
+        return new Result(metadata, digests, results, floating, graph.build(results));
     }
 
     private static Module module(String name, String version) {

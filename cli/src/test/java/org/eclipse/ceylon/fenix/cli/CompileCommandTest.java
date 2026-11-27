@@ -4544,6 +4544,17 @@ class CompileCommandTest {
                 command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
                         "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString(), spanSource.toString(),
                         leastSource.toString(), greatestSource.toString(), addSource.toString(), multiplySource.toString(), mixedFloatSource.toString(), integerArithmeticSource.toString(), completeIntegerSource.toString()));
+        var shadow = Files.createDirectories(producerRoot.resolve("shadow")).resolve("local.ceylon");
+        Files.writeString(shadow, """
+                shared T plus<T>(T first, T second) given T satisfies Summable<T> => first;
+                shared T redirect<T>(T first, T second) given T satisfies Summable<T> => plus<T>(second,first);
+                """);
+        var refusedForwarder = dir.resolve("refused-shadow-forwarder.jar");
+        var rejectedForwarder = command("--library", "--source-root", producerRoot.toString(),
+                "--out", refusedForwarder.toString(), "--language-runtime", built.toString(), shadow.toString());
+        assertEquals(1, rejectedForwarder.exit, rejectedForwarder.err);
+        assertTrue(rejectedForwarder.err.contains("local.ceylon:2:"), rejectedForwarder.err);
+        assertFalse(Files.exists(refusedForwarder));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
@@ -5681,8 +5692,21 @@ class CompileCommandTest {
             var modulo = methodCalls(integral, "modulo", "(Ljava/lang/Object;)Ljava/lang/Object;").stream()
                     .map(CompileCommandTest::memberKey).toList();
             assertTrue(modulo.contains("ceylon/language/Integral.getString()Ljava/lang/String;"), modulo::toString);
+            assertTrue(modulo.contains("ceylon/language/Integral.remainder(Ljava/lang/Object;)Ljava/lang/Object;"), modulo::toString);
+            assertTrue(modulo.contains("ceylon/language/Summable.plus(Ljava/lang/Object;)Ljava/lang/Object;"), modulo::toString);
             assertTrue(modulo.contains("ceylon/language/AssertionError.<init>(Ljava/lang/String;)V"), modulo::toString);
             assertFalse(modulo.stream().anyMatch(call -> call.contains("toString")), modulo::toString);
+            var binary = jarBytes(language, "ceylon/language/Binary.class");
+            var support = methodCalls(binary, "set$bit", "(J)Z");
+            assertEquals(List.of(Opcode.INVOKEINTERFACE, Opcode.INVOKEVIRTUAL),
+                    support.stream().map(InvokeInstruction::opcode).toList());
+            assertEquals(List.of("ceylon/language/Binary.$ceylon$language$Binary$impl()Lceylon/language/Binary$impl;",
+                    "ceylon/language/Binary$impl.set$bit(J)Z"), support.stream().map(CompileCommandTest::memberKey).toList());
+            var delegates = methodCalls(binary, "set", "(J)Ljava/lang/Object;");
+            assertEquals(List.of(Opcode.INVOKEINTERFACE, Opcode.INVOKEINTERFACE),
+                    delegates.stream().map(InvokeInstruction::opcode).toList());
+            assertEquals(List.of("ceylon/language/Binary.set$bit(J)Z", "ceylon/language/Binary.set(JZ)Ljava/lang/Object;"),
+                    delegates.stream().map(CompileCommandTest::memberKey).toList());
         }
     }
 
@@ -5696,6 +5720,11 @@ class CompileCommandTest {
             var rows = new String(jarBytes(language, ledger), UTF_8).lines().toList();
             assertEquals(rows, report.get("[checked_ordering_bindings]"));
             assertEquals(3, rows.stream().filter(row -> row.startsWith("shortcut\t")).count());
+            var enumerable = jarBytes(language, "ceylon/language/Enumerable$impl.class");
+            var sign = methodCalls(enumerable, "offsetSign", "(Ljava/lang/Object;)J");
+            assertEquals(List.of(Opcode.INVOKEINTERFACE, Opcode.INVOKESTATIC), sign.stream().map(InvokeInstruction::opcode).toList());
+            assertEquals(List.of("ceylon/language/Enumerable.offset(Ljava/lang/Object;)J",
+                    "ceylon/language/Integer.getSign(J)J"), sign.stream().map(CompileCommandTest::memberKey).toList());
             for (var unit : List.of("Comparable", "Comparison", "Ordinal", "Enumerable", "smallest", "largest")) {
                 var source = "language/src/ceylon/language/" + unit + ".ceylon";
                 assertTrue(report.get("[sources]").contains(source + "\t" + pins.get(source).getFirst() + "\tdeclaration\t\t"));

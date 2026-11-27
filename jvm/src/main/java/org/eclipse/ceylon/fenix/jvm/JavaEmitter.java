@@ -57,6 +57,11 @@ final class JavaEmitter {
         return emitComparison(owners, "");
     }
     static Map<String, String> emitComparison(List<ComparisonOwner> owners, String metadata) {
+        return emitComparison(owners, metadata, owners.stream().collect(java.util.stream.Collectors.toMap(
+                ComparisonOwner::name, owner -> "ceylon/language/" + owner.name() + ".java")));
+    }
+
+    static Map<String, String> emitComparison(List<ComparisonOwner> owners, String metadata, Map<String, String> paths) {
         var names = new LinkedHashMap<Reference, String>();
         for (var owner : owners) names.put(owner.object().type(), "ceylon.language." + owner.name());
         var cases = owners.stream().filter(owner -> owner.object().hasSingletonHolder())
@@ -68,7 +73,7 @@ final class JavaEmitter {
             emitter.line("package ceylon.language;", null);
             if (owner.object().abstractClass()) metadata.lines().forEach(line -> emitter.line(line, null));
             emitter.comparisonOwner(owner, cases);
-            generated.put("ceylon/language/" + owner.name() + ".java", emitter.output().source());
+            generated.put(Objects.requireNonNull(paths.get(owner.name()), owner.name()), emitter.output().source());
         }
         return generated;
     }
@@ -107,6 +112,10 @@ final class JavaEmitter {
         return emitGenericComparable(comparable, other, "");
     }
     static Map<String, String> emitGenericComparable(ObjectType comparable, String other, String metadata) {
+        return emitGenericComparable(comparable, other, metadata, "ceylon/language/Comparable.java", "ceylon/language/Comparable$impl.java");
+    }
+
+    static Map<String, String> emitGenericComparable(ObjectType comparable, String other, String metadata, String source, String companionSource) {
         var declaration = "<" + other + " extends java.lang.Object & Comparable<" + other + ">>";
         var application = "<" + other + ">";
         var emitter = new JavaEmitter();
@@ -134,28 +143,31 @@ final class JavaEmitter {
         }
         emitter.line("}", null);
         companion.line("}", null);
-        return Map.of("ceylon/language/Comparable.java", emitter.output().source(),
-                "ceylon/language/Comparable$impl.java", companion.output().source());
+        return Map.of(source, emitter.output().source(), companionSource, companion.output().source());
     }
     static Map<String, String> emitNumber(ObjectType number,
             org.eclipse.ceylon.model.typechecker.model.Interface model) {
-        return emitNumericInterface(number, model, null, false);
+        return emitNumericInterface(number, model, null, false, null);
     }
     static Map<String, String> emitCheckedNumericInterface(ObjectType lowered,
-            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit) {
-        return emitNumericInterface(lowered, model, defaultBit, true);
+            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, CheckedRuntimeAllocation allocation) {
+        return emitNumericInterface(lowered, model, defaultBit, true, allocation);
     }
 
     private static Map<String, String> emitNumericInterface(ObjectType lowered,
-            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, boolean checkedMetadata) {
+            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, boolean checkedMetadata,
+            CheckedRuntimeAllocation allocation) {
         var name = model.getName();
         var bounds = NumberRuntimeProduct.parameters(model);
         var parameters = model.getTypeParameters().stream().map(p -> p.getName()).toList();
         var application = "<" + String.join(", ", parameters) + ">";
         var applied = name + application;
-        var accessor = "$ceylon$language$" + name + "$impl";
-        var companionType = name + "$impl";
+        var support = allocation == null ? null : allocation.companionSlots(model);
+        var accessor = support == null ? "$ceylon$language$" + name + "$impl" : support.accessor().member();
+        var companionType = support == null ? name + "$impl" : support.simpleName();
         var hasCompanion = defaultBit != null || lowered.members().stream().anyMatch(m -> m.bodyKind() != BodyKind.ABSTRACT);
+        if (allocation != null && hasCompanion != (support != null))
+            throw new IllegalStateException("Checked companion allocation disagrees with the body of " + model.getQualifiedNameString());
         var emitter = new JavaEmitter();
         var companion = new JavaEmitter();
         var header = NumberRuntimeProduct.header(model);
@@ -194,23 +206,28 @@ final class JavaEmitter {
             }
             if (defaultBit != null && checked.getName().equals("set")) {
                 var index = arguments.getFirst();
-                var bit = ((org.eclipse.ceylon.model.typechecker.model.Function) checked)
-                        .getFirstParameterList().getParameters().getLast().getName();
-                var supplier = "set$" + bit;
-                emitter.line("default boolean " + supplier + "(long " + index + ") { return "
+                var setter = (org.eclipse.ceylon.model.typechecker.model.Function) checked;
+                var bit = setter.getFirstParameterList().getParameters().getLast().getModel();
+                var slots = Objects.requireNonNull(allocation).defaultArgument(bit);
+                var supplier = slots.supplier().member();
+                var forwarder = slots.forwarder().member();
+                var overload = slots.overload().member();
+                emitter.line("default boolean " + forwarder + "(long " + index + ") { return "
                         + accessor + "()." + supplier + "(" + index + "); }", loweredMember.location());
-                emitter.line("default " + parameters.getFirst() + " set(long " + index
-                        + ") { return set(" + index + ", " + supplier + "(" + index + ")); }", loweredMember.location());
+                emitter.line("default " + parameters.getFirst() + " " + overload + "(long " + index
+                        + ") { return " + allocation.member(setter).member() + "(" + index + ", " + forwarder + "(" + index + ")); }",
+                        loweredMember.location());
                 companion.line("public boolean " + supplier + "(long " + index + ") { return "
                         + companion.expression(defaultBit) + "; }", defaultBit.location());
             }
         }
         emitter.line("}", null);
         var sources = new TreeMap<String, String>();
-        sources.put("ceylon/language/" + name + ".java", emitter.output().source());
+        sources.put(allocation == null ? "ceylon/language/" + name + ".java" : allocation.source(model), emitter.output().source());
         if (hasCompanion) {
             companion.line("}", null);
-            sources.put("ceylon/language/" + companionType + ".java", companion.output().source());
+            sources.put(allocation == null ? "ceylon/language/" + companionType + ".java" : allocation.companionSource(model),
+                    companion.output().source());
         }
         return sources;
     }

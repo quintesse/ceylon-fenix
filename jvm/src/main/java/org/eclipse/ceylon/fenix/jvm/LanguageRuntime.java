@@ -1965,6 +1965,8 @@ final class LanguageRuntime {
     boolean hasMixedFloat() { return entries.containsKey(MIXED_FLOAT); }
     boolean hasCheckedNumeric() { return entries.containsKey(CHECKED_NUMERIC_RECORD); }
     boolean hasCheckedOrdering() { return entries.containsKey(CHECKED_ORDERING_RECORD); }
+    byte[] checkedBindingEntry(String filename) { return entries.get("META-INF/ceylon-fenix/" + filename); }
+    byte[] checkedClassEntry(String owner) { return entries.get(owner.replace('.', '/') + ".class"); }
     boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER) || hasMixedFloat(); }
     boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA) || hasMixedFloat(); }
     boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES) || hasMixedFloat(); }

@@ -287,22 +287,31 @@ final class CheckedEmissionRuntimeProduct {
     }
 
     static Set<String> stagedOwners(Collection<Path> staged) throws IOException {
+        return new HashSet<>(stagedOwnerSources(staged).keySet());
+    }
+
+    record StagedOwner(String binary, Path path) {}
+
+    static Map<String, StagedOwner> stagedOwnerSources(Collection<Path> staged) throws IOException {
         var occupied = new HashSet<String>();
+        var sources = new LinkedHashMap<String, StagedOwner>();
         for (var unit : IsolatedJavac.parse(staged)) {
             var pkg = unit.getPackageName();
             if (pkg == null) throw new IOException("Staged Java source has no named package: " + unit.getSourceFile().getName());
+            var source = Path.of(unit.getSourceFile().toUri()).toAbsolutePath().normalize();
             for (var declaration : unit.getTypeDecls()) {
-                if (declaration instanceof ClassTree type) claimType(occupied, pkg + ".", type);
+                if (declaration instanceof ClassTree type) claimType(occupied, sources, source, pkg + ".", type);
             }
         }
-        return occupied;
+        return sources;
     }
 
-    private static void claimType(Set<String> occupied, String prefix, ClassTree type) {
+    private static void claimType(Set<String> occupied, Map<String, StagedOwner> sources, Path source, String prefix, ClassTree type) {
         var binary = prefix + type.getSimpleName();
         claimOwner(occupied, binary);
+        sources.put(SourceLibrarySymbols.ownerKey(binary, true), new StagedOwner(binary, source));
         for (var member : type.getMembers()) {
-            if (member instanceof ClassTree nested) claimType(occupied, binary + "$", nested);
+            if (member instanceof ClassTree nested) claimType(occupied, sources, source, binary + "$", nested);
         }
     }
 

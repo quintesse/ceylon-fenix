@@ -7441,6 +7441,11 @@ final class ScalarLowering {
     }
 
     private VerifiedNumericUnit verifiedIntegral;
+    private CheckedRuntimeAllocation checkedAllocation;
+
+    void checkedAllocation(CheckedRuntimeAllocation allocation) {
+        checkedAllocation = allocation;
+    }
 
     void registerCheckedNumeric(List<VerifiedNumericUnit> protocols, VerifiedComparableUnit comparable,
             VerifiedComparisonUnit comparison, boolean export) {
@@ -7472,8 +7477,10 @@ final class ScalarLowering {
         registerReferenceParents();
         registerReferenceRefinements();
         for (var member : members) {
-            if (member instanceof TypedDeclaration typed && linkedNumericProtocols.memberOwner(member) != null)
-                bindings.put(member, LinkedNumericProtocols.javaName(typed));
+            if (member instanceof TypedDeclaration typed && linkedNumericProtocols.memberOwner(member) != null) {
+                var allocated = checkedAllocation == null ? null : checkedAllocation.member(member);
+                bindings.put(member, allocated == null ? LinkedNumericProtocols.javaName(typed) : allocated.member());
+            }
         }
         if (export) bindings.put(objectString, "getString");
     }
@@ -7498,7 +7505,8 @@ final class ScalarLowering {
     private void bindComparableSlots(VerifiedComparableUnit comparable) {
         for (var member : comparable.declaration().getInterfaceBody().getStatements()) {
             var declaration = ((Tree.MethodDeclaration)member).getDeclarationModel();
-            bindings.put(declaration, declaration.getName());
+            var allocated = checkedAllocation == null ? null : checkedAllocation.member(declaration);
+            bindings.put(declaration, allocated == null ? declaration.getName() : allocated.member());
         }
     }
 
@@ -8673,7 +8681,8 @@ final class ScalarLowering {
         if (t instanceof Tree.NotEqualOp b && comparisonValue(b.getLeftTerm().getTypeModel()) && comparisonValue(b.getRightTerm().getTypeModel()))
             return new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,new IdentityExpr(expr(b.getLeftTerm()),expr(b.getRightTerm()),loc(b)),loc(b));
         if (t instanceof Tree.NotEqualOp b && openOrdering(b.getLeftTerm().getTypeModel(),b.getRightTerm().getTypeModel())) {
-            var equality=new MemberCall(Kind.BOOLEAN,expr(b.getLeftTerm()),"equals",List.of(boundary(expr(b.getRightTerm()),Kind.ERASED,b)),loc(b));
+            var binding = checkedAllocation == null ? "equals" : checkedAllocation.equality(b, b.getLeftTerm().getTypeModel());
+            var equality=new MemberCall(Kind.BOOLEAN,expr(b.getLeftTerm()),binding,List.of(boundary(expr(b.getRightTerm()),Kind.ERASED,b)),loc(b));
             return new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,equality,loc(b));
         }
         if(t instanceof Tree.BinaryOperatorExpression b && nativeType(b.getLeftTerm().getTypeModel()) && nativeType(b.getRightTerm().getTypeModel())
@@ -8951,7 +8960,9 @@ final class ScalarLowering {
                 : new CastExpr(scalar(argument,n),value,loc(n));
         var getter=(Value)required(protocol.getDirectMember("negated",null,false));
         var receiver=new CastExpr(references.get(protocol),value,loc(n));
-        return adapt(new MemberCall(scalar(getter.getType(),n),receiver,memberBinding(getter),List.of(),loc(n)),argument,n);
+        var binding = checkedAllocation == null ? memberBinding(getter)
+                : checkedAllocation.dispatch(n, getter, applied.getTypedReference(getter, List.of()));
+        return adapt(new MemberCall(scalar(getter.getType(),n),receiver,binding,List.of(),loc(n)),argument,n);
     }
     private Expr arithmeticOperator(Tree.BinaryOperatorExpression n) {
         String protocolName=n instanceof Tree.SumOp ? "Summable" : n instanceof Tree.DifferenceOp ? "Invertible"
@@ -8974,7 +8985,9 @@ final class ScalarLowering {
         if(scale) { var snapshot="$s"+nextSnapshot++; prefix.add(stmt("local",snapshot,input.type(),input,List.of(),List.of(),n)); input=new LocalRead(input.type(),snapshot,loc(n)); }
         var left=new CastExpr(references.get(protocol),boundary(receiver,references.get(protocol),n),loc(n));
         var right=boundary(input,Kind.ERASED,n);
-        var result=adapt(new MemberCall(scalar(method.getType(),n),left,memberBinding(method),List.of(right),loc(n)),argument,n);
+        var binding = checkedAllocation == null ? memberBinding(method)
+                : checkedAllocation.dispatch(n, method, applied.getTypedReference(method, List.of()));
+        var result=adapt(new MemberCall(scalar(method.getType(),n),left,binding,List.of(right),loc(n)),argument,n);
         return prefix.isEmpty()?result:region(prefix,result,n);
     }
 
@@ -9010,7 +9023,9 @@ final class ScalarLowering {
         if (open) left=new CastExpr(references.get(originalComparable),left,loc(n));
         var right = expr(n.getRightTerm());
         consume(right, scalar(argument, n), n);
-        return new MemberCall(scalar(method.getType(), n), left, memberBinding(method),
+        var binding = checkedAllocation == null ? memberBinding(method)
+                : checkedAllocation.dispatch(n, method, applied.getTypedReference(method, List.of()));
+        return new MemberCall(scalar(method.getType(), n), left, binding,
                 List.of(boundary(right, Kind.ERASED, n)), loc(n));
     }
     private boolean text(Expr e) {
@@ -9969,8 +9984,10 @@ final class ScalarLowering {
             Kind result = memberResult(method,c);
             if (!statement && result == Kind.VOID) reject(c, "Void call is only supported as a statement");
             var operands = new ArrayList<Expr>(); operands.add(recv); operands.addAll(args);
+            var binding = checkedAllocation != null && checkedAllocation.member(slot) != null
+                    ? checkedAllocation.dispatch(c, slot, primary.getTarget()) : memberBinding(method);
             var raw = new MemberCall(result, sequenceSlotReceiver(slot, operands.getFirst(), c),
-                    memberBinding(method), operands.subList(1, operands.size()), loc(c));
+                    binding, operands.subList(1, operands.size()), loc(c));
             if (indexSearch && !statement) return sequenceIndexResult(raw, scalar(c.getTypeModel(), c), c);
             if (sequenceListResultSlot(root(method)) && listType(c.getTypeModel(), sequences)) return raw;
             if(statement && !method.isDeclaredVoid() && streamDispatch(method)) scalar(c.getTypeModel(),c);
