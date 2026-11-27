@@ -49,8 +49,8 @@ public final class SummaryActuals {
         inputs.values.clear();
         check(totals.$clone() == totals && totals.getSize() == 2 && inputs.opens == 1, "eager summary identity clone");
         var ordinary = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
-        var sum = method(ordinary, Iterable.class, long.class);
-        var map = method(ordinary, Iterable.class, long.class, long.class);
+        var sum = method(ordinary, Map.class, Iterable.class, long.class);
+        var map = method(ordinary, Map.class, Iterable.class, long.class, long.class);
         var ordinaryTotals = (Map<?,?>) sum.invoke(null, new InputStream<>(List.of(value(0), value(5), value(8))), 10L);
         var ordinaryMap = (Map<?,?>) map.invoke(null, entries, 80L, 100L);
         check(((ceylon.language.Integer) ordinaryTotals.get(ceylon.language.String.instance("present"))).longValue() == 23
@@ -74,7 +74,7 @@ public final class SummaryActuals {
 
     private static void verifyCheckedCarriers(SummaryCalls compiler, Class<?> ordinary) throws Exception {
         var bucket = ceylon.language.String.instance("bucket");
-        var optionalReader = method(ordinary, Map.class, String.class);
+        var optionalReader = method(ordinary, ceylon.language.Character.class, Map.class, String.class);
         var letter = ceylon.language.Character.instance('p');
         var missing = compiler.collect(new InputStream<>(List.of(letter, ceylon.language.Character.instance('z'))));
         var present = compiler.collect(new InputStream<>(List.of(letter)));
@@ -85,8 +85,8 @@ public final class SummaryActuals {
                 "checked exists narrows absent and present accumulator input");
 
         var array = new Array<>(INTEGER, Array.ofSize_, 3, value(4));
-        var arrayCall = method(ordinary, Array.class);
-        var sizedCall = method(ordinary, long.class);
+        var arrayCall = method(ordinary, Map.class, Array.class);
+        var sizedCall = method(ordinary, Map.class, long.class);
         var ordinaryArray = (Map<?,?>) arrayCall.invoke(null, array);
         var ordinarySized = (Map<?,?>) sizedCall.invoke(null, 3L);
         check(compiler.arrayTotal(array).get(bucket).longValue() == 12
@@ -275,9 +275,10 @@ public final class SummaryActuals {
         return TypeDescriptor.klass(ceylon.language.Tuple.class, input, input, EMPTY);
     }
 
-    private static java.lang.reflect.Method method(Class<?> owner, Class<?>... types) {
+    private static java.lang.reflect.Method method(Class<?> owner, Class<?> result, Class<?>... types) {
         var method = java.util.Arrays.stream(owner.getDeclaredMethods())
-                .filter(candidate -> java.util.Arrays.equals(candidate.getParameterTypes(), types))
+                .filter(candidate -> candidate.getReturnType() == result
+                        && java.util.Arrays.equals(candidate.getParameterTypes(), types))
                 .findFirst().orElseThrow();
         method.setAccessible(true);
         return method;

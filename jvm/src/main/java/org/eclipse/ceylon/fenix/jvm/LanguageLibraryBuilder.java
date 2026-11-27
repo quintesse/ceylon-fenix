@@ -824,6 +824,7 @@ public final class LanguageLibraryBuilder {
         if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
         var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
         var checkedSummary = registeredMixed ? SummaryRuntimeProduct.emit(checkedAllocation, generated) : null;
+        var checkedKeys = registeredMixed ? KeyViewsRuntimeProduct.emit(checkedAllocation, generated) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1005,7 +1006,7 @@ public final class LanguageLibraryBuilder {
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
-                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance, checkedSummary);
+                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance, checkedSummary, checkedKeys);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
@@ -1016,6 +1017,7 @@ public final class LanguageLibraryBuilder {
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
             if (checkedAllocation != null) checkedAllocation.verifyDispatches(classes);
             if (checkedSummary != null) checkedSummary.record(classes);
+            if (checkedKeys != null) checkedKeys.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

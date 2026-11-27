@@ -36,7 +36,7 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageS
 
 /** Shared symbols for checked families that publish into one mixed source tree. */
 final class CheckedRuntimeAllocation {
-    enum Writer { ORDERING, NUMERIC, SUMMARY, SHARED }
+    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, SHARED }
     private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source) {}
     record Contribution(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration, Slot slot, String role,
                         List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}
@@ -406,21 +406,33 @@ final class CheckedRuntimeAllocation {
 
     void claimContributionOwner(Declaration declaration, Writer writer, String binary, String source) {
         var site = graph.root(declaration);
+        claimOwner(site, writer, binary, source);
+        owners.putIfAbsent(declaration, binaryClaims.get(key(binary)));
+    }
+
+    void claimAnchoredOwner(Node syntax, String binary, String source) {
+        claimOwner(graph.site(syntax), Writer.KEYS, binary, source);
+    }
+
+    private void claimOwner(CheckedDeclarationGraph.Site site, Writer writer, String binary, String source) {
         var claim = new Owner(writer, site, binary, source);
         if (binaryClaims.putIfAbsent(key(binary), claim) != null || derivedOwners.contains(key(binary)))
             throw new IllegalStateException(site.location() + ": competing contribution owner " + binary);
-        owners.putIfAbsent(declaration, claim);
     }
 
     void claimAnonymous(Declaration declaration, String binary) {
+        claimAnonymous(graph.root(declaration).syntax(), binary);
+    }
+
+    void claimAnonymous(Node anchor, String binary) {
         if (binaryClaims.containsKey(key(binary)) || !derivedOwners.add(key(binary)))
-            throw new IllegalStateException(graph.root(declaration).location() + ": competing derived owner " + binary);
+            throw new IllegalStateException(graph.site(anchor).location() + ": competing derived owner " + binary);
     }
 
     Slot contribution(Node syntax, Slot slot, String role) {
         var site = graph.site(syntax);
         claimSlot(site, slot);
-        if (!role.startsWith("omitted-") && !role.equals("checked-constructor")) {
+        if (!role.startsWith("omitted-") && !role.startsWith("derived-") && !role.equals("checked-constructor")) {
             sites.put(syntax, slot);
             members.put(site.declaration(), slot);
         }

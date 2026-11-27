@@ -267,8 +267,10 @@ final class ScalarIr {
     record DirectCall(Kind type, String binding, List<Expr> arguments, Location location) implements Expr {
         DirectCall { arguments = List.copyOf(arguments); }
     }
-    record NominalDescriptor(String owner, Location location) implements Expr {
+    record NominalDescriptor(String owner, List<Expr> arguments, Location location) implements Expr {
         static final Reference TYPE = new Reference(LanguageRuntime.TYPE_DESCRIPTOR);
+        NominalDescriptor { arguments = List.copyOf(arguments); }
+        NominalDescriptor(String owner, Location location) { this(owner, List.of(), location); }
         public Kind type() { return TYPE; }
     }
     record RuntimeField(Kind type, String owner, String field, Location location) implements Expr {}

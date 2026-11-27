@@ -47,7 +47,7 @@ final class LinkedSummary {
                         "ceylon.language::map", SummaryRuntimeProduct.DEFAULT_FACTORY, true));
     }
 
-    private static Slot binding(LanguageRuntime runtime, List<String[]> rows, String role, String source, String declaration,
+    static Slot binding(LanguageRuntime runtime, List<String[]> rows, String role, String source, String declaration,
                                 String expected, boolean isStatic) {
         var candidates = rows.stream().filter(row -> row.length == 8 && row[0].equals(role) && row[1].equals(source)
                 && row[3].equals(declaration) && row[6].equals(expected)).toList();

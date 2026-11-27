@@ -7584,9 +7584,10 @@ class CompileCommandTest {
         assertEquals(8, bindings.size());
         for (var row : bindings) assertEquals(row[4], sha256(jarBytes(jar, row[3])), row[3]);
         var members = new String(jarBytes(jar, records + "checked-map-members.tsv"), UTF_8);
-        assertEquals(2, members.lines().filter(line -> line.endsWith("\tjavac bridge")).count());
+        assertEquals(2, members.lines().filter(line -> line.endsWith("\tjavac bridge") && line.contains("\t$clone\t")).count());
+        assertEquals(1, members.lines().filter(line -> line.endsWith("\tgetKeys\t()Lceylon/language/Category;\tjavac bridge")).count());
         var selection = new String(jarBytes(jar, records + "checked-map-selection.tsv"), UTF_8);
-        assertEquals(2, selection.lines().filter(line -> line.endsWith("\tdeferred Set-compatible keys")).count());
+        assertEquals(2, selection.lines().filter(line -> line.endsWith("\tchecked keys getter")).count());
         assertEquals(1, selection.lines().filter(line -> line.endsWith("\tgetOrDefault\tCEYLON\tchecked default")).count());
         var summaryProof = new String(jarBytes(jar, records + "checked-summary-map.tsv"), UTF_8);
         assertTrue(summaryProof.contains("	ceylon.language::Integer.remainder	ceylon.language.Integer	remainder	(JJ)J	LREM"));
@@ -7597,7 +7598,18 @@ class CompileCommandTest {
         assertTrue(summary.methods().stream().filter(method -> method.methodName().equalsString("hash"))
                 .flatMap(method -> method.code().orElseThrow().elementStream())
                 .anyMatch(element -> element instanceof Instruction instruction && instruction.opcode() == Opcode.LREM));
-        assertNull(jar.getJarEntry("ceylon/language/Set.class"));
+        assertNotNull(jar.getJarEntry("ceylon/language/Set.class"));
+        assertNull(jar.getJarEntry("ceylon/language/emptySet_.class"));
+        var map = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Map.class"));
+        var bridge = map.methods().stream().filter(method -> method.methodName().equalsString("getKeys")
+                && method.methodType().equalsString("()Lceylon/language/Category;")).findFirst().orElseThrow();
+        assertTrue(bridge.flags().has(java.lang.reflect.AccessFlag.BRIDGE));
+        assertTrue(bridge.code().orElseThrow().elementStream().anyMatch(element -> element instanceof InvokeInstruction call
+                && call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals("ceylon/language/Map.getKeys()Lceylon/language/Set;")));
+        var keyProof = new String(jarBytes(jar, records + "checked-key-views.tsv"), UTF_8);
+        assertTrue(keyProof.contains("ceylon.language::Entry.key\tceylon.language.Entry\tgetKey"));
+        assertTrue(keyProof.contains("ceylon.language::identity\tceylon.language.identity_\tidentity"));
+        assertEquals(7, keyProof.lines().filter(line -> line.startsWith("omitted\t")).count());
     }
 
     private void verifyRegisteredTypeMetamodel(String root, Path runtime, Path expanded) throws Exception {
@@ -7614,10 +7626,13 @@ class CompileCommandTest {
         var mapActuals = root + "/InternalMapActuals.java";
         var summaryConsumer = root + "/consumer/SummaryCalls.ceylon";
         var summaryActuals = root + "/SummaryActuals.java";
+        var keysConsumer = root + "/consumer/KeyViewCalls.ceylon";
+        var optionalIdentity = root + "/consumer/OptionalIntegerId.ceylon";
+        var keysActuals = root + "/KeyViewsActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
-                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals)) {
+                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity, keysActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7665,7 +7680,7 @@ class CompileCommandTest {
         var mapLibrary = dir.resolve("linked Map consumer.jar");
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
-                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer));
+                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7677,11 +7692,20 @@ class CompileCommandTest {
                     && memberKey(call).startsWith("ceylon/language/Iterable.summarize(")).count());
             assertEquals(2, summary.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
                     && memberKey(call).startsWith("ceylon/language/map_.map(")).map(CompileCommandTest::memberKey).distinct().count());
+            var keys = invocations(jarBytes(artifact, "consumer/KeyViewCalls.class")).stream().map(CompileCommandTest::memberKey).toList();
+            for (var target : List.of("Map.getKeys()Lceylon/language/Set;", "Correspondence.getKeys()Lceylon/language/Category;",
+                    "Set.$clone()Lceylon/language/Set;", "Collection.$clone()Lceylon/language/Collection;", "identity_.identity("))
+                assertTrue(keys.stream().anyMatch(slot -> slot.startsWith("ceylon/language/" + target)), keys::toString);
+            assertEquals(2, keys.stream().filter(name -> name.startsWith("ceylon/language/set_.set(")).distinct().count());
+            var identity = ClassFile.of().parse(jarBytes(artifact, "consumer/OptionalIntegerId.class"));
+            var keep = identity.methods().stream().filter(method -> method.methodName().equalsString("keep")).findFirst().orElseThrow();
+            assertEquals("(Lceylon/language/Integer;)Lceylon/language/Integer;", keep.methodType().stringValue());
+            assertTrue(keep.code().orElseThrow().elementStream().anyMatch(element -> element instanceof InvokeInstruction call
+                    && call.opcode() == Opcode.INVOKESTATIC && memberKey(call).startsWith("ceylon/language/identity_.identity(")));
         }
-        var rejectedMapSource = root + "/RefusedKeys.ceylon";
+        var rejectedMapSource = root + "/RefusedKeyPaths.ceylon";
         Files.writeString(dir.resolve(rejectedMapSource), """
-                void mapKeys(Map<String,Integer?> input) { print(input.keys); }
-                void correspondenceKeys(Correspondence<Object,Integer?> input) { print(input.keys); }
+                void algebra(Set<String> left, Set<String> right) { value outside = left.union(right); }
                 void privateStream() {
                     value input = [1,2,3];
                     value output = input.summarize<String,Integer>((Integer n) => "key",
@@ -7692,14 +7716,13 @@ class CompileCommandTest {
         var rejectedMap = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
                 runtime.toString(), rejectedMapSource);
         assertEquals(1, rejectedMap.exit, rejectedMap.err);
-        assertEquals(2, rejectedMap.err.lines().filter(line -> line.contains("unlinked Set-valued refinement")).count());
         assertTrue(rejectedMap.err.contains("Checked Summary and map require a registered Iterable carrier"), rejectedMap.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
         var javaClasses = Files.createDirectory(dir.resolve("type metamodel Java"));
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
-                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals)));
+                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals, keysActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

@@ -52,6 +52,8 @@ final class SummaryRuntimeProduct {
     private final Tree.Constructor size;
     private final Set<Declaration> callbacks = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private Slot bodySlot;
+    private List<CheckedRuntimeAllocation.Contribution> contributions;
+    private List<CheckedRuntimeAllocation.ContributionCall> calls;
 
     private SummaryRuntimeProduct(CheckedRuntimeAllocation allocation) {
         this.allocation = allocation;
@@ -96,6 +98,8 @@ final class SummaryRuntimeProduct {
                         }
                     """.stripTrailing().formatted(allocation.slot(product.summarize).member()) + prior.substring(close);
         });
+        product.contributions = allocation.contributions();
+        product.calls = allocation.contributionCalls();
         return product;
     }
 
@@ -450,7 +454,7 @@ final class SummaryRuntimeProduct {
     void record(Path classes) throws IOException {
         var models = new HashMap<String, ClassModel>();
         var out = new StringBuilder("kind\tsource\tline\tdeclaration\towner\tmember\tdescriptor\topcode\n");
-        for (var contribution : allocation.contributions()) {
+        for (var contribution : contributions) {
             var slot = contribution.slot();
             var method = CheckedOrderingRuntimeProduct.verify(classes, models, slot);
             row(out, contribution.role(), contribution.syntax(), contribution.declaration(), slot, "");
@@ -466,7 +470,7 @@ final class SummaryRuntimeProduct {
                     edge.kind().name() + " " + edge.lexicalOwner().getQualifiedNameString() + " " + edge.target().getQualifiedNameString())
                     .distinct().forEach(edge -> row(out, "checked-signature-edge", contribution.syntax(), edge, slot, ""));
         }
-        for (var call : allocation.contributionCalls()) {
+        for (var call : calls) {
             row(out, "checked-invoke", call.syntax(), call.declaration(), call.target(), call.opcode().name());
             if (call.reference() != null)
                 row(out, "checked-applied-call", call.syntax(), call.reference().getFullType().asString(),

@@ -55,6 +55,20 @@ Map<String,Integer> ordinarySized(Integer count) {
 Character? ordinaryOptionalCharacter(Map<String,Character?> input, String key)
     => input.get(key);
 
+Set<String> ordinaryKeys(Map<String,Integer?> values) => values.keys;
+Category<Object> ordinaryCorrespondenceKeys(Correspondence<Object,Integer?> values) => values.keys;
+Set<String> ordinarySet(Iterable<String,Null> input) => set<String>(input);
+String? ordinaryIdentity(String? input) => identity<String?>(input);
+Set<String> ordinarySetIdentity(Set<String> input) => identity<Set<String>>(input);
+Boolean ordinarySetDiffers(Set<String> left, Set<String> right) => left != right;
+
+class KeyIdentityToken(shared Integer number) {}
+Integer ordinaryPrivateIdentity(Integer number) {
+    value token = KeyIdentityToken(number);
+    KeyIdentityToken same = identity<KeyIdentityToken>(token);
+    return same.number;
+}
+
 shared void run() {
     value first = literal<Nothing>();
     value again = literal<Nothing>();

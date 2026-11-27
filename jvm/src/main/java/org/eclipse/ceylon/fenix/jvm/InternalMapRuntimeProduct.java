@@ -41,7 +41,7 @@ final class InternalMapRuntimeProduct {
     private InternalMapRuntimeProduct() {}
 
     static void stage(Path sources, Collection<Path> javaFiles, VerifiedLanguageSourceSet.Result selection,
-                      byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary) throws IOException {
+                      byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary, KeyViewsRuntimeProduct keys) throws IOException {
         for (var pin : PINS.entrySet()) {
             if (!pin.getValue().equals(selection.sourceDigests().get(pin.getKey())))
                 throw new IOException("Unexpected checked Map source fingerprint: " + pin.getKey());
@@ -59,8 +59,9 @@ final class InternalMapRuntimeProduct {
         verifyCorrespondence(correspondenceFace);
         verifyCollection((Tree.InterfaceDefinition) collection);
         var mapSource = MAP.formatted(metadata(map)).replace("    @Override Map<? extends Key, ? extends Item> $clone();", summary.mapClone());
-        write(sources, javaFiles, "ceylon/language/Map.java", mapSource);
-        write(sources, javaFiles, "ceylon/language/Correspondence.java", CORRESPONDENCE.formatted(metadata(correspondence)));
+        write(sources, javaFiles, "ceylon/language/Map.java", addMember(mapSource, keys.mapGetter()));
+        write(sources, javaFiles, "ceylon/language/Correspondence.java",
+                addMember(CORRESPONDENCE.formatted(metadata(correspondence)), keys.correspondenceGetter()));
         write(sources, javaFiles, "ceylon/language/Collection.java", COLLECTION.formatted(metadata(collection)));
         var baseSource = BASE.formatted(metadata(base))
                 .replace("    private final TypeDescriptor item;", "    private final TypeDescriptor key;\n    private final TypeDescriptor item;")
@@ -73,6 +74,11 @@ final class InternalMapRuntimeProduct {
         Files.createDirectories(nativeSource.getParent());
         javaFiles.add(Files.write(nativeSource, raw, java.nio.file.StandardOpenOption.CREATE_NEW));
         provenance.put(NATIVE, SHA);
+    }
+
+    private static String addMember(String source, String member) {
+        int close = source.lastIndexOf("\n}");
+        return source.substring(0, close) + "\n" + member + source.substring(close);
     }
 
     private static void write(Path sources, Collection<Path> javaFiles, String name, String source) throws IOException {
@@ -345,6 +351,9 @@ final class InternalMapRuntimeProduct {
                 new Slot(MAP_SOURCE, "contains", MAP_TYPE, "contains", "(" + OBJECT + ")Z", "checked default"),
                 new Slot(MAP_SOURCE, "getOrDefault", MAP_TYPE, "getOrDefault", "(" + DESCRIPTOR + OBJECT + OBJECT + ")" + OBJECT, "checked default"),
                 new Slot(MAP_SOURCE, "clone", MAP_TYPE, "$clone", "()Lceylon/language/Map;", "checked default"),
+                new Slot(CORRESPONDENCE_SOURCE, "keys", CORRESPONDENCE_TYPE, "getKeys", KeyViewsRuntimeProduct.CORRESPONDENCE_KEYS_DESC, "checked default"),
+                new Slot(MAP_SOURCE, "keys", MAP_TYPE, "getKeys", KeyViewsRuntimeProduct.MAP_KEYS_DESC, "checked refinement"),
+                new Slot(MAP_SOURCE, "keys", MAP_TYPE, "getKeys", KeyViewsRuntimeProduct.CORRESPONDENCE_KEYS_DESC, "javac bridge"),
                 new Slot(NATIVE, "", OWNER, "<init>", "(" + DESCRIPTOR + DESCRIPTOR + "Ljava/util/Map;)V", "native constructor"),
                 new Slot(NATIVE, "", OWNER, "get", "(" + OBJECT + ")" + OBJECT, "native"),
                 new Slot(NATIVE, "", OWNER, "defines", "(" + OBJECT + ")Z", "native"),
@@ -392,7 +401,7 @@ final class InternalMapRuntimeProduct {
             var header = checked.getInterfaceBody().getToken().getLine();
             selected.put(first, "checked owner");
             if (!source.equals(COLLECTION_SOURCE))
-                selected.put(member(checked, "keys").getIdentifier().getToken().getLine(), "deferred Set-compatible keys");
+                selected.put(member(checked, "keys").getIdentifier().getToken().getLine(), "checked keys getter");
             var unit = SelectedArrayRuntimeProduct.unit(result, source);
             var otherOwner = unit.declarations().stream().filter(branch -> branch.topLevel() && branch.line() > first)
                     .mapToInt(VerifiedLanguageSourceSet.Branch::line).min().orElse(java.lang.Integer.MAX_VALUE);

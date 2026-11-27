@@ -109,6 +109,8 @@ final class SourceLibrarySymbols {
     private boolean internalMap;
     private boolean summary;
     private boolean summaryArgument;
+    private boolean keyViews;
+    private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
@@ -152,12 +154,13 @@ final class SourceLibrarySymbols {
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
         symbols.internalMap = internalMap;
         symbols.summary = summary;
+        symbols.keyViews = keyViews;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -400,6 +403,7 @@ final class SourceLibrarySymbols {
         for (var statement : body.getStatements()) {
             if (statement instanceof Tree.AnyMethod method) {
                 var declaration = method.getDeclarationModel();
+                if (keyViews && LinkedKeyViews.optionalIdentityMethod(method)) boxedIdentityMethods.add(declaration);
                 if (!declaration.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
                         || declaration.isFormal() && !declaration.isShared())
                     reject(method, "Source library methods require one positional list without method type parameters");
@@ -490,6 +494,15 @@ final class SourceLibrarySymbols {
         memberSites.put(declaration, syntax);
     }
 
+    private boolean boxedIdentityBoundary(Node site) {
+        var declaration = switch (site) {
+            case Tree.AnyMethod method -> method.getDeclarationModel();
+            case Tree.Parameter parameter -> parameter.getParameterModel().getDeclaration();
+            default -> null;
+        };
+        return boxedIdentityMethods.contains(declaration);
+    }
+
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
         if (input.resolveAliases().getDeclaration() == site.getUnit().getCallableDeclaration()) {
             var signature = callableSignature(input, site.getUnit());
@@ -506,6 +519,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (keyViews) {
+            var keyView = LinkedKeyViews.signature(type, unit);
+            if (keyView != null) return keyView;
+        }
         if (internalMap) {
             var collection = LinkedMapRuntime.signature(type, unit);
             if (collection != null) return collection;
@@ -663,6 +680,8 @@ final class SourceLibrarySymbols {
                     "List<Float>", Set.of(LanguageRuntime.LIST, LanguageRuntime.FLOAT));
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
+        if (keyViews && LinkedKeyViews.optionalInteger(type, unit) && boxedIdentityBoundary(site))
+            return new TypeUse(LanguageRuntime.INTEGER, LanguageRuntime.INTEGER, "Integer?", Set.of(LanguageRuntime.INTEGER));
         if ((completeFloat || numericSingletons.contains(LinkedSingleton.Numeric.FLOAT)) && type.isExactly(unit.getFloatType())) return FLOAT;
         if (iterable.floatNonempty && type.isExactly(unit.getOptionalType(unit.getFloatType())))
             return new TypeUse(LanguageRuntime.FLOAT, LanguageRuntime.FLOAT, "Float?", Set.of(LanguageRuntime.FLOAT));
@@ -882,7 +901,9 @@ final class SourceLibrarySymbols {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
                 }
                 case Tree.ForStatement loop when internalMap && loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
-                        && LinkedMapRuntime.face(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null -> {
+                        && (LinkedMapRuntime.face(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null
+                            || keyViews && LinkedKeyViews.face(iterator.getSpecifierExpression().getExpression().getTypeModel(),
+                                    loop.getUnit()) == LinkedKeyViews.SET) -> {
                     expression(iterator.getSpecifierExpression().getExpression());
                     parameters.add(iterator.getVariable().getDeclarationModel());
                     statements(loop.getForClause().getBlock(), returnType);
@@ -962,6 +983,11 @@ final class SourceLibrarySymbols {
                 expression(comparison.getRightTerm());
             }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
+            case Tree.NotEqualOp comparison when keyViews
+                    && LinkedKeyViews.face(comparison.getLeftTerm().getTypeModel(), term.getUnit()) == LinkedKeyViews.SET -> {
+                expression(comparison.getLeftTerm());
+                expression(comparison.getRightTerm());
+            }
             case Tree.IfExpression selected when summaryArgument -> {
                 for (var condition : selected.getIfClause().getConditionList().getConditions()) {
                     if (condition instanceof Tree.BooleanCondition test) {
@@ -975,7 +1001,7 @@ final class SourceLibrarySymbols {
                 expression(selected.getIfClause().getExpression());
                 expression(selected.getElseClause().getExpression());
             }
-            case Tree.DefaultOp defaulted when summaryArgument -> {
+            case Tree.DefaultOp defaulted when summaryArgument || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm()) -> {
                 expression(defaulted.getLeftTerm());
                 expression(defaulted.getRightTerm());
             }
@@ -996,6 +1022,10 @@ final class SourceLibrarySymbols {
             case Tree.SequenceEnumeration stream when floatArray
                     && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null ->
                 LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()).forEach(this::expression);
+            case Tree.InOp membership when keyViews && LinkedKeyViews.face(membership.getRightTerm().getTypeModel(), membership.getUnit()) != null -> {
+                expression(membership.getLeftTerm());
+                expression(membership.getRightTerm());
+            }
             case Tree.InOp membership when internalMap
                     && LinkedMapRuntime.face(membership.getRightTerm().getTypeModel(), membership.getUnit()) != null -> {
                 expression(membership.getLeftTerm());
@@ -1051,12 +1081,19 @@ final class SourceLibrarySymbols {
             case Tree.QualifiedMemberExpression member -> {
                 if (internalMap) {
                     var mapSlot = LinkedMapRuntime.slot(member);
-                    if (mapSlot == LinkedMapRuntime.Slot.KEYS)
-                        reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                    if (mapSlot == LinkedMapRuntime.Slot.KEYS) {
+                        if (!keyViews) reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                        expression(member.getPrimary());
+                        break;
+                    }
                     if (mapSlot == LinkedMapRuntime.Slot.SIZE || mapSlot == LinkedMapRuntime.Slot.EMPTY) {
                         expression(member.getPrimary());
                         break;
                     }
+                }
+                if (keyViews && LinkedKeyViews.member(member) != null) {
+                    expression(member.getPrimary());
+                    break;
                 }
                 if (entryTuple && EntryTupleMetamodelProduct.entry(member.getPrimary().getTypeModel(), member.getUnit())) {
                     expression(member.getPrimary());
@@ -1112,6 +1149,21 @@ final class SourceLibrarySymbols {
                     if (written == null || written.size() != 2)
                         reject(invocation, "Linked Integer Array construction requires size and element");
                     written.values().forEach(this::expression);
+                    break;
+                }
+                if (keyViews && (LinkedKeyViews.factory(invocation) || LinkedKeyViews.publicIdentity(invocation))) {
+                    var model = (Function) ((Tree.BaseMemberExpression) primary).getDeclaration();
+                    var written = CheckedArguments.written(invocation, model);
+                    if (written == null) reject(invocation, "Checked set and identity require listed or specified arguments");
+                    var prior = summaryArgument;
+                    summaryArgument = true;
+                    try { written.values().forEach(this::expression); } finally { summaryArgument = prior; }
+                    break;
+                }
+                if (keyViews && primary instanceof Tree.QualifiedMemberExpression access && LinkedKeyViews.member(access) != null) {
+                    expression(access.getPrimary());
+                    for (var input : listedArguments(invocation, LinkedKeyViews.member(access).arity,
+                            "Checked key-view member requires its exact arguments")) expression(input.getExpression());
                     break;
                 }
                 if (summary && (LinkedSummary.map(invocation) || LinkedSummary.summarize(invocation))) {

@@ -1672,7 +1672,8 @@ final class JavaEmitter {
                     : reference(Objects.requireNonNull(library.values().get(x.binding())).binaryName()) + ".get_")
                     + "(" + arguments(x.arguments()) + ")");
             case NominalDescriptor x -> mapped(x, reference(LanguageRuntime.TYPE_DESCRIPTOR)
-                    + ".klass(" + reference(x.owner()) + ".class)");
+                    + ".klass(" + reference(x.owner()) + ".class"
+                    + (x.arguments().isEmpty() ? "" : ", " + arguments(x.arguments())) + ")");
             case RuntimeField x -> mapped(x, reference(x.owner()) + "." + x.field());
             case DeferredFloat x -> {
                 var name = "$floatElement" + deferredFloats++;

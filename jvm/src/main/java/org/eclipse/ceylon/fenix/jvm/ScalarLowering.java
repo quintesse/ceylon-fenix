@@ -1056,7 +1056,19 @@ final class ScalarLowering {
                     if (LinkedSummary.integerArray(source, receiver.getUnit()))
                         summaryArrayParameters.add(receiver.getDeclaration());
                 }
-                if (summaryCalls != null && !libraryUnits.contains(u) && LinkedSummary.integerArraySize(call) != null
+                if (keyViews != null && !sourceLibrary && LinkedKeyViews.factory(call)) {
+                    var model = (org.eclipse.ceylon.model.typechecker.model.Function)
+                            ((Tree.BaseMemberExpression) call.getPrimary()).getDeclaration();
+                    var arguments = CheckedArguments.written(call, model);
+                    var first = arguments == null ? null : arguments.get(model.getFirstParameterList().getParameters().getFirst());
+                    if (first != null && ungroup(first) instanceof Tree.BaseMemberExpression input && input.getDeclaration().isParameter()) {
+                        var type = input.getTypeModel().resolveAliases();
+                        if (type.getDeclaration() == input.getUnit().getIterableDeclaration()) summaryParameters.add(input.getDeclaration());
+                        if (LinkedSummary.integerArray(type, input.getUnit())) summaryArrayParameters.add(input.getDeclaration());
+                    }
+                }
+                if (keyViews != null && !libraryUnits.contains(u) && (LinkedKeyViews.factory(call) || LinkedKeyViews.publicIdentity(call))
+                        || summaryCalls != null && !libraryUnits.contains(u) && LinkedSummary.integerArraySize(call) != null
                         || linkedFloatArray && !libraryUnits.contains(u) && LinkedFloatArray.constructor(call) != null) {
                     if (call.getPositionalArgumentList() != null) call.getPositionalArgumentList().visit(this);
                     if (call.getNamedArgumentList() != null) call.getNamedArgumentList().visit(this);
@@ -1065,6 +1077,10 @@ final class ScalarLowering {
             @Override public void visitAny(Node n) {
                 if (summaryCalls != null && sourceLibrary && n instanceof Tree.Term term && term.getTypeModel() != null
                         && LinkedSummary.integerArray(term.getTypeModel(), n.getUnit())) {
+                    super.visitAny(n);
+                    return;
+                }
+                if (keyViews != null && n instanceof Tree.QualifiedMemberExpression access && LinkedKeyViews.member(access) != null) {
                     super.visitAny(n);
                     return;
                 }
@@ -2096,7 +2112,9 @@ final class ScalarLowering {
     private boolean linkedListPrefix;
     private boolean linkedInternalMap;
     private boolean linkedMapSignature;
+    private boolean linkedIdentitySignature;
     private LinkedSummary.Calls summaryCalls;
+    private LinkedKeyViews.Calls keyViews;
     private boolean summaryCallbackContext;
     private final Set<Declaration> summaryParameters = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> summaryArrayParameters = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2434,7 +2452,7 @@ final class ScalarLowering {
     }
     private OptionalValue optionalPrimitive(Kind primitive) {
         boolean publicBox = sourceLibrary && linkedFloatExtrema && primitive == Kind.FLOAT
-                || (integerParser != null || linkedMapSignature) && primitive == Kind.INTEGER;
+                || (integerParser != null || linkedMapSignature || linkedIdentitySignature) && primitive == Kind.INTEGER;
         if(numeric(primitive) && !publicBox)nativeViews.computeIfAbsent(primitive,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         return new OptionalValue(primitive, publicBox);
     }
@@ -2512,6 +2530,10 @@ final class ScalarLowering {
             var absent = activeFloatAbsence.absent();
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
+        }
+        if (keyViews != null) {
+            var face = LinkedKeyViews.face(t, unit);
+            if (face != null) return face;
         }
         if (linkedInternalMap) {
             var face = LinkedMapRuntime.face(t, unit);
@@ -3753,6 +3775,7 @@ final class ScalarLowering {
             linkedListPrefix = runtime.hasListPrefix();
             linkedInternalMap = runtime.hasInternalMap();
             summaryCalls = LinkedSummary.calls(runtime);
+            keyViews = LinkedKeyViews.calls(runtime);
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
@@ -3814,6 +3837,13 @@ final class ScalarLowering {
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
             for (var u : checked.units()) visitDemand(u, new Visitor() {
+                @Override public void visit(Tree.InvocationExpression n) {
+                    if (keyViews != null && candidate.declaration() == n.getUnit().getLanguageModuleDeclaration("identity")
+                            && LinkedKeyViews.publicIdentity(n)) {
+                        if (n.getPositionalArgumentList() != null) n.getPositionalArgumentList().visit(this);
+                        if (n.getNamedArgumentList() != null) n.getNamedArgumentList().visit(this);
+                    } else super.visit(n);
+                }
                 @Override public void visit(Tree.BaseMemberExpression n) {
                     if (n.getDeclaration() == candidate.declaration()) selected[0] = true;
                     super.visit(n);
@@ -5841,12 +5871,15 @@ final class ScalarLowering {
         projectedOrdering=projected(model);
         orderingVariable=projectedOrdering ? model.getTypeParameters().getLast() : ordering(model) ? model.getTypeParameters().getFirst() : null;
         boolean savedMapSignature = linkedMapSignature;
+        boolean savedIdentitySignature = linkedIdentitySignature;
         linkedMapSignature = sourceLibrary && linkedInternalMap && LinkedMapRuntime.inSignature(model);
+        linkedIdentitySignature = sourceLibrary && keyViews != null && LinkedKeyViews.optionalIdentityMethod(m);
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
             replacingNullElements=savedReplacement;
             activeFloatAbsence=savedAbsence;
             linkedMapSignature = savedMapSignature;
+            linkedIdentitySignature = savedIdentitySignature;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -6698,7 +6731,7 @@ final class ScalarLowering {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
                 if (linkedInternalMap && (source.type().equals(LinkedMapRuntime.MAP)
-                        || source.type().equals(LinkedMapRuntime.COLLECTION)))
+                        || source.type().equals(LinkedMapRuntime.COLLECTION) || source.type().equals(LinkedKeyViews.SET)))
                     return linkedMapTraversal(f, single, input, source, applied.getTypeArgumentList().getFirst());
                 boolean sourceFloat = floatStreams != null && floatStreams.iterable(input, linkedIterable) != null;
                 boolean publicFloats = linkedFloatArray && (source.type().equals(LinkedFloatArray.CARRIER)
@@ -7259,7 +7292,7 @@ final class ScalarLowering {
         if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
                 && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
         if (value.type() instanceof Callable from && expected instanceof Callable to && rangedPrefix(from, to)) return;
-        if (LinkedCallable.widens(value.type(), expected)) return;
+        if (LinkedCallable.widens(value.type(), expected) || keyViews != null && LinkedKeyViews.widens(value.type(), expected)) return;
         boolean text = expected == Kind.NULLABLE_STRING && text(value);
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
         if (value.type() == Kind.CHARACTER && expected instanceof Reference ref && linkedCharacter != null)
@@ -8301,8 +8334,14 @@ final class ScalarLowering {
             }
             if (t instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() instanceof Value) {
                 var slot = LinkedMapRuntime.slot(member);
-                if (slot == LinkedMapRuntime.Slot.KEYS)
-                    reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                if (slot == LinkedMapRuntime.Slot.KEYS) {
+                    if (keyViews == null)
+                        reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                    var face = LinkedMapRuntime.face(member.getPrimary().getTypeModel(), unit);
+                    var binding = face == LinkedMapRuntime.MAP ? keyViews.map() : keyViews.correspondence();
+                    return new RuntimeMemberCall(face == LinkedMapRuntime.MAP ? LinkedKeyViews.SET : LinkedKeyViews.CATEGORY,
+                            expr(member.getPrimary()), binding.member(), List.of(), loc(member));
+                }
                 if (slot == LinkedMapRuntime.Slot.SIZE || slot == LinkedMapRuntime.Slot.EMPTY)
                     return linkedMapRead(expr(member.getPrimary()), slot, List.of(), t.getTypeModel(), t);
             }
@@ -8315,6 +8354,25 @@ final class ScalarLowering {
                     return region(prelude, linkedMapRead(expr(receiver), LinkedMapRuntime.Slot.CONTAINS,
                             List.of(value), t.getTypeModel(), t), t);
                 }
+            }
+        }
+        if (keyViews != null) {
+            if (t instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() instanceof Value) {
+                var supported = LinkedKeyViews.member(member);
+                if (supported != null) return keyViewMember(member, supported, List.of(), t);
+            }
+            if (t instanceof Tree.InOp membership
+                    && LinkedKeyViews.face(membership.getRightTerm().getTypeModel(), unit) != null) {
+                var prelude = new ArrayList<Statement>();
+                var value = snapshotArgument(entryTupleBox(expr(membership.getLeftTerm()), membership), prelude);
+                var result = new RuntimeMemberCall(Kind.BOOLEAN, expr(membership.getRightTerm()), "contains", List.of(value), loc(t));
+                return region(prelude, result, t);
+            }
+            if ((t instanceof Tree.EqualOp || t instanceof Tree.NotEqualOp) && t instanceof Tree.BinaryOperatorExpression equality
+                    && LinkedKeyViews.face(equality.getLeftTerm().getTypeModel(), unit) == LinkedKeyViews.SET) {
+                var same = new RuntimeMemberCall(Kind.BOOLEAN, expr(equality.getLeftTerm()), "equals",
+                        List.of(entryTupleBox(expr(equality.getRightTerm()), t)), loc(t));
+                return t instanceof Tree.NotEqualOp ? new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, same, loc(t)) : same;
             }
         }
         if (linkedString && t instanceof Tree.QualifiedMemberExpression member) {
@@ -9557,6 +9615,74 @@ final class ScalarLowering {
                 && LinkedSummary.integerArraySize(call) != null;
     }
 
+    private Expr keyViewMember(Tree.QualifiedMemberExpression member, LinkedKeyViews.Member supported, List<Expr> args, Tree.Term site) {
+        if (args.size() != supported.arity) reject(site, "Checked key-view member requires its exact arguments");
+        List<Expr> inputs = switch (supported) {
+            case CONTAINS, EQUALS -> List.of(entryTupleBox(args.getFirst(), site));
+            case ANY, EVERY -> {
+                var value = args.getFirst();
+                if (!(value.type() instanceof Reference carrier) || !Set.of(LinkedMapRuntime.ITERABLE.binding(),
+                        LinkedKeyViews.SET.binding(), FloatArrayRuntimeProduct.OWNER, LinkedMapRuntime.COLLECTION.binding(),
+                        LinkedMapRuntime.MAP.binding()).contains(carrier.binding()))
+                    reject(site, "Checked Category membership requires a registered Iterable carrier");
+                yield List.of(new CastExpr(LinkedMapRuntime.ITERABLE, value, loc(site)));
+            }
+            default -> args;
+        };
+        return new RuntimeMemberCall(scalar(site.getTypeModel(), site), expr(member.getPrimary()), supported.javaName, inputs, loc(site));
+    }
+
+    private Expr identityDescriptor(Type actual, Node site) {
+        var type = actual.resolveAliases();
+        if (type.isObject() || type.isAnything())
+            return new NominalDescriptor(type.isAnything() ? LanguageRuntime.ANYTHING : "java.lang.Object", loc(site));
+        var face = LinkedKeyViews.identityFace(type, unit);
+        return face == null ? entryTupleDescriptor(type, site) : new NominalDescriptor(face.binding(),
+                type.getTypeArgumentList().stream().map(argument -> identityDescriptor(argument, site)).toList(), loc(site));
+    }
+
+    private Expr keyFactoryCall(Tree.InvocationExpression call) {
+        var target = (Tree.BaseMemberExpression) call.getPrimary();
+        var function = (org.eclipse.ceylon.model.typechecker.model.Function) target.getDeclaration();
+        var formals = function.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, function);
+        if (written == null || !written.containsKey(formals.getFirst()))
+            reject(call, "Checked set and identity require linked arguments");
+        var at = loc(call);
+        if (LinkedKeyViews.publicIdentity(call)) {
+            var slot = keyViews.identity();
+            var type = call.getTypeModel();
+            var descriptor = identityDescriptor(type, call);
+            var argument = entryTupleBox(expr(written.get(formals.getFirst())), call);
+            return linkedBoxedRead(new RuntimeCall(Kind.ERASED, slot.owner(), slot.member(), List.of(descriptor, argument), at),
+                    scalar(type, call), call);
+        }
+        if (LinkedKeyViews.face(call.getTypeModel(), unit) != LinkedKeyViews.SET)
+            reject(call, "Checked set requires an admitted nonnull Element");
+        var element = call.getTypeModel().getTypeArgumentList().getFirst();
+        var descriptor = element.isObject() ? new NominalDescriptor("java.lang.Object", at) : entryTupleDescriptor(element, call);
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : written.entrySet()) {
+            var expression = argument.getValue();
+            Expr value;
+            if (argument.getKey() == formals.getFirst()) value = summaryStream(expression, at);
+            else {
+                var saved = summaryCallbackContext;
+                summaryCallbackContext = true;
+                try { value = expr(expression); } finally { summaryCallbackContext = saved; }
+                if (!LinkedSummary.callback(value.type())) reject(expression, "Checked set requires a closed native binary chooser");
+            }
+            supplied.put(argument.getKey(), value);
+        }
+        var prelude = new ArrayList<Statement>();
+        supplied.replaceAll((parameter, value) -> snapshotArgument(value, prelude));
+        var slot = supplied.size() == 1 ? keyViews.omitted() : keyViews.full();
+        var inputs = new ArrayList<Expr>();
+        inputs.add(descriptor);
+        for (var formal : formals) if (supplied.containsKey(formal)) inputs.add(supplied.get(formal));
+        return region(prelude, new RuntimeCall(LinkedKeyViews.SET, slot.owner(), slot.member(), inputs, at), call);
+    }
+
     private Expr summaryIntegerArray(Tree.InvocationExpression call, org.eclipse.ceylon.model.typechecker.model.Function constructor) {
         var formals = constructor.getFirstParameterList().getParameters();
         var written = CheckedArguments.written(call, formals);
@@ -9582,7 +9708,8 @@ final class ScalarLowering {
         var value = expr(stream);
         if (!(value.type() instanceof Reference carrier)
                 || !Set.of(LinkedMapRuntime.ITERABLE.binding(), LinkedMapRuntime.MAP.binding(),
-                        LinkedMapRuntime.COLLECTION.binding(), FloatArrayRuntimeProduct.OWNER).contains(carrier.binding()))
+                        LinkedMapRuntime.COLLECTION.binding(), FloatArrayRuntimeProduct.OWNER,
+                        KeyViewsRuntimeProduct.SET).contains(carrier.binding()))
             reject(stream, "Checked Summary and map require a registered Iterable carrier");
         return new CastExpr(LinkedMapRuntime.ITERABLE, value, at);
     }
@@ -9591,6 +9718,13 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (keyViews != null) {
+            if (LinkedKeyViews.factory(c) || LinkedKeyViews.publicIdentity(c)) return keyFactoryCall(c);
+            if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+                var supported = LinkedKeyViews.member(member);
+                if (supported != null) return keyViewMember(member, supported, arguments(c), c);
+            }
+        }
         if (summaryCalls != null) {
             if (LinkedSummary.map(c) || LinkedSummary.summarize(c)) return linkedSummaryCall(c);
             var constructor = LinkedSummary.integerArraySize(c);
@@ -13307,7 +13441,7 @@ final class ScalarLowering {
         return boundary(raw,target,n,false);
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
-        if (raw.type().equals(target)) return raw;
+        if (raw.type().equals(target) || keyViews != null && LinkedKeyViews.widens(raw.type(), target)) return raw;
         if (target == OBJECT) {
             consume(raw, target, n);
             return runtimeObject(raw, n);
