@@ -114,7 +114,7 @@ final class NativeSourceInventory {
         verifyTypeMetamodelPins();
         requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
         requireCandidate(DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODULES_SHA, Role.COUNTERPART);
-        var containers = DeclarationContainersProduct.nativePins();
+        var containers = DeclarationContainersProduct.allNativePins();
         for (var pin : containers.entrySet()) requireCandidate(pin.getKey(), pin.getValue(), Role.METAMODEL);
         var combined = new StringBuilder(HEADER).append('\n');
         var selected = new ArrayList<Entry>();

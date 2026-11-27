@@ -20,6 +20,9 @@ public final class TypeMetamodelObserver {
         } catch (IllegalArgumentException expected) {
             check(!leftClass.isAssignableFrom(rightClass), "descriptor type is defining-loader local");
         }
+        var metamodel = jar.definingLoader().loadClass("org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel");
+        failure(metamodel.getMethod("getOrCreateMetamodel", Class.class),
+                directory.definingLoader().loadClass("ceylon.language.Character"), "Unbound nominal owner");
         var foreignCharacter = directory.definingLoader().loadClass("ceylon.language.Character");
         var foreign = leftClass.getMethod("klass", Class.class, leftClass.arrayType())
                 .invoke(null, foreignCharacter, java.lang.reflect.Array.newInstance(leftClass, 0));
@@ -95,8 +98,12 @@ public final class TypeMetamodelObserver {
             Class.forName("SummaryActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("KeyViewsActuals", true, application).getMethod("verify").invoke(null);
             var containers = (Object[]) Class.forName("DeclarationContainerActuals", true, application).getMethod("verify").invoke(null);
-            return new Object[]{object, actual, declaration, unit, containers[0], containers[1], containers[2],
-                    containers[3], containers[4], containers[5]};
+            var arguments = (Object[]) Class.forName("TypeArgumentActuals", true, application).getMethod("verify").invoke(null);
+            var values = new java.util.ArrayList<Object>();
+            java.util.Collections.addAll(values, object, actual, declaration, unit);
+            java.util.Collections.addAll(values, containers);
+            java.util.Collections.addAll(values, arguments);
+            return values.toArray();
         }
     }
 

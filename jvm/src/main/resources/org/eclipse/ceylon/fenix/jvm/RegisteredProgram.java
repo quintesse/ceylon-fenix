@@ -290,6 +290,32 @@ public final class RegisteredProgram {
             if (type.getClassLoader() != loader || result.putIfAbsent(type, fields) != null)
                 throw new IOException("Unexpected registered nominal defining loader or duplicate owner: " + row[0]);
         }
+        if (entries.containsKey("META-INF/ceylon-fenix/runtime-nominal-initializers.tsv")) {
+            var shapes = text(entries, "META-INF/ceylon-fenix/runtime-nominal-initializers.tsv").lines().skip(1).toList();
+            var seen = new HashSet<Class<?>>();
+            if (shapes.size() != result.size()) throw new IOException("Unexpected initializer binding count");
+            for (var line : shapes) {
+                var row = line.split("\t", -1);
+                if (row.length != 9 || !row[2].equals(provenance.get(row[1]))
+                        || !row[3].equals("primary") || !row[4].equals("false") || !row[5].equals("false") || !row[6].equals("false"))
+                    throw new IOException("Unexpected registered initializer binding: " + line);
+                var owner = Class.forName(row[0], false, loader);
+                var nominal = result.get(owner);
+                if (owner.getClassLoader() != loader || nominal == null || !row[1].equals(nominal.get("source"))
+                        || !seen.add(owner) || !(nominal.get("parameter").isEmpty()
+                            ? row[7].equals("none") && row[8].equals("none")
+                            : row[7].equals("ceylon.language::Anything")
+                                && row[8].equals(provenance.get("language/src/ceylon/language/Anything.ceylon"))))
+                    throw new IOException("Unbound initializer owner or extended parameter: " + row[0]);
+                var fields = new HashMap<>(nominal);
+                fields.put("initializer", row[3]);
+                fields.put("hasConstructors", row[4]);
+                fields.put("hasEnumerated", row[5]);
+                fields.put("isAnonymous", row[6]);
+                fields.put("extended", row[7]);
+                result.put(owner, Map.copyOf(fields));
+            }
+        }
         return Map.copyOf(result);
     }
 

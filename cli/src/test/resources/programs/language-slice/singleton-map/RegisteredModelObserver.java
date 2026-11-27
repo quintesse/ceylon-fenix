@@ -300,7 +300,18 @@ public final class RegisteredModelObserver {
                 check(refused.getCause() instanceof IllegalArgumentException, "unbound nominal diagnostic");
             }
         }
-        return List.of(character.getUnit(), list.getUnit());
+        var units = new ArrayList<>(List.of(character.getUnit(), list.getUnit()));
+        if (java.util.Arrays.stream(bridge.getDeclaredMethods()).anyMatch(method -> method.getName().equals("physicalClass"))) {
+            var top = parameter.getExtendedType();
+            check(top != null && top.isAnything() && top.getDeclaration() == pkg.getDirectMember("Anything", null, false)
+                    && parameter.getSatisfiedTypes().isEmpty(), "checked implicit Anything separate from explicit bounds");
+            var source = top.getDeclaration().getUnit();
+            verifyUnit(source, pkg, "language/src/ceylon/language/Anything.ceylon");
+            check(source.getDeclarations().stream().anyMatch(member -> member == top.getDeclaration()),
+                    "implicit bound uses its authenticated source unit");
+            units.add(source);
+        }
+        return units;
     }
 
     private static org.eclipse.ceylon.model.typechecker.model.Class declaration(Type type, Package pkg, String name,

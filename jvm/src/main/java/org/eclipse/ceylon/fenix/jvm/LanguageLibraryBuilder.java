@@ -830,6 +830,8 @@ public final class LanguageLibraryBuilder {
         var checkedKeys = registeredMixed ? KeyViewsRuntimeProduct.emit(checkedAllocation, generated) : null;
         var declarationContainers = registeredMixed
                 ? DeclarationContainersProduct.emit(checkedAllocation, generated, registeredSources.modules()) : null;
+        var typeParameters = registeredMixed
+                ? TypeParameterMapsProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1017,6 +1019,8 @@ public final class LanguageLibraryBuilder {
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (declarationContainers != null) declarationContainers.stage(sources, stage.resolve("declaration-inputs"), javaFiles,
                     registeredSources.declarationWrappers(), provenance, selection.sourceDigests());
+            if (typeParameters != null) typeParameters.stage(sources, stage.resolve("type-parameter-inputs"), javaFiles,
+                    registeredSources.declarationWrappers(), provenance);
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
@@ -1027,6 +1031,7 @@ public final class LanguageLibraryBuilder {
             if (checkedSummary != null) checkedSummary.record(classes);
             if (checkedKeys != null) checkedKeys.record(classes);
             if (declarationContainers != null) declarationContainers.record(classes);
+            if (typeParameters != null) typeParameters.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

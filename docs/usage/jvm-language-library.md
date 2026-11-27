@@ -1963,3 +1963,27 @@ the native typed and constrained checks in the scoped Java bridge. Annotation
 value construction, package-member queries and module service/resource
 operations remain outside this profile.
 [Declaration containers contract](../../specs/r4-registered-declaration-containers.md)
+
+### Registered class declarations and type argument maps
+
+The source-backed descriptor export now includes the five original
+declaration inputs at the paths listed in the import record.
+[Native source inputs](../../IMPORTS.md#m2387-registered-type-parameter-declarations-and-maps)
+
+With the matching registered product, ordinary and separately compiled
+Ceylon can use class declaration literals for Character and Singleton.
+The declaration uses the real initializer-class wrapper. The selected
+operations cover its name, registered package and module, annotation
+predicate and type parameter queries. Singleton's Element has the same
+wrapper across traversal and lookup, is covariant, has no default
+argument, and has canonical empty explicit bound lists.
+
+A separate Java caller inside the defining registration can supply the
+installed declaration and semantic Character or Singleton<Nothing>
+reference to the two original Metamodel argument map methods. The
+returned maps use native TypeParameter keys. Their values are the actual
+Nothing type singleton and the actual two-position Type/Variance Tuple.
+A separate Ceylon library can look up and iterate those two exact map
+types. Public applied class dispatch, named constructors, nonempty open
+bounds and general Generic list operations remain outside this slice.
+[Contract](../../specs/r4-registered-type-parameter-maps.md)

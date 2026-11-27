@@ -107,15 +107,30 @@ final class LinkedMapRuntime {
                 type.asString(), references);
     }
 
-    static Slot slot(Tree.QualifiedMemberExpression member) {
+    static Reference face(Type original, Unit unit, boolean typeParameterMaps) {
+        var checked = typeParameterMaps ? LinkedTypeParameterMaps.map(original, unit) : null;
+        return checked != null ? checked : face(original, unit);
+    }
+
+    static Slot slot(Tree.QualifiedMemberExpression member) { return slot(member, false); }
+
+    static Slot slot(Tree.QualifiedMemberExpression member, boolean typeParameterMaps) {
         var unit = member.getUnit();
-        var receiver = face(member.getPrimary().getTypeModel(), unit);
+        var checkedMap = typeParameterMaps ? LinkedTypeParameterMaps.map(member.getPrimary().getTypeModel(), unit) : null;
+        var receiver = checkedMap == null ? face(member.getPrimary().getTypeModel(), unit) : checkedMap;
         if (receiver == null || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp))
             return null;
         var declared = member.getDeclaration();
         var name = declared.getName();
         var applied = member.getPrimary().getTypeModel().resolveAliases();
         if (applied.getDeclaration().getMember(name, null, false) != declared) return null;
+        if (checkedMap != null) return switch (name) {
+            case "get" -> Slot.GET;
+            case "defines" -> Slot.DEFINES;
+            case "size" -> receiver == MAP ? Slot.SIZE : null;
+            case "empty" -> receiver == MAP ? Slot.EMPTY : null;
+            default -> null;
+        };
         if (name.equals("keys") && receiver != COLLECTION) return Slot.KEYS;
         if (receiver == MAP || receiver == CORRESPONDENCE) {
             switch (name) {
@@ -141,8 +156,10 @@ final class LinkedMapRuntime {
         return null;
     }
 
-    static boolean index(Tree.IndexExpression index) {
-        var face = face(index.getPrimary().getTypeModel(), index.getUnit());
+    static boolean index(Tree.IndexExpression index) { return index(index, false); }
+
+    static boolean index(Tree.IndexExpression index, boolean typeParameterMaps) {
+        var face = face(index.getPrimary().getTypeModel(), index.getUnit(), typeParameterMaps);
         return (face == MAP || face == CORRESPONDENCE) && !index.getAssigned()
                 && index.getElementOrRange() instanceof Tree.Element;
     }

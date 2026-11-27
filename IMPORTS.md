@@ -3083,3 +3083,31 @@ sequence materializer for native reference snapshots. Common's original
 The shared Util owner adds original `sequentialWrapper` and `eq`. The
 Metamodel and TypeDescriptor additions use their existing pinned sources.
 [Implementation evidence](docs/history/milestone-238-6-registered-declaration-containers.md)
+
+## M238.7 registered type parameter declarations and maps
+
+Five complete native inputs from revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` retain their original bytes,
+paths and Apache-2.0 headers. In the explicit runtime export they belong
+beneath `language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/decl/`.
+Repository copies are under the same package in the JVM library's
+`native-inputs` resources.
+
+| Original source | SHA-256 |
+| --- | --- |
+| `NestableDeclarationImpl.java` | `75d2925ad48618c0828db999b837510ed3c3f27b0ac5d608516ef859cab9de8c` |
+| `ClassOrInterfaceDeclarationImpl.java` | `618f4c21b5dcdaca6e898ca2e0e101772a2dee287a6c234d578390fe6b5bd752` |
+| `ClassDeclarationImpl.java` | `628ccdf8266b3a8dcfe548486bcbff2a0540ef3fd93413fa1c4552e9f4ced913` |
+| `ClassWithInitializerDeclarationImpl.java` | `b96fe8013a4e3d5abcb682e91ca19a23d8dbf3e9a83ae83abef4aaad2648a114` |
+| `TypeParameterImpl.java` | `ade67be2bdb4b775fa257f3ea5cec93b212ef4ae311867efd73565b7d48bfa95` |
+
+The source-backed builder verifies the whole inputs and parses the
+selected constructor, field and method spans. It keeps the original
+packages and compiles the selected wrappers together with the existing
+Metamodel. The Metamodel projection uses the already pinned full raw
+source for both original native argument map bodies, constructor and
+containment queries, class equality and hashing, and parameter traversal.
+The adapted paths use the loader-local graph for native ownership and
+locking, limit lazy parameter initialization to the admitted recipe, and
+represent the declared two-position map item in the existing Tuple
+descriptor. [M238.7 implementation](docs/history/milestone-238-7-registered-type-parameter-maps.md)

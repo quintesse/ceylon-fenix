@@ -56,7 +56,7 @@ final class RuntimeModelProduct {
             var bytes = read(resources, source);
             if (source.equals(ADAPTER_INPUT)) {
                 if (typeMetamodel) bytes = TypeMetamodelProduct.extendGraph(bytes);
-                if (containers) bytes = DeclarationContainersProduct.extendGraph(bytes);
+                if (containers) bytes = TypeParameterMapsProduct.extendGraph(DeclarationContainersProduct.extendGraph(bytes));
             }
             support.put(relative, bytes);
             owners.put(relative, RESOURCE + source);

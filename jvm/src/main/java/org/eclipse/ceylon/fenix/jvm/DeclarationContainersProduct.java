@@ -86,9 +86,15 @@ final class DeclarationContainersProduct {
         return result;
     }
 
+    static Map<String, String> allNativePins() {
+        var result = nativePins();
+        result.putAll(TypeParameterMapsProduct.nativePins());
+        return result;
+    }
+
     static Map<String, byte[]> readInputs(Path root) throws IOException {
         var selected = new TreeMap<String, byte[]>();
-        for (var entry : nativePins().entrySet()) {
+        for (var entry : allNativePins().entrySet()) {
             var path = root.resolve(entry.getKey());
             if (!Files.isRegularFile(path)) throw new IOException("Missing pinned language source: " + entry.getKey());
             var bytes = Files.readAllBytes(path);
@@ -499,7 +505,7 @@ final class DeclarationContainersProduct {
                 """;
     }
 
-    private static String select(ClassTree owner, com.sun.source.tree.CompilationUnitTree unit,
+    static String select(ClassTree owner, com.sun.source.tree.CompilationUnitTree unit,
             com.sun.source.util.SourcePositions positions, List<String> lines, String name, List<String> parameters,
             int first, int last) {
         var matching = owner.getMembers().stream().filter(MethodTree.class::isInstance).map(MethodTree.class::cast)

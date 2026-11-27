@@ -1,4 +1,5 @@
 import ceylon.language.meta { literal=typeLiteral, modules }
+import ceylon.language.meta.declaration { ClassWithInitializerDeclaration }
 
 Integer ordinaryLookup(Map<String,Integer?> table, Object key) {
     Integer? found = table[key];
@@ -93,6 +94,7 @@ shared void run() {
     print(missing else -1);
     if (exists item = missing) { print(item); } else { print("absent"); }
     declarationContainers();
+    typeParameterDeclarations();
 }
 
 void declarationContainers() {
@@ -118,4 +120,20 @@ void declarationContainers() {
     else { print("missing"); }
     if (exists defaultModule = modules.\idefault) { print(defaultModule.name); }
     else { print("no default"); }
+}
+
+void typeParameterDeclarations() {
+    ClassWithInitializerDeclaration a = `class Character`;
+    ClassWithInitializerDeclaration b = `class Singleton`;
+    print(a.name);
+    print(a.typeParameterDeclarations.empty);
+    print(a.annotated<Annotation>());
+    print(b.name);
+    for (p in b.typeParameterDeclarations) { print(p.qualifiedName); print(p.defaulted); }
+    if (exists element = b.getTypeParameterDeclaration("Element")) {
+        print(element.container.name);
+        print(element.container.containingPackage.name);
+        print(element.container.containingModule.version);
+        print(element.caseTypes.size);
+    }
 }
