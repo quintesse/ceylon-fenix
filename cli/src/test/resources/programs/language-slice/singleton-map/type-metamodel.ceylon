@@ -1,4 +1,4 @@
-import ceylon.language.meta { literal=typeLiteral }
+import ceylon.language.meta { literal=typeLiteral, modules }
 
 Integer ordinaryLookup(Map<String,Integer?> table, Object key) {
     Integer? found = table[key];
@@ -92,4 +92,30 @@ shared void run() {
     print(absent.key);
     print(missing else -1);
     if (exists item = missing) { print(item); } else { print("absent"); }
+    declarationContainers();
+}
+
+void declarationContainers() {
+    print(modules.list.size);
+    for (mod in modules.list) { print(mod.name); print(mod.version); }
+    if (exists lang = modules.find("ceylon.language", "1.3.4-SNAPSHOT")) {
+        print(lang.qualifiedName);
+        print(lang.members.size);
+        print(lang.annotated<Annotation>());
+        for (pkg in lang.members) { print(pkg.name); print(pkg.\ishared); }
+        if (exists pkg = lang.findImportedPackage("java.lang")) {
+            print(pkg.container.name);
+            print(pkg.annotated<Annotation>());
+        }
+        if (exists dep = lang.dependencies[0]) {
+            print(dep.name);
+            print(dep.optional);
+            print(dep.\ishared);
+            print(dep.container.name);
+        }
+    }
+    if (exists missing = modules.find("unknown", "7")) { print(missing.name); }
+    else { print("missing"); }
+    if (exists defaultModule = modules.\idefault) { print(defaultModule.name); }
+    else { print("no default"); }
 }

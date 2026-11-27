@@ -34,6 +34,8 @@ final class NominalDescriptorProduct {
     private static final Method PRODUCED = new Method("Class", "toProducedType", List.of("Type", "RuntimeModuleManager"),
             324, 339, "afe7aeb69d42fe09ca8bab09726d5241d977bbe5d7b223bc48a3e47884502269",
             "graph-local module and type lookup and recursive descriptor conversion");
+    private static final Method GET_ARGUMENT = new Method("Generic", "getTypeArgument", List.of("int"),
+            142, 144, "53a978b84e49ed96d30b5169430c08d9bdbbbddfe4e5162e11eb797aeda09bde", "unchanged body");
     private static final List<Method> METHODS = List.of(VARIANCE, TO_TYPE, PRODUCED);
 
     private NominalDescriptorProduct() {}
@@ -49,7 +51,8 @@ final class NominalDescriptorProduct {
         var source = Files.write(staging.resolve("TypeDescriptor.java"), raw);
         var lines = new String(raw, StandardCharsets.UTF_8).lines().toList();
         var selected = IsolatedJavac.parse(List.of(source), (unit, positions) ->
-                METHODS.stream().map(method -> select(unit, positions, lines, method)).toList()).getFirst();
+                (mixed ? Stream.concat(METHODS.stream(), Stream.of(GET_ARGUMENT)) : METHODS.stream())
+                        .map(method -> select(unit, positions, lines, method)).toList()).getFirst();
         var base = new String(projected, StandardCharsets.UTF_8);
         var body = base.stripTrailing();
         if (!body.endsWith("}") || !body.contains("public final class TypeDescriptor")
@@ -85,7 +88,7 @@ final class NominalDescriptorProduct {
                             typeArguments = arguments.toArray(TypeDescriptor[]::new);
                         }
 
-                """ + selected.get(0) + """
+                """ + selected.get(0) + (mixed ? selected.get(3) : "") + """
                     }
 
                     public static final class Class extends Generic {

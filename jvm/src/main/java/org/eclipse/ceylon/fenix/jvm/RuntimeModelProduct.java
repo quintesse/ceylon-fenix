@@ -36,6 +36,7 @@ final class RuntimeModelProduct {
     private static final String STRING_DECLARATION = "language/src/ceylon/language/String.ceylon";
     private static final String LICENSE = "META-INF/licenses/common-LICENSE";
     static final String NON_NULL = "org/eclipse/ceylon/common/NonNull.java";
+    private static final String NULLABLE = "org/eclipse/ceylon/common/Nullable.java";
 
     private final Map<String, String> owners = new TreeMap<>();
     private final byte[] manifest;
@@ -43,7 +44,7 @@ final class RuntimeModelProduct {
     private final byte[] license;
     private final TreeSet<String> outputs;
 
-    private RuntimeModelProduct(Function<String, InputStream> resources, boolean typeMetamodel) throws IOException {
+    private RuntimeModelProduct(Function<String, InputStream> resources, boolean typeMetamodel, boolean containers) throws IOException {
         manifest = pinned(resources, SOURCES, "96bc43fdc50d522b71a07e1c686787eb270d776e83938c0742e2a9fb6b6910f4");
         outputs = new TreeSet<>(lines(pinned(resources, "classes.txt",
                 "5d0b438735f84cf18255adb61b596bd54b131b28426b3c8f436ee77da6987eae")));
@@ -53,8 +54,25 @@ final class RuntimeModelProduct {
         for (var source : List.of(ADAPTER_INPUT, BINARY_READER)) {
             var relative = pkg + source;
             var bytes = read(resources, source);
-            support.put(relative, typeMetamodel && source.equals(ADAPTER_INPUT) ? TypeMetamodelProduct.extendGraph(bytes) : bytes);
+            if (source.equals(ADAPTER_INPUT)) {
+                if (typeMetamodel) bytes = TypeMetamodelProduct.extendGraph(bytes);
+                if (containers) bytes = DeclarationContainersProduct.extendGraph(bytes);
+            }
+            support.put(relative, bytes);
             owners.put(relative, RESOURCE + source);
+        }
+        if (containers) {
+            var relative = NULLABLE;
+            var path = "native-inputs/" + relative;
+            try (var stream = resources.apply(path)) {
+                if (stream == null) throw new IOException("Missing pinned native dependency " + relative);
+                var bytes = stream.readAllBytes();
+                if (!NativeNumbers.digest(bytes).equals("2d3bd596de9f8a0c66c55a76f0771a6747a2c3dc28391f8379f28199f8b742ac"))
+                    throw new IOException("Pinned native dependency mismatch: " + relative);
+                support.put(relative, bytes);
+            }
+            owners.put(relative, "common/src/" + relative);
+            outputs.add(relative.replace(".java", ".class"));
         }
         for (var entry : MIRRORS.entrySet()) {
             var relative = entry.getKey();
@@ -69,9 +87,9 @@ final class RuntimeModelProduct {
     }
 
     static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources,
-                                     boolean typeMetamodel, Path sharedNonNull)
+                                     boolean typeMetamodel, Path sharedNonNull, boolean containers)
             throws IOException {
-        var product = new RuntimeModelProduct(resources, typeMetamodel);
+        var product = new RuntimeModelProduct(resources, typeMetamodel, containers);
         for (var line : lines(product.manifest).stream().skip(1).toList()) {
             var row = line.split("\\t", -1);
             var relative = row[0].substring(LOCAL_ROOT.length());
@@ -127,6 +145,9 @@ final class RuntimeModelProduct {
             if (MIRRORS.containsKey(relative))
                 sources.append("\t060c4faecbcf0f334565832354683b4bb1d31e2c\tmodel/src/").append(relative)
                         .append('\t').append(fingerprint).append("\tunchanged-mirror\n");
+            else if (relative.equals(NULLABLE))
+                sources.append("\t060c4faecbcf0f334565832354683b4bb1d31e2c\tcommon/src/").append(relative)
+                        .append('\t').append(fingerprint).append("\tunchanged-native-dependency\n");
             else sources.append("\t\t\t\tfenix\n");
         }
         write(classes.resolve(SOURCE_RECORD), sources.toString().getBytes(StandardCharsets.UTF_8));

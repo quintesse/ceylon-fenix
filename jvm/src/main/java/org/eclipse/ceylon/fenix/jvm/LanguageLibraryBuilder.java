@@ -439,7 +439,8 @@ public final class LanguageLibraryBuilder {
         buildWithModuleDescriptors(outputJar, LanguageLibraryBuilder::resource);
     }
 
-    private record RegisteredSources(byte[] typeLiteral, byte[] tuple, byte[] internalMap) {}
+    private record RegisteredSources(byte[] typeLiteral, byte[] tuple, byte[] internalMap, byte[] modules,
+            Map<String, byte[]> declarationWrappers) {}
 
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
@@ -455,7 +456,9 @@ public final class LanguageLibraryBuilder {
         var tuple = new Pin("", EntryTupleMetamodelProduct.TUPLE, EntryTupleMetamodelProduct.TUPLE_SHA);
         build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, selected,
                 new RegisteredSources(readSelectedNative(sourceExport, selection, pin),
-                        readSelectedNative(sourceExport, selection, tuple), internalMap));
+                        readSelectedNative(sourceExport, selection, tuple), internalMap,
+                        readSelectedNative(sourceExport, selection, new Pin("", DeclarationContainersProduct.MODULES,
+                                DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport)));
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -825,6 +828,8 @@ public final class LanguageLibraryBuilder {
         var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
         var checkedSummary = registeredMixed ? SummaryRuntimeProduct.emit(checkedAllocation, generated) : null;
         var checkedKeys = registeredMixed ? KeyViewsRuntimeProduct.emit(checkedAllocation, generated) : null;
+        var declarationContainers = registeredMixed
+                ? DeclarationContainersProduct.emit(checkedAllocation, generated, registeredSources.modules()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -920,6 +925,7 @@ public final class LanguageLibraryBuilder {
                         throw new IOException("Unexpected pinned Throwable message helper");
                     bytes = appendUtilMember(bytes, parserUtil.substring(from, parserUtil.lastIndexOf('}')).getBytes(StandardCharsets.UTF_8));
                     provenance.put(FLOAT_PARSER_UTIL.upstream(), FLOAT_PARSER_UTIL.digest());
+                    if (registeredMixed) bytes = DeclarationContainersProduct.extendUtil(bytes, resources);
                 }
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
                 else write(classes.resolve(pin.resource()), bytes);
@@ -1002,13 +1008,15 @@ public final class LanguageLibraryBuilder {
             }
             var runtimeModel = product == Product.MODULE_DESCRIPTORS
                     ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources, typeMetamodel,
-                            registeredMixed ? sources.resolve(PRIMITIVE_ARRAY_NON_NULL.resource()) : null) : null;
+                            registeredMixed ? sources.resolve(PRIMITIVE_ARRAY_NON_NULL.resource()) : null, registeredMixed) : null;
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
                 InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance, checkedSummary, checkedKeys);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
+            if (declarationContainers != null) declarationContainers.stage(sources, stage.resolve("declaration-inputs"), javaFiles,
+                    registeredSources.declarationWrappers(), provenance, selection.sourceDigests());
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
@@ -1018,6 +1026,7 @@ public final class LanguageLibraryBuilder {
             if (checkedAllocation != null) checkedAllocation.verifyDispatches(classes);
             if (checkedSummary != null) checkedSummary.record(classes);
             if (checkedKeys != null) checkedKeys.record(classes);
+            if (declarationContainers != null) declarationContainers.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

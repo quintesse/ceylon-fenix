@@ -231,6 +231,12 @@ final class SelectedArrayRuntimeProduct {
                         return owner;
                     }
                 """.formatted(checkedParent, summary ? """
+                        if (owner == null) {
+                            if (element.equals(ceylon.language.meta.declaration.Module.$TypeDescriptor$))
+                                return ceylon.language.meta.declaration.Module.class;
+                            if (element.equals(ceylon.language.meta.declaration.Import.$TypeDescriptor$))
+                                return ceylon.language.meta.declaration.Import.class;
+                        }
                         if (owner == null && element.containsNull()) {
                             var definite = element.withoutNull();
                             if (definite != TypeDescriptor.nothing() && definite.getKlass() == GroupEntry.class)

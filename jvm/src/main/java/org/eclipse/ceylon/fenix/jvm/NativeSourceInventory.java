@@ -113,13 +113,17 @@ final class NativeSourceInventory {
     NativeSourceInventory withRegisteredOwners() throws IOException {
         verifyTypeMetamodelPins();
         requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
+        requireCandidate(DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODULES_SHA, Role.COUNTERPART);
+        var containers = DeclarationContainersProduct.nativePins();
+        for (var pin : containers.entrySet()) requireCandidate(pin.getKey(), pin.getValue(), Role.METAMODEL);
         var combined = new StringBuilder(HEADER).append('\n');
         var selected = new ArrayList<Entry>();
         for (var entry : entries) {
             var disposition = switch (entry.source()) {
-                case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE -> Disposition.WHOLE_OWNER;
+                case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE,
+                        DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODEL_ERROR -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
-                default -> entry.disposition();
+                default -> containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();
             };
             selected.add(new Entry(entry.source(), entry.sha256(), entry.role(), disposition));
             combined.append(entry.source()).append('\t').append(entry.sha256()).append('\t')

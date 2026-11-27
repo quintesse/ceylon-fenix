@@ -52,8 +52,8 @@ final class KeyViewsRuntimeProduct {
 
     private final CheckedRuntimeAllocation allocation;
     private final CheckedDeclarationGraph graph;
-    private final int firstContribution;
-    private final int firstCall;
+    private List<CheckedRuntimeAllocation.Contribution> contributions;
+    private List<CheckedRuntimeAllocation.ContributionCall> calls;
     private final Tree.AttributeDeclaration mapKeys;
     private final Tree.AttributeDeclaration correspondenceKeys;
     private final Tree.InterfaceDefinition set;
@@ -77,8 +77,6 @@ final class KeyViewsRuntimeProduct {
     private KeyViewsRuntimeProduct(CheckedRuntimeAllocation allocation) {
         this.allocation = allocation;
         graph = allocation.graph();
-        firstContribution = allocation.contributions().size();
-        firstCall = allocation.contributionCalls().size();
         unit = graph.unit(SET_SOURCE).unit().compilationUnit().getUnit();
         set = (Tree.InterfaceDefinition) graph.root(unit.getLanguageModuleDeclaration("Set")).syntax();
         iterableSet = (Tree.ClassDefinition) graph.root(unit.getPackage().getDirectMember("IterableSet", null, false)).syntax();
@@ -89,9 +87,15 @@ final class KeyViewsRuntimeProduct {
     }
 
     static KeyViewsRuntimeProduct emit(CheckedRuntimeAllocation allocation, Map<String, String> generated) {
+        int firstContribution = allocation.contributions().size();
+        int firstCall = allocation.contributionCalls().size();
         var product = new KeyViewsRuntimeProduct(allocation);
         product.allocate();
         allocation.publish(CheckedRuntimeAllocation.Writer.KEYS, product.sources(), generated);
+        var contributions = allocation.contributions();
+        var calls = allocation.contributionCalls();
+        product.contributions = List.copyOf(contributions.subList(firstContribution, contributions.size()));
+        product.calls = List.copyOf(calls.subList(firstCall, calls.size()));
         return product;
     }
 
@@ -388,8 +392,7 @@ final class KeyViewsRuntimeProduct {
     void record(Path classes) throws IOException {
         var models = new HashMap<String, ClassModel>();
         var lines = new StringBuilder("kind\tsource\tline\tdeclaration\towner\tmember\tdescriptor\topcode\n");
-        var contributions = allocation.contributions();
-        for (var item : contributions.subList(firstContribution, contributions.size())) {
+        for (var item : contributions) {
             var method = CheckedOrderingRuntimeProduct.verify(classes, models, item.slot());
             row(lines, item.role(), item.syntax(), item.declaration().getQualifiedNameString(), item.slot(), "");
             if (method != null) method.findAttribute(Attributes.signature()).ifPresent(signature ->
@@ -401,8 +404,7 @@ final class KeyViewsRuntimeProduct {
             for (var link : allocation.derivedInvocations(item.slot()))
                 row(lines, "checked-derived-invoke", item.syntax(), item.declaration().getQualifiedNameString(), link.slot(), link.opcode().name());
         }
-        var calls = allocation.contributionCalls();
-        for (var call : calls.subList(firstCall, calls.size())) {
+        for (var call : calls) {
             row(lines, "checked-invoke", call.syntax(), call.declaration().getQualifiedNameString(), call.target(), call.opcode().name());
             if (call.reference() != null)
                 row(lines, "checked-applied-call", call.syntax(), call.reference().getFullType().asString(), call.from(), call.opcode().name());

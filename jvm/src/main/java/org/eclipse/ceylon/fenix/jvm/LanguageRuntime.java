@@ -1667,6 +1667,7 @@ final class LanguageRuntime {
     private static final Pin RUNTIME_NOMINAL_INDEX =
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin INTERNAL_MAP_INDEX = new Pin(57562, "98a68bd394e793dc767fc013578e6675f404b51b087d139d32dad7802e97a3fb");
+    private static final Pin DECLARATION_CONTAINERS_INDEX = new Pin(61238, "c4c559fa077d8629d2179f169ea720829065c37434bb141f211f81e4bdcca154");
     private static final Pin KEY_VIEWS_INDEX = new Pin(59618, "8480f6f86023978844397c912d70e9f8f8cb55aca432b4df972c211d1efe9135");
     private static final Pin SUMMARY_MAP_INDEX = new Pin(58482, "38d074b339fc9e344b3696c63316fa16aee66777f8bc231e717f7733e1e342f1");
     private static final Pin REGISTERED_MIXED_INDEX = new Pin(56296, "595678a9bb44672b367deefe5841b6276a4b67eb1da3d2b9fa113929f8b7daf1");
@@ -1717,7 +1718,8 @@ final class LanguageRuntime {
 
     static void verifyInternalMapPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        var pin = Files.isRegularFile(classes.resolve(KeyViewsRuntimeProduct.RECORD)) ? KEY_VIEWS_INDEX
+        var pin = Files.isRegularFile(classes.resolve(DeclarationContainersProduct.RECORD)) ? DECLARATION_CONTAINERS_INDEX
+                : Files.isRegularFile(classes.resolve(KeyViewsRuntimeProduct.RECORD)) ? KEY_VIEWS_INDEX
                 : Files.isRegularFile(classes.resolve(SummaryRuntimeProduct.RECORD)) ? SUMMARY_MAP_INDEX : INTERNAL_MAP_INDEX;
         verifyPayload(classes, indexedPins(index, pin, "Registered InternalMap runtime"), Set.of());
     }
@@ -1787,7 +1789,9 @@ final class LanguageRuntime {
                 var size = provenance == null ? -1 : provenance.getSize();
                 boolean completeInteger = jar.getJarEntry(COMPLETE_INTEGER) != null;
                 boolean entryTuple = jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null;
-                var pins = jar.getJarEntry(KeyViewsRuntimeProduct.RECORD) != null
+                var pins = jar.getJarEntry(DeclarationContainersProduct.RECORD) != null
+                        ? indexedPins(jar, DECLARATION_CONTAINERS_INDEX, "Registered declaration containers runtime")
+                        : jar.getJarEntry(KeyViewsRuntimeProduct.RECORD) != null
                         ? indexedPins(jar, KEY_VIEWS_INDEX, "Registered key views runtime")
                         : jar.getJarEntry(SummaryRuntimeProduct.RECORD) != null
                         ? indexedPins(jar, SUMMARY_MAP_INDEX, "Registered Summary Map runtime")
@@ -1964,6 +1968,7 @@ final class LanguageRuntime {
     boolean hasIntegerParser() { return entries.containsKey(INTEGER_PARSER); }
 
     boolean hasInternalMap() { return entries.containsKey(InternalMapRuntimeProduct.RECORD); }
+    boolean hasDeclarationContainers() { return entries.containsKey(DeclarationContainersProduct.RECORD); }
     boolean hasKeyViews() { return entries.containsKey(KeyViewsRuntimeProduct.RECORD); }
     boolean hasSummary() { return entries.containsKey(SummaryRuntimeProduct.RECORD); }
 
@@ -2063,6 +2068,7 @@ final class LanguageRuntime {
                 || InternalMapRuntimeProduct.CORRESPONDENCE_TYPE.equals(binding)
                 || InternalMapRuntimeProduct.COLLECTION_TYPE.equals(binding)
                 || KeyViewsRuntimeProduct.SET.equals(binding) || KeyViewsRuntimeProduct.CATEGORY.equals(binding)
+                || LinkedDeclarationContainers.standalone(binding)
                 || EntryTupleMetamodelProduct.ENTRY_TYPE.binding().equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)

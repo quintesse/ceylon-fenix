@@ -12906,3 +12906,73 @@ The registered case now checks local private Token identity, real public Set ide
 After the clean run, the first matched replay exposed a test-only reflection ambiguity between the old Summary and new Token witnesses. The revised fixture matches the full return and parameter signature. Task discovery and the fresh affected registration case passed. The single fixture digest change is recorded against the clean manifest, and the final 1,108 working and staged inputs match SHA-256 `7ece56f1c08efeba7458790f5eef85bff1bf6136f56b1cecb2620ca815af50c1`. The clean timings remain attributed to the original manifest. The final strict replay reproduced the same JAR bytes as round one in both exports.
 
 Three alternating matched pairs with the corrected fixture measured a phase median sum change of -0.004705 seconds against M236.9. Separate Map consumer compilation added 0.145580 seconds and typed observer javac added 0.058366. The strict observer launch took 0.020810 fewer seconds. Whole registered source build and the selected source control took 0.080220 and 0.085141 fewer seconds. See `build/m236-10/round-2/matched phases revised/comparisons.json`.
+
+## 2026-11-27 M238.6 clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the timed
+clean offline wrapper exited 0 after 724.8287802 seconds. CLI
+finished last. All 694 predecessor IDs ran freshly, with 99 CLI,
+421 JVM and 174 typechecker cases and zero failures, errors or
+skips. The batch timing exception covers the 94.8287802 seconds
+above 630. The 1,118 frozen inputs match SHA-256
+`ea16630bf643917dc2d88c7e8340c7c6af5a1c5dc800f247348a667ad79d90b9`
+at `e561a12673349c2242ff93fa6be2f3b256fa5f20`.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The registered case now covers the original modules singleton and
+declaration wrappers, actual provider package facts, native snapshots
+and inherited annotations through ordinary and separate Ceylon and
+strict relocated Java. Against M236.10 the wrapper grew 15.2823794
+seconds. The registered case grew 1.703 seconds, the byte-identical
+selected linkage case fell 0.553, and the remaining CLI command cases
+grew 13.804 summed seconds. No immediate runtime-growth screen fired.
+The wrapper remains 155.6369983 seconds above M229, with earlier
+expanded cases and a broader shift in unchanged controls.
+
+Three alternating matched pairs reproduced the exact outputs and
+measured +0.354329 seconds for the sum of phase medians. The verified
+registered build added 0.260861 seconds, the separate Ceylon caller
+added 0.100177, and the typed observer javac and launch added 0.047487
+and 0.036829. The selected build fell 0.112205 seconds. Coverage
+retains the existing process layout. The exact logs, XML, manifests,
+source exports, strict replays and paired measurements are under
+`build/m238-6/`.
+[M238.6 validation](milestone-238-6-registered-declaration-containers.md#2026-11-27-clean-validation-and-growth)
+
+## 2026-11-27 M238.6 round 2 clean validation
+
+The same offline clean wrapper ran 694 fresh predecessor IDs and
+exited 0 in 723.7733123 seconds, with CLI last. The 99 CLI, 421 JVM
+and 174 typechecker cases passed with zero failures, errors or skips.
+The user batch override covers 93.7733123 seconds. The 1,118 frozen
+and staged inputs match SHA-256
+`46d7e632a6467df285e29629228f8a6bc23af5fac79c0b9f6d646fe04ea3915a`
+at `e561a12673349c2242ff93fa6be2f3b256fa5f20`.
+
+The existing registration case now asserts the exact 163-row M236.10
+key-view ledger. Both strict source builds match across all 506
+indexed entries. The key-view ledger and its index are the only
+changes from round one; all 430 runtime classfiles match. The
+wrapper changed -1.0554679 seconds, registered integration +0.036,
+and selected linkage -0.287 versus round one. Against M236.10
+the wrapper grew 14.2269115 seconds, the registered case grew 1.739,
+and selected linkage fell 0.840 seconds. No immediate growth screen
+fired. The remaining CLI command cases grew 14.902 summed seconds
+against M236.10. The cumulative wrapper delta from M229 is
+154.5815304 seconds, with substantial earlier control growth.
+
+Three alternating exact-artifact matched pairs measured -0.250336
+seconds in the phase median sum versus round one. The registered
+source build fell 0.106339 seconds and the selected build fell
+0.017443. The strict two-loader observer changed +0.001047. All
+coverage and registration layouts remain present. Reports and
+replays are under `build/m238-6/round-2/`.
+[Ledger repair evidence](milestone-238-6-registered-declaration-containers.md#2026-11-27-round-2-ledger-repair)
+
+Independent round 2 accepted the frozen 694-test validation and the
+paired timing disposition. The separate ordinary verification and
+nine independent strict replays passed. The 93.7733123 seconds above
+the normal cap remain recorded under the overnight batch override.

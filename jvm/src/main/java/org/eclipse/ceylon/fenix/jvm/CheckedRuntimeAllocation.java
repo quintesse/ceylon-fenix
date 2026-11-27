@@ -36,7 +36,7 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageS
 
 /** Shared symbols for checked families that publish into one mixed source tree. */
 final class CheckedRuntimeAllocation {
-    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, SHARED }
+    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, CONTAINERS, SHARED }
     private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source) {}
     record Contribution(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration, Slot slot, String role,
                         List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}

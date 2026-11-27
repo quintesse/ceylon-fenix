@@ -94,8 +94,10 @@ public final class TypeMetamodelObserver {
             Class.forName("InternalMapActuals", true, application).getMethod("verify", Path.class).invoke(null, input);
             Class.forName("SummaryActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("KeyViewsActuals", true, application).getMethod("verify").invoke(null);
+            var containers = (Object[]) Class.forName("DeclarationContainerActuals", true, application).getMethod("verify").invoke(null);
+            return new Object[]{object, actual, declaration, unit, containers[0], containers[1], containers[2],
+                    containers[3], containers[4], containers[5]};
         }
-        return new Object[]{object, actual, declaration, unit};
     }
 
     private static void failure(java.lang.reflect.Method call, Object input, String message) throws ReflectiveOperationException {

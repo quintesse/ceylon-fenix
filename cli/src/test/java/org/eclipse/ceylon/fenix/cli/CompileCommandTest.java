@@ -7400,6 +7400,15 @@ class CompileCommandTest {
                 "/org/eclipse/ceylon/fenix/jvm/library/native-inputs/" + internalMap))) {
             Files.copy(sourceFile, pinnedMap);
         }
+        var declarationRoot = "org/eclipse/ceylon/compiler/java/runtime/metamodel/";
+        for (var name : List.of("ModelError.java", "decl/ModuleImpl.java", "decl/PackageImpl.java", "decl/ImportImpl.java")) {
+            var target = export.resolve("language/runtime/" + declarationRoot + name);
+            Files.createDirectories(target.getParent());
+            try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream(
+                    "/org/eclipse/ceylon/fenix/jvm/library/native-inputs/" + declarationRoot + name))) {
+                Files.copy(fixture, target);
+            }
+        }
         assertBatchExit("", buildSelectedLanguage("--module-descriptors", export, inputRuntime));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
@@ -7425,6 +7434,10 @@ class CompileCommandTest {
             verifyRuntimeModelInventory(jar);
             verifyTypeMetamodelInventory(jar, metamodelPins);
             verifyInternalMapInventory(jar);
+            var containerRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/registered-declaration-containers.tsv"), UTF_8);
+            assertEquals(3, containerRows.lines().filter(row -> row.startsWith("native-contract\t")).count());
+            assertTrue(containerRows.lines().anyMatch(row -> row.startsWith("omitted\t") && row.contains("resourceByPath")));
+            assertTrue(containerRows.lines().anyMatch(row -> row.startsWith("native-span\t") && row.contains("findImportedPackage(String)")));
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -7606,7 +7619,10 @@ class CompileCommandTest {
         assertTrue(bridge.flags().has(java.lang.reflect.AccessFlag.BRIDGE));
         assertTrue(bridge.code().orElseThrow().elementStream().anyMatch(element -> element instanceof InvokeInstruction call
                 && call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals("ceylon/language/Map.getKeys()Lceylon/language/Set;")));
-        var keyProof = new String(jarBytes(jar, records + "checked-key-views.tsv"), UTF_8);
+        var keyLedger = jarBytes(jar, records + "checked-key-views.tsv");
+        assertEquals("8e92fcccabeb9a746520846c69e5dc300e0fd663fb833ebcfbe9e2f703b143ff", sha256(keyLedger));
+        var keyProof = new String(keyLedger, UTF_8);
+        assertEquals(163, keyProof.lines().skip(1).count());
         assertTrue(keyProof.contains("ceylon.language::Entry.key\tceylon.language.Entry\tgetKey"));
         assertTrue(keyProof.contains("ceylon.language::identity\tceylon.language.identity_\tidentity"));
         assertEquals(7, keyProof.lines().filter(line -> line.startsWith("omitted\t")).count());
@@ -7629,10 +7645,12 @@ class CompileCommandTest {
         var keysConsumer = root + "/consumer/KeyViewCalls.ceylon";
         var optionalIdentity = root + "/consumer/OptionalIntegerId.ceylon";
         var keysActuals = root + "/KeyViewsActuals.java";
+        var containerConsumer = root + "/consumer/DeclarationCalls.ceylon";
+        var containerActuals = root + "/DeclarationContainerActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
-                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity, keysActuals)) {
+                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity, keysActuals, containerConsumer, containerActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7680,7 +7698,7 @@ class CompileCommandTest {
         var mapLibrary = dir.resolve("linked Map consumer.jar");
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
-                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity));
+                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity, containerConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7697,6 +7715,21 @@ class CompileCommandTest {
                     "Set.$clone()Lceylon/language/Set;", "Collection.$clone()Lceylon/language/Collection;", "identity_.identity("))
                 assertTrue(keys.stream().anyMatch(slot -> slot.startsWith("ceylon/language/" + target)), keys::toString);
             assertEquals(2, keys.stream().filter(name -> name.startsWith("ceylon/language/set_.set(")).distinct().count());
+            var declarationCalls = ClassFile.of().parse(jarBytes(artifact, "consumer/DeclarationCalls.class"));
+            assertTrue(declarationCalls.methods().stream().anyMatch(method -> method.methodName().equalsString("lookup")
+                    && method.methodType().equalsString("(Ljava/lang/String;Ljava/lang/String;)Lceylon/language/meta/declaration/Module;")));
+            assertTrue(declarationCalls.methods().stream().anyMatch(method -> method.methodName().equalsString("packageModule")
+                    && method.methodType().equalsString("(Lceylon/language/meta/declaration/Package;)Lceylon/language/meta/declaration/Module;")));
+            assertTrue(declarationCalls.methods().stream().anyMatch(method -> method.methodName().equalsString("importModule")
+                    && method.methodType().equalsString("(Lceylon/language/meta/declaration/Import;)Lceylon/language/meta/declaration/Module;")));
+            var callsFromDeclarations = invocations(jarBytes(artifact, "consumer/DeclarationCalls.class")).stream()
+                    .map(CompileCommandTest::memberKey).toList();
+            for (var target : List.of("ceylon/language/meta/modules_.get_", "ceylon/language/meta/modules_.find",
+                    "ceylon/language/meta/declaration/Module.findPackage", "ceylon/language/meta/declaration/Module.findImportedPackage",
+                    "ceylon/language/Sequential.getFromFirst", "ceylon/language/Sequential.iterator",
+                    "ceylon/language/Annotated.annotated"))
+                assertTrue(callsFromDeclarations.stream().anyMatch(call -> call.startsWith(target + "(")), callsFromDeclarations::toString);
+            assertTrue(Collections.disjoint(jarClassDigests(mapLibrary).keySet(), jarClassDigests(runtime).keySet()));
             var identity = ClassFile.of().parse(jarBytes(artifact, "consumer/OptionalIntegerId.class"));
             var keep = identity.methods().stream().filter(method -> method.methodName().equalsString("keep")).findFirst().orElseThrow();
             assertEquals("(Lceylon/language/Integer;)Lceylon/language/Integer;", keep.methodType().stringValue());
@@ -7722,7 +7755,7 @@ class CompileCommandTest {
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
-                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals, keysActuals)));
+                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals, keysActuals, containerActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
@@ -7732,7 +7765,11 @@ class CompileCommandTest {
         assertBatchExit("", process(compiledInputs, "jar", List.of("--extract", "--file", mapLibrary.toString(), "consumer")));
         assertBatchExit("", process("jar", List.of("--update", "--file", jar.toString(), "-C", compiledInputs.toString(), "producer",
                 "-C", compiledInputs.toString(), "consumer")));
-        var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nn->17\n17\n17\n17-><null>\n17\n-1\nabsent\n";
+        var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nn->17\n17\n17\n17-><null>\n17\n-1\nabsent\n"
+                + "2\nceylon.language\n1.3.4-SNAPSHOT\njava.base\n7\nceylon.language\n6\ntrue\n"
+                + "ceylon.language\ntrue\nceylon.language.impl\nfalse\nceylon.language.meta\ntrue\n"
+                + "ceylon.language.meta.declaration\ntrue\nceylon.language.meta.model\ntrue\nceylon.language.serialization\ntrue\n"
+                + "java.base\nfalse\njava.base\nfalse\nfalse\nceylon.language\nmissing\nno default\n";
         assertBatchExit(expected, registeredLaunch(jar, runtime.toString()));
         assertBatchExit(expected, registeredLaunch(jar, expanded.toString()));
         assertBatchExit("registered original Nothing metamodel and checked virtual slots\n",
@@ -7759,7 +7796,9 @@ class CompileCommandTest {
         assertEquals(2, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
         assertEquals(2, sources.stream().filter(row -> row.endsWith("\tunchanged-mirror")).count());
         var owners = new String(jarBytes(runtime, records + "runtime-model-classes.tsv"), UTF_8).lines().skip(1).toList();
-        assertEquals(103, owners.size());
+        boolean declarationContainers = runtime.getJarEntry(records + "registered-declaration-containers.tsv") != null;
+        assertEquals(declarationContainers ? 1 : 0, sources.stream().filter(row -> row.endsWith("\tunchanged-native-dependency")).count());
+        assertEquals(declarationContainers ? 104 : 103, owners.size());
         for (var line : owners) {
             var row = line.split("\\t", -1);
             assertEquals(row[1], sha256(jarBytes(runtime, row[0])));

@@ -1935,3 +1935,31 @@ The explicit source export for the registered mixed build includes the pinned or
 The selected Map and Correspondence slots support direct lookup and the item operator, definedness, entry membership, defaulted lookup, and lazy ordered lookups with null results. Compile the caller against the registered runtime and use its matching JAR or exact expanded directory at launch. A native InternalMap exposes a live backing map and the original shallow-copy clone. Checked Collection defaults and native overrides use the scoped JVM collection ABI. The Set-valued keys surface and the generic Map factory remain open. [Contract](../../specs/r4-checked-internal-map.md)
 
 The caller can narrow the supported mixed Integer, String, and Character branches of a defaulted lookup, including a stored null where Item permits it. Collection traversal accepts native scalar elements such as the String values of a `Collection<String>`.
+
+### Registered declaration containers
+
+The source-backed descriptor export also includes the four pinned declaration
+wrapper and error sources listed in the import record. Place them at their
+original paths below `language/runtime/`. The verified language export already
+contains the original `ceylon/language/meta/modules_.java`.
+[Native inputs and paths](../../IMPORTS.md#m2386-registered-declaration-containers)
+
+With the matching registered runtime, a Ceylon application or separate library
+can use `ceylon.language.meta::modules` and the public declaration Module, Package
+and Import interfaces. Use `modules.list` for the registered modules,
+`modules.find(name, version)` for an exact coordinate, and `modules.\idefault`
+for the default module if installed. This profile installs the verified Ceylon
+language module and its explicit `java.base/7` import. A missing coordinate and
+the default query in this profile return null.
+
+Module members, dependencies, direct and imported package lookup, and
+the declarations' names, containment and flags are available on the
+loader-local wrappers. Package visibility for `java.base` follows the verified
+provider's unqualified exports. Module members use the original native Tuple,
+and nonempty module and dependency snapshots use ArraySequence with their
+declared element descriptor. A module without dependencies returns Empty.
+The annotation predicate supports the general Ceylon `Annotation` check and
+the native typed and constrained checks in the scoped Java bridge. Annotation
+value construction, package-member queries and module service/resource
+operations remain outside this profile.
+[Declaration containers contract](../../specs/r4-registered-declaration-containers.md)

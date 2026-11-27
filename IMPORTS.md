@@ -3056,3 +3056,30 @@ The combined descriptor and mixed runtime compiles its selected Java and checked
 ## M237.9 native InternalMap and checked lookup
 
 The complete `language/runtime/org/eclipse/ceylon/compiler/java/language/InternalMap.java` from revision `060c4faecbcf0f334565832354683b4bb1d31e2c` is retained byte-for-byte at SHA-256 `bd20279d0b7690d5bce05161b8a23d6d90cc0503914da0923f1e8d102315e4c0` with its Apache-2.0 header. The registered mixed builder reads the same pinned source from the caller's explicit export, and standard javac compiles the native owner and its private cursor with the selected originals of Map, Correspondence, Collection and BaseMap. The verified bindings preserve the existing Entry, BaseIterator, metadata and Category companions. The member ledger attributes native clone and its bridges separately from the original checked Map clone fallback. [Implementation record](docs/history/milestone-237-9-checked-internal-map.md)
+
+## M238.6 registered declaration containers
+
+The source-backed registered runtime compiles the whole original
+`language/runtime/ceylon/language/meta/modules_.java` from the verified export at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The four raw native inputs in
+`jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/native-inputs/`
+retain their original Apache-2.0 headers and upstream paths. The export
+uses that directory's corresponding files beneath `language/runtime/`.
+
+| Upstream path relative to `language/runtime/` | SHA-256 |
+| --- | --- |
+| `org/eclipse/ceylon/compiler/java/runtime/metamodel/decl/ModuleImpl.java` | `f3f94f761d169121497435f09216f7e78da27fc566aa4a696253f68e43e8c7c6` |
+| `org/eclipse/ceylon/compiler/java/runtime/metamodel/decl/PackageImpl.java` | `1207d5fe53bb1a751194eaf18c3c021a6531b5cae2c2165b9a6d8b190b619547` |
+| `org/eclipse/ceylon/compiler/java/runtime/metamodel/decl/ImportImpl.java` | `e6cbfc9b0824c377f8c33097030ca57fa9bab476221e14899f0a828c1be49c34` |
+| `org/eclipse/ceylon/compiler/java/runtime/metamodel/ModelError.java` | `ef7849bbc625160e361255ac3163d7e59a9c562e56a98cc2dcee88b6d07dad1a` |
+
+The registered builder compiles original ModelError whole and verifies the
+three wrappers' selected declarations with javac's syntax tree before
+projection. The wrapper changes use verified boot-module identity, the
+graph's descriptor holders and identity cache, and the existing checked
+sequence materializer for native reference snapshots. Common's original
+`Nullable.java` retains its header and SHA-256
+`2d3bd596de9f8a0c66c55a76f0771a6747a2c3dc28391f8379f28199f8b742ac`.
+The shared Util owner adds original `sequentialWrapper` and `eq`. The
+Metamodel and TypeDescriptor additions use their existing pinned sources.
+[Implementation evidence](docs/history/milestone-238-6-registered-declaration-containers.md)

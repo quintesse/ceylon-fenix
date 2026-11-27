@@ -1080,6 +1080,15 @@ final class ScalarLowering {
                     super.visitAny(n);
                     return;
                 }
+                if (linkedModulesGetter != null && !libraryUnits.contains(u)) {
+                    var type = n instanceof Tree.Term term ? term.getTypeModel()
+                            : n instanceof Tree.Type syntax ? syntax.getTypeModel() : null;
+                    if (n instanceof Tree.QualifiedMemberExpression access && LinkedDeclarationContainers.member(access) != null
+                            || type != null && LinkedDeclarationContainers.sequenceElement(type, n.getUnit()) != null) {
+                        super.visitAny(n);
+                        return;
+                    }
+                }
                 if (keyViews != null && n instanceof Tree.QualifiedMemberExpression access && LinkedKeyViews.member(access) != null) {
                     super.visitAny(n);
                     return;
@@ -1263,6 +1272,11 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
+                if (linkedModulesGetter != null && n.getTypeModel() != null
+                        && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null) {
+                    super.visit(n);
+                    return;
+                }
                 if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.guardType(n)) {
                     super.visit(n);
                     return;
@@ -1305,7 +1319,8 @@ final class ScalarLowering {
                     pairStreamLengths.add(sequence);
             }
             @Override public void visit(Tree.SequenceType n) {
-                if (linkedEmptySequence && linkedSequenceCarrier(n.getTypeModel()) != null) {
+                if (linkedModulesGetter != null && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
+                        || linkedEmptySequence && linkedSequenceCarrier(n.getTypeModel()) != null) {
                     super.visit(n);
                     return;
                 }
@@ -1327,7 +1342,8 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.IndexExpression n) {
-                if (linkedFloatArray && LinkedFloatArray.index(n)) {
+                if (linkedModulesGetter != null && LinkedDeclarationContainers.index(n)
+                        || linkedFloatArray && LinkedFloatArray.index(n)) {
                     super.visit(n);
                     return;
                 }
@@ -2115,6 +2131,7 @@ final class ScalarLowering {
     private boolean linkedIdentitySignature;
     private LinkedSummary.Calls summaryCalls;
     private LinkedKeyViews.Calls keyViews;
+    private CheckedOrderingRuntimeProduct.Slot linkedModulesGetter;
     private boolean summaryCallbackContext;
     private final Set<Declaration> summaryParameters = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> summaryArrayParameters = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2530,6 +2547,10 @@ final class ScalarLowering {
             var absent = activeFloatAbsence.absent();
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
+        }
+        if (linkedModulesGetter != null) {
+            var face = LinkedDeclarationContainers.carrier(t, unit);
+            if (face != null) return face;
         }
         if (keyViews != null) {
             var face = LinkedKeyViews.face(t, unit);
@@ -3484,6 +3505,7 @@ final class ScalarLowering {
     }
 
     private boolean allowedImport(Declaration d) {
+        if (linkedModulesGetter != null && LinkedDeclarationContainers.importable(d, unit)) return true;
         if (linkedEntryTuple && (d == metamodelDeclaration("ceylon.language.meta.model", "Type")
                 || d == metamodelDeclaration("ceylon.language.meta.model", "TypeArgument")
                 || d == metamodelDeclaration("ceylon.language.meta.declaration", "Variance"))) return true;
@@ -3776,6 +3798,7 @@ final class ScalarLowering {
             linkedInternalMap = runtime.hasInternalMap();
             summaryCalls = LinkedSummary.calls(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
+            linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
@@ -6730,6 +6753,8 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedModulesGetter != null && source.type().equals(LinkedDeclarationContainers.SEQUENTIAL))
+                    return linkedMapTraversal(f, single, input, source, LinkedDeclarationContainers.sequenceElement(sourceType, unit));
                 if (linkedInternalMap && (source.type().equals(LinkedMapRuntime.MAP)
                         || source.type().equals(LinkedMapRuntime.COLLECTION) || source.type().equals(LinkedKeyViews.SET)))
                     return linkedMapTraversal(f, single, input, source, applied.getTypeArgumentList().getFirst());
@@ -8280,6 +8305,20 @@ final class ScalarLowering {
             reject(t, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
+        if (linkedModulesGetter != null) {
+            if (t instanceof Tree.BaseMemberExpression member && LinkedDeclarationContainers.singleton(member))
+                return new RuntimeCall(LinkedDeclarationContainers.MODULES, linkedModulesGetter.owner(),
+                        linkedModulesGetter.member(), List.of(), loc(member));
+            if (t instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() instanceof Value) {
+                var slot = LinkedDeclarationContainers.member(member);
+                if (slot != null) return declarationContainerMember(member, slot, List.of(), t);
+            }
+            if (t instanceof Tree.IndexExpression index && LinkedDeclarationContainers.index(index)) {
+                var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+                return new CastExpr(scalar(t.getTypeModel(), t), new RuntimeMemberCall(Kind.ERASED,
+                        expr(index.getPrimary()), "getFromFirst", List.of(expr(key)), loc(t)), loc(t));
+            }
+        }
         if (t instanceof Tree.StaticMemberOrTypeExpression member && applicationIterableMember(member))
             reject(member, "Projected standalone Iterable members require a direct call");
         if (linkedFloatArray) {
@@ -8748,6 +8787,17 @@ final class ScalarLowering {
             nonNull(operand, u);
             if (op==UnaryOperator.NOT ? operand.type()!=Kind.BOOLEAN : !numeric(operand.type())) reject(t, "Unsupported unary operand");
             return k==Kind.BYTE?(op==UnaryOperator.POSITIVE?operand:nativeOperation("getNegated",operand,List.of(),k,t)):new UnaryExpr(k, op, operand, loc(t));
+        }
+        if (linkedModulesGetter != null && t instanceof Tree.BinaryOperatorExpression comparison
+                && (comparison instanceof Tree.IdenticalOp || comparison instanceof Tree.EqualityOp)
+                && LinkedDeclarationContainers.equality(comparison)) {
+            var at = loc(t);
+            var carrier = new Reference("ceylon.language.Identifiable");
+            var left = new CastExpr(carrier, expr(comparison.getLeftTerm()), at);
+            var right = new CastExpr(carrier, expr(comparison.getRightTerm()), at);
+            if (comparison instanceof Tree.IdenticalOp) return new IdentityExpr(left, right, at);
+            var equal = new RuntimeMemberCall(Kind.BOOLEAN, left, "equals", List.of(right), at);
+            return comparison instanceof Tree.EqualOp ? equal : new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, equal, at);
         }
         if (linkedEntryTuple && t instanceof Tree.EqualityOp equality
                 && EntryTupleMetamodelProduct.entry(equality.getLeftTerm().getTypeModel(), unit)
@@ -9714,10 +9764,52 @@ final class ScalarLowering {
         return new CastExpr(LinkedMapRuntime.ITERABLE, value, at);
     }
 
+    private Expr declarationContainerMember(Tree.QualifiedMemberExpression access, LinkedDeclarationContainers.Member member,
+            List<Expr> arguments, Tree.Term site) {
+        return declarationContainerMember(access, member, arguments, site, expr(access.getPrimary()));
+    }
+
+    private Expr declarationContainerMember(Tree.QualifiedMemberExpression access, LinkedDeclarationContainers.Member member,
+            List<Expr> arguments, Tree.Term site, Expr receiver) {
+        var at = loc(site);
+        var result = scalar(site.getTypeModel(), site);
+        var inputs = arguments;
+        if (member == LinkedDeclarationContainers.Member.ANNOTATED) {
+            if (!(access.getTypeArguments() instanceof Tree.TypeArgumentList types) || types.getTypes().size() != 1
+                    || types.getTypes().getFirst().getTypeModel().getDeclaration()
+                            != site.getUnit().getLanguageModuleDeclaration("Annotation"))
+                reject(site, "Declaration annotated requires the installed Annotation descriptor");
+            inputs = List.of(new NominalDescriptor("ceylon.language.Annotation", at));
+        }
+        var slot = member.slot;
+        var declaring = new Reference(slot.owner());
+        var owner = declaring.equals(receiver.type()) ? receiver : new CastExpr(declaring, receiver, at);
+        if (member == LinkedDeclarationContainers.Member.EMPTY)
+            return new BinaryExpr(Kind.BOOLEAN, BinaryOperator.EQUAL, new RuntimeMemberCall(Kind.INTEGER, owner,
+                    slot.member(), List.of(), at), new IntegerLiteral(0, at), at);
+        return new RuntimeMemberCall(result, owner, slot.member(), inputs, at);
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedModulesGetter != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function) {
+            var slot = LinkedDeclarationContainers.member(member);
+            if (slot != null) {
+                var written = CheckedArguments.written(c, function);
+                var formals = function.getFirstParameterList().getParameters();
+                if (written == null || written.size() != formals.size())
+                    reject(c, "Declaration-container calls require their checked arguments");
+                var prelude = new ArrayList<Statement>();
+                var receiver = snapshotArgument(expr(member.getPrimary()), prelude);
+                var values = new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+                written.forEach((parameter, input) -> values.put(parameter, snapshotArgument(expr(input), prelude)));
+                var args = formals.stream().map(values::get).toList();
+                return region(prelude, declarationContainerMember(member, slot, args, c, receiver), c);
+            }
+        }
         if (keyViews != null) {
             if (LinkedKeyViews.factory(c) || LinkedKeyViews.publicIdentity(c)) return keyFactoryCall(c);
             if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {

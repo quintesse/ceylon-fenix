@@ -77,7 +77,7 @@ final class TypeMetamodelProduct {
         var checked = CheckedEmissionRuntimeProduct.emitTypeMetamodel(selection, javaFiles);
         var all = new TreeMap<>(checked.sources());
         all.put(NATIVE_OWNER + ".java", new String(nativeSource, StandardCharsets.UTF_8));
-        all.put(OWNER + ".java", metamodelSource(stage, resources));
+        all.put(OWNER + ".java", metamodelSource(stage, resources, mixed));
         for (var entry : EntryTupleMetamodelProduct.checked(selection, javaFiles, provenance, mixed).entrySet())
             if (all.putIfAbsent(entry.getKey(), entry.getValue()) != null)
                 throw new IOException("Duplicate checked metamodel source " + entry.getKey());
@@ -120,7 +120,7 @@ final class TypeMetamodelProduct {
         }
     }
 
-    private static String metamodelSource(Path stage, Function<String, InputStream> resources) throws IOException {
+    private static String metamodelSource(Path stage, Function<String, InputStream> resources, boolean mixed) throws IOException {
         byte[] raw;
         try (var stream = resources.apply("model-support/upstream/Metamodel.java")) {
             if (stream == null) throw new IOException("Missing pinned Metamodel source");
@@ -143,7 +143,7 @@ final class TypeMetamodelProduct {
                                     && statement.toString().contains("model.NothingType"))
                     || line(unit, positions, applied.getBody().getStatements().getLast(), 0) != UNSUPPORTED.first())
                 throw new IllegalStateException("Unexpected pinned semantic Metamodel dispatch");
-            return full.substring(0, full.indexOf("package ")) + """
+            var projected = full.substring(0, full.indexOf("package ")) + """
                     package org.eclipse.ceylon.compiler.java.runtime.metamodel;
 
                     import org.eclipse.ceylon.common.NonNull;
@@ -176,6 +176,7 @@ final class TypeMetamodelProduct {
                         }
                     }
                     """;
+            return mixed ? DeclarationContainersProduct.extendMetamodel(projected, owner, unit, positions, lines) : projected;
         }).getFirst();
     }
 
