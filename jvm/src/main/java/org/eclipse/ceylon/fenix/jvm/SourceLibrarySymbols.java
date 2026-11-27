@@ -107,6 +107,8 @@ final class SourceLibrarySymbols {
     private String source;
     private boolean entryTuple;
     private boolean internalMap;
+    private boolean summary;
+    private boolean summaryArgument;
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
@@ -150,11 +152,12 @@ final class SourceLibrarySymbols {
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
         symbols.internalMap = internalMap;
+        symbols.summary = summary;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -645,6 +648,11 @@ final class SourceLibrarySymbols {
             var builder = LanguageRuntime.STRING_BUILDER;
             return new TypeUse(builder, builder, "StringBuilder", Set.of(builder));
         }
+        if (summary && LinkedSummary.integerArray(type, unit)) {
+            var array = FloatArrayRuntimeProduct.OWNER;
+            return new TypeUse(applied(array, List.of(LanguageRuntime.INTEGER)), array, "Array<Integer>",
+                    Set.of(array, LanguageRuntime.INTEGER));
+        }
         if (floatArray && LinkedFloatArray.exact(type, unit)) {
             var array = FloatArrayRuntimeProduct.OWNER;
             return new TypeUse(applied(array, List.of(LanguageRuntime.FLOAT)), array, "Array<Float>",
@@ -954,6 +962,23 @@ final class SourceLibrarySymbols {
                 expression(comparison.getRightTerm());
             }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
+            case Tree.IfExpression selected when summaryArgument -> {
+                for (var condition : selected.getIfClause().getConditionList().getConditions()) {
+                    if (condition instanceof Tree.BooleanCondition test) {
+                        expression(test.getExpression());
+                    } else if (condition instanceof Tree.ExistsCondition exists && !exists.getNot()
+                            && exists.getVariable() instanceof Tree.Variable value && value.getSpecifierExpression() != null) {
+                        expression(value.getSpecifierExpression().getExpression());
+                        parameters.add(value.getDeclarationModel());
+                    } else reject(condition, "Summary callback conditions require Boolean or a positive exists binding");
+                }
+                expression(selected.getIfClause().getExpression());
+                expression(selected.getElseClause().getExpression());
+            }
+            case Tree.DefaultOp defaulted when summaryArgument -> {
+                expression(defaulted.getLeftTerm());
+                expression(defaulted.getRightTerm());
+            }
             case Tree.IdenticalOp comparison when sharedEmpty -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.AndOp and when sharedEmpty -> { expression(and.getLeftTerm()); expression(and.getRightTerm()); }
             case Tree.IsOp test when sharedEmpty && LinkedEmptySequence.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
@@ -1081,6 +1106,24 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                var integerArray = summary ? LinkedSummary.integerArraySize(invocation) : null;
+                if (integerArray != null) {
+                    var written = CheckedArguments.written(invocation, integerArray);
+                    if (written == null || written.size() != 2)
+                        reject(invocation, "Linked Integer Array construction requires size and element");
+                    written.values().forEach(this::expression);
+                    break;
+                }
+                if (summary && (LinkedSummary.map(invocation) || LinkedSummary.summarize(invocation))) {
+                    var target = (Tree.StaticMemberOrTypeExpression) primary;
+                    var written = CheckedArguments.written(invocation, (Function) target.getDeclaration());
+                    if (written == null) reject(invocation, "Checked Summary and map require listed or specified arguments");
+                    if (primary instanceof Tree.QualifiedMemberExpression member) expression(member.getPrimary());
+                    boolean saved = summaryArgument;
+                    summaryArgument = true;
+                    try { written.values().forEach(this::expression); } finally { summaryArgument = saved; }
+                    break;
+                }
                 if (internalMap && primary instanceof Tree.QualifiedMemberExpression access) {
                     var slot = LinkedMapRuntime.slot(access);
                     if (slot != null && access.getDeclaration() instanceof Function) {
@@ -1380,7 +1423,8 @@ final class SourceLibrarySymbols {
     }
 
     private ScalarIr.Callable callableSignature(Type type, Unit unit) {
-        return LinkedCallable.signature(type, unit, singletonMap, everyPair, iterable.collectDefault);
+        var legacy = LinkedCallable.signature(type, unit, singletonMap, everyPair, iterable.collectDefault);
+        return legacy != null || !summary ? legacy : LinkedSummary.callback(type, unit, true);
     }
 
     private boolean linkedByteProperty(Tree.QualifiedMemberExpression member) {

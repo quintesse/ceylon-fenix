@@ -12864,3 +12864,25 @@ On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below
 The selected and registered paths now verify equality's platform provider, the genuine native sign call and allocated companion and setter slots. The JVM allocation case rejects extra named binaries in otherwise complete writer files. The wrapper changed -7.4729175 seconds against M237.9 and +7.4742399 against round 1. Combined registration changed +0.301, selected linkage +0.364 and the JVM allocation check +0.024. Matched phases changed +0.861505 seconds. No marginal screen fired. Against M237.9 the CLI command class started 1.376 seconds earlier and its other command cases accounted for 7.248 fewer summed seconds. Its final wrapper tail took 0.484 seconds longer. Against round 1, the same class's other command cases accounted for 5.203 more summed seconds and the final wrapper tail took 1.183 seconds longer. The cumulative flags remain the two previously expanded CLI families.
 
 All 1,097 frozen inputs match SHA-256 `13489caa64065f741c5b37daf1081efc6ba562a91aeb0c1ae3e256a2c6723902` at `d0ec65c766c15fb175d823a2423af08d8e70a57b`. The wrapper, timelines, XML, identifiers and growth comparisons are under `build/m236-8/completion/`. [M236.8 round 2 evidence](milestone-236-8-checked-owner-dependency-graph.md#2026-11-27-round-2-verification)
+
+## 2026-11-27 M236.9 clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, this frozen command exited 0 in 610.5807229 seconds. CLI finished last. All 694 prior test IDs ran freshly with 99 CLI, 421 JVM and 174 typechecker cases and zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The registered Map test now exercises authentic eager Summary grouping and accumulation, both factory arities, inherited clone, native reference buckets and two rehashes through ordinary and separately compiled Ceylon and relocated Java. Its clean time moved from 67.769 to 67.296 seconds. The selected linkage control moved from 24.807 to 24.896 seconds. The wrapper took 5.4140274 fewer seconds than M236.8 and no marginal screen fired. Its cumulative increase from M229 was 41.3889410 seconds, while the two previously expanded CLI cases accounted for 45.278 summed case seconds. The unchanged native String, boxed Float, JVM leaf linkage and contextual registration peers moved by at most 0.106 seconds against M236.8.
+
+The 1,102 frozen inputs match SHA-256 `5575ec71e500b0152a29fffaa2f40f3a66da02c93c23a1b00ab07f6575be467f` at `84213f7b8d52fae4e3ead3ed11c91c109f621a48`. The wrapper timing, exact inputs, fresh XML, test identifiers and comparisons are under `build/m236-9/completion/`. [M236.9 validation and product evidence](milestone-236-9-checked-summary-map.md#2026-11-27-clean-validation-and-runtime-growth)
+
+Three alternating matched pairs against M236.8 rebuilt the exact registered products and selected control. The phase median sum changed +0.728080 seconds, including +0.128474 for the separate Map consumer with SummaryCalls, +0.125990 for the typed observer javac, +0.078984 for ordinary typed Ceylon and +0.079175 for the whole registered source build. The existing integrated suite retains the same case count and registration process layout.
+
+## 2026-11-27 M236.9 round 2 clean validation
+
+The frozen clean offline command above ran 694 fresh cases in 612.8709766 seconds and exited 0. All 99 CLI, 421 JVM and 174 typechecker cases passed without failures, errors or skips. CLI finished last. The final 1,102 inputs match SHA-256 `47fb1c21c40dec179251c1322da6bdfe73c972a47b374f20a23b726062c431b6` at `84213f7b8d52fae4e3ead3ed11c91c109f621a48`.
+
+The registered case exercises nullable Character, a positive-exists accumulator, two native Integer Array paths in ordinary and separate Ceylon, and checked graph bindings tied to actual JVM instructions. Wrapper time changed -3.123774 seconds from M236.8 and +2.290254 seconds from round 1. Registered Map changed -0.391 and +0.082 respectively, while selected linkage changed -0.253 and -0.342. No marginal screen fired. The M229 wrapper increase was 43.679195 seconds and the two expanded CLI cases account for 45.018 summed seconds. [M236.9 round 2 evidence](milestone-236-9-checked-summary-map.md#2026-11-27-round-2-verification)
+
+Three alternating matched pairs against M236.8 measured +0.641914 seconds in the phase median sum. The largest increases were the separate Map caller (+0.250841), typed observer javac (+0.156850) and ordinary typed Ceylon (+0.132556). Whole registered source build took 0.123359 fewer seconds and the selected source-build control changed +0.016513. Clean reports and matched phases are under `build/m236-9/round-2/`.

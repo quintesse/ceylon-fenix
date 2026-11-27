@@ -77,6 +77,7 @@ final class LinkedMapRuntime {
             case Kind kind when kind == Kind.STRING || kind == Kind.NULLABLE_STRING -> LanguageRuntime.STRING;
             case Kind kind when kind == Kind.NULL -> LanguageRuntime.NULL_CLASS;
             case ScalarIr.OptionalValue opt when opt.present() == Kind.INTEGER -> LanguageRuntime.INTEGER;
+            case ScalarIr.OptionalValue opt when opt.present() == Kind.CHARACTER -> LanguageRuntime.CHARACTER;
             case ScalarIr.OptionalReference opt -> opt.element().binding();
             case Reference ref -> ref.binding();
             case null, default -> null;
@@ -95,6 +96,13 @@ final class LinkedMapRuntime {
                 ? arguments.stream().map(argument -> "? extends " + argument).toList()
                 : carrier == CORRESPONDENCE ? List.of("? super " + arguments.getFirst(), "? extends " + arguments.getLast())
                 : arguments;
+        var element = type.resolveAliases().getTypeArgumentList().getFirst();
+        if (carrier == ITERABLE && EntryTupleMetamodelProduct.entry(element, unit)) {
+            var entryArguments = element.getTypeArgumentList().stream().map(component -> box(component, unit)).toList();
+            if (entryArguments.stream().anyMatch(java.util.Objects::isNull)) return null;
+            references.addAll(entryArguments);
+            javaArguments = List.of(arguments.getFirst() + "<" + String.join(",", entryArguments) + ">", arguments.getLast());
+        }
         return new SourceLibrarySymbols.TypeUse(name + "<" + String.join(",", javaArguments) + ">", name,
                 type.asString(), references);
     }

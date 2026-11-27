@@ -36,10 +36,14 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageS
 
 /** Shared symbols for checked families that publish into one mixed source tree. */
 final class CheckedRuntimeAllocation {
-    enum Writer { ORDERING, NUMERIC }
+    enum Writer { ORDERING, NUMERIC, SUMMARY, SHARED }
     private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source) {}
+    record Contribution(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration, Slot slot, String role,
+                        List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}
+    record ContributionCall(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration,
+                            Reference reference, Slot from, Slot target, Opcode opcode) {}
     private record Erasure(String owner, String name, String inputs) {}
-    private record Invocation(Slot slot, Opcode opcode) {}
+    record Invocation(Slot slot, Opcode opcode) {}
     private record Dispatch(CheckedDeclarationGraph.Site source, Node syntax, Declaration declaration,
                             Reference reference, Slot from, Invocation target, Slot provider, Module module) {}
     record Companion(Slot accessor, Slot constructor) {
@@ -63,6 +67,9 @@ final class CheckedRuntimeAllocation {
     private final Map<Declaration, Companion> companionSlots = new IdentityHashMap<>();
     private final Map<Declaration, DefaultArgument> defaultArguments = new IdentityHashMap<>();
     private final Map<Slot, List<Invocation>> derivedInvocations = new LinkedHashMap<>();
+    private final Set<String> derivedOwners = new LinkedHashSet<>();
+    private final List<Contribution> contributions = new ArrayList<>();
+    private final List<ContributionCall> contributionCalls = new ArrayList<>();
     private final List<String> schedule;
 
     CheckedRuntimeAllocation(VerifiedLanguageSourceSet.Result verified, VerifiedOrderingRuntime ordering,
@@ -355,10 +362,35 @@ final class CheckedRuntimeAllocation {
             }
             requireInvoke(classes, models, dispatch.from(), dispatch.target(), dispatch.source().location());
         }
+        for (var call : contributionCalls) {
+            if (call.opcode() == Opcode.LREM) {
+                var provider = CheckedOrderingRuntimeProduct.verify(classes, models, call.target());
+                if (!provider.flags().has(AccessFlag.STATIC) || !hasOpcode(provider, call.opcode())
+                        || !hasOpcode(CheckedOrderingRuntimeProduct.verify(classes, models, call.from()), call.opcode()))
+                    throw new IOException(call.site().location() + ": missing checked long remainder instruction");
+                continue;
+            }
+            if (call.target().owner().equals(Object.class.getName()) && !models.containsKey(Object.class.getName())) {
+                var path = Object.class.getName().replace('.', '/') + ".class";
+                try (var raw = Object.class.getModule().getResourceAsStream(path)) {
+                    if (raw == null) throw new IOException("Missing platform provider " + path);
+                    models.put(Object.class.getName(), ClassFile.of().parse(raw.readAllBytes()));
+                }
+            }
+            var provider = CheckedOrderingRuntimeProduct.verify(classes, models, call.target());
+            if (provider.flags().has(AccessFlag.STATIC) != (call.opcode() == Opcode.INVOKESTATIC))
+                throw new IOException(call.site().location() + ": invalid contribution invoke kind " + call.target());
+            requireInvoke(classes, models, call.from(), new Invocation(call.target(), call.opcode()), call.site().location());
+        }
         for (var entry : derivedInvocations.entrySet()) for (var target : entry.getValue()) {
             CheckedOrderingRuntimeProduct.verify(classes, models, target.slot());
             requireInvoke(classes, models, entry.getKey(), target, entry.getKey().symbol());
         }
+    }
+
+    private static boolean hasOpcode(java.lang.classfile.MethodModel method, Opcode opcode) {
+        return method.code().orElseThrow().elementStream().anyMatch(element ->
+                element instanceof java.lang.classfile.Instruction instruction && instruction.opcode() == opcode);
     }
 
     private static void requireInvoke(Path classes, Map<String, ClassModel> models, Slot from, Invocation invocation,
@@ -372,9 +404,82 @@ final class CheckedRuntimeAllocation {
             throw new IOException(location + ": checked dispatch was not emitted: " + invocation);
     }
 
+    void claimContributionOwner(Declaration declaration, Writer writer, String binary, String source) {
+        var site = graph.root(declaration);
+        var claim = new Owner(writer, site, binary, source);
+        if (binaryClaims.putIfAbsent(key(binary), claim) != null || derivedOwners.contains(key(binary)))
+            throw new IllegalStateException(site.location() + ": competing contribution owner " + binary);
+        owners.putIfAbsent(declaration, claim);
+    }
+
+    void claimAnonymous(Declaration declaration, String binary) {
+        if (binaryClaims.containsKey(key(binary)) || !derivedOwners.add(key(binary)))
+            throw new IllegalStateException(graph.root(declaration).location() + ": competing derived owner " + binary);
+    }
+
+    Slot contribution(Node syntax, Slot slot, String role) {
+        var site = graph.site(syntax);
+        claimSlot(site, slot);
+        if (!role.startsWith("omitted-") && !role.equals("checked-constructor")) {
+            sites.put(syntax, slot);
+            members.put(site.declaration(), slot);
+        }
+        contributions.add(new Contribution(site, syntax, site.declaration(), slot, role, graph.signature(site), graph.expressions(site)));
+        return slot;
+    }
+
+    DefaultArgument staticDefault(Function function, Tree.MethodDeclaration syntax, Slot supplier, Slot overload) {
+        var parameter = function.getFirstParameterList().getParameters().getLast();
+        var site = graph.root(function);
+        var signature = graph.signature(site);
+        if (syntax.getDeclarationModel() != parameter.getModel() || !parameter.isDefaulted()
+                || defaultArguments.containsKey(parameter.getModel())
+                || signature.stream().noneMatch(edge -> edge.kind() == CheckedDeclarationGraph.EdgeKind.PARAMETER
+                        && edge.type() != null && edge.type().isExactly(parameter.getType())))
+            throw new IllegalStateException(site.location() + ": invalid checked default argument");
+        claimSlot(site, supplier);
+        contributions.add(new Contribution(site, syntax, parameter.getModel(), supplier, "default-chooser", signature,
+                graph.expressions(site)));
+        contribution(site.syntax(), overload, "omitted-chooser");
+        var allocation = new DefaultArgument(supplier, supplier, overload);
+        defaultArguments.put(parameter.getModel(), allocation);
+        return allocation;
+    }
+
+    ContributionCall contributionCall(Node anchor, Node syntax, Declaration declaration,
+                                      Slot from, Slot target, Opcode opcode) {
+        var site = graph.site(anchor);
+        var indexed = graph.expressionSite(syntax);
+        var use = indexed == null ? site : indexed;
+        var expressions = contributions.stream().filter(contribution -> contribution.site() == use)
+                .findFirst().map(Contribution::expressions).orElseGet(() -> graph.expressions(use));
+        var matches = expressions.stream().filter(edge -> edge.syntax() == syntax).toList();
+        boolean resolved = matches.stream().anyMatch(edge -> edge.target() == declaration);
+        boolean operator = matches.stream().anyMatch(edge -> edge.kind() == CheckedDeclarationGraph.EdgeKind.OPERATOR)
+                && !graph.sites(declaration).isEmpty();
+        var reference = matches.stream().filter(edge -> edge.target() == declaration)
+                .map(CheckedDeclarationGraph.Edge::reference).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        if (!resolved && !operator)
+            throw new IllegalStateException(site.location() + ": missing checked expression target " + declaration);
+        var call = new ContributionCall(site, syntax, declaration, reference, from, target, opcode);
+        contributionCalls.add(call);
+        return call;
+    }
+
+    void checkDerivedInvocation(Slot from, Slot target, Opcode opcode) {
+        var targets = new ArrayList<>(derivedInvocations.getOrDefault(from, List.of()));
+        targets.add(new Invocation(target, opcode));
+        derivedInvocations.put(from, List.copyOf(targets));
+    }
+
+    List<Invocation> derivedInvocations(Slot slot) { return derivedInvocations.getOrDefault(slot, List.of()); }
+
+    List<Contribution> contributions() { return List.copyOf(contributions); }
+    List<ContributionCall> contributionCalls() { return List.copyOf(contributionCalls); }
+
     void claimSlot(CheckedDeclarationGraph.Site site, Slot slot) {
         if (slot.member().equals("<type>")) return;
-        if (!binaryClaims.containsKey(key(slot.owner())))
+        if (!binaryClaims.containsKey(key(slot.owner())) && !derivedOwners.contains(key(slot.owner())))
             throw new IllegalStateException(site.location() + ": missing checked JVM provider " + slot.owner());
         int close = slot.descriptor().indexOf(')');
         var erasure = new Erasure(slot.owner(), slot.member(), slot.descriptor().substring(0, close + 1));
@@ -395,7 +500,7 @@ final class CheckedRuntimeAllocation {
     void verifyStaged(Path sourceRoot, Collection<Path> javaFiles) throws IOException {
         var staged = CheckedEmissionRuntimeProduct.stagedOwnerSources(javaFiles);
         var claimedFiles = new HashMap<Path, Owner>();
-        for (var claim : binaryClaims.values())
+        for (var claim : binaryClaims.values()) if (claim.writer() != Writer.SHARED)
             claimedFiles.putIfAbsent(sourceRoot.resolve(claim.source()).toAbsolutePath().normalize(), claim);
         for (var entry : staged.entrySet()) {
             var actual = entry.getValue();
@@ -408,7 +513,8 @@ final class CheckedRuntimeAllocation {
         }
         for (var claim : binaryClaims.values()) {
             var actual = staged.get(key(claim.binary()));
-            if (actual == null || !sourceRoot.resolve(claim.source()).toAbsolutePath().normalize().equals(actual.path()))
+            if (actual == null || !actual.binary().equals(claim.binary())
+                    || !sourceRoot.resolve(claim.source()).toAbsolutePath().normalize().equals(actual.path()))
                 throw new IOException(claim.site().location() + ": missing checked JVM writer " + claim.binary() + " at " + claim.source());
         }
     }

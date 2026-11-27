@@ -771,7 +771,7 @@ public final class LanguageLibraryBuilder {
         if (floatArray) FloatArrayRuntimeProduct.emit(checked.array(), arrayNative, floatArrayOperations, generated);
         var arrayRefinement = selectedString ? CheckedEmissionRuntimeProduct.arrayRefinement(selection) : null;
         var selectedArray = selectedString
-                ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), arrayRefinement, listPrefix, generated)
+                ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), arrayRefinement, listPrefix, registeredMixed, generated)
                 : null;
         var selectedSequence = selectedString
                 ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
@@ -823,6 +823,7 @@ public final class LanguageLibraryBuilder {
                 .map(source -> VerifiedNumericUnit.verifiedExport(source, selection)).toList() : checked.numericProtocols();
         if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
         var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
+        var checkedSummary = registeredMixed ? SummaryRuntimeProduct.emit(checkedAllocation, generated) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1004,7 +1005,7 @@ public final class LanguageLibraryBuilder {
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
-                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance);
+                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance, checkedSummary);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
@@ -1014,6 +1015,7 @@ public final class LanguageLibraryBuilder {
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
             if (checkedAllocation != null) checkedAllocation.verifyDispatches(classes);
+            if (checkedSummary != null) checkedSummary.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

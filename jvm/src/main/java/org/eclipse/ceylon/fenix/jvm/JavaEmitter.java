@@ -440,6 +440,10 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
+        if (LinkedSummary.callback(closure.signature())) {
+            summaryClosure(closure);
+            return;
+        }
         if (LinkedCallable.binary(closure.signature())) {
             binaryClosure(closure);
             return;
@@ -478,6 +482,75 @@ final class JavaEmitter {
                 + type(parameter.type()) + " " + parameter.binding() + ")", false);
         instance = "this";
         line("}", null);
+    }
+
+    private void summaryClosure(Closure closure) {
+        var at = closure.location();
+        var signature = closure.signature();
+        var result = signature.result().carrier();
+        var resultBox = reference(LinkedSummary.box(result));
+        var inputs = closure.body().parameters();
+        var types = inputs.stream().map(input -> summaryDescriptor(input.type())).toList();
+        var empty = descriptor(LanguageRuntime.EMPTY);
+        var first = types.getFirst();
+        var tail = types.size() == 1 ? empty : descriptor(LanguageRuntime.TUPLE, types.getLast(), types.getLast(), empty);
+        var elements = types.size() == 1 ? first : reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + first + "," + types.getLast() + ")";
+        var arguments = descriptor(LanguageRuntime.TUPLE, elements, first, tail);
+        line("private static final class " + closure.binding() + " extends "
+                + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + resultBox + "> {", at);
+        for (var capture : closure.captures())
+            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
+        line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
+                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
+        line("super(" + summaryDescriptor(result) + ", " + arguments + ", \""
+                + LinkedSummary.logical(signature) + "\", (short)-1);", at);
+        for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        line("}", null);
+        var formals = new ArrayList<String>();
+        var operands = new ArrayList<String>();
+        for (int i = 0; i < inputs.size(); i++) {
+            var name = "argument" + i;
+            formals.add(reference("java.lang.Object") + " " + name);
+            operands.add(summaryUnbox(inputs.get(i).type(), name));
+        }
+        line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
+        line("var result = $invoke(" + String.join(", ", operands) + ");", at);
+        line("return " + summaryBox(result, "result") + ";", at);
+        line("}", null);
+        instance = closure.ownerCapture() ? "this.$owner" : "this";
+        functionBody(closure.body(), "private " + type(result) + " $invoke(" + String.join(", ", inputs.stream()
+                .map(input -> type(input.type()) + " " + input.binding()).toList()) + ")", false);
+        instance = "this";
+        line("}", null);
+    }
+
+    private String summaryDescriptor(Kind kind) {
+        var owner = descriptor(LinkedSummary.box(kind));
+        return LinkedSummary.nullable(kind) ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + owner + ", "
+                + descriptor(LanguageRuntime.NULL_CLASS) + ")" : owner;
+    }
+
+    private String summaryUnbox(Kind kind, String value) {
+        var cast = "((" + reference(LinkedSummary.box(kind)) + ")(" + value + "))";
+        if (kind == Kind.INTEGER) return cast + ".longValue()";
+        if (kind == Kind.CHARACTER) return cast + ".intValue()";
+        if (kind == Kind.STRING) return cast + ".toString()";
+        if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + cast + ".toString()";
+        if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
+                && !optional.runtimeBox() && !sharedIntegerBox(optional.present()))
+            return value + " == null ? null : new " + boxName(Kind.INTEGER) + "(" + cast + ".longValue())";
+        return cast;
+    }
+
+    private String summaryBox(Kind kind, String value) {
+        var owner = reference(LinkedSummary.box(kind));
+        if (kind == Kind.INTEGER || kind == Kind.CHARACTER || kind == Kind.STRING)
+            return owner + ".instance(" + value + ")";
+        if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + owner + ".instance(" + value + ")";
+        if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
+                && !optional.runtimeBox() && !sharedIntegerBox(optional.present()))
+            return value + " == null ? null : " + owner + ".instance(" + value + ".$value)";
+        return value;
     }
 
     private void binaryClosure(Closure closure) {
@@ -1328,6 +1401,8 @@ final class JavaEmitter {
         if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
         if (publicFloatCursors && LinkedSingleton.Numeric.FLOAT.cursor.equals(k))
             return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
+        if (LinkedSummary.INTEGER_ARRAY.equals(k))
+            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
         if (LinkedFloatArray.CARRIER.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());

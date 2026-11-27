@@ -128,21 +128,29 @@ final class FloatArrayRuntimeProduct {
 
     private static void verifyChecked(VerifiedArray checked) {
         var model = checked.declaration();
-        var unit = model.getUnit();
-        var element = model.getTypeParameters().getFirst().getType();
         var syntax = (Tree.ClassDefinition) checked.unit().compilationUnit().getDeclarations().getFirst();
-        var named = syntax.getClassBody().getStatements().stream().filter(Tree.Constructor.class::isInstance)
-                .map(Tree.Constructor.class::cast).map(Tree.Constructor::getConstructor)
-                .filter(constructor -> "ofSize".equals(constructor.getName())).findFirst().orElseThrow();
-        var inputs = named.getParameterList().getParameters();
-        var list = unit.getListDeclaration();
+        verifyOfSize(syntax);
+        var list = model.getUnit().getListDeclaration();
+        var element = model.getTypeParameters().getFirst().getType();
         var view = model.getType().getSupertype(list);
-        require(named.isShared() && named.isNative() && inputs.size() == 2
-                && inputs.getFirst().getType().isExactly(unit.getIntegerType()) && inputs.getLast().getType().isExactly(element)
-                && inputs.stream().noneMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()), "checked ofSize constructor");
         require(view != null && view.getTypeArgumentList().getFirst().isExactly(element)
                 && model.getMember("rest", null, false) == list.getDirectMember("rest", null, false),
                 "checked List parent and inherited rest");
+    }
+
+    static Tree.Constructor verifyOfSize(Tree.ClassDefinition syntax) {
+        var model = syntax.getDeclarationModel();
+        var unit = model.getUnit();
+        var element = model.getTypeParameters().getFirst().getType();
+        var named = syntax.getClassBody().getStatements().stream().filter(Tree.Constructor.class::isInstance)
+                .map(Tree.Constructor.class::cast).filter(constructor -> "ofSize".equals(constructor.getConstructor().getName()))
+                .findFirst().orElseThrow();
+        var slot = named.getConstructor();
+        var inputs = slot.getParameterList().getParameters();
+        require(slot.isShared() && slot.isNative() && inputs.size() == 2
+                && inputs.getFirst().getType().isExactly(unit.getIntegerType()) && inputs.getLast().getType().isExactly(element)
+                && inputs.stream().noneMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()), "checked ofSize constructor");
+        return named;
     }
 
     private static void verifySetter(VerifiedArray checked) {

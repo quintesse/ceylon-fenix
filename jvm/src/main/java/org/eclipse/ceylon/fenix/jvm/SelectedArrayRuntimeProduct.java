@@ -45,7 +45,7 @@ final class SelectedArrayRuntimeProduct {
     private SelectedArrayRuntimeProduct() {}
 
     static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativePath, byte[] original,
-                         CheckedEmissionRuntimeProduct.ArrayRefinement refinement, boolean listPrefix,
+                         CheckedEmissionRuntimeProduct.ArrayRefinement refinement, boolean listPrefix, boolean summary,
                          Map<String, String> generated) {
         var arrayUnit = unit(selection, ARRAY_SOURCE);
         var listUnit = unit(selection, LIST_SOURCE);
@@ -87,7 +87,8 @@ final class SelectedArrayRuntimeProduct {
                 && parameterTypes(sequence).isEmpty(), "native storage and snapshot slots");
 
         FloatIndexedRuntimeProduct.emitSelectedTail(list, listPrefix, generated);
-        generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original, refinement.javaParent()));
+        if (summary) FloatArrayRuntimeProduct.verifyOfSize(array);
+        generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original, refinement.javaParent(), summary));
 
         var outputs = new IdentityHashMap<Branch, Binding>();
         bind(outputs, arrayUnit, model, ARRAY, "<type>", "Lceylon/language/Array;");
@@ -95,6 +96,11 @@ final class SelectedArrayRuntimeProduct {
                 .filter(site -> site.declaration() instanceof Tree.Constructor syntax && syntax.getConstructor() == constructor)
                 .findFirst().orElseThrow();
         outputs.put(initializer.branch(), new Binding(ARRAY, "<init>", CONSTRUCTOR));
+        if (summary) {
+            var ofSize = selection.graph().site(FloatArrayRuntimeProduct.verifyOfSize(array));
+            outputs.put(ofSize.branch(), new Binding(ARRAY, "<init>", "(" + DESCRIPTOR + "Lceylon/language/Array$ofSize_;JLjava/lang/Object;)V",
+                    "Original native Array.ofSize marker and size constructor"));
+        }
         bind(outputs, arrayUnit, size, ARRAY, "getSize", "()J");
         bind(outputs, arrayUnit, empty, ARRAY, "getEmpty", "()Z");
         bind(outputs, arrayUnit, indexed, ARRAY, "getFromFirst", INDEXED);
@@ -151,7 +157,7 @@ final class SelectedArrayRuntimeProduct {
         outputs.put(site.branch(), binding);
     }
 
-    private static String extract(byte[] original, String checkedParent) {
+    private static String extract(byte[] original, String checkedParent, boolean summary) {
         var lines = new String(original, StandardCharsets.UTF_8).lines().toList();
         require(lines.get(69).contains(checkedParent.substring(checkedParent.lastIndexOf('.') + 1)),
                 "selected checked parent on the original native class");
@@ -184,7 +190,7 @@ final class SelectedArrayRuntimeProduct {
                     }
                 """ + select(lines, 2504, 2549).replace("getArrayElementClass()", "getKlass()")
                 + select(lines, 2556, 2559);
-        return (select(lines, 1, 10) + """
+        var projected = (select(lines, 1, 10) + """
                 import java.util.ArrayList;
                 import java.util.Arrays;
                 import static java.lang.System.arraycopy;
@@ -219,12 +225,22 @@ final class SelectedArrayRuntimeProduct {
 
                     private static java.lang.Class<?> arrayElementClass(TypeDescriptor element) {
                         var owner = MATERIALIZED.get(java.util.Objects.requireNonNull(element, "Element descriptor"));
+                %s
                         if (owner == null)
                             throw new IllegalArgumentException("Array requires Integer|Null or one of Integer, Float, Character, Boolean, Byte");
                         return owner;
                     }
-                """.formatted(checkedParent) + select(lines, 75, 75) + select(lines, 79, 83)
+                """.formatted(checkedParent, summary ? """
+                        if (owner == null && element.containsNull()) {
+                            var definite = element.withoutNull();
+                            if (definite != TypeDescriptor.nothing() && definite.getKlass() == GroupEntry.class)
+                                return GroupEntry.class;
+                        }
+                """.stripTrailing() : "").replace("Element descriptor\"));\n\n", "Element descriptor\"));\n")
+                + select(lines, 75, 75) + select(lines, 79, 83)
                 + select(lines, 86, 88) + select(lines, 91, 106)
+                + (summary ? select(lines, 109, 114) + select(lines, 124, 158)
+                        + select(lines, 490, 582) + select(lines, 592, 602) : "")
                 + select(lines, 116, 122) + iterable + list + copy + storage + select(lines, 726, 845) + types
                 + select(lines, 1058, 1060) + select(lines, 1062, 1062) + select(lines, 1064, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205) + index + set
@@ -233,6 +249,8 @@ final class SelectedArrayRuntimeProduct {
                 + select(lines, 77, 77).stripTrailing() + "\n"
                 + select(lines, 847, 849) + select(lines, 852, 854) + span + measure + "}\n")
                 .replace("$reifiedElement.getArrayElementClass()", "arrayElementClass($reifiedElement)");
+        return summary ? projected.replace("import org.eclipse.ceylon.compiler.java.metadata.Class;",
+                "import org.eclipse.ceylon.compiler.java.metadata.Class;\nimport org.eclipse.ceylon.compiler.java.metadata.ConstructorName;") : projected;
     }
 
     static byte[] withNullAdmission(byte[] original) {

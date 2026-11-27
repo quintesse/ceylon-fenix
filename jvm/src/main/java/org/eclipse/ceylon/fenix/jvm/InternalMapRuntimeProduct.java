@@ -41,7 +41,7 @@ final class InternalMapRuntimeProduct {
     private InternalMapRuntimeProduct() {}
 
     static void stage(Path sources, Collection<Path> javaFiles, VerifiedLanguageSourceSet.Result selection,
-                      byte[] raw, Map<String, String> provenance) throws IOException {
+                      byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary) throws IOException {
         for (var pin : PINS.entrySet()) {
             if (!pin.getValue().equals(selection.sourceDigests().get(pin.getKey())))
                 throw new IOException("Unexpected checked Map source fingerprint: " + pin.getKey());
@@ -58,10 +58,17 @@ final class InternalMapRuntimeProduct {
         verifyMembership(mapFace);
         verifyCorrespondence(correspondenceFace);
         verifyCollection((Tree.InterfaceDefinition) collection);
-        write(sources, javaFiles, "ceylon/language/Map.java", MAP.formatted(metadata(map)));
+        var mapSource = MAP.formatted(metadata(map)).replace("    @Override Map<? extends Key, ? extends Item> $clone();", summary.mapClone());
+        write(sources, javaFiles, "ceylon/language/Map.java", mapSource);
         write(sources, javaFiles, "ceylon/language/Correspondence.java", CORRESPONDENCE.formatted(metadata(correspondence)));
         write(sources, javaFiles, "ceylon/language/Collection.java", COLLECTION.formatted(metadata(collection)));
-        write(sources, javaFiles, "ceylon/language/impl/BaseMap.java", BASE.formatted(metadata(base)));
+        var baseSource = BASE.formatted(metadata(base))
+                .replace("    private final TypeDescriptor item;", "    private final TypeDescriptor key;\n    private final TypeDescriptor item;")
+                .replace("{ this.item = item; }", "{ this.key = key; this.item = item; }")
+                .replace("    @Override public final TypeDescriptor $correspondenceItem$()",
+                        "    @Override public final TypeDescriptor $mapKey$() { return key; }\n"
+                        + "    @Override public final TypeDescriptor $correspondenceItem$()");
+        write(sources, javaFiles, "ceylon/language/impl/BaseMap.java", baseSource);
         var nativeSource = sources.resolve(NATIVE_PATH);
         Files.createDirectories(nativeSource.getParent());
         javaFiles.add(Files.write(nativeSource, raw, java.nio.file.StandardOpenOption.CREATE_NEW));
@@ -299,7 +306,7 @@ final class InternalMapRuntimeProduct {
                 new Output(LANGUAGE + "Correspondence.ceylon", CORRESPONDENCE_TYPE, "selected checked correspondence defaults"),
                 new Output(LANGUAGE + "Correspondence.ceylon", CORRESPONDENCE_TYPE + "$Lookups", "lazy checked comprehension"),
                 new Output(LANGUAGE + "Correspondence.ceylon", CORRESPONDENCE_TYPE + "$Lookups$1", "ordered virtual lookup cursor"),
-                new Output(LANGUAGE + "Map.ceylon", MAP_TYPE, "selected checked map defaults and native clone slot"),
+                new Output(LANGUAGE + "Map.ceylon", MAP_TYPE, "selected checked map defaults including clone"),
                 new Output(LANGUAGE + "impl/bases.ceylon", "ceylon.language.impl.BaseMap", "checked base and reification"),
                 new Output(NATIVE, OWNER, "unchanged whole native owner"),
                 new Output(NATIVE, OWNER + "$MapIterator", "unchanged whole native cursor"))) {
@@ -318,6 +325,7 @@ final class InternalMapRuntimeProduct {
         var nativeOwner = NATIVE_PATH.substring(0, NATIVE_PATH.length() - ".java".length());
         requireCall(classes, map, "getOrDefault", map, "defines", "(Ljava/lang/Object;)Z");
         requireCall(classes, map, "getOrDefault", map, "get", "(Ljava/lang/Object;)Ljava/lang/Object;");
+        requireCall(classes, map, "$clone", "ceylon/language/map_", "map", SummaryRuntimeProduct.DEFAULT_FACTORY);
         requireCall(classes, nativeOwner + "$MapIterator", "next", "ceylon/language/Entry", "<init>",
                 "(" + DESCRIPTOR + DESCRIPTOR + "Ljava/lang/Object;Ljava/lang/Object;)V");
         requireCall(classes, nativeOwner + "$MapIterator", "next", "ceylon/language/finished_", "get_", "()Lceylon/language/Finished;");
@@ -336,7 +344,7 @@ final class InternalMapRuntimeProduct {
                 new Slot(MAP_SOURCE, "defines", MAP_TYPE, "defines", "(" + OBJECT + ")Z", "formal refinement"),
                 new Slot(MAP_SOURCE, "contains", MAP_TYPE, "contains", "(" + OBJECT + ")Z", "checked default"),
                 new Slot(MAP_SOURCE, "getOrDefault", MAP_TYPE, "getOrDefault", "(" + DESCRIPTOR + OBJECT + OBJECT + ")" + OBJECT, "checked default"),
-                new Slot(MAP_SOURCE, "clone", MAP_TYPE, "$clone", "()Lceylon/language/Map;", "native refinement required"),
+                new Slot(MAP_SOURCE, "clone", MAP_TYPE, "$clone", "()Lceylon/language/Map;", "checked default"),
                 new Slot(NATIVE, "", OWNER, "<init>", "(" + DESCRIPTOR + DESCRIPTOR + "Ljava/util/Map;)V", "native constructor"),
                 new Slot(NATIVE, "", OWNER, "get", "(" + OBJECT + ")" + OBJECT, "native"),
                 new Slot(NATIVE, "", OWNER, "defines", "(" + OBJECT + ")Z", "native"),

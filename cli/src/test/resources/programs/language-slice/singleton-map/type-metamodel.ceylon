@@ -31,6 +31,30 @@ String ordinaryCharacterOrString(Map<String,String?> table, Character fallback, 
     return "present null";
 }
 
+Map<String,Integer?> ordinarySummary(Iterable<Integer,Null> source, Integer bias) {
+    return source.summarize<String,Integer?>(
+        (Integer element) => if (element==0) then null else "present",
+        (Integer? previous, Integer element) => (previous else bias) + element);
+}
+
+Map<String,Integer?> ordinaryFactory(Iterable<String->Integer?,Null> source, Integer bias, Integer scale) {
+    return map<String,Integer?>(source, (Integer? earlier, Integer? later)
+        => (earlier else bias)*scale + (later else bias));
+}
+
+Map<String,Integer> ordinaryArray(Array<Integer> input)
+    => input.summarize<String,Integer>((Integer e) => "bucket",
+        (Integer? prior, Integer e) => if (exists prior) then prior+e else e);
+
+Map<String,Integer> ordinarySized(Integer count) {
+    Array<Integer> input = Array<Integer>.ofSize(count, 6);
+    return input.summarize<String,Integer>((Integer e) => "bucket",
+        (Integer? prior, Integer e) => if (exists prior) then prior+e else e);
+}
+
+Character? ordinaryOptionalCharacter(Map<String,Character?> input, String key)
+    => input.get(key);
+
 shared void run() {
     value first = literal<Nothing>();
     value again = literal<Nothing>();

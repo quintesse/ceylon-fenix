@@ -1046,12 +1046,28 @@ final class ScalarLowering {
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
-                if (linkedFloatArray && !libraryUnits.contains(u) && LinkedFloatArray.constructor(call) != null) {
+                if (summaryCalls != null && !sourceLibrary && LinkedSummary.summarize(call)
+                        && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                        && member.getPrimary() instanceof Tree.BaseMemberExpression receiver
+                        && receiver.getDeclaration().isParameter()) {
+                    var source = receiver.getTypeModel().resolveAliases();
+                    if (source.getDeclaration() == receiver.getUnit().getIterableDeclaration())
+                        summaryParameters.add(receiver.getDeclaration());
+                    if (LinkedSummary.integerArray(source, receiver.getUnit()))
+                        summaryArrayParameters.add(receiver.getDeclaration());
+                }
+                if (summaryCalls != null && !libraryUnits.contains(u) && LinkedSummary.integerArraySize(call) != null
+                        || linkedFloatArray && !libraryUnits.contains(u) && LinkedFloatArray.constructor(call) != null) {
                     if (call.getPositionalArgumentList() != null) call.getPositionalArgumentList().visit(this);
                     if (call.getNamedArgumentList() != null) call.getNamedArgumentList().visit(this);
                 } else super.visit(call);
             }
             @Override public void visitAny(Node n) {
+                if (summaryCalls != null && sourceLibrary && n instanceof Tree.Term term && term.getTypeModel() != null
+                        && LinkedSummary.integerArray(term.getTypeModel(), n.getUnit())) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (linkedInternalMap && n instanceof Tree.QualifiedMemberExpression member
                         && LinkedMapRuntime.slot(member) != null) {
                     super.visitAny(n);
@@ -1235,7 +1251,9 @@ final class ScalarLowering {
                     super.visit(n);
                     return;
                 }
-                if (linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())
+                if (summaryCalls != null && sourceLibrary && n.getTypeModel() != null
+                            && LinkedSummary.integerArray(n.getTypeModel(), n.getUnit())
+                        || linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())
                         || linkedFloatArray && LinkedFloatArray.exact(n.getTypeModel(), n.getUnit())) {
                     super.visit(n);
                     return;
@@ -2078,6 +2096,10 @@ final class ScalarLowering {
     private boolean linkedListPrefix;
     private boolean linkedInternalMap;
     private boolean linkedMapSignature;
+    private LinkedSummary.Calls summaryCalls;
+    private boolean summaryCallbackContext;
+    private final Set<Declaration> summaryParameters = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> summaryArrayParameters = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean linkedCategory;
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
@@ -2507,6 +2529,9 @@ final class ScalarLowering {
         }
         if (linkedTypeMetamodel && !sourceLibrary && closedMetamodelType(t)) return CLOSED_TYPE;
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
+        if (summaryCalls != null && LinkedSummary.integerArray(t, unit)
+                && (sourceLibrary || initializedSummaryArray(n)))
+            return LinkedSummary.INTEGER_ARRAY;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
         if (linkedFormatHelpers && LinkedCharacterSpan.exact(t, unit)) return LinkedCharacterSpan.CARRIER;
@@ -2677,6 +2702,8 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (summaryParameters.contains(p.getModel())) return LinkedMapRuntime.ITERABLE;
+        if (summaryArrayParameters.contains(p.getModel())) return LinkedSummary.INTEGER_ARRAY;
         var floatView = namedFloatView(p.getModel(), parameterType(p));
         if (floatView != null) return floatView;
         var linked = applicationIterable == null ? null : applicationIterable.parameter(p.getModel());
@@ -2806,6 +2833,10 @@ final class ScalarLowering {
             || n instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid();
     }
     private Callable callable(Type t, Node n) {
+        if (summaryCallbackContext) {
+            var signature = LinkedSummary.callback(t, unit, sourceLibrary && linkedMapSignature);
+            if (signature != null) return signature;
+        }
         if (linkedEveryPair) {
             var signature = LinkedCallable.binarySignature(t, unit);
             if (signature != null) return signature;
@@ -3721,6 +3752,7 @@ final class ScalarLowering {
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.hasListPrefix();
             linkedInternalMap = runtime.hasInternalMap();
+            summaryCalls = LinkedSummary.calls(runtime);
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
@@ -9085,6 +9117,10 @@ final class ScalarLowering {
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
             return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
+        if (summaryCallbackContext && n instanceof Tree.IfExpression && semantic instanceof OptionalValue optional
+                && (yes.type() == Kind.NULL || yes.type() == optional.present() || yes.type().equals(optional))
+                && (no.type() == Kind.NULL || no.type() == optional.present() || no.type().equals(optional)))
+            return new SelectExpr(optional, test, boundary(yes, optional, n), boundary(no, optional, n), loc(n));
         if (n instanceof Tree.IfExpression && semantic instanceof OptionalReference optional
                 && concreteNongenericSourceClass(referenceModels.get(optional.element()))
                 && optionalReferenceArm(yes, optional) && optionalReferenceArm(no, optional))
@@ -9460,10 +9496,106 @@ final class ScalarLowering {
         return new ConstructExpr(failure, failure.owner, args, loc(call));
     }
 
+    private Expr linkedSummaryCall(Tree.InvocationExpression call) {
+        var primary = (Tree.StaticMemberOrTypeExpression) call.getPrimary();
+        var function = (org.eclipse.ceylon.model.typechecker.model.Function) primary.getDeclaration();
+        var formals = function.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, formals);
+        var result = call.getTypeModel().resolveAliases();
+        if (written == null || !written.containsKey(formals.getFirst())
+                || LinkedMapRuntime.face(result, unit) != LinkedMapRuntime.MAP)
+            reject(call, "Checked Summary and map require an admitted Map result and checked arguments");
+        var at = loc(call);
+        var resultArguments = result.getTypeArgumentList();
+        var key = entryTupleDescriptor(resultArguments.getFirst(), call);
+        var item = entryTupleDescriptor(resultArguments.getLast(), call);
+        var prelude = new ArrayList<Statement>();
+        var lowered = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        Expr receiver = null;
+        boolean summarize = primary instanceof Tree.QualifiedMemberExpression;
+        Type element = null;
+        if (summarize) {
+            var member = (Tree.QualifiedMemberExpression) primary;
+            var applied = member.getPrimary().getTypeModel().getSupertype(unit.getIterableDeclaration());
+            element = required(applied).getTypeArgumentList().getFirst();
+            receiver = snapshotArgument(summaryStream(member.getPrimary(), at), prelude);
+            if (written.size() != 2) reject(call, "Checked summarize requires grouping and accumulating callbacks");
+        }
+        for (var argument : written.entrySet()) {
+            var expression = argument.getValue();
+            Expr value;
+            if (summarize || argument.getKey() == formals.getLast()) {
+                boolean saved = summaryCallbackContext;
+                summaryCallbackContext = true;
+                try { value = expr(expression); } finally { summaryCallbackContext = saved; }
+                if (!LinkedCallable.nativeSignature(value.type()))
+                    reject(expression, "Checked Summary and map callbacks require a closed native scalar signature");
+            } else {
+                var applied = expression.getTypeModel().getSupertype(unit.getIterableDeclaration());
+                if (applied == null || !EntryTupleMetamodelProduct.entry(applied.getTypeArgumentList().getFirst(), unit))
+                    reject(expression, "Checked map requires an Iterable of admitted reified Entry values");
+                value = summaryStream(expression, at);
+            }
+            lowered.put(argument.getKey(), snapshotArgument(value, prelude));
+        }
+        var inputs = new ArrayList<Expr>();
+        if (summarize) inputs.add(entryTupleDescriptor(required(element), call));
+        inputs.add(key);
+        inputs.add(item);
+        for (var formal : formals) if (lowered.containsKey(formal)) inputs.add(lowered.get(formal));
+        var slot = summarize ? summaryCalls.summarize() : written.size() == 1 ? summaryCalls.omitted() : summaryCalls.factory();
+        Expr invocation = summarize
+                ? new RuntimeMemberCall(LinkedMapRuntime.MAP, receiver, slot.member(), inputs, at)
+                : new RuntimeCall(LinkedMapRuntime.MAP, slot.owner(), slot.member(), inputs, at);
+        return region(prelude, invocation, call);
+    }
+
+    private static boolean initializedSummaryArray(Node site) {
+        return site instanceof Tree.AttributeDeclaration attribute
+                && attribute.getSpecifierOrInitializerExpression() != null
+                && ungroup(attribute.getSpecifierOrInitializerExpression().getExpression()) instanceof Tree.InvocationExpression call
+                && LinkedSummary.integerArraySize(call) != null;
+    }
+
+    private Expr summaryIntegerArray(Tree.InvocationExpression call, org.eclipse.ceylon.model.typechecker.model.Function constructor) {
+        var formals = constructor.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, formals);
+        if (written == null || written.size() != 2)
+            reject(call, "Linked Integer Array construction requires size and element");
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : written.entrySet()) {
+            var value = expr(argument.getValue());
+            consume(value, Kind.INTEGER, argument.getValue());
+            supplied.put(argument.getKey(), value);
+        }
+        var at = loc(call);
+        var owner = FloatArrayRuntimeProduct.OWNER;
+        var marker = new RuntimeField(LinkedFloatArray.SIZE_MARKER, owner, "ofSize_", at);
+        return completeCall(call, formals, supplied, (formal, prior) -> {
+            throw new IllegalStateException("Unexpected Integer Array constructor default: " + formal.getName());
+        }, args -> new ConstructExpr(LinkedSummary.INTEGER_ARRAY, owner, List.of(
+                new NominalDescriptor(LanguageRuntime.INTEGER, at), marker, args.getFirst(),
+                entryTupleBox(args.getLast(), call)), at));
+    }
+
+    private Expr summaryStream(Tree.Term stream, Location at) {
+        var value = expr(stream);
+        if (!(value.type() instanceof Reference carrier)
+                || !Set.of(LinkedMapRuntime.ITERABLE.binding(), LinkedMapRuntime.MAP.binding(),
+                        LinkedMapRuntime.COLLECTION.binding(), FloatArrayRuntimeProduct.OWNER).contains(carrier.binding()))
+            reject(stream, "Checked Summary and map require a registered Iterable carrier");
+        return new CastExpr(LinkedMapRuntime.ITERABLE, value, at);
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement) {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (summaryCalls != null) {
+            if (LinkedSummary.map(c) || LinkedSummary.summarize(c)) return linkedSummaryCall(c);
+            var constructor = LinkedSummary.integerArraySize(c);
+            if (constructor != null) return summaryIntegerArray(c, constructor);
+        }
         if (linkedInternalMap && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
                 && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function) {
             var slot = LinkedMapRuntime.slot(member);
@@ -9851,6 +9983,8 @@ final class ScalarLowering {
                     ? localRead(callback.getDeclaration(), callback) : expr(c.getPrimary());
             if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type();
+            if (LinkedSummary.callback(signature))
+                reject(c, "Checked Summary closure values are admitted as grouping, accumulating and choosing arguments");
             if (floatStreams != null && floatStreams.streamCallable(term)) {
                 var input = linkedUnaryArgument(c, "Linked Float callable");
                 var expected = signature.parameters().getFirst().carrier();
@@ -12578,8 +12712,9 @@ final class ScalarLowering {
     }
 
     private Callable sourceLibraryCallable(Type type) {
-        return LinkedCallable.signature(type, unit, linkedSingletonMap, linkedEveryPair,
+        var legacy = LinkedCallable.signature(type, unit, linkedSingletonMap, linkedEveryPair,
                 linkedIterable != null && linkedIterable.collectDefault);
+        return legacy != null || summaryCalls == null ? legacy : LinkedSummary.callback(type, unit, linkedMapSignature);
     }
 
     private Expr linkedIterableCollect(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
