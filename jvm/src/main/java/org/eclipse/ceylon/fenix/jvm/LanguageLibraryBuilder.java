@@ -439,17 +439,23 @@ public final class LanguageLibraryBuilder {
         buildWithModuleDescriptors(outputJar, LanguageLibraryBuilder::resource);
     }
 
-    private record RegisteredSources(byte[] typeLiteral, byte[] tuple) {}
+    private record RegisteredSources(byte[] typeLiteral, byte[] tuple, byte[] internalMap) {}
 
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
+        var mapPath = sourceExport.resolve(InternalMapRuntimeProduct.NATIVE);
+        if (!Files.isRegularFile(mapPath)) throw new IOException("Missing pinned language source: " + InternalMapRuntimeProduct.NATIVE);
+        var internalMap = Files.readAllBytes(mapPath);
+        if (!NativeNumbers.digest(internalMap).equals(InternalMapRuntimeProduct.SHA))
+            throw new IOException("Pinned language source mismatch: " + InternalMapRuntimeProduct.NATIVE);
         var catalog = selectedCatalog(LanguageLibraryBuilder::resource);
         var selection = verifySelection(sourceExport, true);
         var selected = selectedNative(sourceExport, selection, catalog);
         var pin = new Pin("", TypeMetamodelProduct.NATIVE, TypeMetamodelProduct.NATIVE_SHA);
         var tuple = new Pin("", EntryTupleMetamodelProduct.TUPLE, EntryTupleMetamodelProduct.TUPLE_SHA);
         build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, selected,
-                new RegisteredSources(readSelectedNative(sourceExport, selection, pin), readSelectedNative(sourceExport, selection, tuple)));
+                new RegisteredSources(readSelectedNative(sourceExport, selection, pin),
+                        readSelectedNative(sourceExport, selection, tuple), internalMap));
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -558,7 +564,7 @@ public final class LanguageLibraryBuilder {
         boolean typeMetamodel = registeredSources != null;
         boolean selectedString = selectedNative != null;
         boolean registeredMixed = selectedString && typeMetamodel;
-        var nativeInventory = registeredMixed ? selectedNative.inventory().withRegisteredMetamodel()
+        var nativeInventory = registeredMixed ? selectedNative.inventory().withRegisteredOwners()
                 : selectedString ? selectedNative.inventory() : null;
         var mixedFloat = selectedString ? Objects.requireNonNull(selection.mixedFloat()) : null;
         boolean selectedContextual = selection != null && (product == Product.FIXED_UNARY_CALLABLE || selectedString);
@@ -995,6 +1001,8 @@ public final class LanguageLibraryBuilder {
                             registeredMixed ? sources.resolve(PRIMITIVE_ARRAY_NON_NULL.resource()) : null) : null;
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
+            if (registeredMixed)
+                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
@@ -1167,9 +1175,10 @@ public final class LanguageLibraryBuilder {
                 binaryDescriptors.record(classes);
                 if (metamodel != null) metamodel.record(classes, registeredSources.tuple());
             }
+            if (registeredMixed) InternalMapRuntimeProduct.record(classes, selection);
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString, typeMetamodel);
-            if (registeredMixed) LanguageRuntime.verifyRegisteredMixedPayload(classes);
+            if (registeredMixed) LanguageRuntime.verifyInternalMapPayload(classes);
             else if (selectedString) LanguageRuntime.verifyCompleteIntegerPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
@@ -1577,6 +1586,11 @@ public final class LanguageLibraryBuilder {
                         "The companion includes the original binary prefix predicate and the selected live rest/Sublist operations. Other List defaults remain open.")
                 .replace("Descriptive annotations and mixed metamodel linkage remain open.",
                         "The cases are reified and used by the registered model. Descriptive annotations remain open.");
+        if (typeMetamodel && selectedString) omissions = omissions
+                .replace("Ordinary Correspondence defaults, other owners, class and nested-body lowering, and descriptive annotations remain open.",
+                        "The registered Map checkpoint links checked lookup, membership, key traversal and lazy getAll. Other owners, class and nested-body lowering, and descriptive annotations remain open.")
+                + "Map and Correspondence keys\tThe checked keys surfaces need the real Set view and factory.\n"
+                + "Map clone fallback\tInternalMap's native shallow copy is linked. The original Map factory and other default implementations remain open.\n";
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

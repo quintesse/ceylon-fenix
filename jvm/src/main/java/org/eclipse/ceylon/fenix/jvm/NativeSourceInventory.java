@@ -110,13 +110,14 @@ final class NativeSourceInventory {
     List<Entry> metamodel() { return metamodel; }
     String record() { return record; }
 
-    NativeSourceInventory withRegisteredMetamodel() throws IOException {
+    NativeSourceInventory withRegisteredOwners() throws IOException {
         verifyTypeMetamodelPins();
+        requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
         var combined = new StringBuilder(HEADER).append('\n');
         var selected = new ArrayList<Entry>();
         for (var entry : entries) {
             var disposition = switch (entry.source()) {
-                case TypeMetamodelProduct.NATIVE -> Disposition.WHOLE_OWNER;
+                case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
                 default -> entry.disposition();
             };

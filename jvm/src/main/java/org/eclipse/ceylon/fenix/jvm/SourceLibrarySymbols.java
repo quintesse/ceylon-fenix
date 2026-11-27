@@ -106,6 +106,7 @@ final class SourceLibrarySymbols {
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
     private boolean entryTuple;
+    private boolean internalMap;
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
@@ -149,10 +150,11 @@ final class SourceLibrarySymbols {
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
+        symbols.internalMap = internalMap;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -329,6 +331,8 @@ final class SourceLibrarySymbols {
             var appliedParents = new ArrayList<TypeUse>();
             for (var edge : model.getSatisfiedTypes()) {
                 var parent = edge.resolveAliases();
+                if (internalMap && LinkedMapRuntime.face(parent, klass.getUnit()) != null)
+                    reject(klass, "The selected Map and Collection runtime requires a linked implementation of its inherited defaults");
                 if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
                     reject(klass, "Source library class satisfaction requires one closed source interface");
                 var transport = LinkedSingleton.numericCursor(LinkedSingleton.carrier(parent, false, numericSingletons));
@@ -499,6 +503,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (internalMap) {
+            var collection = LinkedMapRuntime.signature(type, unit);
+            if (collection != null) return collection;
+        }
         if (entryTuple) {
             var kind = EntryTupleMetamodelProduct.component(type, unit);
             if (kind instanceof ScalarIr.OptionalReference optional) kind = optional.element();
@@ -507,7 +515,8 @@ final class SourceLibrarySymbols {
                 return new TypeUse(binary + (reference.equals(EntryTupleMetamodelProduct.CLOSED_TYPE) ? "<?>" : ""),
                         binary, type.asString(), Set.of(binary));
             }
-            if (EntryTupleMetamodelProduct.entry(type, unit)) {
+            if (EntryTupleMetamodelProduct.entry(type, unit)
+                    || internalMap && EntryTupleMetamodelProduct.optionalEntry(type, unit)) {
                 var binary = EntryTupleMetamodelProduct.ENTRY_TYPE.binding();
                 return new TypeUse(binary, binary, type.asString(), Set.of(binary));
             }
@@ -741,6 +750,10 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (internalMap && LinkedMapRuntime.signature(target, site.getUnit()) != null) {
+            if (!source.isSubtypeOf(target)) reject(site, message);
+            return;
+        }
         if (iterableMap && target.getDeclaration() == iterable.owner) {
             if (everyPair && LinkedPairs.iterable(target, site.getUnit()) != null) {
                 if (!source.isExactly(target)) reject(site, message + ": requires the exact paired Iterable carrier");
@@ -829,8 +842,16 @@ final class SourceLibrarySymbols {
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
                                 || completeFloat && type.isExactly(unit.getObjectType());
+                        boolean mapDefault = internalMap && type.resolveAliases().isUnion() && initializer != null
+                                && initializer.getExpression().getTerm() instanceof Tree.InvocationExpression call
+                                && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                                && LinkedMapRuntime.slot(member) == LinkedMapRuntime.Slot.DEFAULT;
                         if (!(integer || !local.isVariable() && (linkedValue || linkedCallable(type, attribute)
-                                || iterableMap && projectedStreamLocal(type)))
+                                || iterableMap && projectedStreamLocal(type)
+                                || internalMap && (mapDefault || LinkedMapRuntime.signature(type, unit) != null
+                                        || type.isExactly(unit.getOptionalType(unit.getIntegerType()))
+                                                && local.getContainer() instanceof Function function
+                                                && LinkedMapRuntime.inSignature(function))))
                                 || initializer == null || initializer instanceof Tree.LazySpecifierExpression)
                             reject(attribute, completeFloat
                                     ? "Source library locals require an initialized Integer or an immutable admitted Float, Object, collection, cursor or callable"
@@ -851,6 +872,13 @@ final class SourceLibrarySymbols {
                 }
                 case Tree.Return result -> {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
+                }
+                case Tree.ForStatement loop when internalMap && loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
+                        && LinkedMapRuntime.face(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null -> {
+                    expression(iterator.getSpecifierExpression().getExpression());
+                    parameters.add(iterator.getVariable().getDeclarationModel());
+                    statements(loop.getForClause().getBlock(), returnType);
+                    if (loop.getElseClause() != null) statements(loop.getElseClause().getBlock(), returnType);
                 }
                 case Tree.IfStatement conditional when sharedIteration -> {
                     for (var condition : conditional.getIfClause().getConditionList().getConditions()) {
@@ -931,7 +959,8 @@ final class SourceLibrarySymbols {
             case Tree.IsOp test when sharedEmpty && LinkedEmptySequence.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     || sharedSingleton && LinkedEmptyOrSingleton.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     -> expression(test.getTerm());
-            case Tree.IndexExpression index when floatArray && LinkedFloatArray.index(index)
+            case Tree.IndexExpression index when internalMap && LinkedMapRuntime.index(index)
+                    || floatArray && LinkedFloatArray.index(index)
                     || sharedTuple && LinkedTuple.indexed(index)
                     || publicSingleton && LinkedSingleton.indexed(index, optionalSingleton)
                     || sharedEmpty && LinkedEmptySequence.indexed(index)
@@ -942,6 +971,11 @@ final class SourceLibrarySymbols {
             case Tree.SequenceEnumeration stream when floatArray
                     && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null ->
                 LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()).forEach(this::expression);
+            case Tree.InOp membership when internalMap
+                    && LinkedMapRuntime.face(membership.getRightTerm().getTypeModel(), membership.getUnit()) != null -> {
+                expression(membership.getLeftTerm());
+                expression(membership.getRightTerm());
+            }
             case Tree.EqualityOp equality when entryTuple
                     && EntryTupleMetamodelProduct.entry(equality.getLeftTerm().getTypeModel(), term.getUnit())
                     && EntryTupleMetamodelProduct.entry(equality.getRightTerm().getTypeModel(), term.getUnit()) -> {
@@ -990,6 +1024,15 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (internalMap) {
+                    var mapSlot = LinkedMapRuntime.slot(member);
+                    if (mapSlot == LinkedMapRuntime.Slot.KEYS)
+                        reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                    if (mapSlot == LinkedMapRuntime.Slot.SIZE || mapSlot == LinkedMapRuntime.Slot.EMPTY) {
+                        expression(member.getPrimary());
+                        break;
+                    }
+                }
                 if (entryTuple && EntryTupleMetamodelProduct.entry(member.getPrimary().getTypeModel(), member.getUnit())) {
                     expression(member.getPrimary());
                     break;
@@ -1038,6 +1081,15 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (internalMap && primary instanceof Tree.QualifiedMemberExpression access) {
+                    var slot = LinkedMapRuntime.slot(access);
+                    if (slot != null && access.getDeclaration() instanceof Function) {
+                        expression(access.getPrimary());
+                        for (var arg : listedArguments(invocation, slot.arity, "Checked Map calls require listed arguments"))
+                            expression(arg.getExpression());
+                        break;
+                    }
+                }
                 if (entryTuple && primary instanceof Tree.BaseTypeExpression constructor
                         && constructor.getDeclaration() == term.getUnit().getEntryDeclaration()
                         && EntryTupleMetamodelProduct.entry(invocation.getTypeModel(), term.getUnit())) {

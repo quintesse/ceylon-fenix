@@ -1052,6 +1052,11 @@ final class ScalarLowering {
                 } else super.visit(call);
             }
             @Override public void visitAny(Node n) {
+                if (linkedInternalMap && n instanceof Tree.QualifiedMemberExpression member
+                        && LinkedMapRuntime.slot(member) != null) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (!libraryUnits.contains(u)
                         && (floatStreams != null && n instanceof Tree.Declaration declaration
                                 && floatStreams.result(declaration.getDeclarationModel()) != null
@@ -2071,6 +2076,8 @@ final class ScalarLowering {
     private LinkedArraySequenceSlices linkedArraySequenceSlices;
     private boolean linkedString;
     private boolean linkedListPrefix;
+    private boolean linkedInternalMap;
+    private boolean linkedMapSignature;
     private boolean linkedCategory;
     private boolean linkedEveryPair;
     private boolean linkedFloatAggregates;
@@ -2405,7 +2412,7 @@ final class ScalarLowering {
     }
     private OptionalValue optionalPrimitive(Kind primitive) {
         boolean publicBox = sourceLibrary && linkedFloatExtrema && primitive == Kind.FLOAT
-                || integerParser != null && primitive == Kind.INTEGER;
+                || (integerParser != null || linkedMapSignature) && primitive == Kind.INTEGER;
         if(numeric(primitive) && !publicBox)nativeViews.computeIfAbsent(primitive,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         return new OptionalValue(primitive, publicBox);
     }
@@ -2483,6 +2490,12 @@ final class ScalarLowering {
             var absent = activeFloatAbsence.absent();
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
+        }
+        if (linkedInternalMap) {
+            var face = LinkedMapRuntime.face(t, unit);
+            if (face != null) return face;
+            var stream = LinkedMapRuntime.stream(t, unit);
+            if (stream != null && !t.getTypeArgumentList().getFirst().isExactly(unit.getCharacterType())) return stream;
         }
         if (integerFormatter && t.getDeclaration() == unit.getIterableDeclaration() && formatterStream(t)) return IntegerFormatRuntimeProduct.STREAM;
         if (linkedEntryTuple) {
@@ -3707,6 +3720,7 @@ final class ScalarLowering {
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
             linkedListPrefix = runtime.hasListPrefix();
+            linkedInternalMap = runtime.hasInternalMap();
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
@@ -5794,10 +5808,13 @@ final class ScalarLowering {
         arithmeticVariable=numericFunction(model) ? model.getTypeParameters().getFirst() : null;
         projectedOrdering=projected(model);
         orderingVariable=projectedOrdering ? model.getTypeParameters().getLast() : ordering(model) ? model.getTypeParameters().getFirst() : null;
+        boolean savedMapSignature = linkedMapSignature;
+        linkedMapSignature = sourceLibrary && linkedInternalMap && LinkedMapRuntime.inSignature(model);
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
             replacingNullElements=savedReplacement;
             activeFloatAbsence=savedAbsence;
+            linkedMapSignature = savedMapSignature;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -6648,6 +6665,9 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedInternalMap && (source.type().equals(LinkedMapRuntime.MAP)
+                        || source.type().equals(LinkedMapRuntime.COLLECTION)))
+                    return linkedMapTraversal(f, single, input, source, applied.getTypeArgumentList().getFirst());
                 boolean sourceFloat = floatStreams != null && floatStreams.iterable(input, linkedIterable) != null;
                 boolean publicFloats = linkedFloatArray && (source.type().equals(LinkedFloatArray.CARRIER)
                         || LinkedIterable.floatTransport(source.type()) || sourceFloat);
@@ -8073,6 +8093,111 @@ final class ScalarLowering {
         var read = (Tree.BaseMemberExpression) shape;
         return new DirectCall(NonReturning.INSTANCE, bind(read.getDeclaration()), List.of(), loc(read));
     }
+    private Expr linkedMapRead(Expr receiver, LinkedMapRuntime.Slot slot, List<Expr> inputs, Type result, Node site) {
+        var at = loc(site);
+        var method = slot.method;
+        return switch (slot) {
+            case GET, DEFAULT -> linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, receiver, method, inputs, at),
+                    scalar(result, site), site);
+            case CLONE -> new RuntimeMemberCall(scalar(result, site), receiver, method, inputs, at);
+            case ALL -> new CastExpr(scalar(result, site),
+                    new RuntimeMemberCall(Kind.ERASED, receiver, method, inputs, at), at);
+            case ITERATOR -> new RuntimeMemberCall(LinkedMapRuntime.CURSOR, receiver, method, inputs, at);
+            case SIZE -> new RuntimeMemberCall(Kind.INTEGER, receiver, method, inputs, at);
+            default -> new RuntimeMemberCall(Kind.BOOLEAN, receiver, method, inputs, at);
+        };
+    }
+
+    private Expr linkedBoxedRead(Expr raw, Kind result, Node site) {
+        var at = loc(site);
+        if (result instanceof UnionValue union) {
+            var bridged = List.of(Kind.STRING, Kind.INTEGER).stream()
+                    .filter(kind -> union.cases().contains(kind) && union.runtimeBox() != kind)
+                    .filter(kind -> kind != Kind.INTEGER || linkedIterator == null)
+                    .toList();
+            if (bridged.isEmpty()) return new CastExpr(union, raw, at);
+            var prelude = new ArrayList<Statement>();
+            var saved = snapshotArgument(raw, prelude);
+            Expr converted = new CastExpr(union, saved, at);
+            // A linked default returns Item|Default in public Ceylon boxes.
+            // Translate only the cases whose local union representation differs.
+            for (var kind : bridged) {
+                var owner = kind == Kind.STRING ? LinkedString.BOX : publicNumericBox(kind);
+                var test = new CaseTest(saved, owner, false, at);
+                var value = boundary(linkedBoxedRead(saved, kind, site), union, site);
+                converted = new SelectExpr(union, test, value, converted, at);
+            }
+            return region(prelude, converted, site);
+        }
+        if (result == Kind.STRING)
+            return new RuntimeMemberCall(result, new CastExpr(LinkedString.BOX, raw, at), "toString", List.of(), at);
+        if (result == Kind.NULLABLE_STRING) {
+            var prelude = new ArrayList<Statement>();
+            var value = snapshotArgument(raw, prelude);
+            var string = new RuntimeMemberCall(Kind.STRING, new CastExpr(LinkedString.BOX, value, at), "toString", List.of(), at);
+            return region(prelude, new SelectExpr(result, new PresentExpr(value, at), string, new NullLiteral(at), at), site);
+        }
+        if (result == Kind.INTEGER)
+            return new RuntimeMemberCall(Kind.INTEGER, new CastExpr(new Reference(LanguageRuntime.INTEGER), raw, at),
+                    "longValue", List.of(), at);
+        if (result == Kind.CHARACTER) return new CharacterCast(result, raw, at);
+        if (result instanceof OptionalValue optional && optional.present() == Kind.INTEGER)
+            return linkedOptionalNumeric(new CastExpr(new OptionalValue(Kind.INTEGER, true), raw, at), Kind.INTEGER, site);
+        return new CastExpr(result, raw, at);
+    }
+
+    private Expr linkedMapCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, LinkedMapRuntime.Slot slot) {
+        var positional = call.getPositionalArgumentList();
+        if (positional == null || positional.getPositionalArguments().size() != slot.arity
+                || positional.getPositionalArguments().stream().anyMatch(arg -> !(arg instanceof Tree.ListedArgument)))
+            reject(call, "Checked Map calls require " + slot.arity + " listed arguments");
+        var inputs = new ArrayList<Expr>();
+        if (slot == LinkedMapRuntime.Slot.DEFAULT || slot == LinkedMapRuntime.Slot.ALL) {
+            var target = required(member.getTarget());
+            var actual = target.getTypeArguments().get(member.getDeclaration().getTypeParameters().getFirst());
+            if (actual == null) reject(call, "Checked Map call requires its reified type argument");
+            inputs.add(actual.isNothing()
+                    ? new RuntimeCall(new Reference(LanguageRuntime.TYPE_DESCRIPTOR), LanguageRuntime.TYPE_DESCRIPTOR, "nothing", List.of(), loc(call))
+                    : actual.isObject() || actual.isAnything()
+                            ? new NominalDescriptor(actual.isAnything() ? LanguageRuntime.ANYTHING : "java.lang.Object", loc(call))
+                            : entryTupleDescriptor(actual, call));
+        }
+        for (var argument : positional.getPositionalArguments()) {
+            var site = ((Tree.ListedArgument) argument).getExpression();
+            var value = expr(site);
+            if (slot == LinkedMapRuntime.Slot.GET || slot == LinkedMapRuntime.Slot.DEFAULT
+                    || slot == LinkedMapRuntime.Slot.DEFINES || slot == LinkedMapRuntime.Slot.CONTAINS)
+                value = entryTupleBox(value, site);
+            inputs.add(value);
+        }
+        return linkedMapRead(expr(member.getPrimary()), slot, inputs, call.getTypeModel(), call);
+    }
+
+    private Statement linkedMapTraversal(Tree.ForStatement loop, Tree.Variable variable, Tree.Term input, Expr source, Type element) {
+        if (variable == null) reject(loop, "Checked collection traversal requires one immutable element");
+        var model = variable.getDeclarationModel();
+        if (model.isVariable() || !model.getType().isExactly(element))
+            reject(variable, "Checked collection traversal requires the exact element");
+        annotations(variable, false);
+        var payload = scalar(element, variable);
+        bindingKinds.put(model, payload);
+        var binding = bind(model);
+        var cursor = new RuntimeMemberCall(LinkedMapRuntime.CURSOR, source, "iterator", List.of(), loc(input));
+        var target = new Loop(nextLoop++);
+        target.tracksExhaustion = true;
+        target.next = "next";
+        target.finished = new Reference(LanguageRuntime.SINGLETON);
+        var raw = "$s" + nextSnapshot++;
+        var body = new ArrayList<Statement>();
+        body.add(stmt("local", binding, payload,
+                linkedBoxedRead(new LocalRead(Kind.ERASED, raw, loc(variable)), payload, variable),
+                List.of(), List.of(), variable));
+        loops.push(target);
+        try { body.addAll(block(loop.getForClause().getBlock())); } finally { loops.pop(); }
+        var alternative = loop.getElseClause() == null ? List.<Statement>of() : block(loop.getElseClause().getBlock());
+        return new Statement("stream", raw, Kind.ERASED, cursor, body, alternative, loc(loop), null, target);
+    }
+
     private Expr expr(Tree.Term t) {
         if (assertionReads != null) {
             var saved = assertionReads.get(t);
@@ -8127,6 +8252,30 @@ final class ScalarLowering {
         if (integerParser != null) {
             var parserExpression = integerParserExpression(t);
             if (parserExpression != null) return parserExpression;
+        }
+        if (linkedInternalMap) {
+            if (t instanceof Tree.IndexExpression index && LinkedMapRuntime.index(index)) {
+                var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+                return linkedMapRead(expr(index.getPrimary()), LinkedMapRuntime.Slot.GET,
+                        List.of(entryTupleBox(expr(key), key)), t.getTypeModel(), t);
+            }
+            if (t instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() instanceof Value) {
+                var slot = LinkedMapRuntime.slot(member);
+                if (slot == LinkedMapRuntime.Slot.KEYS)
+                    reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
+                if (slot == LinkedMapRuntime.Slot.SIZE || slot == LinkedMapRuntime.Slot.EMPTY)
+                    return linkedMapRead(expr(member.getPrimary()), slot, List.of(), t.getTypeModel(), t);
+            }
+            if (t instanceof Tree.InOp membership) {
+                var receiver = membership.getRightTerm();
+                var face = LinkedMapRuntime.face(receiver.getTypeModel(), unit);
+                if (face == LinkedMapRuntime.MAP || face == LinkedMapRuntime.COLLECTION) {
+                    var prelude = new ArrayList<Statement>();
+                    var value = snapshotArgument(entryTupleBox(expr(membership.getLeftTerm()), membership), prelude);
+                    return region(prelude, linkedMapRead(expr(receiver), LinkedMapRuntime.Slot.CONTAINS,
+                            List.of(value), t.getTypeModel(), t), t);
+                }
+            }
         }
         if (linkedString && t instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedString.slot(member, linkedListPrefix);
@@ -9300,6 +9449,11 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedInternalMap && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function) {
+            var slot = LinkedMapRuntime.slot(member);
+            if (slot != null) return linkedMapCall(c, member, slot);
+        }
         if (linkedCompleteInteger) {
             var aggregate = IntegerCompleteRuntimeProduct.aggregate(ungroup(c.getPrimary()));
             if (aggregate != null) return linkedIntegerAggregate(aggregate, c);
@@ -11237,26 +11391,9 @@ final class ScalarLowering {
                 case "coalesced" -> new RuntimeMemberCall(new OptionalReference(EntryTupleMetamodelProduct.ENTRY_TYPE), receiver, "getCoalesced", List.of(), at);
                 case "hash" -> new RuntimeMemberCall(Kind.INTEGER, receiver, "getHash", List.of(), at);
                 case "string" -> new RuntimeMemberCall(Kind.STRING, receiver, "getString", List.of(), at);
-                case "key", "item" -> {
-                    var result = scalar(member.getTypeModel(), member);
-                    var raw = new RuntimeMemberCall(Kind.ERASED, receiver, SourceLibrarySymbols.getter(name), List.of(), at);
-                    if (result == Kind.STRING)
-                        yield new RuntimeMemberCall(Kind.STRING, new CastExpr(LinkedString.BOX, raw, at), "toString", List.of(), at);
-                    if (result == Kind.NULLABLE_STRING) {
-                        var prelude = new ArrayList<Statement>();
-                        var value = snapshotArgument(raw, prelude);
-                        var string = new RuntimeMemberCall(Kind.STRING, new CastExpr(LinkedString.BOX, value, at), "toString", List.of(), at);
-                        yield region(prelude, new SelectExpr(result, new PresentExpr(value, at), string, new NullLiteral(at), at), member);
-                    }
-                    if (result == Kind.INTEGER)
-                        yield new RuntimeMemberCall(Kind.INTEGER, new CastExpr(new Reference(LanguageRuntime.INTEGER), raw, at), "longValue", List.of(), at);
-                    if (result == Kind.CHARACTER) yield new CharacterCast(result, raw, at);
-                    if (result instanceof OptionalValue optional && optional.present() == Kind.INTEGER) {
-                        var boxed = new CastExpr(new OptionalValue(Kind.INTEGER, true), raw, at);
-                        yield linkedOptionalNumeric(boxed, Kind.INTEGER, member);
-                    }
-                    yield new CastExpr(result, raw, at);
-                }
+                case "key", "item" -> linkedBoxedRead(
+                        new RuntimeMemberCall(Kind.ERASED, receiver, SourceLibrarySymbols.getter(name), List.of(), at),
+                        scalar(member.getTypeModel(), member), member);
                 default -> throw new IllegalStateException("Unlinked checked Entry property " + name);
             };
         }

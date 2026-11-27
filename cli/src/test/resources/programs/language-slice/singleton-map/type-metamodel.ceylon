@@ -1,5 +1,36 @@
 import ceylon.language.meta { literal=typeLiteral }
 
+Integer ordinaryLookup(Map<String,Integer?> table, Object key) {
+    Integer? found = table[key];
+    return found else -1;
+}
+
+String ordinaryFirst(Collection<String> source) {
+    for (participant in source) { return participant; }
+    return "empty";
+}
+
+Integer ordinaryCharacterDefault(Map<String,Integer?> table, Object key, Character fallback) {
+    value chosen = table.getOrDefault<Character>(key,fallback);
+    if (is Integer chosen) { return chosen; }
+    if (is Character chosen) { return chosen.integer; }
+    return -1;
+}
+
+String ordinaryStringDefault(Map<String,Integer?> table, Object key, String fallback) {
+    value chosen = table.getOrDefault<String>(key,fallback);
+    if (is Integer chosen) { return chosen.string; }
+    if (is String chosen) { return chosen; }
+    return "present null";
+}
+
+String ordinaryCharacterOrString(Map<String,String?> table, Character fallback, Object key) {
+    value chosen = table.getOrDefault<Character>(key,fallback);
+    if (is Character chosen) { return chosen.string; }
+    if (is String chosen) { return chosen; }
+    return "present null";
+}
+
 shared void run() {
     value first = literal<Nothing>();
     value again = literal<Nothing>();

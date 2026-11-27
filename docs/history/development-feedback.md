@@ -12816,3 +12816,27 @@ On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below
 The combined registration case now proves its separately compiled Integer producer and the native LongArray, Entry, Tuple, prefix and registered graph with the same verified output. It refuses missing or altered bindings. The wrapper moved +7.6819098 seconds against M236.7. Combined registration moved +10.022 and the selected linkage control moved -0.499. The matched phases moved +6.345526 seconds across the larger source build, separate Ceylon producer, typed Java compilation and strict execution. No marginal screen fired.
 
 The working and staged inputs match SHA-256 `38174317112b55ab08157546323abd128f104e38fabd272083082db0f5434bf5` across 1,088 files at `93bf219ab8271da474c72ac593e1df32d6f56d37`. The wrapper output, timeline, XML and test identities, manifests and growth comparisons are under `build/m238-5/completion/`. [M238.5 validation and growth](milestone-238-5-registered-mixed-source-integration.md#2026-11-27-clean-and-growth-evidence)
+
+## 2026-11-27 M237.9 fresh clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below exited 0 in 645.9328843 seconds. The CLI finished last. All 694 predecessor cases passed freshly, including 99 CLI, 421 JVM and 174 typechecker cases. There were zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The combined registration case now exercises separately compiled ordinary and typed checked Map lookup, presence/defaults, lazy traversal and native clone through the two authenticated forms. It also checks the two deferred keys surfaces and rejects altered source or binding inputs before publication. The wrapper moved +42.1196501 seconds against M238.5. Combined registration moved +14.314 seconds and the selected linkage control moved +2.369. The matched phases moved +3.428713 seconds. The flagged standalone stream case measured 22.373 versus 22.433 seconds in the matched probe. The marginal review flagged wrapper, isolatedSourceStreamsClassesJarAndTransactionalFailures(). The paired measurements give the observed phase costs. The clean overage is recorded under the batch timing override.
+
+All 1,094 frozen inputs match SHA-256 `ba5adb808205ef45e5aaa72e92c6caf644c38367c855d374a3fdecf672d3ab3f` on `07d21a76f8e1c326a43921bd99db398444ef53f0`. Wrapper output, timeline, XML, identities, source manifests and growth are under `build/m237-9/review-round-1-candidate/completion/`. [M237.9 validation and growth](milestone-237-9-checked-internal-map.md#2026-11-27-clean-validation-and-growth)
+
+## 2026-11-27 M237.9 round 2 clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below exited 0 in 623.4676678 seconds. CLI finished last. All 694 predecessor IDs ran freshly and passed, including 99 CLI, 421 JVM and 174 typechecker cases. There were zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The combined registration case now checks native String traversal, Integer, String and Character narrowing, present null and one original lookup across ordinary and independently compiled Ceylon paths. Earlier controls still execute. The wrapper moved +19.6544336 seconds against M238.5 and -22.4652165 against round 1. Combined registration moved +4.515 seconds and selected linkage moved +0.920. The same-host registration phases moved +3.556767 seconds. The marginal screen flagged wrapper. The CLI CompileCommandTest class started 2.696 seconds later than on M238.5. Its 16.304-second increase includes 4.515 seconds for registration, 0.920 for selected linkage and 10.872 summed across the other unchanged command cases, within JUnit rounding. The closing wrapper tail moved 0.655 seconds. The round 1 standalone stream flag did not recur.
+
+All 1,094 frozen inputs match SHA-256 `9f9d6ce868f55a070cb56534ea778ded097b2cf997f1578df50006a9e22bb0fa` at `07d21a76f8e1c326a43921bd99db398444ef53f0`. The wrapper output, timeline, XML, identities, manifests and growth comparisons are under `build/m237-9/completion/`. [Round 2 evidence](milestone-237-9-checked-internal-map.md#2026-11-27-round-2-verification)

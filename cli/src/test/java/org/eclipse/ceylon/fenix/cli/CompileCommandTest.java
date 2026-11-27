@@ -7364,6 +7364,13 @@ class CompileCommandTest {
         var inputRuntime = dir.resolve("combined-input.jar");
         var export = dir.resolve("descriptor source export");
         var metamodelPins = stagePinnedLanguage(export);
+        var internalMap = "org/eclipse/ceylon/compiler/java/language/InternalMap.java";
+        var pinnedMap = export.resolve("language/runtime/" + internalMap);
+        Files.createDirectories(pinnedMap.getParent());
+        try (var sourceFile = Objects.requireNonNull(getClass().getResourceAsStream(
+                "/org/eclipse/ceylon/fenix/jvm/library/native-inputs/" + internalMap))) {
+            Files.copy(sourceFile, pinnedMap);
+        }
         assertBatchExit("", buildSelectedLanguage("--module-descriptors", export, inputRuntime));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
@@ -7388,6 +7395,7 @@ class CompileCommandTest {
             verifyLanguageDescriptors(jar);
             verifyRuntimeModelInventory(jar);
             verifyTypeMetamodelInventory(jar, metamodelPins);
+            verifyInternalMapInventory(jar);
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -7480,7 +7488,7 @@ class CompileCommandTest {
         var changedRecord = dir.resolve("changed-integer-binding.jar");
         rewriteRuntime(runtime, missingRecord, entryRecord, null);
         rewriteRuntime(runtime, changedRecord, integerRecord, new byte[]{0});
-        for (var alteration : Map.of(missingRecord, "entry index fingerprint mismatch",
+        for (var alteration : Map.of(missingRecord, "missing entries",
                                       changedRecord, "entry fingerprint mismatch: " + integerRecord).entrySet()) {
             var rejected = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
                     alteration.getKey().toString(), mapSource, source);
@@ -7490,6 +7498,19 @@ class CompileCommandTest {
         }
         assertRegistrationRefused(registeredLaunch(packaged, missingRecord.toString()), "Missing language runtime entries");
         assertRegistrationRefused(registeredLaunch(packaged, changedRecord.toString()), "entry fingerprint mismatch: " + integerRecord);
+        var mapRecord = "META-INF/ceylon-fenix/checked-map-bindings.tsv";
+        var brokenMap = dir.resolve("altered-Map-binding.jar");
+        rewriteRuntime(runtime, brokenMap, mapRecord, new byte[]{0});
+        var alteredMap = command("--out", "refused-combined", "--entry", "combined", "--language-runtime",
+                brokenMap.toString(), mapSource, source);
+        assertEquals(2, alteredMap.exit, alteredMap.err);
+        assertTrue(alteredMap.err.contains("entry fingerprint mismatch: " + mapRecord), alteredMap.err);
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
+        Files.write(pinnedMap, new byte[]{0});
+        var untrustedMap = buildSelectedLanguage("--module-descriptors", export, dir.resolve("refused-map.jar"));
+        assertEquals(1, untrustedMap.exit, untrustedMap.err);
+        assertTrue(untrustedMap.err.contains("Pinned language source mismatch: language/runtime/" + internalMap), untrustedMap.err);
+        assertFalse(Files.exists(dir.resolve("refused-map.jar")));
         var bad = root + "/unsupported-prefix.ceylon";
         Files.writeString(dir.resolve(bad), "shared void run() { print(\"a\".startsWith(['x','y'])); }");
         var unsupported = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
@@ -7527,6 +7548,20 @@ class CompileCommandTest {
         }
     }
 
+    private static void verifyInternalMapInventory(JarFile jar) throws Exception {
+        var records = "META-INF/ceylon-fenix/";
+        var bindings = new String(jarBytes(jar, records + "checked-map-bindings.tsv"), UTF_8).lines()
+                .skip(1).map(row -> row.split("\t", -1)).toList();
+        assertEquals(8, bindings.size());
+        for (var row : bindings) assertEquals(row[4], sha256(jarBytes(jar, row[3])), row[3]);
+        var members = new String(jarBytes(jar, records + "checked-map-members.tsv"), UTF_8);
+        assertEquals(2, members.lines().filter(line -> line.endsWith("\tjavac bridge")).count());
+        var selection = new String(jarBytes(jar, records + "checked-map-selection.tsv"), UTF_8);
+        assertEquals(2, selection.lines().filter(line -> line.endsWith("\tdeferred Set-compatible keys")).count());
+        assertEquals(1, selection.lines().filter(line -> line.endsWith("\tgetOrDefault\tCEYLON\tchecked default")).count());
+        assertNull(jar.getJarEntry("ceylon/language/Set.class"));
+    }
+
     private void verifyRegisteredTypeMetamodel(String root, Path runtime, Path expanded) throws Exception {
         var source = root + "/type-metamodel.ceylon";
         var observer = root + "/TypeMetamodelObserver.java";
@@ -7535,9 +7570,14 @@ class CompileCommandTest {
         var entryProducer = root + "/producer/MetaInputs.ceylon";
         var mixedActuals = root + "/RegisteredMixedActuals.java";
         var integerProducer = "producer/CompleteIntegerCalls.ceylon";
+        var finiteProducer = "producer/Finite.ceylon";
+        var mapProducer = root + "/producer/MapIdentity.ceylon";
+        var mapConsumer = root + "/consumer/Lookup.ceylon";
+        var mapActuals = root + "/InternalMapActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
-        for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer)) {
+        for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
+                mapProducer, mapConsumer, mapActuals, finiteProducer)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7562,7 +7602,7 @@ class CompileCommandTest {
         var library = dir.resolve("linked Entry inputs.jar");
         assertBatchExit("Compiled library to " + library + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", library.toString(),
-                        "--language-runtime", runtime.toString(), entryProducer));
+                        "--language-runtime", runtime.toString(), entryProducer, mapProducer));
         try (var artifact = new JarFile(library.toFile())) {
             var callsToInputs = invocations(jarBytes(artifact, "producer/MetaInputs.class")).stream()
                     .map(CompileCommandTest::memberKey).toList();
@@ -7573,25 +7613,50 @@ class CompileCommandTest {
         var integerLibrary = dir.resolve("linked Integer inputs.jar");
         assertBatchExit("Compiled library to " + integerLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.toString(), "--out", integerLibrary.toString(),
-                        "--language-runtime", runtime.toString(), integerProducer));
+                        "--language-runtime", runtime.toString(), integerProducer, finiteProducer));
         try (var artifact = new JarFile(integerLibrary.toFile())) {
+            assertNotNull(artifact.getJarEntry("producer/Finite.class"));
             var modulo = invocations(jarBytes(artifact, "producer/CompleteIntegerCalls.class")).stream()
                     .filter(call -> memberKey(call).equals("ceylon/language/Integral.modulo(Ljava/lang/Object;)Ljava/lang/Object;"))
                     .findFirst().orElseThrow();
             assertEquals(Opcode.INVOKEINTERFACE, modulo.opcode());
         }
+        var mapLibrary = dir.resolve("linked Map consumer.jar");
+        assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
+                command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
+                        "--language-runtime", runtime.toString(), mapConsumer));
+        try (var artifact = new JarFile(mapLibrary.toFile())) {
+            var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            for (var target : List.of("Map.get(", "Correspondence.get(", "Correspondence.defines(", "Map.getOrDefault(",
+                    "Correspondence.getAll(", "Map.iterator(", "Map.$clone(", "Collection.$clone(", "Collection.getEmpty("))
+                assertTrue(members.stream().anyMatch(member -> member.startsWith("ceylon/language/" + target)), members::toString);
+        }
+        var rejectedMapSource = root + "/RefusedKeys.ceylon";
+        Files.writeString(dir.resolve(rejectedMapSource), """
+                void mapKeys(Map<String,Integer?> input) { print(input.keys); }
+                void correspondenceKeys(Correspondence<Object,Integer?> input) { print(input.keys); }
+                shared void run() {}
+                """);
+        var rejectedMap = command("--out", "refused-combined", "--entry", "run", "--language-runtime",
+                runtime.toString(), rejectedMapSource);
+        assertEquals(1, rejectedMap.exit, rejectedMap.err);
+        assertEquals(2, rejectedMap.err.lines().filter(line -> line.contains("unlinked Set-valued refinement")).count());
+        assertFalse(Files.exists(dir.resolve("refused-combined")));
         var javaClasses = Files.createDirectory(dir.resolve("type metamodel Java"));
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
-                "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString()),
-                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals)));
+                "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
+                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
         var compiledInputs = Files.createDirectory(dir.resolve("entry input classes"));
         for (var input : List.of(library, integerLibrary))
             assertBatchExit("", process(compiledInputs, "jar", List.of("--extract", "--file", input.toString(), "producer")));
-        assertBatchExit("", process("jar", List.of("--update", "--file", jar.toString(), "-C", compiledInputs.toString(), "producer")));
+        assertBatchExit("", process(compiledInputs, "jar", List.of("--extract", "--file", mapLibrary.toString(), "consumer")));
+        assertBatchExit("", process("jar", List.of("--update", "--file", jar.toString(), "-C", compiledInputs.toString(), "producer",
+                "-C", compiledInputs.toString(), "consumer")));
         var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nn->17\n17\n17\n17-><null>\n17\n-1\nabsent\n";
         assertBatchExit(expected, registeredLaunch(jar, runtime.toString()));
         assertBatchExit(expected, registeredLaunch(jar, expanded.toString()));

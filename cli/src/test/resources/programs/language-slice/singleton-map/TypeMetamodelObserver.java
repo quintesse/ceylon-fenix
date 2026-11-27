@@ -91,6 +91,7 @@ public final class TypeMetamodelObserver {
             typed.getMethod("verify").invoke(null);
             Class.forName("EntryTupleActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("RegisteredMixedActuals", true, application).getMethod("verify", Path.class).invoke(null, input);
+            Class.forName("InternalMapActuals", true, application).getMethod("verify", Path.class).invoke(null, input);
         }
         return new Object[]{object, actual, declaration, unit};
     }
