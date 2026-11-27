@@ -2693,3 +2693,37 @@ fully qualified in the generated Java. Native String membership reuses
 the selected boxed String path. The pinned source bytes and public
 Ceylon API are unchanged.
 [M233 evidence](docs/history/milestone-233-selected-operating-system.md)
+
+## M234 selected primitive-array wrappers
+
+The byte-exact `PrimitiveArray.java.template` comes from
+`language/template/org/eclipse/ceylon/compiler/java/language/PrimitiveArray.java`
+at `060c4faecbcf0f334565832354683b4bb1d31e2c`, SHA-256
+`1b5746b1ec6c5a800f4fdced90a1cedda8e20563c20201f54248be51b418fad6`. The
+local `filters.tsv` is derived from the eight active filter sets in
+`language/build.xml` lines 222–437, SHA-256
+`f2740d6f17390ecd4be765238d66d17d687134778134cf4833f4cbf510d22860`.
+The inventory records the filter maps and generated source digests. The
+local table also records the golden output digests. A dash denotes a
+token absent from that map and an empty cell substitutes an empty string.
+
+The source-only builder verifies and publishes the eight complete
+original-generated texts. The selected compilation takes ranges
+65–119, 192–236 and 289–409 with their documentation from the full files,
+drops unused imports and adapts `javax.annotation.Generated` to
+`javax.annotation.processing.Generated`. It retains the original
+SOURCE-retention annotation and historical value. Copyright headers
+stay in the complete and projected sources, and the selected archive
+reuses the pinned language and model license copies.
+
+The builder appends exactly lines 1567–1569 of the original
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java` to the
+selected Util support. The full upstream blob has SHA-256
+`f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319`.
+The pinned verbatim excerpt has SHA-256
+`49ca1b8455a38d7a72301c8155b3ce0b965d35752ffd0a92a08d62ed6d40c7bb`.
+The existing pinned Defaulted source is included unchanged. The compiled
+class digests and deferred members and companions are tracked separately
+from the full generated texts.
+[Inventory](specs/experiments/language-library-reuse/inventory.json) ·
+[M234 evidence](docs/history/milestone-234-selected-primitive-array-wrappers.md)

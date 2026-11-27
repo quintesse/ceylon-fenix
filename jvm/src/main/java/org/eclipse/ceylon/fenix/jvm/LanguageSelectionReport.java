@@ -23,7 +23,7 @@ final class LanguageSelectionReport {
                       List<VerifiedJvmLeaves.Body> emitted,
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
-                      OperatingSystemRuntimeProduct.Emission operatingSystem, Path jar) throws IOException {
+                      OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -45,6 +45,8 @@ final class LanguageSelectionReport {
             row(records, "sequence_view_span_bindings", "META-INF/ceylon-fenix/" + SelectedSpanRuntimeProduct.BINDINGS);
         }
         if (operatingSystem != null) row(records, "operating_system_bindings", "META-INF/ceylon-fenix/" + OperatingSystemRuntimeProduct.BINDINGS);
+        if (primitiveArrayBindings != null)
+            row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -120,6 +122,7 @@ final class LanguageSelectionReport {
             records.append("[sequence_view_span_bindings]\n").append(sequence.spanBindings());
         }
         if (operatingSystem != null) records.append("[operating_system_bindings]\n").append(operatingSystem.bindings());
+        if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
         Files.writeString(report, records);
     }
 

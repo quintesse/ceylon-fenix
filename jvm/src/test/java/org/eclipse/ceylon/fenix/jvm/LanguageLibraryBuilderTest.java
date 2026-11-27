@@ -189,6 +189,14 @@ class LanguageLibraryBuilderTest {
                         : LanguageLibraryBuilder.resource(name)));
         assertTrue(mismatch.getMessage().contains("Pinned library input mismatch"), mismatch.getMessage());
         assertTrue(mismatch.getMessage().endsWith("/className_.java"), mismatch.getMessage());
+        for (var corrupt : List.of(PrimitiveArrayRuntimeProduct.TEMPLATE, PrimitiveArrayRuntimeProduct.FILTERS)) {
+            var error = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildSelectedStringContainsEvery(
+                    directory.resolve("unused-export"), output, name -> name.endsWith("/" + corrupt)
+                            ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+            assertTrue(error.getMessage().startsWith("Pinned library input mismatch:"), error.getMessage());
+            assertTrue(error.getMessage().endsWith(corrupt.equals(PrimitiveArrayRuntimeProduct.TEMPLATE)
+                    ? PrimitiveArrayRuntimeProduct.TEMPLATE_UPSTREAM : corrupt), error.getMessage());
+        }
         assertFalse(Files.exists(output.getParent()));
     }
 

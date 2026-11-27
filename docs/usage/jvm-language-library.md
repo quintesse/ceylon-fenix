@@ -1653,3 +1653,28 @@ with explicit or inferred `Null` and `Nothing`. Its uses stay local to the
 application. A stream checked as nonempty requires a non-null extrema
 result. Applying `Null` explicitly allows null for the same stream.
 [M218f contract](../../specs/r4-reified-float-absence.md)
+
+## Call the selected primitive-array wrappers from Java
+
+The selected build invoked with `--selected-string-contains-every`
+publishes the eight full generated sources under `generated/` next to
+`string.jar` and `selection.tsv`. The JAR includes the Boolean, Byte,
+Char, Double, Float, Int, Long and Short array outer classes in
+`org.eclipse.ceylon.compiler.java.language`.
+
+A Java caller uses ordinary JVM arrays for allocation and indexed
+access. The selected static copy and clone bindings use the original
+runtime methods.
+
+~~~java
+int[] source = {2, 4, 8};
+int[] target = new int[2];
+org.eclipse.ceylon.compiler.java.language.IntArray.copyTo(source, target, 1);
+int[] snapshot = org.eclipse.ceylon.compiler.java.language.IntArray.$clone(target);
+~~~
+
+The wrapper constructors and direct get/set members retain their
+original throwing bodies. Named constructors, aliased Array views,
+iterable companions and Ceylon source-level Java-array recognition and
+lowering remain open in this product.
+[M234 contract](../../specs/r4-selected-primitive-array-wrappers.md)

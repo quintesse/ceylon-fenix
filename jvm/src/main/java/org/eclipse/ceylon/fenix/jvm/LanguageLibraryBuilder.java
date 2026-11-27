@@ -55,6 +55,15 @@ public final class LanguageLibraryBuilder {
             "39171aadf7845649d3373334c06f6443323263cd9a34e3cc259ecaf120b01ce3");
     private static final Pin DEFAULTED = metadata("Defaulted",
             "203dd8e27c7acb5df7e4bc8793359f3483f0ef81435fd29bee55097776ebe722");
+    private static final String PRIMITIVE_ARRAY_RESOURCE = PrimitiveArrayRuntimeProduct.DIRECTORY;
+    private static final Pin PRIMITIVE_ARRAY_TEMPLATE = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.TEMPLATE,
+            PrimitiveArrayRuntimeProduct.TEMPLATE_UPSTREAM, PrimitiveArrayRuntimeProduct.TEMPLATE_SHA256);
+    private static final Pin PRIMITIVE_ARRAY_FILTERS = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.FILTERS,
+            RESOURCE_ROOT + "library/" + PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.FILTERS,
+            PrimitiveArrayRuntimeProduct.FILTERS_SHA256);
+    private static final Pin PRIMITIVE_ARRAY_EXCERPT = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
+            RESOURCE_ROOT + "library/" + PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
+            PrimitiveArrayRuntimeProduct.UTIL_EXCERPT_SHA256);
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
                     "01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"),
@@ -237,18 +246,30 @@ public final class LanguageLibraryBuilder {
     }
 
     private static void buildSelected(Path sourceExport, Path outputDirectory, Product support) throws IOException {
+        buildSelected(sourceExport, outputDirectory, support, LanguageLibraryBuilder::resource);
+    }
+
+    static void buildSelectedStringContainsEvery(Path sourceExport, Path outputDirectory,
+                                                 Function<String, InputStream> resources) throws IOException {
+        buildSelected(sourceExport, outputDirectory, Product.STRING, resources);
+    }
+
+    private static void buildSelected(Path sourceExport, Path outputDirectory, Product support,
+                                      Function<String, InputStream> resources) throws IOException {
+        var wrappers = support == Product.STRING ? PrimitiveArrayRuntimeProduct.generate(
+                readPinned(PRIMITIVE_ARRAY_TEMPLATE, resources), readPinned(PRIMITIVE_ARRAY_FILTERS, resources)) : List.<PrimitiveArrayRuntimeProduct.Wrapper>of();
         var selection = VerifiedLanguageSourceSet.check(sourceExport);
         if (!selection.successful()) throw new IOException("Cannot check pinned language source: "
                 + selection.units().stream().flatMap(unit -> unit.diagnostics().stream())
                         .filter(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR).toList());
         var nativeInputs = support == Product.STRING
                 ? new SelectedNative(readSelectedNative(sourceExport, selection, STRING_PIN),
-                        readSelectedNative(sourceExport, selection, ARRAY_NATIVE))
+                        readSelectedNative(sourceExport, selection, ARRAY_NATIVE), wrappers)
                 : null;
-        build(outputDirectory, LanguageLibraryBuilder::resource, support, selection, nativeInputs);
+        build(outputDirectory, resources, support, selection, nativeInputs);
     }
 
-    private record SelectedNative(byte[] string, byte[] array) {}
+    private record SelectedNative(byte[] string, byte[] array, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers) {}
 
     private static byte[] readSelectedNative(Path export, VerifiedLanguageSourceSet.Result selection, Pin pin)
             throws IOException {
@@ -489,7 +510,8 @@ public final class LanguageLibraryBuilder {
         var descriptors = product == Product.MODULE_DESCRIPTORS || boxedFloat ? VerifiedLanguageDescriptors.check(resources) : null;
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readPinned(pin, resources));
-        if (boxedByte) for (var pin : List.of(BYTE_NATIVE, DEFAULTED)) inputs.put(pin, readPinned(pin, resources));
+        if (boxedByte) inputs.put(BYTE_NATIVE, readPinned(BYTE_NATIVE, resources));
+        if (boxedByte || selectedString) inputs.put(DEFAULTED, readPinned(DEFAULTED, resources));
         if (boxedFloat) readPinned(FLOAT_DECLARATION, resources);
         boolean boxedInteger = product != Product.MINIMAL;
         boolean listPrefix = product == Product.LIST_PREFIX || descriptors != null;
@@ -636,6 +658,8 @@ public final class LanguageLibraryBuilder {
         var operatingSystem = selectedString
                 ? OperatingSystemRuntimeProduct.emit(selection, STRING_PIN.upstream(), generated)
                 : null;
+        if (selectedString) for (var wrapper : selectedNative.wrappers())
+            generated.put(wrapper.path() + ".java", wrapper.projection());
         if (string) {
             StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser, formatHelpers);
             generated.put(StringRuntimeProduct.SOURCE,
@@ -697,6 +721,12 @@ public final class LanguageLibraryBuilder {
             if (operatingSystem != null)
                 for (var source : List.of(VerifiedOperatingSystem.SOURCE, VerifiedOperatingSystem.PROCESS))
                     provenance.put(source, selection.sourceDigests().get(source));
+            if (selectedString) {
+                for (var pin : List.of(PRIMITIVE_ARRAY_TEMPLATE, PRIMITIVE_ARRAY_FILTERS, PRIMITIVE_ARRAY_EXCERPT))
+                    provenance.put(pin.upstream(), pin.digest());
+                provenance.put(PrimitiveArrayRuntimeProduct.UTIL_UPSTREAM, PrimitiveArrayRuntimeProduct.UTIL_SHA256);
+                for (var wrapper : selectedNative.wrappers()) provenance.put(wrapper.upstream(), wrapper.digest());
+            }
             if (floatParser) provenance.put("language/src/ceylon/language/parseFloat.ceylon", VerifiedFloatParser.SHA256);
             if (stringBuilder) VerifiedStringBuilder.PINS.forEach((source, digest) -> provenance.put(
                     "language/src/ceylon/language/" + source.substring(source.lastIndexOf('/') + 1), digest));
@@ -707,6 +737,8 @@ public final class LanguageLibraryBuilder {
                 provenance.put(pin.upstream(), pin.digest());
                 var bytes = selectedArray != null && pin == CALLABLE_DESCRIPTOR_PIN
                         ? SelectedArrayRuntimeProduct.withNullAdmission(entry.getValue()) : entry.getValue();
+                if (selectedString && pin.resource().equals(UTIL_SOURCE))
+                    bytes = PrimitiveArrayRuntimeProduct.withExceptionFactory(bytes, readPinned(PRIMITIVE_ARRAY_EXCERPT, resources));
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
                 else write(classes.resolve(pin.resource()), bytes);
             }
@@ -799,6 +831,9 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + SelectedSpanRuntimeProduct.BINDINGS),
                         selectedSequence.spanBindings().getBytes(StandardCharsets.UTF_8));
             }
+            var primitiveArrayBindings = selectedString ? PrimitiveArrayRuntimeProduct.bindings(selectedNative.wrappers(), classes) : null;
+            if (primitiveArrayBindings != null) write(classes.resolve(RECORDS + PrimitiveArrayRuntimeProduct.BINDINGS),
+                    primitiveArrayBindings.getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
                     operatingSystem.bindings().getBytes(StandardCharsets.UTF_8));
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
@@ -873,7 +908,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedOperatingSystemPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedPrimitiveArrayPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -920,9 +955,11 @@ public final class LanguageLibraryBuilder {
             var jar = publication.resolve(selectedString ? "string.jar"
                     : selectedContextual ? "contextual.jar" : selection == null ? "library.jar" : "leaves.jar");
             packageClasses(classes, jar);
+            if (selectedString) for (var wrapper : selectedNative.wrappers())
+                write(publication.resolve("generated/" + wrapper.path() + ".java"), wrapper.source().getBytes(StandardCharsets.UTF_8));
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
-                        selectedArray, selectedSequence, operatingSystem, jar);
+                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1050,6 +1087,7 @@ public final class LanguageLibraryBuilder {
                 SelectedSequenceRuntimeProduct.verify(loader);
                 SelectedSpanRuntimeProduct.verify(loader);
                 OperatingSystemRuntimeProduct.verify(loader);
+                PrimitiveArrayRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
@@ -1215,7 +1253,7 @@ public final class LanguageLibraryBuilder {
                         "The projection supplies checked Empty refinements and the live List rest and Sublist paths. Other List defaults are open.")
                                 .replace("process, language and operatingSystem remain outside this slice", "language remains outside this slice")
                 + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS
-                + OperatingSystemRuntimeProduct.OMISSIONS;
+                + OperatingSystemRuntimeProduct.OMISSIONS + PrimitiveArrayRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

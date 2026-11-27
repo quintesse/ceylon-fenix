@@ -568,6 +568,43 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + OperatingSystemRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_OPERATING_SYSTEM_PINS = selectedOperatingSystemPins();
 
+    private static final String SELECTED_PRIMITIVE_ARRAY_RECORD =
+            "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_PRIMITIVE_ARRAY_PINS = selectedPrimitiveArrayPins();
+
+    private static Map<String, Pin> selectedPrimitiveArrayPins() {
+        var pins = new HashMap<>(SELECTED_OPERATING_SYSTEM_PINS);
+        pins.put(ENTRY_INDEX,
+                new Pin(16017, "fd3d20ae077e63ed0ecf45c286c46e6796eefbdb40120a86db30fe35b2c73c46"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(11260, "4abc276c5539a9065644d2d19dbfdd404e17bded3b4bc2eb3c7cb1bd9e1598d2"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(11647, "faae0ca19df94205bfc63a62ca57bfa0a0572b64f87a9905064a6473decb4dc3"));
+        pins.put(SELECTED_PRIMITIVE_ARRAY_RECORD,
+                new Pin(14331, "4ccfa121d46dd8f593a78d062190db8b644003921b4d88009a7fecddda3c4323"));
+        pins.put("org/eclipse/ceylon/compiler/java/Util.class",
+                new Pin(1168, "9c93f643943f729b857f749bcffd819b70a5404920ffe70d956f21c0518c7c6e"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/BooleanArray.class",
+                new Pin(3861, "9571c86427da3a4b3c6b4870d6e37d47605af302afd475b82d4ceff5a31c6261"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/ByteArray.class",
+                new Pin(3849, "75cba33c8c72d632ab10867a523967c88e892f812eb4c7aff8e4a47c253e09ae"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/CharArray.class",
+                new Pin(3854, "bf984207b73fc4b011ecdeaf33e6ec0f7e5541061f4cb836e9447f81c7663353"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/DoubleArray.class",
+                new Pin(3856, "7adfcf5160795348cd275034bcf71ec069af51b091be0745acf35a9ebc242bff"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/FloatArray.class",
+                new Pin(3853, "031239f1e25f20c6c278e613e62aeb518ca39573019b47e2ea19de7a67cf6d6a"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/IntArray.class",
+                new Pin(3830, "3948b1d53c4e8fa6f8a8a83a370b6b4a0b253eceb913bbe74d81209035844f62"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/LongArray.class",
+                new Pin(3852, "ea778d285f63b19418b50d307a5ca206cc552d680ec63fec6c4a9b5ffff34b8b"));
+        pins.put("org/eclipse/ceylon/compiler/java/language/ShortArray.class",
+                new Pin(3855, "23d6c9cbb920f36926c84ac99146cf6ac5886564fb70be1d5ed3902c81bbd112"));
+        pins.put("org/eclipse/ceylon/compiler/java/metadata/Defaulted.class",
+                new Pin(416, "c0774d699a69fef92573e67476f1b2e42a6c0bd45ea10ad63f97adca28398ff4"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedOperatingSystemPins() {
         var pins = new HashMap<>(SELECTED_SEQUENCE_SPANS_PINS);
         pins.put(classEntry("ceylon.language.operatingSystem_$$holder"),
@@ -1314,8 +1351,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedOperatingSystemPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_OPERATING_SYSTEM_PINS, Set.of());
+    static void verifySelectedPrimitiveArrayPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_PRIMITIVE_ARRAY_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1384,6 +1421,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_PRIMITIVE_ARRAY_RECORD) != null ? SELECTED_PRIMITIVE_ARRAY_PINS
                         : jar.getJarEntry(SELECTED_OPERATING_SYSTEM_RECORD) != null ? SELECTED_OPERATING_SYSTEM_PINS
                         : jar.getJarEntry(SELECTED_SEQUENCE_SPANS_RECORD) != null ? SELECTED_SEQUENCE_SPANS_PINS
                         : jar.getJarEntry(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD) != null ? SELECTED_ARRAY_SEQUENCE_SLICES_PINS

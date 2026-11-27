@@ -41,6 +41,7 @@ public final class CategoryObserver {
         check(receiver.containsEvery(empty_.get_()), "Canonical Empty uses the library Finished sentinel");
         application.getMethod("main", java.lang.String[].class).invoke(null, (Object) new java.lang.String[0]);
         OperatingSystemObserver.verify(runtime, Path.of(args[2]).toRealPath());
+        PrimitiveArrayObserver.verify(runtime, Path.of(args[2]).toRealPath());
     }
 
     static void origin(Class<?> owner, Path expected) throws Exception {

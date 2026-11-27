@@ -4496,13 +4496,14 @@ class CompileCommandTest {
         var sliceObserver = dir.resolve("ArraySequenceSliceObserver.java");
         var spanObserver = dir.resolve("SequenceSpanObserver.java");
         var operatingSystemObserver = dir.resolve("OperatingSystemObserver.java");
+        var primitiveArrayObserver = dir.resolve("PrimitiveArrayObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
         var sliceSource = producerRoot.resolve("producer/SliceReader.ceylon");
         var spanSource = producerRoot.resolve("producer/SpanReader.ceylon");
         Files.createDirectories(producerSource.getParent());
         for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
-                operatingSystemObserver, producerSource, sliceSource, spanSource)) {
+                operatingSystemObserver, primitiveArrayObserver, producerSource, sliceSource, spanSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4519,7 +4520,8 @@ class CompileCommandTest {
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
-                collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString())));
+                collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString(),
+                primitiveArrayObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
@@ -4536,6 +4538,7 @@ class CompileCommandTest {
         assertArraySequenceSliceBytecode(jar, producer, report);
         assertSequenceSpanBytecode(jar, producer, report);
         assertOperatingSystemBytecode(jar, observerClasses, report, pins);
+        assertPrimitiveArrayBytecode(output, jar, observerClasses, report);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -4676,7 +4679,10 @@ class CompileCommandTest {
         assertTrue(rejected.err.contains("Pinned language source mismatch: " + string), rejected.err);
         assertEquals(-1, Files.mismatch(jar, built));
         assertEquals(originalReport, Files.readString(output.resolve(reportName)));
-        try (var published = Files.list(output)) { assertEquals(2, published.count()); }
+        try (var published = Files.list(output)) {
+            assertEquals(Set.of("string.jar", "selection.tsv", "generated"),
+                    Set.copyOf(published.map(path -> path.getFileName().toString()).toList()));
+        }
     }
 
     private static void assertNullableArrayBytecode(Path jar, Map<String, List<String>> report,
@@ -5113,6 +5119,85 @@ class CompileCommandTest {
             assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEVIRTUAL
                     && memberKey(call).equals(owner + "." + method + getter)), method);
         assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && memberKey(call).equals(read)));
+    }
+
+    private static void assertPrimitiveArrayBytecode(Path output, Path runtime, Path observers,
+                                                     Map<String, List<String>> report) throws Exception {
+        var record = "META-INF/ceylon-fenix/primitive-array-bindings.tsv";
+        var prefix = "org/eclipse/ceylon/compiler/java/language/";
+        var factory = "org/eclipse/ceylon/compiler/java/Util.makeJavaArrayWrapperException()Ljava/lang/RuntimeException;";
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var carriers = Map.of("BooleanArray", "Z", "ByteArray", "B", "CharArray", "C", "DoubleArray", "D",
+                "FloatArray", "F", "IntArray", "I", "LongArray", "J", "ShortArray", "S");
+        assertTrue(report.get("[build]").contains("primitive_array_bindings\t" + record));
+        try (var archive = new JarFile(runtime.toFile())) {
+            var ledger = new String(archive.getInputStream(archive.getJarEntry(record)).readAllBytes(), UTF_8).lines().toList();
+            assertEquals(ledger, report.get("[primitive_array_bindings]"));
+            assertEquals(24, ledger.stream().filter(line -> line.startsWith("omitted\t")).count());
+            var generated = output.resolve("generated");
+            try (var files = Files.walk(generated)) {
+                assertEquals(8, files.filter(Files::isRegularFile).count());
+            }
+            for (var entry : carriers.entrySet()) {
+                var owner = prefix + entry.getKey();
+                var component = entry.getValue();
+                var array = "[" + component;
+                var source = Files.readAllBytes(generated.resolve(owner + ".java"));
+                var full = new String(source, UTF_8);
+                var payload = archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes();
+                assertTrue(full.contains("import javax.annotation.Generated;"));
+                assertTrue(full.contains("class " + entry.getKey() + "Iterable"));
+                var expected = "generated-and-selected\tlanguage/runtime/" + owner + ".java\t"
+                        + sha256(source) + "\t" + owner + ".class\t" + sha256(payload) + "\t";
+                assertTrue(ledger.stream().anyMatch(line -> line.startsWith(expected)), expected);
+                for (var omitted : List.of("$with_", "Iterable", "Iterable$1")) {
+                    var className = owner + omitted + ".class";
+                    assertNull(archive.getJarEntry(className));
+                    assertTrue(ledger.stream().anyMatch(row -> row.startsWith("omitted\t") && row.contains("\t" + className + "\t")));
+                }
+                var length = ClassFile.of().parse(payload).fields().stream().filter(field -> field.fieldName().equalsString("length"))
+                        .findFirst().orElseThrow();
+                assertTrue(length.fieldType().equalsString("I"));
+                assertEquals(0, length.findAttribute(Attributes.constantValue()).orElseThrow().constant().constantValue());
+                var annotations = ClassFile.of().parse(payload).findAttribute(Attributes.runtimeVisibleAnnotations()).orElseThrow()
+                        .annotations().stream().map(annotation -> annotation.className().stringValue()).toList();
+                for (var name : List.of("Ceylon", "Class", "ValueType"))
+                    assertTrue(annotations.contains("Lorg/eclipse/ceylon/compiler/java/metadata/" + name + ";"), owner);
+                assertMemberCalls(archive, owner, "<clinit>", "()V", List.of(
+                        "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.klass(Ljava/lang/Class;[" + descriptor + ")" + descriptor));
+                assertMemberCalls(archive, owner, "<init>", "(I)V", List.of("java/lang/Object.<init>()V", factory));
+                assertMemberCalls(archive, owner, "<init>", "(I" + component + ")V", List.of("java/lang/Object.<init>()V", factory));
+                assertMemberCalls(archive, owner, "get", "(I)" + component, List.of(factory));
+                assertMemberCalls(archive, owner, "get", "(" + array + "I)" + component, List.of(factory));
+                assertMemberCalls(archive, owner, "set", "(I" + component + ")V", List.of(factory));
+                assertMemberCalls(archive, owner, "set", "(" + array + "I" + component + ")V", List.of(factory));
+                assertMemberCalls(archive, owner, "instance", "(" + array + ")L" + owner + ";", List.of(factory));
+                assertMemberCalls(archive, owner, "$getType$", "()" + descriptor, List.of(factory));
+                for (int extra = 0; extra <= 3; extra++) {
+                    var defaults = "I".repeat(extra);
+                    assertMemberCalls(archive, owner, "copyTo", "(" + array + array + defaults + ")V",
+                            List.of("java/lang/System.arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V"));
+                    assertMemberCalls(archive, owner, "copyTo", "(" + array + defaults + ")V", List.of(factory));
+                }
+                assertMemberCalls(archive, owner, "copyTo$sourcePosition", "(" + array + ")I", List.of(factory));
+                assertMemberCalls(archive, owner, "copyTo$destinationPosition", "(" + array + "I)I", List.of(factory));
+                assertMemberCalls(archive, owner, "copyTo$length", "(" + array + "II)I", List.of(factory));
+                assertMemberCalls(archive, owner, "$clone", "()" + array, List.of(factory));
+                assertMemberCalls(archive, owner, "$clone", "(" + array + ")" + array, List.of(array + ".clone()Ljava/lang/Object;"));
+                assertMemberCalls(archive, owner, "equals", "(" + array + "Ljava/lang/Object;)Z", List.of("java/lang/Object.equals(Ljava/lang/Object;)Z"));
+                assertMemberCalls(archive, owner, "hashCode", "(" + array + ")I", List.of("java/lang/Object.hashCode()I"));
+                assertMemberCalls(archive, owner, "toString", "(" + array + ")Ljava/lang/String;", List.of("java/lang/Object.toString()Ljava/lang/String;"));
+            }
+        }
+        var caller = Files.readAllBytes(observers.resolve("PrimitiveArrayObserver.class"));
+        var witness = methodInstructions(caller, "verify");
+        for (var opcode : List.of(Opcode.NEWARRAY, Opcode.IALOAD, Opcode.IASTORE)) {
+            assertTrue(witness.stream().anyMatch(instruction -> instruction.opcode() == opcode), opcode.toString());
+        }
+        var calls = methodCalls(caller, "verify", "(Ljava/nio/file/Path;Ljava/nio/file/Path;)V");
+        for (var member : List.of("copyTo([I[I)V", "copyTo([I[II)V", "copyTo([I[III)V", "copyTo([I[IIII)V", "$clone([I)[I"))
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
+                    && memberKey(call).equals(prefix + "IntArray." + member)), member);
     }
 
     private static void assertMemberCalls(JarFile archive, String owner, String method, String descriptor,
