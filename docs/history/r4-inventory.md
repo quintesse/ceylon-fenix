@@ -178,3 +178,25 @@ view/cursor classes and BaseIterable. The M234 full generated files also
 remain available as separate build outputs. The complete-target
 artifact and its reflection and graph behavior remain open.
 [Selected product evidence](milestone-235-selected-serialization-helpers.md#2026-11-27-reproducible-selected-product)
+
+## 2026-11-27 M236.1 checked emission checkpoint
+
+The selected report retains 2,198 checked declaration occurrences.
+Five top-level rows move from omitted to emitted within the CEYLON
+disposition. All 104 earlier positive bindings, 459 unbound CONTRACT
+rows, 133 excluded rows and 116 platform-use rows remain as recorded
+at M235. Of the platform rows, 29 are emitted.
+
+| Original checked source | Binding delta | Separate executable attribution |
+| --- | --- | --- |
+| `ceylon/language/impl/rethrow.ceylon` | One function holder at line 13 | Throw of the exact parameter at line 14 and a private JVM helper. The pinned Util member delegates to it. |
+| `ceylon/language/meta/declaration/Variance.ceylon` | Interface at line 11 and case objects at lines 15, 20 and 25 | Three actual Object.string shorthand bodies at lines 16, 21 and 26, ordered case metadata, nominal descriptor and distinct canonical holder classes. |
+
+The remaining Ceylon rows outside the selected report's emission number
+1,497, including 32 in `ceylon.language.impl` and 168 in
+`ceylon.language.meta.declaration`. The other package counts in the
+[M235 inventory](#2026-11-27-m235-selected-mixed-build-checkpoint) carry
+forward. The three shortcut rows are outside that denominator. The
+remaining general checked shapes, metadata, native support and mixed
+metamodel dependencies still require per-input reconciliation.
+[M236.1 product](milestone-236-1-checked-emission-foundation.md#2026-11-27-reproducible-selected-product)

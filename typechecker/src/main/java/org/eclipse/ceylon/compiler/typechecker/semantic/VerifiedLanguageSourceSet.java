@@ -26,6 +26,7 @@ import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Request;
 import org.eclipse.ceylon.fenix.interop.PlatformStringBuilder;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
@@ -62,6 +63,9 @@ public final class VerifiedLanguageSourceSet {
     public record PlatformUse(int line, Member member, String classLocation) {}
     public record SelectedLeaf(VerifiedJvmLeaves.Body body, Branch branch, PlatformUse platformUse) {}
     public record SelectedDeclaration(Tree.Declaration declaration, Tree.Declaration header, Branch branch) {}
+    public record SelectedRefinement(Tree.SpecifierStatement syntax, ClassOrInterface owner, Declaration declaration,
+                                     Declaration inherited, Tree.Expression expression,
+                                     BackendSelection effectiveBackend) {}
     public record SelectedPlatformUse(Tree.MemberOrTypeExpression expression, PlatformUse use) {}
 
     private static final Set<String> RETAINED_SELECTIONS = Set.of(
@@ -77,6 +81,8 @@ public final class VerifiedLanguageSourceSet {
             VerifiedSerializationHelpers.MAP,
             VerifiedSerializationHelpers.DEQUE,
             VerifiedSerializationHelpers.BASES,
+            SOURCE_ROOT + "ceylon/language/impl/rethrow.ceylon",
+            SOURCE_ROOT + "ceylon/language/meta/declaration/Variance.ceylon",
             SOURCE_ROOT + "ceylon/language/Contextual.ceylon",
             SOURCE_ROOT + "ceylon/language/Usable.ceylon",
             SOURCE_ROOT + "ceylon/language/Obtainable.ceylon");
@@ -85,7 +91,8 @@ public final class VerifiedLanguageSourceSet {
 
     public record UnitResult(CheckedUnit unit, List<String> javaCounterparts, List<Diagnostic> diagnostics,
                              List<Branch> declarations, List<PlatformUse> platformUses, SelectedLeaf selectedLeaf,
-                             List<SelectedDeclaration> selectedDeclarations, List<SelectedPlatformUse> selectedPlatformUses) {
+                             List<SelectedDeclaration> selectedDeclarations, List<SelectedPlatformUse> selectedPlatformUses,
+                             List<SelectedRefinement> selectedRefinements) {
         public UnitResult {
             javaCounterparts = List.copyOf(javaCounterparts);
             diagnostics = List.copyOf(diagnostics);
@@ -93,6 +100,7 @@ public final class VerifiedLanguageSourceSet {
             platformUses = List.copyOf(platformUses);
             selectedDeclarations = List.copyOf(selectedDeclarations);
             selectedPlatformUses = List.copyOf(selectedPlatformUses);
+            selectedRefinements = List.copyOf(selectedRefinements);
         }
 
         public boolean successful() {

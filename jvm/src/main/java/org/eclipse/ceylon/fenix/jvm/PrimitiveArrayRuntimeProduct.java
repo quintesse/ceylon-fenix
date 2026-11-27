@@ -95,10 +95,7 @@ final class PrimitiveArrayRuntimeProduct {
 
     static byte[] withExceptionFactory(byte[] util, byte[] excerpt) throws IOException {
         requireDigest(excerpt, UTIL_EXCERPT_SHA256, UTIL_EXCERPT);
-        var source = new String(util, StandardCharsets.UTF_8);
-        if (!source.endsWith("}\n")) throw new IOException("Unexpected selected Util source");
-        return (source.substring(0, source.length() - 2) + "\n" + new String(excerpt, StandardCharsets.UTF_8) + "}\n")
-                .getBytes(StandardCharsets.UTF_8);
+        return LanguageLibraryBuilder.appendUtilMember(util, excerpt);
     }
 
     private static void requireDigest(byte[] bytes, String expected, String source) throws IOException {

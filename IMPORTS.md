@@ -2745,3 +2745,25 @@ generic calls erase to their verified JDK signatures. The separate ledger
 records all 18 executed Java use sites, the two checked Object.string reads
 and the source branches linked to each class and member.
 [M235 evidence](docs/history/milestone-235-selected-serialization-helpers.md)
+
+## M236.1 checked JVM emission foundation
+
+The selected build emits the original `impl/rethrow.ceylon` body and
+`meta/declaration/Variance.ceylon` cases from the verified export at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It retains the original
+declaration, case type and inherited shorthand identities. The selected
+getter body comes from its checked String literal. JVM case holders
+and the unchecked-throw helper are generated support, with separate
+ledger entries. The selected CaseTypes annotation and TypeDescriptor
+implementation are reused.
+
+The selected Util extends its native support with the verbatim
+`rethrow(Throwable)` member from the upstream
+`language/runtime/org/eclipse/ceylon/compiler/java/Util.java` lines 1582–1584.
+The source blob SHA-256 is
+`f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319`.
+The local three-line excerpt has SHA-256
+`50aa34f5647f8140233fbb2b9c8cf4246d9ba58fa0ec010e8686c56b9c8be88a`.
+It uses the same verified member staging as the primitive-array exception
+factory. The Ceylon source and public declarations retain their original bytes.
+[M236.1 evidence](docs/history/milestone-236-1-checked-emission-foundation.md)

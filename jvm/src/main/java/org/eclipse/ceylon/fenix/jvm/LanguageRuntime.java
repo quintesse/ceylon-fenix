@@ -576,6 +576,43 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_SERIALIZATION_PINS = selectedSerializationPins();
 
+    private static final String SELECTED_CHECKED_EMISSION_RECORD =
+            "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_CHECKED_EMISSION_PINS = selectedCheckedEmissionPins();
+
+    private static Map<String, Pin> selectedCheckedEmissionPins() {
+        var pins = new HashMap<>(SELECTED_SERIALIZATION_PINS);
+        pins.put(SELECTED_CHECKED_EMISSION_RECORD,
+                new Pin(5994, "c19a481a9e4cd1db687423bd8766220e2cf1af241898d221484b3d204cf77c4e"));
+        pins.put(ENTRY_INDEX,
+                new Pin(18074, "a41f910440132a61ef267c5dfaaf5eea092f91d825f5cd657d33707e98a89f8b"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(11920, "b866bdc32990ad232aef6fd541cdb9950c008b5fe41a44a3d5f9d3bc6ffaa1c5"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(12299, "1a718b6fe65b328eba9aacb07ddad9963d94043a5045d21114cc037a9ca4bc6b"));
+        pins.put("META-INF/ceylon-fenix/primitive-array-bindings.tsv",
+                new Pin(14331, "7d52d6f874bdb184d4672531e1a1975ca52354e5183d11b25d1f9d18968483b1"));
+        pins.put("ceylon/language/impl/rethrow_.class",
+                new Pin(493, "6127c5ec81b67a767f8757de8a8a3ec239f4314a093b9ce9a178a79d8fa3586d"));
+        pins.put("ceylon/language/meta/declaration/Variance.class",
+                new Pin(871, "bd4a99bd933ede9ec40418421909e626b78f306eecbec69c9a2045b969faec34"));
+        pins.put("ceylon/language/meta/declaration/contravariant_$$holder.class",
+                new Pin(500, "ba6fc35a23865e30c3481076bae9c9ff365db07fec013c49d7c36b1f5203a5d8"));
+        pins.put("ceylon/language/meta/declaration/contravariant_.class",
+                new Pin(743, "fd142b13433d5e77ab15c68249ea404fe9371d0fcbd481ef0c0edd8ece96a355"));
+        pins.put("ceylon/language/meta/declaration/covariant_$$holder.class",
+                new Pin(484, "4a130fb3e79b7bad0b7cf32a50aac3265040077112d6633dcd6ef8980cc704fa"));
+        pins.put("ceylon/language/meta/declaration/covariant_.class",
+                new Pin(719, "e743dbfead31cd2c9809c9cb78c772d0fb6a514fbff16e763b516ad409006248"));
+        pins.put("ceylon/language/meta/declaration/invariant_$$holder.class",
+                new Pin(484, "69c58dc4e11d4fbec9c041dbdd4840d32899069abb91d3c443016683f60f0fd7"));
+        pins.put("ceylon/language/meta/declaration/invariant_.class",
+                new Pin(719, "d1e33a742ff4cce700c393209ba8cec96bda76e9ed0849e96ea91ddca306370c"));
+        pins.put("org/eclipse/ceylon/compiler/java/Util.class",
+                new Pin(1297, "06f60af23e384f68f621c4de5d37ef811778faefbdbd85619cb01ca56df54fde"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedSerializationPins() {
         var pins = new HashMap<>(SELECTED_PRIMITIVE_ARRAY_PINS);
         pins.put(ENTRY_INDEX,
@@ -1382,8 +1419,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedSerializationPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_SERIALIZATION_PINS, Set.of());
+    static void verifySelectedCheckedEmissionPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_CHECKED_EMISSION_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1452,6 +1489,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_CHECKED_EMISSION_RECORD) != null ? SELECTED_CHECKED_EMISSION_PINS
                         : jar.getJarEntry(SELECTED_SERIALIZATION_RECORD) != null ? SELECTED_SERIALIZATION_PINS
                         : jar.getJarEntry(SELECTED_PRIMITIVE_ARRAY_RECORD) != null ? SELECTED_PRIMITIVE_ARRAY_PINS
                         : jar.getJarEntry(SELECTED_OPERATING_SYSTEM_RECORD) != null ? SELECTED_OPERATING_SYSTEM_PINS

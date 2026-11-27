@@ -37,6 +37,7 @@ public final class SerializationHelpersObserver {
         map();
         reverseDescriptors();
         deque();
+        CheckedEmissionObserver.verify(runtime, observer);
     }
 
     private static void map() {

@@ -263,10 +263,20 @@ final class SourceLibrarySymbols {
         else { reject(syntax, "Unsupported source-library declaration"); return; }
         boolean type = shape == Shape.CLASS || shape == Shape.INTERFACE;
         requireName(model.getName(), type, syntax);
-        var owner = new Owner(pkg, model.getName() + (type ? "" : "_"), shape, model.isShared(), source, syntax);
-        var nameKey = windows ? owner.binaryName().toLowerCase(Locale.ROOT) : owner.binaryName();
+        var owner = new Owner(pkg, ownerName(model.getName(), type), shape, model.isShared(), source, syntax);
+        var nameKey = ownerKey(owner.binaryName(), windows);
         if (!binaryNames.add(nameKey)) reject(syntax, "Generated library owner collides: " + owner.binaryName());
-        owners.put(model, owner);
+        registerOwner(owners, syntax, owner);
+    }
+
+    static String ownerName(String name, boolean type) { return type ? name : name + "_"; }
+
+    static String ownerKey(String binaryName, boolean windows) {
+        return windows ? binaryName.toLowerCase(Locale.ROOT) : binaryName;
+    }
+
+    static <T> void registerOwner(Map<Declaration, T> owners, Tree.Declaration syntax, T owner) {
+        owners.put(syntax.getDeclarationModel(), owner);
         if (syntax instanceof Tree.ObjectDefinition object) owners.put(object.getAnonymousClass(), owner);
     }
 
@@ -1317,7 +1327,7 @@ final class SourceLibrarySymbols {
         return arguments.isEmpty() ? type : type + "<" + String.join(",", arguments) + ">";
     }
     private static String signature(String name, List<String> parameters) { return name + "(" + String.join(",", parameters) + ")"; }
-    private static boolean name(String name, boolean uppercase) {
+    static boolean name(String name, boolean uppercase) {
         return name != null && name.matches(uppercase ? "[A-Z][A-Za-z0-9]*" : "[a-z][A-Za-z0-9]*")
                 && SourceVersion.isName(name, SourceVersion.RELEASE_25) && !CONTEXTUAL.contains(name);
     }

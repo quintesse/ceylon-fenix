@@ -24,7 +24,8 @@ final class LanguageSelectionReport {
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
                       OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings,
-                      SerializationHelpersRuntimeProduct.Emission serialization, Path jar) throws IOException {
+                      SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
+                      String checkedBindings, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -49,6 +50,7 @@ final class LanguageSelectionReport {
         if (primitiveArrayBindings != null)
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
+        if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -77,6 +79,7 @@ final class LanguageSelectionReport {
         if (sequence != null) bindings.putAll(sequence.branches());
         if (operatingSystem != null) bindings.putAll(operatingSystem.branches());
         if (serialization != null) bindings.putAll(serialization.branches());
+        if (checkedEmission != null) bindings.putAll(checkedEmission.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -128,6 +131,7 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) records.append("[operating_system_bindings]\n").append(operatingSystem.bindings());
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
+        if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
         Files.writeString(report, records);
     }
 

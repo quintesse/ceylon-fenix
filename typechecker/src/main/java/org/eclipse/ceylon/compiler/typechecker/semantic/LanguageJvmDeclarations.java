@@ -18,12 +18,14 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedLeaf;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedDeclaration;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedPlatformUse;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedRefinement;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.UnitResult;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.compiler.typechecker.util.NativeUtil;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 
@@ -38,6 +40,8 @@ final class LanguageJvmDeclarations {
         }
     }
 
+    private record Shortcut(Candidate enclosing, Tree.SpecifierStatement syntax) {}
+
     private LanguageJvmDeclarations() {}
 
     static UnitResult select(CheckedUnit unit, List<String> counterparts, Map<Declaration, Member> symbols,
@@ -49,6 +53,7 @@ final class LanguageJvmDeclarations {
         var leafUses = new ArrayList<PlatformUse>(1);
         boolean retainSelection = VerifiedLanguageSourceSet.retainsSelection(unit);
         List<SelectedPlatformUse> selectedUses = retainSelection ? new ArrayList<>() : List.of();
+        var shortcuts = new ArrayList<Shortcut>();
         SemanticPipeline.visit(root, new Visitor() {
             private Candidate enclosing;
 
@@ -68,6 +73,12 @@ final class LanguageJvmDeclarations {
                 enclosing = candidate;
                 super.visit(node);
                 enclosing = previous;
+            }
+
+            @Override public void visit(Tree.SpecifierStatement statement) {
+                if (retainSelection && enclosing != null && statement.getRefinement() && enclosing.effective() != OTHER)
+                    shortcuts.add(new Shortcut(enclosing, statement));
+                super.visit(statement);
             }
 
             @Override public void visit(Tree.MemberOrTypeExpression expression) {
@@ -130,7 +141,20 @@ final class LanguageJvmDeclarations {
         if (leaf != null && selection == null)
             throw new IOException("Verified JVM leaf is not selected with its native header and platform member: "
                     + unit.sourceName());
-        return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection, selectedDeclarations, selectedUses);
+        var refinements = new ArrayList<SelectedRefinement>();
+        if (counterparts.isEmpty()) for (var shortcut : shortcuts) {
+            var enclosing = shortcut.enclosing();
+            var statement = shortcut.syntax();
+            var merged = inheritedStatements.get(enclosing);
+            if (!selectedInHeader(enclosing, inheritedStatements) || merged != null && !merged.contains(statement))
+                continue;
+            var declaration = statement.getDeclaration();
+            if (declaration != null && declaration.getContainer() instanceof ClassOrInterface owner
+                    && statement.getRefined() != null && statement.getSpecifierExpression() != null)
+                refinements.add(new SelectedRefinement(statement, owner, declaration, statement.getRefined(),
+                        statement.getSpecifierExpression().getExpression(), enclosing.effective()));
+        }
+        return new UnitResult(unit, counterparts, diagnostics, branches, uses, selection, selectedDeclarations, selectedUses, refinements);
     }
 
     private static boolean selectedInHeader(Candidate candidate, Map<Candidate, Set<Tree.Statement>> inheritedStatements) {

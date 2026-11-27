@@ -4489,7 +4489,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(104, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(109, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4530,16 +4530,22 @@ class CompileCommandTest {
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/SerializationHelpersObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), serializationSource);
         }
+        var checkedEmissionSource = dir.resolve("CheckedEmissionObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/CheckedEmissionObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), checkedEmissionSource);
+        }
         var serializationClasses = Files.createDirectory(dir.resolve("serialization-classes"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
-                "-d", serializationClasses.toString(), serializationSource.toString())));
+                "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString())));
         var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
         var serializationJar = dir.resolve("serialization-observer.jar");
         try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar))) {
-            outputJar.putNextEntry(new JarEntry(serializationOwner + ".class"));
-            Files.copy(serializationClasses.resolve(serializationOwner + ".class"), outputJar);
-            outputJar.closeEntry();
+            for (var owner : List.of(serializationOwner, "ceylon/language/serialization/CheckedEmissionObserver")) {
+                outputJar.putNextEntry(new JarEntry(owner + ".class"));
+                Files.copy(serializationClasses.resolve(owner + ".class"), outputJar);
+                outputJar.closeEntry();
+            }
         }
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
@@ -4560,6 +4566,7 @@ class CompileCommandTest {
         assertOperatingSystemBytecode(jar, observerClasses, report, pins);
         assertPrimitiveArrayBytecode(output, jar, observerClasses, report);
         assertSerializationBytecode(jar, report);
+        assertCheckedEmissionBytecode(jar, report);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5301,6 +5308,56 @@ class CompileCommandTest {
             var omissions = new String(archive.getInputStream(archive.getJarEntry("META-INF/ceylon-fenix/library-omissions.tsv"))
                     .readAllBytes(), UTF_8);
             assertTrue(omissions.contains("The checked BaseIterable and BaseIterator are emitted"));
+        }
+    }
+
+    private static void assertCheckedEmissionBytecode(Path runtime, Map<String, List<String>> report) throws IOException {
+        var binding = "META-INF/ceylon-fenix/checked-emission-bindings.tsv";
+        var root = "ceylon/language/meta/declaration/";
+        var variance = root + "Variance";
+        var thrower = "ceylon/language/impl/rethrow_";
+        var util = "org/eclipse/ceylon/compiler/java/Util";
+        var throwable = "(Ljava/lang/Throwable;)V";
+        var type = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var string = "()Ljava/lang/String;";
+        assertTrue(report.get("[build]").contains("checked_emission_bindings\t" + binding));
+        assertEquals(116, report.get("[platform_uses]").size() - 1);
+        assertEquals(29, report.get("[platform_uses]").stream().filter(row -> row.endsWith("\ttrue")).count());
+        assertEquals(2198, report.get("[branches]").size() - 1);
+        assertEquals(1497, report.get("[branches]").stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        var source = "language/src/" + variance + ".ceylon";
+        try (var archive = new JarFile(runtime.toFile())) {
+            var rows = new String(archive.getInputStream(archive.getJarEntry(binding)).readAllBytes(), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[checked_emission_bindings]"));
+            assertEquals(5, rows.stream().filter(row -> row.startsWith("declaration\t")).count());
+            assertEquals(3, rows.stream().filter(row -> row.startsWith("shortcut-COMMON\t")).count());
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("native\tlanguage/runtime/" + util + ".java\t1582\t")
+                    && row.endsWith(util.replace('/', '.') + "\trethrow\t" + throwable)));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("statement\tlanguage/src/ceylon/language/impl/rethrow.ceylon\t14\t")
+                    && row.contains("::rethrow.x") && row.endsWith("\trethrow\t" + throwable)));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("jvm-helper\t") && row.endsWith("\t$throwChecked\t" + throwable)));
+            assertMemberCalls(archive, util, "rethrow", throwable, List.of(thrower + ".rethrow" + throwable));
+            assertMemberCalls(archive, thrower, "rethrow", throwable, List.of(thrower + ".$throwChecked" + throwable));
+            var body = archive.getInputStream(archive.getJarEntry(thrower + ".class")).readAllBytes();
+            assertTrue(methodInstructions(body, "$throwChecked").stream().anyMatch(instruction -> instruction.opcode() == Opcode.ATHROW));
+            assertMemberCalls(archive, variance, "<clinit>", "()V", List.of(
+                    "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.klass(Ljava/lang/Class;[" + type + ")" + type));
+            var names = List.of("invariant", "covariant", "contravariant");
+            for (int i = 0; i < names.size(); i++) {
+                var name = names.get(i);
+                var owner = root + name + "_";
+                var holder = owner + "$$holder";
+                var shortcut = "shortcut-COMMON\t" + source + "\t" + (16 + i * 5) + "\t";
+                assertTrue(rows.stream().anyMatch(row -> row.startsWith(shortcut)
+                        && row.contains("::" + name + ".string\tceylon.language::Object.string")
+                        && row.endsWith(owner.replace('/', '.') + "\tgetString\t" + string)));
+                assertMemberCalls(archive, owner, "toString", string, List.of(owner + ".getString" + string));
+                assertMemberCalls(archive, holder, "<clinit>", "()V", List.of(owner + ".<init>()V"));
+                var accessor = archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes();
+                assertTrue(methodInstructions(accessor, "get_").stream().filter(FieldInstruction.class::isInstance)
+                        .map(FieldInstruction.class::cast).anyMatch(field -> field.opcode() == Opcode.GETSTATIC
+                                && field.owner().asInternalName().equals(holder) && field.name().equalsString("$value")));
+            }
         }
     }
 

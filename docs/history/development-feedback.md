@@ -12263,3 +12263,55 @@ versus 16.109 and 13.821. No growth threshold was met.
 [Validation and timing](milestone-235-selected-serialization-helpers.md#2026-11-27-fresh-clean-validation) ·
 [M234 baseline](#2026-11-27-m234-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M236.1 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **579.1646986 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests ran freshly with zero failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identifiers match M235 and
+M229. Manifests, reports, wrapper log and task timeline are in
+`build/m236/completion/`. SHA-256
+`fb4dca52e4b6d634b516e3ebdad3dd42045f000fc2877219ab732704a2eeb30f`
+identifies the 969 matching inputs on base `cee3d99`.
+
+The selected linkage case exercises the checked throw, native delegate
+and three Variance cases in the existing relocated observer JVM. The
+JVM rejection case checks owner path collision. CLI finished last.
+The wrapper took 6.142 seconds longer than M235 and
+9.973 seconds longer than batch-start M229.
+The expanded linkage took 17.743 JUnit seconds versus 17.345
+and 13.821. No growth threshold was met.
+[Validation and timing](milestone-236-1-checked-emission-foundation.md#2026-11-27-fresh-clean-validation) ·
+[M235 baseline](#2026-11-27-m235-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M236.1 round 2 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **570.8494264 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests ran freshly with zero failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identifiers match M235 and
+M229. Manifests, reports, wrapper log and task timeline are in
+`build/m236/round-2/completion/`. SHA-256
+`424996756b5a6bb1a5686a8f89004b9a4ba914c077b05828ce73aecdae492512`
+identifies the 969 matching inputs on base `cee3d99`.
+
+The selected linkage case exercises the checked throw, native delegate
+and three Variance cases in the existing relocated observer JVM. The
+JVM rejection case checks owner path collision. CLI finished last.
+The wrapper took 2.173 seconds faster than M235 and
+1.658 seconds longer than batch-start M229.
+The expanded linkage took 17.426 JUnit seconds versus 17.345
+and 13.821. No growth threshold was met.
+[Validation and timing](milestone-236-1-checked-emission-foundation.md#2026-11-27-round-2-fresh-clean-validation) ·
+[M235 baseline](#2026-11-27-m235-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)

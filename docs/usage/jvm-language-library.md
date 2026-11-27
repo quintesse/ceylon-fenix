@@ -1693,3 +1693,18 @@ and rejects null pushes.
 The linked helpers cover backing collections, iteration, descriptors
 and rendering. Graph serialization and deserialization remain open.
 [M235 contract](../../specs/r4-selected-serialization-helpers.md)
+
+## Call the selected throw and Variance owners
+
+The selected runtime exports the checked void method
+`ceylon.language.impl.rethrow_.rethrow(Throwable)` and the original
+`org.eclipse.ceylon.compiler.java.Util.rethrow(Throwable)` delegate.
+Both propagate the supplied object by identity and expose JVM methods
+with no declared checked exceptions.
+
+The three `ceylon.language.meta.declaration` Variance cases are available
+as `invariant_.get_()`, `covariant_.get_()` and `contravariant_.get_()`.
+A Variance-typed Java caller can obtain their rendered names through
+`getString()` or `toString()`. The interface retains the checked case
+order and its nominal descriptor. Full metamodel linkage remains open.
+[M236.1 contract](../../specs/r4-checked-emission-foundation.md)

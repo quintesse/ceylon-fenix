@@ -64,6 +64,8 @@ public final class LanguageLibraryBuilder {
     private static final Pin PRIMITIVE_ARRAY_EXCERPT = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
             RESOURCE_ROOT + "library/" + PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
             PrimitiveArrayRuntimeProduct.UTIL_EXCERPT_SHA256);
+    private static final Pin RETHROW_UTIL_EXCERPT = new Pin(CheckedEmissionRuntimeProduct.UTIL_EXCERPT,
+            RESOURCE_ROOT + "library/" + CheckedEmissionRuntimeProduct.UTIL_EXCERPT, CheckedEmissionRuntimeProduct.UTIL_EXCERPT_SHA256);
     private static final List<Pin> PINS = List.of(
             new Pin("ceylon/language/className_.java", "language/runtime/ceylon/language/className_.java",
                     "01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"),
@@ -723,7 +725,7 @@ public final class LanguageLibraryBuilder {
                 for (var source : List.of(VerifiedOperatingSystem.SOURCE, VerifiedOperatingSystem.PROCESS))
                     provenance.put(source, selection.sourceDigests().get(source));
             if (selectedString) {
-                for (var pin : List.of(PRIMITIVE_ARRAY_TEMPLATE, PRIMITIVE_ARRAY_FILTERS, PRIMITIVE_ARRAY_EXCERPT))
+                for (var pin : List.of(PRIMITIVE_ARRAY_TEMPLATE, PRIMITIVE_ARRAY_FILTERS, PRIMITIVE_ARRAY_EXCERPT, RETHROW_UTIL_EXCERPT))
                     provenance.put(pin.upstream(), pin.digest());
                 provenance.put(PrimitiveArrayRuntimeProduct.UTIL_UPSTREAM, PrimitiveArrayRuntimeProduct.UTIL_SHA256);
                 for (var wrapper : selectedNative.wrappers()) provenance.put(wrapper.upstream(), wrapper.digest());
@@ -739,8 +741,10 @@ public final class LanguageLibraryBuilder {
                 provenance.put(pin.upstream(), pin.digest());
                 var bytes = selectedArray != null && pin == CALLABLE_DESCRIPTOR_PIN
                         ? SelectedArrayRuntimeProduct.withNullAdmission(entry.getValue()) : entry.getValue();
-                if (selectedString && pin.resource().equals(UTIL_SOURCE))
+                if (selectedString && pin.resource().equals(UTIL_SOURCE)) {
                     bytes = PrimitiveArrayRuntimeProduct.withExceptionFactory(bytes, readPinned(PRIMITIVE_ARRAY_EXCERPT, resources));
+                    bytes = appendUtilMember(bytes, readPinned(RETHROW_UTIL_EXCERPT, resources));
+                }
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
                 else write(classes.resolve(pin.resource()), bytes);
             }
@@ -800,6 +804,12 @@ public final class LanguageLibraryBuilder {
             numericSources.forEach(source ->
                     provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256()));
             if (boxedByte) provenance.put("language/src/ceylon/language/Byte.ceylon", VerifiedNativeNumbers.BYTE.sha256());
+            var checkedEmission = selectedString ? CheckedEmissionRuntimeProduct.emit(selection, javaFiles) : null;
+            if (checkedEmission != null) {
+                for (var source : CheckedEmissionRuntimeProduct.SOURCES) provenance.put(source, selection.sourceDigests().get(source));
+                for (var entry : checkedEmission.sources().entrySet())
+                    javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
+            }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -836,6 +846,9 @@ public final class LanguageLibraryBuilder {
             var primitiveArrayBindings = selectedString ? PrimitiveArrayRuntimeProduct.bindings(selectedNative.wrappers(), classes) : null;
             if (primitiveArrayBindings != null) write(classes.resolve(RECORDS + PrimitiveArrayRuntimeProduct.BINDINGS),
                     primitiveArrayBindings.getBytes(StandardCharsets.UTF_8));
+            var checkedBindings = checkedEmission == null ? null : checkedEmission.bindings() + CheckedEmissionRuntimeProduct.nativeBinding();
+            if (checkedBindings != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.BINDINGS),
+                    checkedBindings.getBytes(StandardCharsets.UTF_8));
             if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
                     serialization.bindings().getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
@@ -912,7 +925,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedSerializationPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedCheckedEmissionPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -963,7 +976,7 @@ public final class LanguageLibraryBuilder {
                 write(publication.resolve("generated/" + wrapper.path() + ".java"), wrapper.source().getBytes(StandardCharsets.UTF_8));
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
-                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, serialization, jar);
+                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, serialization, checkedEmission, checkedBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -979,6 +992,13 @@ public final class LanguageLibraryBuilder {
 
     private static Pin languageNative(String path, String digest) {
         return new Pin(path, "language/runtime/" + path, digest);
+    }
+
+    static byte[] appendUtilMember(byte[] util, byte[] excerpt) throws IOException {
+        var source = new String(util, StandardCharsets.UTF_8);
+        if (!source.endsWith("}\n")) throw new IOException("Unexpected selected Util source");
+        return (source.substring(0, source.length() - 2) + "\n" + new String(excerpt, StandardCharsets.UTF_8) + "}\n")
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] readPinned(Pin pin, Function<String, InputStream> resources) throws IOException {
@@ -1264,7 +1284,7 @@ public final class LanguageLibraryBuilder {
                 + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS
                 + OperatingSystemRuntimeProduct.OMISSIONS + PrimitiveArrayRuntimeProduct.OMISSIONS
                         .replace("require BaseIterable, boxing", "require further BaseIterable behavior, boxing")
-                + SerializationHelpersRuntimeProduct.OMISSIONS;
+                + SerializationHelpersRuntimeProduct.OMISSIONS + CheckedEmissionRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

@@ -107,6 +107,33 @@ class LanguageLibraryBuilderTest {
                 "Unsupported source-library export name: yield", 1);
         assertLibraryRefusal(directory, "java", "java.sample", "shared class Extra() {}",
                 "Source libraries require an admitted named package", 1);
+        var existing = Files.writeString(directory.resolve("rethrow_.java"),
+                "package ceylon.language.impl; class rethrow_ {}");
+        var occupied = CheckedEmissionRuntimeProduct.stagedOwners(List.of(existing));
+        var collision = assertThrows(IllegalStateException.class,
+                () -> CheckedEmissionRuntimeProduct.claimOwner(occupied, "ceylon.language.impl.rethrow_"));
+        assertEquals("Checked JVM owner path collides: ceylon.language.impl.rethrow_", collision.getMessage());
+
+        var carrier = Files.writeString(directory.resolve("Carrier.java"), """
+                package ceylon.language.impl;
+                final class Other {}
+                final class Rethrow_ {}
+                final class Container {
+                    static class $Holder { interface Member {} }
+                }
+                """);
+        var declared = CheckedEmissionRuntimeProduct.stagedOwners(List.of(carrier));
+        for (var binary : List.of("rethrow_", "Container$$holder", "Container$$Holder$Member")) {
+            var owner = "ceylon.language.impl." + binary;
+            var rejected = assertThrows(IllegalStateException.class,
+                    () -> CheckedEmissionRuntimeProduct.claimOwner(declared, owner));
+            assertEquals("Checked JVM owner path collides: " + owner, rejected.getMessage());
+        }
+        assertDoesNotThrow(() -> CheckedEmissionRuntimeProduct.claimOwner(declared, "ceylon.language.impl.Carrier"));
+        var duplicate = Files.writeString(directory.resolve("Duplicate.java"),
+                "package ceylon.language.impl; class Container$$holder {}");
+        assertThrows(IllegalStateException.class, () -> CheckedEmissionRuntimeProduct.stagedOwners(List.of(carrier, duplicate)));
+        assertFalse(Files.exists(directory.resolve("selected-product")));
         if (System.getProperty("os.name").startsWith("Windows")) {
             var output = directory.resolve("case.jar");
             var result = CeylonJvmCompiler.compileLibrary(List.of(
