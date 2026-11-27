@@ -277,3 +277,17 @@ metadata definitions carry forward. The selected product contains
 196 classes and 39 resources. Broader loop and expression forms
 and predicate-taking defaults remain open.
 [M236.3 evidence](milestone-236-3-checked-boolean-stream-holders.md)
+
+## 2026-11-27 M238.1 explicit runtime registration
+
+The descriptor-bearing runtime and its exact expanded directory share
+one compiler-pinned payload identity. The generated launcher publishes
+verified module/package facts and snapshot bytes from one explicit
+local artifact. Its runtime loader defines the classes. Each fresh
+registration creates its own canonical singleton instances.
+
+The mixed selected product still has no standalone language
+descriptor record of its own. Real model ownership, dependency linking,
+the reader that interprets declaration metadata, and the metamodel and
+serialization cycles remain open.
+[M238.1 evidence](milestone-238-1-explicit-runtime-registration.md)

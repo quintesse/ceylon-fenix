@@ -1732,7 +1732,8 @@ class CompileCommandTest {
     private static void copyReplayLauncher(Path runtime, Path scalarClasses, Path combinedClasses) throws Exception {
         var pkg = "org/eclipse/ceylon/fenix/generated/";
         var launchers = List.of("RegisteredProgram.class", "RegisteredProgram$ArtifactLoader.class",
-                "RegisteredProgram$Fingerprint.class", "RegisteredProgram$Registration.class")
+                "RegisteredProgram$Fingerprint.class", "RegisteredProgram$ModuleFacts.class",
+                "RegisteredProgram$OpenEntry.class", "RegisteredProgram$Registration.class", "RegisteredProgram$VerifiedEntries.class")
                 .stream().map(name -> pkg + name).toList();
         assertEquals(Set.copyOf(launchers), directoryClassDigests(scalarClasses).keySet().stream()
                 .filter(name -> name.startsWith(pkg + "RegisteredProgram")).collect(java.util.stream.Collectors.toSet()));
@@ -1741,9 +1742,13 @@ class CompileCommandTest {
         var launcher = ClassFile.of().parse(scalarClasses.resolve(launchers.getFirst()));
         var fingerprint = launcher.fields().stream().filter(field -> field.fieldName().equalsString("EXPECTED_INDEX"))
                 .findFirst().orElseThrow().findAttribute(java.lang.classfile.Attributes.constantValue()).orElseThrow().constant();
+        var indexSize = launcher.fields().stream().filter(field -> field.fieldName().equalsString("EXPECTED_INDEX_SIZE"))
+                .findFirst().orElseThrow().findAttribute(java.lang.classfile.Attributes.constantValue()).orElseThrow().constant();
         try (var jar = new JarFile(runtime.toFile())) {
-            assertEquals(sha256(jarBytes(jar, "META-INF/ceylon-fenix/library-entries.tsv")),
+            var index = jarBytes(jar, "META-INF/ceylon-fenix/library-entries.tsv");
+            assertEquals(sha256(index),
                     ((java.lang.classfile.constantpool.StringEntry) fingerprint).stringValue());
+            assertEquals(index.length, ((java.lang.classfile.constantpool.IntegerEntry) indexSize).intValue());
         }
         for (var name : launchers) copyReplayClass(scalarClasses, combinedClasses, name);
     }
@@ -6967,12 +6972,16 @@ class CompileCommandTest {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
-        var runtime = dir.resolve("relocated/module-descriptors.jar");
+        var inputRuntime = dir.resolve("combined-input.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--module-descriptors", runtime.toString())));
+                "--module-descriptors", inputRuntime.toString())));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
-                runtime.toString(), mapSource, source);
+                inputRuntime.toString(), mapSource, source);
         assertEquals(0, compiled.exit, compiled.err);
+        var runtime = Files.move(inputRuntime, dir.resolve("relocated/module-descriptors.jar"));
+        var explodedInput = expandRuntime(runtime, dir.resolve("expanded-input"));
+        var expandedParent = Files.createDirectory(dir.resolve("relocated directory"));
+        var expanded = Files.move(explodedInput, expandedParent.resolve("runtime classes"));
         var classes = dir.resolve("combined/classes");
         var appClasses = directoryClassDigests(classes);
         for (var dependency : List.of(runtime, producer, consumer))
@@ -7012,8 +7021,9 @@ class CompileCommandTest {
         assertBatchExit(expected, process("java",
                 List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + packaged, program)));
         assertBatchExit(expected, registeredLaunch(packaged, runtime.toString()));
+        assertBatchExit(expected, registeredLaunch(packaged, expanded.toString()));
         var decoy = "META-INF/ceylon-fenix/absent-resource.txt";
-        for (var location : List.of(runtime.getParent(), dir.resolve("observer"))) {
+        for (var location : List.of(runtime.getParent(), expandedParent, dir.resolve("observer"))) {
             var decoyPath = location.resolve(decoy);
             Files.createDirectories(decoyPath.getParent());
             Files.writeString(decoyPath, "unowned decoy");
@@ -7022,13 +7032,17 @@ class CompileCommandTest {
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-cp",
                 String.join(File.pathSeparator, cp, packaged.toString(), "observer"), "-d", "observer", observer, registeredObserver)));
+        var snapshots = dir.resolve("snapshot inputs");
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n"
                         + "native text and original List prefix retain boxed owners, size guard and pair order\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, cp, packaged.toString(), "observer"),
-                        "RegisteredLanguageObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString())));
+                        "RegisteredLanguageObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString(),
+                        expanded.toString(), snapshots.toString())));
+        assertRegistrationRefused(registeredLaunch(packaged, snapshots.resolve("extra").toString()),
+                "Unexpected language runtime entry: META-INF/unrelated");
 
         for (var input : List.of(dir.resolve("absent-combined.jar"), predecessor)) {
             var missing = input.equals(predecessor) ? 1 : 2;
@@ -7072,6 +7086,21 @@ class CompileCommandTest {
         return process("java", command);
     }
 
+    private static Path expandRuntime(Path runtime, Path directory) throws IOException {
+        Files.createDirectory(directory);
+        try (var jar = new JarFile(runtime.toFile())) {
+            for (var entry : jar.stream().filter(item -> !item.isDirectory()).toList()) {
+                var target = directory.resolve(entry.getName()).normalize();
+                assertTrue(target.startsWith(directory));
+                Files.createDirectories(target.getParent());
+                try (var stream = jar.getInputStream(entry)) {
+                    Files.copy(stream, target);
+                }
+            }
+        }
+        return directory;
+    }
+
     private void verifyRegistrationRefusals(Path application, Path runtime, Path predecessor, Path unrelated, Path altered)
             throws Exception {
         var indexPath = "META-INF/ceylon-fenix/library-entries.tsv";
@@ -7084,15 +7113,47 @@ class CompileCommandTest {
         var reindexed = dir.resolve("reindexed-prefix.jar");
         rewriteRuntime(altered, reindexed, indexPath,
                 index.replace(original, owner + "\t1\t" + sha256(new byte[]{0})).getBytes(UTF_8));
+        var duplicate = dir.resolve("duplicate-prefix.jar");
+        duplicateRuntimeEntry(runtime, duplicate, owner);
         assertRegistrationRefused(registeredLaunch(application), "Supply one explicit");
         for (var failure : Map.of(
                 dir.resolve("absent-combined.jar"), "absent-combined.jar",
                 predecessor, "entry index fingerprint mismatch",
                 unrelated, "Missing language runtime entry index",
                 altered, "entry fingerprint mismatch: " + owner,
-                reindexed, "entry index fingerprint mismatch").entrySet()) {
+                reindexed, "entry index fingerprint mismatch",
+                duplicate, "Duplicate language runtime entry: " + owner).entrySet()) {
             assertRegistrationRefused(registeredLaunch(application, failure.getKey().toString()), failure.getValue());
         }
+    }
+
+    private static void duplicateRuntimeEntry(Path runtime, Path target, String owner) throws IOException {
+        var alias = owner.replace("String.class", "Strinq.class");
+        var aliasBytes = alias.getBytes(UTF_8);
+        var ownerBytes = owner.getBytes(UTF_8);
+        assertEquals(ownerBytes.length, aliasBytes.length);
+        var buffer = new ByteArrayOutputStream();
+        try (var jar = new JarFile(runtime.toFile()); var copy = new JarOutputStream(buffer)) {
+            for (var entry : jar.stream().filter(item -> !item.isDirectory()).toList()) {
+                copy.putNextEntry(new JarEntry(entry.getName()));
+                try (var input = jar.getInputStream(entry)) { input.transferTo(copy); }
+                copy.closeEntry();
+            }
+            copy.putNextEntry(new JarEntry(alias));
+            copy.write(jarBytes(jar, owner));
+            copy.closeEntry();
+        }
+        var bytes = buffer.toByteArray();
+        int names = 0;
+        // Patch the equal-length local and central file names after the ZIP writer has checked uniqueness.
+        for (int offset = 0; offset <= bytes.length - aliasBytes.length; offset++) {
+            if (Arrays.equals(bytes, offset, offset + aliasBytes.length, aliasBytes, 0, aliasBytes.length)) {
+                System.arraycopy(ownerBytes, 0, bytes, offset, ownerBytes.length);
+                names++;
+            }
+        }
+        assertEquals(2, names);
+        Files.write(target, bytes);
     }
 
     private static void assertRegistrationRefused(Run actual, String diagnostic) {

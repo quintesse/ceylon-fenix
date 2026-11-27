@@ -1,25 +1,46 @@
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Properties;
 import java.util.jar.JarFile;
 import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
 
 final class RegisteredLanguageObserver {
     private static final String LICENSE = "META-INF/licenses/language-LICENSE";
+    private static final String INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
+    private static final String DESCRIPTORS = "META-INF/ceylon-fenix/language-descriptors.properties";
+    private static final String BOX = "ceylon/language/String.class";
     private static final String DECOY = "META-INF/ceylon-fenix/absent-resource.txt";
 
     public static void main(String[] args) throws Exception {
         TextListObserver.main(args);
         var artifact = Path.of(args[0]).toRealPath();
         var application = Path.of(args[3]).toRealPath();
-        byte[] expectedLicense;
-        try (var jar = new JarFile(artifact.toFile());
-             var stream = jar.getInputStream(jar.getJarEntry(LICENSE))) {
-            expectedLicense = stream.readAllBytes();
+        var expanded = Path.of(args[4]).toRealPath();
+        var snapshots = Files.createDirectory(Path.of(args[5]));
+        java.util.Map<String, byte[]> oracle = new java.util.HashMap<>();
+        try (var jar = new JarFile(artifact.toFile())) {
+            for (var entry : jar.stream().filter(item -> !item.isDirectory()).toList()) {
+                try (var stream = jar.getInputStream(entry)) {
+                    oracle.put(entry.getName(), stream.readAllBytes());
+                }
+            }
         }
+        for (var entry : oracle.entrySet())
+            check(Arrays.equals(Files.readAllBytes(expanded.resolve(entry.getKey())), entry.getValue()), "exact expanded path " + entry.getKey());
+        verify(artifact, expanded, application, oracle);
+        verify(expanded, artifact, application, oracle);
+        snapshots(artifact, expanded, snapshots, oracle);
+        refusedDirectories(expanded, snapshots, oracle);
+    }
+
+    private static void verify(Path artifact, Path otherForm, Path application, Map<String, byte[]> oracle) throws Exception {
+        var expectedLicense = oracle.get(LICENSE);
         var first = RegisteredProgram.register(artifact);
         var second = RegisteredProgram.register(artifact);
         check(first.moduleName().equals("ceylon.language") && first.moduleVersion().equals("1.3.4-SNAPSHOT"),
@@ -28,6 +49,14 @@ final class RegisteredLanguageObserver {
                 "ceylon.language.meta", true, "ceylon.language.meta.declaration", true,
                 "ceylon.language.meta.model", true, "ceylon.language.serialization", true)), "declared package facts");
         check(Arrays.equals(read(first, LICENSE), expectedLicense), "exact artifact license");
+        check(Arrays.equals(read(first, INDEX), oracle.get(INDEX)) && Arrays.equals(read(first, DESCRIPTORS), oracle.get(DESCRIPTORS)),
+                "exact authenticated index and descriptor bytes");
+        var descriptors = new Properties();
+        try (var reader = new InputStreamReader(first.resource(DESCRIPTORS).orElseThrow(), StandardCharsets.UTF_8)) {
+            descriptors.load(reader);
+        }
+        check(descriptors.getProperty("import.name").equals("java.base") && descriptors.getProperty("import.declaredVersion").equals("7")
+                && descriptors.getProperty("import.systemModule").equals("jrt:/java.base"), "exact recorded JDK dependency");
         try (var resource = first.resource(LICENSE).orElseThrow()) {
             resource.transferTo(new OutputStream() {
                 @Override public void write(int value) {}
@@ -41,12 +70,16 @@ final class RegisteredLanguageObserver {
             check(ambient != null && ambient.read() >= 0, "ambient fixture");
         }
         check(Files.isRegularFile(artifact.getParent().resolve(DECOY)), "adjacent fixture");
-        check(first.resource(DECOY).isEmpty(), "absent runtime resource has no ambient or adjacent fallback");
+        check(first.resource(DECOY).isEmpty() && first.resource("/" + LICENSE).isEmpty()
+                && first.resource("META-INF/licenses/Language-LICENSE").isEmpty()
+                && first.resource("META-INF/licenses/../licenses/language-LICENSE").isEmpty(),
+                "exact resource names without ambient or adjacent fallback");
         check(first.definingLoader().getParent() == ClassLoader.getPlatformClassLoader(), "closed runtime parent");
         try (var app = first.applicationLoader()) {
             check(app.getParent() == first.definingLoader(), "application parent is the registered loader");
             var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program", false, app);
-            check(program.getClassLoader() == app && !first.owns(program) && origin(program).equals(application),
+            check(program.getClassLoader() == app && !first.owns(program) && !first.owns(String.class)
+                    && !first.owns(RegisteredLanguageObserver.class) && origin(program).equals(application),
                     "separate application owner");
             check(app.getResource(DECOY) == null && first.definingLoader().getResource(DECOY) == null,
                     "ambient resource invisible from both loaders");
@@ -69,21 +102,116 @@ final class RegisteredLanguageObserver {
                 && !first.owns(secondFinished.getClass()) && origin(firstFinished.getClass()).equals(artifact),
                 "canonical Finished per defining loader");
 
-        var copy = Files.copy(artifact, artifact.resolveSibling("snapshot.jar"));
         first.register(artifact);
-        try {
-            first.register(copy);
-            throw new AssertionError("conflicting registration succeeded");
-        } catch (IOException expected) {
-            check(expected.getMessage().contains("already registered"), "existing registration diagnostic");
-        }
+        refused(() -> first.register(otherForm), "already registered");
         check(firstFinished == finished(first) && Arrays.equals(read(first, LICENSE), expectedLicense),
                 "conflict preserves pre-existing owner and resource");
-        var snapshot = RegisteredProgram.register(copy);
-        Files.writeString(copy, "replacement");
-        var snapString = Class.forName("ceylon.language.String", false, snapshot.definingLoader());
-        check(snapshot.owns(snapString) && origin(snapString).equals(copy.toRealPath())
-                && Arrays.equals(read(snapshot, LICENSE), expectedLicense), "class and resource snapshot survives replacement");
+    }
+
+    private static void snapshots(Path artifact, Path expanded, Path snapshots, Map<String, byte[]> oracle) throws Exception {
+        var jarCopy = Files.copy(artifact, snapshots.resolve("runtime-copy.jar"));
+        var dirCopy = copyDirectory(oracle, snapshots.resolve("runtime-copy"));
+        var originalJar = RegisteredProgram.register(artifact);
+        var originalDirectory = RegisteredProgram.register(expanded);
+        refused(() -> originalJar.register(jarCopy), "already registered");
+        refused(() -> originalDirectory.register(dirCopy), "already registered");
+        for (var copy : java.util.List.of(jarCopy, dirCopy)) {
+            var snapshot = RegisteredProgram.register(copy);
+            var canonical = finished(snapshot);
+            if (Files.isDirectory(copy)) {
+                Files.writeString(copy.resolve(LICENSE), "replacement license");
+                Files.writeString(copy.resolve(BOX), "replacement class");
+                refused(() -> snapshot.register(copy), "entry fingerprint mismatch");
+                refused(() -> RegisteredProgram.register(copy), "entry fingerprint mismatch");
+            } else {
+                Files.writeString(copy, "replacement");
+                refused(() -> snapshot.register(copy), "zip");
+            }
+            var boxed = Class.forName("ceylon.language.String", false, snapshot.definingLoader());
+            check(snapshot.owns(boxed) && origin(boxed).equals(copy.toRealPath()) && canonical == finished(snapshot)
+                    && Arrays.equals(read(snapshot, BOX), oracle.get(BOX))
+                    && Arrays.equals(read(snapshot, LICENSE), oracle.get(LICENSE)), "original snapshot survives disk replacement");
+        }
+    }
+
+    private static void refusedDirectories(Path expanded, Path snapshots, Map<String, byte[]> oracle) throws Exception {
+        var incomplete = copyDirectory(oracle, snapshots.resolve("incomplete"));
+        Files.delete(incomplete.resolve(BOX));
+        refused(() -> RegisteredProgram.register(incomplete), "Missing language runtime entries: [" + BOX);
+        Files.delete(incomplete.resolve(INDEX));
+        refused(() -> RegisteredProgram.register(incomplete), "Missing language runtime entry index");
+        var extra = copyDirectory(oracle, snapshots.resolve("extra"));
+        Files.writeString(extra.resolve("ceylon/language/Extra.class"), "unowned class");
+        refused(() -> RegisteredProgram.register(extra), "Unexpected language runtime entry: ceylon/language/Extra.class");
+        Files.delete(extra.resolve("ceylon/language/Extra.class"));
+        var unowned = Files.writeString(extra.resolve("META-INF/ceylon-fenix/extra.txt"), "unowned resource");
+        refused(() -> RegisteredProgram.register(extra), "Unexpected language runtime entry: META-INF/ceylon-fenix/extra.txt");
+        Files.delete(unowned);
+        Files.createDirectories(extra.resolve("META-INF/unrelated/subtree"));
+        refused(() -> RegisteredProgram.register(extra), "Unexpected language runtime entry: META-INF/unrelated");
+        var alias = copyDirectory(oracle, snapshots.resolve("wrong spelling"));
+        var original = alias.resolve(BOX);
+        var alternate = Files.move(original, original.resolveSibling("renaming.class"));
+        Files.move(alternate, original.resolveSibling("string.class"));
+        refused(() -> RegisteredProgram.register(alias), "Unexpected language runtime entry: ceylon/language/string.class");
+        var reindexed = copyDirectory(oracle, snapshots.resolve("reindexed"));
+        var index = reindexed.resolve(INDEX);
+        var contents = Files.readAllBytes(index);
+        contents[contents.length - 2] ^= 1;
+        Files.write(index, contents);
+        refused(() -> RegisteredProgram.register(reindexed), "entry index fingerprint mismatch");
+        if (escape(snapshots, "index link", "META-INF/ceylon-fenix", expanded.resolve("META-INF/ceylon-fenix"), Map.of())) {
+            var subset = new java.util.HashMap<>(oracle);
+            subset.keySet().removeIf(name -> name.startsWith("ceylon/language/"));
+            check(escape(snapshots, "payload link", "ceylon/language", expanded.resolve("ceylon/language"), subset),
+                    "same link support for index and payload");
+        }
+    }
+
+    private static boolean escape(Path snapshots, String name, String relative, Path target, Map<String, byte[]> entries)
+            throws Exception {
+        var root = copyDirectory(entries, snapshots.resolve(name));
+        var link = root.resolve(relative);
+        Files.createDirectories(link.getParent());
+        try {
+            try {
+                Files.createSymbolicLink(link, target);
+            } catch (UnsupportedOperationException | IOException unsupported) {
+                if (!System.getProperty("os.name").startsWith("Windows")) return false;
+                var create = new ProcessBuilder("cmd.exe", "/d", "/c", "mklink", "/J", link.toString(), target.toString())
+                        .redirectErrorStream(true).start();
+                try (var output = create.getInputStream()) {
+                    output.transferTo(OutputStream.nullOutputStream());
+                }
+                if (create.waitFor() != 0) return false;
+            }
+            refused(() -> RegisteredProgram.register(root), "Linked, aliased or nonregular language runtime entry:");
+            return true;
+        } finally {
+            Files.deleteIfExists(link);
+        }
+    }
+
+    private static Path copyDirectory(Map<String, byte[]> entries, Path root) throws IOException {
+        Files.createDirectory(root);
+        for (var entry : entries.entrySet()) {
+            var target = root.resolve(entry.getKey());
+            Files.createDirectories(target.getParent());
+            Files.write(target, entry.getValue());
+        }
+        return root;
+    }
+
+    @FunctionalInterface
+    private interface CheckedAction { void run() throws IOException; }
+
+    private static void refused(CheckedAction action, String diagnostic) throws IOException {
+        try {
+            action.run();
+            throw new AssertionError("expected registration failure " + diagnostic);
+        } catch (IOException expected) {
+            check(expected.getMessage().contains(diagnostic), expected.toString());
+        }
     }
 
     private static Object finished(RegisteredProgram.Registration registration) throws Exception {

@@ -1795,9 +1795,12 @@ final class LanguageRuntime {
         return entries.containsKey(classEntry(binaryName));
     }
 
-    Optional<String> registrationFingerprint() {
-        return entries.containsKey(LanguageDescriptorRecord.PATH)
-                ? Optional.of(digest(entries.get(ENTRY_INDEX))) : Optional.empty();
+    record RegistrationIndex(int size, String sha256) {}
+
+    Optional<RegistrationIndex> registrationIndex() {
+        if (!entries.containsKey(LanguageDescriptorRecord.PATH)) return Optional.empty();
+        var index = entries.get(ENTRY_INDEX);
+        return Optional.of(new RegistrationIndex(index.length, digest(index)));
     }
 
     boolean hasFloatSingleton() {

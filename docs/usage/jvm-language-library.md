@@ -1022,28 +1022,43 @@ Compile the combined witness above with the descriptor-bearing JAR as
 `--language-runtime`. Applications compiled without extra Java dependency
 inputs receive `org.eclipse.ceylon.fenix.generated.RegisteredProgram` in
 their classes directory. Package it with the other application classes.
-Choose the registered launcher and pass the local language JAR as its
-single argument. The application JAR alone supplies the JVM classpath.
+Pass either the local language JAR or its exact expanded class directory
+as the registered launcher's single argument. The application JAR alone
+supplies the JVM classpath.
 
 ~~~powershell
 java --limit-modules java.base -Xverify:all -cp build/combined-witness.jar org.eclipse.ceylon.fenix.generated.RegisteredProgram build/ceylon.language-descriptors.jar
+java --limit-modules java.base -Xverify:all -cp build/combined-witness.jar org.eclipse.ceylon.fenix.generated.RegisteredProgram build/expanded-language-runtime
 ~~~
 
-The registered launcher verifies all payload entries before loading the
-application. It defines language classes from a snapshot of the verified
-JAR, with the JDK platform loader as its parent. The application has
-its own defining loader. A registration refusal exits with status 2
-and a diagnostic on standard error. The existing `Program` main class
-supports ordinary classpath launch.
+Expand the runtime into an empty directory with the original entry names
+and every payload, including the index and descriptors. The compiler
+embeds the verified index length and SHA-256 from the JAR used for
+compilation. At launch, both forms require that same index and all
+recorded payloads. Expanded entries use exact names and require
+regular files and unlinked directories. The language loader defines
+classes from the verified in-memory snapshot, with the JDK platform
+loader as its parent. The application has its own defining loader.
+A refusal exits with status 2 and a diagnostic on standard error.
+The existing `Program` main class supports ordinary classpath launch.
+
+Keep the explicit local directory tree stable until registration
+finishes. The launcher rejects existing links and junctions and
+authenticates the bytes it captures. The verified snapshot isolates
+execution from later disk changes. Concurrent replacement of
+filesystem path components is outside the registration contract.
 
 Java callers of the generated launcher can call `RegisteredProgram.register(Path)`
 to obtain a registration. It provides the declared module name, version and
 package visibility, along with `owns(Class<?>)` to test actual defining
-ownership. `resource(String)` accepts an exact, case-sensitive JAR entry name
+ownership. `resource(String)` accepts an exact, case-sensitive entry name
 such as `META-INF/licenses/language-LICENSE`, with no leading slash.
 It returns an optional stream over the verified bytes. An absent path produces
-an empty result. Each registration gets a distinct runtime loader.
-[M190 scope](../../specs/r4-language-descriptors-proposal.md#m190--register-the-explicit-artifact-for-runtime-metadata-lookup)
+an empty result. Each fresh registration gets a distinct runtime loader.
+Rechecking the original path leaves its snapshot active even when the
+disk input fails verification. Compile-time `--language-runtime` uses
+the verified JAR.
+[M238.1 contract](../../specs/r4-explicit-runtime-registration.md)
 
 ## Build the runtime-owned Float slice
 

@@ -12425,3 +12425,30 @@ SHA-256 `d708746fc8ca82adc12ffb0a6213e3f1e5837ce8bb00620e86a10e7e17faa388`
 on `033fae9ac4373ac5cd2606712ceb9d67b1a2e7d0`. The wrapper, timeline,
 XML and comparisons are in `build/m236-3/completion/`.
 [M236.3 growth disposition](milestone-236-3-checked-boolean-stream-holders.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M238.1 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **582.9829674 seconds**. All 694 cases passed with zero failures,
+errors or skips. The 99 CLI, 421 JVM and 174 checker identities
+match the earlier comparisons. CLI finished last.
+
+The combined registered witness covers exact JAR and expanded
+directory launches, refused inputs and loader-owned snapshots. It
+took 37.006 JUnit seconds versus 33.753 at M236.3 and 33.093
+at M229. Neither comparison met a case threshold. The descriptor-free
+selected linkage case retains the earlier cumulative growth flag at
+19.535 seconds versus 13.821 at M229. It moved by 0.241 seconds from
+M236.3. The full wrapper increased 8.338 seconds from M236.3 and
+13.791 from M229, below the wrapper thresholds.
+
+The 1,038 input paths have matching before and after manifests at
+SHA-256 `b330ca136eafcb1f35dff62720d6a12c0e5d2e8eac30f9e1b4bc1e3db0499302`
+on `8fb3d5b05dc593b5e0ffb7d9fc58c5c06213a4a5`. The wrapper, timeline,
+XML and comparisons are in `build/m238-1/completion/`.
+[M238.1 growth disposition](milestone-238-1-explicit-runtime-registration.md#2026-11-27-runtime-growth-review)
