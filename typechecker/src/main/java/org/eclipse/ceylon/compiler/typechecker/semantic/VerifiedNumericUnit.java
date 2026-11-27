@@ -23,6 +23,16 @@ public final class VerifiedNumericUnit {
         new Resource("Exponentiable",1652,"940fa1123af8e4d954141239995c9abae0e5a4f63a4a1df77467ea659f3a4951",List.of("Numeric"),List.of("power")),
         new Resource("Binary",3363,"538bd1f4d08fcbdb6125764d0a5eea9b762ceef4b76ccc8da8dde20bd6a18025",List.of(),List.of("not","leftLogicalShift","rightLogicalShift","rightArithmeticShift","and","or","xor","get","set","clear","flip")),
         new Resource("Scalable",1763,"0f8cf8f10d461c0063ab8f67cef9cf1dba9cd34018b78bc5358e48144b9d2c2c",List.of(),List.of("scale")));
+    public static final List<Resource> EXPORT_PROTOCOLS = RESOURCES.stream()
+            .filter(resource -> !Set.of("Ordinal", "Enumerable").contains(resource.name())).toList();
+
+    static void addExportRoots(Set<Declaration> roots, org.eclipse.ceylon.model.typechecker.model.Package language) {
+        for (var protocol : EXPORT_PROTOCOLS)
+            roots.add(Objects.requireNonNull(language.getDirectMember(protocol.name(), null, false), protocol.name()));
+        for (var function : List.of("plus", "times"))
+            roots.add(Objects.requireNonNull(language.getDirectMember(function, null, false), function));
+    }
+
     private final CheckedUnit unit;
     private final Tree.InterfaceDefinition syntax;
     private final List<Tree.Declaration> owners;

@@ -12706,3 +12706,17 @@ The expanded selected case verifies six original ordering units, source-library 
 All 1,062 input hashes match the frozen manifest SHA-256 `126217322438627d02bf7139a91ded754a04a3d9378563d30806b244b50e32fc` on `b89d61b5a806aa881c1860c41a9b14e590f2dcaa`. The wrapper, timeline, XML and comparisons are in `build/m236-5a/completion/`. [M236.5a growth evidence](milestone-236-5a-checked-ordering.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved the candidate and the cumulative timing disposition. The selected linkage and registration signals remain accounted for by the established expanded cases and the paired phase measurements. [M236.5a closure](milestone-236-5a-checked-ordering.md#2026-11-27-closure)
+
+## 2026-11-27 M236.5b fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 executed all 28 tasks. The corrected wrapper exited 0 in **590.7022878 seconds**. The 99 CLI, 421 JVM and 174 checker cases passed without failures, errors or skips. All 694 identities match M236.5a. CLI finished last. The batch's 630-second reference was met. The earlier attempt was interrupted for a packaged provenance correction and contributes no completion evidence.
+
+The expanded selected case verifies eleven original numeric units, nine bodies, separately compiled generic Ceylon forwarding, the original native Byte paths and independent defaults and operator witnesses. It took 22.249 JUnit seconds compared with 21.293 in M236.5a and 13.821 in M229. Combined registration took 44.300 seconds compared with 44.118 and 33.093. The wrapper decreased 0.906 seconds against M236.5a. The cumulative 21.511-second increase over M229 remains localized to the established linkage and registration cases, which account for 19.635 of the serial CLI command class's 22.596-second increase. The matched phases measured approximately 0.308 seconds of marginal work.
+
+All 1,066 input hashes match the frozen manifest SHA-256 `20dcfd1014d6e7fc92c12c46d72ef5bd4563c5376166a7efcf777e13b2414244` on `171365ef4aa3ad9b65816ec6af1b0b497d888944`. The wrapper, exact test reports and comparisons are in `build/m236-5b/completion/`. [M236.5b growth evidence](milestone-236-5b-checked-numeric-protocols.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved the frozen candidate and the cumulative timing disposition. [M236.5b closure](milestone-236-5b-checked-numeric-protocols.md#2026-11-27-closure)

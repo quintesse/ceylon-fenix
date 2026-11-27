@@ -1889,7 +1889,11 @@ final class ScalarLowering {
         return typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
-        if (pairedUnits.contains(unit) || originalUnzipEntries != null && originalUnzipEntries.unit() == unit
+        if (!staticForwarders.isEmpty() && unit.compilationUnit().getDeclarations().stream().anyMatch(staticForwarders::contains)) {
+            var imports = unit.compilationUnit().getImportList();
+            if (imports != null) imports.visit(visitor);
+            for (var declaration : declarations(unit)) declaration.visit(visitor);
+        } else if (pairedUnits.contains(unit) || originalUnzipEntries != null && originalUnzipEntries.unit() == unit
                 || originalUnzipPairs != null && originalUnzipPairs.unit() == unit) {
             for (var declaration : declarations(unit)) declaration.visit(visitor);
         } else unit.compilationUnit().visit(visitor);
@@ -1897,9 +1901,9 @@ final class ScalarLowering {
     private Set<Tree.Declaration> staticForwarders = Set.of();
 
     private List<Tree.Declaration> declarations(CheckedUnit u) {
-        if (!staticForwarders.isEmpty())
-            return u.compilationUnit().getDeclarations().stream().filter(d -> !staticForwarders.contains(d)).toList();
-        return streamBodies.keySet().stream().anyMatch(d->d.getUnit()==u.compilationUnit().getUnit()) ? u.compilationUnit().getDeclarations().stream().filter(d->streamProtocol(d.getDeclarationModel())).toList() : selectedOwners.containsKey(u) ? u.compilationUnit().getDeclarations().stream().filter(selectedOwners.get(u)::contains).toList() : u.compilationUnit().getDeclarations();
+        var declarations = streamBodies.keySet().stream().anyMatch(d->d.getUnit()==u.compilationUnit().getUnit()) ? u.compilationUnit().getDeclarations().stream().filter(d->streamProtocol(d.getDeclarationModel())).toList() : selectedOwners.containsKey(u) ? u.compilationUnit().getDeclarations().stream().filter(selectedOwners.get(u)::contains).toList() : u.compilationUnit().getDeclarations();
+        return staticForwarders.isEmpty() ? declarations
+                : declarations.stream().filter(declaration -> !staticForwarders.contains(declaration)).toList();
     }
     private boolean ordering(org.eclipse.ceylon.model.typechecker.model.Function f) {
         if (!f.isToplevel() || f.getTypeParameters().size()!=1 || f.getParameterLists().size()!=1) return false;
@@ -3709,7 +3713,7 @@ final class ScalarLowering {
         Set<Declaration> demandedFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var candidate : checked.executableLanguageFunctions()) {
             boolean[] selected = {false};
-            for (var u : checked.units()) u.compilationUnit().visit(new Visitor() {
+            for (var u : checked.units()) visitDemand(u, new Visitor() {
                 @Override public void visit(Tree.BaseMemberExpression n) {
                     if (n.getDeclaration() == candidate.declaration()) selected[0] = true;
                     super.visit(n);
@@ -6129,12 +6133,21 @@ final class ScalarLowering {
         var finalizer = stmt("finally", null, null, null, List.of(cleanupChoice), List.of(), site);
         return List.of(init, stmt("try", null, null, null, body, List.of(remember, finalizer), site));
     }
+    private boolean integralAssertion(Tree.Throw statement) {
+        if (verifiedIntegral == null)
+            return current.sourceName().equals(VerifiedNumericUnit.RESOURCES.stream()
+                    .filter(resource -> resource.name().equals("Integral")).findFirst().orElseThrow().source());
+        var modulo = verifiedIntegral.declaration().getDirectMember("modulo", null, false);
+        return current == verifiedIntegral.unit() && verifiedIntegral.metadataOwners().stream()
+                .anyMatch(site -> site.getDeclarationModel() == modulo && site instanceof Tree.MethodDefinition method
+                        && method.getBlock().getStatements().getFirst() instanceof Tree.IfStatement branch
+                        && branch.getIfClause().getBlock().getStatements().getFirst() == statement);
+    }
     private Statement throwStatement(Tree.Throw thr, boolean terminal) {
         var expression = thr.getExpression();
         var integral = arithmeticOwners.get("Integral");
         if (integral != null && owner == integral && libraryUnits.contains(current)
-                && current.sourceName().equals(VerifiedNumericUnit.RESOURCES.stream()
-                        .filter(resource -> resource.name().equals("Integral")).findFirst().orElseThrow().source())
+                && integralAssertion(thr)
                 && expression != null && expression.getTerm() instanceof Tree.InvocationExpression call
                 && call.getPrimary() instanceof Tree.BaseTypeExpression constructor
                 && language(constructor.getDeclaration(), "AssertionError")) {
@@ -7307,14 +7320,21 @@ final class ScalarLowering {
 
     ObjectType lowerNumber(List<VerifiedNumericUnit> protocols, VerifiedComparableUnit comparable,
             VerifiedComparisonUnit comparison) {
-        var number = protocols.stream().filter(protocol -> protocol.declaration().getName().equals("Number"))
-                .findFirst().orElseThrow();
-        current = number.unit();
+        registerCheckedNumeric(protocols, comparable, comparison, false);
+        return lowerNumericInterface(protocols.stream().filter(protocol -> protocol.declaration().getName().equals("Number"))
+                .findFirst().orElseThrow());
+    }
+
+    private VerifiedNumericUnit verifiedIntegral;
+
+    void registerCheckedNumeric(List<VerifiedNumericUnit> protocols, VerifiedComparableUnit comparable,
+            VerifiedComparisonUnit comparison, boolean export) {
+        current = comparable.unit();
         unit = current.compilationUnit().getUnit();
         originalComparable = comparable.declaration().getDeclarationModel();
         linkedComparable = originalComparable;
         linkedComparison = comparison;
-        linkedNumericProtocols = new LinkedNumericProtocols(true, false, true, false);
+        linkedNumericProtocols = new LinkedNumericProtocols(true, export, true, false, export);
         selfProtocols.add(originalComparable);
         var units = new ArrayList<>(List.of(comparable.unit(), comparison.unit()));
         for (var protocol : protocols) {
@@ -7324,11 +7344,15 @@ final class ScalarLowering {
             numericProtocols.add(model);
             selfProtocols.add(model);
             units.add(protocol.unit());
+            comparableOwners.addAll(protocol.metadataOwners());
+            if (export && model == model.getUnit().getLanguageModuleDeclaration("Binary")) {
+                binaryUnit = protocol;
+                originalBinary = model;
+            }
+            if (export && model == model.getUnit().getLanguageModuleDeclaration("Integral"))
+                verifiedIntegral = protocol;
         }
         libraryUnits.addAll(units);
-        comparableOwners.addAll(number.metadataOwners());
-        syntax(current.compilationUnit(), current.sourceName(), number.metadata(), diagnostics);
-        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return null;
         registerReferenceDeclarations(units);
         registerReferenceParents();
         registerReferenceRefinements();
@@ -7336,11 +7360,24 @@ final class ScalarLowering {
             if (member instanceof TypedDeclaration typed && linkedNumericProtocols.memberOwner(member) != null)
                 bindings.put(member, LinkedNumericProtocols.javaName(typed));
         }
+        if (export) bindings.put(objectString, "getString");
+    }
+
+    ObjectType lowerNumericInterface(VerifiedNumericUnit protocol) {
+        current = protocol.unit();
+        unit = current.compilationUnit().getUnit();
+        syntax(current.compilationUnit(), current.sourceName(), protocol.metadata(), diagnostics);
+        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return null;
         try {
-            return objectType((Tree.InterfaceDefinition) number.metadataOwners().getFirst());
+            return objectType((Tree.InterfaceDefinition) protocol.metadataOwners().getFirst());
         } catch (Rejected ignored) {
             return null;
         }
+    }
+
+    Expr lowerNumericDefault(Tree.ValueParameterDeclaration syntax) {
+        var value = (Tree.AttributeDeclaration) syntax.getTypedDeclaration();
+        return expr(value.getSpecifierOrInitializerExpression().getExpression());
     }
 
     private void bindComparableSlots(VerifiedComparableUnit comparable) {

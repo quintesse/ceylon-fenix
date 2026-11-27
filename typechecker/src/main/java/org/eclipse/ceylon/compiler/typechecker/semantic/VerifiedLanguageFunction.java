@@ -64,6 +64,15 @@ public final class VerifiedLanguageFunction {
     public VerifiedPairedMap pairedMap() { return pairedMap; }
     public VerifiedZip zip() { return zip; }
     public VerifiedUnzip unzip() { return unzip; }
+    public static VerifiedLanguageFunction verifiedExport(Descriptor descriptor, VerifiedLanguageSourceSet.Result source) {
+        var path = "language/src/ceylon/language/" + descriptor.resource().file() + ".ceylon";
+        if (!descriptor.resource().sha256().equals(source.sourceDigests().get(path)))
+            throw new IllegalArgumentException("Unverified language function export " + path);
+        var unit = source.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit)
+                .filter(candidate -> candidate.sourceName().equals(path)).findFirst().orElseThrow();
+        return verified(descriptor, unit, unit.compilationUnit().getUnit().getPackage().getModule());
+    }
+
     static VerifiedLanguageFunction verified(Descriptor descriptor, List<CheckedUnit> units, Module module) {
         var selected = units.stream().filter(u -> u.sourceName().equals(descriptor.source())).toList();
         if (selected.size() != 1) throw new IllegalStateException("Expected sole pinned " + descriptor.name() + " unit");

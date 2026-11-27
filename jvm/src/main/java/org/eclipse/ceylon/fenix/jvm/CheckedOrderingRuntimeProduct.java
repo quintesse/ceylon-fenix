@@ -27,7 +27,6 @@ final class CheckedOrderingRuntimeProduct {
     static final String BINDINGS = "checked-ordering.tsv";
     private static final String PREFIX = "ceylon.language.";
     private static final String OBJECT = "Ljava/lang/Object;";
-    static final String COMPARABLE_OWNER = PREFIX + "Comparable";
     private static final String COMPARABLE = "Lceylon/language/Comparable;";
     private static final String COMPARISON = "Lceylon/language/Comparison;";
 
@@ -213,14 +212,14 @@ final class CheckedOrderingRuntimeProduct {
 
     private static String metadata(TypeDeclaration owner) { return CheckedEmissionRuntimeProduct.checkedTypeMetadata(owner); }
     private static String binary(Declaration owner) { return PREFIX + owner.getName(); }
-    private static String descriptor(String owner) { return "L" + owner.replace('.', '/') + ";"; }
+    static String descriptor(String owner) { return "L" + owner.replace('.', '/') + ";"; }
 
-    private static void row(StringBuilder out, String kind, String source, int line, String declaration, Slot slot) {
+    static void row(StringBuilder out, String kind, String source, int line, String declaration, Slot slot) {
         out.append(kind).append('\t').append(source).append('\t').append(line).append('\t').append(declaration).append('\t')
                 .append(slot.owner()).append('\t').append(slot.member()).append('\t').append(slot.descriptor()).append('\n');
     }
 
-    private static MethodModel verify(Path classes, Map<String, ClassModel> files, Slot slot)
+    static MethodModel verify(Path classes, Map<String, ClassModel> files, Slot slot)
             throws IOException {
         var model = files.get(slot.owner());
         if (model == null) {
@@ -242,7 +241,7 @@ final class CheckedOrderingRuntimeProduct {
         calls(out, "native-call", source, 0, slot, verify(classes, files, slot));
     }
 
-    private static void calls(StringBuilder out, String kind, String source, int line, Slot slot, MethodModel method) {
+    static void calls(StringBuilder out, String kind, String source, int line, Slot slot, MethodModel method) {
         for (var instruction : method.code().orElseThrow()) if (instruction instanceof InvokeInstruction call) {
             var owner = call.owner().asInternalName().replace('/', '.');
             var module = owner.startsWith("java.lang.") ? "java.base:" : "";

@@ -6,7 +6,10 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 
-record LinkedNumericProtocols(boolean additive, boolean binary, boolean number, boolean floating) {
+record LinkedNumericProtocols(boolean additive, boolean binary, boolean number, boolean floating, boolean checkedExport) {
+    LinkedNumericProtocols(boolean additive, boolean binary, boolean number, boolean floating) {
+        this(additive, binary, number, floating, false);
+    }
     static final LinkedNumericProtocols NONE = new LinkedNumericProtocols(false, false, false, false);
 
     static LinkedNumericProtocols from(LanguageRuntime runtime) {
@@ -17,6 +20,9 @@ record LinkedNumericProtocols(boolean additive, boolean binary, boolean number, 
     String binaryName(Declaration model) {
         if (model == null || !additive && !binary && !number) return null;
         var unit = model.getUnit();
+        if (checkedExport && List.of("Ordinal", "Enumerable", "Integral", "Scalable").contains(model.getName())
+                && model == unit.getLanguageModuleDeclaration(model.getName()))
+            return "ceylon.language." + model.getName();
         if (binary && model == unit.getLanguageModuleDeclaration("Binary")) return LanguageRuntime.BINARY;
         if (number && NumberRuntimeProduct.NAMES.contains(model.getName())
                 && model == unit.getLanguageModuleDeclaration(model.getName()))

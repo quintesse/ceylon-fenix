@@ -41,13 +41,11 @@ final class CheckedStaticForwarders {
 
     static Map<Tree.Declaration, Forwarder> select(TypecheckResult checked, LanguageRuntime runtime) {
         var selected = new LinkedHashMap<Tree.Declaration, Forwarder>();
-        if (runtime == null || !runtime.hasCheckedOrdering()) return selected;
+        if (runtime == null || !runtime.hasCheckedOrdering() && !runtime.hasCheckedNumeric()) return selected;
         for (var unit : checked.units()) for (var declaration : unit.compilationUnit().getDeclarations()) {
             if (!(declaration instanceof Tree.MethodDeclaration method)) continue;
             var model = method.getDeclarationModel();
-            var comparable = method.getUnit().getLanguageModuleDeclaration("Comparable");
-            var variable = variable(model, comparable);
-            if (!model.isShared() || model.isNative() || variable == null || method.getSpecifierExpression() == null
+            if (!model.isShared() || model.isNative() || method.getSpecifierExpression() == null
                     || method.getAnnotationList() != null && (method.getAnnotationList().getAnonymousAnnotation() != null
                             || method.getAnnotationList().getAnnotations().stream().anyMatch(annotation ->
                                 !(annotation.getPrimary() instanceof Tree.BaseMemberExpression member)
@@ -56,11 +54,17 @@ final class CheckedStaticForwarders {
             if (!(method.getSpecifierExpression().getExpression().getTerm() instanceof Tree.InvocationExpression call)
                     || !(call.getPrimary() instanceof Tree.BaseMemberExpression primary)
                     || !(primary.getDeclaration() instanceof Function target)
-                    || call.getPositionalArgumentList() == null || call.getNamedArgumentList() != null
-                    || call.getTypeModel().getDeclaration() != variable)
+                    || call.getPositionalArgumentList() == null || call.getNamedArgumentList() != null)
                 continue;
-            var slot = CheckedOrderingRuntimeProduct.staticSlot(target);
-            if (slot == null || variable(target, comparable) == null || !runtime.owns(slot.owner())
+            var slot = runtime.hasCheckedOrdering() ? CheckedOrderingRuntimeProduct.staticSlot(target) : null;
+            var bound = method.getUnit().getLanguageModuleDeclaration("Comparable");
+            if (slot == null && runtime.hasCheckedNumeric()) {
+                slot = CheckedNumericRuntimeProduct.staticSlot(target);
+                bound = CheckedNumericRuntimeProduct.staticBound(target);
+            }
+            if (slot == null || !runtime.owns(slot.owner()) || variable(target, bound) == null) continue;
+            var variable = variable(model, bound);
+            if (variable == null || call.getTypeModel().getDeclaration() != variable
                     || primary.getTarget().getTypeArgumentList().size() != 1
                     || primary.getTarget().getTypeArgumentList().getFirst().getDeclaration() != variable)
                 continue;
@@ -75,7 +79,7 @@ final class CheckedStaticForwarders {
             }
             if (arguments.size() == 2 && call.getPositionalArgumentList().getPositionalArguments().size() == 2)
                 selected.put(method, new Forwarder(model.getName(), unit.packageName(), unit.sourceName(), method,
-                        CheckedOrderingRuntimeProduct.COMPARABLE_OWNER, slot, List.copyOf(arguments)));
+                        bound.getQualifiedNameString().replace("::", "."), slot, List.copyOf(arguments)));
         }
         return selected;
     }

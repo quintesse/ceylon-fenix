@@ -232,11 +232,12 @@ public final class VerifiedLanguageSourceSet {
                 leaves.put(unit.sourceName(), body);
             }
         }
-        var orderingRoots = VerifiedOrderingRuntime.roots(packages.get("ceylon.language"));
+        var ownerRoots = VerifiedOrderingRuntime.roots(packages.get("ceylon.language"));
+        VerifiedNumericUnit.addExportRoots(ownerRoots, packages.get("ceylon.language"));
         var results = new ArrayList<UnitResult>();
         for (var unit : units)
             results.add(LanguageJvmDeclarations.select(unit, counterparts.get(unit.sourceName()), symbols,
-                    bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName()), orderingRoots));
+                    bySource.getOrDefault(unit.sourceName(), List.of()), leaves.get(unit.sourceName()), ownerRoots));
         return new Result(metadata, digests, results);
     }
 

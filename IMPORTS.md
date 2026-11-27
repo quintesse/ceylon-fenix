@@ -3020,3 +3020,7 @@ placement preserves existing List and Sequential descriptors.
 ## M236.5a checked comparison source reuse
 
 The selected runtime generates `Comparable`, `Comparison`, `Ordinal`, `Enumerable`, `smallest` and `largest` from their six original files under `language/src/ceylon/language/` at `060c4faecbcf0f334565832354683b4bb1d31e2c`. The authoritative source inventory supplies unchanged bytes and SHA-256 pins. The same source set supplies the three `Comparison.ceylon` case objects and their shorthand refinements. Existing native `Character.java` and `Byte.java` remain unchanged by this increment. The authenticated `checked-ordering.tsv` record accounts for their relevant JVM slots alongside the checked source emissions. This increment imports no new upstream files. [Implementation and verification record](docs/history/milestone-236-5a-checked-ordering.md)
+
+## M236.5b checked numeric source reuse
+
+The selected runtime emits `Summable`, `Multiplicable`, `Invertible`, `Numeric`, `Number`, `Integral`, `Scalable`, `Exponentiable`, `Binary`, `plus` and `times` from the original files under `language/src/ceylon/language/` at `060c4faecbcf0f334565832354683b4bb1d31e2c`. Their verified export bytes and individual source digests are unchanged. The `checked-numeric.tsv` ledger records the selected JVM ownership and relevant calls from the previously imported native Byte class. No upstream files were imported for this increment. [Implementation record](docs/history/milestone-236-5b-checked-numeric-protocols.md)

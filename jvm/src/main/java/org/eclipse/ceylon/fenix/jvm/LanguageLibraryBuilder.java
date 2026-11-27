@@ -631,8 +631,8 @@ public final class LanguageLibraryBuilder {
             var aliases = VerifiedLanguageSlice.verifiedExportAliases(selection);
             generated.put("ceylon/language/" + aliases.owner() + ".java", project(aliases));
         }
-        var checkedOrdering = selectedString
-                ? CheckedOrderingRuntimeProduct.emit(VerifiedOrderingRuntime.from(selection), generated, diagnostics) : null;
+        var ordering = selectedString ? VerifiedOrderingRuntime.from(selection) : null;
+        var checkedOrdering = ordering == null ? null : CheckedOrderingRuntimeProduct.emit(ordering, generated, diagnostics);
         if (boxedComparison && checkedOrdering == null) {
             var comparison = new ScalarLowering(diagnostics).lowerComparison(checked.comparison());
             if (diagnostics.stream().anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR))
@@ -640,8 +640,8 @@ public final class LanguageLibraryBuilder {
             generated.putAll(JavaEmitter.emitComparison(comparison));
         }
         if (boxedOrdering && checkedOrdering == null) {
-            var ordering = new ScalarLowering(diagnostics);
-            var comparable = ordering.lowerComparable(checked.comparable(), checked.comparison());
+            var lowering = new ScalarLowering(diagnostics);
+            var comparable = lowering.lowerComparable(checked.comparable(), checked.comparison());
             if (comparable == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
                 throw new IllegalStateException("Cannot lower pinned Comparable: " + diagnostics);
             if (character) generated.putAll(JavaEmitter.emitGenericComparable(comparable,
@@ -649,7 +649,7 @@ public final class LanguageLibraryBuilder {
             else generated.put("ceylon/language/Comparable.java", JavaEmitter.emitComparable(comparable));
             for (var extremum : checked.extrema()) {
                 var name = extremum.declaration().getName();
-                var function = ordering.lowerExtremum(extremum);
+                var function = lowering.lowerExtremum(extremum);
                 if (function == null || diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
                     throw new IllegalStateException("Cannot lower pinned " + name + ": " + diagnostics);
                 generated.put("ceylon/language/" + name + "_.java", JavaEmitter.emitExtremum(name, function));
@@ -732,7 +732,8 @@ public final class LanguageLibraryBuilder {
         var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated, selectedString) : null;
         var checkedNumeric = selectedString ? numericSources.stream()
                 .map(source -> VerifiedNumericUnit.verifiedExport(source, selection)).toList() : checked.numericProtocols();
-        if (additive || selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
+        if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
+        var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, generated, diagnostics) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -751,7 +752,8 @@ public final class LanguageLibraryBuilder {
         var floatSlots = floatProtocols ? FloatProtocolRuntimeProduct.slots(checked.nativeNumbers().floating())
                 : List.<FloatProtocolRuntimeProduct.Slot>of();
         var binaryBindings = binary || selectedString ? BinaryRuntimeProduct.emit(checkedNumeric.stream()
-                .filter(protocol -> protocol.declaration().getName().equals(BinaryRuntimeProduct.SOURCE.name())).findFirst().orElseThrow(), generated) : null;
+                .filter(protocol -> protocol.declaration().getName().equals(BinaryRuntimeProduct.SOURCE.name())).findFirst().orElseThrow(),
+                selectedString ? new HashMap<>() : generated) : null;
 
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
@@ -760,6 +762,7 @@ public final class LanguageLibraryBuilder {
             var classes = Files.createDirectory(stage.resolve("classes"));
             var javaFiles = new ArrayList<Path>();
             var provenance = new TreeMap<>(VerifiedLanguageSlice.sourceDigests());
+            if (checkedNumber != null) provenance.putAll(checkedNumber.sourceDigests());
             if (floatArray) {
                 provenance.put(ARRAY_NATIVE.upstream(), ARRAY_NATIVE.digest());
                 provenance.put("language/src/ceylon/language/Array.ceylon", VerifiedArray.SHA256);
@@ -918,6 +921,9 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + SelectedSpanRuntimeProduct.BINDINGS),
                         selectedSequence.spanBindings().getBytes(StandardCharsets.UTF_8));
             }
+            var numericBindings = checkedNumber == null ? null : checkedNumber.bindings(classes);
+            if (numericBindings != null) write(classes.resolve(RECORDS + CheckedNumericRuntimeProduct.BINDINGS),
+                    numericBindings.getBytes(StandardCharsets.UTF_8));
             var orderingBindings = checkedOrdering == null ? null : checkedOrdering.bindings(classes);
             if (orderingBindings != null) write(classes.resolve(RECORDS + CheckedOrderingRuntimeProduct.BINDINGS),
                     orderingBindings.getBytes(StandardCharsets.UTF_8));
@@ -1036,7 +1042,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifyCheckedOrdering(classes);
+            if (selectedString) LanguageRuntime.verifyCheckedNumeric(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1088,7 +1094,7 @@ public final class LanguageLibraryBuilder {
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
-                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, jar);
+                        ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {

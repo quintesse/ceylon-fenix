@@ -77,11 +77,19 @@ final class NumberRuntimeProduct {
     }
 
     static String signature(TypedDeclaration member, List<String> names) {
+        return signature(member, names, false);
+    }
+
+    static String signature(TypedDeclaration member, List<String> names, boolean annotateDefaults) {
         var inputs = new java.util.ArrayList<String>();
         if (member instanceof Function method) {
             var parameters = method.getFirstParameterList().getParameters();
-            for (int i = 0; i < parameters.size(); i++)
-                inputs.add(carrier(parameters.get(i).getType()) + " " + names.get(i));
+            for (int i = 0; i < parameters.size(); i++) {
+                var parameter = parameters.get(i);
+                var metadata = annotateDefaults && parameter.isDefaulted()
+                        ? "@org.eclipse.ceylon.compiler.java.metadata.Defaulted " : "";
+                inputs.add(metadata + carrier(parameter.getType()) + " " + names.get(i));
+            }
         }
         return carrier(member.getType()) + " " + LinkedNumericProtocols.javaName(member) + "(" + String.join(", ", inputs) + ")";
     }
@@ -96,7 +104,7 @@ final class NumberRuntimeProduct {
         };
     }
 
-    private static String descriptor(Type type) {
+    static String descriptor(Type type) {
         var unit = type.getDeclaration().getUnit();
         if (type.getDeclaration() instanceof TypeParameter) return "Ljava/lang/Object;";
         if (type.isExactly(unit.getBooleanType())) return "Z";

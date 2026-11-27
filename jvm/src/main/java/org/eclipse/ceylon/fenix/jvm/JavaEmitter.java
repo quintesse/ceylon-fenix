@@ -27,6 +27,7 @@ final class JavaEmitter {
     private SourceLibrarySymbols.Linkage library;
     private Map<Reference, String> comparisonOwners = Map.of();
     private Variable extremumElement;
+    private String staticTypeParameter = "Element";
     private boolean checkPlatformResult;
     private boolean publicFloatCursors;
     private void line(String value, Location location) {
@@ -137,55 +138,104 @@ final class JavaEmitter {
     }
     static Map<String, String> emitNumber(ObjectType number,
             org.eclipse.ceylon.model.typechecker.model.Interface model) {
+        return emitNumericInterface(number, model, null, false);
+    }
+    static Map<String, String> emitCheckedNumericInterface(ObjectType lowered,
+            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit) {
+        return emitNumericInterface(lowered, model, defaultBit, true);
+    }
+
+    private static Map<String, String> emitNumericInterface(ObjectType lowered,
+            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, boolean checkedMetadata) {
+        var name = model.getName();
         var bounds = NumberRuntimeProduct.parameters(model);
-        var other = model.getTypeParameters().getFirst().getName();
-        var applied = model.getName() + "<" + other + ">";
+        var parameters = model.getTypeParameters().stream().map(p -> p.getName()).toList();
+        var application = "<" + String.join(", ", parameters) + ">";
+        var applied = name + application;
+        var accessor = "$ceylon$language$" + name + "$impl";
+        var companionType = name + "$impl";
+        var hasCompanion = defaultBit != null || lowered.members().stream().anyMatch(m -> m.bodyKind() != BodyKind.ABSTRACT);
         var emitter = new JavaEmitter();
-        emitter.line(NumberRuntimeProduct.header(model) + " {", number.location());
-        emitter.line("default Number$impl<" + other + "> $ceylon$language$Number$impl() {"
-                + " return new Number$impl<>(this); }", null);
         var companion = new JavaEmitter();
-        companion.instance = "this.$owner";
-        companion.line("package ceylon.language;", null);
-        companion.line("public final class Number$impl" + bounds + " {", number.location());
-        companion.line("private final " + applied + " $owner;", null);
-        companion.line("public Number$impl(" + applied + " owner) { this.$owner = owner; }", null);
-        companion.emitCondition();
+        var header = NumberRuntimeProduct.header(model);
+        int newline = header.indexOf('\n');
+        emitter.line(header.substring(0, newline), null);
+        if (checkedMetadata) CheckedEmissionRuntimeProduct.checkedTypeMetadata(model).lines().forEach(line -> emitter.line(line, null));
+        emitter.line(header.substring(newline + 1) + " {", lowered.location());
+        if (hasCompanion) {
+            emitter.line("default " + companionType + application + " " + accessor + "() { return new "
+                    + companionType + "<>(this); }", null);
+            companion.instance = "this.$owner";
+            companion.line("package ceylon.language;", null);
+            companion.line("public final class " + companionType + bounds + " {", lowered.location());
+            companion.line("private final " + applied + " $owner;", null);
+            companion.line("public " + companionType + "(" + applied + " owner) { this.$owner = owner; }", null);
+            companion.emitCondition();
+        }
         var regions = new ExpressionRegions();
-        for (var member : number.members()) {
-            var name = member.binding();
-            var checked = (org.eclipse.ceylon.model.typechecker.model.TypedDeclaration) model.getMembers().stream()
-                    .filter(candidate -> candidate instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
-                            && LinkedNumericProtocols.javaName(typed).equals(name))
-                    .findFirst().orElseThrow();
-            var arguments = member.parameters().stream().map(Parameter::binding).toList();
-            var signature = NumberRuntimeProduct.signature(checked, arguments);
-            if (member.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", member.location());
+        for (var loweredMember : lowered.members()) {
+            var member = model.getMembers().stream().filter(candidate -> candidate instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                    && LinkedNumericProtocols.javaName(typed).equals(loweredMember.binding())).findFirst().orElse(null);
+            if (member == null && loweredMember.binding().equals("getString") && name.equals("Integral")) {
+                emitter.line("java.lang.String getString();", loweredMember.location());
+                continue;
+            }
+            var checked = (org.eclipse.ceylon.model.typechecker.model.TypedDeclaration) Objects.requireNonNull(member, loweredMember.binding());
+            var arguments = loweredMember.parameters().stream().map(Parameter::binding).toList();
+            var signature = NumberRuntimeProduct.signature(checked, arguments, checkedMetadata);
+            if (loweredMember.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", loweredMember.location());
             else {
-                emitter.line("default " + signature + " { return $ceylon$language$Number$impl()." + name
-                        + "(" + String.join(", ", arguments) + "); }", member.location());
+                emitter.line("default " + signature + " { return " + accessor + "()." + loweredMember.binding()
+                        + "(" + String.join(", ", arguments) + "); }", loweredMember.location());
                 companion.genericReturn = checked.getType().getDeclaration()
-                        instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter ? other : null;
-                companion.functionBody(regions.function(member), "public " + signature, false);
+                        instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter type ? type.getName() : null;
+                companion.functionBody(regions.function(loweredMember), "public " + signature, false);
+            }
+            if (defaultBit != null && checked.getName().equals("set")) {
+                var index = arguments.getFirst();
+                var bit = ((org.eclipse.ceylon.model.typechecker.model.Function) checked)
+                        .getFirstParameterList().getParameters().getLast().getName();
+                var supplier = "set$" + bit;
+                emitter.line("default boolean " + supplier + "(long " + index + ") { return "
+                        + accessor + "()." + supplier + "(" + index + "); }", loweredMember.location());
+                emitter.line("default " + parameters.getFirst() + " set(long " + index
+                        + ") { return set(" + index + ", " + supplier + "(" + index + ")); }", loweredMember.location());
+                companion.line("public boolean " + supplier + "(long " + index + ") { return "
+                        + companion.expression(defaultBit) + "; }", defaultBit.location());
             }
         }
         emitter.line("}", null);
-        companion.line("}", null);
-        return Map.of("ceylon/language/Number.java", emitter.output().source(),
-                "ceylon/language/Number$impl.java", companion.output().source());
+        var sources = new TreeMap<String, String>();
+        sources.put("ceylon/language/" + name + ".java", emitter.output().source());
+        if (hasCompanion) {
+            companion.line("}", null);
+            sources.put("ceylon/language/" + companionType + ".java", companion.output().source());
+        }
+        return sources;
     }
+
     static String emitExtremum(String name, Function function) { return emitExtremum(name, function, false); }
     static String emitExtremum(String name, Function function, boolean recursiveBound) {
+        return emitBoundedBinaryHolder(name, LanguageRuntime.COMPARABLE, "Element", function, recursiveBound);
+    }
+
+    static String emitCheckedNumericHolder(String name, String bound, String parameter, Function function) {
+        return emitBoundedBinaryHolder(name, bound, parameter, function, true);
+    }
+
+    private static String emitBoundedBinaryHolder(String name, String bound, String typeParameter, Function function,
+            boolean recursiveBound) {
         var emitter = new JavaEmitter();
-        emitter.extremumElement = (Variable)function.result();
+        emitter.extremumElement = (Variable) function.result();
+        emitter.staticTypeParameter = typeParameter;
         emitter.line("package ceylon.language;", null);
         emitter.line("public final class " + name + "_ {", function.location());
         emitter.line("private " + name + "_() {}", null);
         emitter.emitCondition();
         var parameters = String.join(", ", function.parameters().stream()
                 .map(parameter -> emitter.type(parameter.type()) + " " + parameter.binding()).toList());
-        emitter.functionBody(function, "public static <Element extends " + LanguageRuntime.COMPARABLE
-                + (recursiveBound ? "<Element>" : "") + "> Element "
+        emitter.functionBody(function, "public static <" + typeParameter + " extends " + bound
+                + (recursiveBound ? "<" + typeParameter + ">" : "") + "> " + typeParameter + " "
                 + name + "(" + parameters + ")", false);
         emitter.line("}", null);
         return emitter.output().source();
@@ -1253,7 +1303,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
-        if (k.equals(extremumElement)) return "Element";
+        if (k.equals(extremumElement)) return staticTypeParameter;
         if (k == Kind.ERASED || k == Kind.BOTTOM || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case BYTE -> "byte"; case CHARACTER -> "int"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };

@@ -1668,6 +1668,8 @@ final class LanguageRuntime {
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String CHECKED_NUMERIC_RECORD = "META-INF/ceylon-fenix/" + CheckedNumericRuntimeProduct.BINDINGS;
+    private static final Pin CHECKED_NUMERIC_INDEX = new Pin(35457, "b19366f119107fef223f9c20dbd18cb690173a74d29593489e922049bff34070");
     private static final String CHECKED_ORDERING_RECORD = "META-INF/ceylon-fenix/" + CheckedOrderingRuntimeProduct.BINDINGS;
     private static final Pin CHECKED_ORDERING_INDEX = new Pin(34327, "8e007680aeea21e4d896133ff8f5bc2680b6d138092898116c209a215a29ed97");
     private static final String COMPLETE_WRAPPERS_RECORD = "META-INF/ceylon-fenix/" + PrimitiveIterableRuntimeProduct.OWNERS;
@@ -1714,9 +1716,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifyCheckedOrdering(Path classes) throws IOException {
+    static void verifyCheckedNumeric(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, CHECKED_ORDERING_INDEX, "Checked ordering"), Set.of());
+        verifyPayload(classes, indexedPins(index, CHECKED_NUMERIC_INDEX, "Checked numeric"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1758,7 +1760,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(CHECKED_ORDERING_RECORD) != null
+                var pins = jar.getJarEntry(CHECKED_NUMERIC_RECORD) != null
+                        ? indexedPins(jar, CHECKED_NUMERIC_INDEX, "Checked numeric")
+                        : jar.getJarEntry(CHECKED_ORDERING_RECORD) != null
                         ? indexedPins(jar, CHECKED_ORDERING_INDEX, "Checked ordering")
                         : jar.getJarEntry(COMPLETE_WRAPPERS_RECORD) != null
                         ? indexedPins(jar, COMPLETE_WRAPPERS_INDEX, "Complete primitive wrappers")
@@ -1912,6 +1916,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasCheckedNumeric() { return entries.containsKey(CHECKED_NUMERIC_RECORD); }
     boolean hasCheckedOrdering() { return entries.containsKey(CHECKED_ORDERING_RECORD); }
     boolean hasCompleteFloatOwner() { return entries.containsKey(COMPLETE_FLOAT_OWNER); }
     boolean hasNativeFloatExtrema() { return entries.containsKey(FLOAT_NATIVE_EXTREMA); }
