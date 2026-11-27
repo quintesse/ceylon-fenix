@@ -127,6 +127,7 @@ final class TypeMetamodelProduct {
             raw = stream.readAllBytes();
         }
         if (!NativeNumbers.digest(raw).equals(METAMODEL_SHA)) throw new IOException("Pinned Metamodel source mismatch");
+        if (mixed) MapItemsSources.verifyNativeSpans(raw);
         var source = Files.write(stage.resolve("Metamodel.java"), raw);
         var full = new String(raw, StandardCharsets.UTF_8);
         var lines = full.lines().toList();

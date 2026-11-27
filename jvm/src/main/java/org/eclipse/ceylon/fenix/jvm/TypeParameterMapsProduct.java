@@ -384,7 +384,14 @@ final class TypeParameterMapsProduct {
         var descriptorFields = at(160,165).read(source).replace("ceylon.language.Anything.$TypeDescriptor$",
                         "TypeDescriptor.klass(ceylon.language.Anything.class)")
                 .replace("TypeDescriptor.tuple(false, false, -1, TD_ClosedTypeOfAnything, ceylon.language.meta.declaration.Variance.$TypeDescriptor$)",
-                        "fixedTypeArgument(TD_ClosedTypeOfAnything, ceylon.language.meta.declaration.Variance.$TypeDescriptor$)");
+                        "fixedTypeArgument(TD_ClosedTypeOfAnything, ceylon.language.meta.declaration.Variance.$TypeDescriptor$)")
+                .replace("private static final TypeDescriptor TD_ClosedTypeOfAnything", "public static final TypeDescriptor TD_ClosedTypeOfAnything")
+                .replace("private static final TypeDescriptor TD_ClosedTypeArgument", "public static final TypeDescriptor TD_ClosedTypeArgument");
+        projected = replace(projected, "import java.util.Map;", """
+                import java.util.Map;
+                import ceylon.language.Null;
+                import ceylon.language.sequence_;
+                import ceylon.language.meta.model.Generic;""");
         projected = replace(projected, "    private Metamodel() {}", "    private Metamodel() {}\n\n" + descriptorFields);
         var methods = new StringBuilder();
         var lookup = DeclarationContainersProduct.select(owner,unit,positions,source,"getOrCreateMetamodel",List.of("java.lang.Class<?>"),1373,1388);
@@ -460,6 +467,7 @@ final class TypeParameterMapsProduct {
         }
         methods.append(DeclarationContainersProduct.select(owner,unit,positions,source,"hashCode",List.of("NestableDeclarationImpl","String"),1921,1929));
         methods.append(DeclarationContainersProduct.select(owner,unit,positions,source,"equalsForSameType",List.of("NestableDeclarationImpl","NestableDeclarationImpl"),1931,1937));
+        methods.append(MapItemsSources.nativeMethods(owner, unit, positions, source));
         projected = replace(projected,"public static Class<?> getJavaClass(Object model) {", """
                     public static Class<?> getJavaClass(Declaration model) {
                         return RegisteredLanguageModel.physicalClass(model);

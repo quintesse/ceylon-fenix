@@ -13068,3 +13068,92 @@ Independent round 2 approved the verified input set and the
 matched timing disposition. Fourteen strict replay cases passed.
 The 103.348132 seconds above the normal cap remain recorded under
 the authorized batch override.
+
+## 2026-11-27 M236.11 clean validation
+
+On Windows 11, Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen
+clean offline wrapper exited 0 in 639.4516259 seconds, with CLI
+last. All 28 tasks executed. All 694 previous IDs ran freshly and
+passed, covering 99 CLI, 421 JVM and 174 typechecker cases. There
+were zero failures, errors and skips. The batch override covers
+9.4516259 seconds beyond the normal cap.
+
+~~~powershell
+.gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case also verifies the live Items bag and
+its canonical Empty and ArraySequence clones, original frequency
+equality and long hash, and both native Generic list helpers with
+real registered maps and a separate Ceylon library. The affected
+registration and selected linkage control passed in 1m36s. Two
+verified source exports produced identical 531-payload artifacts and
+the strict current and predecessor replays passed.
+
+The 1,132 frozen inputs match SHA-256
+`d3eb65978d986111ef5f5a7f067684f832edaed90fa903b73872e27e4e4d6293`
+at base `7fb6d3063db83bcc80ad3dbc98bb79f2e6a1b039`. Against approved
+M238.7 the wrapper fell 93.8965061 seconds, registration 14.249 and
+selected linkage 4.518. Unchanged CLI, JVM and typechecker case
+groups fell 71.091, 300.661 and 45.734 summed seconds. The tasks
+overlap. The cumulative M229 wrapper is 70.259844 seconds slower.
+The two expanded CLI cases account for 55.797 summed seconds.
+Peer and cumulative details are in
+`build/m236-11/completion/timing.json`.
+
+Three alternating matched pairs rebuilt both exact registered profiles
+and the unchanged selected artifact. The sum of phase medians grew
+0.129816 seconds, from 44.481828 to 44.611644. The registered source
+build added 0.147323 seconds, the separate Ceylon caller added
+0.026618 and typed javac added 0.051308. The strict two-loader launch
+added 0.006657. The selected build took 0.057327 fewer seconds.
+The added Items and list checks use the existing compiler, javac and
+registration processes. The isolated measurements account for the
+increment while the full suite's other case groups ran faster.
+See `build/m236-11/matched phases/comparisons.json`.
+[M236.11 implementation and validation](milestone-236-11-checked-map-items-and-generic-lists.md#2026-11-27-clean-validation-and-runtime-growth)
+
+## 2026-11-28 M236.11 round 2 clean validation
+
+On Windows 11, Temurin 25.0.4.1+1 and Gradle 9.2.1, the refrozen
+clean wrapper exited 0 in 632.2412533 seconds, with CLI last.
+All 28 tasks and all 694 previous IDs ran freshly. The 99 CLI,
+421 JVM and 174 typechecker tests passed with no failures, errors
+or skips. The batch override covers 2.2412533 seconds beyond cap.
+
+~~~powershell
+.gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The registration case now exercises both actual Generic list loops,
+tuple Collection membership and traversal, and reference-preserving
+shallow snapshots for definite native Integer and Character. The
+established nullable Integer test retains null values and the original
+references. The focused registration and selected control passed in
+1m32s. The 1,132 frozen inputs match SHA-256
+`acda5994b4cc6fc6f5b9b94047b866b0e623d9a45fb3f79aabb50735d985467b`
+at base `7fb6d3063db83bcc80ad3dbc98bb79f2e6a1b039`.
+
+The wrapper fell 7.2103726 seconds from round one, with registration
+down 0.141 and selected linkage down 0.686. Compared with approved
+M238.7, the wrapper changed -101.1068787 seconds, registration
+-14.390 and selected linkage -5.204. Neither immediate comparison
+triggered a screen. The cumulative M229 wrapper change remains
++63.0494714 seconds, including +54.970 summed seconds in the two
+expanded CLI cases. The unaffected peer comparison and cumulative
+detail are in `build/m236-11/round-2/completion/timing.json`.
+
+Three alternating matched pairs reproduced both exact registered
+products and the byte-identical selected control. The sum of phase
+medians fell from 45.083029 to 44.801640 seconds, a change of
+-0.281389 seconds. The registered source build changed -0.106039,
+the separate Ceylon caller -0.081817 and typed javac -0.019559.
+The typed JAR and directory runs changed -0.000835 and +0.011528.
+The added witnesses share the existing verified compiler, javac and
+registration runs. See
+`build/m236-11/round-2/matched phases/comparisons.json`.
+[M236.11 round 2 evidence](milestone-236-11-checked-map-items-and-generic-lists.md#2026-11-28-round-2-traversal-and-shallow-snapshots)
+
+Independent round 2 approved the same frozen inputs, fourteen
+replay cases and the matched timing disposition. The 2.2412533
+seconds above the cap remain recorded under the batch override.

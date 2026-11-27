@@ -7659,10 +7659,13 @@ class CompileCommandTest {
         var containerActuals = root + "/DeclarationContainerActuals.java";
         var typeParameterConsumer = root + "/consumer/TypeArgumentCalls.ceylon";
         var typeParameterActuals = root + "/TypeArgumentActuals.java";
+        var itemsConsumer = root + "/consumer/MapItemsCalls.ceylon";
+        var itemsActuals = root + "/MapItemsActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
-                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity, keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals)) {
+                mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity,
+                keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals, itemsConsumer, itemsActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7710,7 +7713,8 @@ class CompileCommandTest {
         var mapLibrary = dir.resolve("linked Map consumer.jar");
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
-                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity, containerConsumer, typeParameterConsumer));
+                        "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
+                        containerConsumer, typeParameterConsumer, itemsConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7763,6 +7767,16 @@ class CompileCommandTest {
                     "ceylon/language/Correspondence.get(Ljava/lang/Object;)Ljava/lang/Object;")).count());
             assertEquals(2, argumentOperations.stream().filter(call -> call.equals(
                     "ceylon/language/Correspondence.defines(Ljava/lang/Object;)Z")).count());
+            var items = invocations(jarBytes(artifact, "consumer/MapItemsCalls.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            for (var target : List.of("ceylon/language/Map.getItems()Lceylon/language/Collection;",
+                    "ceylon/language/Collection.$clone()Lceylon/language/Collection;",
+                    "ceylon/language/Collection.contains(Ljava/lang/Object;)Z",
+                    "ceylon/language/Collection.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/Sequential.iterator()Lceylon/language/Iterator;",
+                    "ceylon/language/meta/model/Generic.getTypeArgumentList()Lceylon/language/Sequential;",
+                    "ceylon/language/meta/model/Generic.getTypeArgumentWithVarianceList()Lceylon/language/Sequential;"))
+                assertTrue(items.contains(target), items::toString);
             var identity = ClassFile.of().parse(jarBytes(artifact, "consumer/OptionalIntegerId.class"));
             var keep = identity.methods().stream().filter(method -> method.methodName().equalsString("keep")).findFirst().orElseThrow();
             assertEquals("(Lceylon/language/Integer;)Lceylon/language/Integer;", keep.methodType().stringValue());
@@ -7788,7 +7802,8 @@ class CompileCommandTest {
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
-                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals, keysActuals, containerActuals, typeParameterActuals)));
+                "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
+                keysActuals, containerActuals, typeParameterActuals, itemsActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

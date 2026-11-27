@@ -27,6 +27,20 @@ public final class TypeMetamodelObserver {
         var foreign = leftClass.getMethod("klass", Class.class, leftClass.arrayType())
                 .invoke(null, foreignCharacter, java.lang.reflect.Array.newInstance(leftClass, 0));
         failure(call, foreign, "Unbound nominal owner");
+        var foreignType = directory.definingLoader().loadClass("ceylon.language.meta.model.Type");
+        var localAnything = jar.definingLoader().loadClass("ceylon.language.Anything");
+        var klass = leftClass.getMethod("klass", Class.class, leftClass.arrayType());
+        var arguments = java.lang.reflect.Array.newInstance(leftClass, 1);
+        java.lang.reflect.Array.set(arguments, 0, klass.invoke(null, localAnything, java.lang.reflect.Array.newInstance(leftClass, 0)));
+        var foreignArrayDescriptor = klass.invoke(null, foreignType, arguments);
+        var array = jar.definingLoader().loadClass("ceylon.language.Array");
+        try {
+            array.getConstructor(leftClass, int.class, Object.class).newInstance(foreignArrayDescriptor, 0, null);
+            throw new AssertionError("foreign same-name array descriptor accepted");
+        } catch (InvocationTargetException failure) {
+            check(failure.getCause() instanceof IllegalArgumentException
+                    && failure.getCause().getMessage().contains("Array requires"), "array descriptor is defining-loader local");
+        }
         System.out.println("registered original Nothing metamodel and checked virtual slots");
     }
 

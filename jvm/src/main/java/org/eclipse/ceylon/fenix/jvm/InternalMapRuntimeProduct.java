@@ -41,7 +41,8 @@ final class InternalMapRuntimeProduct {
     private InternalMapRuntimeProduct() {}
 
     static void stage(Path sources, Collection<Path> javaFiles, VerifiedLanguageSourceSet.Result selection,
-                      byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary, KeyViewsRuntimeProduct keys) throws IOException {
+                      byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary, KeyViewsRuntimeProduct keys,
+                      MapItemsRuntimeProduct items) throws IOException {
         for (var pin : PINS.entrySet()) {
             if (!pin.getValue().equals(selection.sourceDigests().get(pin.getKey())))
                 throw new IOException("Unexpected checked Map source fingerprint: " + pin.getKey());
@@ -59,7 +60,7 @@ final class InternalMapRuntimeProduct {
         verifyCorrespondence(correspondenceFace);
         verifyCollection((Tree.InterfaceDefinition) collection);
         var mapSource = MAP.formatted(metadata(map)).replace("    @Override Map<? extends Key, ? extends Item> $clone();", summary.mapClone());
-        write(sources, javaFiles, "ceylon/language/Map.java", addMember(mapSource, keys.mapGetter()));
+        write(sources, javaFiles, "ceylon/language/Map.java", addMember(mapSource, keys.mapGetter() + items.mapMembers()));
         write(sources, javaFiles, "ceylon/language/Correspondence.java",
                 addMember(CORRESPONDENCE.formatted(metadata(correspondence)), keys.correspondenceGetter()));
         write(sources, javaFiles, "ceylon/language/Collection.java", COLLECTION.formatted(metadata(collection)));
@@ -69,7 +70,7 @@ final class InternalMapRuntimeProduct {
                 .replace("    @Override public final TypeDescriptor $correspondenceItem$()",
                         "    @Override public final TypeDescriptor $mapKey$() { return key; }\n"
                         + "    @Override public final TypeDescriptor $correspondenceItem$()");
-        write(sources, javaFiles, "ceylon/language/impl/BaseMap.java", baseSource);
+        write(sources, javaFiles, "ceylon/language/impl/BaseMap.java", addMember(baseSource, items.baseMembers()));
         var nativeSource = sources.resolve(NATIVE_PATH);
         Files.createDirectories(nativeSource.getParent());
         javaFiles.add(Files.write(nativeSource, raw, java.nio.file.StandardOpenOption.CREATE_NEW));

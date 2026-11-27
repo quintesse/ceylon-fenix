@@ -52,21 +52,21 @@ public final class InternalMapActuals {
         check(calls.at(table, present) == payload && calls.direct(table, storedNull) == null
                 && calls.at(table, absent) == null, "bracket and direct lookup");
         var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
-        var ordinary = ordinary(program, ceylon.language.Map.class, Object.class);
+        var ordinary = ordinary(program, long.class, ceylon.language.Map.class, Object.class);
         check(ordinary.invoke(null, table, present).equals(17L)
                 && ordinary.invoke(null, table, storedNull).equals(-1L)
                 && ordinary.invoke(null, table, absent).equals(-1L), "ordinary boxed-to-nullable lookup");
         check(backing.consume().equals(List.of("get:present", "get:nil", "get:absent",
                 "get:present", "get:nil", "get:absent")), "ordinary and separate lookups happen once");
-        var firstString = ordinary(program, Collection.class);
+        var firstString = ordinary(program, java.lang.String.class, Collection.class);
         var firstValues = new LocalCollection<>(String.instance("first"), String.instance("unread"));
         var noStrings = new LocalCollection<String>();
         check(firstString.invoke(null, firstValues).equals("first")
                 && firstString.invoke(null, noStrings).equals("empty")
                 && calls.firstString(firstValues).equals("first") && calls.firstString(noStrings).equals("empty")
                 && firstValues.pulls == 2 && noStrings.pulls == 2, "native String traversal and exact pulls");
-        var characterDefault = ordinary(program, ceylon.language.Map.class, Object.class, int.class);
-        var stringDefault = ordinary(program, ceylon.language.Map.class, Object.class, java.lang.String.class);
+        var characterDefault = ordinary(program, long.class, ceylon.language.Map.class, Object.class, int.class);
+        var stringDefault = ordinary(program, java.lang.String.class, ceylon.language.Map.class, Object.class, java.lang.String.class);
         check(characterDefault.invoke(null, table, present, (int) 'x').equals(17L)
                 && characterDefault.invoke(null, table, storedNull, (int) 'x').equals(-1L)
                 && characterDefault.invoke(null, table, absent, (int) 'x').equals((long) 'x')
@@ -80,7 +80,7 @@ public final class InternalMapActuals {
         var defaultEvents = List.of("defines:present", "get:present", "defines:nil", "get:nil", "defines:absent");
         check(backing.consume().equals(java.util.stream.Stream.of(defaultEvents, defaultEvents, defaultEvents)
                 .flatMap(List::stream).toList()), "each checked union read performs one native lookup");
-        var characterOrString = ordinary(program, ceylon.language.Map.class, int.class, Object.class);
+        var characterOrString = ordinary(program, java.lang.String.class, ceylon.language.Map.class, int.class, Object.class);
         var strings = new LinkedHashMap<String,String>();
         strings.put(present, String.instance("native item"));
         strings.put(storedNull, null);
@@ -244,9 +244,10 @@ public final class InternalMapActuals {
         }
     }
 
-    private static java.lang.reflect.Method ordinary(java.lang.Class<?> program, java.lang.Class<?>... parameters) {
+    private static java.lang.reflect.Method ordinary(java.lang.Class<?> program, java.lang.Class<?> result, java.lang.Class<?>... parameters) {
         var method = java.util.Arrays.stream(program.getDeclaredMethods())
-                .filter(candidate -> java.util.Arrays.equals(candidate.getParameterTypes(), parameters))
+                .filter(candidate -> candidate.getReturnType() == result
+                        && java.util.Arrays.equals(candidate.getParameterTypes(), parameters))
                 .findFirst().orElseThrow();
         method.setAccessible(true);
         return method;

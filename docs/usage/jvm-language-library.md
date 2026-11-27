@@ -1987,3 +1987,18 @@ A separate Ceylon library can look up and iterate those two exact map
 types. Public applied class dispatch, named constructors, nonempty open
 bounds and general Generic list operations remain outside this slice.
 [Contract](../../specs/r4-registered-type-parameter-maps.md)
+
+### Registered Map items and closed type argument lists
+
+With the source-backed registered product, `Map.items` returns a live
+Collection whose iterator projects the actual entries in encounter order.
+Duplicates and null values remain visible. Its clone returns the shallow
+sequence snapshot as the same concrete Collection and Sequential object.
+Item bags compare and hash by nonnull frequencies.
+
+A same-loader Java caller with the original registered Type and Variance
+maps can supply a public Generic receiver to the two native Metamodel list
+helpers. A separate Ceylon library can read the selected Generic lists and
+the typed Map.items views. Empty results use the canonical Empty singleton.
+Public applied class or function creation remains open.
+[Contract](../../specs/r4-checked-map-items-and-generic-lists.md)

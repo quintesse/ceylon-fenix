@@ -134,6 +134,8 @@ public final class TypeArgumentActuals {
         refuse(() -> Metamodel.getTypeArguments(singleton,resolvedCharacter),"matching registered declaration");
         refuse(() -> Metamodel.getOrCreateMetamodel(java.lang.String.class),"Unbound nominal owner");
         refuse(() -> Metamodel.getAppliedMetamodel(closed),"Declaration type not supported");
+        MapItemsActuals.verify(first, second, other,
+                Metamodel.getTypeArgumentWithVariances(character, resolvedCharacter), parameter);
         return new Object[]{character,singleton,parameter,reference,first,second};
     }
 

@@ -112,6 +112,7 @@ final class SourceLibrarySymbols {
     private boolean keyViews;
     private boolean declarationContainers;
     private boolean typeParameterMaps;
+    private boolean mapItems;
     private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
@@ -157,7 +158,7 @@ final class SourceLibrarySymbols {
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
-            boolean declarationContainers, boolean typeParameterMaps) {
+            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -166,6 +167,7 @@ final class SourceLibrarySymbols {
         symbols.keyViews = keyViews;
         symbols.declarationContainers = declarationContainers;
         symbols.typeParameterMaps = typeParameterMaps;
+        symbols.mapItems = mapItems;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -225,8 +227,9 @@ final class SourceLibrarySymbols {
         if (entryTuple && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
                     && (name.equals("ceylon.language.meta.model")
-                        && List.of("Type", "TypeArgument").stream().anyMatch(symbol -> member.getDeclarationModel()
+                        && (List.of("Type", "TypeArgument").stream().anyMatch(symbol -> member.getDeclarationModel()
                             == EntryTupleMetamodelProduct.model(member.getUnit(), name, symbol))
+                            || mapItems && LinkedMapItems.importable(member.getDeclarationModel(), member.getUnit()))
                         || name.equals("ceylon.language.meta.declaration") && member.getDeclarationModel()
                             == EntryTupleMetamodelProduct.model(member.getUnit(), name, "Variance")))) return;
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
@@ -533,6 +536,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (mapItems) {
+            var itemsType = LinkedMapItems.signature(type, unit);
+            if (itemsType != null) return itemsType;
+        }
         if (typeParameterMaps) {
             var declarationType = LinkedTypeParameterMaps.signature(type, unit);
             if (declarationType != null) return declarationType;
@@ -930,6 +937,8 @@ final class SourceLibrarySymbols {
                         && (LinkedMapRuntime.face(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit(), typeParameterMaps) != null
                             || typeParameterMaps && LinkedTypeParameterMaps.sequenceElement(
                                     iterator.getSpecifierExpression().getExpression().getTypeModel(),loop.getUnit())!=null
+                            || mapItems && LinkedMapItems.traversalElement(
+                                    iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null
                             || keyViews && LinkedKeyViews.face(iterator.getSpecifierExpression().getExpression().getTypeModel(),
                                     loop.getUnit()) == LinkedKeyViews.SET
                             || declarationContainers && LinkedDeclarationContainers.sequenceElement(
@@ -1051,7 +1060,8 @@ final class SourceLibrarySymbols {
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
             }
             case Tree.ClassLiteral literal when typeParameterMaps && LinkedTypeParameterMaps.literal(literal) != null -> {}
-            case Tree.IndexExpression index when typeParameterMaps && LinkedTypeParameterMaps.sequenceIndex(index) -> {
+            case Tree.IndexExpression index when typeParameterMaps && LinkedTypeParameterMaps.sequenceIndex(index)
+                    || mapItems && LinkedMapItems.sequenceIndex(index) -> {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
             }
@@ -1125,7 +1135,8 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
-                if (typeParameterMaps && LinkedTypeParameterMaps.member(member) != null && member.getDeclaration() instanceof Value) {
+                if ((typeParameterMaps && LinkedTypeParameterMaps.member(member) != null
+                        || mapItems && LinkedMapItems.member(member) != null) && member.getDeclaration() instanceof Value) {
                     expression(member.getPrimary());
                     break;
                 }
@@ -1199,8 +1210,9 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
-                if (typeParameterMaps && primary instanceof Tree.QualifiedMemberExpression access
-                        && LinkedTypeParameterMaps.member(access) != null && access.getDeclaration() instanceof Function function) {
+                if (primary instanceof Tree.QualifiedMemberExpression access && access.getDeclaration() instanceof Function function
+                        && (typeParameterMaps && LinkedTypeParameterMaps.member(access) != null
+                            || mapItems && LinkedMapItems.member(access) != null)) {
                     var written = CheckedArguments.written(invocation, function);
                     if (written == null || written.size() != function.getFirstParameterList().getParameters().size())
                         reject(invocation, "Registered declaration calls require their checked arguments");

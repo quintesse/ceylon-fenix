@@ -1,5 +1,24 @@
 import ceylon.language.meta { literal=typeLiteral, modules }
-import ceylon.language.meta.declaration { ClassWithInitializerDeclaration }
+import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, Variance }
+import ceylon.language.meta.model { Generic, Type }
+
+Type<Anything>? ordinaryTypeArguments(Generic input) {
+    for (item in input.typeArgumentList) { return item; }
+    return null;
+}
+
+[Type<Anything>,Variance]? ordinaryVariantArguments(Generic input) {
+    for (item in input.typeArgumentWithVarianceList) { return item; }
+    return null;
+}
+
+[Type<Anything>,Variance]? ordinaryPairItems(Collection<[Type<Anything>,Variance]> input) {
+    for (item in input) { return item; }
+    return null;
+}
+
+Boolean ordinaryPairContains(Collection<[Type<Anything>,Variance]> input, [Type<Anything>,Variance] pair)
+    => input.contains(pair);
 
 Integer ordinaryLookup(Map<String,Integer?> table, Object key) {
     Integer? found = table[key];

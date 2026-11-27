@@ -1091,7 +1091,8 @@ final class ScalarLowering {
                     if (n instanceof Tree.QualifiedMemberExpression access && LinkedDeclarationContainers.member(access) != null
                             || type != null && LinkedDeclarationContainers.sequenceElement(type, n.getUnit()) != null
                             || linkedTypeParameterMaps && (n instanceof Tree.QualifiedMemberExpression access
-                                  && LinkedTypeParameterMaps.member(access) != null || LinkedTypeParameterMaps.sequenceElement(type, n.getUnit()) != null)) {
+                                  && registeredTypeMember(access) != null || LinkedTypeParameterMaps.sequenceElement(type, n.getUnit()) != null)
+                            || linkedMapItems && LinkedMapItems.sequenceElement(type, n.getUnit()) != null) {
                         super.visitAny(n);
                         return;
                     }
@@ -1281,7 +1282,8 @@ final class ScalarLowering {
             @Override public void visit(Tree.BaseType n) {
                 if (linkedModulesGetter != null && n.getTypeModel() != null
                         && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
-                        || linkedTypeParameterMaps && LinkedTypeParameterMaps.sequenceElement(n.getTypeModel(), n.getUnit()) != null) {
+                        || linkedTypeParameterMaps && LinkedTypeParameterMaps.sequenceElement(n.getTypeModel(), n.getUnit()) != null
+                        || linkedMapItems && LinkedMapItems.sequenceElement(n.getTypeModel(), n.getUnit()) != null) {
                     super.visit(n);
                     return;
                 }
@@ -1329,6 +1331,7 @@ final class ScalarLowering {
             @Override public void visit(Tree.SequenceType n) {
                 if (linkedModulesGetter != null && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedTypeParameterMaps && LinkedTypeParameterMaps.sequenceElement(n.getTypeModel(), n.getUnit()) != null
+                        || linkedMapItems && LinkedMapItems.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedEmptySequence && linkedSequenceCarrier(n.getTypeModel()) != null) {
                     super.visit(n);
                     return;
@@ -1354,6 +1357,7 @@ final class ScalarLowering {
                 if (linkedModulesGetter != null && LinkedDeclarationContainers.index(n)
                         || linkedTypeParameterMaps && (LinkedTypeParameterMaps.sequenceIndex(n)
                             || LinkedTypeParameterMaps.map(n.getPrimary().getTypeModel(), n.getUnit()) != null)
+                        || linkedMapItems && LinkedMapItems.sequenceIndex(n)
                         || linkedFloatArray && LinkedFloatArray.index(n)) {
                     super.visit(n);
                     return;
@@ -2144,6 +2148,7 @@ final class ScalarLowering {
     private LinkedKeyViews.Calls keyViews;
     private CheckedOrderingRuntimeProduct.Slot linkedModulesGetter;
     private boolean linkedTypeParameterMaps;
+    private boolean linkedMapItems;
     private boolean summaryCallbackContext;
     private final Set<Declaration> summaryParameters = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> summaryArrayParameters = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2559,6 +2564,10 @@ final class ScalarLowering {
             var absent = activeFloatAbsence.absent();
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
+        }
+        if (linkedMapItems) {
+            var face = LinkedMapItems.carrier(t, unit);
+            if (face != null) return face;
         }
         if (linkedTypeParameterMaps) {
             var carrier = LinkedTypeParameterMaps.carrier(t, unit);
@@ -3521,6 +3530,7 @@ final class ScalarLowering {
     }
 
     private boolean allowedImport(Declaration d) {
+        if (linkedMapItems && LinkedMapItems.importable(d, unit)) return true;
         if (linkedTypeParameterMaps && LinkedTypeParameterMaps.importable(d, unit)) return true;
         if (linkedModulesGetter != null && LinkedDeclarationContainers.importable(d, unit)) return true;
         if (linkedEntryTuple && (d == metamodelDeclaration("ceylon.language.meta.model", "Type")
@@ -3817,6 +3827,7 @@ final class ScalarLowering {
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
             linkedTypeParameterMaps = runtime.hasTypeParameterMaps();
+            linkedMapItems = runtime.hasMapItems();
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();
@@ -6771,6 +6782,11 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedMapItems && (source.type().equals(LinkedTypeParameterMaps.SEQUENTIAL)
+                        || source.type().equals(LinkedMapRuntime.COLLECTION))) {
+                    var element = LinkedMapItems.traversalElement(sourceType, unit);
+                    if (element != null) return linkedMapTraversal(f, single, input, source, element);
+                }
                 if (linkedTypeParameterMaps && source.type().equals(LinkedTypeParameterMaps.SEQUENTIAL)) {
                     var parameter = LinkedTypeParameterMaps.sequenceElement(sourceType, unit);
                     if (parameter != null) return linkedMapTraversal(f, single, input, source, parameter);
@@ -8336,10 +8352,11 @@ final class ScalarLowering {
                                 List.of(new RuntimeField(Kind.ERASED, "ceylon.language." + target.getName(), "class", loc(t))),loc(t)),loc(t));
             }
             if (t instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() instanceof Value) {
-                var slot = LinkedTypeParameterMaps.member(member);
+                var slot = registeredTypeMember(member);
                 if (slot != null) return typeParameterMember(member,slot,List.of(),t,expr(member.getPrimary()));
             }
-            if (t instanceof Tree.IndexExpression index && LinkedTypeParameterMaps.sequenceIndex(index)) {
+            if (t instanceof Tree.IndexExpression index && (LinkedTypeParameterMaps.sequenceIndex(index)
+                    || linkedMapItems && LinkedMapItems.sequenceIndex(index))) {
                 var key = ((Tree.Element)index.getElementOrRange()).getExpression();
                 return new CastExpr(scalar(t.getTypeModel(),t),new RuntimeMemberCall(Kind.ERASED,
                         expr(index.getPrimary()),"getFromFirst",List.of(expr(key)),loc(t)),loc(t));
@@ -9852,10 +9869,15 @@ final class ScalarLowering {
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedTypeParameterMaps && c.getPrimary() instanceof Tree.QualifiedMemberExpression access
                 && access.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function) {
-            var slot = LinkedTypeParameterMaps.member(access);
+            var slot = registeredTypeMember(access);
             if (slot != null) {
                 var written = CheckedArguments.written(c,function);
                 if (written == null || written.size()!=slot.arity()) reject(c,"Registered declaration calls require their checked arguments");
+                if (slot.method().equals("contains")) {
+                    var input = written.firstEntry().getValue();
+                    return linkedMapRead(expr(access.getPrimary()), LinkedMapRuntime.Slot.CONTAINS,
+                            List.of(entryTupleBox(expr(input), input)), c.getTypeModel(), c);
+                }
                 return typeParameterMember(access,slot,written.values().stream().map(this::expr).toList(),c,expr(access.getPrimary()));
             }
         }
@@ -10537,6 +10559,11 @@ final class ScalarLowering {
         }
         if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
         return function.isDeclaredVoid() || statement || result == NonReturning.INSTANCE ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+
+    private LinkedTypeParameterMaps.Member registeredTypeMember(Tree.QualifiedMemberExpression member) {
+        var slots = linkedMapItems ? LinkedMapItems.member(member) : null;
+        return slots != null ? slots : LinkedTypeParameterMaps.member(member);
     }
 
     private Expr typeMetamodelCall(Tree.InvocationExpression call) {

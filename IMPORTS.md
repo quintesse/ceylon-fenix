@@ -3111,3 +3111,15 @@ The adapted paths use the loader-local graph for native ownership and
 locking, limit lazy parameter initialization to the admitted recipe, and
 represent the declared two-position map item in the existing Tuple
 descriptor. [M238.7 implementation](docs/history/milestone-238-7-registered-type-parameter-maps.md)
+
+## M236.11 checked Map items and native argument lists
+
+The existing checked export supplies `Map.ceylon`, `Iterable.ceylon`,
+`Sequence.ceylon`, `Empty.ceylon`, `ArraySequence.ceylon` and
+`meta/model/Generic.ceylon` at the pinned revision. The two original closed
+Generic helper bodies come from the already pinned complete Metamodel.java.
+The builder verifies the raw spans before selecting each parsed Generic
+overload. The first reuses the same declared Type descriptor as the native
+map builder. The second retains the declared two-position Tuple descriptor.
+No raw source or license file changes.
+[M236.11 implementation](docs/history/milestone-236-11-checked-map-items-and-generic-lists.md)

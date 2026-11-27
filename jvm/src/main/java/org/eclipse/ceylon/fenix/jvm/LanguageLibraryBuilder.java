@@ -832,6 +832,8 @@ public final class LanguageLibraryBuilder {
                 ? DeclarationContainersProduct.emit(checkedAllocation, generated, registeredSources.modules()) : null;
         var typeParameters = registeredMixed
                 ? TypeParameterMapsProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
+        var mapItems = registeredMixed
+                ? MapItemsRuntimeProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1014,7 +1016,8 @@ public final class LanguageLibraryBuilder {
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
-                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance, checkedSummary, checkedKeys);
+                InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance,
+                        checkedSummary, checkedKeys, mapItems);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (declarationContainers != null) declarationContainers.stage(sources, stage.resolve("declaration-inputs"), javaFiles,
@@ -1032,6 +1035,7 @@ public final class LanguageLibraryBuilder {
             if (checkedKeys != null) checkedKeys.record(classes);
             if (declarationContainers != null) declarationContainers.record(classes);
             if (typeParameters != null) typeParameters.record(classes);
+            if (mapItems != null) mapItems.record(classes, provenance);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

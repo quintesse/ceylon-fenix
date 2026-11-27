@@ -36,14 +36,16 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageS
 
 /** Shared symbols for checked families that publish into one mixed source tree. */
 final class CheckedRuntimeAllocation {
-    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, CONTAINERS, TYPE_PARAMETERS, SHARED }
+    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, CONTAINERS, TYPE_PARAMETERS, ITEMS, SHARED }
     private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source) {}
     record Contribution(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration, Slot slot, String role,
                         List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}
     record ContributionCall(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration,
-                            Reference reference, Slot from, Slot target, Opcode opcode) {}
+                            Reference reference, Slot from, Slot target, Opcode opcode, Slot provider) {}
     private record Erasure(String owner, String name, String inputs) {}
-    record Invocation(Slot slot, Opcode opcode) {}
+    record Invocation(Slot slot, Opcode opcode, Slot provider) {
+        Invocation(Slot slot, Opcode opcode) { this(slot, opcode, slot); }
+    }
     private record Dispatch(CheckedDeclarationGraph.Site source, Node syntax, Declaration declaration,
                             Reference reference, Slot from, Invocation target, Slot provider, Module module) {}
     record Companion(Slot accessor, Slot constructor) {
@@ -377,13 +379,13 @@ final class CheckedRuntimeAllocation {
                     models.put(Object.class.getName(), ClassFile.of().parse(raw.readAllBytes()));
                 }
             }
-            var provider = CheckedOrderingRuntimeProduct.verify(classes, models, call.target());
+            var provider = CheckedOrderingRuntimeProduct.verify(classes, models, call.provider());
             if (provider.flags().has(AccessFlag.STATIC) != (call.opcode() == Opcode.INVOKESTATIC))
                 throw new IOException(call.site().location() + ": invalid contribution invoke kind " + call.target());
             requireInvoke(classes, models, call.from(), new Invocation(call.target(), call.opcode()), call.site().location());
         }
         for (var entry : derivedInvocations.entrySet()) for (var target : entry.getValue()) {
-            CheckedOrderingRuntimeProduct.verify(classes, models, target.slot());
+            CheckedOrderingRuntimeProduct.verify(classes, models, target.provider());
             requireInvoke(classes, models, entry.getKey(), target, entry.getKey().symbol());
         }
     }
@@ -411,7 +413,11 @@ final class CheckedRuntimeAllocation {
     }
 
     void claimAnchoredOwner(Node syntax, String binary, String source) {
-        claimOwner(graph.site(syntax), Writer.KEYS, binary, source);
+        claimAnchoredOwner(syntax, Writer.KEYS, binary, source);
+    }
+
+    void claimAnchoredOwner(Node syntax, Writer writer, String binary, String source) {
+        claimOwner(graph.site(syntax), writer, binary, source);
     }
 
     private void claimOwner(CheckedDeclarationGraph.Site site, Writer writer, String binary, String source) {
@@ -460,6 +466,11 @@ final class CheckedRuntimeAllocation {
 
     ContributionCall contributionCall(Node anchor, Node syntax, Declaration declaration,
                                       Slot from, Slot target, Opcode opcode) {
+        return contributionCall(anchor, syntax, declaration, from, target, opcode, target);
+    }
+
+    ContributionCall contributionCall(Node anchor, Node syntax, Declaration declaration,
+                                      Slot from, Slot target, Opcode opcode, Slot provider) {
         var site = graph.site(anchor);
         var indexed = graph.expressionSite(syntax);
         var use = indexed == null ? site : indexed;
@@ -473,14 +484,18 @@ final class CheckedRuntimeAllocation {
                 .map(CheckedDeclarationGraph.Edge::reference).filter(java.util.Objects::nonNull).findFirst().orElse(null);
         if (!resolved && !operator)
             throw new IllegalStateException(site.location() + ": missing checked expression target " + declaration);
-        var call = new ContributionCall(site, syntax, declaration, reference, from, target, opcode);
+        var call = new ContributionCall(site, syntax, declaration, reference, from, target, opcode, provider);
         contributionCalls.add(call);
         return call;
     }
 
     void checkDerivedInvocation(Slot from, Slot target, Opcode opcode) {
+        checkInheritedInvocation(from, target, target, opcode);
+    }
+
+    void checkInheritedInvocation(Slot from, Slot target, Slot provider, Opcode opcode) {
         var targets = new ArrayList<>(derivedInvocations.getOrDefault(from, List.of()));
-        targets.add(new Invocation(target, opcode));
+        targets.add(new Invocation(target, opcode, provider));
         derivedInvocations.put(from, List.copyOf(targets));
     }
 
