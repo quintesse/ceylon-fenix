@@ -52,8 +52,17 @@ public final class VerifiedStreamUnit {
         this.indexed=indexed;
         this.chain=chain;
     }
+    public static VerifiedStreamUnit verifiedExport(Resource resource, VerifiedLanguageSourceSet.Result selection) {
+        var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
+        var unit = units.stream().filter(candidate -> VerifiedLanguageSourceSet.matchesSource(candidate, resource.source()))
+                .findFirst().orElseThrow();
+        if (!resource.sha256().equals(selection.sourceDigests().get(unit.sourceName())))
+            throw new IllegalArgumentException("Unverified stream source export " + unit.sourceName());
+        return verified(resource, units, unit.compilationUnit().getUnit().getPackage().getModule());
+    }
+
     static VerifiedStreamUnit verified(Resource resource,List<CheckedUnit> units,Module module) {
-        var matches=units.stream().filter(u->u.sourceName().equals(resource.source())).toList();require(matches.size()==1);
+        var matches=units.stream().filter(u->VerifiedLanguageSourceSet.matchesSource(u,resource.source())).toList();require(matches.size()==1);
         var unit=matches.getFirst();var ds=unit.compilationUnit().getDeclarations();
         require(ds.size()==(resource.name().equals("Iterable")?5:1) && ds.getFirst() instanceof Tree.InterfaceDefinition);
         var syntax=(Tree.InterfaceDefinition)ds.getFirst();var model=syntax.getDeclarationModel();var pkg=module.getPackage("ceylon.language");

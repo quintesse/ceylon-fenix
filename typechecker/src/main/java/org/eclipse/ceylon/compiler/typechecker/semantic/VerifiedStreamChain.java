@@ -56,7 +56,7 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
                 && open.getType().isExactly(unit.getIteratorType(payload))
                 && open.getFirstParameterList().getParameters().isEmpty());
         var construction = (Tree.InvocationExpression) iterator.getSpecifierExpression().getExpression().getTerm();
-        var cursorUnit = units.stream().filter(u -> u.sourceName().equals(VerifiedStreamUnit.CHAINED_ITERATOR.source()))
+        var cursorUnit = units.stream().filter(u -> VerifiedLanguageSourceSet.matchesSource(u, VerifiedStreamUnit.CHAINED_ITERATOR.source()))
                 .findFirst().orElseThrow();
         var cursor = verifyCursor(cursorUnit, iterable);
         var arguments = arguments(construction);

@@ -1666,6 +1666,7 @@ final class LanguageRuntime {
             new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
     private static final Pin RUNTIME_NOMINAL_INDEX =
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
+    private static final Pin REGISTERED_MIXED_INDEX = new Pin(56296, "595678a9bb44672b367deefe5841b6276a4b67eb1da3d2b9fa113929f8b7daf1");
     private static final Pin RUNTIME_ENTRY_TUPLE_INDEX = new Pin(32192, "053c6173197fb38e82395e0ef0891f88414838747f000c57609f56e2fc5e0450");
     private static final Pin RUNTIME_TYPE_METAMODEL_INDEX = new Pin(29865, "25971823a7e65f11401dce5745ac18c723dbb43f5bd8551d3ab54150279dc0b6");
     private static final Pin RUNTIME_BINARY_INDEX =
@@ -1709,6 +1710,11 @@ final class LanguageRuntime {
         try (var input = archive.getInputStream(index)) {
             return indexedPins(input.readNBytes(pin.size() + 1), pin, product);
         }
+    }
+
+    static void verifyRegisteredMixedPayload(Path classes) throws IOException {
+        var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
+        verifyPayload(classes, indexedPins(index, REGISTERED_MIXED_INDEX, "Registered mixed runtime"), Set.of());
     }
 
     static void verifyEntryTuplePayload(Path classes) throws IOException {
@@ -1774,8 +1780,11 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(COMPLETE_INTEGER) != null
-                        ? indexedPins(jar, COMPLETE_INTEGER_INDEX, "Mixed complete Integer")
+                boolean completeInteger = jar.getJarEntry(COMPLETE_INTEGER) != null;
+                boolean entryTuple = jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null;
+                var pins = completeInteger && entryTuple
+                        ? indexedPins(jar, REGISTERED_MIXED_INDEX, "Registered mixed runtime")
+                        : completeInteger ? indexedPins(jar, COMPLETE_INTEGER_INDEX, "Mixed complete Integer")
                         : jar.getJarEntry(INTEGER_PARSER) != null
                         ? indexedPins(jar, INTEGER_PARSER_INDEX, "Checked Integer parser")
                         : jar.getJarEntry(MIXED_FLOAT) != null
@@ -1790,7 +1799,7 @@ final class LanguageRuntime {
                         ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
                         : jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
                         ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")
-                        : jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null
+                        : entryTuple
                         ? indexedPins(jar, RUNTIME_ENTRY_TUPLE_INDEX, "Entry and Tuple metamodel runtime")
                         : jar.getJarEntry(TypeMetamodelProduct.RECORD) != null
                         ? indexedPins(jar, RUNTIME_TYPE_METAMODEL_INDEX, "Type metamodel runtime")
@@ -1942,6 +1951,8 @@ final class LanguageRuntime {
 
     boolean hasCompleteInteger() { return entries.containsKey(COMPLETE_INTEGER); }
     boolean hasIntegerParser() { return entries.containsKey(INTEGER_PARSER); }
+
+    boolean hasListPrefix() { return entries.containsKey(LIST_PREFIX_RECORD); }
 
     boolean hasEntryTupleMetamodel() { return entries.containsKey(EntryTupleMetamodelProduct.RECORD); }
     boolean hasTypeMetamodel() { return entries.containsKey(TypeMetamodelProduct.RECORD); }

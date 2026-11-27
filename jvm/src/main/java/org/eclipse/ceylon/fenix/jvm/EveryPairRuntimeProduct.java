@@ -5,7 +5,6 @@ import java.lang.invoke.MethodType;
 import java.util.List;
 import java.util.Map;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction;
-import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
@@ -27,7 +26,7 @@ final class EveryPairRuntimeProduct {
 
     private EveryPairRuntimeProduct() {}
 
-    static void emit(VerifiedLanguageFunction checked, VerifiedSequences sequences, Map<String, String> generated) {
+    static void emit(VerifiedLanguageFunction checked, Tree.InterfaceDefinition list, Map<String, String> generated) {
         var method = (Tree.MethodDefinition) checked.method();
         var unit = method.getUnit();
         var params = checked.declaration().getFirstParameterList().getParameters();
@@ -55,7 +54,7 @@ final class EveryPairRuntimeProduct {
         require(clause.getBlock().getStatements().size() == 1
                 && booleanReturn(clause.getBlock().getStatements().getFirst(), unit, "false")
                 && booleanReturn(statements.getLast(), unit, "true"), "short-circuit and exhaustion results");
-        verifyListPredicate(sequences);
+        verifyListPredicate(list);
         var anything = (org.eclipse.ceylon.model.typechecker.model.Class) unit.getAnythingType().getDeclaration();
         require(anything.isShared() && anything.isAbstract()
                 && anything.getCaseTypes().size() == 2
@@ -129,8 +128,7 @@ final class EveryPairRuntimeProduct {
                 && reference(result.getExpression().getTerm(), unit.getLanguageModuleDeclaration(name));
     }
 
-    private static void verifyListPredicate(VerifiedSequences sequences) {
-        var list = (Tree.InterfaceDefinition) sequences.list().syntax();
+    private static void verifyListPredicate(Tree.InterfaceDefinition list) {
         var startsWith = (Tree.MethodDeclaration) list.getInterfaceBody().getStatements().stream()
                 .filter(statement -> statement instanceof Tree.MethodDeclaration method
                         && method.getDeclarationModel().getName().equals("startsWith")).findFirst().orElseThrow();

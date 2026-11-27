@@ -45,7 +45,7 @@ final class SelectedArrayRuntimeProduct {
     private SelectedArrayRuntimeProduct() {}
 
     static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativePath, byte[] original,
-                         CheckedEmissionRuntimeProduct.ArrayRefinement refinement,
+                         CheckedEmissionRuntimeProduct.ArrayRefinement refinement, boolean listPrefix,
                          Map<String, String> generated) {
         var arrayUnit = unit(selection, ARRAY_SOURCE);
         var listUnit = unit(selection, LIST_SOURCE);
@@ -86,7 +86,7 @@ final class SelectedArrayRuntimeProduct {
                 && sequence.getType().getCaseTypes().stream().anyMatch(type -> type.isExactly(unit.getSequenceType(element)))
                 && parameterTypes(sequence).isEmpty(), "native storage and snapshot slots");
 
-        FloatIndexedRuntimeProduct.emitSelectedTail(list, generated);
+        FloatIndexedRuntimeProduct.emitSelectedTail(list, listPrefix, generated);
         generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original, refinement.javaParent()));
 
         var outputs = new IdentityHashMap<Branch, Binding>();

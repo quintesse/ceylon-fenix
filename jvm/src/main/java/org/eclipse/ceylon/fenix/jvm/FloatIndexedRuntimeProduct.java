@@ -55,7 +55,7 @@ final class FloatIndexedRuntimeProduct {
                 """.stripTrailing() + stream.substring(boundary));
     }
 
-    static void emitSelectedTail(Tree.InterfaceDefinition checked, Map<String, String> generated) {
+    static void emitSelectedTail(Tree.InterfaceDefinition checked, boolean listPrefix, Map<String, String> generated) {
         verifyList(checked);
         var tail = REST.formatted("", """
                 var owner = elementType.getKlass();
@@ -72,6 +72,7 @@ final class FloatIndexedRuntimeProduct {
         generated.put("ceylon/language/List$impl.java", """
                 package ceylon.language;
 
+                """ + (listPrefix ? "import org.eclipse.ceylon.compiler.java.language.AbstractCallable;\n" : "") + """
                 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
                 public final class List$impl<Element> {
@@ -88,8 +89,7 @@ final class FloatIndexedRuntimeProduct {
                         if (element == null && !elementType.containsNull()) throw missingElement(elementType);
                         return element;
                     }
-                }
-                """);
+                """ + (listPrefix ? ListPrefixRuntimeProduct.members() : "") + "}\n");
     }
 
     private static final String REST = """

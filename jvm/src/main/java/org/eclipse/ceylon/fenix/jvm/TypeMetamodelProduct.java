@@ -67,7 +67,7 @@ final class TypeMetamodelProduct {
 
     static TypeMetamodelProduct stage(Path stage, Path sources, Collection<Path> javaFiles,
             VerifiedLanguageSourceSet.Result selection, byte[] nativeSource,
-            Function<String, InputStream> resources, Map<String, String> provenance) throws IOException {
+            Function<String, InputStream> resources, Map<String, String> provenance, boolean mixed) throws IOException {
         var unit = SelectedArrayRuntimeProduct.unit(selection, HEADER);
         if (!unit.javaCounterparts().equals(List.of(NATIVE)) || unit.selectedDeclarations().size() != 1
                 || !(unit.selectedDeclarations().getFirst().declaration() instanceof Tree.MethodDeclaration method)
@@ -78,7 +78,7 @@ final class TypeMetamodelProduct {
         var all = new TreeMap<>(checked.sources());
         all.put(NATIVE_OWNER + ".java", new String(nativeSource, StandardCharsets.UTF_8));
         all.put(OWNER + ".java", metamodelSource(stage, resources));
-        for (var entry : EntryTupleMetamodelProduct.checked(selection, javaFiles, provenance).entrySet())
+        for (var entry : EntryTupleMetamodelProduct.checked(selection, javaFiles, provenance, mixed).entrySet())
             if (all.putIfAbsent(entry.getKey(), entry.getValue()) != null)
                 throw new IOException("Duplicate checked metamodel source " + entry.getKey());
         for (var metadata : Map.of(
@@ -87,8 +87,13 @@ final class TypeMetamodelProduct {
                 "Annotations", "858b8a280fc2f967790fe2eaaaef9ae7ace969aa25ce7d8e41b6ed7ce353b780",
                 "Annotation", "30229cc78011f668df52d55f6de334d8f5261bf77fc45aa0eb374540e58354ba").entrySet()) {
             var path = "org/eclipse/ceylon/compiler/java/metadata/" + metadata.getKey() + ".java";
-            all.put(path, metadataSource(resources, path, metadata.getValue()));
-            provenance.put("model/src/" + path, metadata.getValue());
+            if (mixed) {
+                if (!metadata.getValue().equals(provenance.get("model/src/" + path)))
+                    throw new IOException("Missing pinned catalog metadata " + path);
+            } else {
+                all.put(path, metadataSource(resources, path, metadata.getValue()));
+                provenance.put("model/src/" + path, metadata.getValue());
+            }
         }
         for (var entry : all.entrySet()) {
             var path = sources.resolve(entry.getKey());

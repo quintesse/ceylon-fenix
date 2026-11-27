@@ -35,6 +35,7 @@ final class RuntimeModelProduct {
     private static final String STRING_OWNER = "ceylon.language.String";
     private static final String STRING_DECLARATION = "language/src/ceylon/language/String.ceylon";
     private static final String LICENSE = "META-INF/licenses/common-LICENSE";
+    static final String NON_NULL = "org/eclipse/ceylon/common/NonNull.java";
 
     private final Map<String, String> owners = new TreeMap<>();
     private final byte[] manifest;
@@ -67,13 +68,20 @@ final class RuntimeModelProduct {
         license = pinned(resources, "common-LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30");
     }
 
-    static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources, boolean typeMetamodel)
+    static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources,
+                                     boolean typeMetamodel, Path sharedNonNull)
             throws IOException {
         var product = new RuntimeModelProduct(resources, typeMetamodel);
         for (var line : lines(product.manifest).stream().skip(1).toList()) {
             var row = line.split("\\t", -1);
             var relative = row[0].substring(LOCAL_ROOT.length());
-            javaFiles.add(write(sources.resolve(relative), pinned(resources, "java/" + relative, row[1])));
+            var input = pinned(resources, "java/" + relative, row[1]);
+            if (sharedNonNull != null && relative.equals(NON_NULL)) {
+                if (!javaFiles.contains(sharedNonNull) || !java.util.Arrays.equals(input, Files.readAllBytes(sharedNonNull)))
+                    throw new IOException("Conflicting shared runtime model source " + relative);
+            } else {
+                javaFiles.add(write(sources.resolve(relative), input));
+            }
             product.owners.put(relative, row[0]);
         }
         for (var input : product.support.entrySet())
@@ -81,11 +89,10 @@ final class RuntimeModelProduct {
         return product;
     }
 
-    void record(Path classes, VerifiedLanguageSlice checked, Map<String, String> provenance,
+    void record(Path classes, String checkedName, Map<String, String> provenance,
             String nativeStringSource, String nativeStringDigest) throws IOException {
         var graphBinding = new StringBuilder("owner\tpackage\tdeclaration\tsource\tnative_source\n");
         var nativeOwner = ClassFile.of().parse(classes.resolve(StringRuntimeProduct.SOURCE.replace(".java", ".class")));
-        var checkedName = checked.stringDeclaration();
         var separator = checkedName.lastIndexOf("::");
         var pkg = checkedName.substring(0, separator);
         if (!nativeOwner.thisClass().asInternalName().replace('/', '.').equals(STRING_OWNER)
@@ -125,7 +132,11 @@ final class RuntimeModelProduct {
         write(classes.resolve(SOURCE_RECORD), sources.toString().getBytes(StandardCharsets.UTF_8));
         write(classes.resolve(CLASS_RECORD), classRecord.toString().getBytes(StandardCharsets.UTF_8));
         write(classes.resolve(BINDING), graphBinding.toString().getBytes(StandardCharsets.UTF_8));
-        write(classes.resolve(LICENSE), license);
+        var runtimeLicense = classes.resolve(LICENSE);
+        if (Files.exists(runtimeLicense)) {
+            if (!java.util.Arrays.equals(license, Files.readAllBytes(runtimeLicense)))
+                throw new IOException("Conflicting shared runtime license " + LICENSE);
+        } else write(runtimeLicense, license);
     }
 
     static Map<String, Path> modelClassFiles(Path classes) throws IOException {

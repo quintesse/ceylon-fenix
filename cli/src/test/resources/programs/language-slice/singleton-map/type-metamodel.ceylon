@@ -14,11 +14,13 @@ shared void run() {
 
     Entry<String,Integer?> number = Entry("n",17);
     Entry<Integer,Integer?> absent = 17->null;
+    Integer? present = number.item;
+    Integer? missing = absent.item;
     print(number.string);
-    print(number.item else -1);
-    if (exists item = number.item) { print(item); }
+    print(present else -1);
+    if (exists item = present) { print(item); }
     print(absent.string);
     print(absent.key);
-    print(absent.item else -1);
-    if (exists item = absent.item) { print(item); } else { print("absent"); }
+    print(missing else -1);
+    if (exists item = missing) { print(item); } else { print("absent"); }
 }

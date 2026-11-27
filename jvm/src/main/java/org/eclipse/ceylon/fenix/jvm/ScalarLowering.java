@@ -3706,7 +3706,7 @@ final class ScalarLowering {
             if (sourceLibrary) linkedNumericProtocols = LinkedNumericProtocols.from(runtime);
             linkedSingletonMap = runtime.hasSingletonMap();
             linkedString = runtime.owns(LanguageRuntime.STRING);
-            linkedListPrefix = runtime.owns(ListPrefixRuntimeProduct.OWNER);
+            linkedListPrefix = runtime.hasListPrefix();
             linkedCategory = runtime.owns(CategoryRuntimeProduct.COMPANION);
             linkedEveryPair = runtime.owns(LanguageRuntime.EVERY_PAIR);
             linkedFloatAggregates = runtime.hasFloatAggregates();

@@ -127,8 +127,9 @@ final class EntryTupleMetamodelProduct {
     }
 
     static Map<String, String> checked(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged,
-                                      Map<String, String> provenance) throws IOException {
-        var sources = new TreeMap<>(CheckedEmissionRuntimeProduct.emitRegisteredVariance(selection, staged));
+                                      Map<String, String> provenance, boolean varianceStaged) throws IOException {
+        var sources = new TreeMap<String, String>();
+        if (!varianceStaged) sources.putAll(CheckedEmissionRuntimeProduct.emitRegisteredVariance(selection, staged));
         for (var input : List.of(ENTRY, APPLICABLE, VARIANCE, ALIAS, PRINT)) {
             var source = LANGUAGE + input.path();
             if (!input.digest().equals(selection.sourceDigests().get(source)))
@@ -268,7 +269,18 @@ final class EntryTupleMetamodelProduct {
         return replace(source, marker, replacement);
     }
 
-    static String descriptor(String source) {
+    static String descriptor(String source, boolean mixed) {
+        if (mixed) {
+            var from = source.indexOf("    public static TypeDescriptor union(TypeDescriptor... members) {");
+            var to = source.indexOf("\n    }", from);
+            if (from < 0 || to < 0) throw new IllegalStateException("Missing nominal union factory");
+            source = source.substring(0, from) + """
+                        public static TypeDescriptor union(TypeDescriptor... members) {
+                            var alternatives = new java.util.LinkedHashSet<TypeDescriptor>();
+                            for (var member : members) member.tupleAlternatives(alternatives);
+                            return normalizedUnion(alternatives);
+                        }""" + source.substring(to + "\n    }".length());
+        }
         source = source.replace("owner == null ? components.containsAll(type.components)",
                 "owner == null ? components.size() == type.components.size() && components.containsAll(type.components)");
         source = replace(source, "    public java.lang.Class<?> getKlass()", """
@@ -281,6 +293,28 @@ final class EntryTupleMetamodelProduct {
                         return new TypeDescriptor(null, List.copyOf(members));
                     }
 
+                """ + (mixed ? """
+                    public static TypeDescriptor nothing() { return NothingType; }
+
+                    public TypeDescriptor $withoutNull$() { return withoutNull(); }
+
+                    public TypeDescriptor $withNullDefault$(TypeDescriptor fallback) {
+                        if (java.util.Objects.requireNonNull(fallback).containsNull())
+                            throw new IllegalArgumentException("Default descriptor must satisfy Object");
+                        return tupleUnion(withoutNull(), fallback);
+                    }
+
+                    public TypeDescriptor $spreadUnion$(TypeDescriptor other) {
+                        return tupleUnion(this, java.util.Objects.requireNonNull(other));
+                    }
+
+                    private static TypeDescriptor normalizedUnion(java.util.Set<TypeDescriptor> members) {
+                        if (members.isEmpty()) return NothingType;
+                        if (members.size() == 1) return members.iterator().next();
+                        return new TypeDescriptor(null, List.copyOf(members));
+                    }
+
+                """ : "") + """
                     public TypeDescriptor withoutNull() {
                         var members = new java.util.LinkedHashSet<TypeDescriptor>();
                         tupleAlternatives(members);
@@ -510,7 +544,7 @@ final class EntryTupleMetamodelProduct {
 
             %s
             @FinalAnnotation$annotation$
-            @Annotations(@Annotation("serializable"))
+            @Annotations(@org.eclipse.ceylon.compiler.java.metadata.Annotation("serializable"))
             public final class Entry<Key, Item> implements ReifiedType, java.io.Serializable {
                 private static final long serialVersionUID = 1L;
                 private final TypeDescriptor keyType;

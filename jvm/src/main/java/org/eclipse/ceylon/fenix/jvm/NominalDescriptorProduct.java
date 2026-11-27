@@ -38,7 +38,7 @@ final class NominalDescriptorProduct {
 
     private NominalDescriptorProduct() {}
 
-    static byte[] project(byte[] projected, Path staging, Function<String, InputStream> resources, boolean typeMetamodel) throws IOException {
+    static byte[] project(byte[] projected, Path staging, Function<String, InputStream> resources, boolean typeMetamodel, boolean mixed) throws IOException {
         byte[] raw;
         try (var stream = resources.apply("model-support/upstream/TypeDescriptor.java")) {
             if (stream == null) throw new IOException("Missing pinned nominal descriptor: " + SOURCE);
@@ -103,7 +103,7 @@ final class NominalDescriptorProduct {
                         .replace("Metamodel.getProducedType(typeArg)", "moduleManager.resolve(typeArg)")
                 + "    }\n}\n";
         var result = base + types;
-        if (typeMetamodel) result = EntryTupleMetamodelProduct.descriptor(TypeMetamodelProduct.extendDescriptor(result, source, lines));
+        if (typeMetamodel) result = EntryTupleMetamodelProduct.descriptor(TypeMetamodelProduct.extendDescriptor(result, source, lines), mixed);
         return result.getBytes(StandardCharsets.UTF_8);
     }
 

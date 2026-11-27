@@ -12804,3 +12804,15 @@ On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen round 2 check
 The combined registration case now checks nullable Integer reads and original Integer rendering for Entry keys and items, with real Ceylon values, defaulting and narrowing. The wrapper moved +0.6736511 seconds from M237.8. Combined registration moved +1.477 and the selected linkage control moved +0.419. The matched phases added 3.726525 seconds, largely from the independent producer compile and staging.
 
 All 1,087 frozen inputs match SHA-256 `fd441f849114bf5623f995f5f511bc1f0e850113b25361602ccba4a60d9e6836` on `46f778672dc3bbed23aad2be78ee5faf75274590`. The wrapper, timeline, XML, input manifest and growth comparisons are under `build/m236-7/completion/`. [M236.7 round 2 evidence](milestone-236-7-checked-entry-tuple-metamodel-inputs.md#2026-11-27-round-2-verification)
+
+## 2026-11-27 M238.5 fresh clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen command below exited 0 in 603.8132342 seconds. All 694 preceding test cases passed freshly, including 99 CLI, 421 JVM and 174 typechecker cases. There were zero failures, errors or skips. The CLI finished last.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The combined registration case now proves its separately compiled Integer producer and the native LongArray, Entry, Tuple, prefix and registered graph with the same verified output. It refuses missing or altered bindings. The wrapper moved +7.6819098 seconds against M236.7. Combined registration moved +10.022 and the selected linkage control moved -0.499. The matched phases moved +6.345526 seconds across the larger source build, separate Ceylon producer, typed Java compilation and strict execution. No marginal screen fired.
+
+The working and staged inputs match SHA-256 `38174317112b55ab08157546323abd128f104e38fabd272083082db0f5434bf5` across 1,088 files at `93bf219ab8271da474c72ac593e1df32d6f56d37`. The wrapper output, timeline, XML and test identities, manifests and growth comparisons are under `build/m238-5/completion/`. [M238.5 validation and growth](milestone-238-5-registered-mixed-source-integration.md#2026-11-27-clean-and-growth-evidence)

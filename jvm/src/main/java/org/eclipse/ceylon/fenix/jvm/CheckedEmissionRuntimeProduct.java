@@ -121,6 +121,11 @@ final class CheckedEmissionRuntimeProduct {
 
     static Emission emit(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged,
                          ArrayRefinement array, String nativePath) throws IOException {
+        return emit(selection, staged, array, nativePath, false);
+    }
+
+    static Emission emit(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged,
+                         ArrayRefinement array, String nativePath, boolean reifiedVariance) throws IOException {
         var product = new CheckedEmissionRuntimeProduct(stagedOwners(staged));
         var allocated = new ArrayList<Owner>();
         for (var path : SOURCES) {
@@ -134,7 +139,10 @@ final class CheckedEmissionRuntimeProduct {
         for (var owner : allocated) switch (owner.syntax()) {
             case Tree.InterfaceDefinition ignored -> { /* Its slots are available to refinements. */ }
             case Tree.MethodDefinition method -> product.emitFunction(owner, method);
-            case Tree.ObjectDefinition object -> product.emitObject(owner, object);
+            case Tree.ObjectDefinition object -> {
+                product.emitObject(owner, object);
+                if (reifiedVariance) product.reifyVariance(owner);
+            }
             default -> throw failure(owner.syntax(), "unhandled owner form");
         }
         var generic = new ArrayList<Owner>();
@@ -171,11 +179,13 @@ final class CheckedEmissionRuntimeProduct {
                 .map(site -> product.allocate(unit, site)).toList();
         for (var owner : allocated) if (owner.syntax() instanceof Tree.InterfaceDefinition face) product.emitInterface(owner, face);
         for (var owner : allocated) if (owner.syntax() instanceof Tree.ObjectDefinition object) product.emitObject(owner, object);
-        for (var owner : allocated) if (owner.syntax() instanceof Tree.ObjectDefinition) {
-            var source = product.generated.get(owner.path());
-            product.generated.put(owner.path(), EntryTupleMetamodelProduct.reify(source, owner.name(), " {"));
-        }
+        for (var owner : allocated) if (owner.syntax() instanceof Tree.ObjectDefinition) product.reifyVariance(owner);
         return product.generated;
+    }
+
+    private void reifyVariance(Owner owner) {
+        var source = generated.get(owner.path());
+        generated.put(owner.path(), EntryTupleMetamodelProduct.reify(source, owner.name(), " {"));
     }
 
     record TypeEmission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings) {}

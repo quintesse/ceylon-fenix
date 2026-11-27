@@ -4,7 +4,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.List;
 import java.util.Map;
-import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 
@@ -30,8 +29,7 @@ final class ListPrefixRuntimeProduct {
 
     private ListPrefixRuntimeProduct() {}
 
-    static String emit(VerifiedSequences checked, Map<String, String> generated) {
-        var definition = (Tree.InterfaceDefinition) checked.list().syntax();
+    static String shorterThan(Tree.InterfaceDefinition definition) {
         var list = definition.getDeclarationModel();
         var unit = definition.getUnit();
         var element = list.getTypeParameters().getFirst().getType();
@@ -69,6 +67,10 @@ final class ListPrefixRuntimeProduct {
         require(positions.size() == 2 && positions.getFirst().isExactly(element)
                 && positions.getLast().isExactly(unit.getAnythingType()), "checked predicate types");
         verifyEquality(predicate);
+        return "    default boolean shorterThan(long length) { return getSize() < length; }\n";
+    }
+
+    static void emitCompanion(Map<String, String> generated) {
         generated.put("ceylon/language/List$impl.java", """
                 package ceylon.language;
 
@@ -83,6 +85,11 @@ final class ListPrefixRuntimeProduct {
                         this.elementType = elementType;
                         this.owner = owner;
                     }
+                """ + members() + "}\n");
+    }
+
+    static String members() {
+        return """
 
                     public boolean startsWith(List<?> sublist) {
                         return !owner.shorterThan(sublist.getSize())
@@ -109,9 +116,7 @@ final class ListPrefixRuntimeProduct {
                                     ? first.equals(second) : (first != null) == (second != null));
                         }
                     }
-                }
-                """);
-        return "    default boolean shorterThan(long length) { return getSize() < length; }\n";
+                """;
     }
 
     private static Tree.MethodDeclaration member(Tree.InterfaceDefinition owner, String name) {
