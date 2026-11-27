@@ -42,7 +42,7 @@ final class RuntimeModelProduct {
     private final byte[] license;
     private final TreeSet<String> outputs;
 
-    private RuntimeModelProduct(Function<String, InputStream> resources) throws IOException {
+    private RuntimeModelProduct(Function<String, InputStream> resources, boolean typeMetamodel) throws IOException {
         manifest = pinned(resources, SOURCES, "96bc43fdc50d522b71a07e1c686787eb270d776e83938c0742e2a9fb6b6910f4");
         outputs = new TreeSet<>(lines(pinned(resources, "classes.txt",
                 "5d0b438735f84cf18255adb61b596bd54b131b28426b3c8f436ee77da6987eae")));
@@ -51,7 +51,8 @@ final class RuntimeModelProduct {
         var pkg = ADAPTER.substring(0, ADAPTER.lastIndexOf('/') + 1);
         for (var source : List.of(ADAPTER_INPUT, BINARY_READER)) {
             var relative = pkg + source;
-            support.put(relative, read(resources, source));
+            var bytes = read(resources, source);
+            support.put(relative, typeMetamodel && source.equals(ADAPTER_INPUT) ? TypeMetamodelProduct.extendGraph(bytes) : bytes);
             owners.put(relative, RESOURCE + source);
         }
         for (var entry : MIRRORS.entrySet()) {
@@ -66,9 +67,9 @@ final class RuntimeModelProduct {
         license = pinned(resources, "common-LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30");
     }
 
-    static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources)
+    static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources, boolean typeMetamodel)
             throws IOException {
-        var product = new RuntimeModelProduct(resources);
+        var product = new RuntimeModelProduct(resources, typeMetamodel);
         for (var line : lines(product.manifest).stream().skip(1).toList()) {
             var row = line.split("\\t", -1);
             var relative = row[0].substring(LOCAL_ROOT.length());

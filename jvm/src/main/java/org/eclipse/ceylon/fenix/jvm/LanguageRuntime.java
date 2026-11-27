@@ -1666,6 +1666,7 @@ final class LanguageRuntime {
             new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
     private static final Pin RUNTIME_NOMINAL_INDEX =
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
+    private static final Pin RUNTIME_TYPE_METAMODEL_INDEX = new Pin(29865, "25971823a7e65f11401dce5745ac18c723dbb43f5bd8551d3ab54150279dc0b6");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
     private static final String MIXED_FLOAT = "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS;
@@ -1705,9 +1706,10 @@ final class LanguageRuntime {
         }
     }
 
-    static void verifyRuntimeModelPayload(Path classes) throws IOException {
+    static void verifyRuntimeModelPayload(Path classes, boolean typeMetamodel) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, RUNTIME_BINARY_INDEX, "Binary runtime descriptors"), Set.of());
+        verifyPayload(classes, indexedPins(index, typeMetamodel ? RUNTIME_TYPE_METAMODEL_INDEX : RUNTIME_BINARY_INDEX,
+                typeMetamodel ? "Type metamodel runtime" : "Binary runtime descriptors"), Set.of());
     }
 
     static void verifyEveryPairPayload(Path classes) throws IOException {
@@ -1774,6 +1776,8 @@ final class LanguageRuntime {
                         ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
                         : jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
                         ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")
+                        : jar.getJarEntry(TypeMetamodelProduct.RECORD) != null
+                        ? indexedPins(jar, RUNTIME_TYPE_METAMODEL_INDEX, "Type metamodel runtime")
                         : jar.getJarEntry(BinaryDescriptorProduct.RECORD) != null
                         ? indexedPins(jar, RUNTIME_BINARY_INDEX, "Binary runtime descriptors")
                         : jar.getJarEntry(RuntimeModelProduct.BINDING) != null
@@ -1919,6 +1923,8 @@ final class LanguageRuntime {
     boolean hasAdditiveProtocols() {
         return entries.containsKey(ADDITIVE_RECORD);
     }
+
+    boolean hasTypeMetamodel() { return entries.containsKey(TypeMetamodelProduct.RECORD); }
 
     boolean hasMixedFloat() { return entries.containsKey(MIXED_FLOAT); }
     boolean hasCheckedNumeric() { return entries.containsKey(CHECKED_NUMERIC_RECORD); }

@@ -2079,6 +2079,8 @@ final class ScalarLowering {
     private boolean linkedBuilder;
     private boolean linkedFormatHelpers;
     private boolean linkedFloatFormat;
+    private boolean linkedTypeMetamodel;
+    private static final Reference CLOSED_TYPE = new Reference("ceylon.language.meta.model.Type");
     private boolean linkedFloatIndexed;
     private boolean linkedFloatArray;
     private final Set<Tree.Term> linkedFloatInputs = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2466,6 +2468,7 @@ final class ScalarLowering {
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
         }
+        if (linkedTypeMetamodel && !sourceLibrary && closedMetamodelType(t)) return CLOSED_TYPE;
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
@@ -2715,6 +2718,7 @@ final class ScalarLowering {
                 var positions = streamProtocol(t.getDeclaration()) ? streamPairPositions(argument, unit) : null;
                 if (positions != null)
                     arguments.add(new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, n)).toList()));
+                else if (k.equals(CLOSED_TYPE)) arguments.add(new Logical(argument.isNothing() ? Kind.BOTTOM : Kind.ERASED, List.of()));
                 else arguments.add((sequences != null && t.getDeclaration()==originalIterator || usesLinkedEmptySlots()
                         && linkedSequenceCarrier(t) != null) && argument.isNothing()
                         ? new Logical(Kind.BOTTOM, List.of()) : closed(argument,n));
@@ -3375,7 +3379,22 @@ final class ScalarLowering {
                 || t.isUnion() && !t.getCaseTypes().isEmpty() && t.getCaseTypes().stream().allMatch(c -> booleanType(c, unit));
     }
     private boolean language(Declaration d, String name) { return d == unit.getLanguageModuleDeclaration(name); }
+    private Declaration metamodelDeclaration(String packageName, String name) {
+        var languageModule = unit.getPackage().getModule().getLanguageModule();
+        return languageModule.getDirectPackage(packageName).getDirectMember(name, null, false);
+    }
+
+    private boolean closedMetamodelType(Type type) {
+        var closed = type.resolveAliases();
+        if (closed.getDeclaration() != metamodelDeclaration("ceylon.language.meta.model", "Type")
+                || !closed.getVarianceOverrides().isEmpty()) return false;
+        var argument = closed.getTypeArgumentList().getFirst();
+        return argument.isNothing() || argument.isAnything();
+    }
+
     private boolean allowedImport(Declaration d) {
+        if (linkedTypeMetamodel && !sourceLibrary && (d == metamodelDeclaration("ceylon.language.meta", "typeLiteral")
+                || d == metamodelDeclaration("ceylon.language.meta.model", "Type"))) return true;
         if (linkedCompleteFloat && (d == unit.getObjectDeclaration()
                 || FloatDirectRuntimeProduct.staticDeclaration(d, unit))) return true;
         if (floatStreams != null && (d == originalIterable || d == originalIterator
@@ -3672,6 +3691,7 @@ final class ScalarLowering {
             linkedBuilder = runtime.hasStringBuilder();
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
             linkedFloatFormat = runtime.hasFloatFormat();
+            linkedTypeMetamodel = runtime.hasTypeMetamodel();
             linkedFloatIndexed = runtime.hasFloatIndexed();
             linkedFloatArray = runtime.hasFloatArrayOperations();
             if (linkedBuilder) {
@@ -8102,6 +8122,11 @@ final class ScalarLowering {
             var callable = checkedCallableReference(t);
             if (callable != null) return callable;
         }
+        if (linkedTypeMetamodel && !sourceLibrary && t instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp && !member.getStaticMethodReference()
+                && closedMetamodelType(member.getPrimary().getTypeModel())
+                && member.getDeclaration() == unit.getObjectDeclaration().getDirectMember("string", null, false))
+            return new RuntimeMemberCall(Kind.STRING, expr(member.getPrimary()), "toString", List.of(), loc(member));
         if (linkedFloatDirect && t instanceof Tree.QualifiedMemberExpression member
                 && FloatDirectRuntimeProduct.target(member) instanceof Value property)
             return linkedFloatMember(member, property, List.of(), member);
@@ -8222,6 +8247,11 @@ final class ScalarLowering {
             if (op==UnaryOperator.NOT ? operand.type()!=Kind.BOOLEAN : !numeric(operand.type())) reject(t, "Unsupported unary operand");
             return k==Kind.BYTE?(op==UnaryOperator.POSITIVE?operand:nativeOperation("getNegated",operand,List.of(),k,t)):new UnaryExpr(k, op, operand, loc(t));
         }
+        if (linkedTypeMetamodel && !sourceLibrary && t instanceof Tree.EqualOp equality
+                && closedMetamodelType(equality.getLeftTerm().getTypeModel())
+                && closedMetamodelType(equality.getRightTerm().getTypeModel()))
+            return new RuntimeMemberCall(Kind.BOOLEAN, expr(equality.getLeftTerm()), "equals",
+                    List.of(expr(equality.getRightTerm())), loc(equality));
         if (t instanceof Tree.IdenticalOp b) {
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
             if (!(left.type() instanceof CaughtFailure || left.type() == ThrowableValue.PRESENT || identityValue(left))
@@ -8978,6 +9008,10 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedTypeMetamodel && !sourceLibrary) {
+            var metamodel = typeMetamodelCall(c);
+            if (metamodel != null) return metamodel;
+        }
         var alias = c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && floatConstructorAliases.contains(type.getDeclaration()) ? (org.eclipse.ceylon.model.typechecker.model.Class) type.getDeclaration() : null;
         if (linkedFloatDirect && (FloatDirectRuntimeProduct.constructor(c) || alias != null)) {
@@ -9580,6 +9614,45 @@ final class ScalarLowering {
         }
         if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
         return function.isDeclaredVoid() || statement || result == NonReturning.INSTANCE ? raw : adapt(raw, c.getTypeModel(), c);
+    }
+
+    private Expr typeMetamodelCall(Tree.InvocationExpression call) {
+        if (!(ungroup(call.getPrimary()) instanceof Tree.StaticMemberOrTypeExpression member)) return null;
+        var target = member.getDeclaration();
+        if (member instanceof Tree.BaseMemberExpression
+                && target == metamodelDeclaration("ceylon.language.meta", "typeLiteral")) {
+            requireNothingReification(member);
+            if (!arguments(call).isEmpty() || !closedMetamodelType(call.getTypeModel()))
+                reject(call, "typeLiteral requires a checked closed Nothing result");
+            return new RuntimeCall(CLOSED_TYPE, "ceylon.language.meta.typeLiteral_", "typeLiteral",
+                    List.of(nothingMetamodelDescriptor(member)), loc(call));
+        }
+        if (!(member instanceof Tree.QualifiedMemberExpression qualified)
+                || !(qualified.getMemberOperator() instanceof Tree.MemberOp) || qualified.getStaticMethodReference()
+                || !closedMetamodelType(qualified.getPrimary().getTypeModel())
+                || !(target instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+                || method.getContainer() != metamodelDeclaration("ceylon.language.meta.model", "Type"))
+            return null;
+        var methodName = method.getName();
+        boolean reified = methodName.equals("union") || methodName.equals("intersection");
+        if (reified) requireNothingReification(member);
+        var receiver = expr(qualified.getPrimary());
+        var parameters = arguments(call);
+        if (parameters.size() != 1 || !(parameters.getFirst().type().equals(CLOSED_TYPE)
+                || methodName.equals("typeOf") && parameters.getFirst().type() == Kind.NULL))
+            reject(call, "Selected Type calls require one checked closed Type or a null typeOf input");
+        var operands = reified ? List.of(nothingMetamodelDescriptor(member), parameters.getFirst()) : parameters;
+        return new RuntimeMemberCall(reified ? CLOSED_TYPE : Kind.BOOLEAN, receiver, methodName, operands, loc(call));
+    }
+
+    private void requireNothingReification(Tree.StaticMemberOrTypeExpression member) {
+        if (!(member.getTypeArguments() instanceof Tree.TypeArgumentList arguments)
+                || arguments.getTypes().size() != 1 || !arguments.getTypes().getFirst().getTypeModel().isNothing())
+            reject(member, "Selected metamodel calls require an explicit reified Nothing argument");
+    }
+
+    private RuntimeField nothingMetamodelDescriptor(Node site) {
+        return new RuntimeField(NominalDescriptor.TYPE, LanguageRuntime.TYPE_DESCRIPTOR, "NothingType", loc(site));
     }
 
     private Expr linkedBooleanParse(Tree.InvocationExpression call, boolean optional) {

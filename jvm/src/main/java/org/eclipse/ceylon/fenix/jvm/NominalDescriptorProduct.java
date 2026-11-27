@@ -38,7 +38,7 @@ final class NominalDescriptorProduct {
 
     private NominalDescriptorProduct() {}
 
-    static byte[] project(byte[] projected, Path staging, Function<String, InputStream> resources) throws IOException {
+    static byte[] project(byte[] projected, Path staging, Function<String, InputStream> resources, boolean typeMetamodel) throws IOException {
         byte[] raw;
         try (var stream = resources.apply("model-support/upstream/TypeDescriptor.java")) {
             if (stream == null) throw new IOException("Missing pinned nominal descriptor: " + SOURCE);
@@ -102,7 +102,9 @@ final class NominalDescriptorProduct {
                                 "moduleManager.findTypeDeclaration(module, typeName)")
                         .replace("Metamodel.getProducedType(typeArg)", "moduleManager.resolve(typeArg)")
                 + "    }\n}\n";
-        return (base + types).getBytes(StandardCharsets.UTF_8);
+        var result = base + types;
+        if (typeMetamodel) result = TypeMetamodelProduct.extendDescriptor(result, source, lines);
+        return result.getBytes(StandardCharsets.UTF_8);
     }
 
     private static String select(CompilationUnitTree unit, SourcePositions positions, List<String> lines, Method expected) {

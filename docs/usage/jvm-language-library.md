@@ -1893,3 +1893,15 @@ The normal `compile --library` entry accepts the same checked positional generic
 ## Complete Float in the selected mixed runtime
 
 The `--selected-string-contains-every` build emits the complete native `Float` alongside the live primitive array views and checked numeric protocols. A source library can accept `Number<Float>` or `Exponentiable<Float,Float>` and dispatch virtually to the Float box read from a native double-array view. The mixed artifact supports checked Float.parse and Float.format, nullable extrema and the checked assertion for an empty `Iterable<Float,Nothing>`. `mixed-complete-float.tsv` records the classfile ABI, helper origins and links. The earlier selected artifact and the independent complete Float and descriptor-bearing profiles retain their authenticated runtime paths. [Mixed Float contract](../../specs/r4-mixed-complete-float.md)
+
+### Registered Nothing type literal
+
+Build the source-backed descriptor profile with a verified language export:
+
+~~~powershell
+java -cp $compilerClasspath org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --module-descriptors $sourceExport build/ceylon.language-type-metamodel.jar
+~~~
+
+Use that JAR with the compiler's `--language-runtime` option. Launch the result with `RegisteredProgram` and either that JAR or its exact expanded class directory. The ordinary Ceylon import `ceylon.language.meta { typeLiteral }` supports `typeLiteral<Nothing>()` in this profile. The call returns the checked `nothingType` singleton belonging to that registration. Its predicates and reified union and intersection slots use the checked originals. The same loader owns the real semantic Nothing declaration and its installed language Unit.
+
+The two-argument `--module-descriptors <new-output.jar>` form still builds the earlier binary descriptor profile. The source-backed profile retains semantic conversion for the existing Character and Singleton witnesses. Applied nominal and composite conversion remain open. [Checked type metamodel contract](../../specs/r4-checked-type-metamodel-protocols.md)

@@ -7284,8 +7284,9 @@ class CompileCommandTest {
             }
         }
         var inputRuntime = dir.resolve("combined-input.jar");
-        assertBatchExit("", process("java", List.of("-cp", lib + "/*", LanguageLibraryBuilder.class.getName(),
-                "--module-descriptors", inputRuntime.toString())));
+        var export = dir.resolve("descriptor source export");
+        var metamodelPins = stagePinnedLanguage(export);
+        assertBatchExit("", buildSelectedLanguage("--module-descriptors", export, inputRuntime));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
         assertEquals(0, compiled.exit, compiled.err);
@@ -7308,6 +7309,7 @@ class CompileCommandTest {
         try (var jar = new JarFile(runtime.toFile())) {
             verifyLanguageDescriptors(jar);
             verifyRuntimeModelInventory(jar);
+            verifyTypeMetamodelInventory(jar, metamodelPins);
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -7334,6 +7336,7 @@ class CompileCommandTest {
                 List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", runtime + File.pathSeparator + packaged, program)));
         assertBatchExit(expected, registeredLaunch(packaged, runtime.toString()));
         assertBatchExit(expected, registeredLaunch(packaged, expanded.toString()));
+        verifyRegisteredTypeMetamodel(root, runtime, expanded);
         var decoy = "META-INF/ceylon-fenix/absent-resource.txt";
         for (var location : List.of(runtime.getParent(), expandedParent, dir.resolve("observer"))) {
             var decoyPath = location.resolve(decoy);
@@ -7403,6 +7406,76 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("refused-combined")));
         assertEquals(appClasses, jarClassDigests(packaged));
         assertEquals(appClasses, directoryClassDigests(classes));
+    }
+
+    private static void verifyTypeMetamodelInventory(JarFile jar, Map<String, List<String>> pins) throws Exception {
+        var metamodel = "META-INF/ceylon-fenix/checked-type-metamodel-bindings.tsv";
+        var rows = new String(jarBytes(jar, metamodel), UTF_8).lines().skip(1)
+                .map(line -> line.split("\\t", -1)).toList();
+        assertEquals(5, rows.stream().filter(row -> row[0].equals("interface")).count());
+        assertEquals(5, rows.stream().filter(row -> row[0].equals("shortcut")).count());
+        assertEquals(4, rows.stream().filter(row -> row[0].equals("reified-method-parameter")).count());
+        assertEquals(1, rows.stream().filter(row -> row[0].equals("native-contract")).count());
+        assertEquals(1, rows.stream().filter(row -> row[0].equals("default") && row[8].equals("subtypeOf")).count());
+        var nativeOwner = "ceylon/language/meta/typeLiteral_.class";
+        var nativeMethod = methodCalls(jarBytes(jar, nativeOwner), "typeLiteral",
+                "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Lceylon/language/meta/model/Type;");
+        assertEquals(List.of("org/eclipse/ceylon/compiler/java/runtime/metamodel/Metamodel.getAppliedMetamodel"
+                + "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Lceylon/language/meta/model/Type;"),
+                nativeMethod.stream().map(CompileCommandTest::memberKey).toList());
+        assertEquals(Opcode.INVOKESTATIC, nativeMethod.getFirst().opcode());
+        var sources = new String(jarBytes(jar, "META-INF/ceylon-fenix/runtime-type-metamodel-sources.tsv"), UTF_8)
+                .lines().skip(1).map(line -> line.split("\\t", -1)).toList();
+        assertEquals(11, sources.size());
+        for (var row : sources) {
+            assertEquals(row[4], sha256(jarBytes(jar, row[3])), row[3]);
+            if (pins.containsKey(row[0])) assertEquals(pins.get(row[0]).getFirst(), row[1], row[0]);
+        }
+    }
+
+    private void verifyRegisteredTypeMetamodel(String root, Path runtime, Path expanded) throws Exception {
+        var source = root + "/type-metamodel.ceylon";
+        var observer = root + "/TypeMetamodelObserver.java";
+        var actuals = root + "/TypeMetamodelActuals.java";
+        for (var name : List.of(source, observer, actuals)) {
+            try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
+                Files.copy(fixture, dir.resolve(name));
+            }
+        }
+        var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(), source);
+        assertEquals(0, checked.exit, checked.err);
+        var application = dir.resolve("type-metamodel/classes");
+        var program = "org/eclipse/ceylon/fenix/generated/Program.class";
+        assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
+        var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
+                .flatMap(code -> code.elementStream()).toList();
+        assertEquals(4, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
+                .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
+        assertEquals(2, calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                        && memberKey(call).startsWith("ceylon/language/meta/typeLiteral_.typeLiteral(")).count());
+        var virtual = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+        for (var name : List.of("union", "intersection", "typeOf", "exactly", "supertypeOf", "subtypeOf"))
+            assertTrue(virtual.stream().anyMatch(call -> call.startsWith("ceylon/language/meta/model/Type." + name + "(")), virtual::toString);
+
+        var javaClasses = Files.createDirectory(dir.resolve("type metamodel Java"));
+        assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
+                "-cp", runtime + File.pathSeparator + application, "-d", javaClasses.toString(), observer, actuals)));
+        var jar = dir.resolve("relocated/type metamodel.jar");
+        assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
+                "-C", javaClasses.toString(), ".")));
+        var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n";
+        assertBatchExit(expected, registeredLaunch(jar, runtime.toString()));
+        assertBatchExit(expected, registeredLaunch(jar, expanded.toString()));
+        assertBatchExit("registered original Nothing metamodel and checked virtual slots\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", jar.toString(),
+                        "TypeMetamodelObserver", runtime.toString(), expanded.toString())));
+        var unregistered = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                runtime + File.pathSeparator + jar, "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(1, unregistered.exit, unregistered.err);
+        assertTrue(unregistered.err.contains("Language model is not registered"), unregistered.err);
     }
 
     private Run registeredLaunch(Path application, String... args) throws Exception {

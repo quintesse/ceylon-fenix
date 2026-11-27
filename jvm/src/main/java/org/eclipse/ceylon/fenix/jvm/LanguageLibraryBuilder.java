@@ -208,6 +208,15 @@ public final class LanguageLibraryBuilder {
             case "--complete-float-owner" -> Product.COMPLETE_FLOAT_OWNER;
             default -> Product.MINIMAL;
         };
+        if (product == Product.MODULE_DESCRIPTORS && args.length == 3) {
+            try {
+                buildWithModuleDescriptors(Path.of(args[1]), Path.of(args[2]));
+            } catch (IOException | IllegalArgumentException | IllegalStateException failure) {
+                System.err.println(failure.getMessage());
+                System.exit(1);
+            }
+            return;
+        }
         int output = product == Product.MINIMAL ? 0 : 1;
         if (args.length != output + 1) {
             System.err.println("Usage: LanguageLibraryBuilder [--boxed-integer | --boxed-comparison | --boxed-ordering | --jvm-leaves | --iterator | --runtime-objects | --nominal-descriptors | --character | --empty-sequence | --one-element-tuple | --empty-or-singleton | --singleton | --optional-singleton | --fixed-unary-callable | --singleton-map | --iterable-map | --string | --every-pair | --list-prefix | --module-descriptors | --boxed-float | --float-singleton | --additive-protocols | --binary-protocol | --boxed-byte | --byte-singleton | --number-protocols | --float-protocols | --float-aggregates | --float-pair-extrema | --float-direct | --float-stream-extrema | --float-parse-result | --float-parser-inputs | --float-parse | --string-builder | --float-format-helpers | --float-format | --float-indexed | --float-array | --float-array-operations | --float-native-aggregates | --float-native-extrema | --complete-float-owner] <new-output.jar>");
@@ -294,7 +303,7 @@ public final class LanguageLibraryBuilder {
                         readSelectedNative(sourceExport, selection, new Pin(VerifiedFormatHelpers.SOURCE,
                                 "language/src/ceylon/language/formatFloat.ceylon", VerifiedFormatHelpers.SHA256)), wrappers, inventory, Collections.unmodifiableMap(admitted))
                 : null;
-        build(outputDirectory, resources, support, selection, nativeInputs);
+        build(outputDirectory, resources, support, selection, nativeInputs, null);
     }
 
     private record SelectedNative(byte[] string, byte[] array, byte[] boxedByte, byte[] integer,
@@ -411,6 +420,16 @@ public final class LanguageLibraryBuilder {
         buildWithModuleDescriptors(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
+    public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
+        var selection = VerifiedLanguageSourceSet.check(sourceExport);
+        if (!selection.successful()) throw new IOException("Cannot check pinned language source for descriptor runtime");
+        NativeSourceInventory.parse(readPinned(NATIVE_SOURCE_CATALOG, LanguageLibraryBuilder::resource)).verifyTypeMetamodelPins();
+        var pin = new Pin("", TypeMetamodelProduct.NATIVE, TypeMetamodelProduct.NATIVE_SHA);
+        build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, null,
+                readSelectedNative(sourceExport, selection, pin));
+    }
+
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
         build(outputJar, resources, Product.MODULE_DESCRIPTORS);
     }
@@ -506,14 +525,15 @@ public final class LanguageLibraryBuilder {
 
     private static void build(Path outputJar, Function<String, InputStream> resources, Product product)
             throws IOException {
-        build(outputJar, resources, product, null, null);
+        build(outputJar, resources, product, null, null, null);
     }
 
     private static void build(Path destination, Function<String, InputStream> resources, Product product,
-                              VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative) throws IOException {
+                              VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative, byte[] typeLiteralNative) throws IOException {
         var output = destination.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
+        boolean typeMetamodel = typeLiteralNative != null;
         boolean selectedString = selectedNative != null;
         var mixedFloat = selectedString ? Objects.requireNonNull(selection.mixedFloat()) : null;
         boolean selectedContextual = selection != null && (product == Product.FIXED_UNARY_CALLABLE || selectedString);
@@ -546,7 +566,8 @@ public final class LanguageLibraryBuilder {
         if (numberProtocols) numericSources.addAll(NumberRuntimeProduct.SOURCES);
         boolean floatSingleton = product == Product.FLOAT_SINGLETON || additive;
         boolean boxedFloat = product == Product.BOXED_FLOAT || floatSingleton;
-        var descriptors = product == Product.MODULE_DESCRIPTORS || boxedFloat ? VerifiedLanguageDescriptors.check(resources) : null;
+        var descriptors = typeMetamodel ? selection.descriptors()
+                : product == Product.MODULE_DESCRIPTORS || boxedFloat ? VerifiedLanguageDescriptors.check(resources) : null;
         var inputs = new LinkedHashMap<Pin, byte[]>();
         for (var pin : PINS) inputs.put(pin, readBuildInput(pin, selectedNative, resources));
         if (product == Product.MODULE_DESCRIPTORS) {
@@ -666,7 +687,7 @@ public final class LanguageLibraryBuilder {
         if (iterator) generated.put("ceylon/language/Iterator.java", JavaEmitter.emitIterator(checked.iterator()));
         var leafBindings = new StringBuilder("source\tsha256\tdeclaration\tbackend\tjdk-owner\tjdk-member\tjdk-descriptor\towner\tmember\tdescriptor\n");
         var leafMap = new StringBuilder("owner\tgenerated-line\tsource\tline\tcolumn\n");
-        var leafBodies = selection == null ? checked.jvmLeaves() : selection.units().stream()
+        var leafBodies = selection == null || typeMetamodel ? checked.jvmLeaves() : selection.units().stream()
                 .map(VerifiedLanguageSourceSet.UnitResult::selectedLeaf).filter(Objects::nonNull)
                 .map(VerifiedLanguageSourceSet.SelectedLeaf::body)
                 .sorted(Comparator.comparing(VerifiedJvmLeaves.Body::leaf)).toList();
@@ -831,7 +852,7 @@ public final class LanguageLibraryBuilder {
                     provenance.put(FLOAT_EXTREMA_DESCRIPTOR_PIN.upstream(), FLOAT_EXTREMA_DESCRIPTOR_PIN.digest());
                 }
                 if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
-                    bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources);
+                    bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources, typeMetamodel);
                     provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
                 }
                 if (selectedString && pin.resource().equals(UTIL_SOURCE)) {
@@ -924,9 +945,11 @@ public final class LanguageLibraryBuilder {
             }
             if (selectedString) selectedNative.inventory().verifyProvenance(provenance);
             var runtimeModel = product == Product.MODULE_DESCRIPTORS
-                    ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources) : null;
+                    ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources, typeMetamodel) : null;
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
+            var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
+                    selection, typeLiteralNative, resources, provenance) : null;
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -1083,6 +1106,7 @@ public final class LanguageLibraryBuilder {
                 NominalModelBindings.record(classes, checked, provenance);
                 NominalDescriptorProduct.record(classes);
                 binaryDescriptors.record(classes);
+                if (metamodel != null) metamodel.record(classes);
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
@@ -1112,7 +1136,7 @@ public final class LanguageLibraryBuilder {
             else if (additive) LanguageRuntime.verifyAdditivePayload(classes);
             else if (floatSingleton) LanguageRuntime.verifyFloatSingletonPayload(classes);
             else if (boxedFloat) LanguageRuntime.verifyBoxedFloatPayload(classes);
-            else if (runtimeModel != null) LanguageRuntime.verifyRuntimeModelPayload(classes);
+            else if (runtimeModel != null) LanguageRuntime.verifyRuntimeModelPayload(classes, typeMetamodel);
             else if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
             else if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
             else if (string) LanguageRuntime.verifyStringPayload(classes);
@@ -1129,17 +1153,18 @@ public final class LanguageLibraryBuilder {
             else if (runtimeObjects) LanguageRuntime.verifyRuntimeObjectsPayload(classes);
             else if (iterator) LanguageRuntime.verifyIteratorPayload(classes);
             if (jvmLeaves && !iterator) LanguageRuntime.verifyJvmLeavesPayload(classes);
-            var publication = selection == null ? stage : Files.createDirectory(stage.resolve("publication"));
+            boolean report = selection != null && !typeMetamodel;
+            var publication = !report ? stage : Files.createDirectory(stage.resolve("publication"));
             var jar = publication.resolve(selectedString ? "string.jar"
-                    : selectedContextual ? "contextual.jar" : selection == null ? "library.jar" : "leaves.jar");
+                    : selectedContextual ? "contextual.jar" : !report ? "library.jar" : "leaves.jar");
             packageClasses(classes, jar);
             if (selectedString) for (var wrapper : selectedNative.wrappers())
                 write(publication.resolve("generated/" + wrapper.path() + ".java"), wrapper.source().getBytes(StandardCharsets.UTF_8));
-            if (selection != null)
+            if (report)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
                         ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, mixedFloatBindings, jar);
-            new OutputPublication().publish(selection == null ? jar : publication, output);
+            new OutputPublication().publish(report ? publication : jar, output);
         } finally {
             try (var paths = Files.walk(stage)) {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);

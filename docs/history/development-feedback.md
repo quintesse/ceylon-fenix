@@ -12734,3 +12734,17 @@ The selected linkage case now exercises the complete native Float in the same so
 All 1,070 frozen inputs match SHA-256 `24ae86a8dcdade9df1831af7615ab962782a2ec6011597a09e37a39acaae00fa` on `2c524530c0ec6a9c2f9707e55b24e757fe4dce9b`. The wrapper, timeline, XML reports and comparisons are under `build/m237-6/completion/`. [M237.6 growth evidence](milestone-237-6-mixed-complete-float.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved M237.6 and accepted the marginal and cumulative timing disposition. [M237.6 closure](milestone-237-6-mixed-complete-float.md#2026-11-27-closure)
+
+## 2026-11-27 M236.6 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1 executed all 28 tasks. The wrapper exited 0 in **592.5636819 seconds**. The 99 CLI, 421 JVM and 174 checker cases passed with zero failures, errors or skips. All 694 identities match M237.6. CLI finished last. The batch's 630-second reference was met.
+
+The combined registration case now builds the checked type protocols and original native typeLiteral from the verified export. It separately compiles the Ceylon and Java witnesses, runs both registered forms and checks missing registration. It took 51.272 seconds, compared with 43.882 in M237.6 and 33.093 in M229. Selected mixed linkage took 21.805 seconds, compared with 21.962 and 13.821. The wrapper grew 7.064 seconds (1.21%) against M237.6 and 23.372 seconds (4.11%) against M229. The cumulative screen remains localized to the two expanded cases, which account for 26.163 seconds while the other 72 command cases took 2.564 fewer seconds. Three matched pairs account for 7.167 seconds in enhanced builder, separate caller and strict witness phases.
+
+All 1,075 frozen inputs match SHA-256 `8fa9475d30ee62d4d27224799b4791a0ba87d935fbd95495c5653a8ea83f12ba` on `489ad4a73ce8da48c0d20bf0f2a27aaa8c05e94b`. The wrapper, timeline, exact test reports and comparisons are in `build/m236-6/completion/`. [M236.6 growth evidence](milestone-236-6-checked-type-metamodel-protocols.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved M236.6 and accepted the marginal and cumulative timing disposition. The matched phases account for 7.16713 seconds of the registration case increase. [M236.6 closure](milestone-236-6-checked-type-metamodel-protocols.md#2026-11-27-closure)

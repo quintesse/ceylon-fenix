@@ -1,0 +1,109 @@
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Path;
+import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
+
+public final class TypeMetamodelObserver {
+    public static void main(String[] args) throws Exception {
+        var jar = RegisteredProgram.register(Path.of(args[0]));
+        var directory = RegisteredProgram.register(Path.of(args[1]));
+        var first = inspect(jar, Path.of(args[0]));
+        var second = inspect(directory, Path.of(args[1]));
+        for (int i = 0; i < first.length; i++) check(first[i] != second[i], "loader-local singleton, type and declaration");
+
+        var leftClass = jar.definingLoader().loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
+        var rightClass = directory.definingLoader().loadClass(leftClass.getName());
+        var holder = jar.definingLoader().loadClass("ceylon.language.meta.typeLiteral_");
+        var call = holder.getMethod("typeLiteral", leftClass);
+        try {
+            call.invoke(null, rightClass.getField("NothingType").get(null));
+            throw new AssertionError("foreign descriptor accepted");
+        } catch (IllegalArgumentException expected) {
+            check(!leftClass.isAssignableFrom(rightClass), "descriptor type is defining-loader local");
+        }
+        var foreignCharacter = directory.definingLoader().loadClass("ceylon.language.Character");
+        var foreign = leftClass.getMethod("klass", Class.class, leftClass.arrayType())
+                .invoke(null, foreignCharacter, java.lang.reflect.Array.newInstance(leftClass, 0));
+        failure(call, foreign, "Unbound nominal owner");
+        System.out.println("registered original Nothing metamodel and checked virtual slots");
+    }
+
+    private static Object[] inspect(RegisteredProgram.Registration registration, Path input) throws Exception {
+        var loader = registration.definingLoader();
+        var descriptor = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
+        var holder = loader.loadClass("ceylon.language.meta.typeLiteral_");
+        var bridge = loader.loadClass("org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel");
+        var owner = loader.loadClass("ceylon.language.meta.model.nothingType_");
+        var nothing = descriptor.getField("NothingType").get(null);
+        var nativeCall = holder.getMethod("typeLiteral", descriptor);
+        for (var type : java.util.List.of(descriptor, holder, owner, bridge,
+                loader.loadClass("org.eclipse.ceylon.model.typechecker.model.NothingType"),
+                loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel"))) {
+            var location = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
+            check(registration.owns(type) && location.toRealPath().equals(input.toRealPath()), "one authenticated runtime");
+        }
+
+        failure(nativeCall, null, "Metamodel not yet supported for Java types");
+        var nominal = loader.loadClass("ceylon.language.Character").getField("$TypeDescriptor$").get(null);
+        var graphResolve = bridge.getDeclaredMethod("resolveType", descriptor);
+        graphResolve.setAccessible(true);
+        var nominalType = graphResolve.invoke(null, nominal);
+        failure(nativeCall, nominal, "Declaration type not supported yet");
+        check(nominalType == graphResolve.invoke(null, nominal), "nominal semantic conversion retained");
+        check(!((Boolean) descriptor.getMethod("containsNull").invoke(nothing)), "upstream Nothing contains no null");
+        var nullClass = loader.loadClass("ceylon.language.Null");
+        var nullDescriptor = descriptor.getMethod("klass", Class.class, descriptor.arrayType())
+                .invoke(null, nullClass, java.lang.reflect.Array.newInstance(descriptor, 0));
+        var firstMembers = java.lang.reflect.Array.newInstance(descriptor, 2);
+        var secondMembers = java.lang.reflect.Array.newInstance(descriptor, 2);
+        java.lang.reflect.Array.set(firstMembers, 0, nominal);
+        java.lang.reflect.Array.set(firstMembers, 1, nullDescriptor);
+        java.lang.reflect.Array.set(secondMembers, 0, nullDescriptor);
+        java.lang.reflect.Array.set(secondMembers, 1, nominal);
+        var unionMethod = descriptor.getMethod("union", descriptor.arrayType());
+        var union = unionMethod.invoke(null, firstMembers);
+        var reversed = unionMethod.invoke(null, secondMembers);
+        check(union.equals(reversed) && reversed.equals(union) && union.hashCode() == reversed.hashCode()
+                && !union.equals(nothing) && !nothing.equals(union)
+                && ((Boolean) descriptor.getMethod("containsNull").invoke(union)), "distinct descriptor forms");
+        failure(nativeCall, union, "Composite applied metamodel conversion is not supported");
+        for (var accessor : java.util.List.of("getKlass", "arguments", "getMembers")) {
+            try {
+                descriptor.getMethod(accessor).invoke(nothing);
+                throw new AssertionError("descriptor accessor accepted bottom: " + accessor);
+            } catch (InvocationTargetException expected) {
+                check(expected.getCause() instanceof IllegalStateException, "wrong descriptor form");
+            }
+        }
+
+        var object = nativeCall.invoke(null, nothing);
+        var actual = graphResolve.invoke(null, nothing);
+        check(object == owner.getMethod("get_").invoke(null) && object == nativeCall.invoke(null, nothing)
+                && actual == graphResolve.invoke(null, nothing), "canonical applied singleton and semantic cache");
+        var declaration = actual.getClass().getMethod("getDeclaration").invoke(actual);
+        var unit = declaration.getClass().getMethod("getUnit").invoke(declaration);
+        var pkg = unit.getClass().getMethod("getPackage").invoke(unit);
+        var mod = pkg.getClass().getMethod("getModule").invoke(pkg);
+        check(declaration.getClass().getName().endsWith(".NothingType") && declaration.getClass().getClassLoader() == loader
+                && unit == mod.getClass().getMethod("getUnit").invoke(mod), "actual installed NothingType and language Unit");
+        try (var application = registration.applicationLoader()) {
+            var typed = Class.forName("TypeMetamodelActuals", true, application);
+            check(typed.getClassLoader() == application, "typed Java actual lives in the application");
+            typed.getMethod("verify").invoke(null);
+        }
+        return new Object[]{object, actual, declaration, unit};
+    }
+
+    private static void failure(java.lang.reflect.Method call, Object input, String message) throws ReflectiveOperationException {
+        try {
+            call.invoke(null, input);
+            throw new AssertionError("invalid applied descriptor accepted");
+        } catch (InvocationTargetException expected) {
+            check(expected.getCause() instanceof IllegalArgumentException
+                    && expected.getCause().getMessage().contains(message), expected.getCause().toString());
+        }
+    }
+
+    private static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+}

@@ -110,6 +110,18 @@ final class NativeSourceInventory {
     List<Entry> metamodel() { return metamodel; }
     String record() { return record; }
 
+    void verifyTypeMetamodelPins() throws IOException {
+        requireCandidate(TypeMetamodelProduct.NATIVE, TypeMetamodelProduct.NATIVE_SHA, Role.COUNTERPART);
+        requireCandidate(TypeMetamodelProduct.METAMODEL, TypeMetamodelProduct.METAMODEL_SHA, Role.METAMODEL);
+        requireCandidate(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST, Role.REIFICATION);
+    }
+
+    private void requireCandidate(String source, String digest, Role role) throws IOException {
+        var entry = bySource.get(source);
+        if (entry == null || !entry.sha256().equals(digest) || entry.role() != role)
+            throw new IOException("Missing native inventory binding for " + source);
+    }
+
     void verifyReuse(VerifiedLanguageSourceSet.Result frontend, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers)
             throws IOException {
         var counterparts = frontend.units().stream().flatMap(unit -> unit.javaCounterparts().stream()).collect(Collectors.toSet());
