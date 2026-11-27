@@ -416,6 +416,13 @@ public final class VerifiedLanguageSlice {
                 .compilationUnit().getDeclarations();
     }
 
+    public static AnnotationProjection verifiedExportAliases(VerifiedLanguageSourceSet.Result selection) {
+        var source = "language/src/ceylon/language/annotations.ceylon";
+        require(PINS.get(ANNOTATIONS).equals(selection.sourceDigests().get(source)), "pinned annotations source");
+        return project(declarations(selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList(),
+                source), "AliasesAnnotation", "aliases");
+    }
+
     private static AnnotationProjection project(List<Tree.Declaration> declarations, String name, String sequenceName) {
         var syntax = declarations.stream().filter(Tree.ClassDefinition.class::isInstance)
                 .map(Tree.ClassDefinition.class::cast).filter(c -> name.equals(c.getDeclarationModel().getName()))

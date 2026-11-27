@@ -335,3 +335,18 @@ a larger exact index. The M190 and M238.2 identities remain admitted.
 General class/member loading, broader descriptor conversion and the
 remaining metamodel and serialization work stay open.
 [M238.3 evidence](milestone-238-3-registered-nominal-type-model.md)
+
+## 2026-11-27 M237.4 Ceylon-boxed primitive-array views
+
+The selected runtime supplies eight Java-boxed and five Ceylon-boxed
+live factories over the original primitive carriers. Native
+sequence and slice operations still copy their backing. The native
+catalog includes whole Byte and partial Float and Integer. Three
+checked scalar protocols and their real companion outputs are
+included, alongside the original alias annotation projection.
+
+The mixed product has 205 classes and 45 resources. The eight
+complete wrapper texts and the 24 deferred wrapper entries are
+preserved. The complete Float, earlier selected and registered
+products retain their independently pinned profiles.
+[M237.4 evidence](milestone-237-4-native-ceylon-boxed-array-views.md)

@@ -32,7 +32,18 @@ public final class VerifiedNumericUnit {
     }
     static VerifiedNumericUnit verified(Resource resource,List<CheckedUnit> units,Module module) {
         var selected=units.stream().filter(u->u.sourceName().equals(resource.source())).toList();
-        require(selected.size()==1); var unit=selected.getFirst(); var ds=unit.compilationUnit().getDeclarations();
+        require(selected.size()==1);
+        return verified(resource, selected.getFirst(), module);
+    }
+    public static VerifiedNumericUnit verifiedExport(Resource resource, VerifiedLanguageSourceSet.Result selection) {
+        var path = "language/src/ceylon/language/" + resource.name() + ".ceylon";
+        require(resource.sha256().equals(selection.sourceDigests().get(path)));
+        var unit = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit)
+                .filter(candidate -> candidate.sourceName().equals(path)).findFirst().orElseThrow();
+        return verified(resource, unit, unit.compilationUnit().getUnit().getPackage().getModule());
+    }
+    private static VerifiedNumericUnit verified(Resource resource, CheckedUnit unit, Module module) {
+        var ds=unit.compilationUnit().getDeclarations();
         require(ds.size()==1 && ds.getFirst() instanceof Tree.InterfaceDefinition);
         var syntax=(Tree.InterfaceDefinition)ds.getFirst(); var model=syntax.getDeclarationModel(); var pkg=module.getPackage("ceylon.language");
         require(model==pkg.getDirectMember(resource.name(),null,false) && model.isShared());

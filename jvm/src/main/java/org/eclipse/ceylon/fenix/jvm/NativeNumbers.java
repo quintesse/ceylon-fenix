@@ -97,7 +97,8 @@ final class NativeNumbers {
         return inputs;
     }
 
-    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers) throws IOException {
+    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers, byte[] selectedNativeInteger)
+            throws IOException {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
         var box = new String(inputs.get(BOX), StandardCharsets.UTF_8);
@@ -106,6 +107,17 @@ final class NativeNumbers {
         if (iteratorBox != null) {
             integer = integer.replace("public final class Integer {", "public final class Integer implements NumericValue {");
             box += new String(iteratorBox, StandardCharsets.UTF_8);
+        }
+        if (selectedNativeInteger != null) {
+            var original = new String(selectedNativeInteger, StandardCharsets.UTF_8).lines().toList();
+            integer = integer.replace("implements NumericValue {", "implements NumericValue, ReifiedType {")
+                    .replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
+                            import org.eclipse.ceylon.fenix.runtime.NumericValue;
+                            import org.eclipse.ceylon.compiler.java.metadata.Ignore;
+                            import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
+                            import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""");
+            box += "\n" + String.join("\n", original.subList(51, 54)) + "\n\n"
+                    + String.join("\n", original.subList(1098, 1103)) + "\n";
         }
         var combined = withBox(integer, box);
         var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);

@@ -12566,3 +12566,30 @@ SHA-256 `6bb486d288dede4c656a276c266ab7a1d8dd6d0fe13b12683ede340efd9f86e9`
 on `71c3fe79e61d0ae195a8ef449386b6927c621fb6`. The wrapper, timeline,
 XML and comparisons are under `build/m238-3/completion/`.
 [M238.3 growth evidence](milestone-238-3-registered-nominal-type-model.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M237.4 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0 in
+**582.4353276 seconds**. The 99 CLI, 421 JVM and 174 checker
+identities match M238.3. All 694 passed with zero failures,
+errors or skips. CLI finished last.
+
+The expanded selected linkage case covers five live Ceylon-boxed
+aliases alongside the earlier Java views and actual scalar owners.
+It took 19.774 JUnit seconds compared with 19.845 in M238.3 and
+13.821 in M229. Combined registration took 41.691 compared with
+42.170 and 33.093. Both retain earlier cumulative growth signals
+and improved against the immediate predecessor. The wrapper took
+0.200 seconds less than M238.3 and 13.244 more than M229, below
+the growth screen and the 630-second batch reference.
+
+The 1,047 inputs have matching before and after manifests at
+SHA-256 `0cc6eb7a7913e972a25b02d028453f570d725b928b2f6af0600d0c1c54de8c59`
+on `c06b1f57c901ed44b4de53ad31073519a2e91ee3`. The wrapper, timeline,
+XML and comparisons are under `build/m237-4/completion/`.
+[M237.4 growth evidence](milestone-237-4-native-ceylon-boxed-array-views.md#2026-11-27-runtime-growth-review)

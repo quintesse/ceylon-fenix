@@ -24,6 +24,7 @@ final class LanguageSelectionReport {
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
                       OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings, String primitiveViewBindings,
+                      String ceylonViewBindings, String scalarBindings,
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
                       String checkedBindings, NativeSourceInventory.Bindings nativeBindings, Path jar) throws IOException {
         var records = new StringBuilder();
@@ -51,6 +52,10 @@ final class LanguageSelectionReport {
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
         if (primitiveViewBindings != null)
             row(records, "primitive_array_view_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.VIEW_BINDINGS);
+        if (ceylonViewBindings != null)
+            row(records, "ceylon_primitive_array_view_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.CEYLON_VIEW_BINDINGS);
+        if (scalarBindings != null)
+            row(records, "selected_scalar_bindings", "META-INF/ceylon-fenix/" + SelectedScalarRuntimeProduct.BINDINGS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
         if (checkedEmission != null) row(records, "checked_generic_interface_bindings",
@@ -91,6 +96,7 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) bindings.putAll(operatingSystem.branches());
         if (serialization != null) bindings.putAll(serialization.branches());
         if (checkedEmission != null) bindings.putAll(checkedEmission.branches());
+        if (scalarBindings != null) SelectedScalarRuntimeProduct.bindBranches(selection, bindings);
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -142,6 +148,8 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) records.append("[operating_system_bindings]\n").append(operatingSystem.bindings());
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
         if (primitiveViewBindings != null) records.append("[primitive_array_view_bindings]\n").append(primitiveViewBindings);
+        if (ceylonViewBindings != null) records.append("[ceylon_primitive_array_view_bindings]\n").append(ceylonViewBindings);
+        if (scalarBindings != null) records.append("[selected_scalar_bindings]\n").append(scalarBindings);
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());

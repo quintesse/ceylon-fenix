@@ -16,12 +16,12 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "ee846b20fa004c182441c977db7f1be14932f2233a4c8bdd1c17fc516dc6606b";
+    static final String SHA256 = "9d9f96025bbcbb06e227fa47440f63c81682c9823e068d3fa9059b89eb37bc09";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
     static final String METADATA_BINDINGS = "native-metadata-bindings.tsv";
     static final String OMISSIONS = """
-            Remaining native Java candidates\tOnly the catalog's 14 newly admitted JDK-only getters and boxes are compiled here. Existing native projections retain their earlier provenance.
+            Remaining native Java candidates\tThe selected runtime includes the 14 admitted JDK-only helpers, whole native Byte and the cataloged bounded native owners. Other candidates remain open.
             Metadata emission and reading\tAll 64 original Java metadata definitions are compiled. General generated metadata application and reflective interpretation remain open.
             Checked capture lowering\tThe relocated Java consumer uses the original getters and boxes. Ceylon capture lowering remains open.
             """;

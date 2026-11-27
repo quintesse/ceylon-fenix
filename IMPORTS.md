@@ -2923,3 +2923,23 @@ separate nominal bindings ledger traces the Character JVM owner to
 its unchanged native Java and checked Ceylon inputs, and Singleton to
 its checked Ceylon implementation.
 [M238.3 evidence](docs/history/milestone-238-3-registered-nominal-type-model.md)
+
+## M237.4 Ceylon-boxed primitive-array views and scalar owners
+
+The five named wrapper methods and their zero-argument witnesses
+come from lines 265–275 of the existing verified generated sources.
+The complete wrapper files retain their previous bytes. The native
+factories, typed backing fields, Ceylon boxing and unboxing and empty
+carrier handling are selected from the original Array.java. The
+checked List and indexed mutator use the same native slots, and the
+existing Java-view and nullable reference paths still run.
+
+Byte.java comes unchanged from the verified export. The checked
+Binary, Summable, Invertible and aliases metadata use their original
+declaration units from the same export. The bounded Float and
+mixed-equality Integer reuse the M191 numeric source and member
+inputs. Integer adds its original descriptor field and reification
+method from verified native lines 52–54 and 1099–1103. The selected
+catalog records complete Byte and partial Float and Integer.
+The independent complete Float runtime retains its earlier pin.
+[M237.4 evidence](docs/history/milestone-237-4-native-ceylon-boxed-array-views.md)

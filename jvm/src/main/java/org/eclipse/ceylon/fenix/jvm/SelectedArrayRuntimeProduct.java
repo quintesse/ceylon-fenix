@@ -24,7 +24,7 @@ final class SelectedArrayRuntimeProduct {
     static final String LIST_SOURCE = "language/src/ceylon/language/List.ceylon";
     static final String BINDINGS = "nullable-array-bindings.tsv";
     static final String OMISSIONS = """
-            Other Array element descriptors and factories	The iterable constructor admits Integer|Null reference storage. Eight static factories alias Java primitive arrays. The five Ceylon-boxed views and other constructors remain open.
+            Other Array element descriptors and factories	The iterable constructor admits Integer|Null reference storage. Eight Java and five Ceylon-boxed factories alias primitive arrays. Other constructors remain open.
             Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set through IndexedCorrespondenceMutator, live List rest, first and immutable sequence snapshots. Native measure and directional spans copy the selected reference or primitive storage. Other operations, parents and metadata remain open.
             Array application lowering	Separate JVM consumers call the native owner. Ordinary Ceylon application compilation continues to use its existing collection representation.
             """;
@@ -162,10 +162,10 @@ final class SelectedArrayRuntimeProduct {
         var list = select(lines, 280, 290) + select(lines, 305, 305)
                 + select(lines, 395, 402).indent(-4) + select(lines, 405, 405);
         var copy = select(lines, 407, 414) + select(lines, 475, 486).indent(-4) + select(lines, 488, 488);
-        var storage = select(lines, 604, 612) + select(lines, 619, 619) + select(lines, 692, 694) + select(lines, 701, 703);
-        var index = select(lines, 1225, 1236) + select(lines, 1249, 1252)
-                + select(lines, 1268, 1273) + select(lines, 1286, 1308) + select(lines, 1311, 1314);
-        var set = select(lines, 1401, 1417) + select(lines, 1430, 1434)
+        var storage = (select(lines, 604, 679) + select(lines, 692, 703)).replace("            stringArray = null;\n", "");
+        var index = select(lines, 1225, 1246) + select(lines, 1249, 1252)
+                + select(lines, 1268, 1283) + select(lines, 1286, 1308) + select(lines, 1311, 1314);
+        var set = select(lines, 1401, 1427) + select(lines, 1430, 1434)
                 + select(lines, 1589, 1614) + select(lines, 1618, 1621);
         var rest = (select(lines, 2747, 2751).replace("@Override @Ignore", "@Ignore")
                 + select(lines, 2774, 2777)).replace("<? extends Element>", "<Element>");
@@ -175,11 +175,11 @@ final class SelectedArrayRuntimeProduct {
         var measure = select(lines, 994, 1049);
         var types = """
                     private enum ArrayType {
-                        JavaLong, JavaDouble, JavaInteger, JavaByte, JavaBoolean, JavaCharacter, JavaShort, JavaFloat, Other
+                        CeylonInteger, JavaLong, CeylonFloat, JavaDouble, CeylonCharacter, JavaInteger,
+                        CeylonByte, JavaByte, CeylonBoolean, JavaBoolean, JavaCharacter, JavaShort, JavaFloat, Other
                     }
-                """ + select(lines, 2504, 2510).replace("getArrayElementClass()", "getKlass()")
-                + select(lines, 2514, 2516).replace("else if", "if") + select(lines, 2520, 2522)
-                + select(lines, 2526, 2528) + select(lines, 2532, 2534) + select(lines, 2538, 2549) + select(lines, 2556, 2559);
+                """ + select(lines, 2504, 2549).replace("getArrayElementClass()", "getKlass()")
+                + select(lines, 2556, 2559);
         return (select(lines, 1, 10) + """
                 import java.util.ArrayList;
                 import java.util.Arrays;
@@ -210,8 +210,9 @@ final class SelectedArrayRuntimeProduct {
                             throw new IllegalArgumentException("Array requires the Integer|Null element descriptor");
                         return Integer.class;
                     }
-                """.formatted(checkedParent) + select(lines, 75, 75) + select(lines, 86, 88) + select(lines, 101, 106)
-                + select(lines, 116, 122) + iterable + list + copy + storage + select(lines, 726, 804) + types
+                """.formatted(checkedParent) + select(lines, 75, 75) + select(lines, 79, 83)
+                + select(lines, 86, 88) + select(lines, 91, 106)
+                + select(lines, 116, 122) + iterable + list + copy + storage + select(lines, 726, 845) + types
                 + select(lines, 1058, 1060) + select(lines, 1062, 1062) + select(lines, 1064, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205) + index + set
                 + copyArray + select(lines, 1909, 1917) + snapshot

@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 final class PrimitiveArrayRuntimeProduct {
     static final String BINDINGS = "primitive-array-bindings.tsv";
     static final String VIEW_BINDINGS = "primitive-array-view-bindings.tsv";
+    static final String CEYLON_VIEW_BINDINGS = "ceylon-primitive-array-view-bindings.tsv";
     static final String DIRECTORY = "primitive-arrays/";
     static final String PACKAGE = "org.eclipse.ceylon.compiler.java.language.";
     static final String JAVA_PATH = "org/eclipse/ceylon/compiler/java/language/";
@@ -31,7 +32,7 @@ final class PrimitiveArrayRuntimeProduct {
     static final String UTIL_SHA256 = "f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319";
     static final String OMISSIONS = """
             Primitive array named with constructors\tEight with_ constructor marker classes and their constructors require additional metadata and array bridges.
-            Primitive array Ceylon-boxed views and from\tEight Java-boxed getArray members alias the original primitive storage. Named Ceylon-boxed views and the from members remain open.
+            Primitive array from\tEight Java-boxed and five Ceylon-boxed Array getters alias the primitive storage. The from members remain open.
             Primitive array iterable companions\tEight ArrayIterable classes and eight anonymous iterators require BaseIterable, boxing, Callable and the original iteration protocols.
             Primitive array recognition and lowering\tThe separate JVM caller uses Java array operations. Ceylon source recognition and JVM lowering of primitive array wrappers remain open.
             """;
@@ -43,6 +44,14 @@ final class PrimitiveArrayRuntimeProduct {
     private static final Map<Class<?>, String> FACTORY_LINES = Map.of(
             char.class, "726–734", byte.class, "736–744", short.class, "746–754", int.class, "756–764",
             long.class, "766–774", float.class, "776–784", double.class, "786–794", boolean.class, "796–804");
+    private record CeylonView(String getter, String factory, String box, String lines) {}
+
+    private static final Map<String, CeylonView> CEYLON_VIEWS = Map.of(
+            "BooleanArray", new CeylonView("getBooleanArray", "instanceForBooleans", "Boolean", "814–820"),
+            "ByteArray", new CeylonView("getByteArray", "instanceForBytes", "Byte", "822–828"),
+            "DoubleArray", new CeylonView("getFloatArray", "instanceForFloats", "Float", "806–812"),
+            "IntArray", new CeylonView("getCodePointArray", "instanceForCodePoints", "Character", "830–836"),
+            "LongArray", new CeylonView("getIntegerArray", "instanceForIntegers", "Integer", "838–844"));
     private static final String OLD_ANNOTATION = "import javax.annotation.Generated;";
     private static final String NEW_ANNOTATION = "import javax.annotation.processing.Generated;";
 
@@ -90,7 +99,9 @@ final class PrimitiveArrayRuntimeProduct {
             throw new IOException("Unexpected primitive-array declaration: " + owner);
         return range(lines, 1, 14).replace(OLD_ANNOTATION, NEW_ANNOTATION)
                 + range(lines, 16, 26) + range(lines, 42, 119)
-                + range(lines, 182, 236) + range(lines, 246, 255) + range(lines, 276, 409) + "}\n";
+                + range(lines, 182, 236) + range(lines, 246, 255)
+                + (CEYLON_VIEWS.containsKey(owner) ? range(lines, 265, 275) : "")
+                + range(lines, 276, 409) + "}\n";
     }
 
     private static String range(List<String> lines, int first, int last) {
@@ -130,6 +141,12 @@ final class PrimitiveArrayRuntimeProduct {
             method(type, "getArray", false, view);
             method(type, "getArray", true, view, array);
             method(view, "instance", true, view, array);
+            var ceylonView = CEYLON_VIEWS.get(entry.getKey());
+            if (ceylonView != null) {
+                method(type, ceylonView.getter(), false, view);
+                method(type, ceylonView.getter(), true, view, array);
+                method(view, ceylonView.factory(), true, view, array);
+            }
             method(type, "$getType$", false, descriptor);
             method(type, "$clone", false, array);
             method(type, "$clone", true, array, array);
@@ -160,8 +177,12 @@ final class PrimitiveArrayRuntimeProduct {
                     "Fenix template regeneration with a JDK 25 Generated import adaptation for compilation; selected " + wrapper.component().descriptorString() + " carrier");
             row(ledger, "throwing", wrapper.upstream(), "", entry, "", "65–119, 192–236, 246–249, 289–295, 327–366, 368–372, 379–383, 389–393, 399–405: original wrapper guards and zero length field");
             row(ledger, "executable", wrapper.upstream(), "", entry, "", "251–255, 296–325, 373–377, 384–387, 394–397, 406–409: Java-boxed Array view, JVM copy, identity equality/hash/text and array clone; 71–73 initializes the nominal descriptor");
+            if (CEYLON_VIEWS.containsKey(wrapper.owner())) {
+                row(ledger, "throwing", wrapper.upstream(), "", entry, "", "265–269: original named value-type guard");
+                row(ledger, "executable", wrapper.upstream(), "", entry, "", "271–275: original named Ceylon-boxed Array view");
+            }
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "$with_.class", "",
-                    "Named constructor and metadata; from and Ceylon-boxed views also deferred");
+                    "Named constructor and metadata; from also deferred");
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable.class", "",
                     "Original iterable requires BaseIterable, iterator protocol and boxed applications");
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable$1.class", "",
@@ -200,6 +221,30 @@ final class PrimitiveArrayRuntimeProduct {
         var storageType = "ceylon/language/Array$ArrayType.class";
         row(ledger, "native-owner", nativeArray, sourceDigest, "2475–2502", storageType, classDigest(classes, storageType),
                 "", "", "Selected storage classifications");
+        return ledger.toString();
+    }
+
+    static String ceylonViewBindings(List<Wrapper> wrappers, Path classes, String nativeArray, String sourceDigest)
+            throws IOException {
+        var ledger = new StringBuilder("kind\tinput\tsha256\tlines\tentry\tclass_sha256\tmember\tdescriptor\tselection\n");
+        var array = "ceylon/language/Array.class";
+        var arrayDigest = classDigest(classes, array);
+        for (var wrapper : wrappers) {
+            var view = CEYLON_VIEWS.get(wrapper.owner());
+            if (view == null) continue;
+            var entry = wrapper.path() + ".class";
+            var descriptor = "(" + wrapper.component().arrayType().descriptorString() + ")Lceylon/language/Array;";
+            row(ledger, "wrapper-view", wrapper.upstream(), wrapper.digest(), "265–275", entry, classDigest(classes, entry),
+                    view.getter(), descriptor, "Original throwing witness and direct " + view.factory() + " call");
+            row(ledger, "native-factory", nativeArray, sourceDigest, view.lines(), array, arrayDigest,
+                    view.factory(), descriptor, "Null guard and live Array with " + view.box() + ".$TypeDescriptor$");
+        }
+        row(ledger, "native-storage", nativeArray, sourceDigest, "79–83,91–106,604–679,692–703,2504–2549,2556–2559",
+                array, arrayDigest, "<init>,elementType", "", "Original typed fields and shared primitive empty carriers");
+        row(ledger, "native-boxing", nativeArray, sourceDigest, "1237–1246,1274–1283,1418–1427", array, arrayDigest,
+                "getFromFirst,unsafeItem,set", "", "Original Ceylon box factories and direct field or virtual unboxing");
+        row(ledger, "native-copies", nativeArray, sourceDigest, "857–1049,1629–1669,1997–2009", array, arrayDigest,
+                "span,measure,copyArray,sequence", "", "Shared native copy arms preserve the element descriptor");
         return ledger.toString();
     }
 

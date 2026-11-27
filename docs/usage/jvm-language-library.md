@@ -1709,8 +1709,8 @@ int[] snapshot = org.eclipse.ceylon.compiler.java.language.IntArray.$clone(targe
 ~~~
 
 The wrapper constructors and direct get/set members retain their
-original throwing bodies. Named constructors, Ceylon-boxed views,
-iterable companions and Ceylon source-level Java-array recognition and
+original throwing bodies. Named constructors, iterable companions
+and Ceylon source-level Java-array recognition and
 lowering remain open in this product.
 [M234 contract](../../specs/r4-selected-primitive-array-wrappers.md)
 
@@ -1733,6 +1733,20 @@ identity and yields canonical Empty when converted to a sequence.
 The public iterable constructor still uses the existing nullable
 Ceylon Integer descriptor.
 [M237.3 contract](../../specs/r4-native-primitive-array-views.md)
+
+Five named getters expose the same primitive storage with Ceylon
+element types. They are `BooleanArray.getBooleanArray`,
+`ByteArray.getByteArray`, `DoubleArray.getFloatArray`,
+`IntArray.getCodePointArray` and `LongArray.getIntegerArray`.
+For example, an `int[]` can have a live Java Integer view and a
+live Ceylon Character view at the same time. Indexing and writes
+honor the declared box on each view. Sequence and native slice
+results copy the storage and preserve that descriptor.
+
+This selected product also supplies the complete native Byte owner
+and bounded Float and Integer scalar projections. The complete
+native Float owner belongs to its separate runtime product.
+[M237.4 contract](../../specs/r4-native-ceylon-boxed-array-views.md)
 
 ## Exercise the selected JVM serialization helpers
 

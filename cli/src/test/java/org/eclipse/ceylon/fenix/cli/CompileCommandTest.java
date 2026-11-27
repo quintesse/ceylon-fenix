@@ -4497,7 +4497,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(128, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(134, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -5202,6 +5202,7 @@ class CompileCommandTest {
         assertTrue(report.get("[build]").contains("primitive_array_view_bindings\t" + viewRecord));
         var caller = Files.readAllBytes(observers.resolve("PrimitiveArrayObserver.class"));
         var viewCalls = methodCalls(caller, "views", "()V");
+        var ceylonCalls = methodCalls(caller, "ceylonViews", "()V");
         try (var archive = new JarFile(runtime.toFile())) {
             var ledger = new String(archive.getInputStream(archive.getJarEntry(record)).readAllBytes(), UTF_8).lines().toList();
             assertEquals(ledger, report.get("[primitive_array_bindings]"));
@@ -5212,6 +5213,19 @@ class CompileCommandTest {
             assertEquals(8, views.stream().filter(row -> row.startsWith("native-factory\t")).count());
             assertTrue(views.stream().anyMatch(row -> row.startsWith("native-owner\t") && row.contains("\tceylon/language/Array$ArrayType.class\t")));
             var nativeArray = ClassFile.of().parse(jarBytes(archive, "ceylon/language/Array.class"));
+            var namedRecord = "META-INF/ceylon-fenix/ceylon-primitive-array-view-bindings.tsv";
+            var namedViews = new String(jarBytes(archive, namedRecord), UTF_8).lines().toList();
+            assertEquals(namedViews, report.get("[ceylon_primitive_array_view_bindings]"));
+            assertEquals(5, namedViews.stream().filter(row -> row.startsWith("wrapper-view\t")).count());
+            assertEquals(5, namedViews.stream().filter(row -> row.startsWith("native-factory\t")).count());
+            assertEquals(new String(jarBytes(archive, "META-INF/ceylon-fenix/selected-scalar-bindings.tsv"), UTF_8).lines().toList(),
+                    report.get("[selected_scalar_bindings]"));
+            var named = Map.of(
+                    "BooleanArray", List.of("getBooleanArray", "instanceForBooleans", "Boolean"),
+                    "ByteArray", List.of("getByteArray", "instanceForBytes", "Byte"),
+                    "DoubleArray", List.of("getFloatArray", "instanceForFloats", "Float"),
+                    "IntArray", List.of("getCodePointArray", "instanceForCodePoints", "Character"),
+                    "LongArray", List.of("getIntegerArray", "instanceForIntegers", "Integer"));
             var generated = output.resolve("generated");
             try (var files = Files.walk(generated)) {
                 assertEquals(8, files.filter(Files::isRegularFile).count());
@@ -5262,6 +5276,43 @@ class CompileCommandTest {
                 var signature = "(" + array + ")Lceylon/language/Array<Ljava/lang/" + box + ";>;";
                 assertGenericArrayView(ClassFile.of().parse(payload).methods(), "getArray", viewDescriptor, signature);
                 assertGenericArrayView(nativeArray.methods(), "instance", viewDescriptor, signature);
+                var namedView = named.get(entry.getKey());
+                if (namedView != null) {
+                    var getter = namedView.get(0);
+                    var nativeFactory = namedView.get(1);
+                    var ceylonBox = "ceylon/language/" + namedView.get(2);
+                    var ceylonSignature = "(" + array + ")Lceylon/language/Array<L" + ceylonBox + ";>;";
+                    var wrapper = ClassFile.of().parse(payload);
+                    assertMemberCalls(archive, owner, getter, "()Lceylon/language/Array;", List.of(factory));
+                    assertMemberCalls(archive, owner, getter, viewDescriptor, List.of("ceylon/language/Array." + nativeFactory + viewDescriptor));
+                    assertMemberCalls(archive, "ceylon/language/Array", nativeFactory, viewDescriptor, List.of(
+                            "ceylon/language/Array.<init>(" + descriptor + "Ljava/lang/Object;)V"));
+                    assertGenericArrayView(wrapper.methods(), getter, viewDescriptor, ceylonSignature);
+                    assertGenericArrayView(nativeArray.methods(), nativeFactory, viewDescriptor, ceylonSignature);
+                    for (var member : List.of(arrayViewMethod(wrapper.methods(), getter, viewDescriptor),
+                            arrayViewMethod(nativeArray.methods(), nativeFactory, viewDescriptor))) {
+                        assertTrue(member.findAttribute(Attributes.runtimeVisibleAnnotations()).orElseThrow()
+                                .annotations().stream().anyMatch(annotation -> annotation.className()
+                                        .equalsString("Lorg/eclipse/ceylon/compiler/java/metadata/Ignore;")));
+                    }
+                    var guard = arrayViewMethod(wrapper.methods(), getter, "()Lceylon/language/Array;");
+                    var guardType = guard.findAttribute(Attributes.runtimeVisibleAnnotations()).orElseThrow().annotations().stream()
+                            .filter(annotation -> annotation.className().equalsString("Lorg/eclipse/ceylon/compiler/java/metadata/TypeInfo;"))
+                            .findFirst().orElseThrow().elements().stream().filter(element -> element.name().equalsString("value"))
+                            .findFirst().orElseThrow().value();
+                    assertEquals("ceylon.language::Array<ceylon.language::" + namedView.get(2) + ">",
+                            assertInstanceOf(java.lang.classfile.AnnotationValue.OfString.class, guardType).stringValue());
+                    var nativeBody = nativeArray.methods().stream().filter(m -> m.methodName().equalsString(nativeFactory))
+                            .findFirst().orElseThrow().code().orElseThrow();
+                    assertTrue(nativeBody.elementStream().filter(FieldInstruction.class::isInstance)
+                            .map(FieldInstruction.class::cast).anyMatch(field -> field.opcode() == Opcode.GETSTATIC
+                                    && field.owner().asInternalName().equals(ceylonBox)
+                                    && field.name().equalsString("$TypeDescriptor$") && field.type().equalsString(descriptor)));
+                    assertEquals(4, ceylonCalls.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                            && memberKey(call).equals(owner + "." + getter + viewDescriptor)).count());
+                    assertEquals(3, ceylonCalls.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                            && memberKey(call).equals(owner + ".getArray" + viewDescriptor)).count());
+                }
                 assertTrue(views.stream().anyMatch(row -> row.contains("\t" + owner + ".class\t")
                         && row.contains("\tgetArray\t" + viewDescriptor + "\t")));
                 assertTrue(views.stream().anyMatch(row -> row.contains("\tceylon/language/Array.class\t")
@@ -5294,10 +5345,14 @@ class CompileCommandTest {
     }
 
     private static void assertGenericArrayView(List<MethodModel> methods, String method, String descriptor, String signature) {
-        var model = methods.stream().filter(item -> item.methodName().equalsString(method) && item.methodType().equalsString(descriptor))
-                .findFirst().orElseThrow();
+        var model = arrayViewMethod(methods, method, descriptor);
         assertEquals(signature, model.findAttribute(Attributes.signature()).orElseThrow().signature().stringValue());
         assertTrue(model.flags().has(java.lang.reflect.AccessFlag.STATIC));
+    }
+
+    private static MethodModel arrayViewMethod(List<MethodModel> methods, String method, String descriptor) {
+        return methods.stream().filter(item -> item.methodName().equalsString(method) && item.methodType().equalsString(descriptor))
+                .findFirst().orElseThrow();
     }
 
     private static void assertSerializationBytecode(Path runtime, Map<String, List<String>> report) throws IOException {
@@ -5494,7 +5549,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1478, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1475, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")

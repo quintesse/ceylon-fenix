@@ -1666,10 +1666,13 @@ final class LanguageRuntime {
             new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
     private static final Pin RUNTIME_NOMINAL_INDEX =
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
+    private static final String CEYLON_VIEWS_RECORD = "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.CEYLON_VIEW_BINDINGS;
+    private static final Pin CEYLON_VIEWS_INDEX =
+            new Pin(29322, "01b728a18a4ce9652010e4b9435a7627081d4e196898f8114a6513de493b2b82");
 
-    private static Map<String, Pin> runtimeModelPins(byte[] bytes, Pin pin) throws IOException {
+    private static Map<String, Pin> indexedPins(byte[] bytes, Pin pin, String product) throws IOException {
         if (bytes.length != pin.size() || !digest(bytes).equals(pin.sha256()))
-            throw new IOException("Runtime model entry index fingerprint mismatch");
+            throw new IOException(product + " entry index fingerprint mismatch");
         var pins = new TreeMap<String, Pin>();
         for (var line : new String(bytes, java.nio.charset.StandardCharsets.UTF_8).lines().skip(1).toList()) {
             var row = line.split("\\t", -1);
@@ -1679,19 +1682,18 @@ final class LanguageRuntime {
         return pins;
     }
 
-    private static Map<String, Pin> runtimeModelPins(JarFile archive) throws IOException {
+    private static Map<String, Pin> indexedPins(JarFile archive, Pin pin, String product) throws IOException {
         var index = archive.getJarEntry(ENTRY_INDEX);
-        var pin = archive.getJarEntry(NominalModelBindings.RECORD) == null ? RUNTIME_MODEL_INDEX : RUNTIME_NOMINAL_INDEX;
         if (index == null || index.isDirectory() || index.getSize() != pin.size())
-            throw new IOException("Runtime model entry index fingerprint mismatch");
+            throw new IOException(product + " entry index fingerprint mismatch");
         try (var input = archive.getInputStream(index)) {
-            return runtimeModelPins(input.readNBytes(pin.size() + 1), pin);
+            return indexedPins(input.readNBytes(pin.size() + 1), pin, product);
         }
     }
 
     static void verifyRuntimeModelPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, runtimeModelPins(index, RUNTIME_NOMINAL_INDEX), Set.of());
+        verifyPayload(classes, indexedPins(index, RUNTIME_NOMINAL_INDEX, "Runtime model"), Set.of());
     }
 
     static void verifyEveryPairPayload(Path classes) throws IOException {
@@ -1702,8 +1704,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedPrimitiveViewsPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_PRIMITIVE_VIEWS_PINS, Set.of());
+    static void verifySelectedCeylonViewsPayload(Path classes) throws IOException {
+        var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
+        verifyPayload(classes, indexedPins(index, CEYLON_VIEWS_INDEX, "Selected Ceylon views"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1745,7 +1748,11 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(RuntimeModelProduct.BINDING) != null ? runtimeModelPins(jar)
+                var pins = jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
+                        ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")
+                        : jar.getJarEntry(RuntimeModelProduct.BINDING) != null
+                        ? indexedPins(jar, jar.getJarEntry(NominalModelBindings.RECORD) == null
+                                ? RUNTIME_MODEL_INDEX : RUNTIME_NOMINAL_INDEX, "Runtime model")
                         : jar.getJarEntry(COMPLETE_FLOAT_OWNER) != null ? completeFloatArchivePins(jar)
                         : jar.getJarEntry(FLOAT_NATIVE_EXTREMA) != null ? FLOAT_NATIVE_EXTREMA_PINS
                         : jar.getJarEntry(FLOAT_NATIVE_AGGREGATES) != null ? FLOAT_NATIVE_AGGREGATES_PINS
