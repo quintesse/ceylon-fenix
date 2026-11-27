@@ -56,6 +56,7 @@ final class LanguageSelectionReport {
             row(records, "ceylon_primitive_array_view_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.CEYLON_VIEW_BINDINGS);
         if (scalarBindings != null)
             row(records, "selected_scalar_bindings", "META-INF/ceylon-fenix/" + SelectedScalarRuntimeProduct.BINDINGS);
+        if (serialization != null) row(records, "primitive_array_iterable_bindings", "META-INF/ceylon-fenix/" + PrimitiveIterableRuntimeProduct.OWNERS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
         if (checkedEmission != null) row(records, "checked_generic_interface_bindings",
@@ -153,6 +154,7 @@ final class LanguageSelectionReport {
         if (primitiveViewBindings != null) records.append("[primitive_array_view_bindings]\n").append(primitiveViewBindings);
         if (ceylonViewBindings != null) records.append("[ceylon_primitive_array_view_bindings]\n").append(ceylonViewBindings);
         if (scalarBindings != null) records.append("[selected_scalar_bindings]\n").append(scalarBindings);
+        if (serialization != null) records.append("[primitive_array_iterable_bindings]\n").append(serialization.iterableBindings());
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());

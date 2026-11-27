@@ -51,7 +51,7 @@ final class SelectedSequenceRuntimeProduct {
     static final String OMISSIONS = """
             Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. ArraySequence also supplies the checked measure, spanFrom and spanTo refinements. Selected Sequence span, reversal and sublist views extend nullable Integer traversal and last. Other refinements, general reification and metadata remain open.
             Bounded Iterable.take and skip	The selected Iterable defaults provide the nonpositive branches and the lazy wrappers' iterator paths. Wrapper first and string and other refinements remain open.
-            Other Iterable.sequence linkage	The selected static default-body binding requires the Integer|Null descriptor and a finite receiver with checked Null absence and the inherited default. General dispatch, other materializations and broader reification remain open.
+            Other Iterable.sequence linkage	The finite checked body materializes the admitted Array element descriptors. BaseIterable exposes virtual sequence dispatch. General Iterable dispatch and broader reification remain open.
             Other sequence slices	Measure and directional slice dispatch require a proved ArraySequence. Span dispatch admits that root and its proved sublist, rest and reversed views. Other receiver families, other slice defaults and general List slicing remain open.
             Other Iterable.collect linkage	The selected caller is a source-library producer with inherited collect and map and Null absence. The selected result descriptor is Integer|Null, carried through map and materialization. Other receivers, refinements and result reification remain open.
             """;
@@ -126,7 +126,7 @@ final class SelectedSequenceRuntimeProduct {
         var spanBindings = SelectedSpanRuntimeProduct.emit(selection, nativeArray, nativeBytes, generated, outputs);
         generated.compute("ceylon/language/Iterable.java", (path, content) ->
                 content.replace("    Iterator<Element> iterator();\n",
-                        "    Iterator<Element> iterator();\n" + MATERIALIZATION_DEFAULT + SLICE_DEFAULTS)
+                        "    Iterator<? extends Element> iterator();\n" + MATERIALIZATION_DEFAULT + SLICE_DEFAULTS)
                         .replace("\n}\n\nfinal class Mapped", COLLECT_DEFAULT_BODY + "\n}\n\nfinal class Mapped")
                         + SLICE_WRAPPERS);
         return new Emission(outputs, """
@@ -290,8 +290,10 @@ final class SelectedSequenceRuntimeProduct {
                         return 0 <= index && index <= to - from ? outer.getFromFirst(index + from) : null;
                     }
 
-                    @Override public Iterator<E> iterator() {
-                        return iterableOuter().take(to + 1).skip(from).iterator();
+                    @Override @SuppressWarnings("unchecked")
+                    public Iterator<E> iterator() {
+                        // List retains its invariant ABI. The cursor only produces values from this Sequence<E>.
+                        return (Iterator<E>) iterableOuter().take(to + 1).skip(from).iterator();
                     }
 
                     @SuppressWarnings("unchecked")
@@ -309,13 +311,13 @@ final class SelectedSequenceRuntimeProduct {
     private static final String MATERIALIZATION_DEFAULT = """
 
                 @SuppressWarnings("unchecked")
-                static Sequential<Integer> $sequence$default(TypeDescriptor elementType, Iterable<Integer, Null> receiver) {
-                    var array = new Array<>(elementType, receiver);
+                static <E> Sequential<E> $sequence$default(TypeDescriptor elementType, Iterable<? extends E, ? extends Null> receiver) {
+                    var array = new Array<E>(elementType, receiver);
                     if (array.getEmpty()) {
                         // Empty has Element=Nothing and Absent=Null in the checked source.
-                        return (Sequential<Integer>) (Sequential<?>) empty_.get_();
+                        return (Sequential<E>) (Sequential<?>) empty_.get_();
                     } else {
-                        return new ArraySequence<>(elementType, array);
+                        return new ArraySequence<E>(elementType, array);
                     }
                 }
             """;
@@ -357,11 +359,11 @@ final class SelectedSequenceRuntimeProduct {
                 @Override public Iterator<E> iterator() { return new Cursor<>(outer.iterator(), taking); }
 
                 private static final class Cursor<E> implements Iterator<E> {
-                    private final Iterator<E> upstream;
+                    private final Iterator<? extends E> upstream;
                     private final long taking;
                     private long index;
 
-                    Cursor(Iterator<E> upstream, long taking) {
+                    Cursor(Iterator<? extends E> upstream, long taking) {
                         this.upstream = upstream;
                         this.taking = taking;
                     }
@@ -381,7 +383,7 @@ final class SelectedSequenceRuntimeProduct {
                     this.skipping = skipping;
                 }
 
-                @Override public Iterator<E> iterator() {
+                @Override public Iterator<? extends E> iterator() {
                     var iter = outer.iterator();
                     long index = 0;
                     while (index++ < skipping && !(iter.next() instanceof Finished)) {}

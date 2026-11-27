@@ -13,8 +13,11 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Reproduces the pinned primitive array sources and selects their executable outer owners. */
+/** Reproduces the pinned primitive array sources and compiles their complete active declarations. */
 final class PrimitiveArrayRuntimeProduct {
+    static final String NON_NULL = "org/eclipse/ceylon/common/NonNull.java";
+    static final String NON_NULL_UPSTREAM = "common/src/" + NON_NULL;
+    static final String NON_NULL_DIGEST = "3a43bd2f2f1a08137aa3776677606e8a8f478c8fc939c7c3bbef70b9b474eab0";
     static final String BINDINGS = "primitive-array-bindings.tsv";
     static final String VIEW_BINDINGS = "primitive-array-view-bindings.tsv";
     static final String CEYLON_VIEW_BINDINGS = "ceylon-primitive-array-view-bindings.tsv";
@@ -31,9 +34,6 @@ final class PrimitiveArrayRuntimeProduct {
     static final String UTIL_UPSTREAM = "language/runtime/org/eclipse/ceylon/compiler/java/Util.java";
     static final String UTIL_SHA256 = "f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319";
     static final String OMISSIONS = """
-            Primitive array named with constructors\tEight with_ constructor marker classes and their constructors require additional metadata and array bridges.
-            Primitive array from\tEight Java-boxed and five Ceylon-boxed Array getters alias the primitive storage. The from members remain open.
-            Primitive array iterable companions\tEight ArrayIterable classes and eight anonymous iterators require BaseIterable, boxing, Callable and the original iteration protocols.
             Primitive array recognition and lowering\tThe separate JVM caller uses Java array operations. Ceylon source recognition and JVM lowering of primitive array wrappers remain open.
             """;
     private static final Pattern TOKEN = Pattern.compile("@([A-Za-z]+)@");
@@ -97,15 +97,9 @@ final class PrimitiveArrayRuntimeProduct {
         if (!lines.get(11).equals(OLD_ANNOTATION)
                 || !lines.get(68).equals("public final class " + owner + " implements ReifiedType {"))
             throw new IOException("Unexpected primitive-array declaration: " + owner);
-        return range(lines, 1, 14).replace(OLD_ANNOTATION, NEW_ANNOTATION)
-                + range(lines, 16, 26) + range(lines, 42, 119)
-                + range(lines, 182, 236) + range(lines, 246, 255)
-                + (CEYLON_VIEWS.containsKey(owner) ? range(lines, 265, 275) : "")
-                + range(lines, 276, 409) + "}\n";
-    }
-
-    private static String range(List<String> lines, int first, int last) {
-        return String.join("\n", lines.subList(first - 1, last)) + "\n";
+        return source.replace(OLD_ANNOTATION, NEW_ANNOTATION)
+                .replace("import ceylon.language.Entry;\n", "")
+                .replace("import ceylon.language.Iterable$impl;\n", "");
     }
 
     static byte[] withExceptionFactory(byte[] util, byte[] excerpt) throws IOException {
@@ -121,6 +115,8 @@ final class PrimitiveArrayRuntimeProduct {
         var reified = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType");
         var descriptor = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
         var view = loader.loadClass(FloatArrayRuntimeProduct.OWNER);
+        var iterable = loader.loadClass(LanguageRuntime.ITERABLE);
+        var base = loader.loadClass("ceylon.language.impl.BaseIterable");
         for (var entry : COMPONENTS.entrySet()) {
             var type = loader.loadClass(PACKAGE + entry.getKey());
             var component = entry.getValue();
@@ -141,6 +137,14 @@ final class PrimitiveArrayRuntimeProduct {
             method(type, "getArray", false, view);
             method(type, "getArray", true, view, array);
             method(view, "instance", true, view, array);
+            method(type, "getIterable", false, iterable);
+            method(type, "getIterable", true, iterable, array);
+            var marker = loader.loadClass(type.getName() + "$with_");
+            var helper = loader.loadClass(type.getName() + "Iterable");
+            var cursor = loader.loadClass(helper.getName() + "$1");
+            if (!base.isAssignableFrom(helper) || Modifier.isPublic(helper.getModifiers()) || !cursor.isAnonymousClass()
+                    || !Modifier.isPublic(marker.getModifiers()) || marker.getEnclosingClass() != type)
+                throw new IllegalStateException("Unexpected primitive-array iterable family: " + type.getName());
             var ceylonView = CEYLON_VIEWS.get(entry.getKey());
             if (ceylonView != null) {
                 method(type, ceylonView.getter(), false, view);
@@ -174,23 +178,25 @@ final class PrimitiveArrayRuntimeProduct {
         for (var wrapper : wrappers) {
             var entry = wrapper.path() + ".class";
             row(ledger, "generated-and-selected", wrapper.upstream(), wrapper.digest(), entry, classDigest(classes, entry),
-                    "Fenix template regeneration with a JDK 25 Generated import adaptation for compilation; selected " + wrapper.component().descriptorString() + " carrier");
-            row(ledger, "throwing", wrapper.upstream(), "", entry, "", "65–119, 192–236, 246–249, 289–295, 327–366, 368–372, 379–383, 389–393, 399–405: original wrapper guards and zero length field");
-            row(ledger, "executable", wrapper.upstream(), "", entry, "", "251–255, 296–325, 373–377, 384–387, 394–397, 406–409: Java-boxed Array view, JVM copy, identity equality/hash/text and array clone; 71–73 initializes the nominal descriptor");
+                    "Full template regeneration with JDK 25 Generated and two unused import adaptations; selected " + wrapper.component().descriptorString() + " carrier");
+            row(ledger, "throwing", wrapper.upstream(), "", entry, "", "65–119, 134–144, 171–181, 192–236, 246–249, 289–295, 327–366, 368–372, 379–383, 389–393, 399–405, 415–418: original wrapper guards and zero length field");
+            row(ledger, "executable", wrapper.upstream(), "", entry, "", "251–255, 296–325, 373–377, 384–387, 394–397, 406–409, 420–423: iterable and Java-boxed Array views, JVM copy, identity equality/hash/text and array clone; 71–73 initializes the nominal descriptor");
             if (CEYLON_VIEWS.containsKey(wrapper.owner())) {
                 row(ledger, "throwing", wrapper.upstream(), "", entry, "", "265–269: original named value-type guard");
                 row(ledger, "executable", wrapper.upstream(), "", entry, "", "271–275: original named Ceylon-boxed Array view");
             }
-            row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "$with_.class", "",
-                    "Named constructor and metadata; from also deferred");
-            row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable.class", "",
-                    "Original iterable requires BaseIterable, iterator protocol and boxed applications");
-            row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable$1.class", "",
-                    "Anonymous iterator belongs to the deferred iterable companion");
+            for (var suffix : List.of("$with_", "Iterable", "Iterable$1")) {
+                var member = wrapper.path() + suffix + ".class";
+                row(ledger, "generated-and-selected", wrapper.upstream(), wrapper.digest(), member, classDigest(classes, member),
+                        "Original named marker or iterable helper from the full adjusted compilation input");
+            }
         }
         var util = "org/eclipse/ceylon/compiler/java/Util.class";
         row(ledger, "support", UTIL_UPSTREAM, UTIL_SHA256, util, classDigest(classes, util),
                 "Exact lines 1567–1569 selected from Util; excerpt SHA-256 " + UTIL_EXCERPT_SHA256);
+        var nonNull = NON_NULL.replace(".java", ".class");
+        row(ledger, "support", NON_NULL_UPSTREAM, NON_NULL_DIGEST, nonNull, classDigest(classes, nonNull),
+                "Unchanged common annotation on the named constructor and static from contract");
         var defaulted = "org/eclipse/ceylon/compiler/java/metadata/Defaulted";
         row(ledger, "support", "model/src/" + defaulted + ".java",
                 "203dd8e27c7acb5df7e4bc8793359f3483f0ef81435fd29bee55097776ebe722",

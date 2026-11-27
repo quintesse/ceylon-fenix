@@ -61,6 +61,8 @@ public final class LanguageLibraryBuilder {
     private static final Pin PRIMITIVE_ARRAY_FILTERS = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.FILTERS,
             RESOURCE_ROOT + "library/" + PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.FILTERS,
             PrimitiveArrayRuntimeProduct.FILTERS_SHA256);
+    private static final Pin PRIMITIVE_ARRAY_NON_NULL = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.NON_NULL,
+            PrimitiveArrayRuntimeProduct.NON_NULL_UPSTREAM, PrimitiveArrayRuntimeProduct.NON_NULL_DIGEST);
     private static final Pin PRIMITIVE_ARRAY_EXCERPT = new Pin(PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
             RESOURCE_ROOT + "library/" + PRIMITIVE_ARRAY_RESOURCE + PrimitiveArrayRuntimeProduct.UTIL_EXCERPT,
             PrimitiveArrayRuntimeProduct.UTIL_EXCERPT_SHA256);
@@ -579,7 +581,10 @@ public final class LanguageLibraryBuilder {
         if (tuple) inputs.put(TUPLE_PIN, readPinned(TUPLE_PIN, resources));
         if (emptySequence) for (var pin : EMPTY_SEQUENCE_PINS) inputs.put(pin, readBuildInput(pin, selectedNative, resources));
         if (fixedUnaryCallable) inputs.put(ABSTRACT_CALLABLE_PIN, readPinned(ABSTRACT_CALLABLE_PIN, resources));
-        if (selectedString) inputs.putAll(selectedNative.admitted());
+        if (selectedString) {
+            inputs.putAll(selectedNative.admitted());
+            inputs.put(PRIMITIVE_ARRAY_NON_NULL, readPinned(PRIMITIVE_ARRAY_NON_NULL, resources));
+        }
         boolean runtimeObjects = product == Product.RUNTIME_OBJECTS || nominal;
         boolean iterator = product == Product.ITERATOR || runtimeObjects;
         boolean jvmLeaves = product == Product.JVM_LEAVES || iterator;
@@ -720,7 +725,7 @@ public final class LanguageLibraryBuilder {
         var parse = floatParse ? FloatParseRuntimeProduct.project(checked.floatParser(), checked.nativeNumbers(), generated) : null;
         if (floatParser) FloatParserRuntimeProduct.emit(checked.floatParser(), generated, parse == null ? "" : parse.wrapper());
         if (everyPair) EveryPairRuntimeProduct.emit(checked.everyPair(), checked.emptySequenceRuntime(), generated);
-        var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated) : null;
+        var optionalDescriptorBindings = optionalSingleton ? SingletonRuntimeProduct.emitNull(checked.nullRuntime(), generated, selectedString) : null;
         var checkedNumeric = selectedString ? numericSources.stream()
                 .map(source -> VerifiedNumericUnit.verifiedExport(source, selection)).toList() : checked.numericProtocols();
         if (additive || selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
@@ -767,6 +772,9 @@ public final class LanguageLibraryBuilder {
                 for (var source : List.of(VerifiedOperatingSystem.SOURCE, VerifiedOperatingSystem.PROCESS))
                     provenance.put(source, selection.sourceDigests().get(source));
             if (selectedString) {
+                var license = new Pin("model-support/common-LICENSE", "common/LICENSE", LICENSE_HASH);
+                write(classes.resolve("META-INF/licenses/common-LICENSE"), readPinned(license, resources));
+                provenance.put(license.upstream(), license.digest());
                 provenance.put(SELECTED_INTEGER_NATIVE.upstream(), SELECTED_INTEGER_NATIVE.digest());
                 provenance.put(SELECTED_FLOAT_NATIVE.upstream(), SELECTED_FLOAT_NATIVE.digest());
                 for (var name : List.of("Integer", "Float", "Byte", "annotations")) {
@@ -934,6 +942,8 @@ public final class LanguageLibraryBuilder {
                     checkedEmission.annotationBindings().getBytes(StandardCharsets.UTF_8));
             if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.STREAM_BINDINGS),
                     checkedEmission.streamBindings().getBytes(StandardCharsets.UTF_8));
+            if (serialization != null) write(classes.resolve(RECORDS + PrimitiveIterableRuntimeProduct.OWNERS),
+                    serialization.iterableBindings().getBytes(StandardCharsets.UTF_8));
             if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
                     serialization.bindings().getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
@@ -1019,7 +1029,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedAnnotationPayload(classes);
+            if (selectedString) LanguageRuntime.verifyCompletePrimitiveWrappers(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1221,7 +1231,7 @@ public final class LanguageLibraryBuilder {
                 SerializationHelpersRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
-            if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
+            if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader, selectedString);
             if (product.ordinal() >= Product.STRING.ordinal()) StringRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.EVERY_PAIR.ordinal()) EveryPairRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.LIST_PREFIX.ordinal()) ListPrefixRuntimeProduct.verify(loader);

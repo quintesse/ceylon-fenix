@@ -16,7 +16,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "0bf173df90bb215a9976da636e6565718593b0c725e1b0758a2680f4f401632c";
+    static final String SHA256 = "8d5ecaf651a838f9a697afc08d9b6b5fc5236828cf874c731b7291110c8bf2c4";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
     static final String METAMODEL_BINDINGS = "native-metamodel-bindings.tsv";
@@ -35,7 +35,7 @@ final class NativeSourceInventory {
     private static final String METADATA = MODEL + METADATA_PACKAGE_PATH;
     private static final String HEADER = "upstream_path\tsha256\trole\tdisposition";
     private enum Role { COUNTERPART, RUNTIME_HELPER, METAMODEL, REIFICATION, SERIALIZATION, COLLECTION_WRAPPER, IDE_LAUNCHER, METADATA }
-    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, GENERATED_PARTIAL, ADMITTED_WHOLE, PENDING, EXCLUDED }
+    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, GENERATED_WHOLE, ADMITTED_WHOLE, PENDING, EXCLUDED }
 
     record Entry(String source, String sha256, Role role, Disposition disposition) {
         String resource() { return role == Role.METADATA ? javaPath() : DIRECTORY + javaPath(); }
@@ -115,7 +115,7 @@ final class NativeSourceInventory {
                 .map(Entry::source).collect(Collectors.toSet());
         if (!expected.equals(counterparts)) throw new IOException("Native source inventory counterpart paths differ from the checked export");
         for (var path : counterparts) verifyDigest(path, frontend.sourceDigests().get(path));
-        var generated = entries.stream().filter(entry -> entry.disposition() == Disposition.GENERATED_PARTIAL)
+        var generated = entries.stream().filter(entry -> entry.disposition() == Disposition.GENERATED_WHOLE)
                 .map(Entry::source).collect(Collectors.toSet());
         if (!generated.equals(wrappers.stream().map(PrimitiveArrayRuntimeProduct.Wrapper::upstream).collect(Collectors.toSet())))
             throw new IOException("Native source inventory wrapper paths differ from the generated sources");

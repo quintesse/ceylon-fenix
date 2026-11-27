@@ -1668,6 +1668,9 @@ final class LanguageRuntime {
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String COMPLETE_WRAPPERS_RECORD = "META-INF/ceylon-fenix/" + PrimitiveIterableRuntimeProduct.OWNERS;
+    private static final Pin COMPLETE_WRAPPERS_INDEX =
+            new Pin(34212, "b082c7b5dac74a19092cbf639b514d06676e08b949a27a7f2cfd150b529784fc");
     private static final String CHECKED_ANNOTATION_RECORD = "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS;
     private static final Pin CHECKED_ANNOTATION_INDEX =
             new Pin(30259, "e8df76a0dd9c505279a8f0f503c4407ae9440987a59dce326b3e57e2f7e29aa5");
@@ -1709,9 +1712,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedAnnotationPayload(Path classes) throws IOException {
+    static void verifyCompletePrimitiveWrappers(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols"), Set.of());
+        verifyPayload(classes, indexedPins(index, COMPLETE_WRAPPERS_INDEX, "Complete primitive wrappers"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1753,7 +1756,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(CHECKED_ANNOTATION_RECORD) != null
+                var pins = jar.getJarEntry(COMPLETE_WRAPPERS_RECORD) != null
+                        ? indexedPins(jar, COMPLETE_WRAPPERS_INDEX, "Complete primitive wrappers")
+                        : jar.getJarEntry(CHECKED_ANNOTATION_RECORD) != null
                         ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
                         : jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
                         ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")

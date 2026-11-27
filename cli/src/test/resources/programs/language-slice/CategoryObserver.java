@@ -43,6 +43,7 @@ public final class CategoryObserver {
         application.getMethod("main", java.lang.String[].class).invoke(null, (Object) new java.lang.String[0]);
         OperatingSystemObserver.verify(runtime, Path.of(args[2]).toRealPath());
         PrimitiveArrayObserver.verify(runtime, Path.of(args[2]).toRealPath());
+        WrapperIterableObserver.verify(runtime, Path.of(args[2]).toRealPath());
     }
 
     static void origin(Class<?> owner, Path expected) throws Exception {

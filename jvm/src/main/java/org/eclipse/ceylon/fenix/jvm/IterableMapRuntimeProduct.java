@@ -123,7 +123,7 @@ final class IterableMapRuntimeProduct {
         generated.put("ceylon/language/Iterable.java", projection);
     }
 
-    static void verify(ClassLoader loader) throws ReflectiveOperationException {
+    static void verify(ClassLoader loader, boolean covariant) throws ReflectiveOperationException {
         var owner = loader.loadClass(LanguageRuntime.ITERABLE);
         var iterator = loader.loadClass(LanguageRuntime.ITERATOR);
         var singleton = loader.loadClass(LanguageRuntime.SINGLETON_CLASS);
@@ -134,7 +134,9 @@ final class IterableMapRuntimeProduct {
         var result = map.getTypeParameters()[0];
         require(parameters.length == 2 && map.isDefault()
                 && owner.getDeclaredMethod("iterator").getGenericReturnType() instanceof ParameterizedType cursor
-                && cursor.getRawType() == iterator && cursor.getActualTypeArguments()[0].equals(parameters[0])
+                && cursor.getRawType() == iterator && (covariant
+                    ? cursor.getActualTypeArguments()[0] instanceof WildcardType item && item.getUpperBounds()[0].equals(parameters[0])
+                    : cursor.getActualTypeArguments()[0].equals(parameters[0]))
                 && map.getGenericReturnType() instanceof ParameterizedType output && output.getRawType() == owner
                 && Arrays.equals(output.getActualTypeArguments(), new Object[]{result, parameters[1]})
                 && map.getGenericParameterTypes()[1] instanceof ParameterizedType input && input.getRawType() == callable

@@ -173,16 +173,19 @@ final class SingletonRuntimeProduct {
                 """;
     }
 
-    static String emitNull(VerifiedNullRuntime checked, Map<String, String> generated) {
+    static String emitNull(VerifiedNullRuntime checked, Map<String, String> generated, boolean reified) {
         var name = checked.owner().getName();
         generated.put("ceylon/language/" + name + ".java", """
                 package ceylon.language;
 
                 /** The type of the one language value carried as JVM null. */
                 public abstract class %s {
-                    private %s() {}
+                %s    private %s() {}
                 }
-                """.formatted(name, name));
+                """.formatted(name, reified ? """
+                    public static final org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor $TypeDescriptor$ =
+                            org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor.klass(Null.class);
+                """ : "", name));
         return """
                 selection	owner	member	logical-signature
                 checked Null and its single null case	ceylon.language.Null	class	Null

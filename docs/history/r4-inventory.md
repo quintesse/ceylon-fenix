@@ -370,3 +370,12 @@ rows. The native AnnotationBearing contract keeps its original initializer
 and Java slots. Bounds, defaults, self cases and the hidden reified annotated
 slot are attributed separately from the Java carrier adaptation.
 [M236.4 evidence](milestone-236-4-checked-annotation-protocols.md)
+
+## 2026-11-27 M237.5 complete primitive wrapper families
+
+All 32 wrapper-family classfiles now have an explicit generated-source
+and artifact binding. The original named guards, static copies, alias
+factories and iterable overrides ship together. BaseIterable inherits
+the selected operations from checked Iterable and Category and
+materializes snapshots of native wrapper and NativeMap cursors.
+[M237.5 evidence](milestone-237-5-full-primitive-wrapper-iterables.md)

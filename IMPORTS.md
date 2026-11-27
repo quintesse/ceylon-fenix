@@ -2994,3 +2994,25 @@ arguments use their variable carrier and preserve the checked union in
 metadata. Sequential arguments remain parameterized in Java. This adds no
 annotation flags, wrappers or application operations.
 [M236.4 evidence](docs/history/milestone-236-4-checked-annotation-protocols.md)
+
+## M237.5 complete generated primitive Java wrappers
+
+All eight complete source outputs retain their pinned template and
+filter hashes. The compile copies use
+`javax.annotation.processing.Generated` and omit two unused imports for
+Entry and Iterable$impl, whose owners are outside this profile. Active
+declarations, annotations and bodies use the original template expansion.
+The selected artifact carries each outer owner, with marker, iterable
+helper and anonymous iterator.
+
+The unchanged `common/src/org/eclipse/ceylon/common/NonNull.java` from
+`060c4faecbcf0f334565832354683b4bb1d31e2c` is staged for these wrappers
+at SHA-256 `3a43bd2f2f1a08137aa3776677606e8a8f478c8fc939c7c3bbef70b9b474eab0`
+with the original header and Apache-2.0 common license.
+
+Array's source projection retains the corresponding native numeric,
+Boolean and Character constructor arms, the String code-point path
+and nullable Integer copies. The checked Iterable and Category
+projections provide the inherited behavior. The separate BaseIterable
+placement preserves existing List and Sequential descriptors.
+[M237.5 evidence](docs/history/milestone-237-5-full-primitive-wrapper-iterables.md)

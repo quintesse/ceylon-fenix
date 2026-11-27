@@ -106,9 +106,14 @@ final class NullableArrayObserver {
         rejects(nonempty(nonnull.getRest())::getFirst, "is Element null");
         verifyTraversal(runtime);
 
+        var good = new Guarded(false, ONE, THREE);
+        var unboxed = new Array<Integer>(INTEGER, good);
+        good.checkVisits(3);
+        check(unboxed.toArray().getClass() == long[].class && ((long[]) unboxed.toArray())[1] == 3,
+                "nonnull Integer uses the original primitive constructor branch");
         var unsupported = new Guarded(false, ONE);
         try {
-            new Array<Integer>(INTEGER, unsupported);
+            new Array<Integer>(TypeDescriptor.klass(ceylon.language.String.class), unsupported);
             throw new AssertionError("accepted an unsupported element descriptor");
         } catch (IllegalArgumentException expected) {
             check(expected.getMessage().contains("Integer|Null") && unsupported.opened == 0, "descriptor rejection before traversal");
@@ -169,9 +174,12 @@ final class NullableArrayObserver {
         exhausted(cursor);
         visits(source, 1, 1);
 
+        var nonnullEmpty = new Finite(false);
+        check((Object) materialize(INTEGER, nonnullEmpty) == empty_.get_(), "nonnull Integer materialization admits an empty producer");
+        visits(nonnullEmpty, 1, 1);
         try {
-            materialize(INTEGER, source);
-            throw new AssertionError("nonnullable descriptor accepted by the default binding");
+            materialize(TypeDescriptor.klass(ceylon.language.String.class), source);
+            throw new AssertionError("unsupported descriptor accepted by the default binding");
         } catch (IllegalArgumentException expected) {
             check(expected.getMessage().contains("Integer|Null"), "native Array descriptor validation");
         }
@@ -285,7 +293,7 @@ final class NullableArrayObserver {
         }
     }
 
-    private static void exhausted(Iterator<Integer> cursor) {
+    private static void exhausted(Iterator<? extends Integer> cursor) {
         check(cursor.next() == finished_.get_() && cursor.next() == finished_.get_(), "repeated canonical Finished");
     }
 

@@ -384,7 +384,7 @@ public final class PrimitiveArrayObserver {
             new Array<>(TypeDescriptor.klass(Integer.class), view);
             throw new AssertionError("admitted Java box descriptor in iterable constructor");
         } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().equals("Array requires the Integer|Null element descriptor"),
+            check(expected.getMessage().startsWith("Array requires Integer|Null or"),
                     "original iterable constructor admission");
         }
     }

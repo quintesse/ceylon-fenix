@@ -24,7 +24,7 @@ final class SelectedArrayRuntimeProduct {
     static final String LIST_SOURCE = "language/src/ceylon/language/List.ceylon";
     static final String BINDINGS = "nullable-array-bindings.tsv";
     static final String OMISSIONS = """
-            Other Array element descriptors and factories	The iterable constructor admits Integer|Null reference storage. Eight Java and five Ceylon-boxed factories alias primitive arrays. Other constructors remain open.
+            Other Array element descriptors and factories	The iterable constructor admits nullable Integer and five unboxed Ceylon types. Eight Java and five Ceylon-boxed factories alias primitive arrays. Other constructors and materialization descriptors remain open.
             Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set through IndexedCorrespondenceMutator, live List rest, first and immutable sequence snapshots. Native measure and directional spans copy the selected reference or primitive storage. Other operations, parents and metadata remain open.
             Array application lowering	Separate JVM consumers call the native owner. Ordinary Ceylon application compilation continues to use its existing collection representation.
             """;
@@ -107,7 +107,7 @@ final class SelectedArrayRuntimeProduct {
         bind(outputs, listUnit, member(listModel, "Sublist"), SUBLIST, "<type>", "Lceylon/language/List$impl$Sublist;");
         return new Emission(outputs, """
                 source\tlines\towner\tmember\tdescriptor\tselection
-                %1$s\t116-122,160-178,270-275,278,280-290,305,395-402,405,407-414,475-486,488\t%2$s\t<init>\t%3$s\tNative Iterable, sized List and Array copy routes; closed Integer|Null component selection
+                %1$s\t116–122,160–179,189–218,270–278,280–305,316–345,394–415,422–441,474–488\t%2$s\t<init>\t%3$s\tNative Iterable, sized List and Array copy routes; five unboxed Ceylon carriers, String code points and nullable Integer reference selection
                 %1$s\t604-607,611-612,702-703\t%2$s\t<init>\t(%4$sLjava/lang/Object;)V\tRetain the element descriptor, reference storage and size
                 %1$s\t1058-1066\t%2$s\tgetEmpty,getSize\t()Z,()J\tNative Array bounds
                 %1$s\t1225-1252,1269-1273\t%2$s\tgetFromFirst,unsafeItem\t(J)Ljava/lang/Object;,(I)Ljava/lang/Object;\tNative indexed reference reads
@@ -155,13 +155,17 @@ final class SelectedArrayRuntimeProduct {
         var lines = new String(original, StandardCharsets.UTF_8).lines().toList();
         require(lines.get(69).contains(checkedParent.substring(checkedParent.lastIndexOf('.') + 1)),
                 "selected checked parent on the original native class");
-        // Retain the native reference branches and the three constructor routes.
         var iterable = select(lines, 160, 178)
                 .replace("        if (elements instanceof List)", "        var clazz = arrayElementClass($reifiedElement);\n        if (elements instanceof List)")
-                + select(lines, 270, 275).indent(-4) + select(lines, 278, 278);
-        var list = select(lines, 280, 290) + select(lines, 305, 305)
-                + select(lines, 395, 402).indent(-4) + select(lines, 405, 405);
-        var copy = select(lines, 407, 414) + select(lines, 475, 486).indent(-4) + select(lines, 488, 488);
+                + "        switch (elementType($reifiedElement)) {\n" + select(lines, 189, 218)
+                + "        default:\n" + select(lines, 270, 275) + select(lines, 276, 278);
+        var list = select(lines, 280, 305)
+                .replace("if (elements instanceof Array) {",
+                        "if (elements instanceof Array<?> array && (elementType($reifiedElement) == ArrayType.Other\n"
+                        + "                || elementType($reifiedElement) == array.elementType)) {")
+                + "        switch (elementType($reifiedElement)) {\n" + select(lines, 316, 345)
+                + select(lines, 394, 405);
+        var copy = select(lines, 407, 415) + select(lines, 422, 441) + select(lines, 474, 488);
         var storage = (select(lines, 604, 679) + select(lines, 692, 703)).replace("            stringArray = null;\n", "");
         var index = select(lines, 1225, 1246) + select(lines, 1249, 1252)
                 + select(lines, 1268, 1283) + select(lines, 1286, 1308) + select(lines, 1311, 1314);
@@ -205,10 +209,19 @@ final class SelectedArrayRuntimeProduct {
                     private static final TypeDescriptor NULLABLE_INTEGER =
                             TypeDescriptor.union(TypeDescriptor.klass(Integer.class), TypeDescriptor.klass(Null.class));
 
+                    private static final java.util.Map<TypeDescriptor, java.lang.Class<?>> MATERIALIZED = java.util.Map.of(
+                            NULLABLE_INTEGER, Integer.class,
+                            TypeDescriptor.klass(Integer.class), Integer.class,
+                            TypeDescriptor.klass(Float.class), Float.class,
+                            TypeDescriptor.klass(Character.class), Character.class,
+                            TypeDescriptor.klass(Boolean.class), Boolean.class,
+                            TypeDescriptor.klass(Byte.class), Byte.class);
+
                     private static java.lang.Class<?> arrayElementClass(TypeDescriptor element) {
-                        if (!NULLABLE_INTEGER.equals(element))
-                            throw new IllegalArgumentException("Array requires the Integer|Null element descriptor");
-                        return Integer.class;
+                        var owner = MATERIALIZED.get(java.util.Objects.requireNonNull(element, "Element descriptor"));
+                        if (owner == null)
+                            throw new IllegalArgumentException("Array requires Integer|Null or one of Integer, Float, Character, Boolean, Byte");
+                        return owner;
                     }
                 """.formatted(checkedParent) + select(lines, 75, 75) + select(lines, 79, 83)
                 + select(lines, 86, 88) + select(lines, 91, 106)
@@ -228,7 +241,42 @@ final class SelectedArrayRuntimeProduct {
                         return owner == Null.class || owner == null && components.stream().anyMatch(TypeDescriptor::containsNull);
                     }
 
-                    public Class<?> getKlass()""").getBytes(StandardCharsets.UTF_8);
+                    /** The checked Element&Object projection for the selected nullable streams. */
+                    public TypeDescriptor $withoutNull$() {
+                        if (!containsNull()) return this;
+                        var retained = new java.util.LinkedHashSet<TypeDescriptor>();
+                        nonNullAlternatives(retained);
+                        return alternatives(retained);
+                    }
+
+                    /** The checked (Element&Object)|Default projection. */
+                    public TypeDescriptor $withNullDefault$(TypeDescriptor fallback) {
+                        if (java.util.Objects.requireNonNull(fallback).containsNull())
+                            throw new IllegalArgumentException("Default descriptor must satisfy Object");
+                        var retained = new java.util.LinkedHashSet<TypeDescriptor>();
+                        nonNullAlternatives(retained);
+                        fallback.nonNullAlternatives(retained);
+                        return alternatives(retained);
+                    }
+
+                    private void nonNullAlternatives(java.util.Set<TypeDescriptor> retained) {
+                        if (owner == null) {
+                            for (var member : components) member.nonNullAlternatives(retained);
+                        } else if (owner != Null.class) {
+                            retained.add(this);
+                        }
+                    }
+
+                    private static TypeDescriptor alternatives(java.util.Set<TypeDescriptor> retained) {
+                        // Zero alternatives denotes Nothing. A single alternative is its own type.
+                        if (retained.size() == 1) return retained.iterator().next();
+                        return new TypeDescriptor(null, java.util.List.copyOf(retained));
+                    }
+
+                    public Class<?> getKlass()""")
+                .replace("components.containsAll(type.components) : components.equals(type.components)",
+                        "components.size() == type.components.size() && components.containsAll(type.components) : components.equals(type.components)")
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     static void verify(ClassLoader loader) throws ReflectiveOperationException {

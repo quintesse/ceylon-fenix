@@ -39,7 +39,7 @@ final class SerializationHelpersRuntimeProduct {
     private static final String ITERATOR = "()Lceylon/language/Iterator;";
     private static final String TEXT = "()Ljava/lang/String;";
 
-    record Emission(Map<Branch, Binding> branches, Set<PlatformUse> platformUses, String bindings) {}
+    record Emission(Map<Branch, Binding> branches, Set<PlatformUse> platformUses, String bindings, String iterableBindings) {}
 
     private SerializationHelpersRuntimeProduct() {}
 
@@ -47,26 +47,7 @@ final class SerializationHelpersRuntimeProduct {
         var bodies = VerifiedSerializationHelpers.verify(unit(selection, VerifiedSerializationHelpers.MAP),
                 unit(selection, VerifiedSerializationHelpers.DEQUE), unit(selection, VerifiedSerializationHelpers.BASES));
         var base = bodies.base().declaration().getDeclarationModel().getName();
-        generated.put(path(BASE), """
-                package ceylon.language.impl;
-
-                import ceylon.language.Iterable;
-                import ceylon.language.Null;
-                import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
-                import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
-
-                public abstract class %1$s<Element, Absent extends Null> implements Iterable<Element, Absent>, ReifiedType {
-                    protected final TypeDescriptor elementType;
-                    private final TypeDescriptor absentType;
-
-                    public %1$s(TypeDescriptor elementType, TypeDescriptor absentType) {
-                        this.elementType = java.util.Objects.requireNonNull(elementType, "Element descriptor");
-                        this.absentType = java.util.Objects.requireNonNull(absentType, "Absent descriptor");
-                    }
-
-                    public TypeDescriptor $getType$() { return TypeDescriptor.klass(%1$s.class, elementType, absentType); }
-                }
-                """.formatted(base));
+        generated.put(path(BASE), PrimitiveIterableRuntimeProduct.emit(base));
         var map = bodies.map();
         generated.put(path(MAP), mapSource(map));
         var deque = bodies.deque();
@@ -116,7 +97,7 @@ final class SerializationHelpersRuntimeProduct {
                     use.line(), key.owner(), key.name(), key.descriptor(), use.member().declaringOwner() + " @ " + use.classLocation());
         }
         return new Emission(bindings, bodies.platformUses().stream().map(SelectedPlatformUse::use).collect(Collectors.toUnmodifiableSet()),
-                ledger.toString());
+                ledger.toString(), PrimitiveIterableRuntimeProduct.bind(selection, bindings));
     }
 
     private static String mapSource(MapBody body) {

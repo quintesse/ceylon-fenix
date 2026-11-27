@@ -12657,3 +12657,38 @@ XML and comparisons are under `build/m236-4/completion/`.
 
 Independent round 1 approved the frozen candidate and its timing
 disposition. [M236.4 closure](milestone-236-4-checked-annotation-protocols.md#2026-11-27-closure)
+
+## 2026-11-27 M237.5 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1
+executed all 28 tasks. The wrapper exited 0 in **596.1041465 seconds**.
+All 694 tests passed with no failures, errors or skips. The 99 CLI,
+421 JVM and 174 checker test identities match M236.4. CLI finished last.
+
+The existing selection witness now compiles and dispatches every
+primitive wrapper family and verifies bounded inherited BaseIterable
+operations on native map views. Selected linkage took 21.104 JUnit
+seconds compared with 19.745 in M236.4 and 13.821 in M229. Combined
+registration took 44.124 compared with 43.331 and 33.093. The wrapper
+grew 11.470 seconds (+1.96%) against M236.4 and 26.912 seconds (+4.73%)
+against M229. The latter crosses the cumulative wrapper screen.
+The two established expanded cases contribute 18.314 of the serial
+CLI command class's 24.865-second cumulative increase. The paired
+builder and observer phases measure about 0.355 seconds of marginal
+cost. The batch's 630-second reference was met.
+
+All 1,056 frozen inputs match SHA-256
+`0b7efd33a2828f6e0a7055136cc259322155a221d8eba87f6386d6d13510e303`
+on `3b1686f2824a7162fccd83bcdc86b1194eebb97d`. The wrapper, timeline, XML
+and comparisons are under `build/m237-5/completion/`.
+[M237.5 growth evidence](milestone-237-5-full-primitive-wrapper-iterables.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved the candidate and reviewed the cumulative
+timing. A matched replay of the unchanged canonical Empty and native
+Callable case had medians of 13.338 and 13.311 seconds. The full-suite
+increase of 1.204 seconds did not recur.
+[M237.5 closure](milestone-237-5-full-primitive-wrapper-iterables.md#2026-11-27-closure)

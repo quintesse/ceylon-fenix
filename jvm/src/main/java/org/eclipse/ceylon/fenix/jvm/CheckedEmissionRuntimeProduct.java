@@ -61,7 +61,7 @@ final class CheckedEmissionRuntimeProduct {
             Checked generic interface coverage\tFour full interfaces are linked. Ordinary Correspondence defaults, other owners, class and nested-body lowering, and descriptive annotations remain open.
             Gettable metamodel behavior\tThe checked sealed contract and native-compatible formal signatures are linked. ValueImpl, ValueConstructorImpl, lookup and mutation policy remain open.
             Checked annotation protocol coverage	Five original contracts and native AnnotationBearing are linked. Annotation values, Nonbean and metamodel queries remain open.
-            Checked stream body coverage\tOriginal Boolean-stream any, every and count functions are linked. Predicate-taking Iterable defaults, for/else and other control flow remain open.
+            Checked stream body coverage\tOriginal Boolean-stream any, every and count functions are linked. Most predicate-taking Iterable defaults, generic for/else and other control flow remain open.
             """;
     private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
     private static final String DESCRIPTOR_TYPE = "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor";

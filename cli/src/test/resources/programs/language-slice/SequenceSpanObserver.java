@@ -176,7 +176,11 @@ final class SequenceSpanObserver {
             if (index == failAt && failAt >= 0) throw failure;
             return 0 <= index && index < values.length ? values[(int) index] : null;
         }
-        @Override public Iterator<Integer> iterator() { return items(values).iterator(); }
+        @Override @SuppressWarnings("unchecked")
+        public Iterator<Integer> iterator() {
+            // List's cursor is invariant, and all items here come from the same Integer list.
+            return (Iterator<Integer>) items(values).iterator();
+        }
         @Override public TypeDescriptor $getType$() { return TypeDescriptor.klass(SequenceSpans.class, type); }
     }
 }

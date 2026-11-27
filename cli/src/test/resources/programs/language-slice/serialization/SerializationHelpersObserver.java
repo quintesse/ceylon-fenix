@@ -1,7 +1,11 @@
 package ceylon.language.serialization;
 
 import ceylon.language.Character;
+import ceylon.language.Boolean;
+import ceylon.language.Empty;
+import ceylon.language.Tuple;
 import ceylon.language.Integer;
+import ceylon.language.Iterable;
 import ceylon.language.Iterator;
 import ceylon.language.Null;
 import ceylon.language.finished_;
@@ -10,10 +14,12 @@ import ceylon.language.impl.BaseIterator;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
@@ -36,12 +42,95 @@ public final class SerializationHelpersObserver {
 
         map();
         reverseDescriptors();
+        inheritedIterable();
         deque();
         CheckedEmissionObserver.verify(runtime, observer);
         NativeHelpersObserver.verify(runtime, observer);
         GenericInterfacesObserver.verify(runtime, observer);
         NativeMetadataObserver.verify(runtime, observer);
         AnnotationProtocolsObserver.verify(runtime, observer);
+    }
+
+    private static void inheritedIterable() {
+        var character = TypeDescriptor.klass(Character.class);
+        var integer = TypeDescriptor.klass(Integer.class);
+        var map = new NativeMap<Character, Integer>(character, OPTIONAL_INTEGER);
+        var first = Character.instance('a');
+        var second = Character.instance('b');
+        var third = Character.instance('c');
+        var one = Integer.instance(1);
+        var two = Integer.instance(2);
+        var zero = Integer.instance(0);
+        map.put(first, one);
+        map.put(second, null);
+        map.put(third, two);
+        var items = base(map.getItems());
+        var keys = base(map.getKeys());
+        var current = list(items);
+        check(current.size() == 3 && current.contains(null) && keys.getSize() == 3 && !items.getEmpty()
+                && items.getSize() == 3 && items.contains(one) && !items.contains(null) && !items.contains(zero),
+                "actual inherited size, emptiness and non-null member comparison");
+        check(items.getFirst() == current.getFirst() && items.getLast() == current.getLast()
+                && list(items.getRest()).equals(current.subList(1, 3)) && items.by(1) == items
+                && list(items.by(2)).equals(Arrays.asList(current.getFirst(), current.getLast()))
+                && items.longerThan(-1) && items.longerThan(2) && !items.longerThan(3)
+                && !items.shorterThan(3) && items.shorterThan(4) && !items.shorterThan(0),
+                "first, last, rest, striding and length tests use real map iteration");
+        try {
+            items.by(0);
+            throw new AssertionError("accepted a nonpositive step");
+        } catch (ceylon.language.AssertionError expected) {
+            check(expected.getMessage().contains("step size"), "checked stride assertion");
+        }
+        check(items.containsEvery(elements(one, two)) && !items.containsEvery(elements(one, zero))
+                && items.containsAny(elements(zero, two)) && !items.containsAny(elements(null, zero)),
+                "real Category membership loops call the map view's checked contains");
+        var visits = new java.util.concurrent.atomic.AtomicInteger();
+        var tuple = TypeDescriptor.klass(Tuple.class, OPTIONAL_INTEGER, OPTIONAL_INTEGER, TypeDescriptor.klass(Empty.class));
+        check(items.any(new AbstractCallable<Boolean>(Boolean.$TypeDescriptor$, tuple, "Boolean(Integer?)", (short)-1) {
+            @Override public Boolean $call$(Object value) { return Boolean.instance(visits.incrementAndGet() == 1); }
+        }) && visits.get() == 1, "original checked any stops after the first match");
+        var coalesced = items.getCoalesced();
+        var sameDefault = items.defaultNullElements(integer, zero);
+        var mixedDefault = items.defaultNullElements(character, first);
+        check(list(coalesced).equals(current.stream().filter(java.util.Objects::nonNull).toList())
+                && list(sameDefault).equals(current.stream().map(value -> value == null ? zero : value).toList())
+                && list(mixedDefault).equals(current.stream().map(value -> value == null ? first : value).toList()),
+                "nullable map values preserve order across real null filter and virtual map");
+        var coalescedType = ((ReifiedType) coalesced).$getType$().arguments().getFirst();
+        var sameType = ((ReifiedType) sameDefault).$getType$().arguments().getFirst();
+        var mixedType = ((ReifiedType) mixedDefault).$getType$().arguments().getFirst();
+        check(coalescedType.equals(integer) && sameType.equals(integer) && !mixedType.containsNull()
+                && java.util.Set.of(mixedType.getMembers()).equals(java.util.Set.of(integer, character))
+                && !mixedType.equals(OPTIONAL_INTEGER), "reified same type and genuine Integer|Character result union");
+        var keyCopy = keys.sequence();
+        var valueCopy = items.sequence();
+        var keyOrder = list(keys);
+        map.put(second, zero);
+        check(list(coalesced).contains(zero) && items.contains(zero) && valueCopy.getSize() == 3 && keyCopy.getSize() == 3,
+                "lazy inherited views see mutation and materialized sequence keeps its size");
+        for (int i = 0; i < 3; i++)
+            check(keyCopy.getFromFirst(i).equals(keyOrder.get(i)),
+                    "materialized Character keys retain order");
+        for (int i = 0; i < 3; i++)
+            check(valueCopy.getFromFirst(i) == current.get(i), "nullable Integer sequence retains original values and order");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E> BaseIterable<E, Null> base(Iterable<E, ?> view) { return (BaseIterable<E, Null>) view; }
+
+    private static List<Object> list(Iterable<?, ?> view) {
+        var captured = new ArrayList<Object>();
+        var cursor = view.iterator();
+        for (var item = cursor.next(); item != FINISHED; item = cursor.next()) captured.add(item);
+        return captured;
+    }
+
+    private static Iterable<Object, Null> elements(Object... values) {
+        return () -> {
+            var cursor = Arrays.asList(values).iterator();
+            return () -> cursor.hasNext() ? cursor.next() : FINISHED;
+        };
     }
 
     private static void map() {

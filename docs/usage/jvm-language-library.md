@@ -1716,9 +1716,10 @@ int[] snapshot = org.eclipse.ceylon.compiler.java.language.IntArray.$clone(targe
 ~~~
 
 The wrapper constructors and direct get/set members retain their
-original throwing bodies. Named constructors, iterable companions
-and Ceylon source-level Java-array recognition and
-lowering remain open in this product.
+original throwing bodies, including the named with constructor and
+the static from witness. The JAR now carries all eight iterable
+companions, their cursors and the named constructor markers.
+Ceylon source-level Java-array recognition and lowering remain open.
 [M234 contract](../../specs/r4-selected-primitive-array-wrappers.md)
 
 Each wrapper's static `getArray` also exposes a live Java-boxed Array
@@ -1737,8 +1738,8 @@ assert storage[1] == 12;
 
 A null carrier returns null. A zero-length carrier keeps its backing
 identity and yields canonical Empty when converted to a sequence.
-The public iterable constructor still uses the existing nullable
-Ceylon Integer descriptor.
+The iterable constructor supports nullable Ceylon Integer and unboxed
+Boolean, Byte, Character, Float and Integer materialization.
 [M237.3 contract](../../specs/r4-native-primitive-array-views.md)
 
 Five named getters expose the same primitive storage with Ceylon
@@ -1754,6 +1755,28 @@ This selected product also supplies the complete native Byte owner
 and bounded Float and Integer scalar projections. The complete
 native Float owner belongs to its separate runtime product.
 [M237.4 contract](../../specs/r4-native-ceylon-boxed-array-views.md)
+
+Static `getIterable` creates a live view for each of the eight primitive
+array types. Use the returned `Iterable` for iteration, skip and take.
+The wrapper extends public `ceylon.language.impl.BaseIterable`, which
+exposes the bounded membership, predicate, length, first/last, rest,
+stride, null-handling and sequence methods. The original wrapper
+overrides remain virtual. A sequence copies the elements yielded by the
+view. Passing a null carrier to `getIterable` fails in the view constructor.
+
+~~~java
+int[] storage = {4, 9, 12};
+ceylon.language.Iterable<ceylon.language.Integer, ceylon.language.Null> view =
+        org.eclipse.ceylon.compiler.java.language.IntArray.getIterable(storage);
+ceylon.language.impl.BaseIterable<ceylon.language.Integer, ceylon.language.Null> nativeView =
+        (ceylon.language.impl.BaseIterable<ceylon.language.Integer, ceylon.language.Null>) view;
+var snapshot = nativeView.sequence();
+storage[0] = 7;
+assert nativeView.getFirst().longValue() == 7;
+assert snapshot.getFromFirst(0).longValue() == 4;
+~~~
+
+[M237.5 contract](../../specs/r4-full-primitive-wrapper-iterables.md)
 
 ## Exercise the selected JVM serialization helpers
 
