@@ -572,6 +572,37 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_PRIMITIVE_ARRAY_PINS = selectedPrimitiveArrayPins();
 
+    private static final String SELECTED_SERIALIZATION_RECORD =
+            "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_SERIALIZATION_PINS = selectedSerializationPins();
+
+    private static Map<String, Pin> selectedSerializationPins() {
+        var pins = new HashMap<>(SELECTED_PRIMITIVE_ARRAY_PINS);
+        pins.put(ENTRY_INDEX,
+                new Pin(16984, "47400ca7ca46570a9823d51f7917c2ce14a7707c80cf6c66ce6ee62c8a713ba7"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(11600, "a94fa71e6c0afcbe3016ff364543cc394ab1fc0b7381bc2b26f3e4876f25674e"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(11899, "1b2eabd66fda410aeafcebcf5ecb872332333f950b213d4f5398379128d1205a"));
+        pins.put(SELECTED_SERIALIZATION_RECORD,
+                new Pin(9439, "cc95fc9a4d798c086d5a740bd67b6332be73e99fafb1ac3f7bfe3754f2b5a1f7"));
+        pins.put("ceylon/language/impl/BaseIterable.class",
+                new Pin(1351, "0c7f30ba42e2ee019f6688098025d372e104cd026a12cc19405802b7d491b910"));
+        pins.put("ceylon/language/serialization/NativeDeque.class",
+                new Pin(882, "c2ccc4eadfbb946debdcb7bd1a1fcb552726b0ce28377d44e2422bfcf9610694"));
+        pins.put("ceylon/language/serialization/NativeMap$Items.class",
+                new Pin(1742, "b6100421eec614a52448e4a172e21a036995ced96962691e4cc1d1cd6815871c"));
+        pins.put("ceylon/language/serialization/NativeMap$ItemsCursor.class",
+                new Pin(1101, "67273084265cd17b511bcaa42b37142d163250ca2a289f98326555039eb4b7b9"));
+        pins.put("ceylon/language/serialization/NativeMap$Keys.class",
+                new Pin(1716, "6fc84d672e76db642a61c6d35016b7fd4c5802030d30102dc0f840fc446d0aad"));
+        pins.put("ceylon/language/serialization/NativeMap$KeysCursor.class",
+                new Pin(1099, "93ed96401d32968090094cc708d0bb701185d17c235d3bf4c1e2217403e3a2ee"));
+        pins.put("ceylon/language/serialization/NativeMap.class",
+                new Pin(2795, "19dda8d62116f3730361f156bd67dd3d0d89b0d7f89641f286192ea69ab6d7bb"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedPrimitiveArrayPins() {
         var pins = new HashMap<>(SELECTED_OPERATING_SYSTEM_PINS);
         pins.put(ENTRY_INDEX,
@@ -1351,8 +1382,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedPrimitiveArrayPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_PRIMITIVE_ARRAY_PINS, Set.of());
+    static void verifySelectedSerializationPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_SERIALIZATION_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1421,6 +1452,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_SERIALIZATION_RECORD) != null ? SELECTED_SERIALIZATION_PINS
                         : jar.getJarEntry(SELECTED_PRIMITIVE_ARRAY_RECORD) != null ? SELECTED_PRIMITIVE_ARRAY_PINS
                         : jar.getJarEntry(SELECTED_OPERATING_SYSTEM_RECORD) != null ? SELECTED_OPERATING_SYSTEM_PINS
                         : jar.getJarEntry(SELECTED_SEQUENCE_SPANS_RECORD) != null ? SELECTED_SEQUENCE_SPANS_PINS

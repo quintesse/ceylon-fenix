@@ -1678,3 +1678,18 @@ original throwing bodies. Named constructors, aliased Array views,
 iterable companions and Ceylon source-level Java-array recognition and
 lowering remain open in this product.
 [M234 contract](../../specs/r4-selected-primitive-array-wrappers.md)
+
+## Exercise the selected JVM serialization helpers
+
+The selected runtime contains the package-local
+`ceylon.language.serialization.NativeMap` and `NativeDeque` projections.
+A same-package Java observer can call them when its JAR and the selected
+runtime share an application classloader. Map construction takes the
+checked Key and Element descriptors in declaration order. Map views and
+cursors transport original references, including null values, and use
+canonical Finished for exhaustion. NativeDeque delegates to ArrayDeque
+and rejects null pushes.
+
+The linked helpers cover backing collections, iteration, descriptors
+and rendering. Graph serialization and deserialization remain open.
+[M235 contract](../../specs/r4-selected-serialization-helpers.md)

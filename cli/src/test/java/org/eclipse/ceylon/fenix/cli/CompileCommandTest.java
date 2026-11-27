@@ -81,10 +81,14 @@ class CompileCommandTest {
     }
     void fixture(String text) throws Exception { Files.writeString(dir.resolve("test.ceylon"), text); }
     Run process(String tool, List<String> args) throws Exception {
+        return process(dir, tool, args);
+    }
+
+    private Run process(Path workingDirectory, String tool, List<String> args) throws Exception {
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin", tool).toString()); command.addAll(args);
         Path stdout = Files.createTempFile(dir, "stdout", ".txt"), stderr = Files.createTempFile(dir, "stderr", ".txt");
-        var builder = new ProcessBuilder(command).directory(dir.toFile())
+        var builder = new ProcessBuilder(command).directory(workingDirectory.toFile())
                 .redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
         for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
@@ -4485,7 +4489,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(82, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(104, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4522,8 +4526,24 @@ class CompileCommandTest {
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
                 collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString(),
                 primitiveArrayObserver.toString())));
+        var serializationSource = dir.resolve("SerializationHelpersObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/SerializationHelpersObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), serializationSource);
+        }
+        var serializationClasses = Files.createDirectory(dir.resolve("serialization-classes"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
+                "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
+                "-d", serializationClasses.toString(), serializationSource.toString())));
+        var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
+        var serializationJar = dir.resolve("serialization-observer.jar");
+        try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar))) {
+            outputJar.putNextEntry(new JarEntry(serializationOwner + ".class"));
+            Files.copy(serializationClasses.resolve(serializationOwner + ".class"), outputJar);
+            outputJar.closeEntry();
+        }
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
+        var serialization = Files.move(serializationJar, relocated.resolve("serialization-observer.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
         var observerClasses = Files.move(compiledObserver, relocated.resolve("observer"));
         var compiled = launch("--out", "app", "--entry", "run", "--language-runtime", jar.toString(), source.toString());
@@ -4539,6 +4559,10 @@ class CompileCommandTest {
         assertSequenceSpanBytecode(jar, producer, report);
         assertOperatingSystemBytecode(jar, observerClasses, report, pins);
         assertPrimitiveArrayBytecode(output, jar, observerClasses, report);
+        assertSerializationBytecode(jar, report);
+        assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
+                jar.getFileName().toString(), serialization.getFileName().toString())));
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -5198,6 +5222,86 @@ class CompileCommandTest {
         for (var member : List.of("copyTo([I[I)V", "copyTo([I[II)V", "copyTo([I[III)V", "copyTo([I[IIII)V", "$clone([I)[I"))
             assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
                     && memberKey(call).equals(prefix + "IntArray." + member)), member);
+    }
+
+    private static void assertSerializationBytecode(Path runtime, Map<String, List<String>> report) throws IOException {
+        var prefix = "ceylon/language/serialization/";
+        var map = prefix + "NativeMap";
+        var deque = prefix + "NativeDeque";
+        var base = "ceylon/language/impl/BaseIterable";
+        var type = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var object = "Ljava/lang/Object;";
+        var text = "()Ljava/lang/String;";
+        var mapSource = "language/src/" + map + ".ceylon";
+        var dequeSource = "language/src/" + deque + ".ceylon";
+        var record = "META-INF/ceylon-fenix/serialization-helper-bindings.tsv";
+        assertTrue(report.get("[build]").contains("serialization_helper_bindings\t" + record));
+        var platform = report.get("[platform_uses]").stream().filter(row -> (row.startsWith(mapSource + "\t")
+                || row.startsWith(dequeSource + "\t")) && row.endsWith("\ttrue")).toList();
+        assertEquals(13, platform.stream().filter(row -> row.startsWith(mapSource + "\t")).count());
+        assertEquals(5, platform.stream().filter(row -> row.startsWith(dequeSource + "\t")).count());
+        assertTrue(platform.contains(dequeSource + "\t36\tjava.util.Deque\tisEmpty\t()Z\tjava.util.Collection"
+                + "\tjrt:/java.base/java/util/Deque.class\tfalse\tfalse\ttrue\ttrue"));
+        for (var source : List.of(mapSource, dequeSource)) {
+            var branches = report.get("[branches]").stream().filter(row -> row.startsWith(source + "\t")).toList();
+            assertEquals(source.equals(mapSource) ? 13 : 7, branches.stream().filter(row -> row.contains("\temitted\t")).count());
+            assertTrue(branches.stream().anyMatch(row -> row.contains("\tEXCLUDED\t") && row.contains("\tomitted\t")));
+            assertTrue(branches.stream().noneMatch(row -> row.contains("\tEXCLUDED\t") && row.contains("\temitted\t")));
+        }
+        try (var archive = new JarFile(runtime.toFile())) {
+            var rows = new String(archive.getInputStream(archive.getJarEntry(record)).readAllBytes(), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[serialization_helper_bindings]"));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("language-use\t" + mapSource + "\t92\t")
+                    && row.contains("ceylon.language::Object.string")));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("language-use\t" + dequeSource + "\t39\t")
+                    && row.contains("ceylon.language::Object.string")));
+            for (var owner : List.of(map, deque)) {
+                var input = archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes();
+                assertFalse(ClassFile.of().parse(input).flags().has(java.lang.reflect.AccessFlag.PUBLIC), owner);
+            }
+            var input = archive.getInputStream(archive.getJarEntry(map + ".class")).readAllBytes();
+            var factory = methodCalls(input, "<init>", "(" + type + type + ")V");
+            assertTrue(factory.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESPECIAL
+                    && memberKey(call).equals("java/util/HashMap.<init>()V")));
+            assertMemberCalls(archive, map, "put", "(" + object + object + ")V", List.of("java/util/HashMap.put(" + object + object + ")" + object));
+            assertTrue(methodInstructions(input, "put").stream().anyMatch(insn -> insn.opcode() == Opcode.POP));
+            assertMemberCalls(archive, map, "get", "(" + object + ")" + object, List.of("java/util/HashMap.get(" + object + ")" + object));
+            assertMemberCalls(archive, map, "contains", "(" + object + ")Z", List.of("java/util/HashMap.containsKey(" + object + ")Z"));
+            assertMemberCalls(archive, map, "getSize", "()J", List.of("java/util/HashMap.size()I"));
+            assertTrue(methodInstructions(input, "getSize").stream().anyMatch(insn -> insn.opcode() == Opcode.I2L));
+            assertMemberCalls(archive, map, "getString", text, List.of("java/util/HashMap.toString" + text));
+            assertMemberCalls(archive, deque, "<init>", "()V", List.of("java/lang/Object.<init>()V", "java/util/ArrayDeque.<init>()V"));
+            assertMemberCalls(archive, deque, "pushFront", "(" + object + ")V", List.of("java/util/Deque.addFirst(" + object + ")V"));
+            assertMemberCalls(archive, deque, "pushBack", "(" + object + ")V", List.of("java/util/Deque.addLast(" + object + ")V"));
+            assertMemberCalls(archive, deque, "popFront", "()" + object, List.of("java/util/Deque.pollFirst()" + object));
+            assertMemberCalls(archive, deque, "getEmpty", "()Z", List.of("java/util/Deque.isEmpty()Z"));
+            assertMemberCalls(archive, deque, "getString", text, List.of("java/util/Deque.toString" + text));
+
+            for (var view : List.of("Items", "Keys")) {
+                var viewOwner = map + "$" + view;
+                var cursor = viewOwner + "Cursor";
+                var collection = view.equals("Items") ? "Collection" : "Set";
+                var viewMethod = view.equals("Items") ? "values" : "keySet";
+                var constructor = "(" + type + "Ljava/util/Iterator;)V";
+                assertMemberCalls(archive, map, "get" + view, "()Lceylon/language/Iterable;",
+                        List.of(viewOwner + ".<init>(L" + map + ";" + type + ")V"));
+                assertMemberCalls(archive, viewOwner, "iterator", "()Lceylon/language/Iterator;",
+                        List.of("java/util/HashMap." + viewMethod + "()Ljava/util/" + collection + ";",
+                                "java/util/" + collection + ".iterator()Ljava/util/Iterator;", cursor + ".<init>" + constructor));
+                assertMemberCalls(archive, cursor, "<init>", constructor,
+                        List.of("ceylon/language/impl/BaseIterator.<init>(" + type + ")V"));
+                assertMemberCalls(archive, cursor, "next", "()" + object, List.of("java/util/Iterator.hasNext()Z",
+                        "java/util/Iterator.next()" + object, "ceylon/language/finished_.get_()Lceylon/language/Finished;"));
+                var bytes = archive.getInputStream(archive.getJarEntry(cursor + ".class")).readAllBytes();
+                assertTrue(methodInstructions(bytes, "next").stream().anyMatch(insn -> insn.opcode() == Opcode.IFEQ));
+            }
+            var support = archive.getInputStream(archive.getJarEntry(base + ".class")).readAllBytes();
+            var signature = ClassFile.of().parse(support).findAttribute(Attributes.signature()).orElseThrow().signature().stringValue();
+            assertTrue(signature.startsWith("<Element:Ljava/lang/Object;Absent:Lceylon/language/Null;>"));
+            var omissions = new String(archive.getInputStream(archive.getJarEntry("META-INF/ceylon-fenix/library-omissions.tsv"))
+                    .readAllBytes(), UTF_8);
+            assertTrue(omissions.contains("The checked BaseIterable and BaseIterator are emitted"));
+        }
     }
 
     private static void assertMemberCalls(JarFile archive, String owner, String method, String descriptor,

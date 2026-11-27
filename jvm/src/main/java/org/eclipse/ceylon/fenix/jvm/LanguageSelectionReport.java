@@ -23,7 +23,8 @@ final class LanguageSelectionReport {
                       List<VerifiedJvmLeaves.Body> emitted,
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
-                      OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings, Path jar) throws IOException {
+                      OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings,
+                      SerializationHelpersRuntimeProduct.Emission serialization, Path jar) throws IOException {
         var records = new StringBuilder();
         section(records, "build", "key", "value");
         row(records, "upstream_revision", VerifiedLanguageSourceSet.REVISION);
@@ -47,6 +48,7 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) row(records, "operating_system_bindings", "META-INF/ceylon-fenix/" + OperatingSystemRuntimeProduct.BINDINGS);
         if (primitiveArrayBindings != null)
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
+        if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
         row(records, "runtime_omissions", "META-INF/ceylon-fenix/library-omissions.tsv");
 
@@ -74,6 +76,7 @@ final class LanguageSelectionReport {
         if (array != null) bindings.putAll(array.branches());
         if (sequence != null) bindings.putAll(sequence.branches());
         if (operatingSystem != null) bindings.putAll(operatingSystem.branches());
+        if (serialization != null) bindings.putAll(serialization.branches());
         for (var unit : units.values()) {
             var leaf = unit.selectedLeaf();
             if (leaf != null && emitted.stream().anyMatch(body -> body == leaf.body())) {
@@ -109,7 +112,8 @@ final class LanguageSelectionReport {
                         member.declaringOwner(), use.classLocation(), member.isStatic(), member.field(), member.property(),
                         leaf != null && leaf.platformUse() == use && bindings.containsKey(leaf.branch())
                         || contextual != null && contextual.platformUses().contains(use)
-                        || operatingSystem != null && operatingSystem.platformUses().contains(use));
+                        || operatingSystem != null && operatingSystem.platformUses().contains(use)
+                        || serialization != null && serialization.platformUses().contains(use));
             }
         }
         if (category != null) records.append("[category_bindings]\n").append(category.bindings());
@@ -123,6 +127,7 @@ final class LanguageSelectionReport {
         }
         if (operatingSystem != null) records.append("[operating_system_bindings]\n").append(operatingSystem.bindings());
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
+        if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         Files.writeString(report, records);
     }
 

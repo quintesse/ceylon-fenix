@@ -131,3 +131,50 @@ foreach ($table in 'sources.tsv','product.tsv','declarations.tsv') {
 The inventory reported `726 pinned paths, 1312 source declarations, 30 product
 entries, 21 verified product input hashes`. Repeating the audit reproduced
 all three tables byte for byte.
+
+## 2026-11-27 M235 selected mixed-build checkpoint
+
+The selected export verifies 223 declaration units, 27 native Java
+counterparts and seven descriptors. The M235 report inventories 2,198
+declaration occurrences with checked branch and backend dispositions.
+It marks 87 Ceylon implementation rows and 17 native-contract rows as
+emitted. The report's native-contract binding rows belong to Array and
+String. Other selected mixed-build support also appears in
+`library-sources.tsv` and the per-family ledgers. A branch outside the
+selection report's emission rows may already have an implementation in
+such a ledger or in the separate M219 product.
+
+| Original package | Ceylon rows outside this report's emission | Contract rows without this report's binding | Excluded backend rows |
+| --- | ---: | ---: | ---: |
+| `ceylon.language` | 1,041 | 427 | 109 |
+| `ceylon.language.impl` | 33 | 4 | 0 |
+| `ceylon.language.meta` | 2 | 8 | 0 |
+| `ceylon.language.meta.declaration` | 172 | 0 | 0 |
+| `ceylon.language.meta.model` | 182 | 0 | 0 |
+| `ceylon.language.serialization` | 72 | 20 | 24 |
+| **All rows** | **1,502** | **459** | **133** |
+
+The report joins by original path and line. Its `[branches]` section
+distinguishes common, JVM, header and excluded statements. Its
+`[sources]` section identifies each native counterpart and declaring
+Ceylon unit. The archived `library-sources.tsv`, output index and
+operation ledgers use those same paths and record the separate mixed
+support. Finish the join against the [original source inventory](r4-inventory/sources.tsv)
+and [declaration sites](r4-inventory/declarations.tsv) as subsequent
+checkpoints add output ownership. The branch denominator excludes
+shortcut refinements, implicit JVM methods and generated metadata.
+
+| Remaining work | Concrete source and support edges |
+| --- | --- |
+| Checked allocation and member emission | Existing package assignments span the language, private bases, serialization and metamodel. Allocate owner and member names from checked declarations. Carry header/backend identities, nested owners and shorthand refinements into output attribution. `impl/rethrow.ceylon` and `meta/declaration/Variance.ceylon` are small source-driven probes. The latter needs case holders, descriptor, inherited String slot and case metadata. |
+| Native counterparts and generated wrappers | Reconcile all 27 selected source-to-Java pairs with retained executable members, dependencies, JVM descriptors and explicit omissions. Retain the distinct complete Float witness. M234 reproduced all eight wrapper sources but deferred the 24 helper classes and related view/factory members. Full wrapper compilation requires primitive-backed aliasing `Array.instance` overloads, the five named Ceylon-box views, BaseIterable behavior, boxing and original iteration protocols. |
+| Remaining library bodies | Collection refinements, callable protocols, text operations and environment bodies still need linked checked emitters and owners. The selected BaseIterable and BaseIterator are available to NativeMap. BaseMap, BaseList, BaseSet, BaseCharacterList and BaseSequence remain open, along with the remaining process, language and other system/platform paths. |
+| Mixed runtime and reflective support | Java reification, metamodel and serialization support depend on checked emitted declarations, companion and type metadata, local registration and modern classfile readers. Native `Util.rethrow` targets the generated `impl.rethrow_` holder, and `Metamodel` uses the Variance descriptor and singleton cases. NativeMap and NativeDeque provide real backing-collection behavior. DeserializationContextImpl, graph reconstruction and the mixed metamodel cycle remain open. |
+| Complete product and replay | Reconcile generated module/package metadata, resource and license entries, and selected Java helpers against the inventory. Build the complete selected input graph with explicit local dependencies and standard javac. Replay scalar and combined callers after relocation and require repeatable class/resource accounting. |
+
+The selected M235 product accounts for 118 classes and 33 resources.
+Its seven new classes are the two serialization owners, four map
+view/cursor classes and BaseIterable. The M234 full generated files also
+remain available as separate build outputs. The complete-target
+artifact and its reflection and graph behavior remain open.
+[Selected product evidence](milestone-235-selected-serialization-helpers.md#2026-11-27-reproducible-selected-product)

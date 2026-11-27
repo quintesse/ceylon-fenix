@@ -2727,3 +2727,21 @@ class digests and deferred members and companions are tracked separately
 from the full generated texts.
 [Inventory](specs/experiments/language-library-reuse/inventory.json) ·
 [M234 evidence](docs/history/milestone-234-selected-primitive-array-wrappers.md)
+
+## M235 selected JVM serialization helpers
+
+The selected build retains the checked NativeMap.ceylon, NativeDeque.ceylon
+and impl/bases.ceylon bytes from revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It projects the original JVM
+initializers, shared methods and backing-receiver String reads. Map views
+and cursors use named private JVM owners that preserve reference identity,
+original generic arguments and the canonical Finished value. No new
+third-party source or dependency enters the product.
+
+The checked BaseIterable projection keeps `Iterable<Element,Absent>` and
+`Absent satisfies Null`. Its descriptor uses the named base owner and both
+type arguments. Cursors reuse the existing BaseIterator descriptor. Java
+generic calls erase to their verified JDK signatures. The separate ledger
+records all 18 executed Java use sites, the two checked Object.string reads
+and the source branches linked to each class and member.
+[M235 evidence](docs/history/milestone-235-selected-serialization-helpers.md)

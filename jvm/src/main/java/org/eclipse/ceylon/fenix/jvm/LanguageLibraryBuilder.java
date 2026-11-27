@@ -658,6 +658,7 @@ public final class LanguageLibraryBuilder {
         var operatingSystem = selectedString
                 ? OperatingSystemRuntimeProduct.emit(selection, STRING_PIN.upstream(), generated)
                 : null;
+        var serialization = selectedString ? SerializationHelpersRuntimeProduct.emit(selection, generated) : null;
         if (selectedString) for (var wrapper : selectedNative.wrappers())
             generated.put(wrapper.path() + ".java", wrapper.projection());
         if (string) {
@@ -726,6 +727,7 @@ public final class LanguageLibraryBuilder {
                     provenance.put(pin.upstream(), pin.digest());
                 provenance.put(PrimitiveArrayRuntimeProduct.UTIL_UPSTREAM, PrimitiveArrayRuntimeProduct.UTIL_SHA256);
                 for (var wrapper : selectedNative.wrappers()) provenance.put(wrapper.upstream(), wrapper.digest());
+                for (var source : SerializationHelpersRuntimeProduct.SOURCES) provenance.put(source, selection.sourceDigests().get(source));
             }
             if (floatParser) provenance.put("language/src/ceylon/language/parseFloat.ceylon", VerifiedFloatParser.SHA256);
             if (stringBuilder) VerifiedStringBuilder.PINS.forEach((source, digest) -> provenance.put(
@@ -834,6 +836,8 @@ public final class LanguageLibraryBuilder {
             var primitiveArrayBindings = selectedString ? PrimitiveArrayRuntimeProduct.bindings(selectedNative.wrappers(), classes) : null;
             if (primitiveArrayBindings != null) write(classes.resolve(RECORDS + PrimitiveArrayRuntimeProduct.BINDINGS),
                     primitiveArrayBindings.getBytes(StandardCharsets.UTF_8));
+            if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
+                    serialization.bindings().getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
                     operatingSystem.bindings().getBytes(StandardCharsets.UTF_8));
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
@@ -908,7 +912,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedPrimitiveArrayPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedSerializationPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -959,7 +963,7 @@ public final class LanguageLibraryBuilder {
                 write(publication.resolve("generated/" + wrapper.path() + ".java"), wrapper.source().getBytes(StandardCharsets.UTF_8));
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
-                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, jar);
+                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, serialization, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1088,6 +1092,7 @@ public final class LanguageLibraryBuilder {
                 SelectedSpanRuntimeProduct.verify(loader);
                 OperatingSystemRuntimeProduct.verify(loader);
                 PrimitiveArrayRuntimeProduct.verify(loader);
+                SerializationHelpersRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
@@ -1251,9 +1256,15 @@ public final class LanguageLibraryBuilder {
                 "equality, other membership operations, other text operations")
                 .replace("The bounded projection uses the checked Empty refinements; nonempty List execution is outside this product",
                         "The projection supplies checked Empty refinements and the live List rest and Sublist paths. Other List defaults are open.")
-                                .replace("process, language and operatingSystem remain outside this slice", "language remains outside this slice")
+                .replace("process, language and operatingSystem remain outside this slice", "language remains outside this slice")
+                .replace("The original source is checked and only BaseIterator is emitted",
+                        "The checked BaseIterable and BaseIterator are emitted. Other bases remain open.")
+                .replace("Only the selected Boolean owners and BaseIterator supply reified descriptors",
+                        "Selected Boolean owners, bases and other explicitly linked owners supply reified descriptors.")
                 + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS
-                + OperatingSystemRuntimeProduct.OMISSIONS + PrimitiveArrayRuntimeProduct.OMISSIONS;
+                + OperatingSystemRuntimeProduct.OMISSIONS + PrimitiveArrayRuntimeProduct.OMISSIONS
+                        .replace("require BaseIterable, boxing", "require further BaseIterable behavior, boxing")
+                + SerializationHelpersRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

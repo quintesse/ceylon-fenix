@@ -12238,3 +12238,28 @@ versus 15.894 and 13.821. No growth threshold was met.
 [Validation and timing](milestone-234-selected-primitive-array-wrappers.md#2026-11-27-fresh-clean-validation) ·
 [M233 baseline](#2026-11-27-m233-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M235 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **573.0222885 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests ran freshly with zero failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identifiers match M234 and
+M229. Manifests, reports, wrapper log and task timeline are in
+`build/m235/completion/`. SHA-256
+`243361dc72346923be5117589a7e6a85490e9ad8e7de0050f7c9b2e8ff485670`
+identifies the 966 matching inputs on base `4a87df1`.
+
+The selected linkage case exercises the package-local Java-backed
+serialization helpers through a separately packaged, strictly relocated
+observer. CLI finished last. The wrapper took
+5.006 seconds faster than M234 and 3.831 seconds longer
+than batch-start M229. The expanded case took 17.345 JUnit seconds
+versus 16.109 and 13.821. No growth threshold was met.
+[Validation and timing](milestone-235-selected-serialization-helpers.md#2026-11-27-fresh-clean-validation) ·
+[M234 baseline](#2026-11-27-m234-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)
