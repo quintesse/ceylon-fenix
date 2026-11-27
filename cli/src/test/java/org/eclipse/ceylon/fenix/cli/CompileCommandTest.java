@@ -4837,8 +4837,11 @@ class CompileCommandTest {
                     array + ".getEmpty()Z", "ceylon/language/empty_.get_()Lceylon/language/Empty;",
                     array + ".copyArray" + element, array + ".<init>(" + descriptor + "Ljava/lang/Object;)V",
                     root + ".<init>(" + descriptor + "Lceylon/language/Array;)V"));
-            assertMemberCalls(archive, array, "copyArray", element,
-                    List.of("java/util/Arrays.copyOf([Ljava/lang/Object;I)[Ljava/lang/Object;"));
+            var copies = new ArrayList<String>();
+            for (var carrier : List.of("[Ljava/lang/Object;", "[J", "[D", "[Z", "[I", "[B", "[S", "[F", "[C"))
+                copies.add("java/util/Arrays.copyOf(" + carrier + "I)" + carrier);
+            copies.add("ceylon/language/AssertionError.<init>(Ljava/lang/String;)V");
+            assertMemberCalls(archive, array, "copyArray", element, copies);
             assertMemberCalls(archive, root, "getSize", "()J", List.of(array + ".getSize()J"));
             assertMemberCalls(archive, root, "getFromFirst", indexed, List.of(array + ".getFromFirst" + indexed));
             assertMemberCalls(archive, root, "iterator", iterator, List.of(array + ".iterator" + iterator));
@@ -5018,10 +5021,17 @@ class CompileCommandTest {
                     assertMemberCalls(archive, array, method, nativeSignature, List.of(integer, array + ".span" + span));
             }
             var longValue = "ceylon/language/Integer.longValue()J";
-            assertMemberCalls(archive, array, "span", span,
-                    List.of(longValue, longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
-            assertMemberCalls(archive, array, "measure", "(" + boxed + "J)" + rawArray,
-                    List.of(longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
+            var slices = new ArrayList<String>();
+            for (var carrier : List.of("[C", "[B", "[S", "[I", "[J", "[F", "[D", "[Z"))
+                slices.add("java/util/Arrays.copyOfRange(" + carrier + "II)" + carrier);
+            slices.add(copy);
+            slices.add(nativeConstruct);
+            var nativeSpan = new ArrayList<>(List.of(longValue, longValue, nativeConstruct, toInt, toInt));
+            nativeSpan.addAll(slices);
+            var nativeMeasure = new ArrayList<>(List.of(longValue, nativeConstruct, toInt, toInt));
+            nativeMeasure.addAll(slices);
+            assertMemberCalls(archive, array, "span", span, nativeSpan);
+            assertMemberCalls(archive, array, "measure", "(" + boxed + "J)" + rawArray, nativeMeasure);
         }
     }
 
@@ -5182,16 +5192,26 @@ class CompileCommandTest {
     private static void assertPrimitiveArrayBytecode(Path output, Path runtime, Path observers,
                                                      Map<String, List<String>> report) throws Exception {
         var record = "META-INF/ceylon-fenix/primitive-array-bindings.tsv";
+        var viewRecord = "META-INF/ceylon-fenix/primitive-array-view-bindings.tsv";
         var prefix = "org/eclipse/ceylon/compiler/java/language/";
         var factory = "org/eclipse/ceylon/compiler/java/Util.makeJavaArrayWrapperException()Ljava/lang/RuntimeException;";
         var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
         var carriers = Map.of("BooleanArray", "Z", "ByteArray", "B", "CharArray", "C", "DoubleArray", "D",
                 "FloatArray", "F", "IntArray", "I", "LongArray", "J", "ShortArray", "S");
         assertTrue(report.get("[build]").contains("primitive_array_bindings\t" + record));
+        assertTrue(report.get("[build]").contains("primitive_array_view_bindings\t" + viewRecord));
+        var caller = Files.readAllBytes(observers.resolve("PrimitiveArrayObserver.class"));
+        var viewCalls = methodCalls(caller, "views", "()V");
         try (var archive = new JarFile(runtime.toFile())) {
             var ledger = new String(archive.getInputStream(archive.getJarEntry(record)).readAllBytes(), UTF_8).lines().toList();
             assertEquals(ledger, report.get("[primitive_array_bindings]"));
             assertEquals(24, ledger.stream().filter(line -> line.startsWith("omitted\t")).count());
+            var views = new String(jarBytes(archive, viewRecord), UTF_8).lines().toList();
+            assertEquals(views, report.get("[primitive_array_view_bindings]"));
+            assertEquals(8, views.stream().filter(row -> row.startsWith("wrapper-view\t")).count());
+            assertEquals(8, views.stream().filter(row -> row.startsWith("native-factory\t")).count());
+            assertTrue(views.stream().anyMatch(row -> row.startsWith("native-owner\t") && row.contains("\tceylon/language/Array$ArrayType.class\t")));
+            var nativeArray = ClassFile.of().parse(jarBytes(archive, "ceylon/language/Array.class"));
             var generated = output.resolve("generated");
             try (var files = Files.walk(generated)) {
                 assertEquals(8, files.filter(Files::isRegularFile).count());
@@ -5230,6 +5250,22 @@ class CompileCommandTest {
                 assertMemberCalls(archive, owner, "set", "(I" + component + ")V", List.of(factory));
                 assertMemberCalls(archive, owner, "set", "(" + array + "I" + component + ")V", List.of(factory));
                 assertMemberCalls(archive, owner, "instance", "(" + array + ")L" + owner + ";", List.of(factory));
+                var viewDescriptor = "(" + array + ")Lceylon/language/Array;";
+                assertMemberCalls(archive, owner, "getArray", "()Lceylon/language/Array;", List.of(factory));
+                assertMemberCalls(archive, owner, "getArray", viewDescriptor, List.of("ceylon/language/Array.instance" + viewDescriptor));
+                assertMemberCalls(archive, "ceylon/language/Array", "instance", viewDescriptor, List.of(
+                        "ceylon/language/Array.<init>(" + descriptor + "Ljava/lang/Object;)V"));
+                assertEquals(4, viewCalls.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                        && memberKey(call).equals(owner + ".getArray" + viewDescriptor)).count());
+                var box = entry.getKey().replace("Array", "");
+                box = box.equals("Char") ? "Character" : box.equals("Int") ? "Integer" : box;
+                var signature = "(" + array + ")Lceylon/language/Array<Ljava/lang/" + box + ";>;";
+                assertGenericArrayView(ClassFile.of().parse(payload).methods(), "getArray", viewDescriptor, signature);
+                assertGenericArrayView(nativeArray.methods(), "instance", viewDescriptor, signature);
+                assertTrue(views.stream().anyMatch(row -> row.contains("\t" + owner + ".class\t")
+                        && row.contains("\tgetArray\t" + viewDescriptor + "\t")));
+                assertTrue(views.stream().anyMatch(row -> row.contains("\tceylon/language/Array.class\t")
+                        && row.contains("\tinstance\t" + viewDescriptor + "\t")));
                 assertMemberCalls(archive, owner, "$getType$", "()" + descriptor, List.of(factory));
                 for (int extra = 0; extra <= 3; extra++) {
                     var defaults = "I".repeat(extra);
@@ -5247,7 +5283,6 @@ class CompileCommandTest {
                 assertMemberCalls(archive, owner, "toString", "(" + array + ")Ljava/lang/String;", List.of("java/lang/Object.toString()Ljava/lang/String;"));
             }
         }
-        var caller = Files.readAllBytes(observers.resolve("PrimitiveArrayObserver.class"));
         var witness = methodInstructions(caller, "verify");
         for (var opcode : List.of(Opcode.NEWARRAY, Opcode.IALOAD, Opcode.IASTORE)) {
             assertTrue(witness.stream().anyMatch(instruction -> instruction.opcode() == opcode), opcode.toString());
@@ -5256,6 +5291,13 @@ class CompileCommandTest {
         for (var member : List.of("copyTo([I[I)V", "copyTo([I[II)V", "copyTo([I[III)V", "copyTo([I[IIII)V", "$clone([I)[I"))
             assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
                     && memberKey(call).equals(prefix + "IntArray." + member)), member);
+    }
+
+    private static void assertGenericArrayView(List<MethodModel> methods, String method, String descriptor, String signature) {
+        var model = methods.stream().filter(item -> item.methodName().equalsString(method) && item.methodType().equalsString(descriptor))
+                .findFirst().orElseThrow();
+        assertEquals(signature, model.findAttribute(Attributes.signature()).orElseThrow().signature().stringValue());
+        assertTrue(model.flags().has(java.lang.reflect.AccessFlag.STATIC));
     }
 
     private static void assertSerializationBytecode(Path runtime, Map<String, List<String>> report) throws IOException {

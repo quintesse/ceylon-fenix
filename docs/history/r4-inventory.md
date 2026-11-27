@@ -291,3 +291,19 @@ descriptor record of its own. Real model ownership, dependency linking,
 the reader that interprets declaration metadata, and the metamodel and
 serialization cycles remain open.
 [M238.1 evidence](milestone-238-1-explicit-runtime-registration.md)
+
+## 2026-11-27 M237.3 Java-boxed primitive-array views
+
+All eight verified outer wrappers now use their original static
+`getArray` delegates and native `Array.instance` overloads. The
+Java-boxed Array aliases a primitive carrier, while sequence and
+native slice operations copy their storage. The new native view
+ledger links wrapper and factory descriptors, the native branches
+and the compiled ArrayType enum to their pinned input digests.
+
+The 24 M234 deferred helper classes remain accounted for. The five
+Ceylon-boxed views, named constructors and original iterable
+companions remain open. The 2,198 declaration rows, 257 source rows
+and prior platform and checked ledgers carry forward. The selected
+product has 197 classes and 40 resources.
+[M237.3 evidence](milestone-237-3-native-primitive-array-views.md)

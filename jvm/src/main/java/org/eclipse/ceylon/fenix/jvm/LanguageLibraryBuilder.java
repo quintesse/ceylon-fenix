@@ -875,8 +875,12 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + NativeSourceInventory.METADATA_BINDINGS), nativeBindings.metadata().getBytes(StandardCharsets.UTF_8));
             }
             var primitiveArrayBindings = selectedString ? PrimitiveArrayRuntimeProduct.bindings(selectedNative.wrappers(), classes) : null;
+            var primitiveViewBindings = selectedString ? PrimitiveArrayRuntimeProduct.viewBindings(
+                    selectedNative.wrappers(), classes, ARRAY_NATIVE.upstream(), ARRAY_NATIVE.digest()) : null;
             if (primitiveArrayBindings != null) write(classes.resolve(RECORDS + PrimitiveArrayRuntimeProduct.BINDINGS),
                     primitiveArrayBindings.getBytes(StandardCharsets.UTF_8));
+            if (primitiveViewBindings != null) write(classes.resolve(RECORDS + PrimitiveArrayRuntimeProduct.VIEW_BINDINGS),
+                    primitiveViewBindings.getBytes(StandardCharsets.UTF_8));
             var checkedBindings = checkedEmission == null ? null : checkedEmission.bindings() + CheckedEmissionRuntimeProduct.nativeBinding();
             if (checkedBindings != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.BINDINGS),
                     checkedBindings.getBytes(StandardCharsets.UTF_8));
@@ -960,7 +964,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedStreamBodiesPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedPrimitiveViewsPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1011,7 +1015,8 @@ public final class LanguageLibraryBuilder {
                 write(publication.resolve("generated/" + wrapper.path() + ".java"), wrapper.source().getBytes(StandardCharsets.UTF_8));
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
-                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, serialization, checkedEmission, checkedBindings, nativeBindings, jar);
+                        selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
+                        serialization, checkedEmission, checkedBindings, nativeBindings, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {

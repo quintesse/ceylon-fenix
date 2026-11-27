@@ -1689,10 +1689,30 @@ int[] snapshot = org.eclipse.ceylon.compiler.java.language.IntArray.$clone(targe
 ~~~
 
 The wrapper constructors and direct get/set members retain their
-original throwing bodies. Named constructors, aliased Array views,
+original throwing bodies. Named constructors, Ceylon-boxed views,
 iterable companions and Ceylon source-level Java-array recognition and
 lowering remain open in this product.
 [M234 contract](../../specs/r4-selected-primitive-array-wrappers.md)
+
+Each wrapper's static `getArray` also exposes a live Java-boxed Array
+view of its primitive carrier. Direct writes to the primitive array
+are visible through the view and its List tail. A checked indexed
+mutator writes the same primitive storage. Array sequences and native
+slices take independent copies.
+
+~~~java
+int[] storage = {4, 9};
+ceylon.language.Array<java.lang.Integer> view =
+        org.eclipse.ceylon.compiler.java.language.IntArray.getArray(storage);
+view.set(1, 12);
+assert storage[1] == 12;
+~~~
+
+A null carrier returns null. A zero-length carrier keeps its backing
+identity and yields canonical Empty when converted to a sequence.
+The public iterable constructor still uses the existing nullable
+Ceylon Integer descriptor.
+[M237.3 contract](../../specs/r4-native-primitive-array-views.md)
 
 ## Exercise the selected JVM serialization helpers
 

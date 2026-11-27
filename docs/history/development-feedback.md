@@ -12452,3 +12452,31 @@ SHA-256 `b330ca136eafcb1f35dff62720d6a12c0e5d2e8eac30f9e1b4bc1e3db0499302`
 on `8fb3d5b05dc593b5e0ffb7d9fc58c5c06213a4a5`. The wrapper, timeline,
 XML and comparisons are in `build/m238-1/completion/`.
 [M238.1 growth disposition](milestone-238-1-explicit-runtime-registration.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M237.3 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **578.0372186 seconds**, below the 630-second batch reference.
+All 694 cases passed with no failures, errors or skips. The 99 CLI,
+421 JVM and 174 checker identities match M238.1. CLI finished last.
+
+The existing selected linkage case now exercises all eight original
+wrapper-to-Array factories and live and copied storage semantics.
+It took 19.889 JUnit seconds versus 19.535 at M238.1 and 13.821 at
+M229. The marginal difference is +0.354 seconds. The inherited
++6.068-second cumulative signal remains tracked with phase
+measurements. The unchanged registration peer took 37.191 seconds
+versus 37.006 at M238.1 and 33.093 at M229. The wrapper improved
+by 4.946 seconds from M238.1 and increased 8.845 from M229.
+The wrapper and registration peer stayed below their growth thresholds.
+
+The 1,038 paths have matching before and after manifests at
+SHA-256 `7c1ee9836706fb84c28740a66cfc298f7db6f87c91eda957406a83ac9470d901`
+on `da7fa30cc6dddad9340c6462862ecbffb074ae9d`. The wrapper, timeline,
+XML and case comparisons are in `build/m237-3/completion/`.
+[M237.3 growth disposition](milestone-237-3-native-primitive-array-views.md#2026-11-27-runtime-growth-review)

@@ -23,7 +23,7 @@ final class LanguageSelectionReport {
                       List<VerifiedJvmLeaves.Body> emitted,
                       ContextualRuntimeProduct.Emission contextual, CategoryRuntimeProduct.Emission category,
                       SelectedArrayRuntimeProduct.Emission array, SelectedSequenceRuntimeProduct.Emission sequence,
-                      OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings,
+                      OperatingSystemRuntimeProduct.Emission operatingSystem, String primitiveArrayBindings, String primitiveViewBindings,
                       SerializationHelpersRuntimeProduct.Emission serialization, CheckedEmissionRuntimeProduct.Emission checkedEmission,
                       String checkedBindings, NativeSourceInventory.Bindings nativeBindings, Path jar) throws IOException {
         var records = new StringBuilder();
@@ -49,6 +49,8 @@ final class LanguageSelectionReport {
         if (operatingSystem != null) row(records, "operating_system_bindings", "META-INF/ceylon-fenix/" + OperatingSystemRuntimeProduct.BINDINGS);
         if (primitiveArrayBindings != null)
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
+        if (primitiveViewBindings != null)
+            row(records, "primitive_array_view_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.VIEW_BINDINGS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
         if (checkedEmission != null) row(records, "checked_generic_interface_bindings",
@@ -139,6 +141,7 @@ final class LanguageSelectionReport {
         }
         if (operatingSystem != null) records.append("[operating_system_bindings]\n").append(operatingSystem.bindings());
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
+        if (primitiveViewBindings != null) records.append("[primitive_array_view_bindings]\n").append(primitiveViewBindings);
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());

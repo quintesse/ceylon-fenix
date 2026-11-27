@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 /** Reproduces the pinned primitive array sources and selects their executable outer owners. */
 final class PrimitiveArrayRuntimeProduct {
     static final String BINDINGS = "primitive-array-bindings.tsv";
+    static final String VIEW_BINDINGS = "primitive-array-view-bindings.tsv";
     static final String DIRECTORY = "primitive-arrays/";
     static final String PACKAGE = "org.eclipse.ceylon.compiler.java.language.";
     static final String JAVA_PATH = "org/eclipse/ceylon/compiler/java/language/";
@@ -30,7 +31,7 @@ final class PrimitiveArrayRuntimeProduct {
     static final String UTIL_SHA256 = "f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319";
     static final String OMISSIONS = """
             Primitive array named with constructors\tEight with_ constructor marker classes and their constructors require additional metadata and array bridges.
-            Primitive array aliased views and from\tThe selected Array lacks the actual primitive-backed Array.instance overloads and named view factories. The original from and view members remain open.
+            Primitive array Ceylon-boxed views and from\tEight Java-boxed getArray members alias the original primitive storage. Named Ceylon-boxed views and the from members remain open.
             Primitive array iterable companions\tEight ArrayIterable classes and eight anonymous iterators require BaseIterable, boxing, Callable and the original iteration protocols.
             Primitive array recognition and lowering\tThe separate JVM caller uses Java array operations. Ceylon source recognition and JVM lowering of primitive array wrappers remain open.
             """;
@@ -39,6 +40,9 @@ final class PrimitiveArrayRuntimeProduct {
             "BooleanArray", boolean.class, "ByteArray", byte.class, "CharArray", char.class,
             "DoubleArray", double.class, "FloatArray", float.class, "IntArray", int.class,
             "LongArray", long.class, "ShortArray", short.class);
+    private static final Map<Class<?>, String> FACTORY_LINES = Map.of(
+            char.class, "726–734", byte.class, "736–744", short.class, "746–754", int.class, "756–764",
+            long.class, "766–774", float.class, "776–784", double.class, "786–794", boolean.class, "796–804");
     private static final String OLD_ANNOTATION = "import javax.annotation.Generated;";
     private static final String NEW_ANNOTATION = "import javax.annotation.processing.Generated;";
 
@@ -84,9 +88,9 @@ final class PrimitiveArrayRuntimeProduct {
         if (!lines.get(11).equals(OLD_ANNOTATION)
                 || !lines.get(68).equals("public final class " + owner + " implements ReifiedType {"))
             throw new IOException("Unexpected primitive-array declaration: " + owner);
-        return range(lines, 1, 13).replace(OLD_ANNOTATION, NEW_ANNOTATION)
+        return range(lines, 1, 14).replace(OLD_ANNOTATION, NEW_ANNOTATION)
                 + range(lines, 16, 26) + range(lines, 42, 119)
-                + range(lines, 182, 236) + range(lines, 276, 409) + "}\n";
+                + range(lines, 182, 236) + range(lines, 246, 255) + range(lines, 276, 409) + "}\n";
     }
 
     private static String range(List<String> lines, int first, int last) {
@@ -105,6 +109,7 @@ final class PrimitiveArrayRuntimeProduct {
     static void verify(ClassLoader loader) throws ReflectiveOperationException {
         var reified = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType");
         var descriptor = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
+        var view = loader.loadClass(FloatArrayRuntimeProduct.OWNER);
         for (var entry : COMPONENTS.entrySet()) {
             var type = loader.loadClass(PACKAGE + entry.getKey());
             var component = entry.getValue();
@@ -122,6 +127,9 @@ final class PrimitiveArrayRuntimeProduct {
             method(type, "set", false, void.class, int.class, component);
             method(type, "set", true, void.class, array, int.class, component);
             method(type, "instance", true, type, array);
+            method(type, "getArray", false, view);
+            method(type, "getArray", true, view, array);
+            method(view, "instance", true, view, array);
             method(type, "$getType$", false, descriptor);
             method(type, "$clone", false, array);
             method(type, "$clone", true, array, array);
@@ -150,10 +158,10 @@ final class PrimitiveArrayRuntimeProduct {
             var entry = wrapper.path() + ".class";
             row(ledger, "generated-and-selected", wrapper.upstream(), wrapper.digest(), entry, classDigest(classes, entry),
                     "Fenix template regeneration with a JDK 25 Generated import adaptation for compilation; selected " + wrapper.component().descriptorString() + " carrier");
-            row(ledger, "throwing", wrapper.upstream(), "", entry, "", "65–119, 192–236, 289–295, 327–366, 368–372, 379–383, 389–393, 399–405: original wrapper guards and zero length field");
-            row(ledger, "executable", wrapper.upstream(), "", entry, "", "296–325, 373–377, 384–387, 394–397, 406–409: JVM copy, identity equality/hash/text and array clone; 71–73 initializes the nominal descriptor");
+            row(ledger, "throwing", wrapper.upstream(), "", entry, "", "65–119, 192–236, 246–249, 289–295, 327–366, 368–372, 379–383, 389–393, 399–405: original wrapper guards and zero length field");
+            row(ledger, "executable", wrapper.upstream(), "", entry, "", "251–255, 296–325, 373–377, 384–387, 394–397, 406–409: Java-boxed Array view, JVM copy, identity equality/hash/text and array clone; 71–73 initializes the nominal descriptor");
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "$with_.class", "",
-                    "Named constructor and metadata; from and aliased primitive views also deferred");
+                    "Named constructor and metadata; from and Ceylon-boxed views also deferred");
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable.class", "",
                     "Original iterable requires BaseIterable, iterator protocol and boxed applications");
             row(ledger, "omitted", wrapper.upstream(), "", wrapper.path() + "Iterable$1.class", "",
@@ -166,6 +174,32 @@ final class PrimitiveArrayRuntimeProduct {
         row(ledger, "support", "model/src/" + defaulted + ".java",
                 "203dd8e27c7acb5df7e4bc8793359f3483f0ef81435fd29bee55097776ebe722",
                 defaulted + ".class", classDigest(classes, defaulted + ".class"), "Unchanged metadata source");
+        return ledger.toString();
+    }
+
+    static String viewBindings(List<Wrapper> wrappers, Path classes, String nativeArray, String sourceDigest) throws IOException {
+        var ledger = new StringBuilder("kind\tinput\tsha256\tlines\tentry\tclass_sha256\tmember\tdescriptor\tselection\n");
+        var array = FloatArrayRuntimeProduct.SOURCE.replace(".java", ".class");
+        var arrayDigest = classDigest(classes, array);
+        for (var wrapper : wrappers) {
+            var entry = wrapper.path() + ".class";
+            var descriptor = "(" + wrapper.component().arrayType().descriptorString() + ")Lceylon/language/Array;";
+            row(ledger, "wrapper-view", wrapper.upstream(), wrapper.digest(), "251–255", entry, classDigest(classes, entry),
+                    "getArray", descriptor, "Direct original Array.instance call");
+            row(ledger, "native-factory", nativeArray, sourceDigest, FACTORY_LINES.get(wrapper.component()), array, arrayDigest,
+                    "instance", descriptor, "Null guard and fresh view over the supplied carrier");
+        }
+        row(ledger, "native-storage", nativeArray, sourceDigest, "604–612,619,692–694,701–703,2504–2559", array, arrayDigest,
+                "<init>,elementType", "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Ljava/lang/Object;)V",
+                "Nullable reference or exact Java box; nominal getKlass replaces legacy element-class lookup");
+        row(ledger, "native-index", nativeArray, sourceDigest, "1225–1252,1268–1314,1401–1434,1589–1621", array, arrayDigest,
+                "getFromFirst,unsafeItem,getJavaItem,set,setJavaItem", "(J)Ljava/lang/Object;,(JLjava/lang/Object;)Ljava/lang/Object;",
+                "Reference and Java primitive arms with original bounds, box casts and unboxing");
+        row(ledger, "native-copies", nativeArray, sourceDigest, "857–991,994–1049,1629–1669,1997–2009", array, arrayDigest,
+                "span,measure,copyArray,sequence", "", "Original primitive and reference copy paths");
+        var storageType = "ceylon/language/Array$ArrayType.class";
+        row(ledger, "native-owner", nativeArray, sourceDigest, "2475–2502", storageType, classDigest(classes, storageType),
+                "", "", "Selected storage classifications");
         return ledger.toString();
     }
 

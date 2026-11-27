@@ -598,6 +598,46 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS;
     private static final Map<String, Pin> SELECTED_STREAM_BODIES_PINS = selectedStreamBodiesPins();
 
+    private static final String SELECTED_PRIMITIVE_VIEWS_RECORD =
+            "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.VIEW_BINDINGS;
+    private static final Map<String, Pin> SELECTED_PRIMITIVE_VIEWS_PINS = selectedPrimitiveViewsPins();
+
+    private static Map<String, Pin> selectedPrimitiveViewsPins() {
+        var pins = new HashMap<>(SELECTED_STREAM_BODIES_PINS);
+        var prefix = PrimitiveArrayRuntimeProduct.JAVA_PATH;
+        pins.put(ENTRY_INDEX,
+                new Pin(27882, "94b7fa43d7b7d4eb3eebec2a137accfc17d2e1769e39d57e55580dd963a86dee"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(13000, "3f89b524da0ac3545a5faee4f799aedc117bc14570948f76b5db7ee40fa6790a"));
+        pins.put("META-INF/ceylon-fenix/primitive-array-bindings.tsv",
+                new Pin(14651, "7cb68f3420cdc0aa77330cc760eaffb4c43109b6f347f6d9b7fb1c2f13c4ce60"));
+        pins.put(SELECTED_PRIMITIVE_VIEWS_RECORD,
+                new Pin(7000, "be8b54285a2b70b63a22199bd3b71f4302535101e3acb39d0c8b34d46fc0a2c6"));
+        pins.put("ceylon/language/Array$ArrayIterator.class",
+                new Pin(1676, "715f0fd43ca0555a3743006616c263f335db86aa63a963e91f10ade41c2761d9"));
+        pins.put("ceylon/language/Array$ArrayType.class",
+                new Pin(1478, "bf6c5b2211b0ea66e1f047ae38aa5f3f17efefc0a0f401fb94f6562856340616"));
+        pins.put("ceylon/language/Array.class",
+                new Pin(16829, "734363fcc7fa4906baab6baeed43f7c232325e591f2137f657bcc3407a9c13e9"));
+        pins.put(prefix + "BooleanArray.class",
+                new Pin(4254, "a4e74d989c9eb3469e13ab6ba302524ef17a74be1495d4435f31d393b7fec882"));
+        pins.put(prefix + "ByteArray.class",
+                new Pin(4233, "9d0125ddf70a6f68ead680bb3b5e4ed24fe3d476ac0f82d21ae5397b63449722"));
+        pins.put(prefix + "CharArray.class",
+                new Pin(4253, "d2d08220f70fec9c860b9a9bf777449a47a02619b732d310ed23f03d6f99d8d9"));
+        pins.put(prefix + "DoubleArray.class",
+                new Pin(4246, "2b5304b3f381f939649d908d3a0eb042d0cefd8db3f1396b1f3137878694694b"));
+        pins.put(prefix + "FloatArray.class",
+                new Pin(4240, "13b2877a5ded5ae482a2ccba1650fca46c46bb1dae1bfef7e02b441a76cd9512"));
+        pins.put(prefix + "IntArray.class",
+                new Pin(4223, "f28ece78116b2a5fffe6507fc4b15ea4426b7408a31db46a391d7085d225963a"));
+        pins.put(prefix + "LongArray.class",
+                new Pin(4236, "905e22e29f0cc1e33228b0dfefc5bc054405f733a56c38fbe85e6ddf868298cb"));
+        pins.put(prefix + "ShortArray.class",
+                new Pin(4242, "27ed66c8a711150d3d95b2485157640ecfa2978647aedbb361d10a1eb47b67f3"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedStreamBodiesPins() {
         var pins = new HashMap<>(SELECTED_NATIVE_METADATA_PINS);
         pins.put(ENTRY_INDEX, new Pin(27648, "b10c800e115c890cee519b67a09b5dc86203287bcf1b4f96d78fd5d9b3a77dd5"));
@@ -1632,8 +1672,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedStreamBodiesPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_STREAM_BODIES_PINS, Set.of());
+    static void verifySelectedPrimitiveViewsPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_PRIMITIVE_VIEWS_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1702,6 +1742,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_PRIMITIVE_VIEWS_RECORD) != null ? SELECTED_PRIMITIVE_VIEWS_PINS
                         : jar.getJarEntry(SELECTED_STREAM_BODIES_RECORD) != null ? SELECTED_STREAM_BODIES_PINS
                         : jar.getJarEntry(SELECTED_NATIVE_METADATA_RECORD) != null ? SELECTED_NATIVE_METADATA_PINS
                         : jar.getJarEntry(SELECTED_GENERIC_INTERFACES_RECORD) != null ? SELECTED_GENERIC_INTERFACES_PINS

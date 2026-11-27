@@ -2859,3 +2859,24 @@ The emitted bodies use the selected Iterable and Iterator slots,
 canonical Finished, native Boolean conversion and the existing native
 Integer successor. No additional upstream source copies are required.
 [M236.3 evidence](docs/history/milestone-236-3-checked-boolean-stream-holders.md)
+
+## M237.3 Java-boxed primitive-array views
+
+The eight verified template outputs retain their M234 bytes. The
+compilation copies select the existing Array import and both
+`getArray` declarations at lines 246–255, with the same
+`Generated` import adaptation. The original static declarations
+forward directly to the eight Java overloads in
+`language/runtime/ceylon/language/Array.java`. Its existing
+pinned SHA-256 is
+`bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`
+at `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+The selected compilation restores the original Java backing,
+classification, boxing, unboxing and native copy branches. It narrows
+the internal ArrayType to the eight Java primitive classifications and
+reference storage, uses the selected nominal descriptor lookup, and
+retains nullable-first classification. The iterable constructor keeps
+its existing descriptor guard. No new upstream file copies enter the
+tree.
+[M237.3 evidence](docs/history/milestone-237-3-native-primitive-array-views.md)
