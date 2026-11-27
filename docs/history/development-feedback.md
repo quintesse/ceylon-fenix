@@ -12341,3 +12341,33 @@ and 13.821. No growth threshold was met.
 [Validation and timing](milestone-237-1-native-source-foundation.md#2026-11-27-fresh-clean-validation) ·
 [M236.1 baseline](#2026-11-27-m2361-round-2-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M236.2 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The Windows 11 Pro 26200 development machine with Ryzen 9 5950X,
+Temurin 25.0.4.1+1 and Gradle 9.2.1 completed the wrapper in
+**578.50318 seconds** with exit 0 and all 28 actionable tasks freshly
+executed. All 694 cases passed with no failures, errors or skips.
+The 99 CLI, 421 JVM and 174 checker identities match the earlier
+comparisons. CLI finished last.
+
+The expanded linkage case covers four generic contracts, native
+interface and direct Array mutation, reflection and caller bytecode.
+The existing JVM rejection case adds an actual collision between a
+generic parameter and Anything after erasure. The changed cases took
+18.484 and 7.572 JUnit seconds, respectively. Their times were
+18.253 and 4.891 at M237.1, 17.426 and 4.762 at M236.1, and 13.821
+and 4.551 at M229. The fresh wrapper delta was −3.849, +7.654 and
++9.311 seconds, respectively. No growth threshold triggered and
+the run finished below the 630-second advisory reference.
+
+The 987 input paths match before and after the suite with manifest
+SHA-256 `d7e7cabc8a45e63efddf740a57e4c9b3967378ec2f0d3ba3562dd69633af2314`
+on base `b6fb1b875b26360b563b160e0d8176f058ffb31f`. The wrapper and
+timeline logs, XML, environment, counts and comparisons are under
+`build/m236-2/completion/`.
+[M236.2 validation and growth review](milestone-236-2-checked-generic-interfaces.md#2026-11-27-fresh-clean-validation)

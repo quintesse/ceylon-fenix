@@ -662,8 +662,9 @@ public final class LanguageLibraryBuilder {
         if (iterableMap) IterableMapRuntimeProduct.emit(checked.iterable(), generated, floatExtrema);
         if (floatIndexed) FloatIndexedRuntimeProduct.emit(checked.iterable(), checked.emptySequenceRuntime(), generated);
         if (floatArray) FloatArrayRuntimeProduct.emit(checked.array(), arrayNative, floatArrayOperations, generated);
+        var arrayRefinement = selectedString ? CheckedEmissionRuntimeProduct.arrayRefinement(selection) : null;
         var selectedArray = selectedString
-                ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
+                ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), arrayRefinement, generated)
                 : null;
         var selectedSequence = selectedString
                 ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
@@ -816,9 +817,11 @@ public final class LanguageLibraryBuilder {
             numericSources.forEach(source ->
                     provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256()));
             if (boxedByte) provenance.put("language/src/ceylon/language/Byte.ceylon", VerifiedNativeNumbers.BYTE.sha256());
-            var checkedEmission = selectedString ? CheckedEmissionRuntimeProduct.emit(selection, javaFiles) : null;
+            var checkedEmission = selectedString
+                    ? CheckedEmissionRuntimeProduct.emit(selection, javaFiles, arrayRefinement, ARRAY_NATIVE.upstream()) : null;
             if (checkedEmission != null) {
                 for (var source : CheckedEmissionRuntimeProduct.SOURCES) provenance.put(source, selection.sourceDigests().get(source));
+                for (var source : CheckedEmissionRuntimeProduct.GENERIC_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var entry : checkedEmission.sources().entrySet())
                     javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
             }
@@ -867,6 +870,8 @@ public final class LanguageLibraryBuilder {
             var checkedBindings = checkedEmission == null ? null : checkedEmission.bindings() + CheckedEmissionRuntimeProduct.nativeBinding();
             if (checkedBindings != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.BINDINGS),
                     checkedBindings.getBytes(StandardCharsets.UTF_8));
+            if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS),
+                    checkedEmission.genericBindings().getBytes(StandardCharsets.UTF_8));
             if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
                     serialization.bindings().getBytes(StandardCharsets.UTF_8));
             if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
@@ -943,7 +948,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedNativeHelpersPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedGenericInterfacesPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);

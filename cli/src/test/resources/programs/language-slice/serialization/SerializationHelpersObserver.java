@@ -39,6 +39,7 @@ public final class SerializationHelpersObserver {
         deque();
         CheckedEmissionObserver.verify(runtime, observer);
         NativeHelpersObserver.verify(runtime, observer);
+        GenericInterfacesObserver.verify(runtime, observer);
     }
 
     private static void map() {

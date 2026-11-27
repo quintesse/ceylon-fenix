@@ -25,7 +25,7 @@ final class SelectedArrayRuntimeProduct {
     static final String BINDINGS = "nullable-array-bindings.tsv";
     static final String OMISSIONS = """
             Other Array element descriptors and Java factories	The iterable constructor admits Integer|Null reference storage. Other descriptor applications, factories and constructors are open.
-            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set, live List rest, first and immutable sequence snapshots. Native measure and directional spans copy the selected reference storage, with native span shared underneath. Other operations, parents and metadata remain open.
+            Other Array parents and operations	The selected owner supplies size, empty, indexing, iteration, set through IndexedCorrespondenceMutator, live List rest, first and immutable sequence snapshots. Native measure and directional spans copy the selected reference storage, with native span shared underneath. Other operations, parents and metadata remain open.
             Array application lowering	Separate JVM consumers call the native owner. Ordinary Ceylon application compilation continues to use its existing collection representation.
             """;
     private static final String ARRAY = FloatArrayRuntimeProduct.OWNER;
@@ -38,13 +38,14 @@ final class SelectedArrayRuntimeProduct {
     private static final String ITERATOR = "()Lceylon/language/Iterator;";
     private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
     private static final String CONSTRUCTOR = "(" + DESCRIPTOR + "Lceylon/language/Iterable;)V";
-    private static final String SET = "(JLjava/lang/Object;)Ljava/lang/Object;";
+    static final String SET = "(JLjava/lang/Object;)Ljava/lang/Object;";
 
     record Emission(Map<Branch, Binding> branches, String bindings) {}
 
     private SelectedArrayRuntimeProduct() {}
 
     static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativePath, byte[] original,
+                         CheckedEmissionRuntimeProduct.ArrayRefinement refinement,
                          Map<String, String> generated) {
         var arrayUnit = unit(selection, ARRAY_SOURCE);
         var listUnit = unit(selection, LIST_SOURCE);
@@ -86,7 +87,7 @@ final class SelectedArrayRuntimeProduct {
                 && parameterTypes(sequence).isEmpty(), "native storage and snapshot slots");
 
         FloatIndexedRuntimeProduct.emitSelectedTail(list, generated);
-        generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original));
+        generated.put(FloatArrayRuntimeProduct.SOURCE, extract(original, refinement.javaParent()));
 
         var outputs = new IdentityHashMap<Branch, Binding>();
         bind(outputs, arrayUnit, model, ARRAY, "<type>", "Lceylon/language/Array;");
@@ -150,8 +151,10 @@ final class SelectedArrayRuntimeProduct {
         outputs.put(site.branch(), binding);
     }
 
-    private static String extract(byte[] original) {
+    private static String extract(byte[] original, String checkedParent) {
         var lines = new String(original, StandardCharsets.UTF_8).lines().toList();
+        require(lines.get(69).contains(checkedParent.substring(checkedParent.lastIndexOf('.') + 1)),
+                "selected checked parent on the original native class");
         // Retain the native reference branches and the three constructor routes.
         var iterable = select(lines, 160, 178)
                 .replace("        if (elements instanceof List)", "        var clazz = arrayElementClass($reifiedElement);\n        if (elements instanceof List)")
@@ -192,7 +195,7 @@ final class SelectedArrayRuntimeProduct {
 
                 """ + select(lines, 57, 59) + """
                 public final class Array<Element> implements List<Element>, Iterable<Element, Null>,
-                        ReifiedType, java.io.Serializable {
+                        ReifiedType, java.io.Serializable, %s {
                     private static final long serialVersionUID = 8612707712992151156L;
                     private static final TypeDescriptor NULLABLE_INTEGER =
                             TypeDescriptor.union(TypeDescriptor.klass(Integer.class), TypeDescriptor.klass(Null.class));
@@ -202,7 +205,7 @@ final class SelectedArrayRuntimeProduct {
                             throw new IllegalArgumentException("Array requires the Integer|Null element descriptor");
                         return Integer.class;
                     }
-                """ + select(lines, 75, 75) + select(lines, 86, 88) + select(lines, 101, 104)
+                """.formatted(checkedParent) + select(lines, 75, 75) + select(lines, 86, 88) + select(lines, 101, 104)
                 + select(lines, 116, 122) + iterable + list + copy + storage
                 + select(lines, 1058, 1060) + select(lines, 1062, 1062) + select(lines, 1064, 1066)
                 + select(lines, 1133, 1157) + select(lines, 1202, 1205) + index + set

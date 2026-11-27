@@ -584,6 +584,33 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD;
     private static final Map<String, Pin> SELECTED_NATIVE_HELPERS_PINS = selectedNativeHelpersPins();
 
+    private static final String SELECTED_GENERIC_INTERFACES_RECORD =
+            "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS;
+    private static final Map<String, Pin> SELECTED_GENERIC_INTERFACES_PINS = selectedGenericInterfacesPins();
+
+    private static Map<String, Pin> selectedGenericInterfacesPins() {
+        var pins = new HashMap<>(SELECTED_NATIVE_HELPERS_PINS);
+        pins.put(ENTRY_INDEX,
+                new Pin(20733, "9eef6410f6752d89325227bb8d7d0362dda053bc20dca4d914731f3833893cb7"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(12795, "ba0de8213c441b3ade1cc074a25e395d186c33ba6db67ca6223003f62c63df4f"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(14680, "bfaa2c95af4a0f4dc6937e54e07613241a5003df40b5a16783092873c57a871b"));
+        pins.put(SELECTED_GENERIC_INTERFACES_RECORD,
+                new Pin(6237, "9e0f1903760cdeb699c13ea6e502dc13c6c6f1ee2af244109ab3c4f88334961b"));
+        pins.put("ceylon/language/Array.class",
+                new Pin(10428, "0872cf52d83d07a391d96e18bdaff57d71ee9762eb1160f9a16967c7b06ff098"));
+        pins.put("ceylon/language/CorrespondenceMutator.class",
+                new Pin(676, "ec6a70d8f9a496beab5ae509360e9c18bb3a19a077d10a9d38a289441d4eb5a0"));
+        pins.put("ceylon/language/IndexedCorrespondenceMutator.class",
+                new Pin(1111, "e048851d33f0acfdd5ca85a455583b3835f62af04d902674e2df03a63d004f42"));
+        pins.put("ceylon/language/KeyedCorrespondenceMutator.class",
+                new Pin(1175, "799ca2096b7135e1c8fb35b2e918909801b94c9cb19a94ae8ddf1339781140c4"));
+        pins.put("ceylon/language/meta/model/Gettable.class",
+                new Pin(1077, "f4d73260105f11326d71f16bfaa711c290a00ac19a8222bd961bbcdbed0e7967"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedNativeHelpersPins() {
         var pins = new HashMap<>(SELECTED_CHECKED_EMISSION_PINS);
         pins.put(ENTRY_INDEX,
@@ -1466,8 +1493,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedNativeHelpersPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_NATIVE_HELPERS_PINS, Set.of());
+    static void verifySelectedGenericInterfacesPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_GENERIC_INTERFACES_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1536,6 +1563,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_GENERIC_INTERFACES_RECORD) != null ? SELECTED_GENERIC_INTERFACES_PINS
                         : jar.getJarEntry(SELECTED_NATIVE_HELPERS_RECORD) != null ? SELECTED_NATIVE_HELPERS_PINS
                         : jar.getJarEntry(SELECTED_CHECKED_EMISSION_RECORD) != null ? SELECTED_CHECKED_EMISSION_PINS
                         : jar.getJarEntry(SELECTED_SERIALIZATION_RECORD) != null ? SELECTED_SERIALIZATION_PINS

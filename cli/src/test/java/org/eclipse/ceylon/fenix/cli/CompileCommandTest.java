@@ -4489,7 +4489,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(109, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(125, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4538,18 +4538,22 @@ class CompileCommandTest {
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/NativeHelpersObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), nativeHelpersSource);
         }
+        var genericInterfacesSource = dir.resolve("GenericInterfacesObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/GenericInterfacesObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), genericInterfacesSource);
+        }
         var serializationClasses = Files.createDirectory(dir.resolve("serialization-classes"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
                 "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString(),
-                nativeHelpersSource.toString())));
+                nativeHelpersSource.toString(), genericInterfacesSource.toString())));
         var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
         var serializationJar = dir.resolve("serialization-observer.jar");
-        try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar))) {
-            for (var owner : List.of(serializationOwner, "ceylon/language/serialization/CheckedEmissionObserver",
-                    "ceylon/language/serialization/NativeHelpersObserver")) {
-                outputJar.putNextEntry(new JarEntry(owner + ".class"));
-                Files.copy(serializationClasses.resolve(owner + ".class"), outputJar);
+        try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar)); var paths = Files.walk(serializationClasses)) {
+            for (var entry : paths.filter(path -> Files.isRegularFile(path) && path.toString().endsWith(".class")).sorted().toList()) {
+                var name = serializationClasses.relativize(entry).toString().replace(File.separatorChar, '/');
+                outputJar.putNextEntry(new JarEntry(name));
+                Files.copy(entry, outputJar);
                 outputJar.closeEntry();
             }
         }
@@ -4574,6 +4578,7 @@ class CompileCommandTest {
         assertSerializationBytecode(jar, report);
         assertCheckedEmissionBytecode(jar, report);
         assertNativeHelperBytecode(jar, serialization, report, pins);
+        assertGenericInterfaceBytecode(jar, serialization, report);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5331,7 +5336,6 @@ class CompileCommandTest {
         assertEquals(116, report.get("[platform_uses]").size() - 1);
         assertEquals(29, report.get("[platform_uses]").stream().filter(row -> row.endsWith("\ttrue")).count());
         assertEquals(2198, report.get("[branches]").size() - 1);
-        assertEquals(1497, report.get("[branches]").stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         var source = "language/src/" + variance + ".ceylon";
         try (var archive = new JarFile(runtime.toFile())) {
             var rows = new String(archive.getInputStream(archive.getJarEntry(binding)).readAllBytes(), UTF_8).lines().toList();
@@ -5366,6 +5370,46 @@ class CompileCommandTest {
                                 && field.owner().asInternalName().equals(holder) && field.name().equalsString("$value")));
             }
         }
+    }
+
+    private static void assertGenericInterfaceBytecode(Path runtime, Path observerJar, Map<String, List<String>> report) throws IOException {
+        var binding = "META-INF/ceylon-fenix/checked-generic-interface-bindings.tsv";
+        var correspondence = "language/src/ceylon/language/Correspondence.ceylon";
+        var gettable = "language/src/ceylon/language/meta/model/Gettable.ceylon";
+        var array = "ceylon/language/Array";
+        var indexed = "ceylon/language/IndexedCorrespondenceMutator";
+        var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
+        assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
+        var branches = report.get("[branches]");
+        assertEquals(1481, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
+                && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
+        assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")
+                && row.contains("\tomitted\t")));
+        assertTrue(branches.stream().anyMatch(row -> row.startsWith("language/src/" + array + ".ceylon\tset\t126\t")
+                && row.contains("\tCONTRACT\t") && row.endsWith("\tceylon.language.Array\tset\t" + setter)));
+        try (var archive = new JarFile(runtime.toFile()); var observer = new JarFile(observerJar.toFile())) {
+            assertNull(archive.getJarEntry("ceylon/language/Correspondence.class"));
+            var rows = new String(archive.getInputStream(archive.getJarEntry(binding)).readAllBytes(), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[checked_generic_interface_bindings]"));
+            assertEquals(5, rows.stream().filter(row -> row.startsWith("formal\t")).count());
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("interface\t" + gettable + "\t14\t")
+                    && row.contains("\tsealed\t")));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("native-refinement\tlanguage/src/" + array + ".ceylon\t126\t")
+                    && row.endsWith("ceylon.language::IndexedCorrespondenceMutator.set\tceylon.language.Array\tset\t" + setter)));
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("native-member\tlanguage/runtime/" + array + ".java\t1403\t")
+                    && row.endsWith("\tceylon.language.Array\tset\t" + setter)));
+            var bytes = observer.getInputStream(observer.getJarEntry("ceylon/language/serialization/GenericInterfacesObserver.class")).readAllBytes();
+            assertGenericSetterCall(bytes, "indexedWrite", Opcode.INVOKEINTERFACE, indexed, setter);
+            assertGenericSetterCall(bytes, "directWrite", Opcode.INVOKEVIRTUAL, array, setter);
+        }
+    }
+
+    private static void assertGenericSetterCall(byte[] observer, String method, Opcode opcode, String owner, String setter) {
+        var calls = methodCalls(observer, method, "(L" + owner + ";JLceylon/language/Integer;)Ljava/lang/Object;");
+        assertEquals(1, calls.size());
+        assertEquals(opcode, calls.getFirst().opcode());
+        assertEquals(owner + ".set" + setter, memberKey(calls.getFirst()));
     }
 
     private static void assertNativeHelperBytecode(Path runtime, Path observerJar, Map<String, List<String>> report,

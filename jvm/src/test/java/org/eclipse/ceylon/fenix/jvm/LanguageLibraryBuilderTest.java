@@ -12,6 +12,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -22,6 +23,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparisonUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNullRuntime;
@@ -142,6 +144,8 @@ class LanguageLibraryBuilderTest {
         var nativeCollision = assertThrows(IllegalStateException.class,
                 () -> CheckedEmissionRuntimeProduct.stagedOwners(List.of(getter, alias)));
         assertEquals("Checked JVM owner path collides: org.eclipse.ceylon.compiler.java.language.getter", nativeCollision.getMessage());
+        assertCheckedFormalCollision(Files.writeString(directory.resolve("Unrelated.java"),
+                "package sample; class Unrelated {}"));
         assertFalse(Files.exists(directory.resolve("selected-product")));
         if (System.getProperty("os.name").startsWith("Windows")) {
             var output = directory.resolve("case.jar");
@@ -154,6 +158,39 @@ class LanguageLibraryBuilderTest {
                     diagnostic.message().contains("Library package paths collide on Windows")), result.diagnostics()::toString);
             assertFalse(Files.exists(output));
         }
+    }
+
+    private static void assertCheckedFormalCollision(Path staged) throws IOException {
+        var export = staged.resolveSibling("checked-formal-export");
+        var classpath = LanguageLibraryBuilderTest.class.getClassLoader();
+        try (var manifest = Objects.requireNonNull(classpath.getResourceAsStream("org/eclipse/ceylon/fenix/pinned-language-sources.tsv"))) {
+            for (var row : new String(manifest.readAllBytes(), StandardCharsets.UTF_8).lines().skip(1).toList()) {
+                var path = row.substring(0, row.indexOf('\t'));
+                var fixture = path.startsWith("language/src/")
+                        ? "org/eclipse/ceylon/fenix/bootstrap/" + path.substring("language/src/".length()) : "";
+                var output = export.resolve(path);
+                Files.createDirectories(output.getParent());
+                var bootstrap = fixture.isEmpty() ? null : classpath.getResourceAsStream(fixture);
+                try (var input = bootstrap != null ? bootstrap : classpath.getResourceAsStream("org/eclipse/ceylon/fenix/pinned-language/" + path)) {
+                    Files.copy(Objects.requireNonNull(input, path), output);
+                }
+            }
+        }
+        var selection = VerifiedLanguageSourceSet.check(export);
+        assertTrue(selection.successful());
+        var refinement = CheckedEmissionRuntimeProduct.arrayRefinement(selection);
+        var source = "language/src/ceylon/language/meta/model/Gettable.ceylon";
+        var unit = SelectedArrayRuntimeProduct.unit(selection, source);
+        var name = unit.selectedDeclarations().stream().map(site -> site.declaration().getDeclarationModel())
+                .filter(declaration -> declaration.getName().equals("setIfAssignable")).findFirst().orElseThrow();
+        // Both formals erase to Object even though one input is an owner variable and the other is Anything.
+        name.setName("set");
+        var before = Files.readAllBytes(staged);
+        var rejected = assertThrows(IllegalStateException.class, () -> CheckedEmissionRuntimeProduct.emit(
+                selection, List.of(staged), refinement, "language/runtime/ceylon/language/Array.java"));
+        assertTrue(rejected.getMessage().contains("JVM signature collision ceylon.language.meta.model.Gettable#set(Ljava/lang/Object;)"),
+                rejected::getMessage);
+        assertArrayEquals(before, Files.readAllBytes(staged));
     }
     private static void assertLibraryRefusal(Path directory, String key, String pkg, String source,
             String message, int expectedLine) throws Exception {

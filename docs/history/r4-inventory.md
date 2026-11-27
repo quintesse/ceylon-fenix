@@ -220,3 +220,27 @@ separate archive ledger. The new selected product contains 140 classes
 and 36 resources. The 109 existing bound declaration rows, the three
 checked shortcut rows and all 116 platform-use rows carry forward.
 [Catalog and product](milestone-237-1-native-source-foundation.md#2026-11-27-reproducible-selected-product)
+
+## 2026-11-27 M236.2 checked generic interface checkpoint
+
+The 2,198-row selected branch inventory now binds 125 occurrences.
+Exactly 16 previously omitted CEYLON rows are bound. Ten belong to the
+three mutator owners in `Correspondence.ceylon` and six to
+`meta/model/Gettable.ceylon`. These rows cover four complete
+interfaces, six type parameters, one explicit constraint and five
+formal methods. The original `Correspondence` declaration and its
+default bodies remain individually tracked.
+
+The applied-case and satisfaction edges are separate from declaration
+counts. The checked Array parent and existing native setter are linked
+to the same indexed interface slot. The existing Array.set CONTRACT
+row, 257 source pins, 116 platform uses with 29 emitted, three shorthand
+refinements and all previous per-family ledgers carry forward. The
+remaining 1,481 omitted CEYLON rows include 1,031 in the base language
+package and 176 in the model package.
+
+The selected product now has 144 classes and 37 resources. The
+remaining ordinary interface bodies, additional annotation shapes,
+class and nested-body emission, and the real Gettable metamodel
+implementors remain open.
+[M236.2 evidence](milestone-236-2-checked-generic-interfaces.md)

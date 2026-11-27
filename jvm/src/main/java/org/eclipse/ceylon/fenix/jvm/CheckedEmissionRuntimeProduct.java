@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.SelectedDeclaration;
@@ -20,24 +21,43 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.fenix.jvm.LanguageSelectionReport.Binding;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
+import org.eclipse.ceylon.model.typechecker.util.TypePrinter;
 
 /** Checked top-level ownership and emission of the selected small JVM bodies. */
 final class CheckedEmissionRuntimeProduct {
     static final List<String> SOURCES = List.of(
             "language/src/ceylon/language/impl/rethrow.ceylon",
             "language/src/ceylon/language/meta/declaration/Variance.ceylon");
+    private static final String CORRESPONDENCE = "language/src/ceylon/language/Correspondence.ceylon";
+    private static final String GETTABLE = "language/src/ceylon/language/meta/model/Gettable.ceylon";
+    private static final String INDEXED = "ceylon.language::IndexedCorrespondenceMutator";
+    static final List<String> GENERIC_SOURCES = List.of(CORRESPONDENCE, GETTABLE);
+    private record Root(String source, String qualifiedName) {}
+    private static final List<Root> GENERIC_ROOTS = List.of(
+            new Root(CORRESPONDENCE, "ceylon.language::CorrespondenceMutator"), new Root(CORRESPONDENCE, INDEXED),
+            new Root(CORRESPONDENCE, "ceylon.language::KeyedCorrespondenceMutator"),
+            new Root(GETTABLE, "ceylon.language.meta.model::Gettable"));
     static final String BINDINGS = "checked-emission-bindings.tsv";
+    static final String GENERIC_BINDINGS = "checked-generic-interface-bindings.tsv";
     static final String UTIL_EXCERPT = "checked-emission/Util.rethrow.txt";
     static final String UTIL_EXCERPT_SHA256 = "50aa34f5647f8140233fbb2b9c8cf4246d9ba58fa0ec010e8686c56b9c8be88a";
     static final String OMISSIONS = """
-            Checked emitter coverage\tSelected throw, enumerated interface and case object syntax are linked; general formals, shapes, expressions and statements remain open.
+            Checked emitter coverage\tSelected throw, enumerated interface, case objects and bounded generic formals are linked; general formals, shapes, expressions and statements remain open.
             Variance source metadata and metamodel\tThe ordered cases and nominal descriptor are emitted. Descriptive annotations and mixed metamodel linkage remain open.
+            Checked generic interface coverage\tFour full interfaces are linked. Ordinary Correspondence defaults, other owners, class and nested-body lowering, and descriptive annotations remain open.
+            Gettable metamodel behavior\tThe checked sealed contract and native-compatible formal signatures are linked. ValueImpl, ValueConstructorImpl, lookup and mutation policy remain open.
             """;
     private static final String DESCRIPTOR = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
     private static final String THROW = "(Ljava/lang/Throwable;)V";
     private static final String STRING = "()Ljava/lang/String;";
     private static final String RAISE = "$throwChecked";
+    private static final String OBJECT = "java.lang.Object";
+    private static final String METADATA = "org.eclipse.ceylon.compiler.java.metadata.";
+    private static final TypePrinter LOGICAL_TYPE = new TypePrinter(false, true, false, true, false, true, false, false);
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Owner, Map<Declaration, Slot>> members = new IdentityHashMap<>();
     private final Map<Declaration, String> parameters = new IdentityHashMap<>();
@@ -46,8 +66,16 @@ final class CheckedEmissionRuntimeProduct {
     private final Map<Branch, Binding> branches = new IdentityHashMap<>();
     private final Map<String, String> generated = new LinkedHashMap<>();
     private final StringBuilder ledger = new StringBuilder("kind\tsource\tline\tcolumn\tchecked_owner\tdeclaration\tinherited_slot\tjvm_owner\tmember\tdescriptor\n");
+    private final StringBuilder genericLedger = new StringBuilder(
+            "kind\tsource\tline\tcolumn\tchecked_owner\tdeclaration\tlogical\tjvm_owner\tmember\tdescriptor\n");
 
-    record Emission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings) {}
+    record Emission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings, String genericBindings) {}
+    record ArrayRefinement(Tree.ClassDefinition array, Tree.StaticType parent, Tree.MethodDeclaration set, Function formal) {
+        String javaParent() {
+            var type = parent.getTypeModel();
+            return binaryName(type.getDeclaration()) + "<" + type.getTypeArgumentList().getFirst().getDeclaration().getName() + ">";
+        }
+    }
 
     private record Owner(UnitResult unit, SelectedDeclaration selected, String pkg, String name) {
         Tree.Declaration syntax() { return selected.declaration(); }
@@ -61,7 +89,8 @@ final class CheckedEmissionRuntimeProduct {
 
     private CheckedEmissionRuntimeProduct(Set<String> occupied) { this.occupied = occupied; }
 
-    static Emission emit(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged) throws IOException {
+    static Emission emit(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged,
+                         ArrayRefinement array, String nativePath) throws IOException {
         var product = new CheckedEmissionRuntimeProduct(stagedOwners(staged));
         var allocated = new ArrayList<Owner>();
         for (var path : SOURCES) {
@@ -78,7 +107,42 @@ final class CheckedEmissionRuntimeProduct {
             case Tree.ObjectDefinition object -> product.emitObject(owner, object);
             default -> throw failure(owner.syntax(), "unhandled owner form");
         }
-        return new Emission(product.branches, product.generated, product.ledger.toString());
+        var generic = new ArrayList<Owner>();
+        for (var root : GENERIC_ROOTS) {
+            var unit = SelectedArrayRuntimeProduct.unit(selection, root.source());
+            generic.add(product.allocate(unit, genericRoot(unit, root.qualifiedName())));
+        }
+        for (var owner : generic) product.emitGenericInterface(owner, (Tree.InterfaceDefinition) owner.syntax());
+        product.bindArray(array, nativePath);
+        return new Emission(product.branches, product.generated, product.ledger.toString(), product.genericLedger.toString());
+    }
+
+    private static SelectedDeclaration genericRoot(UnitResult unit, String qualifiedName) {
+        return unit.selectedDeclarations().stream()
+                .filter(site -> site.branch().topLevel() && site.declaration() instanceof Tree.InterfaceDefinition
+                        && site.declaration().getDeclarationModel().getQualifiedNameString().equals(qualifiedName))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Missing checked generic root " + qualifiedName));
+    }
+
+    static ArrayRefinement arrayRefinement(VerifiedLanguageSourceSet.Result selection) {
+        var unit = SelectedArrayRuntimeProduct.unit(selection, CORRESPONDENCE);
+        var indexed = (Tree.InterfaceDefinition) genericRoot(unit, INDEXED).declaration();
+        var formal = (Function) indexed.getDeclarationModel().getDirectMember("set", null, false);
+        var arrayUnit = SelectedArrayRuntimeProduct.unit(selection, SelectedArrayRuntimeProduct.ARRAY_SOURCE);
+        var array = (Tree.ClassDefinition) arrayUnit.unit().compilationUnit().getDeclarations().getFirst();
+        var model = array.getDeclarationModel();
+        var parent = array.getSatisfiedTypes().getTypes().stream()
+                .filter(type -> type.getTypeModel().getDeclaration() == indexed.getDeclarationModel())
+                .findFirst().orElseThrow(() -> failure(array, "direct checked IndexedCorrespondenceMutator parent"));
+        var checkedParent = parent.getTypeModel();
+        var set = (Function) model.getDirectMember("set", null, false);
+        require(checkedParent.isExactly(indexed.getDeclarationModel().appliedType(null, List.of(model.getTypeParameters().getFirst().getType())))
+                && set != null && formal != null && set.isNative() && set.isActual() && formal.isFormal()
+                && set.getRefinedDeclaration() == formal, array, "native setter and exact checked parent application");
+        var syntax = arrayUnit.selectedDeclarations().stream().map(SelectedDeclaration::declaration)
+                .filter(site -> site.getDeclarationModel() == set && site instanceof Tree.MethodDeclaration)
+                .findFirst().orElseThrow(() -> failure(array, "checked native setter declaration"));
+        return new ArrayRefinement(array, parent, (Tree.MethodDeclaration) syntax, formal);
     }
 
     private Owner allocate(UnitResult unit, SelectedDeclaration selected) {
@@ -189,6 +253,205 @@ final class CheckedEmissionRuntimeProduct {
         branch(owner, descriptor, "Checked enumerated interface and ordered cases");
         for (var item : cases)
             row("case", owner.unit().unit().sourceName(), syntax.getIdentifier(), owner, item.model().getQualifiedNameString(), "", descriptor);
+    }
+
+    private void emitGenericInterface(Owner owner, Tree.InterfaceDefinition syntax) {
+        var model = syntax.getDeclarationModel();
+        require(!syntax.getDynamic() && syntax.getTypeParameterList() != null, syntax, "checked generic interface");
+        var variables = new IdentityHashMap<TypeParameter, SourceLibrarySymbols.TypeVariable>();
+        var declarations = syntax.getTypeParameterList().getTypeParameterDeclarations();
+        require(declarations.size() == model.getTypeParameters().size(), syntax, "ordered type parameter declarations");
+        for (var declaration : declarations) {
+            var variable = declaration.getDeclarationModel();
+            var position = variables.size();
+            require(variable == model.getTypeParameters().get(position) && variable.getDeclaration() == model
+                    && SourceLibrarySymbols.name(variable.getName(), true) && !variable.isTypeConstructor(),
+                    declaration, "checked type parameter identity");
+            var variance = variable.isContravariant() ? "IN" : variable.isCovariant() ? "OUT" : "NONE";
+            variables.put(variable, new SourceLibrarySymbols.TypeVariable(owner.binary(), position, variable.getName(), variance));
+        }
+        var text = new StringBuilder("package ").append(owner.pkg()).append(";\n\n");
+        var annotations = new ArrayList<String>();
+        var variableSlot = new Slot(owner, "@TypeParameters", owner.descriptor());
+        var typeSlot = new Slot(owner, "<type>", owner.descriptor());
+        genericBranch(owner, owner.syntax(), typeSlot, "interface", model.isSealed() ? "sealed" : "", "Checked complete generic interface");
+        for (var declaration : declarations) {
+            var variable = declaration.getDeclarationModel();
+            var symbol = variables.get(variable);
+            var defaultType = variable.getDefaultTypeArgument();
+            require((defaultType == null || defaultType.isAnything() || defaultType.isNothing())
+                    && variable.getCaseTypes() == null
+                    && variable.getSatisfiedTypes().stream().allMatch(Type::isObject), declaration, "supported checked variable metadata");
+            var metadata = new StringBuilder("@").append(METADATA).append("TypeParameter(value = ")
+                    .append(JavaEmitter.quote(symbol.name())).append(", variance = ").append(METADATA).append("Variance.")
+                    .append(symbol.variance());
+            if (defaultType != null) metadata.append(", defaultValue = ").append(JavaEmitter.quote(logical(defaultType)));
+            if (!variable.getSatisfiedTypes().isEmpty())
+                metadata.append(", satisfies = ").append(typeMetadata(variable.getSatisfiedTypes()));
+            annotations.add(metadata.append(')').toString());
+            genericBranch(owner, declaration, variableSlot, "type-parameter", symbol.position() + ":" + symbol.variance()
+                    + (defaultType == null ? "" : "=" + logical(defaultType)), "Checked type parameter metadata");
+        }
+        if (syntax.getTypeConstraintList() != null) for (var constraint : syntax.getTypeConstraintList().getTypeConstraints()) {
+            var variable = constraint.getDeclarationModel();
+            require(variables.containsKey(variable) && !variable.getSatisfiedTypes().isEmpty(),
+                    constraint, "checked explicit bound of the allocated type parameter");
+            genericBranch(owner, constraint, variableSlot, "constraint", typeMetadata(variable.getSatisfiedTypes()), "Checked type constraint metadata");
+        }
+        text.append('@').append(METADATA).append("TypeParameters({").append(String.join(", ", annotations)).append("})\n");
+        var parentNames = new ArrayList<String>();
+        var parents = syntax.getSatisfiedTypes() == null ? List.<Tree.StaticType>of() : syntax.getSatisfiedTypes().getTypes();
+        var cases = syntax.getCaseTypes() == null ? List.<Tree.StaticType>of() : syntax.getCaseTypes().getTypes();
+        require(parents.size() == model.getSatisfiedTypes().size()
+                && cases.size() == (model.getCaseTypes() == null ? 0 : model.getCaseTypes().size()), syntax, "complete direct parents and cases");
+        for (int i = 0; i < parents.size(); i++) {
+            var site = parents.get(i);
+            var type = model.getSatisfiedTypes().get(i);
+            var parent = checkedApplication(site, type, variables, false);
+            var arguments = type.getTypeArgumentList().stream().map(argument -> variables.get(argument.getDeclaration()).name()).toList();
+            parentNames.add(parent.binary() + "<" + String.join(", ", arguments) + ">");
+            genericRow("satisfaction", owner, site, parent.model().getQualifiedNameString(), logical(type), typeSlot);
+        }
+        for (int i = 0; i < cases.size(); i++) {
+            var site = cases.get(i);
+            var type = model.getCaseTypes().get(i);
+            var alternative = checkedApplication(site, type, variables, true);
+            genericRow("case", owner, site, alternative.model().getQualifiedNameString(), logical(type), typeSlot);
+        }
+        if (!parents.isEmpty()) text.append('@').append(METADATA).append("SatisfiedTypes(").append(typeMetadata(model.getSatisfiedTypes())).append(")\n");
+        if (!cases.isEmpty()) text.append('@').append(METADATA).append("CaseTypes(").append(typeMetadata(model.getCaseTypes())).append(")\n");
+        text.append("public interface ").append(owner.name()).append('<').append(declarations.stream()
+                .map(declaration -> variables.get(declaration.getDeclarationModel()).name()).collect(Collectors.joining(", "))).append('>');
+        if (!parentNames.isEmpty()) text.append(" extends ").append(String.join(", ", parentNames));
+        text.append(" {\n");
+        for (var statement : syntax.getInterfaceBody().getStatements()) {
+            require(statement instanceof Tree.MethodDeclaration, statement, "checked formal method declaration");
+            emitFormal(owner, (Tree.MethodDeclaration) statement, variables, text);
+        }
+        generated.put(owner.path(), text.append("}\n").toString());
+    }
+
+    private Owner checkedApplication(Tree.StaticType site, Type type,
+                                     Map<TypeParameter, SourceLibrarySymbols.TypeVariable> variables, boolean logicalCases) {
+        var target = owners.get(type.getDeclaration());
+        require(site.getTypeModel().isExactly(type) && target != null && target.syntax() instanceof Tree.InterfaceDefinition
+                && !type.getTypeArgumentList().isEmpty()
+                && type.getTypeArgumentList().stream().allMatch(argument ->
+                        variables.containsKey(argument.getDeclaration()) || logicalCases && argument.isNothing()),
+                site, "checked allocated generic interface application");
+        return target;
+    }
+
+    private void emitFormal(Owner owner, Tree.MethodDeclaration syntax,
+                            Map<TypeParameter, SourceLibrarySymbols.TypeVariable> variables, StringBuilder text) {
+        var model = syntax.getDeclarationModel();
+        require(model.getContainer() == owner.model() && model.isShared() && model.isFormal()
+                && model.getTypeParameters().isEmpty() && model.getParameterLists().size() == 1
+                && syntax.getSpecifierExpression() == null && SourceLibrarySymbols.name(model.getName(), false),
+                syntax, "shared non-generic formal member without a body");
+        var parameters = model.getFirstParameterList().getParameters();
+        var javaName = model.getName();
+        if (model.isDeclaredVoid() && parameters.size() == 1 && javaName.startsWith("set") && javaName.length() > 3
+                && Character.isUpperCase(javaName.codePointAt(3))) javaName = "$" + javaName;
+        var result = carrier(syntax, model.getType(), variables);
+        require(!model.isDeclaredVoid() || model.getType().isAnything(), syntax, "logical Anything for declared void");
+        if (!javaName.equals(model.getName()))
+            text.append("    @").append(METADATA).append("Name(").append(JavaEmitter.quote(model.getName())).append(")\n");
+        text.append("    ").append(typeInfo(result, model.isDeclaredVoid())).append('\n')
+                .append("    ").append(result.javaName()).append(' ').append(javaName).append('(');
+        var types = new ArrayList<SourceLibrarySymbols.TypeUse>();
+        var inputs = new ArrayList<String>();
+        for (var parameter : parameters) {
+            require(!parameter.isDefaulted() && !parameter.isSequenced() && parameter.getDeclaration() == model
+                    && SourceLibrarySymbols.name(parameter.getName(), false), syntax, "required checked formal parameter");
+            var type = carrier(syntax, parameter.getType(), variables);
+            types.add(type);
+            inputs.add(typeInfo(type, false) + " @" + METADATA + "Name(" + JavaEmitter.quote(parameter.getName()) + ") "
+                    + type.javaName() + " " + parameter.getName());
+        }
+        text.append(String.join(", ", inputs)).append(");\n");
+        var descriptor = types.stream().map(CheckedEmissionRuntimeProduct::descriptor).collect(Collectors.joining("", "(", ")"))
+                + descriptor(result);
+        var slot = slot(owner, model, javaName, descriptor);
+        genericBranch(owner, syntax, slot, "formal", types.stream().map(SourceLibrarySymbols.TypeUse::logical)
+                .collect(Collectors.joining(",", "(", ")->")) + result.logical(), "Checked abstract interface method");
+    }
+
+    private static SourceLibrarySymbols.TypeUse carrier(Node site, Type type,
+                                                        Map<TypeParameter, SourceLibrarySymbols.TypeVariable> variables) {
+        var variable = variables.get(type.getDeclaration());
+        var logical = logical(type);
+        if (variable != null) return new SourceLibrarySymbols.TypeUse(variable.name(), OBJECT, logical, Set.of(OBJECT));
+        if (type.isAnything() || type.isObject()) return new SourceLibrarySymbols.TypeUse(OBJECT, OBJECT, logical, Set.of(OBJECT));
+        if (type.getDeclaration() == site.getUnit().getIntegerDeclaration())
+            return new SourceLibrarySymbols.TypeUse("long", "long", logical, Set.of());
+        throw failure(site, "unresolved checked carrier " + logical);
+    }
+
+    private static String descriptor(SourceLibrarySymbols.TypeUse type) {
+        return switch (type.erasure()) {
+            case "long" -> "J";
+            case OBJECT -> "Ljava/lang/Object;";
+            default -> throw new IllegalStateException("Unsupported checked carrier erasure: " + type.erasure());
+        };
+    }
+
+    private static String typeInfo(SourceLibrarySymbols.TypeUse type, boolean declaredVoid) {
+        return "@" + METADATA + "TypeInfo(value = " + JavaEmitter.quote(type.logical())
+                + (declaredVoid ? ", declaredVoid = true)" : ")");
+    }
+
+    private static String typeMetadata(List<Type> types) {
+        return types.stream().map(type -> JavaEmitter.quote(logical(type))).collect(Collectors.joining(", ", "{", "}"));
+    }
+
+    private static String logical(Type type) { return LOGICAL_TYPE.print(type, null); }
+
+    private static String binaryName(Declaration model) {
+        return model.getUnit().getPackage().getNameAsString() + "." + SourceLibrarySymbols.ownerName(model.getName(), true);
+    }
+
+    private void genericBranch(Owner owner, Tree.Declaration syntax, Slot slot, String kind, String logical, String attribution) {
+        var selected = owner.unit().selectedDeclarations().stream().filter(site -> site.declaration() == syntax)
+                .findFirst().orElseThrow(() -> failure(syntax, "selected checked generic branch"));
+        require(branches.putIfAbsent(selected.branch(), new Binding(owner.binary(), slot.name(), slot.descriptor(), attribution))
+                == null, syntax, "unique checked generic branch");
+        genericRow(kind, owner, syntax.getIdentifier(), syntax.getDeclarationModel().getQualifiedNameString(), logical, slot);
+    }
+
+    private void genericRow(String kind, Owner owner, Node site, String declaration, String logical, Slot slot) {
+        genericRow(kind, owner.unit().unit().sourceName(), site.getToken().getLine(), site.getToken().getCharPositionInLine() + 1,
+                owner.model().getQualifiedNameString(), declaration, logical, owner.binary(), slot.name(), slot.descriptor());
+    }
+
+    private void bindArray(ArrayRefinement array, String nativePath) {
+        var owner = owners.get(array.parent().getTypeModel().getDeclaration());
+        var slot = members.getOrDefault(owner, Map.of()).get(array.formal());
+        require(slot != null && slot.name().equals("set") && slot.descriptor().equals(SelectedArrayRuntimeProduct.SET),
+                array.parent(), "checked abstract slot must match the existing native Array setter");
+        var checkedOwner = array.array().getDeclarationModel().getQualifiedNameString();
+        var binary = binaryName(array.array().getDeclarationModel());
+        var source = SelectedArrayRuntimeProduct.ARRAY_SOURCE;
+        var type = logical(array.parent().getTypeModel());
+        var formal = array.formal().getQualifiedNameString();
+        genericRow("native-satisfaction", source, array.parent().getToken().getLine(),
+                array.parent().getToken().getCharPositionInLine() + 1, checkedOwner,
+                owner.model().getQualifiedNameString(), type, binary, "<type>", "L" + binary.replace('.', '/') + ";");
+        var setter = array.set().getIdentifier().getToken();
+        genericRow("native-refinement", source, setter.getLine(), setter.getCharPositionInLine() + 1,
+                checkedOwner, array.set().getDeclarationModel().getQualifiedNameString(),
+                formal, binary, slot.name(), slot.descriptor());
+        genericRow("native-parent", nativePath, 70, 9, checkedOwner, owner.model().getQualifiedNameString(),
+                type, binary, "<type>", "L" + binary.replace('.', '/') + ";");
+        genericRow("native-member", nativePath, 1403, 5, checkedOwner, array.set().getDeclarationModel().getQualifiedNameString(),
+                formal, binary, slot.name(), slot.descriptor());
+    }
+
+    private void genericRow(String kind, String source, int line, int column, String owner, String declaration,
+                            String logical, String binary, String member, String descriptor) {
+        genericLedger.append(kind).append('\t').append(source).append('\t').append(line).append('\t').append(column)
+                .append('\t').append(owner).append('\t').append(declaration).append('\t').append(logical).append('\t')
+                .append(binary).append('\t').append(member).append('\t').append(descriptor).append('\n');
     }
 
     private void emitObject(Owner owner, Tree.ObjectDefinition syntax) {

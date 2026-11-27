@@ -1721,3 +1721,20 @@ The selected archive includes the pinned native source catalog and
 a separate ledger for the fourteen compiled whole-file helpers.
 Checked Ceylon capture lowering remains open.
 [M237.1 contract](../../specs/r4-native-source-foundation.md)
+
+## Use the selected generic interface contracts
+
+Java callers can pass a selected `Array<Integer>` through
+`IndexedCorrespondenceMutator<Integer>` and call `set(long, Integer)`.
+The method returns null on success and updates the same reference
+storage as the direct Array method. A previously obtained List tail
+sees the write. Array construction retains the selected Integer-or-Null
+descriptor boundary.
+
+The selected archive also exports `CorrespondenceMutator`,
+`KeyedCorrespondenceMutator` and `ceylon.language.meta.model.Gettable`.
+The generic signatures and runtime annotations describe the declared
+parameters, cases, bounds and defaults. Three native-compatible
+Gettable methods can be implemented in Java. Reflective value lookup
+and mutation through the Ceylon metamodel remain open.
+[M236.2 contract](../../specs/r4-checked-generic-interfaces.md)

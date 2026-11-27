@@ -51,6 +51,8 @@ final class LanguageSelectionReport {
             row(records, "primitive_array_bindings", "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.BINDINGS);
         if (serialization != null) row(records, "serialization_helper_bindings", "META-INF/ceylon-fenix/" + SerializationHelpersRuntimeProduct.BINDINGS);
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
+        if (checkedEmission != null) row(records, "checked_generic_interface_bindings",
+                "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS);
         if (nativeHelperBindings != null) {
             row(records, "native_source_inventory", "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD);
             row(records, "native_helper_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.BINDINGS);
@@ -136,6 +138,7 @@ final class LanguageSelectionReport {
         if (primitiveArrayBindings != null) records.append("[primitive_array_bindings]\n").append(primitiveArrayBindings);
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
+        if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());
         if (nativeHelperBindings != null) records.append("[native_helper_bindings]\n").append(nativeHelperBindings);
         Files.writeString(report, records);
     }

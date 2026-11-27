@@ -2807,3 +2807,24 @@ The Java observer exercises the classes through their actual typed
 interfaces. Checked Ceylon capture emission and the remaining metadata
 owners stay open.
 [M237.1 evidence](docs/history/milestone-237-1-native-source-foundation.md)
+
+## M236.2 checked generic interface sources
+
+The selected compiler reads four complete interfaces from existing
+byte-exact pins at `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+| Upstream path | SHA-256 |
+| --- | --- |
+| `language/src/ceylon/language/Correspondence.ceylon` | `d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284` |
+| `language/src/ceylon/language/meta/model/Gettable.ceylon` | `ea2a6e30a54ab3a4212e5aaea397490784e79216f0386d04c0a23d82a612cb76` |
+| `language/src/ceylon/language/Array.ceylon` | `42cbacc8d032d18bc8bb7477ee180acf5afb2e5bbc97e304773d53ec29debaa6` |
+| `language/runtime/ceylon/language/Array.java` | `bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da` |
+
+Array's selected JVM header restores the checked indexed mutator
+application from the original declaration and native header. The pinned
+selected reference-storage setter and two bounds guards are reused
+through their existing Java projection. Runtime metadata comes from the
+previously packaged annotation types. No new upstream Java or Ceylon
+copies are needed. The existing language and model license streams carry
+forward.
+[M236.2 evidence](docs/history/milestone-236-2-checked-generic-interfaces.md)
